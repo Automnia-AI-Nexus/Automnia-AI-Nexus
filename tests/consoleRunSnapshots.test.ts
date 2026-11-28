@@ -44,6 +44,45 @@ test('late progress cannot revive completed or stopped runs on reconnect', () =>
   }
 })
 
+test('failed terminal events retain streamed text and their reason for reconnect', () => {
+  const cache = new ConsoleRunSnapshots()
+  cache.record(frame('delta', { text: 'Partial answer' }))
+  cache.record(frame('error', { message: 'Gateway disconnected', failureKind: 'gateway_disconnect' }))
+  cache.record(frame('final', { ok: false, reply: 'Gateway disconnected' }))
+  const [snapshot] = cache.values()
+  assert.equal(snapshot.text, 'Partial answer')
+  assert.equal(snapshot.failureDetail, 'Gateway disconnected')
+  assert.equal(snapshot.event, 'final')
+  assert.equal(snapshot.ok, false)
+})
+
+test('a failed turn without partial text still shows its error', () => {
+  const cache = new ConsoleRunSnapshots()
+  cache.record(frame('error', { message: 'Authentication required' }))
+  assert.equal(cache.values()[0].text, 'Authentication required')
+  assert.equal(cache.values()[0].failureDetail, 'Authentication required')
+})
+
+test('a later successful final clears stale failure details', () => {
+  const cache = new ConsoleRunSnapshots()
+  cache.record(frame('delta', { text: 'Partial' }))
+  cache.record(frame('error', { message: 'Temporarily unavailable', failureKind: 'gateway_disconnect' }))
+  cache.record(frame('final', { ok: true, reply: 'Completed' }))
+  assert.equal(cache.values()[0].text, 'Completed')
+  assert.equal(cache.values()[0].failureDetail, undefined)
+  assert.equal(cache.values()[0].failureKind, undefined)
+})
+
+test('late failure cannot overwrite a confirmed successful final', () => {
+  const cache = new ConsoleRunSnapshots()
+  cache.record(frame('final', { ok: true, reply: 'Completed' }))
+  cache.record(frame('error', { message: 'Late disconnect', failureKind: 'gateway_disconnect' }))
+  cache.record(frame('final', { ok: false, reply: 'Late failure' }))
+  assert.equal(cache.values()[0].event, 'final')
+  assert.equal(cache.values()[0].ok, true)
+  assert.equal(cache.values()[0].text, 'Completed')
+})
+
 test('retention evicts completed turns while preserving active runs and clear respects agent scope', () => {
   const cache = new ConsoleRunSnapshots(2)
   cache.record(frame('start'))
@@ -54,4 +93,15 @@ test('retention evicts completed turns while preserving active runs and clear re
   assert.equal(cache.values().length, 2)
   cache.clear()
   assert.equal(cache.values().length, 0)
+})
+
+test('active snapshot retention is bounded and updates refresh least-recently-used order', () => {
+  const cache = new ConsoleRunSnapshots(2, 2)
+  cache.record(frame('start', { responseId: 'active-1', clawTalkRunId: 'run-1' }))
+  cache.record(frame('start', { responseId: 'active-2', clawTalkRunId: 'run-2' }))
+  cache.record(frame('status', { responseId: 'active-1', clawTalkRunId: 'run-1', message: 'Still running' }))
+  cache.record(frame('start', { responseId: 'active-3', clawTalkRunId: 'run-3' }))
+
+  assert.deepEqual(cache.values().map((run) => run.responseId), ['active-1', 'active-3'])
+  assert.equal(cache.values().length, 2)
 })

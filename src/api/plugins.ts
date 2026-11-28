@@ -220,7 +220,9 @@ export function patchTelegramSettings(
     {
       method: 'POST',
       body: { settings, changedKeys },
-      timeoutMs: 7_230_000,
+      // A stale revision gets one fresh config.get + config.patch attempt;
+      // keep the client deadline long enough for the server's bounded RPCs.
+      timeoutMs: 620_000,
     },
     'Telegram settings could not be applied.',
   )

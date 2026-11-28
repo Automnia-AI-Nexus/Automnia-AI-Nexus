@@ -66,6 +66,8 @@ export type AgentTurnPayload = {
   }
   learnedSkills?: AgentSkillEntry[]
   incompleteRun?: boolean
+  sseCompactedFields?: string[]
+  runtimeLogsFilteredFields?: string[]
   runtimeBlockerPath?: string | null
   teamSyncEvidence?: string[]
 }
@@ -128,7 +130,7 @@ async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStre
   } finally {
     // Abort/error paths can otherwise leave the body locked until the fetch
     // implementation decides to collect it. Release it deterministically.
-    if (!completed) await reader.cancel().catch(() => undefined)
+    if (!completed) void reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
 }

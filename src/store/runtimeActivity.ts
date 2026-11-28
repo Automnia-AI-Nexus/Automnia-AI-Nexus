@@ -1,6 +1,24 @@
 import { redactDiagnosticText, safeDiagnosticPayload } from '../utils/diagnosticRedaction'
 import type { AgentActivitySeverity, AgentActivitySurface, AgentActivityType } from '../types/nexus'
 
+/** Suppress short bursts of duplicate activity without retaining keys forever. */
+export function acceptActivityEvent(recent: Map<string, number>, key: string, nowMs: number, maxEntries: number): boolean {
+  const previousAt = recent.get(key)
+  if (previousAt !== undefined && nowMs >= previousAt && nowMs - previousAt < 1500) return false
+  recent.delete(key)
+  recent.set(key, nowMs)
+  if (recent.size > maxEntries) {
+    const oldest = recent.keys().next().value
+    if (oldest !== undefined) recent.delete(oldest)
+  }
+  return true
+}
+
+export function progressTextFromFrame(data: Record<string, unknown>, fallback = ''): string {
+  const text = typeof data.text === 'string' ? data.text : typeof data.message === 'string' ? data.message : fallback
+  return text.trim()
+}
+
 export function compactLine(value: string, max = 140): string {
   const clean = value.replace(/\s+/g, ' ').trim()
   return clean.length > max ? clean.slice(0, max - 1).trim() + '...' : clean
@@ -18,7 +36,7 @@ export function activityTypeForOperationalText(rawText: string, eventName = 'pro
   const text = rawText.toLowerCase()
   if (eventName === 'error') return 'run.failed'
   if (eventName === 'final') return 'run.finished'
-  if (/\b(waiting|pending approval|approval required|blocked by approval)\b/.test(text)) return 'approval.pending'
+  if (/\b(pending approval|approval (?:required|pending)|blocked by approval|(?:waiting|awaiting) (?:for |on )?approval)\b/.test(text)) return 'approval.pending'
   if (/\b(compact|compaction|context.*overflow|context.*prun)\b/.test(text)) return 'run.compacting_context'
   if (/\b(retry|retrying|fallback|recover)\b/.test(text)) return 'run.retrying'
   if (/\b(browser).*\b(fail|error|unreachable|disconnect|timeout|conflict)\b/.test(text)) return 'browser.error'

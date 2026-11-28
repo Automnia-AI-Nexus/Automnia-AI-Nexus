@@ -102,3 +102,46 @@ test('cancellation reaches the upstream transcription request', async () => {
   })
   await assert.rejects(service.transcribeOnline({ bytes: Buffer.from('audio'), mimeType: 'audio/webm', signal: controller.signal }), { name: 'AbortError' })
 })
+
+function pcmWav(seconds: number) {
+  const bytes = Buffer.alloc(44 + seconds * 16000 * 2)
+  bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVE', 8)
+  bytes.write('fmt ', 12); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20)
+  bytes.writeUInt16LE(1, 22); bytes.writeUInt32LE(16000, 24); bytes.writeUInt32LE(32000, 28)
+  bytes.writeUInt16LE(2, 32); bytes.writeUInt16LE(16, 34); bytes.write('data', 36); bytes.writeUInt32LE(bytes.length - 44, 40)
+  return bytes
+}
+
+test('Google speech uses regional Chirp 3, vocabulary and splits long WAV recordings', async () => {
+  type GoogleSpeechBody = {
+    config: {
+      languageCodes: string[]
+      adaptation?: { phraseSets: Array<{ inlinePhraseSet: { phrases: Array<{ value: string }> } }> }
+    }
+    content: string
+  }
+  const requests: Array<{ url: string; body: GoogleSpeechBody; auth: string | null }> = []
+  const service = createSpeechTranscriptionService({
+    resolveOpenAiApiKey: async () => '',
+    resolveGoogleSpeechAuth: async () => ({ projectId: 'test-project-123', accessToken: 'google-token' }),
+    fetch: async (url, init) => {
+      requests.push({ url: String(url), body: JSON.parse(String(init?.body)) as GoogleSpeechBody, auth: new Headers(init?.headers).get('authorization') })
+      return Response.json({ results: [{ alternatives: [{ transcript: `Part ${requests.length}.` }] }] })
+    },
+  })
+  const result = await service.transcribeGoogle({ bytes: pcmWav(61), language: 'fr', vocabulary: 'Automnia, Jean, Automnia', location: 'eu' })
+  assert.equal(result.text, 'Part 1. Part 2.')
+  assert.equal(requests.length, 2)
+  assert.match(requests[0].url, /^https:\/\/eu-speech\.googleapis\.com\/v2\/projects\/test-project-123\/locations\/eu\/recognizers\/_:recognize$/)
+  assert.equal(requests[0].auth, 'Bearer google-token')
+  assert.deepEqual(requests[0].body.config.languageCodes, ['fr-FR'])
+  assert.deepEqual(requests[0].body.config.adaptation.phraseSets[0].inlinePhraseSet.phrases, [{ value: 'Automnia' }, { value: 'Jean' }])
+  assert.equal(Buffer.from(requests[0].body.content, 'base64').readUInt32LE(40), 55 * 32000)
+  assert.equal(Buffer.from(requests[1].body.content, 'base64').readUInt32LE(40), 6 * 32000)
+})
+
+test('Google speech rejects malformed audio and missing credentials', async () => {
+  const service = createSpeechTranscriptionService({ resolveOpenAiApiKey: async () => '', resolveGoogleSpeechAuth: async () => null })
+  await assert.rejects(service.transcribeGoogle({ bytes: Buffer.from('bad') }), { statusCode: 400 })
+  await assert.rejects(service.transcribeGoogle({ bytes: pcmWav(1) }), { statusCode: 409 })
+})

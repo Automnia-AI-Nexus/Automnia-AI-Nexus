@@ -49,10 +49,12 @@ export function createBufferedJsonStorage<T>(
       if (timer === undefined) timer = setTimeout(flush, delayMs)
     },
     removeItem(name) {
+      // A failed delete must not leave a pending write that can recreate the
+      // item on the next flush. Report the durable deletion failure separately.
+      pending.delete(name)
+      saved.delete(name)
       try {
         getStorage().removeItem(name)
-        pending.delete(name)
-        saved.delete(name)
       } catch (error) { onError(error) }
     },
   }

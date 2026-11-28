@@ -342,7 +342,7 @@ assert.match(commandConsoleUploadService, /\bfunction\s+normalizeAttachment\b/, 
 assert.match(commandConsoleUploadService, /\basync function\s+gatewayAttachmentsFromTurnAttachments\b/, 'command-console upload service should own Gateway attachment conversion')
 assert.match(controlPlane, /approvedRootDir:\s*WORKSPACE_ROOT/, 'controlPlane.ts should compose command-console uploads with the approved workspace root')
 assert.match(controlPlane, /return commandConsoleUploadService\.persistUpload\(\s*bytes,\s*sourceName,\s*rawMimeType\s*\)/, 'controlPlane.ts should keep only a thin upload persistence delegate')
-assert.match(controlPlane, /return commandConsoleUploadService\.gatewayAttachmentsFromTurnAttachments\(attachments\)/, 'controlPlane.ts should keep only a thin Gateway attachment delegate')
+assert.match(controlPlane, /function\s+gatewayChatAttachmentsFromTurnAttachments\(attachments: unknown\[\] \| undefined,\s*signal\?: AbortSignal\)\s*\{\s*return commandConsoleUploadService\.gatewayAttachmentsFromTurnAttachments\(attachments,\s*signal\)\s*\}/, 'controlPlane.ts should keep only a thin Gateway attachment delegate and forward cancellation')
 assert.match(pickerSessionService, /export function createPickerSessionService/, 'picker session service should expose a service factory')
 assert.match(pickerSessionService, /\bfunction\s+startFolderPickerSession\b/, 'picker session service should own folder session starts')
 assert.match(pickerSessionService, /\bfunction\s+startImagePickerSession\b/, 'picker session service should own image session starts')

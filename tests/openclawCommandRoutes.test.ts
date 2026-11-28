@@ -227,3 +227,75 @@ test('POST /api/openclaw/command blocks control characters and redacts secrets f
     },
   )
 })
+
+test('POST /api/openclaw/telegram/settings/apply forwards only the selected diff and reports a pending managed restart', async () => {
+  let applied: { settings: Record<string, unknown>; changedKeys: string[] } | null = null
+  await withOpenClawCommandServer(
+    {
+      applyTelegramSettings: async (settings, changedKeys) => {
+        applied = { settings, changedKeys }
+        return {
+          ok: true,
+          restartPending: true,
+          detail: 'Telegram settings were saved; a managed Gateway restart is queued.',
+          elapsedMs: 420,
+        }
+      },
+    },
+    async ({ baseUrl }) => {
+      const response = await fetch(`${baseUrl}/api/openclaw/telegram/settings/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { streamingMode: 'partial', unrelated: 'ignored' }, changedKeys: ['streamingMode'] }),
+      })
+      assert.equal(response.status, 200)
+      const body = await response.json()
+      assert.equal(body.ok, true)
+      assert.equal(body.data.ok, true)
+      assert.equal(body.data.restartPending, true)
+      assert.equal(body.data.command.code, 0)
+      assert.match(body.data.command.output, /managed Gateway restart is queued/)
+      assert.equal(body.data.command.elapsedMs, 420)
+      assert.deepEqual(applied, {
+        settings: { streamingMode: 'partial', unrelated: 'ignored' },
+        changedKeys: ['streamingMode'],
+      })
+    },
+  )
+})
+
+test('POST /api/openclaw/telegram/settings/apply validates changed keys and redacts failed apply details', async () => {
+  let applyCalls = 0
+  const rawToken = 'telegram-token-12345678901234567890'
+  await withOpenClawCommandServer(
+    {
+      applyTelegramSettings: async () => {
+        applyCalls += 1
+        return { ok: false, detail: `Gateway config patch failed: Authorization: Bearer ${rawToken}`, elapsedMs: 900 }
+      },
+    },
+    async ({ baseUrl }) => {
+      const invalid = await fetch(`${baseUrl}/api/openclaw/telegram/settings/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { streamingMode: 'partial' }, changedKeys: [] }),
+      })
+      assert.equal(invalid.status, 400)
+      assert.equal((await invalid.json()).error.code, 'invalid_payload')
+      assert.equal(applyCalls, 0)
+
+      const response = await fetch(`${baseUrl}/api/openclaw/telegram/settings/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { streamingMode: 'partial' }, changedKeys: ['streamingMode'] }),
+      })
+      assert.equal(response.status, 200)
+      const body = await response.json()
+      assert.equal(body.data.ok, false)
+      assert.equal(body.data.command.code, 1)
+      assert.ok(!JSON.stringify(body).includes(rawToken))
+      assert.match(body.data.command.output, /\[redacted\]/)
+      assert.equal(applyCalls, 1)
+    },
+  )
+})

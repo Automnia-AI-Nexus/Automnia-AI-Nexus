@@ -13,3 +13,13 @@ test('streamed answer text does not invalidate roster summaries; tool changes do
   assert.equal(tooling.get('alpha')?.label, 'Using tools')
   assert.equal(select({ agentResponses: [{ ...first, streaming: false }] }).size, 0)
 })
+
+test('a queued follow-up does not hide the active turn on the agent card', () => {
+  const select = createAgentActivitySelector()
+  const queued = { id: 'queued', agentId: 'alpha', streaming: true, transport: 'command-console-queue' } as AgentResponse
+  const active = { id: 'active', agentId: 'alpha', streaming: true, activity: [{ type: 'tool.started', label: 'Reading file' }] } as AgentResponse
+  const initial = select({ agentResponses: [queued, active] })
+  assert.equal(initial.get('alpha')?.label, 'Using tools')
+  assert.equal(select({ agentResponses: [{ ...queued, response: 'new queue label' }, active] }), initial)
+  assert.equal(select({ agentResponses: [queued, { ...active, streaming: false }] }).get('alpha')?.label, 'Queued')
+})

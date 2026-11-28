@@ -23,6 +23,25 @@ test('upstream DONE completes without waiting for an open connection and release
   assert.equal(fixture.body.locked, false)
 })
 
+test('a terminal frame wins over oversized trailing unfinished data', async () => {
+  const fixture = responseWithChunks([`data: [DONE]\n\n${'x'.repeat(30)}`], false)
+  assert.equal(await readUpstreamSse(fixture.response, () => undefined, 8), 'done')
+  assert.equal(fixture.cancelled(), true)
+})
+
+test('stalled cancellation cannot hold a completed stream open', async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n')) },
+    cancel() { return new Promise<void>(() => undefined) },
+  })
+  const result = await Promise.race([
+    readUpstreamSse(new Response(body), () => undefined),
+    new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 100)),
+  ])
+  assert.equal(result, 'done')
+  assert.equal(body.locked, false)
+})
+
 test('frame handler failure cancels and unlocks the upstream body', async () => {
   const fixture = responseWithChunks(['data: hello\n\n'], false)
   await assert.rejects(readUpstreamSse(fixture.response, () => { throw new Error('handler failed') }), /handler failed/)
@@ -50,6 +69,13 @@ test('CRLF, Unicode and a final frame without a blank line survive chunk boundar
   const frames: unknown[] = []
   await readUpstreamSse(fixture.response, (frame) => { frames.push(frame) })
   assert.deepEqual(frames, [{ event: 'delta', data: 'hello 🌍' }, { event: undefined, data: 'last' }])
+})
+
+test('upstream frames retain significant leading spaces and tabs in data lines', async () => {
+  const fixture = responseWithChunks(['data:   indented\ndata:\twith tab\n\n'])
+  const frames: string[] = []
+  await readUpstreamSse(fixture.response, ({ data }) => { frames.push(data) })
+  assert.deepEqual(frames, ['  indented\n\twith tab'])
 })
 
 test('many small frames cannot exceed the cumulative stream safety budget', async () => {
@@ -83,4 +109,17 @@ test('compatible provider preserves valid streamed text and bounds combined reas
   const oversized = responseWithChunks(['data: {"choices":[{"delta":{"content":"hello","reasoning_content":"reason"}}]}\n\n'], false)
   await assert.rejects(readCompatibleSseCompletion(oversized.response, () => undefined, 8), /output limit/)
   assert.equal(oversized.cancelled(), true)
+})
+
+test('truncated or filtered provider completions are not reported as successful', async () => {
+  for (const [reason, expected] of [['length', /output limit/], ['content_filter', /content filtering/]] as const) {
+    const fixture = responseWithChunks([
+      'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
+      `data: {"choices":[{"delta":{},"finish_reason":"${reason}"}]}\n\n`,
+      'data: [DONE]\n\n',
+    ])
+    const emitted: string[] = []
+    await assert.rejects(readCompatibleSseCompletion(fixture.response, (text) => emitted.push(text)), expected)
+    assert.deepEqual(emitted, ['partial'])
+  }
 })

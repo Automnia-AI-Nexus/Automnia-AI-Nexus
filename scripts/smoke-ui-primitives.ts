@@ -17,6 +17,7 @@ const badgeCss = read('src/components/ui/badge.css')
 const field = read('src/components/ui/Field.tsx')
 const fieldCss = read('src/components/ui/field.css')
 const index = read('src/components/ui/index.ts')
+const accessibilityCss = read('src/styles/accessibility.css')
 
 const cssFiles = [
   ['button.css', buttonCss],
@@ -43,6 +44,9 @@ for (const [name, css] of [
   assert.match(css, /:focus-visible[\s\S]*outline:\s*2px solid var\(--focus-ring\)/, `${name} should expose token-backed focus-visible styling`)
 }
 
+assert.match(accessibilityCss, /html\.dui-pro-overhaul\[data-dui-motion="reduced"\][\s\S]*transition-duration:\s*0\.001ms !important/, 'the app motion control should minimize transitions')
+assert.match(accessibilityCss, /@media \(prefers-reduced-motion: reduce\)[\s\S]*transition-duration:\s*0\.001ms !important/, 'the OS reduced-motion preference should minimize transitions')
+
 assert.match(button, /export type ButtonVariant = 'primary' \| 'secondary' \| 'quiet' \| 'danger'/, 'Button should expose a constrained priority model')
 assert.match(button, /loading \? <span className="dui-button__spinner" aria-hidden="true" \/> : null/, 'Button should expose a non-text loading affordance')
 assert.match(button, /aria-busy=\{loading \? 'true' : undefined\}/, 'Button should announce loading state')
@@ -62,7 +66,8 @@ assert.match(panelCss, /font-size:\s*var\(--dy-type-title, var\(--font-size-lg\)
 assert.match(badge, /export type BadgeTone = 'neutral' \| 'info' \| 'success' \| 'warning' \| 'error'/, 'Badge should expose semantic status tones')
 assert.match(statusChip, /aria-label=\{accessibleLabel\}/, 'StatusChip should not communicate state by color alone')
 assert.match(statusChip, /<span className="dui-status-chip__label dy-status-label">\{label\}<\/span>/, 'StatusChip should render a visible state label with the legacy shell styling hook')
-assert.match(statusChip, /<span className="dui-status-chip__value dy-status-value">\{visibleValue\}<\/span>/, 'StatusChip should render a visible state value with the legacy shell styling hook')
+assert.match(statusChip, /className="dui-status-chip__value dy-status-value tabular-nums"/, 'StatusChip should retain its state styling hook and align numeric values consistently')
+assert.match(statusChip, />\{visibleValue\}<\/span>/, 'StatusChip should render a visible state value')
 assert.match(badgeCss, /\.dui-badge--micro[\s\S]*font-size:\s*var\(--font-size-2xs\)/, 'Micro badges should bottom out at the 11px token')
 assert.match(badgeCss, /\.dui-badge--success[\s\S]*--dui-badge-accent:\s*var\(--accent-green\)/, 'Success state should use semantic tokens plus visible text')
 assert.match(badgeCss, /\.dui-badge--warning[\s\S]*--dui-badge-accent:\s*var\(--accent-yellow\)/, 'Warning state should use semantic tokens plus visible text')

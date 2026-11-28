@@ -1,32 +1,38 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiRequest, apiErrorMessage } from '../../api/client'
 import { isUploadResponse } from '../../api/responseValidation'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentTurnAttachment } from '../../types/nexus'
 import { compressAttachmentImage } from '../monitor/attachmentImage'
 import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
-import { publishCursorAgentStatus, readCursorAgentSettings } from './cursorAgentSettings'
+import { CURSOR_AGENT_SETTINGS_EVENT, publishCursorAgentStatus, readCursorAgentSettings } from './cursorAgentSettings'
 
 type UploadPayload = { attachment: AgentTurnAttachment }
 
-async function uploadQuickAttachment(input: { name: string; mimeType: string; size: number; data: ArrayBuffer }): Promise<AgentTurnAttachment> {
+async function prepareQuickAttachment(input: { name: string; mimeType: string; size: number; data: ArrayBuffer }, signal: AbortSignal): Promise<File> {
   const file = new File([input.data], input.name, { type: input.mimeType || 'application/octet-stream' })
-  const controller = new AbortController()
-  const uploadFile = await compressAttachmentImage(file, controller.signal)
+  const uploadFile = await compressAttachmentImage(file, signal)
+  signal.throwIfAborted()
   if (uploadFile.type.startsWith('image/') && uploadFile.size > 6 * 1024 * 1024) {
     throw new Error(`${input.name} is too large to send as an image. Resize it and try again.`)
   }
   if (uploadFile.size > 18 * 1024 * 1024) throw new Error(`${input.name} is too large to send. Choose a file under 18 MB.`)
+  return uploadFile
+}
+
+async function uploadQuickAttachment(uploadFile: File, signal: AbortSignal): Promise<AgentTurnAttachment> {
   const result = await apiRequest<UploadPayload>(`/api/files/upload?name=${encodeURIComponent(uploadFile.name)}&mimeType=${encodeURIComponent(uploadFile.type || 'application/octet-stream')}`, {
     validate: isUploadResponse,
     method: 'POST',
     timeoutMs: 90_000,
+    signal,
     headers: {
       'Content-Type': 'application/octet-stream',
       'X-File-Type': uploadFile.type || 'application/octet-stream',
     },
     body: uploadFile,
   })
+  signal.throwIfAborted()
   if (!result.ok) throw new Error(apiErrorMessage(result.error))
   return result.data.attachment
 }
@@ -34,10 +40,32 @@ async function uploadQuickAttachment(input: { name: string; mimeType: string; si
 export function CursorAgentRuntime() {
   const agents = useNexusStore((state) => state.agents)
   const sendPromptToAgent = useNexusStore((state) => state.sendPromptToAgent)
+  const [settings, setSettings] = useState(readCursorAgentSettings)
+  const currentSettings = useRef(settings)
   const lastAppliedSettingsKey = useRef('')
+  const settingsGeneration = useRef(0)
+  const activeUploads = useRef(new Set<AbortController>())
+
+  useEffect(() => {
+    const refresh = () => {
+      const next = readCursorAgentSettings()
+      const previous = currentSettings.current
+      if (previous.enabled !== next.enabled || previous.agentId !== next.agentId || previous.includeClipboard !== next.includeClipboard) {
+        for (const controller of activeUploads.current) controller.abort(new Error('Cursor Agent settings changed. Review your message and send it again.'))
+      }
+      currentSettings.current = next
+      setSettings(next)
+    }
+    window.addEventListener(CURSOR_AGENT_SETTINGS_EVENT, refresh)
+    return () => window.removeEventListener(CURSOR_AGENT_SETTINGS_EVENT, refresh)
+  }, [])
 
   useEffect(() => () => {
-    void window.automniaDesktop?.cursorAgent?.setSettings({ enabled: false, agentId: '', includeClipboard: false })
+    settingsGeneration.current += 1
+    lastAppliedSettingsKey.current = ''
+    for (const controller of activeUploads.current) controller.abort()
+    activeUploads.current.clear()
+    void window.automniaDesktop?.cursorAgent?.setSettings({ enabled: false, agentId: '', includeClipboard: false }).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -49,7 +77,6 @@ export function CursorAgentRuntime() {
       }
       return
     }
-    const settings = readCursorAgentSettings()
     const selectedAgent = agents.find((agent) => agent.id === settings.agentId)
     if (!desktop.cursorAgent) {
       publishCursorAgentStatus('Restart Automnia to finish applying the Cursor Agent update.')
@@ -59,16 +86,23 @@ export function CursorAgentRuntime() {
         enabled: settings.enabled && Boolean(selectedAgent),
         agentName: selectedAgent?.name || '',
       }
-      const settingsKey = JSON.stringify(nextSettings)
+      // Requested and effective enabled states differ when a saved agent is
+      // unavailable; include both so the status still explains that condition.
+      const settingsKey = JSON.stringify({ ...nextSettings, requestedEnabled: settings.enabled })
       if (lastAppliedSettingsKey.current !== settingsKey) {
         lastAppliedSettingsKey.current = settingsKey
+        const generation = ++settingsGeneration.current
         void desktop.cursorAgent.setSettings(nextSettings).then((status) => {
+          if (generation !== settingsGeneration.current) return
+          if (!status.ok) lastAppliedSettingsKey.current = ''
           publishCursorAgentStatus(status.message || (status.enabled
             ? 'Ready. Hide Automnia, then double-click the pointer mark to open quick chat.'
             : settings.enabled && !selectedAgent
               ? 'The saved agent is unavailable. Choose another agent in Settings.'
               : 'Cursor agent is off.'))
         }).catch((error: unknown) => {
+          if (generation !== settingsGeneration.current) return
+          lastAppliedSettingsKey.current = ''
           publishCursorAgentStatus(error instanceof Error ? error.message : 'System-wide pointer access could not start.')
         })
       }
@@ -76,11 +110,23 @@ export function CursorAgentRuntime() {
 
     return quickAgent.onSubmit((request) => {
       void (async () => {
+        const controller = new AbortController()
+        activeUploads.current.add(controller)
         try {
+          const current = currentSettings.current
+          if (!current.enabled || current.agentId !== request.agentId || current.includeClipboard !== settings.includeClipboard) {
+            throw new Error('Cursor Agent settings changed. Review your message and send it again.')
+          }
           const agent = agents.find((entry) => entry.id === request.agentId)
           if (!agent) throw new Error('The selected agent is no longer available. Choose another agent in Settings.')
+          const prepared: File[] = []
+          for (const attachment of request.attachments) prepared.push(await prepareQuickAttachment(attachment, controller.signal))
+          if (prepared.reduce((total, file) => total + file.size, 0) > 18 * 1024 * 1024) {
+            throw new Error('Attachments exceed the combined 18 MB limit after processing. Send them separately.')
+          }
           const uploaded: AgentTurnAttachment[] = []
-          for (const attachment of request.attachments) uploaded.push(await uploadQuickAttachment(attachment))
+          for (const file of prepared) uploaded.push(await uploadQuickAttachment(file, controller.signal))
+          controller.signal.throwIfAborted()
           if (uploaded.some((attachment) => attachment.delivery === 'workspace')) throw new Error('An attachment is too large for direct delivery. Resize it and try again.')
           if (uploaded.reduce((total, attachment) => total + attachment.size, 0) > 18 * 1024 * 1024) {
             throw new Error('Attachments exceed the combined 18 MB limit after processing. Send them separately.')
@@ -90,24 +136,31 @@ export function CursorAgentRuntime() {
           if (request.clipboardText) parts.push(`Copied clipboard text:\n${request.clipboardText}`)
           const base = parts.filter(Boolean).join('\n\n') || 'Please help me with this content.'
           const message = buildAgentAttachmentMessage(base, uploaded)
-          const dispatch = sendPromptToAgent(agent.id, message, uploaded, undefined, base)
-          // The store promise resolves after the agent turn finishes. The quick
-          // composer only needs to wait until the message has been handed off.
-          quickAgent.complete(request.requestId, { ok: true })
+          let admitted = false
+          const dispatch = sendPromptToAgent(agent.id, message, uploaded, undefined, base, () => {
+            admitted = true
+            activeUploads.current.delete(controller)
+            quickAgent.complete(request.requestId, { ok: true })
+          }, controller.signal)
+          // Admission happens after any console clear finishes and the agent is
+          // revalidated; the full turn can continue after the composer closes.
           void dispatch.catch((error: unknown) => {
-            publishCursorAgentStatus(error instanceof Error
-              ? `Cursor Agent message failed: ${error.message}`
-              : 'Cursor Agent message failed after it was queued.')
+            const message = error instanceof Error ? error.message : 'The request could not be sent to the selected agent.'
+            if (!admitted) quickAgent.complete(request.requestId, { ok: false, message })
+            else publishCursorAgentStatus(`Cursor Agent message failed: ${message}`)
+            activeUploads.current.delete(controller)
           })
         } catch (error) {
+          activeUploads.current.delete(controller)
+          const reason = controller.signal.aborted ? controller.signal.reason : error
           quickAgent.complete(request.requestId, {
             ok: false,
-            message: error instanceof Error ? error.message : 'The request could not be sent to the selected agent.',
+            message: reason instanceof Error ? reason.message : 'The request could not be sent to the selected agent.',
           })
         }
       })()
     })
-  }, [agents, sendPromptToAgent])
+  }, [agents, sendPromptToAgent, settings])
 
   return null
 }

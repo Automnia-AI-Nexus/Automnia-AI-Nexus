@@ -40,12 +40,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] [data-slot
   border-color: rgba(190, 198, 204, .15) !important;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slot-position {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
 /* Slot order should read as a plain number, not a badge or box. */
 html.dui-pro-overhaul [data-dui-panel="active-party"] .dy-party-slot.is-filled::before {
   content: attr(data-dy-slot-number) !important;
@@ -83,21 +77,29 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-pa
    identity details on the right. The specificity also clears the older compact
    responsive sizing rules for these same elements. */
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content {
+  position: absolute !important;
+  inset: 8px !important;
   display: grid !important;
   grid-template-columns: minmax(54px, 28%) 1px minmax(0, 1fr) !important;
-  height: 100% !important;
-  min-height: 100px !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
   gap: 9px !important;
   overflow: hidden !important;
   padding: 0 28px 0 0 !important;
+  box-sizing: border-box !important;
   border: 1px solid rgba(var(--dy-party-rgb, 148, 163, 184), .20) !important;
   border-radius: 9px !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content .active-party-avatar {
   width: 100% !important;
-  height: 100% !important;
-  min-height: 100px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
   align-self: stretch !important;
   border: 0 !important;
   border-radius: 8px 4px 4px 8px !important;
@@ -111,7 +113,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-
   display: block !important;
   width: 100% !important;
   height: 100% !important;
-  min-height: 100px !important;
+  min-height: 0 !important;
   object-fit: cover !important;
   border-radius: inherit !important;
 }
@@ -129,24 +131,25 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled .party-agent-kicker {
-  font-size: 7.5px !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
   letter-spacing: .09em !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled .party-agent-name {
-  font-size: 14px !important;
+  font-size: 16px !important;
   line-height: 1.16 !important;
   font-weight: 780 !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled .party-agent-role {
-  font-size: 10px !important;
+  font-size: 11px !important;
   line-height: 1.2 !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled .party-agent-model,
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled .party-agent-level {
-  font-size: 8px !important;
+  font-size: 9px !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content .party-rarity-badge {
@@ -156,6 +159,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-
 }
 
 /* The slot number now belongs to the profile footer, not a floating badge. */
+html.dui-pro-overhaul [data-dui-panel="active-party"] .dy-party-slot.is-filled::before,
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled::before {
   display: none !important;
   content: none !important;
@@ -182,13 +186,13 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-
 
 @media (max-width: 900px) {
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content {
-    min-height: 98px !important;
+    min-height: 0 !important;
     grid-template-columns: minmax(54px, 28%) 1px minmax(0, 1fr) !important;
     padding-right: 26px !important;
   }
 
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content .active-party-avatar,
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot.is-filled > [draggable="true"].party-slot-content .active-party-avatar img {
-    min-height: 98px !important;
+    min-height: 0 !important;
   }
 }

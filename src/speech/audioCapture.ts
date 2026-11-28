@@ -7,9 +7,21 @@ export type { PreparedSpeechAudio } from './audioProcessing'
 
 export const MAX_VOICE_RECORDING_MS = 2 * 60 * 1000
 
-export async function requestSpeechMicrophone(settings: SpeechSettings, mediaDevices = navigator.mediaDevices): Promise<{ stream: MediaStream; usedFallback: boolean }> {
+function throwIfMicrophoneRequestAborted(signal?: AbortSignal) {
+  if (!signal?.aborted) return
+  throw signal.reason instanceof Error ? signal.reason : new DOMException('Microphone request was canceled.', 'AbortError')
+}
+
+export async function requestSpeechMicrophone(settings: SpeechSettings, mediaDevices = navigator.mediaDevices, signal?: AbortSignal): Promise<{ stream: MediaStream; usedFallback: boolean }> {
+  if (settings.microphoneEnabled === false) {
+    const error = new Error('Microphone use is turned off in Automnia Voice settings. Turn it on to dictate or test your microphone.')
+    error.name = 'MicrophoneDisabledError'
+    throw error
+  }
+  throwIfMicrophoneRequestAborted(signal)
   if (!mediaDevices?.getUserMedia) throw new Error('Microphone recording is not available on this device.')
   await ensureMicrophonePermission()
+  throwIfMicrophoneRequestAborted(signal)
   const audio: MediaTrackConstraints = {
     channelCount: { ideal: 1 },
     noiseSuppression: settings.noiseSuppression,
@@ -17,13 +29,44 @@ export async function requestSpeechMicrophone(settings: SpeechSettings, mediaDev
     autoGainControl: settings.autoGainControl,
     ...(settings.microphoneDeviceId ? { deviceId: { exact: settings.microphoneDeviceId } } : {}),
   }
-  try { return { stream: await mediaDevices.getUserMedia({ audio }), usedFallback: false } }
+  const getUserMedia = async (constraints: MediaTrackConstraints) => {
+    const stream = await mediaDevices.getUserMedia({ audio: constraints })
+    if (signal?.aborted) {
+      stream.getTracks().forEach((track) => track.stop())
+      throwIfMicrophoneRequestAborted(signal)
+    }
+    return stream
+  }
+  try { return { stream: await getUserMedia(audio), usedFallback: false } }
   catch (error) {
+    throwIfMicrophoneRequestAborted(signal)
     const name = error instanceof Error ? error.name : ''
     if (!settings.microphoneDeviceId || !['NotFoundError', 'OverconstrainedError', 'DevicesNotFoundError'].includes(name)) throw error
     delete audio.deviceId
-    return { stream: await mediaDevices.getUserMedia({ audio }), usedFallback: true }
+    return { stream: await getUserMedia(audio), usedFallback: true }
   }
+}
+
+export function observeAudioTrackEnd(stream: Pick<MediaStream, 'getAudioTracks'>, onEnded: (track: MediaStreamTrack) => void): () => void {
+  let active = true
+  const listeners: Array<{ track: MediaStreamTrack; listener: () => void }> = []
+  const cleanup = () => {
+    if (!active) return
+    active = false
+    for (const { track, listener } of listeners) track.removeEventListener('ended', listener)
+  }
+
+  for (const track of stream.getAudioTracks()) {
+    const listener = () => {
+      if (!active) return
+      cleanup()
+      onEnded(track)
+    }
+    listeners.push({ track, listener })
+    track.addEventListener('ended', listener, { once: true })
+  }
+
+  return cleanup
 }
 
 const RECORDING_MIME_TYPES = [
@@ -48,6 +91,7 @@ export function voiceRecordingFileName(mimeType: string): string {
 
 export function friendlyMicrophoneError(error: unknown): string {
   const name = error instanceof Error ? error.name : ''
+  if (name === 'MicrophoneDisabledError') return error instanceof Error ? error.message : 'Microphone use is turned off in Automnia Voice settings.'
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return microphonePermissionHelp()
   }

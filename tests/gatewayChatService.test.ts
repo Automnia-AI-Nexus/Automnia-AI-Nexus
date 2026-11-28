@@ -13,6 +13,7 @@ type RequestLog = {
   method: string
   params: unknown
   timeoutMs?: number | null
+  signal?: AbortSignal
 }
 
 type FinishLog = {
@@ -46,6 +47,11 @@ function createHarness(options: {
   suppressFinal?: boolean
   sendError?: Error | (() => Error | undefined)
   attachments?: Record<string, unknown>[]
+  prepareAttachments?: (signal?: AbortSignal) => Promise<Record<string, unknown>[]>
+  prepareDefaults?: (agentId?: string) => Promise<void>
+  defaultsReady?: boolean
+  healthCheck?: () => Promise<boolean>
+  startError?: () => Error | undefined
   now?: () => number
   deltaText?: string
   execStartupTimeoutMs?: number
@@ -78,13 +84,14 @@ function createHarness(options: {
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => {
       healthChecks += 1
-      return true
+      return options.healthCheck ? options.healthCheck() : true
     },
-    getOpenClawAgentRunDefaultsReady: () => true,
+    getOpenClawAgentRunDefaultsReady: () => options.defaultsReady ?? true,
     ensureOpenclawAgentRunConfigDefaults: async (agentId) => {
       if (agentId) ensuredAgentIds.push(agentId)
+      await options.prepareDefaults?.(agentId)
     },
-    gatewayChatAttachmentsFromTurnAttachments: async () => options.attachments || [],
+    gatewayChatAttachmentsFromTurnAttachments: async (_attachments, signal) => options.prepareAttachments ? options.prepareAttachments(signal) : options.attachments || [],
     normalizeFastMode: (value) => value === 'auto' ? 'auto' : value === 'on' ? true : null,
     beginGatewayChatRun: (params) => ({ ...params }),
     finishGatewayChatRun: (record, status, output) => {
@@ -111,13 +118,15 @@ function createHarness(options: {
       clientOptions = createdOptions
       const client: GatewayClientLike = {
         start: () => {
+          const startError = options.startError?.()
+          if (startError) throw startError
           queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
         },
         stop: () => {
           stopped = true
         },
         request: async (method, params, requestOptions) => {
-          requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs })
+          requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs, signal: requestOptions?.signal })
           if (method === 'sessions.compact') return options.compactResult ?? { ok: true, compacted: true }
           if (method === 'chat.send') {
             const sendError = typeof options.sendError === 'function' ? options.sendError() : options.sendError
@@ -145,7 +154,7 @@ function createHarness(options: {
           }
           if (method === 'chat.history') {
             if (typeof options.history === 'function') {
-              return (options.history as (params: unknown) => unknown)(params)
+              return (options.history as (params: unknown, requestOptions?: { timeoutMs?: number | null; signal?: AbortSignal }) => unknown)(params, requestOptions)
             }
             return options.history ?? {
               messages: [
@@ -209,6 +218,158 @@ test('compactSession uses the canonical Gateway session key', async () => {
   const request = harness.requests.find((entry) => entry.method === 'sessions.compact')
   assert.equal(isRecord(request?.params) && request.params.key, 'agent:agent-alpha:control-center:console')
   assert.equal(isRecord(request?.params) && request.params.agentId, 'agent-alpha')
+  harness.service.stopClient('test complete')
+})
+
+test('a cancelled request does not prepare or dispatch Gateway work', async () => {
+  const harness = createHarness()
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'do not send', sessionId: 'cancelled',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  }), { name: 'AbortError' })
+  assert.equal(harness.requests.length, 0)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.deepEqual(harness.ensuredAgentIds, [])
+  assert.equal(harness.finishes.length, 0)
+})
+
+test('cancelling during cold Gateway prewarm releases the turn without stopping shared startup', async () => {
+  let healthCheckStarted = false
+  let releaseHealthCheck!: (healthy: boolean) => void
+  const harness = createHarness({
+    healthCheck: () => new Promise<boolean>((resolve) => {
+      healthCheckStarted = true
+      releaseHealthCheck = resolve
+    }),
+  })
+  const controller = new AbortController()
+  const pending = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'cancel during cold start', sessionId: 'cold-cancel',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  })
+  await waitUntil(() => healthCheckStarted)
+
+  controller.abort()
+  const outcome = await Promise.race([
+    pending.then(() => 'resolved', (error: unknown) => error instanceof Error && error.name === 'AbortError' ? 'aborted' : 'failed'),
+    delay(40).then(() => 'still-waiting'),
+  ])
+
+  releaseHealthCheck(true)
+  await assert.rejects(pending, { name: 'AbortError' })
+  await waitUntil(() => harness.service.ready())
+  assert.equal(outcome, 'aborted')
+  assert.equal(harness.requests.some((entry) => entry.method === 'chat.send'), false)
+  harness.service.stopClient('test complete')
+})
+
+test('a cancelled compaction is not sent even when the Gateway is warm', async () => {
+  const harness = createHarness()
+  await harness.service.prewarm('test')
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'cancelled', signal: controller.signal }), { name: 'AbortError' })
+  assert.equal(harness.requests.some((entry) => entry.method === 'sessions.compact'), false)
+  harness.service.stopClient('test complete')
+})
+
+test('an older prewarm finishing after reset cannot erase the newer prewarm', async () => {
+  const releases: Array<() => void> = []
+  const harness = createHarness({
+    defaultsReady: false,
+    prepareDefaults: () => new Promise<void>((resolve) => { releases.push(resolve) }),
+  })
+  const first = harness.service.prewarm('first')
+  await waitUntil(() => releases.length === 1)
+  harness.service.stopClient('reset')
+  const second = harness.service.prewarm('second')
+  await waitUntil(() => releases.length === 2)
+  releases[0]()
+  await first
+  assert.equal(harness.service.prewarming(), true)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.client, null)
+  assert.equal(harness.service.prewarm('third'), second)
+  releases[1]()
+  await second
+  assert.equal(harness.service.prewarming(), false)
+  harness.service.stopClient('test complete')
+})
+
+test('healthy Gateway prewarm shares the client startup health probe', async () => {
+  const harness = createHarness()
+  await harness.service.prewarm('healthy')
+  assert.equal(harness.healthChecks, 1)
+  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need another start request')
+  assert.ok(harness.client)
+  harness.service.stopClient('test complete')
+})
+
+test('Gateway prewarm starts an offline Gateway and verifies it before connecting', async () => {
+  let checks = 0
+  const harness = createHarness({ healthCheck: async () => ++checks > 1 })
+  await harness.service.prewarm('offline')
+  assert.equal(harness.healthChecks, 2)
+  assert.equal(harness.ensuredGateway, 1)
+  assert.ok(harness.client)
+  harness.service.stopClient('test complete')
+})
+
+test('a stopped startup cannot replace a newer Gateway client', async () => {
+  const releases: Array<(healthy: boolean) => void> = []
+  const harness = createHarness({ healthCheck: () => new Promise<boolean>((resolve) => { releases.push(resolve) }) })
+  const first = harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'old' })
+  const rejected = assert.rejects(first, { name: 'AbortError' })
+  await waitUntil(() => releases.length === 1)
+  harness.service.stopClient('reset')
+  const second = harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'new' })
+  await waitUntil(() => releases.length === 2)
+  releases[0](true)
+  await rejected
+  assert.equal(harness.client, null)
+  const third = harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'also-new' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(releases.length, 2)
+  releases[1](true)
+  assert.equal((await second).ok, true)
+  assert.equal((await third).ok, true)
+  assert.equal(harness.requests.filter((entry) => entry.method === 'sessions.compact').length, 2)
+  harness.service.stopClient('test complete')
+})
+
+test('a synchronous Gateway client startup failure is cleaned up and can be retried', async () => {
+  let starts = 0
+  const harness = createHarness({ startError: () => starts++ === 0 ? new Error('start failed') : undefined })
+  await assert.rejects(harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'first' }), /start failed/)
+  assert.equal(harness.stopped, true)
+  assert.equal(harness.service.ready(), false)
+  assert.equal((await harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'second' })).ok, true)
+  harness.service.stopClient('test complete')
+})
+
+test('cancellation during attachment preparation prevents Gateway dispatch', async () => {
+  let preparing = false
+  const harness = createHarness({ prepareAttachments: async (signal) => {
+    preparing = true
+    await new Promise<void>((_resolve, reject) => {
+      const rejectOnAbort = () => reject(Object.assign(new Error('attachment preparation aborted'), { name: 'AbortError' }))
+      if (signal?.aborted) rejectOnAbort()
+      else signal?.addEventListener('abort', rejectOnAbort, { once: true })
+    })
+    return []
+  } })
+  const controller = new AbortController()
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'do not send', sessionId: 'cancelled-during-preparation',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  })
+  await waitUntil(() => preparing)
+  controller.abort()
+  await assert.rejects(run, { name: 'AbortError' })
+  assert.equal(harness.requests.some((entry) => entry.method === 'chat.send'), false)
+  assert.equal(harness.finishes.length, 0)
   harness.service.stopClient('test complete')
 })
 
@@ -293,14 +454,15 @@ test('runTurn sends Gateway chat payloads and uses a visible terminal reply with
     fastMode: 'auto',
     timeoutMs: 100,
     cwd: process.cwd(),
+    agentRunDefaultsReady: true,
     streamObserverId: stream.observer.id,
   })
 
   const send = harness.requests.find((request) => request.method === 'chat.send')
   assert.ok(send)
-  assert.deepEqual(harness.ensuredAgentIds, ['agent-alpha'], 'Gateway chat startup repair should be scoped to its selected agent')
-  assert.ok(harness.ensuredGateway >= 1, 'first message should complete the Gateway prewarm barrier')
-  assert.ok(harness.healthChecks >= 1)
+  assert.deepEqual(harness.ensuredAgentIds, [], 'Gateway chat should reuse the defaults prepared by the agent-turn layer')
+  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need a redundant start request')
+  assert.equal(harness.healthChecks, 1, 'first-message prewarm and client startup share one health probe')
   assert.equal(harness.clientOptions?.clientName, 'gateway-client')
   assert.equal(harness.clientOptions?.mode, 'backend')
   assert.ok(harness.clientOptions?.scopes.includes('operator.talk.secrets'))
@@ -350,6 +512,8 @@ test('tool stream forwards command input and output with its call identity', asy
   assert.equal(steps[0].data.command, 'echo hello')
   assert.match(String(steps[0].data.toolInput), /\[redacted\]/)
   assert.equal(steps[1].data.toolOutput, 'hello')
+  assert.equal(steps[0].data.activityType, 'tool.started')
+  assert.equal(steps[1].data.activityType, 'tool.finished')
   assert.equal(harness.service.abortRun(runId, 'test complete'), true)
   await assert.rejects(turn, /stopped by operator/)
   stream.dispose()
@@ -467,6 +631,41 @@ test('runTurn falls back to chat.message.get for placeholder history rows', asyn
   assert.equal(isRecord(messageGet.params) && messageGet.params.maxChars, 1_000_000)
   assert.equal(JSON.parse(result.stdout).text, 'Expanded final text')
   assert.equal(harness.finishes.at(-1)?.status, 'completed')
+})
+
+test('runTurn aborts transcript recovery when the request is cancelled after a terminal event', async () => {
+  const controller = new AbortController()
+  let historySignal: AbortSignal | undefined
+  const harness = createHarness({
+    finalPayload: (runId) => ({ runId, state: 'final' }),
+    history: (_params: unknown, requestOptions?: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+      historySignal = requestOptions?.signal
+      const onAbort = () => reject(Object.assign(new Error('chat.history aborted'), { name: 'AbortError' }))
+      if (historySignal?.aborted) onAbort()
+      else historySignal?.addEventListener('abort', onAbort, { once: true })
+    }),
+  })
+
+  const pending = harness.service.runTurn({
+    agentId: 'agent-history-abort',
+    message: 'wait for transcript recovery',
+    sessionId: 'session-history-abort',
+    thinking: 'off',
+    timeoutMs: 1000,
+    cwd: process.cwd(),
+    signal: controller.signal,
+  })
+
+  try {
+    await waitUntil(() => harness.requests.some((request) => request.method === 'chat.history'))
+    assert.equal(historySignal, controller.signal)
+    controller.abort()
+    await assert.rejects(pending, { name: 'AbortError' })
+    assert.equal(harness.finishes.at(-1)?.status, 'aborted')
+  } finally {
+    controller.abort()
+    harness.service.stopClient('transcript recovery cancellation test complete')
+  }
 })
 
 test('runTurn isolates fresh Gateway chat turns from stable requested session keys', async () => {
@@ -687,6 +886,85 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
 })
 
+test('Gateway event gaps reconcile saved terminal history without waiting for a disconnect', async () => {
+  let acceptedRunId = ''
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => ({
+      messages: [
+        { role: 'user', idempotencyKey: acceptedRunId, text: 'recover the missing event' },
+        { role: 'assistant', __openclaw: { runId: acceptedRunId }, text: 'Recovered after event gap' },
+      ],
+      sessionInfo: { hasActiveRun: false, activeRunIds: [] },
+    }),
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-event-gap',
+    message: 'recover the missing event',
+    sessionId: 'session-event-gap',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onGap?.({ expected: 12, received: 14 })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.startup'))
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Recovered after event gap/)
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+})
+
+test('a second Gateway gap during reconciliation schedules one fresh history read', async () => {
+  let acceptedRunId = ''
+  let releaseFirstRead: ((value: unknown) => void) | undefined
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      if (startupCalls === 1) return new Promise((resolve) => { releaseFirstRead = resolve })
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'recover after two gaps' },
+          { role: 'assistant', __openclaw: { runId: acceptedRunId }, text: 'Recovered after second gap' },
+        ],
+        sessionInfo: { hasActiveRun: false, activeRunIds: [] },
+      }
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-repeated-gap',
+    message: 'recover after two gaps',
+    sessionId: 'session-repeated-gap',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onGap?.({ expected: 30, received: 32 })
+  await waitUntil(() => startupCalls === 1)
+  harness.clientOptions?.onGap?.({ expected: 32, received: 34 })
+  releaseFirstRead?.({
+    messages: [{ role: 'user', idempotencyKey: acceptedRunId, text: 'recover after two gaps' }],
+    inFlightRun: { runId: acceptedRunId },
+  })
+
+  await waitUntil(() => startupCalls === 2)
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Recovered after second gap/)
+  assert.equal(startupCalls, 2)
+})
+
 test('gatewayPayloadChatState normalizes Gateway terminal and delta states', () => {
   assert.equal(gatewayPayloadChatState({ state: 'chat.delta' }), 'delta')
   assert.equal(gatewayPayloadChatState({ status: 'completed' }), 'final')
@@ -715,4 +993,29 @@ test('Gateway failure placeholders are failures, not successful replies or stale
   assert.equal(result.code, 1)
   assert.equal(JSON.parse(result.stdout).text, '')
   assert.match(result.stderr, /without a visible assistant transcript/)
+})
+
+test('forwards public preamble snapshots and does not expose other item streams', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const events: Array<{ event: string; data: Record<string, unknown> }> = []
+  const stream = harness.service.registerStreamObserver((event, data) => events.push({ event, data }))
+  const turn = harness.service.runTurn({
+    agentId: 'agent-commentary', agentName: 'Agent', message: 'inspect', sessionId: 'commentary',
+    timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id,
+  })
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')
+  const runId = isRecord(send?.params) && typeof send.params.idempotencyKey === 'string' ? send.params.idempotencyKey : ''
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'item', data: {
+    kind: 'preamble', itemId: 'item-1', phase: 'update', progressText: 'I will inspect it. [hidden]private[/hidden]',
+  } } })
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'item', data: {
+    kind: 'reasoning', itemId: 'item-2', progressText: 'private reasoning',
+  } } })
+  const commentary = events.filter((entry) => entry.event === 'commentary')
+  assert.deepEqual(commentary.map((entry) => entry.data), [{ text: 'I will inspect it. ', itemId: 'item-1' }])
+  assert.equal(harness.service.abortRun(runId, 'test complete'), true)
+  await assert.rejects(turn, /stopped by operator/)
+  stream.dispose()
+  harness.service.stopClient('test complete')
 })

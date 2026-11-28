@@ -509,6 +509,18 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     return result.code === 0 ? cleanGcloudConfigValue(result.stdout) : ''
   }
 
+  async function resolveGoogleSpeechAuth(signal?: AbortSignal) {
+    const project = await runGcloudAsync(['config', 'get-value', 'project', '--configuration=automnia-speech', '--quiet'], 5000, signal)
+    const projectId = project.code === 0 ? cleanGcloudConfigValue(project.stdout) : ''
+    if (projectId) {
+      const token = await runGcloudAsync(['auth', 'print-access-token', '--configuration=automnia-speech', '--quiet'], 10000, signal)
+      if (token.code !== 0 || !token.stdout) return null
+      return { projectId, accessToken: token.stdout }
+    }
+    const auth = await resolveGoogleVertexRequestAuth({}, signal)
+    return auth?.type === 'oauth' && auth.projectId ? { projectId: auth.projectId, accessToken: auth.accessToken } : null
+  }
+
   async function resolveGoogleVertexGcloudAccessTokenAsync(includeApplicationDefault = true, signal?: AbortSignal) {
     if (includeApplicationDefault) {
       const adc = await runGcloudAsync(['auth', 'application-default', 'print-access-token', '--quiet'], 10000, signal)
@@ -1222,6 +1234,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     resolveGoogleOAuthClientConfig,
     resolveGoogleOAuthForRequest,
     resolveGoogleProjectId,
+    resolveGoogleSpeechAuth,
     resolveGoogleVertexAccessTokenForProcessEnv,
     resolveGoogleVertexApplicationDefaultAuth,
     resolveGoogleVertexGcloudAccessToken,

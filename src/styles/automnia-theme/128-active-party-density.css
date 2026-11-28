@@ -203,52 +203,8 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slo
   pointer-events: auto !important;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slot-position {
-  position: absolute;
-  z-index: 5;
-  right: 4px;
-  bottom: 4px;
-  width: 16px;
-  min-width: 16px;
-  min-height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  color: #d8e1e6;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  text-align: center;
-  text-align-last: center;
-  cursor: pointer;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slot-position:hover,
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slot-position:focus-visible {
-  border: 0;
-  background: transparent;
-  outline: 1px solid rgba(176, 205, 216, .48);
-  outline-offset: 2px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot:has(.party-slot-position) .party-slot-content {
-  padding-right: 28px !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot:has(.party-slot-position)::before,
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot:has(.party-slot-position)::after {
-  display: none !important;
-}
-
 @media (pointer: coarse) {
-  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot:has(.party-slot-position) {
-    min-height: 128px !important;
-  }
-
-  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] :is(.party-slot-remove, .party-slot-position) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .party-slot-remove {
     min-width: 44px !important;
     min-height: 44px !important;
   }

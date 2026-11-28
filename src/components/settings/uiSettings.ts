@@ -18,6 +18,7 @@ export type AutomniaUiSettings = {
 }
 
 export const UI_SETTINGS_STORAGE_KEY = 'automnia-ui-settings-v1'
+export const UI_SETTINGS_APPLIED_EVENT = 'automnia:ui-settings-applied'
 
 export const DEFAULT_UI_SETTINGS: AutomniaUiSettings = {
   accentMode: 'reference',
@@ -85,6 +86,7 @@ export function applyUiSettings(settings: AutomniaUiSettings): void {
   root.classList.toggle('dui-no-blue-forms', settings.accentMode === 'no-blue')
   root.classList.toggle('dui-high-contrast', settings.highContrast)
   root.classList.toggle('dui-reduced-glow', settings.reducedGlow)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(UI_SETTINGS_APPLIED_EVENT))
 }
 
 export function applyStoredUiSettings(): AutomniaUiSettings {

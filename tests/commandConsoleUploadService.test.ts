@@ -65,6 +65,17 @@ test('command console upload service strips traversal segments from upload sourc
   assert.equal(await fs.readFile(attachment.path, 'utf-8'), '# Notes\n')
 })
 
+test('cancelled Gateway attachment preparation skips upload scanning', async (t) => {
+  const root = await createTempUploadsRoot(t)
+  const uploadsDir = path.join(root, 'not-created')
+  const service = createCommandConsoleUploadService({ uploadsDir })
+  const controller = new AbortController()
+  controller.abort()
+
+  await assert.rejects(service.gatewayAttachmentsFromTurnAttachments([], controller.signal), { name: 'AbortError' })
+  await assert.rejects(fs.stat(uploadsDir), { code: 'ENOENT' })
+})
+
 test('command console upload service accepts supported extension and MIME fallback upload types', async (t) => {
   const uploadsDir = await createTempUploadsRoot(t)
   let uploadIndex = 0

@@ -27,6 +27,7 @@ const runtimeProjectionState = readWorkspaceFile('src/store/runtimeProjectionSta
 const commandConsoleState = readWorkspaceFile('src/store/commandConsoleState.ts')
 const agentConfigState = readWorkspaceFile('src/store/agentConfigState.ts')
 const missionState = readWorkspaceFile('src/store/missionState.ts')
+const missionProjection = readWorkspaceFile('src/store/missionProjection.ts')
 const nexusPersistence = readWorkspaceFile('src/store/nexusPersistence.ts')
 const stateSplitTest = readWorkspaceFile('tests/nexusStoreStateSplit.test.ts')
 const packageJson = JSON.parse(readWorkspaceFile('package.json')) as { scripts?: Record<string, string> }
@@ -172,6 +173,8 @@ assert.match(agentConfigState, /export function sanitizeAgentForPersistentStore/
 assert.doesNotMatch(agentConfigState, /\bmissionDraft\b|\bmissionHistory\b|\bmissionReports\b/, 'agent config state module should not own mission fields')
 assert.match(missionState, /export interface NexusMissionState/, 'mission state module should own mission persistence shape')
 assert.match(missionState, /export function makeMissionState/, 'mission state module should own mission initial state construction')
+assert.match(missionProjection, /export function backendMissionToRun/, 'mission projection module should own backend mission mapping')
+assert.match(missionProjection, /export function backendEventToMissionEvent/, 'mission projection module should own backend event mapping')
 assert.match(missionState, /export function mergeMissionState/, 'mission state module should own mission hydration')
 assert.match(missionState, /export function partializeMissionState/, 'mission state module should own mission partialization')
 assert.doesNotMatch(missionState, /\bagents\b|\bactivePartyIds\b|\bconfirmedPartyIds\b|\bretiredAgentIds\b/, 'mission state module should not own agent config fields')

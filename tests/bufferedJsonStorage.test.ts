@@ -51,3 +51,18 @@ test('invalid storage JSON does not crash hydration', () => {
   assert.equal(storage.getItem('nexus'), null)
   assert.equal(errors.length, 1)
 })
+
+test('a failed removal cannot resurrect a buffered write on a later flush', () => {
+  let writes = 0
+  const errors: unknown[] = []
+  const { storage, flush } = createBufferedJsonStorage(() => ({
+    getItem: () => null,
+    setItem: () => { writes += 1 },
+    removeItem: () => { throw new Error('storage unavailable') },
+  }), (error) => errors.push(error))
+  storage.setItem('nexus', { state: { title: 'pending' } })
+  storage.removeItem('nexus')
+  flush()
+  assert.equal(writes, 0)
+  assert.equal(errors.length, 1)
+})

@@ -1,19 +1,33 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { safeMarkdownUrl } from '../../utils/markdownUrl'
+import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
 
 function inline(text: string): ReactNode {
   if (text.length > 16_384) return text
   const parts: ReactNode[] = []
-  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|\[([^\]\n]{1,200})\]\(([^)\s]{1,2048})\)/g
+  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|\[([^\]\n]{1,200})\]\(([^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})/gi
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) parts.push(text.slice(offset, match.index))
     if (match[1]) parts.push(<code key={match.index} className="rounded border border-white/10 bg-white/5 px-1 font-mono text-[0.92em]">{match[1]}</code>)
     else if (match[2]) parts.push(<strong key={match.index} className="font-semibold text-slate-100">{match[2]}</strong>)
-    else {
+    else if (match[3]) {
       const href = safeMarkdownUrl(match[4])
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[3]}</a> : match[0])
+    } else {
+      const raw = match[5]
+      let end = raw.length
+      while (end > 0 && /[.,!?;:]/.test(raw[end - 1])) end -= 1
+      for (const [open, close] of [['(', ')'], ['[', ']'], ['{', '}']]) {
+        const visible = raw.slice(0, end)
+        const opens = visible.split(open).length
+        let closes = visible.split(close).length
+        while (raw[end - 1] === close && closes > opens) { end -= 1; closes -= 1 }
+      }
+      const urlText = raw.slice(0, end)
+      const href = safeMarkdownUrl(urlText)
+      parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
     }
     offset = match.index + match[0].length
   }
@@ -92,16 +106,23 @@ export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
 }) {
   const [visibleText, setVisibleText] = useState(() => animate ? '' : text)
   const visibleTextRef = useRef(visibleText)
-  const shouldAnimateRef = useRef(animate)
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && (document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches))
 
   useEffect(() => {
-    shouldAnimateRef.current = shouldAnimateRef.current || animate
-    if (!shouldAnimateRef.current) {
-      visibleTextRef.current = text
-      const frame = window.requestAnimationFrame(() => setVisibleText(text))
-      return () => window.cancelAnimationFrame(frame)
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReducedMotion(document.documentElement.dataset.duiMotion === 'reduced' || media.matches)
+    window.addEventListener(UI_SETTINGS_APPLIED_EVENT, update)
+    media.addEventListener('change', update)
+    update()
+    return () => {
+      window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, update)
+      media.removeEventListener('change', update)
     }
-    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  }, [])
+
+  useEffect(() => {
+    if (!animate || reducedMotion) {
       visibleTextRef.current = text
       const frame = window.requestAnimationFrame(() => setVisibleText(text))
       return () => window.cancelAnimationFrame(frame)
@@ -112,6 +133,13 @@ export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
       return () => window.cancelAnimationFrame(frame)
     }
     if (visibleTextRef.current === text) return
+    // Buffered replies can arrive all at once. Do not keep a complete answer
+    // hidden behind several seconds of artificial typing animation.
+    if (text.length - visibleTextRef.current.length > 2048) {
+      visibleTextRef.current = text
+      const frame = window.requestAnimationFrame(() => setVisibleText(text))
+      return () => window.cancelAnimationFrame(frame)
+    }
 
     let frame = 0
     let lastFrameAt = performance.now()
@@ -138,7 +166,7 @@ export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
 
     frame = window.requestAnimationFrame(revealNext)
     return () => window.cancelAnimationFrame(frame)
-  }, [animate, text])
+  }, [animate, text, reducedMotion])
 
   const revealing = visibleText !== text
   return (

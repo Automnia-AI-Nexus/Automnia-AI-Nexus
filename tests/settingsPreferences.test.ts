@@ -107,6 +107,7 @@ test('speech settings migrate old records and normalize every functional control
 
   saveSpeechSettings({
     mode: 'local',
+    microphoneEnabled: false,
     autoStop: false,
     pauseDurationMs: 99_000,
     maxRecordingSeconds: 2,
@@ -118,6 +119,9 @@ test('speech settings migrate old records and normalize every functional control
     language: '',
     vocabulary: '',
     microphoneDeviceId: '',
+    microphoneEnabled: false,
+    googleProjectId: '',
+    googleLocation: 'us',
     mode: 'local',
     autoStop: false,
     pauseDurationMs: 3_000,

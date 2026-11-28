@@ -408,7 +408,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'settings-account' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
+      if (target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)

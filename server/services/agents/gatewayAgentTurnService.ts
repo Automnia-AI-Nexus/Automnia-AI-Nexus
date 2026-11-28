@@ -9,6 +9,7 @@ export type AgentTurnStreamEmitter = (event: string, data: Record<string, unknow
 export type GatewayAgentTurnContext = {
   executionWorkspace: string
   doctrineWorkspace: string
+  agentName?: string
 }
 
 export type GatewayAgentTurnResult = {
@@ -30,8 +31,6 @@ export type GatewayAgentTurnServiceOptions = {
   isRetiredAgentId: (agentId: string) => boolean
   streamObserver: (id?: string) => { emit: AgentTurnStreamEmitter } | null | undefined
   ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<void>
-  /** Reconcile the Agent Editor's durable model into OpenClaw before dispatch. */
-  synchronizeAgentModelSelectionForRuntime?: (agentId: string) => Promise<void>
   readOpenclawConfig: () => Promise<unknown>
   ensureAgentRuntimeHealthPreflight: (agentId: string, runtimeConfig: unknown) => Promise<unknown>
   ensureAgentSandboxCompatibleWithHost: (agentId: string) => Promise<unknown>
@@ -56,11 +55,12 @@ export type GatewayAgentTurnServiceOptions = {
   agentTurnSessionScope: (agentId: string, requestedSessionKey?: string) => string
   agentTurnSessions: Map<string, string>
   deleteProviderConversationHistory: (sessionId: string) => void
+  /** Compatibility fallback for callers whose run context has no local display name. */
+  getPartyMembers?: () => Promise<Array<{ id: string; name: string }>>
   resolveFilenameHintsForMessage: (
     message: string,
     executionWorkspace: string,
   ) => Promise<{ message: string }>
-  getPartyMembers: () => Promise<Array<{ id: string; name?: string }>>
   composeAgentDoctrinePrompt: (
     agentId: string,
     message: string,
@@ -95,6 +95,8 @@ export type GatewayAgentTurnServiceOptions = {
     fastMode?: AgentTurnFastModePreference
     timeoutMs: number
     cwd: string
+    /** The calling service has already reconciled the agent's runtime config. */
+    agentRunDefaultsReady?: boolean
     streamObserverId: string
     signal: AbortSignal
   }) => Promise<GatewayAgentTurnResult>
@@ -134,6 +136,48 @@ function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
 }
 
 export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOptions) {
+  let promptDumpQueue = Promise.resolve()
+
+  function queuePromptDump(
+    payload: Parameters<GatewayAgentTurnServiceOptions['appendAgentPromptDump']>[0],
+    signal?: AbortSignal,
+  ) {
+    if (signal?.aborted) return Promise.resolve()
+
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => { markStarted = resolve })
+    const queuedWrite = promptDumpQueue
+      .then(() => {
+        if (signal?.aborted) {
+          markStarted()
+          return undefined
+        }
+        // Start the file append without waiting for disk completion. Its
+        // synchronous setup may cancel the turn, so let the caller check the
+        // signal before it dispatches the Gateway request.
+        const write = options.appendAgentPromptDump(payload)
+        markStarted()
+        return write
+      })
+      .catch(() => undefined)
+      .finally(markStarted)
+    promptDumpQueue = queuedWrite
+
+    if (!signal) return started
+    return new Promise<void>((resolve) => {
+      let settled = false
+      const finish = () => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish, { once: true })
+      if (signal.aborted) finish()
+      void started.then(finish)
+    })
+  }
+
   async function runGatewayAgentTurnForStream(
     body: Record<string, unknown>,
     streamObserverId: string,
@@ -180,14 +224,15 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     }
 
     const isClawTalkRoute = /\bclawtalk\b/i.test(routeOptions.route)
-    emitGatewayStage(isClawTalkRoute ? 'Checking ClawTalk runtime requirements.' : 'Checking Gateway runtime configuration.')
+    if (isClawTalkRoute) emitGatewayStage('Checking ClawTalk runtime requirements.')
+    else emitGatewayStage('Preparing Gateway runtime configuration.')
     await options.ensureOpenclawAgentRunConfigDefaults(agent)
-    await options.synchronizeAgentModelSelectionForRuntime?.(agent)
     // Resolve the agent's persisted sandbox policy before the first Gateway
     // dispatch on every route. Without this check, a newly created agent can
     // reach OpenClaw with its default Docker-backed sandbox, fail its first
     // message when Docker is unavailable, and only then be corrected by the
-    // retry path.
+    // retry path. This projection also synchronizes the persisted model choice
+    // so one config read/write pass covers both concerns.
     await options.ensureAgentSandboxCompatibleWithHost(agent)
     if (isClawTalkRoute) {
       const runtimeConfig = await options.readOpenclawConfig()
@@ -212,14 +257,17 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       agentPrimaryModelId,
       clawTalkIntent ? 'off' : requestedThinking,
     )
-    const effectiveFastMode = await options.resolveEffectiveAgentFastMode(agent, requestedFastMode)
+    emitGatewayStage('Resolving agent workspace.')
+    const [effectiveFastMode, configuredTimeoutSeconds, context] = await Promise.all([
+      options.resolveEffectiveAgentFastMode(agent, requestedFastMode),
+      options.resolveEffectiveAgentWorkTimeoutSeconds(agent, requestedTimeoutSeconds),
+      options.resolveAgentRunContext(agent),
+    ])
     const policyTimeoutSeconds = Math.max(
-      await options.resolveEffectiveAgentWorkTimeoutSeconds(agent, requestedTimeoutSeconds),
+      configuredTimeoutSeconds,
       options.openClawAgentTurnTimeoutFloorSeconds,
     )
     const effectiveTimeoutSeconds = policyTimeoutSeconds
-    emitGatewayStage('Resolving agent workspace.')
-    const context = await options.resolveAgentRunContext(agent)
     const sessionScope = options.agentTurnSessionScope(agent, requestedSessionKey)
     const explicitFreshSession = /^\s*\/new\b/i.test(rawMessage)
     // Compact prompts must not erase the conversation on every Gemini turn.
@@ -236,10 +284,12 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     options.agentTurnSessions.set(sessionScope, sessionId)
 
     emitGatewayStage('Preparing Gateway chat message.')
-    const party = await options.getPartyMembers().catch(() => [])
-    const self = party.find((member) => member.id === agent)
-    const agentName = self?.name?.trim() || agent
-    const identityLine = self?.name ? `You are ${self.name} (${agent}).` : `You are ${agent}.`
+    const configuredAgentName = context.agentName?.trim()
+      || (await options.getPartyMembers?.()
+        .then((party) => party.find((member) => member.id === agent)?.name?.trim())
+        .catch(() => undefined))
+    const agentName = configuredAgentName || agent
+    const identityLine = configuredAgentName ? `You are ${configuredAgentName} (${agent}).` : `You are ${agent}.`
     const enforcedMessage = [
       identityLine,
       'Do not claim to be any other person or agent.',
@@ -267,7 +317,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const runCwd = options.runCwdForContext(context)
     const openClawTimeoutMs = options.agentWorkTimeoutWrapperMs(effectiveTimeoutSeconds)
 
-    await options.appendAgentPromptDump({
+    await queuePromptDump({
       route: routeOptions.route,
       agent,
       sessionId,
@@ -279,8 +329,9 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       intentMessage,
       finalMessage: gatewayMessage,
       note: routeOptions.note,
-    })
+    }, signal)
 
+    if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
     emitGatewayStage('Connecting Gateway chat client.', { sessionId })
     let result = await options.runGatewayChatTurn({
       agentId: agent,
@@ -294,9 +345,11 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       fastMode: effectiveFastMode,
       timeoutMs: openClawTimeoutMs,
       cwd: runCwd,
+      agentRunDefaultsReady: true,
       streamObserverId,
       signal,
     })
+    if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted after Gateway dispatch')
 
     // A Gateway run can complete successfully at the transport layer while
     // returning no visible assistant message (for example after a stale or
@@ -306,10 +359,8 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     if (isGatewayNoReplyResult(result) && !signal.aborted) {
       const staleSessionId = sessionId
       sessionId = randomUUID()
-      options.deleteProviderConversationHistory(staleSessionId)
-      options.agentTurnSessions.set(sessionScope, sessionId)
       emitGatewayStage('Resetting the conversation and retrying for a visible reply.', { sessionId, retry: 'no-visible-reply' })
-      await options.appendAgentPromptDump({
+      await queuePromptDump({
         route: routeOptions.route,
         agent,
         sessionId,
@@ -321,7 +372,10 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         intentMessage,
         finalMessage: getFullGatewayMessage(),
         note: `${routeOptions.note}; no visible Gateway reply retry using a fresh session`,
-      })
+      }, signal)
+      if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before no-reply recovery')
+      options.deleteProviderConversationHistory(staleSessionId)
+      options.agentTurnSessions.set(sessionScope, sessionId)
       result = await options.runGatewayChatTurn({
         agentId: agent,
         agentName,
@@ -360,11 +414,9 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       } else if (reconciled && !signal.aborted) {
         const staleSessionId = sessionId
         sessionId = randomUUID()
-        options.deleteProviderConversationHistory(staleSessionId)
-        options.agentTurnSessions.set(sessionScope, sessionId)
         agentPrimaryModelId = options.readAgentPrimaryModelIdSync(agent)
         emitGatewayStage('Retrying your message on the refreshed billing route.', { sessionId, retry: 'billing-access-recovery' })
-        await options.appendAgentPromptDump({
+        await queuePromptDump({
           route: routeOptions.route,
           agent,
           sessionId,
@@ -376,7 +428,10 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
           intentMessage,
           finalMessage: getFullGatewayMessage(),
           note: `${routeOptions.note}; billing/auth recovery retry using a fresh Gateway session`,
-        })
+        }, signal)
+        if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before billing recovery')
+        options.deleteProviderConversationHistory(staleSessionId)
+        options.agentTurnSessions.set(sessionScope, sessionId)
         result = await options.runGatewayChatTurn({
           agentId: agent,
           agentName,
@@ -394,13 +449,11 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         })
       }
     }
-    if (isClawTalkRoute && isStaleCodexSessionGenerationFailure(result)) {
+    if (isClawTalkRoute && !signal.aborted && isStaleCodexSessionGenerationFailure(result)) {
       const staleSessionId = sessionId
       sessionId = randomUUID()
-      options.deleteProviderConversationHistory(staleSessionId)
-      options.agentTurnSessions.set(sessionScope, sessionId)
       emitGatewayStage('Resetting a stale Codex session and retrying your message once.', { sessionId, retry: 'stale-codex-session' })
-      await options.appendAgentPromptDump({
+      await queuePromptDump({
         route: routeOptions.route,
         agent,
         sessionId,
@@ -412,7 +465,10 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         intentMessage,
         finalMessage: getFullGatewayMessage(),
         note: `${routeOptions.note}; stale Codex session retry using a fresh Gateway session`,
-      })
+      }, signal)
+      if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before stale-session recovery')
+      options.deleteProviderConversationHistory(staleSessionId)
+      options.agentTurnSessions.set(sessionScope, sessionId)
       result = await options.runGatewayChatTurn({
         agentId: agent,
         agentName,
@@ -429,6 +485,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         signal,
       })
     }
+    if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during recovery')
     let reply = options.extractAgentReply(result.stdout, result.stderr)
     if (isContextOverflowResult(result, reply) && !signal.aborted) {
       const recoveryMessage = buildContextOverflowContinuationPrompt(getFullGatewayMessage(), effectiveMessage)
@@ -446,13 +503,14 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         }).catch(() => null)
         if (compaction?.ok && compaction.compacted && !signal.aborted) {
           compactedInPlace = true
-          await options.appendAgentPromptDump({
+          await queuePromptDump({
             route: routeOptions.route, agent, sessionId, thinking: effectiveThinking,
             fastMode: effectiveFastMode, timeoutSeconds: effectiveTimeoutSeconds,
             cwd: runCwd, requestMessage: rawMessage, intentMessage,
             finalMessage: recoveryMessage,
             note: `${routeOptions.note}; native Gateway session compaction recovery`,
-          })
+          }, signal)
+          if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before context compaction recovery')
           result = await options.runGatewayChatTurn({
             agentId: agent, agentName, message: recoveryMessage,
             attachments: requestedAttachments, sessionId, requestedSessionKey,
@@ -470,17 +528,17 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       if (!compactedInPlace || isContextOverflowResult(result, reply)) {
         const staleSessionId = sessionId
         sessionId = randomUUID()
-        options.deleteProviderConversationHistory(staleSessionId)
-        options.agentTurnSessions.set(sessionScope, sessionId)
         emitGatewayStage('Resetting the conversation and continuing your request.', { sessionId, retry: 'context-overflow' })
-        await options.appendAgentPromptDump({
+        await queuePromptDump({
           route: routeOptions.route, agent, sessionId, thinking: effectiveThinking,
           fastMode: effectiveFastMode, timeoutSeconds: effectiveTimeoutSeconds,
           cwd: runCwd, requestMessage: rawMessage, intentMessage,
           finalMessage: recoveryMessage,
           note: `${routeOptions.note}; bounded fresh-session context overflow recovery`,
-        })
+        }, signal)
         if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before context recovery')
+        options.deleteProviderConversationHistory(staleSessionId)
+        options.agentTurnSessions.set(sessionScope, sessionId)
         result = await options.runGatewayChatTurn({
           agentId: agent, agentName, message: recoveryMessage,
           attachments: requestedAttachments, sessionId, requestedSessionKey,
@@ -491,6 +549,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         if (reply) streamObserver?.emit('delta', { text: reply, replace: true, transport: 'gateway-chat' })
       }
     }
+    if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during context recovery')
     const contextOverflow = isContextOverflowResult(result, reply)
     const ok = result.code === 0 && !contextOverflow
     return {

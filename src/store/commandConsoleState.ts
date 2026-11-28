@@ -385,7 +385,13 @@ export function removeCommandConsoleDraftsForAgent(agentId: string, storage: Com
   try {
     for (let index = storage.length - 1; index >= 0; index -= 1) {
       const key = storage.key(index)
-      if (key?.startsWith(COMMAND_CONSOLE_DRAFT_PREFIX) && key.toLowerCase().includes(normalized)) {
+      if (!key?.startsWith(COMMAND_CONSOLE_DRAFT_PREFIX)) continue
+      const route = key.slice(COMMAND_CONSOLE_DRAFT_PREFIX.length)
+      const separator = route.indexOf(':')
+      const kind = route.slice(0, separator)
+      if (separator < 0 || !['direct', 'selected', 'party'].includes(kind)) continue
+      const recipientIds = route.slice(separator + 1).split(',').map((id) => id.toLowerCase())
+      if (recipientIds.includes(normalized)) {
         storage.removeItem(key)
         removed += 1
       }
