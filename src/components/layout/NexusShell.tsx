@@ -236,7 +236,9 @@ export function NexusShell() {
   // lower-powered PCs; polling also pauses when the window is not focused.
   const runtimeSummaryPollInterval = tab === 'monitor' ? 15000 : 30000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
-  const gatewayOnline = Boolean(runtimeStatus?.gateway.healthy || runtimeStatus?.gateway.processRunning)
+  const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
+  const gatewayOnline = Boolean(runtimeStatus?.gateway.healthy && !gatewayReconnecting)
+  const gatewayWaiting = !gatewayOnline && (gatewayReconnecting || runtimeStatus?.gateway.processRunning)
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
     || 'OpenClaw is applying startup migrations. The Gateway may restart several times while this completes.'
@@ -260,7 +262,9 @@ export function NexusShell() {
       .map((agentId) => agentsById.get(agentId))
       .find((agent) => Boolean(agent))
   }, [activeMission, activePartyIds, agents, missionRunning])
-  const workspaceState = gatewayMigration
+  const workspaceState = gatewayWaiting && !gatewayMigration
+    ? gatewayReconnecting ? 'Gateway reconnecting' : 'Gateway starting'
+    : gatewayMigration
     ? 'Gateway migration in progress'
     : tab === 'agents' || tab === 'chat'
       ? gatewayOnline
@@ -278,18 +282,14 @@ export function NexusShell() {
               : 'Connecting to runtime'
         : tab === 'monitor'
           ? gatewayOnline ? null : runtimeStatus ? 'Runtime offline' : 'Connecting to runtime'
-          : tab === 'settings'
-            ? null
-            : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
-  const workspaceStateTone = gatewayMigration
+          : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
+  const workspaceStateTone = gatewayMigration || gatewayWaiting
     ? 'active'
     : tab === 'agents' || tab === 'chat'
       ? gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
       : tab === 'missions'
         ? missionRunning ? 'active' : gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
-        : tab === 'settings'
-          ? 'healthy'
-          : gatewayOnline
+        : gatewayOnline
             ? 'healthy'
             : runtimeStatus
               ? 'offline'
@@ -683,11 +683,11 @@ export function NexusShell() {
                 data-indicator="gateway"
                 data-tone={gatewayMigration ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : runtimeStatus ? 'offline' : 'loading'}
-                tone={gatewayMigration ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
-                value={gatewayMigration ? 'MIGRATING' : gatewayOnline ? 'ON' : runtimeStatus ? 'OFF' : '...'}
-                title={gatewayMigration ? gatewayMigrationMessage : undefined}
-                live={gatewayMigration}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : runtimeStatus ? 'offline' : 'loading'}
+                tone={gatewayMigration || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
+                value={gatewayMigration ? 'MIGRATING' : gatewayOnline ? 'ON' : gatewayWaiting ? 'WAIT' : runtimeStatus ? 'OFF' : '...'}
+                title={gatewayMigration ? gatewayMigrationMessage : gatewayReconnecting ? 'Chat transport is reconnecting. The Gateway process is kept running.' : gatewayWaiting ? 'Gateway is running; waiting for health confirmation.' : undefined}
+                live
                 showDot={false}
               />
               <button

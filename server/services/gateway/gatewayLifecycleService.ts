@@ -657,6 +657,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         // plugin/channel sidecars finish loading.  Sidecars still start
         // asynchronously after the listener is available.
         AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer',
+        AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR: options.openClawStateRoot,
         // The injected ClawTalk and Telegram helpers prefer this alias when
         // both names exist. Refresh it as well so a stale parent-process
         // value cannot make the local traffic gate appear unauthorized.
@@ -742,8 +743,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))
       })
-      child.on('close', (code) => {
-        log.log(`[gateway] process exited (code=${code})`)
+      child.on('close', (code, signal) => {
+        log.log(`[gateway] process exited (code=${code}, signal=${signal || 'none'})`)
         gatewayLastExitAt = new Date().toISOString()
         gatewayLastExitCode = code ?? null
         options.pushGatewayLog('lifecycle', `process exited (code=${code ?? 'unknown'})`)
@@ -760,6 +761,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         }
         options.scheduleOpenClawSessionLockSweep('gateway process exit')
         const detail = options.compactGatewayLogMessage(options.redactSensitiveText(options.stripAnsi(`${stderr}\n${stdout}`)).trim(), 1200)
+        if (!options.isShuttingDown() && !gatewayAutoRestartPaused && (code !== 0 || signal)) {
+          options.pushGatewayLog('lifecycle', `Unexpected Gateway exit: pid=${child.pid ?? 'unknown'}, code=${code ?? 'unknown'}, signal=${signal || 'none'}${detail ? `; last output: ${detail}` : ''}`, 'error')
+        }
         settle(() => reject(new Error(`Gateway exited prematurely with code ${code}${detail ? `: ${detail}` : ''}`)))
         if (!options.isShuttingDown() && !gatewayAutoRestartPaused) {
           if (sawInvalidConfig) {

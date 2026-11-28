@@ -267,6 +267,9 @@ export class LightweightGatewayClient implements GatewayClientLike {
   private connectRetryTimer: NodeJS.Timeout | null = null
   private reconnectAttempt = 0
   private socketGeneration = 0
+  private handshakeTimer: NodeJS.Timeout | null = null
+  private heartbeatTimer: NodeJS.Timeout | null = null
+  private lastFrameAt = 0
   private readonly options: LightweightGatewayClientOptions
 
   constructor(options: LightweightGatewayClientOptions) {
@@ -297,12 +300,21 @@ export class LightweightGatewayClient implements GatewayClientLike {
     }
     const generation = ++this.socketGeneration
     this.ws = ws
+    this.lastSeq = null
+    this.clearSocketTimers()
+    this.handshakeTimer = setTimeout(() => {
+      if (generation !== this.socketGeneration || this.ws !== ws) return
+      this.options.onConnectError?.(new Error('gateway websocket handshake timed out'))
+      this.reconnectSocket(ws)
+    }, this.options.preauthHandshakeTimeoutMs || this.options.requestTimeoutMs)
+    this.handshakeTimer.unref?.()
     ws.addEventListener('open', () => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.sendConnect()
     })
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
+      this.lastFrameAt = Date.now()
       this.handleFrameData(event.data)
     })
     ws.addEventListener('error', (event: unknown) => {
@@ -312,6 +324,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     ws.addEventListener('close', (event: { code?: number; reason?: string }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.ws = null
+      this.clearSocketTimers()
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))
@@ -320,6 +333,42 @@ export class LightweightGatewayClient implements GatewayClientLike {
         this.scheduleReconnect()
       }
     })
+  }
+
+  private clearSocketTimers() {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
+    this.handshakeTimer = null
+    this.heartbeatTimer = null
+  }
+
+  private reconnectSocket(ws: LightweightWebSocket) {
+    if (this.closed || this.ws !== ws) return
+    // Retire this socket immediately: a dead transport may never emit close.
+    this.ws = null
+    this.socketGeneration += 1
+    this.clearSocketTimers()
+    this.rejectAll(new Error('gateway client disconnected: transport recovery'))
+    try { ws.close?.() } catch { /* Reconnection does not depend on close. */ }
+    this.options.onClose?.(0, 'transport recovery')
+    this.scheduleReconnect()
+  }
+
+  private monitorHeartbeat(hello: unknown) {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+    this.handshakeTimer = null
+    const policy = isLooseRecord(hello) && isLooseRecord(hello.policy) ? hello.policy : null
+    const tickIntervalMs = policy?.tickIntervalMs
+    // Only expect ticks when the server advertises them. An idle connection
+    // remains open indefinitely while its normal Gateway ticks keep arriving.
+    if (typeof tickIntervalMs !== 'number' || !Number.isFinite(tickIntervalMs) || tickIntervalMs <= 0) return
+    const silenceMs = Math.max(120_000, tickIntervalMs * 4)
+    this.lastFrameAt = Date.now()
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws && Date.now() - this.lastFrameAt > silenceMs) this.reconnectSocket(this.ws)
+    }, Math.min(tickIntervalMs, 30_000))
+    this.heartbeatTimer.unref?.()
   }
 
   private scheduleReconnect() {
@@ -335,6 +384,8 @@ export class LightweightGatewayClient implements GatewayClientLike {
 
   stop(): void {
     this.closed = true
+    this.clearSocketTimers()
+    this.socketGeneration += 1
     if (this.connectRetryTimer) {
       clearTimeout(this.connectRetryTimer)
       this.connectRetryTimer = null
@@ -386,6 +437,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
 
   private sendConnect() {
     if (this.closed) return
+    const ws = this.ws
     this.request('connect', {
       minProtocol: this.options.minProtocol,
       maxProtocol: this.options.maxProtocol,
@@ -412,7 +464,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
       const retryAfterMs = typeof (error as Error & { retryAfterMs?: unknown }).retryAfterMs === 'number'
         ? Math.max(250, Math.min(10_000, Number((error as Error & { retryAfterMs?: number }).retryAfterMs)))
         : 0
-      if (this.closed) return
+      if (this.closed || this.ws !== ws) return
       if ((error as Error & { retryable?: boolean }).retryable && retryAfterMs > 0) {
         if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
         this.connectRetryTimer = setTimeout(() => {
@@ -423,6 +475,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
         return
       }
       this.options.onConnectError?.(error as Error)
+      if (ws) this.reconnectSocket(ws)
     })
   }
 
@@ -469,6 +522,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     if (frame.ok === true) {
       if (pending.method === 'connect') {
         this.reconnectAttempt = 0
+        this.monitorHeartbeat(frame.payload)
         this.options.onHelloOk?.(frame.payload)
       }
       pending.resolve(frame.payload)
@@ -673,6 +727,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     }
 
     return {
+      connection: gatewayClientState?.ready ? 'connected' as const : gatewayClientState ? 'reconnecting' as const : 'idle' as const,
       activeRuns: gatewayChatRunWaiters.size,
       activeObservers,
       oldestRunAgeMs,
@@ -1076,6 +1131,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       state.resolveReady = resolve
       state.rejectReady = reject
     })
+    // Reconnect can fail while no turn is waiting (for example overnight).
+    // Observe every readiness generation without swallowing awaiters' errors.
+    void state.readyPromise.catch(() => undefined)
   }
 
   function resetGatewayReadyPromiseAfterFailure(state: GatewayClientState, error: Error) {
@@ -1466,13 +1524,17 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           )
           return
         }
-        if (!state.ready) resetGatewayReadyPromiseAfterFailure(state, error)
+        // Keep the initial bounded readiness wait across transient transport
+        // retries. Otherwise the first refused socket stops its own reconnect.
+        if (!state.ready && (state.connectedOnce || !/^gateway websocket\b/i.test(error.message))) {
+          resetGatewayReadyPromiseAfterFailure(state, error)
+        }
         options.pushGatewayLog('gateway', `control center gateway client connect error: ${options.redactSensitiveText(String(error))}`, 'warning')
       },
       onClose: (_code: number, reason: string) => {
         if (gatewayClientState?.generation !== state.generation) return
         const error = new Error(`gateway client disconnected: ${reason || 'no reason'}`)
-        resetGatewayReadyPromiseAfterFailure(state, error)
+        if (state.connectedOnce) resetGatewayReadyPromiseAfterFailure(state, error)
         markGatewayChatWaitersForRecovery()
       },
       onReconnectPaused: (info: unknown) => {

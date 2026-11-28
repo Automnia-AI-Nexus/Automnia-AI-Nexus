@@ -20562,10 +20562,16 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       gatewayAutostartTimer = setTimeout(() => {
         gatewayAutostartTimer = null
         if (shuttingDown) return
-        void ensureGatewayRunning()
+        void ensureGatewayRunning().then(async () => {
+          if (!shuttingDown && CONTROL_CENTER_GATEWAY_CHAT_CLIENT && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS) {
+            await ensureControlCenterGatewayClient()
+          }
+        }).catch((error) => {
+          pushGatewayLog('lifecycle', `Gateway standby connection is retrying: ${redactSensitiveText(String(error))}`, 'warning')
+        })
       }, 0)
       gatewayAutostartTimer.unref?.()
-      console.log('[gateway] control center chat prewarm skipped at startup; gateway client will connect lazily.')
+      console.log('[gateway] connecting chat transport after Gateway startup for standby readiness.')
     }
   } else {
     console.log('[gateway] auto-start disabled; gateway will start lazily for browser turns.')

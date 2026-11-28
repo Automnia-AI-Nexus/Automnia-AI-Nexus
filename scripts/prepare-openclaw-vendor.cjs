@@ -9,6 +9,7 @@ const { ensureRestartRecoveryClaimStartupRepair } = require('./lib/restart-recov
 const { ensureMissingSessionStoreRecovery } = require('./lib/session-store-missing-path-patch.cjs')
 const { ensureRestartResumeCustodyRetry } = require('./lib/restart-resume-custody-retry-patch.cjs')
 const { ensureAutomniaAgentDatabaseFastStart } = require('./lib/openclaw-agent-db-fast-start-patch.cjs')
+const { ensureMonthlyGatewayMaintenance } = require('./lib/openclaw-monthly-maintenance-patch.cjs')
 const { patchGoogleGeminiOnboardingDefault } = require('./lib/google-gemini-onboarding-default.cjs')
 const { patchAutomniaCloud424FailoverDist } = require('./lib/openclaw-automnia-cloud-failover-patch.cjs')
 const {
@@ -1208,6 +1209,7 @@ async function main() {
   ensureMissingSessionStoreRecovery(vendorRoot)
   ensureRestartResumeCustodyRetry(vendorRoot)
   ensureAutomniaAgentDatabaseFastStart(vendorRoot)
+  ensureMonthlyGatewayMaintenance(vendorRoot)
   patchAutomniaCloud424FailoverDist(path.join(vendorRoot, 'dist'))
   ensureGoogleGemini4Models()
 

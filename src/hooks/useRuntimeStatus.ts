@@ -163,6 +163,7 @@ export type GatewayStabilityStatus = {
 }
 
 export type GatewayChatRuntimeSummary = {
+  connection?: 'idle' | 'connected' | 'reconnecting'
   activeRuns: number
   activeObservers: number
   oldestRunAgeMs: number
@@ -1029,7 +1030,7 @@ function runtimeStatusSemanticKey(status: RuntimeStatus | null) {
     status.shifts?.error || '',
     activeRunsKey,
     sessionsKey,
-    gateway.chat ? [gateway.chat.activeRuns, gateway.chat.activeObservers].join('|') : '',
+    gateway.chat ? [gateway.chat.connection, gateway.chat.activeRuns, gateway.chat.activeObservers].join('|') : '',
     stabilityKey,
     doctorKey,
   ].join('\u001e')

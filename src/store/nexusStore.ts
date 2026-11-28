@@ -1,4 +1,5 @@
 import { dispatchAgentChat } from './agentChatDispatch'
+import { selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
 import { createTextEventBatcher } from './textEventBatcher'
 import { completedStreamText, invalidStreamFinal, isValidStreamFinal, streamFailureText } from './agentStreamText'
@@ -3390,16 +3391,10 @@ export const useNexusStore = create<NexusState>()(
           if (consoleClearPromise) await consoleClearPromise
           admissionSignal?.throwIfAborted()
           const normalized = normalizeOperatorPrompt(prompt)
-          if (!normalized || isRetiredAgentId(aid)) {
-            if (onAdmitted) throw new Error('The selected agent or message is no longer available.')
-            return
-          }
           const state = get()
-          const agent = state.agents.find((entry) => entry.id === aid)
-          if (!agent) {
-            if (onAdmitted) throw new Error('The selected agent is no longer available. Choose another agent in Settings.')
-            return
-          }
+          const agent = selectAgentForPrompt({ agentId: aid, agents: state.agents, message: normalized,
+            retired: isRetiredAgentId(aid), requireAdmission: Boolean(onAdmitted), signal: admissionSignal })
+          if (!agent) return
           const continuation = isContinuationPrompt(normalized)
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
           const partyIds = (state.confirmedPartyIds.length ? state.confirmedPartyIds : state.activePartyIds)
