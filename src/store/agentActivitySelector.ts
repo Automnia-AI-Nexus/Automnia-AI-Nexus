@@ -37,8 +37,15 @@ export function createAgentActivitySelector() {
   let previous = new Map<string, AgentCardActivityStatus>()
   return (state: { agentResponses: AgentResponse[] }) => {
     const next = new Map<string, AgentCardActivityStatus>()
+    const selected = new Map<string, AgentResponse>()
     for (const response of state.agentResponses) {
-      if (!response.streaming || next.has(response.agentId)) continue
+      if (!response.streaming) continue
+      const current = selected.get(response.agentId)
+      if (!current || (current.transport === 'command-console-queue' && response.transport !== 'command-console-queue')) {
+        selected.set(response.agentId, response)
+      }
+    }
+    for (const response of selected.values()) {
       const value = cardActivityStatus(response)
       const existing = previous.get(response.agentId)
       next.set(response.agentId, existing && existing.label === value.label && existing.kind === value.kind && existing.detail === value.detail ? existing : value)

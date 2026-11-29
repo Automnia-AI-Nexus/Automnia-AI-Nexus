@@ -7,6 +7,7 @@ const SAFE_DIAGNOSTIC_PAYLOAD_KEYS = new Set([
   'buffered',
   'chunked',
   'code',
+  'elapsedMs',
   'elapsedSeconds',
   'failureKind',
   'id',
@@ -119,7 +120,7 @@ export function safeDiagnosticPayload(raw: Record<string, unknown> = {}): Record
         if (truncated && truncationFlag) payload[truncationFlag] = true
       } else payload[key] = redactDiagnosticText(value, 180)
     }
-    else if (typeof value === 'number' || typeof value === 'boolean' || value === null) payload[key] = value
+    else if ((typeof value === 'number' && Number.isFinite(value)) || typeof value === 'boolean' || value === null) payload[key] = value
   }
   return Object.keys(payload).length ? payload : undefined
 }

@@ -48,10 +48,12 @@ function boundedPositiveInteger(value: number, fallback: number, maximum: number
   return Number.isFinite(value) ? Math.min(maximum, Math.max(1, Math.floor(value))) : fallback
 }
 
-async function readResponseText(response: BoundedHttpResponse, maxResponseBytes: number) {
+async function readResponseText(response: BoundedHttpResponse, maxResponseBytes: number, signal?: AbortSignal) {
   const contentLength = response.headers?.get('content-length')
   if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > maxResponseBytes) {
-    await response.body?.cancel().catch(() => undefined)
+    // Cancellation is best-effort; a stalled underlying source must not hide
+    // the size error or hold the caller until its deadline.
+    void response.body?.cancel().catch(() => undefined)
     throw new BoundedHttpRequestError('response_too_large')
   }
 
@@ -66,18 +68,22 @@ async function readResponseText(response: BoundedHttpResponse, maxResponseBytes:
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let totalBytes = 0
+  const cancelReader = () => { void reader.cancel().catch(() => undefined) }
+  signal?.addEventListener('abort', cancelReader, { once: true })
+  if (signal?.aborted) cancelReader()
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       totalBytes += value.byteLength
       if (totalBytes > maxResponseBytes) {
-        await reader.cancel().catch(() => undefined)
+        cancelReader()
         throw new BoundedHttpRequestError('response_too_large')
       }
       chunks.push(value)
     }
   } finally {
+    signal?.removeEventListener('abort', cancelReader)
     reader.releaseLock()
   }
 
@@ -120,7 +126,7 @@ export async function boundedHttpRequest(
   })
   const request = (async () => {
     const response = await fetchImpl(url, { ...init, signal: controller.signal })
-    const text = await readResponseText(response, maxResponseBytes)
+    const text = await readResponseText(response, maxResponseBytes, controller.signal)
     return { response, text }
   })()
 

@@ -1,12 +1,19 @@
 import { readPreferenceValue, savePreferenceEntries } from './preferenceStorage'
+import { isTelegramPreviewStreamingMode, telegramToolProgressConfigPath, telegramToolProgressDefault } from './telegramSettingsContract'
 export const TELEGRAM_SETTINGS_STORAGE_KEY = 'automnia-telegram-settings-v1'
 
 export type TelegramNativeCommands = 'auto' | 'on' | 'off'
 export type TelegramStreamingMode = 'off' | 'partial' | 'block' | 'progress'
+export const TELEGRAM_STREAMING_MODE_OPTIONS = [
+  { value: 'progress', label: 'Show progress updates' },
+  { value: 'partial', label: 'Live answer preview' },
+  { value: 'block', label: 'Chunked live preview' },
+  { value: 'off', label: 'Final answer only' },
+] as const satisfies readonly { value: TelegramStreamingMode; label: string }[]
 export type TelegramStreamChunkMode = 'length' | 'newline'
 export type TelegramMarkdownTableMode = 'off' | 'bullets' | 'code' | 'block'
 export type TelegramNetworkFamily = 'on' | 'off'
-export type TelegramDnsResultOrder = 'auto' | 'ipv4first' | 'verbatim'
+export type TelegramDnsResultOrder = 'ipv4first' | 'verbatim'
 export type TelegramInlineButtons = 'off' | 'dm' | 'group' | 'all' | 'allowlist'
 export type TelegramReplyToMode = 'off' | 'first' | 'all'
 export type TelegramDmPolicy = 'pairing' | 'allowlist' | 'open' | 'disabled'
@@ -30,6 +37,7 @@ export type TelegramSettings = {
   markdownTableMode: TelegramMarkdownTableMode
   responsePrefix: string
   dmPolicy: TelegramDmPolicy
+  allowFrom: string
   groupPolicy: TelegramGroupPolicy
   historyLimit: number
   dmHistoryLimit: number
@@ -60,7 +68,7 @@ export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
   nativeSkills: 'auto',
   streamingMode: 'progress',
   streamChunkMode: 'length',
-  toolProgress: true,
+  toolProgress: false,
   linkPreview: true,
   replyToMode: 'off',
   inlineButtons: 'allowlist',
@@ -69,6 +77,7 @@ export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
   markdownTableMode: 'off',
   responsePrefix: '',
   dmPolicy: 'pairing',
+  allowFrom: '',
   groupPolicy: 'allowlist',
   historyLimit: 50,
   dmHistoryLimit: 20,
@@ -122,6 +131,19 @@ function boundedText(value: unknown, fallback: string, max: number): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, max)
 }
 
+function telegramAllowFromEntries(value: string): string[] {
+  return Array.from(new Set(value.split(/[\s,;]+/u).map((entry) => entry.trim()).filter(Boolean)))
+}
+
+export function telegramExplicitAllowFromText(value: string): string {
+  return telegramAllowFromEntries(value).filter((entry) => entry !== '*').join(', ')
+}
+
+export function normalizeTelegramAllowFromText(value: string, policy: TelegramDmPolicy): string {
+  const configured = telegramAllowFromEntries(value).filter((entry) => entry !== '*')
+  return (policy === 'open' ? ['*', ...configured] : configured).join(', ')
+}
+
 export function normalizeTelegramSettings(value: Partial<TelegramSettings> | null | undefined): TelegramSettings {
   const input = value || {}
   return {
@@ -138,6 +160,7 @@ export function normalizeTelegramSettings(value: Partial<TelegramSettings> | nul
     markdownTableMode: enumValue(input.markdownTableMode, ['off', 'bullets', 'code', 'block'], DEFAULT_TELEGRAM_SETTINGS.markdownTableMode),
     responsePrefix: boundedText(input.responsePrefix, DEFAULT_TELEGRAM_SETTINGS.responsePrefix, 200),
     dmPolicy: enumValue(input.dmPolicy, ['pairing', 'allowlist', 'open', 'disabled'], DEFAULT_TELEGRAM_SETTINGS.dmPolicy),
+    allowFrom: boundedText(input.allowFrom, DEFAULT_TELEGRAM_SETTINGS.allowFrom, 2_000),
     groupPolicy: enumValue(input.groupPolicy, ['open', 'allowlist', 'disabled'], DEFAULT_TELEGRAM_SETTINGS.groupPolicy),
     historyLimit: boundedNumber(input.historyLimit, DEFAULT_TELEGRAM_SETTINGS.historyLimit, 0, 200),
     dmHistoryLimit: boundedNumber(input.dmHistoryLimit, DEFAULT_TELEGRAM_SETTINGS.dmHistoryLimit, 0, 200),
@@ -192,6 +215,7 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
   const commands = recordAt(telegram, 'commands')
   const streaming = recordAt(telegram, 'streaming')
   const preview = recordAt(streaming, 'preview')
+  const progress = recordAt(streaming, 'progress')
   const capabilities = recordAt(telegram, 'capabilities')
   const actions = recordAt(telegram, 'actions')
   const markdown = recordAt(telegram, 'markdown')
@@ -216,7 +240,8 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
   else setEnum('nativeSkills', commands.nativeSkills, ['auto', 'on', 'off'] as const)
   setEnum('streamingMode', streaming.mode, ['off', 'partial', 'block', 'progress'] as const)
   setEnum('streamChunkMode', streaming.chunkMode, ['length', 'newline'] as const)
-  setBoolean('toolProgress', preview.toolProgress)
+  const previewMode = isTelegramPreviewStreamingMode(streaming.mode)
+  result.toolProgress = booleanValue(previewMode ? preview.toolProgress : progress.toolProgress, telegramToolProgressDefault(streaming.mode))
   setBoolean('linkPreview', telegram.linkPreview)
   setEnum('replyToMode', telegram.replyToMode, ['off', 'first', 'all'] as const)
   setEnum('inlineButtons', capabilities.inlineButtons, ['off', 'dm', 'group', 'all', 'allowlist'] as const)
@@ -225,6 +250,9 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
   setEnum('markdownTableMode', markdown.tables, ['off', 'bullets', 'code', 'block'] as const)
   if (typeof telegram.responsePrefix === 'string') result.responsePrefix = boundedText(telegram.responsePrefix, '', 200)
   setEnum('dmPolicy', telegram.dmPolicy, ['pairing', 'allowlist', 'open', 'disabled'] as const)
+  if (Array.isArray(telegram.allowFrom)) {
+    result.allowFrom = telegram.allowFrom.map((entry) => String(entry).trim()).filter(Boolean).join(', ')
+  }
   setEnum('groupPolicy', telegram.groupPolicy, ['open', 'allowlist', 'disabled'] as const)
   setNumber('historyLimit', telegram.historyLimit, 0, 200)
   setNumber('dmHistoryLimit', telegram.dmHistoryLimit, 0, 200)
@@ -269,10 +297,11 @@ export function saveTelegramSettings(settings: TelegramSettings): void {
 }
 
 type TelegramSettingKey = keyof TelegramSettings
-type TelegramSettingValue = string | number | boolean
+type TelegramSettingValue = string | number | boolean | string[]
+type TelegramSettingPath = string | ((settings: TelegramSettings) => string)
 type TelegramSettingDefinition = {
   key: TelegramSettingKey
-  path: string
+  path: TelegramSettingPath
   read: (settings: TelegramSettings) => TelegramSettingValue
 }
 
@@ -281,7 +310,7 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'nativeSkills', path: 'channels.telegram.commands.nativeSkills', read: (settings) => settings.nativeSkills === 'on' ? true : settings.nativeSkills === 'off' ? false : 'auto' },
   { key: 'streamingMode', path: 'channels.telegram.streaming.mode', read: (settings) => settings.streamingMode },
   { key: 'streamChunkMode', path: 'channels.telegram.streaming.chunkMode', read: (settings) => settings.streamChunkMode },
-  { key: 'toolProgress', path: 'channels.telegram.streaming.preview.toolProgress', read: (settings) => settings.toolProgress },
+  { key: 'toolProgress', path: (settings) => telegramToolProgressConfigPath(settings.streamingMode), read: (settings) => settings.toolProgress },
   { key: 'linkPreview', path: 'channels.telegram.linkPreview', read: (settings) => settings.linkPreview },
   { key: 'replyToMode', path: 'channels.telegram.replyToMode', read: (settings) => settings.replyToMode },
   { key: 'inlineButtons', path: 'channels.telegram.capabilities.inlineButtons', read: (settings) => settings.inlineButtons },
@@ -290,6 +319,7 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'markdownTableMode', path: 'channels.telegram.markdown.tables', read: (settings) => settings.markdownTableMode },
   { key: 'responsePrefix', path: 'channels.telegram.responsePrefix', read: (settings) => settings.responsePrefix },
   { key: 'dmPolicy', path: 'channels.telegram.dmPolicy', read: (settings) => settings.dmPolicy },
+  { key: 'allowFrom', path: 'channels.telegram.allowFrom', read: (settings) => telegramAllowFromEntries(normalizeTelegramAllowFromText(settings.allowFrom, settings.dmPolicy)) },
   { key: 'groupPolicy', path: 'channels.telegram.groupPolicy', read: (settings) => settings.groupPolicy },
   { key: 'historyLimit', path: 'channels.telegram.historyLimit', read: (settings) => settings.historyLimit },
   { key: 'dmHistoryLimit', path: 'channels.telegram.dmHistoryLimit', read: (settings) => settings.dmHistoryLimit },
@@ -307,7 +337,9 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'createForumTopic', path: 'channels.telegram.actions.createForumTopic', read: (settings) => settings.createForumTopic },
   { key: 'editForumTopic', path: 'channels.telegram.actions.editForumTopic', read: (settings) => settings.editForumTopic },
   { key: 'joinIntro', path: 'channels.telegram.joinIntro', read: (settings) => settings.joinIntro },
-  { key: 'autoTopicLabel', path: 'channels.telegram.autoTopicLabel', read: (settings) => settings.autoTopicLabel },
+  // OpenClaw also allows a custom prompt under this object. Patch only its
+  // enabled flag so a UI toggle does not replace the user's prompt.
+  { key: 'autoTopicLabel', path: 'channels.telegram.autoTopicLabel.enabled', read: (settings) => settings.autoTopicLabel },
   { key: 'networkAutoSelectFamily', path: 'channels.telegram.network.autoSelectFamily', read: (settings) => settings.networkAutoSelectFamily === 'on' },
   { key: 'networkDnsResultOrder', path: 'channels.telegram.network.dnsResultOrder', read: (settings) => settings.networkDnsResultOrder },
   { key: 'reactionNotifications', path: 'channels.telegram.reactionNotifications', read: (settings) => settings.reactionNotifications },
@@ -317,8 +349,29 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
 
 export function telegramSettingCommandEntries(settings: TelegramSettings): Array<{ key: TelegramSettingKey; command: string }> {
   const normalized = normalizeTelegramSettings(settings)
-  const value = (input: string | number | boolean) => JSON.stringify(input)
-  return TELEGRAM_SETTING_DEFINITIONS.map(({ key, path, read }) => ({ key, command: `config set ${path} ${value(read(normalized))}` }))
+  const value = (input: TelegramSettingValue) => JSON.stringify(input)
+  return TELEGRAM_SETTING_DEFINITIONS.map(({ key, path, read }) => {
+    const resolvedPath = typeof path === 'string' ? path : path(normalized)
+    return { key, command: `config set ${resolvedPath} ${value(read(normalized))}` }
+  })
+}
+
+export function changedTelegramSettingKeys(nextSettings: TelegramSettings, gatewaySettings: TelegramSettings): TelegramSettingKey[] {
+  const next = normalizeTelegramSettings(nextSettings)
+  const current = normalizeTelegramSettings(gatewaySettings)
+  const currentEntries = new Map(telegramSettingCommandEntries(current).map(({ key, command }) => [key, command]))
+  const changed = telegramSettingCommandEntries(next)
+    .filter(({ key, command }) => command !== currentEntries.get(key))
+    .map(({ key }) => key)
+  // The one UI preference is persisted under a different OpenClaw subtree for
+  // answer previews and quiet progress drafts. Reapply it when the mode flips.
+  if (next.streamingMode !== current.streamingMode && !changed.includes('toolProgress')) changed.push('toolProgress')
+  // Clear an old wildcard even if the selected policy was already changed in
+  // another client. OpenClaw treats allowFrom:["*"] as public access.
+  if (next.dmPolicy !== 'open' && telegramAllowFromEntries(next.allowFrom).includes('*') && !changed.includes('allowFrom')) {
+    changed.push('allowFrom')
+  }
+  return changed
 }
 
 export function telegramSettingBatchCommand(settings: TelegramSettings, keys?: readonly TelegramSettingKey[]): string {
@@ -326,8 +379,15 @@ export function telegramSettingBatchCommand(settings: TelegramSettings, keys?: r
   const allowedKeys = keys ? new Set(keys) : null
   const batch: Array<{ path: string; value: TelegramSettingValue | string[] }> = TELEGRAM_SETTING_DEFINITIONS
     .filter(({ key }) => !allowedKeys || allowedKeys.has(key))
-    .map(({ path, read }) => ({ path, value: read(normalized) }))
-  if (normalized.dmPolicy === 'open') batch.push({ path: 'channels.telegram.allowFrom', value: ['*'] })
+    .map(({ path, read }) => ({
+      path: typeof path === 'string' ? path : path(normalized),
+      value: read(normalized),
+    }))
+  if (normalized.dmPolicy === 'open' && !batch.some((entry) => entry.path === 'channels.telegram.allowFrom')) {
+    const entries = telegramAllowFromEntries(normalized.allowFrom)
+    if (!entries.includes('*')) entries.unshift('*')
+    batch.push({ path: 'channels.telegram.allowFrom', value: entries })
+  }
   const payload = JSON.stringify(batch).replace(/'/g, "'\\''")
   return `config set --batch-json '${payload}'`
 }
@@ -335,6 +395,5 @@ export function telegramSettingBatchCommand(settings: TelegramSettings, keys?: r
 export function telegramSettingCommands(settings: TelegramSettings): string[] {
   const normalized = normalizeTelegramSettings(settings)
   const commands = telegramSettingCommandEntries(normalized).map(({ command }) => command)
-  if (normalized.dmPolicy === 'open') commands.push('config set channels.telegram.allowFrom ["*"]')
   return commands
 }

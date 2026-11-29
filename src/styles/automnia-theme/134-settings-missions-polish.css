@@ -497,9 +497,11 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-sc
   }
   html.dui-pro-overhaul.dui-cohesive-ui .dui-mission-wrap.dui-missions-polished {
     padding-inline: 12px !important;
-    & .dui-missions-page-head { align-items: flex-start !important; gap: 14px !important; padding-block: 22px !important; }
+    & .dui-missions-page-head { flex-direction: column !important; align-items: stretch !important; gap: 12px !important; padding-block: 16px !important; }
     & .dui-missions-page-head p { max-width: 30ch !important; font-size: 12px !important; }
-    & .dui-missions-page-status { margin-top: 24px !important; padding: 6px 8px !important; font-size: 11px !important; }
+    & .dui-missions-page-actions { width: 100% !important; flex-wrap: wrap !important; justify-content: space-between !important; gap: 8px !important; }
+    & .dui-missions-page-actions > button { min-width: 0 !important; flex: 1 1 125px !important; white-space: normal !important; }
+    & .dui-missions-page-status { margin-top: 0 !important; padding: 6px 8px !important; font-size: 11px !important; }
   }
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-screen.dui-mission-polished {
     & .dui-card { padding: 16px !important; }

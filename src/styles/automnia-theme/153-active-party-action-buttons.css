@@ -16,11 +16,15 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-pa
   color: #d5d9dc !important;
   box-shadow: none !important;
   font-family: inherit !important;
-  font-size: 12px !important;
+  font-size: 10px !important;
   font-weight: 700 !important;
   letter-spacing: 0 !important;
   line-height: 1 !important;
   text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-actions .active-party-action .dui-button__label {
+  font-size: inherit !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-actions .active-party-action:hover:not(:disabled) {

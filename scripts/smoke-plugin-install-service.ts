@@ -27,8 +27,7 @@ for (const marker of [
   'options.schedulePluginGatewayRestart()',
   'options.refreshPluginListCache()',
   'options.redactSensitiveText',
-  'options.pauseGatewayForPluginInstallRepair(actions)',
-  'options.resumeGatewayAfterPluginInstallRepair',
+  'options.withGatewayStoppedForPluginMutation(`repair install for',
 ]) {
   assert.ok(pluginInstallService.includes(marker), `pluginInstallService.ts is missing ${marker}`)
 }
@@ -42,8 +41,7 @@ for (const marker of [
   "const updateAllOpenClawPlugins: PluginInstallService['updateAllOpenClawPlugins']",
   "const uninstallOpenClawPlugin: PluginInstallService['uninstallOpenClawPlugin']",
   'pluginInstallService = createPluginInstallService({',
-  'pauseGatewayForPluginInstallRepair: (actions) => gatewayLifecycle.pauseForPluginInstallRepair(actions)',
-  'resumeGatewayAfterPluginInstallRepair: (actions) => gatewayLifecycle.resumeAfterPluginInstallRepair(actions)',
+  'withGatewayStoppedForPluginMutation:',
   'renamePath: renameWithLockRetry',
   'schedulePluginGatewayRestart,',
   'refreshPluginListCache,',

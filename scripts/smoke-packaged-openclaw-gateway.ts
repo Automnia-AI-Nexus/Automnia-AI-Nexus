@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import net from 'node:net'
@@ -21,6 +21,21 @@ const smokeProviderKey = 'SMOKE-ONLY-NOT-A-REAL-PROVIDER-KEY'
 
 assert.equal(process.platform, 'win32', 'packaged OpenClaw recovery smoke currently targets the Windows installer runtime')
 assert.ok(existsSync(launcherPath), `packaged gateway smoke requires ${launcherPath}; run npm run package:desktop:unsigned first`)
+
+function assertPackagedFileFresh(sourcePath: string, packagedPath: string, label: string) {
+  assert.ok(existsSync(sourcePath), `packaged gateway smoke source is missing: ${sourcePath}`)
+  assert.ok(existsSync(packagedPath), `packaged gateway smoke output is missing: ${packagedPath}`)
+  const sourceTime = statSync(sourcePath).mtimeMs
+  const packagedTime = statSync(packagedPath).mtimeMs
+  assert.ok(
+    packagedTime >= sourceTime,
+    `${label} in ${unpackedRoot} is older than the current checkout; rebuild the unpacked app before running this smoke.`,
+  )
+}
+
+assertPackagedFileFresh(path.join(root, 'electron', 'main.cjs'), path.join(resourcesDir, 'app.asar'), 'Electron app')
+assertPackagedFileFresh(path.join(root, 'dist-server', 'index.cjs'), path.join(resourcesDir, 'dist-server', 'index.cjs'), 'Control Center server bundle')
+assertPackagedFileFresh(path.join(root, 'dist', 'index.html'), path.join(resourcesDir, 'dist', 'index.html'), 'Renderer entry')
 
 async function freePort() {
   return await new Promise<number>((resolve, reject) => {

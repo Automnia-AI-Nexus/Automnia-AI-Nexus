@@ -4,10 +4,14 @@
 import { createIdempotentShiftService, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
 import { telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
+import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisionConflict } from './services/plugins/telegramSettingsPatchService'
 import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot } from './services/filesystem/configMerge'
 import { writeBoundedSseEvent } from './services/agents/downstreamSse'
 import { boundConversationMessages } from './services/agents/conversationBudgetService'
-import { readCompatibleSseCompletion, readUpstreamSse } from './services/agents/upstreamSseService'
+import { readCompatibleSseCompletion } from './services/agents/upstreamSseService'
+import { readResponsesSseCompletion } from './services/agents/responsesSseService'
+import { readGeminiSseCompletion } from './services/agents/geminiSseService'
+import { readAnthropicSseCompletion } from './services/agents/anthropicSseService'
 import {
   appendBoundedProcessOutput,
   DEFAULT_PROCESS_OUTPUT_LIMIT_CHARS,
@@ -24,9 +28,11 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   CONTROL_CENTER_STATE_KEYS,
+  compactRuntimeLedgerAfterShutdown,
   createRuntimeLedgerStore,
   runtimeLedgerPathsForStateRoot,
   runtimeMonitorClearMarkerPath,
+  scheduleGatewayLogMaintenance,
   scheduleLegacyRuntimeLedgerImport,
 } from './state/runtimeLedgerStore'
 import { apiFailure, installControlPlaneErrorHandler, installControlPlaneHttp } from './controlPlaneHttp'
@@ -3907,6 +3913,7 @@ function runControlCenterGatewayChatTurn(params: {
   fastMode?: FastModePreference
   timeoutMs: number
   cwd: string
+  agentRunDefaultsReady?: boolean
   streamObserverId?: string
   signal?: AbortSignal
 }) {
@@ -4297,11 +4304,14 @@ async function readLiveGatewaySessionLockCount(): Promise<number | null> {
 }
 
 async function activeGatewayAgentRunCount(): Promise<number | null> {
-  const trackedRuns = Math.max(activeOpenClawRuns.size, gatewayChatService.runtimeSnapshot().activeRuns)
+  const activeRuns = () => Math.max(activeOpenClawRuns.size, gatewayChatService.runtimeSnapshot().activeRuns)
+  const trackedBeforeScan = activeRuns()
+  if (trackedBeforeScan > 0) return trackedBeforeScan
   const restartAdmissionPaused = gatewayLifecycleRef.current?.isGatewayRestartAdmissionPaused() === true
   const sessionLocks = restartAdmissionPaused
     ? await readLiveGatewaySessionLockCount()
     : await readActiveGatewaySessionLockCount()
+  const trackedRuns = activeRuns()
   return sessionLocks === null ? (trackedRuns > 0 ? trackedRuns : null) : Math.max(trackedRuns, sessionLocks)
 }
 
@@ -4315,6 +4325,7 @@ const gatewayLifecycle = createGatewayLifecycleService({
   startupHealthConfirmTimeoutMs: GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS,
   startupHealthPollMs: GATEWAY_STARTUP_HEALTH_POLL_MS,
   startupMaintenanceMode: CONTROL_CENTER_GATEWAY_STARTUP_MAINTENANCE,
+  isGatewayStartAllowed: () => !licenseService.getTrafficGate().blocked,
   isShuttingDown: () => shuttingDown,
   isOpenClawRuntimeAvailable,
   openClawRuntimeUnavailableMessage,
@@ -4348,6 +4359,13 @@ const gatewayLifecycle = createGatewayLifecycleService({
   refreshOpenClawPluginRegistry,
   ensureGatewayStartupPluginDefaults,
   prepareOpenClawConfigForGatewayStartup,
+  repairGatewayDatabase: async () => {
+    pushGatewayLog('lifecycle', 'Running OpenClaw Doctor to repair agent database startup.')
+    const result = await runOpenClaw(['doctor', '--fix', '--non-interactive', '--yes', '--no-workspace-suggestions'], 10 * 60_000)
+    const detail = compactOpenClawCommandOutput(result, `OpenClaw Doctor exited ${result.code}`)
+    pushGatewayLog('lifecycle', result.code === 0 ? 'OpenClaw Doctor completed agent database repair.' : `OpenClaw Doctor could not repair the database: ${detail}`, result.code === 0 ? undefined : 'warning')
+    return result.code === 0
+  },
   isInvalidOpenClawConfigText,
   scheduleOpenClawSessionLockSweep,
   sweepOpenClawSessionLocks,
@@ -4372,21 +4390,21 @@ function stopGatewayHealthMonitor(): void {
   gatewayLifecycle.stopGatewayHealthMonitor()
 }
 
-async function ensureGatewayRunning(): Promise<void> {
+async function ensureGatewayRunning(explicit = false): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway start blocked by the Automnia traffic gate.', 'warning')
     return
   }
-  return gatewayLifecycle.ensureGatewayRunning()
+  return gatewayLifecycle.ensureGatewayRunning(explicit)
 }
 
 function stopGateway(): void {
   gatewayLifecycle.stopGateway()
 }
 
-async function stopGatewayRuntime(reason = 'manual stop') {
-  return gatewayLifecycle.stopGatewayRuntime(reason)
+async function stopGatewayRuntime(reason = 'manual stop', manual = true) {
+  return gatewayLifecycle.stopGatewayRuntime(reason, manual)
 }
 
 function gatewayStatusSnapshot(
@@ -4871,8 +4889,8 @@ function persistCommandConsoleUpload(bytes: Buffer, sourceName: string | undefin
   return commandConsoleUploadService.persistUpload(bytes, sourceName, rawMimeType)
 }
 
-function gatewayChatAttachmentsFromTurnAttachments(attachments: unknown[] | undefined) {
-  return commandConsoleUploadService.gatewayAttachmentsFromTurnAttachments(attachments)
+function gatewayChatAttachmentsFromTurnAttachments(attachments: unknown[] | undefined, signal?: AbortSignal) {
+  return commandConsoleUploadService.gatewayAttachmentsFromTurnAttachments(attachments, signal)
 }
 
 function clampStat(value: number | undefined) {
@@ -6620,61 +6638,11 @@ async function streamOpenAiResponsesCompletion(params: {
   })
   await assertUpstreamOk(upstream, params.provider)
 
-  let reply = ''
-  let finalText = ''
-  let reasoningContent = ''
-  let completedResponse: unknown
-  await readUpstreamSse(upstream, (frame) => {
-    if (frame.data === '[DONE]') return
-    let payload: unknown
-    try {
-      payload = JSON.parse(frame.data) as unknown
-    } catch {
-      return
-    }
-    if (!isLooseRecord(payload)) return
-
-    const type = typeof payload.type === 'string' ? payload.type : frame.event || ''
-    if (type === 'response.output_text.delta') {
-      const text = typeof payload.delta === 'string' ? payload.delta : ''
-      if (!text) return
-      reply += text
-      params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      return
-    }
-    if (type === 'response.output_text.done') {
-      const text = typeof payload.text === 'string' ? payload.text : ''
-      if (text) finalText = text
-      return
-    }
-    if (type === 'response.refusal.delta') {
-      const text = typeof payload.delta === 'string' ? payload.delta : ''
-      if (!text) return
-      reply += text
-      params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      return
-    }
-    if (type === 'response.refusal.done') {
-      const text = typeof payload.refusal === 'string' ? payload.refusal : ''
-      if (text) finalText = text
-      return
-    }
-    if (type === 'response.reasoning_text.delta' || type === 'response.reasoning_summary_text.delta') {
-      const text = typeof payload.delta === 'string' ? payload.delta : ''
-      if (text) reasoningContent += text
-      return
-    }
-    if (type === 'response.completed') {
-      completedResponse = payload.response
-      return
-    }
-    if (type === 'response.failed' || type === 'error') {
-      throw new Error(openAiResponsesStreamErrorMessage(payload, 'OpenAI Responses streaming failed.'))
-    }
+  return readResponsesSseCompletion(upstream, {
+    emitText: (text) => params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) }),
+    extractResponseText: textFromOpenAiResponsesResponse,
+    errorMessage: openAiResponsesStreamErrorMessage,
   })
-
-  const finalReply = reply || finalText || textFromOpenAiResponsesResponse(completedResponse)
-  return { content: finalReply, reasoningContent: reasoningContent || undefined }
 }
 
 type OpenAICodexModel = {
@@ -6876,23 +6844,9 @@ async function streamAnthropicMessage(params: {
     signal: directProviderRequestSignal(params.signal),
   })
   await assertUpstreamOk(upstream, 'anthropic')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        type?: string
-        delta?: { type?: string; text?: string; thinking?: string }
-      }
-      if (payload.type !== 'content_block_delta' || payload.delta?.type !== 'text_delta') return
-      const text = payload.delta.text || ''
-      if (!text) return
-      reply += text
-      params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-    } catch {
-      // Ignore ping and unknown event frames.
-    }
+  return readAnthropicSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 async function streamGeminiContent(params: {
@@ -6931,27 +6885,9 @@ async function streamGeminiContent(params: {
     },
   )
   await assertUpstreamOk(upstream, 'google')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>
-      }
-      const finishReason = payload.candidates?.[0]?.finishReason
-      const text = (payload.candidates?.[0]?.content?.parts || [])
-        .map((part) => part.text || '')
-        .filter(Boolean)
-        .join('')
-      if (text) {
-        reply += text
-        params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      }
-      if (finishReason) return false
-    } catch {
-      // Ignore malformed upstream frames.
-    }
+  return readGeminiSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 function googleVertexBaseUrl(location: string) {
@@ -7188,27 +7124,9 @@ async function streamGoogleVertexContent(params: {
     signal: directProviderRequestSignal(params.signal),
   })
   await assertUpstreamOk(upstream, 'google-vertex')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>
-      }
-      const finishReason = payload.candidates?.[0]?.finishReason
-      const text = (payload.candidates?.[0]?.content?.parts || [])
-        .map((part) => part.text || '')
-        .filter(Boolean)
-        .join('')
-      if (text) {
-        reply += text
-        params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      }
-      if (finishReason) return false
-    } catch {
-      // Ignore malformed upstream frames.
-    }
+  return readGeminiSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 type BufferedRuntimeReason = {
@@ -10486,9 +10404,8 @@ function automniaBillingRouteSnapshot(config: OpenClawConfigFile | null | undefi
  *
  * Older installs registered Gemini 3.6 Flash with `reasoning: false`, which
  * makes OpenClaw reject every enabled thinking level locally. If that legacy
- * definition is still loaded by a healthy Gateway, hot-reload the corrected
- * profile first and restart only if the Gateway does not confirm it, so the
- * user never receives that configuration error.
+ * definition is still loaded by a healthy Gateway, apply the corrected profile
+ * through config.patch and leave a diagnostic when the live refresh fails.
  */
 async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfigFile) {
   const beforeRoute = automniaBillingRouteSnapshot(config)
@@ -10500,12 +10417,7 @@ async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfig
   const hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || config)
   if (hotReload.ok) return
 
-  await tryRestartGatewayService({
-    force: true,
-    reason: 'hosted Gemini thinking profile synchronization',
-  }).catch((error) => {
-    console.warn('[hosted-gemini-thinking] failed to restart gateway after profile synchronization:', error)
-  })
+  pushGatewayLog('lifecycle', 'The hosted Gemini profile is saved. Restart Gateway from the Runtime Monitor if the running gateway still uses the older profile.', 'warning')
 }
 
 async function ensureOpenclawAgentRunConfigDefaults(agentId?: string) {
@@ -10712,7 +10624,6 @@ pluginInstallService = createPluginInstallService({
     gatewayLifecycle.withGatewayStoppedForPluginMutation(reason, operation),
   listPluginControls,
   openClawConfigNeedsCodexPlugin,
-  pauseGatewayForPluginInstallRepair: (actions) => gatewayLifecycle.pauseForPluginInstallRepair(actions),
   persistTrustedPluginAllowlist,
   readOpenclawConfig,
   readPluginRuntimeState,
@@ -10723,7 +10634,6 @@ pluginInstallService = createPluginInstallService({
   repairClawTalkPluginManifestContracts,
   repairCodexPluginPostInstallState,
   resolveBundledCodexPluginRoot,
-  resumeGatewayAfterPluginInstallRepair: (actions) => gatewayLifecycle.resumeAfterPluginInstallRepair(actions),
   runOpenClaw,
   schedulePluginGatewayRestart,
   setOpenClawPluginEnabled,
@@ -13207,118 +13117,6 @@ function gatewayConfigGetPayload(value: unknown): { config: OpenClawConfigFile |
   }
 }
 
-type TelegramSettingPatchField = {
-  path: string
-  encode: (value: unknown) => unknown
-}
-
-const TELEGRAM_SETTING_PATCH_FIELDS: Record<string, TelegramSettingPatchField> = {
-  nativeCommands: { path: 'channels.telegram.commands.native', encode: (value) => telegramNativeCommandValue(value, 'nativeCommands') },
-  nativeSkills: { path: 'channels.telegram.commands.nativeSkills', encode: (value) => telegramNativeCommandValue(value, 'nativeSkills') },
-  streamingMode: { path: 'channels.telegram.streaming.mode', encode: (value) => telegramEnumValue(value, 'streamingMode', ['off', 'partial', 'block', 'progress']) },
-  streamChunkMode: { path: 'channels.telegram.streaming.chunkMode', encode: (value) => telegramEnumValue(value, 'streamChunkMode', ['length', 'newline']) },
-  toolProgress: { path: 'channels.telegram.streaming.preview.toolProgress', encode: (value) => telegramBooleanValue(value, 'toolProgress') },
-  linkPreview: { path: 'channels.telegram.linkPreview', encode: (value) => telegramBooleanValue(value, 'linkPreview') },
-  replyToMode: { path: 'channels.telegram.replyToMode', encode: (value) => telegramEnumValue(value, 'replyToMode', ['off', 'first', 'all']) },
-  inlineButtons: { path: 'channels.telegram.capabilities.inlineButtons', encode: (value) => telegramEnumValue(value, 'inlineButtons', ['off', 'dm', 'group', 'all', 'allowlist']) },
-  richMessages: { path: 'channels.telegram.richMessages', encode: (value) => telegramBooleanValue(value, 'richMessages') },
-  widgets: { path: 'channels.telegram.widgets', encode: (value) => telegramBooleanValue(value, 'widgets') },
-  markdownTableMode: { path: 'channels.telegram.markdown.tables', encode: (value) => telegramEnumValue(value, 'markdownTableMode', ['off', 'bullets', 'code', 'block']) },
-  responsePrefix: { path: 'channels.telegram.responsePrefix', encode: (value) => telegramTextValue(value, 'responsePrefix', 200) },
-  dmPolicy: { path: 'channels.telegram.dmPolicy', encode: (value) => telegramEnumValue(value, 'dmPolicy', ['pairing', 'allowlist', 'open', 'disabled']) },
-  groupPolicy: { path: 'channels.telegram.groupPolicy', encode: (value) => telegramEnumValue(value, 'groupPolicy', ['open', 'allowlist', 'disabled']) },
-  historyLimit: { path: 'channels.telegram.historyLimit', encode: (value) => telegramIntegerValue(value, 'historyLimit', 0, 200) },
-  dmHistoryLimit: { path: 'channels.telegram.dmHistoryLimit', encode: (value) => telegramIntegerValue(value, 'dmHistoryLimit', 0, 200) },
-  textChunkLimit: { path: 'channels.telegram.textChunkLimit', encode: (value) => telegramIntegerValue(value, 'textChunkLimit', 100, 4096) },
-  mediaMaxMb: { path: 'channels.telegram.mediaMaxMb', encode: (value) => telegramIntegerValue(value, 'mediaMaxMb', 1, 2000) },
-  errorPolicy: { path: 'channels.telegram.errorPolicy', encode: (value) => telegramEnumValue(value, 'errorPolicy', ['always', 'once', 'silent']) },
-  silentErrorReplies: { path: 'channels.telegram.silentErrorReplies', encode: (value) => telegramBooleanValue(value, 'silentErrorReplies') },
-  configWrites: { path: 'channels.telegram.configWrites', encode: (value) => telegramBooleanValue(value, 'configWrites') },
-  sendMessage: { path: 'channels.telegram.actions.sendMessage', encode: (value) => telegramBooleanValue(value, 'sendMessage') },
-  editMessage: { path: 'channels.telegram.actions.editMessage', encode: (value) => telegramBooleanValue(value, 'editMessage') },
-  deleteMessage: { path: 'channels.telegram.actions.deleteMessage', encode: (value) => telegramBooleanValue(value, 'deleteMessage') },
-  reactions: { path: 'channels.telegram.actions.reactions', encode: (value) => telegramBooleanValue(value, 'reactions') },
-  sticker: { path: 'channels.telegram.actions.sticker', encode: (value) => telegramBooleanValue(value, 'sticker') },
-  poll: { path: 'channels.telegram.actions.poll', encode: (value) => telegramBooleanValue(value, 'poll') },
-  createForumTopic: { path: 'channels.telegram.actions.createForumTopic', encode: (value) => telegramBooleanValue(value, 'createForumTopic') },
-  editForumTopic: { path: 'channels.telegram.actions.editForumTopic', encode: (value) => telegramBooleanValue(value, 'editForumTopic') },
-  joinIntro: { path: 'channels.telegram.joinIntro', encode: (value) => telegramBooleanValue(value, 'joinIntro') },
-  autoTopicLabel: { path: 'channels.telegram.autoTopicLabel', encode: (value) => telegramBooleanValue(value, 'autoTopicLabel') },
-  networkAutoSelectFamily: { path: 'channels.telegram.network.autoSelectFamily', encode: (value) => value === 'on' || value === 'off' ? value === 'on' : telegramInvalidSettingValue('networkAutoSelectFamily') },
-  networkDnsResultOrder: { path: 'channels.telegram.network.dnsResultOrder', encode: (value) => telegramEnumValue(value, 'networkDnsResultOrder', ['auto', 'ipv4first', 'verbatim']) },
-  reactionNotifications: { path: 'channels.telegram.reactionNotifications', encode: (value) => telegramEnumValue(value, 'reactionNotifications', ['off', 'own', 'all']) },
-  reactionLevel: { path: 'channels.telegram.reactionLevel', encode: (value) => telegramEnumValue(value, 'reactionLevel', ['off', 'ack', 'minimal', 'extensive']) },
-  ackReactionScope: { path: 'messages.ackReactionScope', encode: (value) => telegramEnumValue(value, 'ackReactionScope', ['off', 'direct', 'all', 'group-all', 'group-mentions']) },
-}
-
-function telegramInvalidSettingValue(key: string): never {
-  throw new Error(`Invalid Telegram setting value for ${key}. Refresh the settings and try again.`)
-}
-
-function telegramEnumValue(value: unknown, key: string, choices: readonly string[]): string {
-  if (typeof value === 'string' && choices.includes(value)) return value
-  return telegramInvalidSettingValue(key)
-}
-
-function telegramBooleanValue(value: unknown, key: string): boolean {
-  if (typeof value === 'boolean') return value
-  return telegramInvalidSettingValue(key)
-}
-
-function telegramIntegerValue(value: unknown, key: string, minimum: number, maximum: number): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value >= minimum && value <= maximum) return value
-  return telegramInvalidSettingValue(key)
-}
-
-function telegramTextValue(value: unknown, key: string, maximum: number): string {
-  // eslint-disable-next-line no-control-regex -- Reject ASCII and C1 control characters in settings text.
-  if (typeof value === 'string' && value.length <= maximum && !/[\u0000-\u001f\u007f-\u009f]/u.test(value)) return value
-  return telegramInvalidSettingValue(key)
-}
-
-function telegramNativeCommandValue(value: unknown, key: string): boolean | 'auto' {
-  if (value === 'auto') return 'auto'
-  if (value === 'on') return true
-  if (value === 'off') return false
-  return telegramInvalidSettingValue(key)
-}
-
-function setTelegramConfigPatchPath(patch: Record<string, unknown>, dottedPath: string, value: unknown) {
-  const segments = dottedPath.split('.')
-  let current = patch
-  for (const [index, segment] of segments.entries()) {
-    if (index === segments.length - 1) {
-      current[segment] = value
-      return
-    }
-    if (!isLooseRecord(current[segment])) current[segment] = {}
-    current = current[segment] as Record<string, unknown>
-  }
-}
-
-function telegramSettingsConfigPayload(settings: Record<string, unknown>, changedKeys: string[]) {
-  const keys = Array.from(new Set(changedKeys))
-  if (!keys.length || keys.length > Object.keys(TELEGRAM_SETTING_PATCH_FIELDS).length) {
-    throw new Error('Choose at least one valid Telegram setting to save.')
-  }
-  const patch: Record<string, unknown> = {}
-  const batch: Array<{ path: string; value: unknown }> = []
-  for (const key of keys) {
-    const field = TELEGRAM_SETTING_PATCH_FIELDS[key]
-    if (!field) throw new Error(`Unsupported Telegram setting: ${key}`)
-    const value = field.encode(settings[key])
-    setTelegramConfigPatchPath(patch, field.path, value)
-    batch.push({ path: field.path, value })
-  }
-  const replacePaths: string[] = []
-  if (keys.includes('dmPolicy') && settings.dmPolicy === 'open') {
-    setTelegramConfigPatchPath(patch, 'channels.telegram.allowFrom', ['*'])
-    batch.push({ path: 'channels.telegram.allowFrom', value: ['*'] })
-    replacePaths.push('channels.telegram.allowFrom')
-  }
-  return { patch, batch, replacePaths }
-}
-
 const TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS = 90_000
 
 /**
@@ -13334,7 +13132,7 @@ async function applyTelegramSettingsViaGateway(
 ): Promise<{ ok: boolean; detail: string; elapsedMs: number; restartPending?: boolean }> {
   const startedAt = Date.now()
   try {
-    const { patch, batch, replacePaths } = telegramSettingsConfigPayload(settings, changedKeys)
+    const { patch, batch, replacePaths } = buildTelegramSettingsConfigPayload(settings, changedKeys)
 
     if (!(await isGatewayHealthy().catch(() => false))) {
       pushGatewayLog('lifecycle', `Saving ${new Set(changedKeys).size} Telegram setting(s) through OpenClaw's offline config writer.`)
@@ -13360,21 +13158,23 @@ async function applyTelegramSettingsViaGateway(
     pushGatewayLog('lifecycle', `Applying ${new Set(changedKeys).size} Telegram setting(s) through the managed Gateway config reload.`)
     const timeoutSignal = () => AbortSignal.timeout(TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS)
     const state = await ensureControlCenterGatewayClient(timeoutSignal())
-    const current = await state.client.request('config.get', {}, {
-      timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
-      signal: timeoutSignal(),
-    })
-    const { hash } = gatewayConfigGetPayload(current)
-    if (!hash) throw new Error('OpenClaw did not return a config revision. Refresh Telegram settings and try again.')
+    const payload = await retryTelegramConfigPatchAfterRevisionConflict(async () => {
+      const current = await state.client.request('config.get', {}, {
+        timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
+        signal: timeoutSignal(),
+      })
+      const { hash } = gatewayConfigGetPayload(current)
+      if (!hash) throw new Error('OpenClaw did not return a config revision. Refresh Telegram settings and try again.')
 
-    const payload = await state.client.request('config.patch', {
-      raw: JSON.stringify(patch),
-      baseHash: hash,
-      ...(replacePaths.length ? { replacePaths } : {}),
-      note: 'Automnia Telegram settings',
-    }, {
-      timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
-      signal: timeoutSignal(),
+      return await state.client.request('config.patch', {
+        raw: JSON.stringify(patch),
+        baseHash: hash,
+        ...(replacePaths.length ? { replacePaths } : {}),
+        note: 'Automnia Telegram settings',
+      }, {
+        timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
+        signal: timeoutSignal(),
+      })
     })
 
     openclawConfigCache = null
@@ -14523,25 +14323,25 @@ async function ensureAgentPersistence(agentId: string, workspace: string) {
   const canonicalWorkspace = defaultAgentWorkspace(agentId)
   const canonicalDoctrine = canonicalDoctrineRoot(agentId)
   const executionWorkspace = normalizeExecutionWorkspacePath(path.resolve(workspace || canonicalWorkspace))
-  await fs.mkdir(canonicalWorkspace, { recursive: true })
-  await fs.mkdir(canonicalDoctrine, { recursive: true })
-  await fs.mkdir(path.join(canonicalWorkspace, 'memory'), { recursive: true })
-  await fs.mkdir(executionWorkspace, { recursive: true })
-  await fs.mkdir(path.join(executionWorkspace, 'memory'), { recursive: true })
+  const directories = new Map<string, string>()
+  for (const directory of [
+    canonicalWorkspace,
+    canonicalDoctrine,
+    path.join(canonicalWorkspace, 'memory'),
+    executionWorkspace,
+    path.join(executionWorkspace, 'memory'),
+  ]) {
+    const resolved = path.resolve(directory)
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved
+    if (!directories.has(key)) directories.set(key, resolved)
+  }
+  await Promise.all(Array.from(directories.values(), (directory) =>
+    fs.mkdir(directory, { recursive: true }),
+  ))
 
   // Seed canonical memory from agent profile stores.
   for (const profileRoot of codexProfileCandidates(agentId)) {
     await mirrorDirectoryMissingFiles(path.join(profileRoot, 'memory'), path.join(canonicalWorkspace, 'memory'))
-  }
-
-  // Keep doctrine/resources canonical in the agent profile folder only.
-  for (const file of AGENT_RESOURCE_FILES) {
-    await seedCanonicalResourceIfMissing(agentId, file)
-    const canonicalPath = path.join(canonicalDoctrine, file)
-    const codexProfilePath = path.join(codexAgentProfilePath(agentId), file)
-    if (await fileExists(canonicalPath)) {
-      await copyFileOverwrite(canonicalPath, codexProfilePath)
-    }
   }
 }
 
@@ -15359,7 +15159,9 @@ async function syncAgentDerivedFiles(agentId: string, local: AgentLocalConfig) {
 
   const mdsPayload = {
     agentId,
-    generatedAt: new Date().toISOString(),
+    // Agent-local config carries the last meaningful edit time. Keeping this
+    // stable avoids rewriting every MDS mirror just because a turn started.
+    generatedAt: local.agent.updatedAt || new Date().toISOString(),
     mds: local.mds,
     attributes: local.attributes,
     profile: {
@@ -15371,9 +15173,9 @@ async function syncAgentDerivedFiles(agentId: string, local: AgentLocalConfig) {
     },
   }
 
-  for (const file of AGENT_RESOURCE_FILES) {
-    if (file !== AGENT_MDS_FILE) await seedCanonicalResourceIfMissing(agentId, file)
-  }
+  await Promise.all(AGENT_RESOURCE_FILES
+    .filter((file) => file !== AGENT_MDS_FILE)
+    .map((file) => seedCanonicalResourceIfMissing(agentId, file)))
 
   const canonicalMarkdownFiles = await fs.readdir(canonicalDir, { withFileTypes: true })
     .then((entries) => entries
@@ -15385,18 +15187,25 @@ async function syncAgentDerivedFiles(agentId: string, local: AgentLocalConfig) {
     ...canonicalMarkdownFiles,
   )
 
-  for (const dir of targets) {
+  const mdsContent = `${JSON.stringify(mdsPayload, null, 2)}\n`
+  await Promise.all(targets.map(async (dir) => {
     await fs.mkdir(dir, { recursive: true })
-
-    for (const file of mirroredFiles) {
+    await Promise.all(mirroredFiles.map(async (file) => {
       await scrubManagedBlocksAtPath(path.join(dir, file))
-      if (!samePath(dir, canonicalDir)) {
-        await copyFileOverwrite(path.join(canonicalDir, file), path.join(dir, file))
-      }
-    }
+    }))
+  }))
 
-    await writeTextFileWithLockRetry(path.join(dir, AGENT_MDS_FILE), `${JSON.stringify(mdsPayload, null, 2)}\n`)
-  }
+  await Promise.all(targets
+    .filter((dir) => !samePath(dir, canonicalDir))
+    .map((dir) => Promise.all(mirroredFiles.map((file) =>
+      copyFileOverwrite(path.join(canonicalDir, file), path.join(dir, file)),
+    ))))
+
+  await Promise.all(targets.map(async (dir) => {
+    const mdsPath = path.join(dir, AGENT_MDS_FILE)
+    const current = await fs.readFile(mdsPath, 'utf-8').catch(() => null)
+    if (current !== mdsContent) await writeTextFileWithLockRetry(mdsPath, mdsContent)
+  }))
 }
 
 function composeAgentDoctrinePrompt(
@@ -15895,29 +15704,6 @@ function applyLocalConfigToGlobal(
   applyNoBootstrapAgentConfig(target)
 }
 
-/**
- * The local agent config is the durable source of the model selected in the
- * Agent Editor. OpenClaw reads its own projected `agents.entries` snapshot,
- * so reconcile that projection immediately before a Gateway turn. This is
- * intentionally allowed during an existing turn: a model can be changed in
- * the UI while another request is still finishing, and suppressing the write
- * leaves the next request on a stale model (the Luna/Frontier mismatch).
- */
-async function synchronizeAgentModelSelectionForRuntime(agentId: string) {
-  const local = await readAgentLocalConfigIfPresent(agentId)
-  if (!local?.model?.primary) return
-
-  const config = await readOpenclawConfig()
-  const openclawConfig = config as OpenClawConfigFile
-  const target = (openclawConfig.agents?.list || []).find((entry) => entry.id === agentId)
-  if (!target) return
-
-  const previousModel = JSON.stringify(target.model || null)
-  applyLocalConfigToGlobal(agentId, local, openclawConfig)
-  if (JSON.stringify(target.model || null) === previousModel) return
-  await writeOpenclawConfig(openclawConfig, { allowDuringAgentTurn: true })
-}
-
 async function syncAgentProjectionToGlobal(agentId: string) {
   const config = await readOpenclawConfig()
   const entry = (config.agents?.list || []).find((item) => item.id === agentId)
@@ -15939,9 +15725,9 @@ async function syncAgentProjectionToGlobal(agentId: string) {
 }
 
 async function ensureAgentSandboxCompatibleWithHost(agentId: string) {
-  const config = await readOpenclawConfig()
+  const [config, profiles] = await Promise.all([readOpenclawConfig(), readPartyProfiles()])
+  const before = JSON.stringify(config)
   const entry = (config.agents?.list || []).find((item) => item.id === agentId)
-  const profiles = await readPartyProfiles()
   const local = await ensureAgentLocalConfig({
     agentId,
     entry,
@@ -15952,8 +15738,11 @@ async function ensureAgentSandboxCompatibleWithHost(agentId: string) {
   })
 
   applyLocalConfigToGlobal(agentId, local, config)
-  await writeOpenclawConfig(config)
-  return { changed: false, local, message: '' }
+  const changed = JSON.stringify(config) !== before
+  if (changed) {
+    await writeOpenclawConfig(config, { allowDuringAgentTurn: true })
+  }
+  return { changed, local, message: '' }
 }
 
 async function syncAllAgentLocalConfigs() {
@@ -16307,7 +16096,26 @@ async function syncDoctrineToWorkspace(agentId: string, workspace: string) {
   await mirrorDirectoryMissingFiles(path.join(doctrineWorkspace, 'memory'), targets.memoryDir)
 }
 
-async function resolveAgentRunContext(agentId: string): Promise<{ doctrineWorkspace: string; executionWorkspace: string }> {
+type ResolvedAgentRunContext = {
+  doctrineWorkspace: string
+  executionWorkspace: string
+  agentName?: string
+}
+
+const agentRunContextPending = new Map<string, Promise<ResolvedAgentRunContext>>()
+
+function resolveAgentRunContext(agentId: string): Promise<ResolvedAgentRunContext> {
+  const pending = agentRunContextPending.get(agentId)
+  if (pending) return pending
+
+  const preparation = resolveAgentRunContextUnshared(agentId).finally(() => {
+    if (agentRunContextPending.get(agentId) === preparation) agentRunContextPending.delete(agentId)
+  })
+  agentRunContextPending.set(agentId, preparation)
+  return preparation
+}
+
+async function resolveAgentRunContextUnshared(agentId: string): Promise<ResolvedAgentRunContext> {
   const workspace = (await resolveAgentWorkspace(agentId)) || defaultAgentWorkspace(agentId)
   const canonicalDoctrine = canonicalDoctrineRoot(agentId)
   const doctrineWorkspace = resolveDoctrineWorkspaceForRun(agentId, workspace, canonicalDoctrine)
@@ -16315,8 +16123,6 @@ async function resolveAgentRunContext(agentId: string): Promise<{ doctrineWorksp
   await ensureAgentPersistence(agentId, workspace)
   const local = await readAgentLocalConfigIfPresent(agentId)
   if (local) await syncAgentDerivedFiles(agentId, local)
-  await fs.mkdir(workspace, { recursive: true })
-  await fs.mkdir(path.join(workspace, 'memory'), { recursive: true })
   if (!samePath(workspace, canonicalDoctrine)) {
     await syncDoctrineToWorkspace(agentId, workspace)
     await cleanupAgentWorkspaceDoctrineFiles(agentId, workspace, {
@@ -16330,6 +16136,7 @@ async function resolveAgentRunContext(agentId: string): Promise<{ doctrineWorksp
   return {
     doctrineWorkspace,
     executionWorkspace: workspace,
+    agentName: local?.identity?.name?.trim() || local?.agent?.displayName?.trim() || undefined,
   }
 }
 
@@ -17003,11 +16810,26 @@ async function collectWorkspaceFiles(root: string, maxFiles = SCAN_FILE_LIMIT) {
   return files
 }
 
+const workspaceFilesInFlight = new Map<string, Promise<string[]>>()
+
+function collectWorkspaceFilesForConcurrentTurns(root: string) {
+  const resolvedRoot = path.resolve(root)
+  const key = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot
+  const pending = workspaceFilesInFlight.get(key)
+  if (pending) return pending
+
+  const collection = collectWorkspaceFiles(resolvedRoot).finally(() => {
+    if (workspaceFilesInFlight.get(key) === collection) workspaceFilesInFlight.delete(key)
+  })
+  workspaceFilesInFlight.set(key, collection)
+  return collection
+}
+
 async function resolveFilenameHintsForMessage(message: string, executionWorkspace: string) {
   const hints = extractFilenameHints(message)
   if (!hints.length) return { message, notes: [] as string[] }
 
-  const workspaceFiles = await collectWorkspaceFiles(executionWorkspace)
+  const workspaceFiles = await collectWorkspaceFilesForConcurrentTurns(executionWorkspace)
   if (!workspaceFiles.length) return { message, notes: [] as string[] }
 
   const byBase = new Map<string, string[]>()
@@ -19020,6 +18842,7 @@ const runtimeRecoveryService = createRuntimeRecoveryService({
   closeOAuthCallbackServersForProcessExit,
   closeOAuthCallbackServersForShutdown,
   closeRuntimeLedger: runtimeLedgerStore.close,
+  compactRuntimeLedgerAfterShutdown,
   getActiveOpenClawRunCount: () => activeOpenClawRuns.size,
   getRecentOpenClawRunCount: () => recentOpenClawRuns.length,
   invalidateGatewayLedgerSnapshotCache,
@@ -19055,7 +18878,7 @@ const runtimeActionService = createRuntimeActionService({
   abortStaleGatewayChatWaiters,
   cleanupOpenClawSessionLocks,
   closeRuntimeSessions,
-  ensureGatewayRunning,
+  ensureGatewayRunning: () => ensureGatewayRunning(true),
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   gatewayListenerPidForPort,
   gatewayStatusSnapshot,
@@ -19754,7 +19577,6 @@ const gatewayAgentTurnService = createGatewayAgentTurnService({
   isRetiredAgentId,
   streamObserver: gatewayChatStreamObserver,
   ensureOpenclawAgentRunConfigDefaults,
-  synchronizeAgentModelSelectionForRuntime,
   readOpenclawConfig,
   ensureAgentRuntimeHealthPreflight: async (agentId, runtimeConfig) => {
     await ensureAgentRuntimeHealthPreflight(agentId, runtimeConfig as OpenClawConfigFile)
@@ -19778,7 +19600,6 @@ const gatewayAgentTurnService = createGatewayAgentTurnService({
     providerConversationHistories.delete(sessionId)
   },
   resolveFilenameHintsForMessage,
-  getPartyMembers,
   composeAgentDoctrinePrompt,
   runCwdForContext,
   agentWorkTimeoutWrapperMs,
@@ -19886,14 +19707,17 @@ const streamProviderAgentTurn = agentStreamingService.streamProviderAgentTurn
 let billingRouteSyncPromise: Promise<void> = Promise.resolve()
 let billingRouteSyncLoop: Promise<void> | null = null
 let billingRouteSyncVersion = 0
+let billingRouteRestartRequested = false
+let billingRouteGatewayConfirmationPending = false
 let gatewayPausedForTrafficGate = false
 
-async function synchronizeBillingRoutePass(version: number) {
+async function synchronizeBillingRoutePass(version: number, allowRestart: boolean) {
   const beforeConfig = await readOpenclawConfig().catch(() => null)
   const beforeRoute = automniaBillingRouteSnapshot(beforeConfig)
   await synchronizeOpenClawBillingRoute()
   const afterConfig = await readOpenclawConfig().catch(() => null)
   const afterRoute = automniaBillingRouteSnapshot(afterConfig)
+  billingRouteGatewayConfirmationPending ||= beforeRoute !== afterRoute || allowRestart
 
   // A newer request owns the desired state. Do not restart the Gateway for a
   // superseded route; the loop will apply only the latest policy next.
@@ -19902,7 +19726,7 @@ async function synchronizeBillingRoutePass(version: number) {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     gatewayPausedForTrafficGate = true
-    await stopGatewayRuntime('Automnia traffic gate blocked Gateway and channel traffic').catch((error) => {
+    await stopGatewayRuntime('Automnia traffic gate blocked Gateway and channel traffic', false).catch((error) => {
       pushGatewayLog('stderr', `Gateway stop for the Automnia traffic gate failed: ${String(error)}`, 'warning')
     })
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway and channel traffic paused by the Automnia traffic gate.', 'warning')
@@ -19910,6 +19734,7 @@ async function synchronizeBillingRoutePass(version: number) {
   }
   if (gatewayPausedForTrafficGate) {
     gatewayPausedForTrafficGate = false
+    gatewayLifecycle.resumeAfterTrafficGate()
     await ensureGatewayRunning()
     startGatewayHealthMonitor()
   }
@@ -19918,7 +19743,7 @@ async function synchronizeBillingRoutePass(version: number) {
   // through the authenticated config.patch RPC, which OpenClaw hot-reloads
   // for models and agents. A full restart is reserved for a failed patch or a
   // Gateway that cannot confirm the exact route.
-  if (beforeRoute !== afterRoute) {
+  if (billingRouteGatewayConfirmationPending) {
     let hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || await readOpenclawConfig())
     if (version !== billingRouteSyncVersion) return
     if (!hotReload.ok) {
@@ -19941,6 +19766,10 @@ async function synchronizeBillingRoutePass(version: number) {
       }
     }
     if (!hotReload.ok) {
+      if (!allowRestart) {
+        pushGatewayLog('lifecycle', `Gateway could not confirm the billing route update. ${trimTask(hotReload.detail, 240)}`, 'warning')
+        throw new Error('OpenClaw could not confirm the current billing route. Retry the setting or restart Gateway from the Runtime Monitor.')
+      }
       pushGatewayLog(
         'lifecycle',
         `Usage priority changed; Gateway hot reload was unavailable, so Automnia is restarting the Gateway automatically. ${trimTask(hotReload.detail, 240)}`,
@@ -19957,27 +19786,31 @@ async function synchronizeBillingRoutePass(version: number) {
       pushGatewayLog('lifecycle', `Usage priority route active before the next agent call (${hotReload.elapsedMs}ms).`)
       console.log(`[license-restart] ${hotReload.detail} in ${hotReload.elapsedMs}ms`)
     }
+    if (version === billingRouteSyncVersion) billingRouteGatewayConfirmationPending = false
   } else {
     console.log('[license-restart] OpenClaw configuration did not change, skipping gateway restart')
   }
 }
 
-const synchronizeBillingRouteWithGateway = () => {
+const synchronizeBillingRouteWithGateway = (allowRestart = false) => {
   billingRouteSyncVersion += 1
+  billingRouteRestartRequested ||= allowRestart
   if (!billingRouteSyncLoop) {
     const loop = (async () => {
       while (true) {
         const version = billingRouteSyncVersion
         try {
-          await synchronizeBillingRoutePass(version)
+          await synchronizeBillingRoutePass(version, billingRouteRestartRequested)
         } catch (error) {
           // If another switch arrived while this pass failed, its desired
           // state is still actionable; retry the latest version instead of
           // surfacing a stale failure to the settings request.
           if (version !== billingRouteSyncVersion) continue
+          billingRouteRestartRequested = false
           throw error
         }
         if (version === billingRouteSyncVersion) {
+          billingRouteRestartRequested = false
           // A successful pass clears the barrier. If the loop rejects, the
           // rejected promise intentionally remains visible to agent turns so
           // they cannot run against an unconfirmed route.
@@ -20000,7 +19833,7 @@ const synchronizeBillingRouteWithGateway = () => {
 registerToolApprovalRoutes(app, {
   interruptAgent: (agentId) => gatewayChatService.interruptAgent(agentId),
   waitForAgentRunsToFinish: (agentId, timeoutMs) => gatewayChatService.waitForAgentRunsToFinish(agentId, timeoutMs),
-  request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient()).client.request(method, params, requestOptions),
+  request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient(requestOptions?.signal)).client.request(method, params, requestOptions),
   validAgent: async (id) => isValidAgentId(id) && !isRetiredAgentId(id) && (
     isImplicitMainAgentId(id) || Boolean((await readOpenclawConfig()).agents?.list?.some((entry) => entry.id === id))
   ),
@@ -20137,7 +19970,14 @@ registerAgentTurnRoutes(app, {
     }
     return 'Automnia credits are exhausted for the selected Automnia-only route. Automnia Relay agent runtime is paused. Open Settings → Account & License to refill credits, or switch Usage Priority to a provider route with fallback enabled.'
   },
-  awaitBillingRouteReady: () => billingRouteSyncPromise,
+  awaitBillingRouteReady: async () => {
+    try {
+      await billingRouteSyncPromise
+    } catch (error) {
+      if (!billingRouteGatewayConfirmationPending) throw error
+      await synchronizeBillingRouteWithGateway()
+    }
+  },
   billingRoutePresentation: () => {
     const status = licenseService.getStatus()
     const usagePriority = effectiveHostedUsagePriority()
@@ -20465,6 +20305,10 @@ registerProviderAuthRoutes(app, {
 })
 
 const speechTranscriptionService = createSpeechTranscriptionService({
+  resolveGoogleSpeechAuth: async (signal) => {
+    await ensureLocalAuthStoreLoaded().catch(() => undefined)
+    return providerSetupService.resolveGoogleSpeechAuth(signal)
+  },
   resolveOpenAiApiKey: async () => {
     await ensureLocalAuthStoreLoaded().catch(() => undefined)
     const processEnvironment = Object.fromEntries(
@@ -20637,6 +20481,8 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   // Keep historical ledger migration out of the readiness path. It is safe to
   // resume in the background once the local desktop API is available.
   scheduleLegacyRuntimeLedgerImport()
+  scheduleGatewayLogMaintenance(() => !shuttingDown && !isAgentTurnExecuting()
+    && activeOpenClawRuns.size === 0 && gatewayChatRuntimeSnapshot().activeRuns === 0)
   void (async () => {
     try {
       await hydrateRecentOpenClawRunsFromLedger()
@@ -20650,9 +20496,6 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       }
     }
   })()
-  void sweepOpenClawSessionLocks('app startup', { minIntervalMs: 0, minAgeMs: 0 }).catch((error) => {
-    console.warn('[session-lock] startup cleanup skipped:', error)
-  })
   void ensureLocalAuthStoreLoaded()
     .then(async (store) => {
       if (!STARTUP_AUTH_PROFILE_SYNC) {
@@ -20687,17 +20530,21 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   if (AUTO_START_GATEWAY) {
     if (gatewayAutostartTimer) clearTimeout(gatewayAutostartTimer)
     startGatewayHealthMonitor()
-    if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP) {
-      // Start the complete Gateway lifecycle immediately. The chat service
-      // joins this in-flight prewarm if a user sends before it finishes.
-      void prewarmControlCenterGatewayAgentRuntime('startup')
-    } else {
-      gatewayAutostartTimer = setTimeout(() => {
-        gatewayAutostartTimer = null
-        if (shuttingDown) return
-        void ensureGatewayRunning()
-      }, 0)
-      gatewayAutostartTimer.unref?.()
+    gatewayAutostartTimer = setTimeout(() => {
+      gatewayAutostartTimer = null
+      if (shuttingDown) return
+      void ensureGatewayRunning().then(() => {
+        if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && !licenseService.getTrafficGate().blocked) {
+          // Warm only the connection after startup. The first actual turn
+          // still owns its agent defaults and settings preparation.
+          return gatewayChatService.prewarm('startup', true)
+        }
+      }).catch((error) => {
+        pushGatewayLog('lifecycle', `Gateway startup deferred: ${redactSensitiveText(String(error))}`, 'warning')
+      })
+    }, 0)
+    gatewayAutostartTimer.unref?.()
+    if (!CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP) {
       console.log('[gateway] control center chat prewarm skipped at startup; gateway client will connect lazily.')
     }
   } else {

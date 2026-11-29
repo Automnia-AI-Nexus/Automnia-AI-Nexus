@@ -155,9 +155,11 @@ const gatewayClientStartup = sectionBetween(
 )
 assertOrderedIncludes(gatewayClientStartup, [
   'startGatewayHealthMonitor()',
-  'if (!(await options.isGatewayHealthy())) {',
+  'const healthy = await options.isGatewayHealthy()',
+  'if (!healthy) {',
   'await options.ensureGatewayRunning()',
-  'if (!(await options.isGatewayHealthy())) {',
+  'const ready = await options.isGatewayHealthy()',
+  'if (!ready) {',
   'throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)',
   'stopStaleClient()',
 ], 'Gateway chat client only runs startup when health probe fails')
@@ -336,14 +338,14 @@ assertIncludes(agentRuntimeTurn, "if (params.signal?.aborted) throw error", 'Com
 assertIncludes(agentRuntimeTurn, "throw Object.assign(new Error('gateway agent run aborted before fallback'), { name: 'AbortError' })", 'Command Console abort avoids local fallback')
 
 assertOrderedIncludes(sseStream, [
-  'export function createSseFrameParser()',
+  'export function createSseFrameParser(',
   'const consume = (chunk: string, flush = false) =>',
   'const combined = pendingCr ? `\\r${chunk}` : chunk',
   "buffer += ready.replace(/\\r\\n/g, '\\n').replace(/\\r/g, '\\n')",
   "const boundary = buffer.indexOf('\\n\\n', cursor)",
   "const raw = buffer.slice(cursor, boundary)",
   "if (line.startsWith('event:')) event = line.slice(6).trim() || 'message'",
-  "if (line.startsWith('data:')) data.push(line.slice(5).trimStart())",
+  "if (line.startsWith('data:')) data.push(",
   "if (data.length) frames.push({ event, data: data.join('\\n') })",
   "if (cursor > 0) buffer = buffer.slice(cursor)",
   "flush: () => consume('\\n\\n', true)",
@@ -353,9 +355,10 @@ assertOrderedIncludes(agentTurnsApi, [
   "import { createSseFrameParser, type SseFrame } from '../utils/sseStream'",
   'async function readAgentTurnSseFrames',
   'const sseParser = createSseFrameParser()',
-  'for (const frame of sseParser.push(decoder.decode(value, { stream: true }))) onFrame(frame)',
-  'for (const frame of sseParser.push(decoder.decode())) onFrame(frame)',
-  'for (const frame of sseParser.flush()) onFrame(frame)',
+  'const deliver = (frames: SseFrame[]) =>',
+  'if (deliver(sseParser.push(decoder.decode(value, { stream: true })))) return',
+  'if (deliver(sseParser.push(decoder.decode()))) return',
+  'deliver(sseParser.flush())',
 ], 'Command Console renderer API SSE parser')
 
 assertOrderedIncludes(nexusStore, [
@@ -368,8 +371,8 @@ assertOrderedIncludes(nexusStore, [
   'accumulated += text.slice(0, MAX_LIVE_RESPONSE_TEXT_CHARS - accumulated.length)',
   "if (event === 'error')",
   "if (event === 'final')",
-  'onStreamComplete: streamProjector.complete',
 ], 'Command Console frontend SSE projection')
+assertIncludes(nexusStore, 'onStreamComplete: projector.complete', 'Command Console frontend SSE completion callback')
 
 assertIncludes(gatewaySessionControlDocs, '`chat.send.idempotencyKey` identifies one submission in the current session.', 'Gateway protocol per-method chat.send idempotency contract')
 assertRegex(gatewayProtocolDocs, /Chat execution (?:still )?uses `chat\.history`, `chat\.send`, `chat\.abort`, and `chat\.inject`/u, 'Gateway protocol chat execution methods')

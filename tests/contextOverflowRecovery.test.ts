@@ -143,7 +143,15 @@ for (const scenario of ['exhausted', 'cancel', 'unrelated']) test(`context recov
     extractAgentReply: (stdout) => stdout,
   })
 
-  const result = await service.runGatewayAgentTurnForStream({ agent: 'agent-alpha', message: 'Continue' }, 'observer', controller.signal, { route: '/api/openclaw/agent-turn/stream', note: 'test' })
+  const turn = service.runGatewayAgentTurnForStream({ agent: 'agent-alpha', message: 'Continue' }, 'observer', controller.signal, { route: '/api/openclaw/agent-turn/stream', note: 'test' })
+  if (scenario === 'cancel') {
+    await assert.rejects(turn, { name: 'AbortError' })
+    assert.equal(gatewayTurns.length, 1)
+    assert.deepEqual(deletedSessionIds, [])
+    assert.equal(sessions.get('agent-alpha:clawtalk:sms:example'), 'existing-session')
+    return
+  }
+  const result = await turn
   assert.equal(gatewayTurns.length, scenario === 'exhausted' ? 2 : 1)
   assert.equal(result.ok, scenario === 'unrelated')
   if (scenario !== 'unrelated') {

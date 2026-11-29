@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
+import { CopyResponseButton } from './CopyResponseButton'
 import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
@@ -37,11 +38,13 @@ import { agentPortraitSrc } from '../../utils/portrait'
 import { runOutcomeLabel } from '../../utils/runOutcome'
 import { failureRecoveryForKind, type FailureRecovery, type FailureRecoveryAction } from '../../utils/failureRecovery'
 import { createSseFrameParser } from '../../utils/sseStream'
+import { releaseStreamReader } from '../../utils/releaseStreamReader'
 import { automniaRelayModelLabel, resolveLicenseEntitlement } from '../../utils/licenseEntitlement'
 import { formatAutomniaCredits } from '../../utils/creditDisplay'
 import {
   decodeAudioToMono16Khz,
   friendlyMicrophoneError,
+  observeAudioTrackEnd,
   preferredRecordingMimeType,
   requestSpeechMicrophone,
   voiceRecordingFileName,
@@ -159,7 +162,7 @@ const PROFILE_VOICE_HOLD_DELAY_MS = 240
 type OnlineSpeechTranscriptionPayload = {
   text: string
   model: string
-  provider: 'openai'
+  provider: 'openai' | 'google'
 }
 
 function timeAgo(ts: string) {
@@ -512,7 +515,10 @@ function latestRunStatus(entry?: AgentResponse) {
     return label && !isInternalRunStatusText(label) && event.type !== 'message.final' && event.type !== 'run.finished' && !/final response received/i.test(label)
   })
   const latestProgress = [...(entry.progressLines || [])].reverse().find((line) => line.trim() && !isInternalRunStatusText(line))
-  return latestActivity?.label.trim() || latestProgress?.trim() || entry.progressLabel?.trim() || 'Agent started working.'
+  const status = latestActivity?.label.trim() || latestProgress?.trim() || entry.progressLabel?.trim() || ''
+  return /^(?:working|working on the current request\.?|agent started working\.?)$/i.test(status)
+    ? 'Preparing the request.'
+    : status || 'Preparing the request.'
 }
 
 function isInternalRunStatusText(value: string) {
@@ -537,7 +543,11 @@ function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null
   }
   if (entry.streaming && (entry.runtimeNoticeActive || isRuntimeNoticeTransport(entry.transport))) return null
   if (entry.streaming) return null
-  return failureRecoveryForKind(entry.failureKind)
+  if (!entry.ok && entry.failureKind) {
+    const recovery = failureRecoveryForKind(entry.failureKind)
+    if (recovery) return recovery
+  }
+  return null
 }
 
 
@@ -633,7 +643,7 @@ const ResponseMessage = memo(function ResponseMessage({
   // eslint-disable-next-line react-hooks/purity -- Brief entrance and reveal windows use the current wall clock.
   const renderNow = Date.now()
   const recentlyCompleted = Boolean(entry.completedAt && renderNow - timestampMs(entry.completedAt) < 5000)
-  const animateResponse = (hasContent && (entry.streaming || recentlyCompleted)) || Boolean(progressText && entry.streaming)
+  const animateResponse = (hasContent && (entry.streaming || (entry.ok && recentlyCompleted))) || Boolean(progressText && entry.streaming)
   const cascadeIndex = Math.min(index, 5)
 
   return (
@@ -679,6 +689,7 @@ const ResponseMessage = memo(function ResponseMessage({
           )}
         </div>
         <div className="dy-command-message-runtime">
+          {hasContent && <CopyResponseButton text={replyText} />}
           {!entry.streaming && durationLabel && (
             <span className="dy-command-message-runtime-chip" title={runtimeTitle || 'Total runtime'}>
               <span>{entry.transport === 'command-console-queue' ? 'Queue time' : 'Runtime'}</span>
@@ -695,7 +706,16 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       </div>
 
-      <AgentResponseActivityTimeline events={entry.activity || []} streaming={entry.streaming === true} durationMs={entry.durationMs} progressLines={entry.progressLines || []} currentStatus={latestRunStatus(entry)} />
+      <AgentResponseActivityTimeline
+        events={entry.activity || []}
+        streaming={entry.streaming === true}
+        durationMs={entry.durationMs}
+        startedAt={entry.startedAt || entry.timestamp}
+        firstTokenAt={entry.firstTokenAt}
+        progressLines={entry.progressLines || []}
+        currentStatus={latestRunStatus(entry)}
+        agentName={displayName}
+      />
 
       {displayText || showInlineThinking ? (
         <div className="dy-command-message-body-wrap relative">
@@ -894,7 +914,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   timestamp: string
   avatarSrc: string
   avatarName: string
-  onResend: (prompt: string, targets: string[]) => void
+  onResend: (prompt: string, targets: string[]) => boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(prompt)
@@ -926,8 +946,8 @@ const UserPromptMessage = memo(function UserPromptMessage({
   const resend = () => {
     const clean = draft.trim()
     if (!clean || resendSubmittedRef.current) return
+    if (!onResend(clean, targetIds)) return
     resendSubmittedRef.current = true
-    onResend(clean, targetIds)
     setEditing(false)
   }
 
@@ -942,6 +962,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return
                 if (event.key === 'Escape') { event.preventDefault(); cancelEdit() }
                 if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) resend() }
               }}
@@ -1002,7 +1023,7 @@ const ResponseMessages = memo(function ResponseMessages({
   cancelQueuedTurnFromMessage: (entryId: string) => void
   messageActionId: string
   hostedCreditsFirst: boolean
-  onResendPrompt: (prompt: string, targets: string[]) => void
+  onResendPrompt: (prompt: string, targets: string[]) => boolean
   userAvatar: string
   userAvatarName: string
 }) {
@@ -1151,6 +1172,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   const [messageActionError, setMessageActionError] = useState('')
   const [activeRunActionId, setActiveRunActionId] = useState('')
   const [speechSettings, setSpeechSettings] = useState<SpeechSettings>(() => readSpeechSettings())
+  const microphoneEnabledRef = useRef(speechSettings.microphoneEnabled !== false)
   const speechMode = speechSettings.mode
   const [voicePhase, setVoicePhaseState] = useState<VoiceInputPhase>('idle')
   const setVoicePhase = useCallback((phase: VoiceInputPhase) => {
@@ -1159,6 +1181,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   }, [])
   const [voiceStatus, setVoiceStatus] = useState('')
   const [voiceError, setVoiceError] = useState('')
+  const voiceCaptureRequestRef = useRef<AbortController | null>(null)
   const voiceRequestRef = useRef<AbortController | null>(null)
   const [retryRecording, setRetryRecording] = useState<{ blob: Blob; mode: SpeechTranscriptionMode; target: VoiceDeliveryTarget } | null>(null)
   const [profileVoiceTarget, setProfileVoiceTarget] = useState<VoiceDeliveryTarget | null>(null)
@@ -1181,14 +1204,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   const userScrollActiveRef = useRef(false)
   const userScrollIdleTimerRef = useRef<number | null>(null)
   const scrollbarDragActiveRef = useRef(false)
-  const hasAgentStartedReplyRef = useRef(false)
-  const agentReplyInFlightRef = useRef(false)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const promptRef = useRef('')
   const lastSendAttemptRef = useRef('')
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const mediaStreamRef = useRef<MediaStream | null>(null)
+  const microphoneTrackEndCleanupRef = useRef<(() => void) | null>(null)
   const recordingChunksRef = useRef<Blob[]>([])
   const recordingStartedAtRef = useRef(0)
   const recordingTickRef = useRef<number | null>(null)
@@ -1199,6 +1221,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   const recordingDiscardReasonRef = useRef('')
   const voiceStatusClearRef = useRef<number | null>(null)
   const voiceMountedRef = useRef(true)
+  const localSpeechPreparationRef = useRef<AbortController | null>(null)
   useEffect(() => {
     const syncConsolePreferences = (event?: Event) => {
       const next = event instanceof CustomEvent ? event.detail as { parallelAgentChat?: unknown } : readConsolePreferences()
@@ -1270,7 +1293,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     const recipients = [...new Set(targetIds)].filter((id) => agentById.has(id))
     if (!cleanPrompt || !recipients.length) {
       setMessageActionError('This message no longer has an available agent recipient.')
-      return
+      return false
     }
     const userTurnId = crypto.randomUUID()
     setMessageActionError('')
@@ -1279,6 +1302,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
         setMessageActionError(String(error))
       })
     }
+    return true
   }, [agentById, sendPromptToAgent])
   const agentMetaById = useMemo(() => new Map(agents.map((agent) => [agent.id, {
     name: agent.name,
@@ -1487,8 +1511,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   const hiddenResponseCount = responseHistory.total - visibleDisplayedResponses.length
   const agentReplyInFlight = chatBusyAgents.length > 0 || visibleDisplayedResponses.some((entry) => entry.streaming)
   const hasAgentStartedReply = chatHistoryResponses.some((entry) => entry.streaming && Boolean(entry.response.trim()))
-  hasAgentStartedReplyRef.current = hasAgentStartedReply
-  agentReplyInFlightRef.current = agentReplyInFlight
   const replyingAgentNames = useMemo(() => {
     const names = new Set(chatBusyAgents.map((agent) => agent.name))
     for (const entry of visibleDisplayedResponses) {
@@ -1517,6 +1539,15 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
 
       const target = Math.max(0, currentList.scrollHeight - currentList.clientHeight)
       const distance = target - currentList.scrollTop
+      if (document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        programmaticScrollTopRef.current = target
+        currentList.scrollTop = target
+        lastMessageScrollTopRef.current = currentList.scrollTop
+        smoothFollowFrameRef.current = null
+        lastReadResponseId.current = useNexusStore.getState().agentResponses[0]?.id
+        setFollowingLatest(true)
+        return
+      }
       if (distance <= 1) {
         // Never correct upward during streaming. Markdown can briefly contract
         // while it is reparsed; following that negative delta makes the list
@@ -1573,9 +1604,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     userScrollIdleTimerRef.current = window.setTimeout(() => {
       userScrollIdleTimerRef.current = null
       userScrollActiveRef.current = false
-      if (scrollbarDragActiveRef.current || (!hasAgentStartedReplyRef.current && !agentReplyInFlightRef.current)) return
-      stickToBottomRef.current = true
-      setFollowingLatest(true)
+      if (scrollbarDragActiveRef.current || !stickToBottomRef.current) return
       followToLatest()
     }, 900)
   }, [followToLatest])
@@ -1731,7 +1760,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
             processFrames(decoder.decode())
             for (const frame of parser.flush()) handleFrame(frame.data)
           } finally {
-            await reader.cancel().catch(() => undefined)
+            releaseStreamReader(reader)
           }
 
           if (!disposed) throw new Error('ClawTalk console stream ended.')
@@ -1829,11 +1858,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     }
   }, [followToLatest])
 
-  useEffect(() => {
-    if (!hasAgentStartedReply || stickToBottomRef.current || userScrollActiveRef.current || scrollbarDragActiveRef.current) return
-    scrollToLatest()
-  }, [hasAgentStartedReply, scrollToLatest])
-
   useEffect(() => () => {
     if (userScrollIdleTimerRef.current !== null) window.clearTimeout(userScrollIdleTimerRef.current)
     if (smoothFollowFrameRef.current !== null) window.cancelAnimationFrame(smoothFollowFrameRef.current)
@@ -1912,8 +1936,17 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     const target = event.target
     if (!(target instanceof Element)) return
 
-    // The message history is the only scroll surface inside the conversation.
+    // The message history already handles its own wheel input.
     if (target.closest('.dy-command-messages')) return
+
+    // A long composer or an open menu may have its own scroll range. Let it
+    // consume wheel input while it can move in the requested direction.
+    for (let element: Element | null = target; element && element !== event.currentTarget; element = element.parentElement) {
+      if (!(element instanceof HTMLElement)) continue
+      const overflow = window.getComputedStyle(element).overflowY
+      if (!/^(auto|scroll|overlay)$/.test(overflow) || element.scrollHeight <= element.clientHeight) continue
+      if ((event.deltaY < 0 && element.scrollTop > 0) || (event.deltaY > 0 && element.scrollTop < element.scrollHeight - element.clientHeight - 1)) return
+    }
 
     // The console header, target bar, status/error rows, and composer are
     // siblings of the message list. Forward their wheel input to that list so
@@ -1947,7 +1980,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   }, [resizeComposerTextarea])
 
   useEffect(() => {
-    const syncSpeechSettings = () => setSpeechSettings(readSpeechSettings())
+    const syncSpeechSettings = () => {
+      const next = readSpeechSettings()
+      microphoneEnabledRef.current = next.microphoneEnabled !== false
+      setSpeechSettings(next)
+    }
     window.addEventListener(SPEECH_SETTINGS_CHANGED_EVENT, syncSpeechSettings)
     window.addEventListener('storage', syncSpeechSettings)
     return () => {
@@ -1980,11 +2017,17 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     voiceMountedRef.current = true
     return () => {
       voiceMountedRef.current = false
+      voiceCaptureRequestRef.current?.abort()
+      voiceCaptureRequestRef.current = null
       voiceRequestRef.current?.abort()
+      localSpeechPreparationRef.current?.abort()
+      localSpeechPreparationRef.current = null
       clearVoiceTimers()
       if (voiceStatusClearRef.current !== null) window.clearTimeout(voiceStatusClearRef.current)
       const recorder = mediaRecorderRef.current
       if (recorder?.state === 'recording') recorder.stop()
+      microphoneTrackEndCleanupRef.current?.()
+      microphoneTrackEndCleanupRef.current = null
       stopMicrophoneTracks()
       if (profileVoiceHoldRef.current) window.clearTimeout(profileVoiceHoldRef.current.timer)
       profileVoiceHoldRef.current = null
@@ -2057,6 +2100,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
 
   const transcribeVoiceBlob = useCallback(async (blob: Blob, mode: SpeechTranscriptionMode, target: VoiceDeliveryTarget) => {
     if (!voiceMountedRef.current) return
+    if (!microphoneEnabledRef.current) {
+      setRetryRecording(null)
+      setVoiceError('Microphone use is off in Voice settings. Turn it on before retrying this dictation.')
+      return
+    }
     voiceRequestRef.current?.abort()
     const controller = new AbortController()
     voiceRequestRef.current = controller
@@ -2079,17 +2127,20 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
         const audio = await decodeAudioToMono16Khz(blob)
         if (controller.signal.aborted) return
         const upload = encodeSpeechWav(prepareAudioForSpeechRecognition(audio).audio)
-        setVoiceStatus('Transcribing securely with OpenAI')
+        setVoiceStatus('Transcribing with Google Cloud Speech-to-Text')
         const result = await apiRequest<OnlineSpeechTranscriptionPayload>(
           `/api/speech/transcribe?filename=${encodeURIComponent(voiceRecordingFileName(upload.type))}`,
           {
             method: 'POST',
-            timeoutMs: 130_000,
+            timeoutMs: 600_000,
             signal: controller.signal,
             headers: {
               'Content-Type': upload.type,
               'X-Speech-Language': speechSettings.language || '',
               'X-Speech-Vocabulary': encodeURIComponent(speechSettings.vocabulary || ''),
+              'X-Speech-Provider': 'google',
+              'X-Speech-Project': speechSettings.googleProjectId || '',
+              'X-Speech-Location': speechSettings.googleLocation || 'us',
             },
             body: upload,
           },
@@ -2116,7 +2167,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
         setProfileVoiceTarget(null)
       }
     }
-  }, [deliverVoiceTranscript, localSpeechProgress, settleVoiceStatus, speechSettings.language, speechSettings.vocabulary, setVoicePhase])
+  }, [deliverVoiceTranscript, localSpeechProgress, settleVoiceStatus, speechSettings.language, speechSettings.vocabulary, speechSettings.googleProjectId, speechSettings.googleLocation, setVoicePhase])
 
   const stopVoiceRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current
@@ -2126,8 +2177,42 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     recorder.stop()
   }, [clearVoiceTimers])
 
+  useEffect(() => {
+    if (speechSettings.microphoneEnabled !== false) return
+    const disabledMessage = 'Microphone use was turned off in Voice settings.'
+    localSpeechPreparationRef.current?.abort()
+    localSpeechPreparationRef.current = null
+    if (voicePhase === 'recording' && mediaRecorderRef.current?.state === 'recording') {
+      recordingDiscardReasonRef.current = `${disabledMessage} This recording was discarded.`
+      setRetryRecording(null)
+      stopVoiceRecording()
+      stopMicrophoneTracks()
+      return
+    }
+    if (voicePhase === 'processing') {
+      voiceRequestRef.current?.abort()
+      setRetryRecording(null)
+      setVoiceError(`${disabledMessage} Current dictation was cancelled.`)
+      setVoiceStatus('')
+      return
+    }
+    if (voicePhase === 'requesting') {
+      voiceCaptureRequestRef.current?.abort()
+      setVoiceStatus(`${disabledMessage} Any open system permission prompt must finish; no recording will start.`)
+      return
+    }
+    useAgentVoiceStore.getState().reset()
+  }, [speechSettings.microphoneEnabled, voicePhase, stopMicrophoneTracks, stopVoiceRecording])
+
   const startVoiceRecording = useCallback(async (target: VoiceDeliveryTarget = { kind: 'draft' }, pushToTalk = false) => {
     if (voicePhase !== 'idle') return
+    if (!microphoneEnabledRef.current) {
+      useAgentVoiceStore.getState().reset()
+      setVoiceError('Microphone use is off in Voice settings. Turn it on to record a voice message.')
+      setVoiceStatus('')
+      setProfileVoiceTarget(null)
+      return
+    }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       useAgentVoiceStore.getState().reset()
       setVoiceError('Voice input is not supported by this browser or desktop runtime.')
@@ -2141,11 +2226,21 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
     setProfileVoiceTarget(target.kind === 'draft' ? null : target)
     setVoiceStatus('Requesting microphone access')
     setVoicePhase('requesting')
+    const captureController = new AbortController()
+    voiceCaptureRequestRef.current = captureController
 
     try {
-      const { stream, usedFallback } = await requestSpeechMicrophone(speechSettings)
-      if (!voiceMountedRef.current) {
+      const { stream, usedFallback } = await requestSpeechMicrophone(speechSettings, navigator.mediaDevices, captureController.signal)
+      if (voiceCaptureRequestRef.current === captureController) voiceCaptureRequestRef.current = null
+      if (!voiceMountedRef.current || !microphoneEnabledRef.current) {
         for (const track of stream.getTracks()) track.stop()
+        if (voiceMountedRef.current) {
+          useAgentVoiceStore.getState().reset()
+          setVoiceError('Microphone use is off in Voice settings. No recording was started.')
+          setVoiceStatus('')
+          setProfileVoiceTarget(null)
+          setVoicePhase('idle')
+        }
         return
       }
 
@@ -2165,12 +2260,33 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
       })
       recorder.addEventListener('error', (event) => {
         if (!voiceMountedRef.current) return
-        setVoiceError(friendlyMicrophoneError((event as ErrorEvent).error))
+        localSpeechPreparationRef.current?.abort()
+        localSpeechPreparationRef.current = null
+        const message = friendlyMicrophoneError((event as ErrorEvent).error)
+        recordingDiscardReasonRef.current = `The voice recording failed and was discarded. ${message}`
+        setRetryRecording(null)
+        setVoiceError(recordingDiscardReasonRef.current)
         setVoicePhase('idle')
         clearVoiceTimers()
+        microphoneTrackEndCleanupRef.current?.()
+        microphoneTrackEndCleanupRef.current = null
         stopMicrophoneTracks()
       })
+      const removeTrackEndListener = observeAudioTrackEnd(stream, () => {
+        if (!voiceMountedRef.current || mediaRecorderRef.current !== recorder) return
+        localSpeechPreparationRef.current?.abort()
+        localSpeechPreparationRef.current = null
+        const message = 'The microphone was disconnected during recording. The partial recording was discarded.'
+        recordingDiscardReasonRef.current = message
+        setRetryRecording(null)
+        setVoiceError(message)
+        clearVoiceTimers()
+        if (recorder.state === 'recording') recorder.stop()
+      })
+      microphoneTrackEndCleanupRef.current = removeTrackEndListener
       recorder.addEventListener('stop', () => {
+        removeTrackEndListener()
+        if (microphoneTrackEndCleanupRef.current === removeTrackEndListener) microphoneTrackEndCleanupRef.current = null
         clearVoiceTimers()
         stopMicrophoneTracks()
         mediaRecorderRef.current = null
@@ -2237,18 +2353,39 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
       }
 
       if (recordingMode === 'local') {
-        void prepareLocalSpeechModel(localSpeechProgress).catch((error) => {
+        const preparation = new AbortController()
+        localSpeechPreparationRef.current = preparation
+        void prepareLocalSpeechModel(localSpeechProgress, { signal: preparation.signal }).catch((error) => {
           if (!voiceMountedRef.current || mediaRecorderRef.current?.state !== 'recording') return
           const message = error instanceof Error ? error.message : String(error)
           setVoiceStatus(`Listening · local model setup will retry (${redactDiagnosticText(message, 80)})`)
+        }).finally(() => {
+          if (localSpeechPreparationRef.current === preparation) localSpeechPreparationRef.current = null
         })
       }
       // The pointer can be released while the operating system microphone
       // prompt is open. Finish as soon as recording starts in that case.
       if (pushToTalk && !profileVoiceHoldRef.current?.held) window.setTimeout(stopVoiceRecording, 0)
     } catch (error) {
+      if (voiceCaptureRequestRef.current === captureController) voiceCaptureRequestRef.current = null
       stopMicrophoneTracks()
       if (!voiceMountedRef.current) return
+      if (captureController.signal.aborted) {
+        useAgentVoiceStore.getState().reset()
+        setVoiceError(microphoneEnabledRef.current ? 'Microphone request canceled.' : 'Microphone use is off in Voice settings. No recording was started.')
+        setVoiceStatus('')
+        setProfileVoiceTarget(null)
+        setVoicePhase('idle')
+        return
+      }
+      if (!microphoneEnabledRef.current) {
+        useAgentVoiceStore.getState().reset()
+        setVoiceError('Microphone use is off in Voice settings. No recording was started.')
+        setVoiceStatus('')
+        setProfileVoiceTarget(null)
+        setVoicePhase('idle')
+        return
+      }
       setVoiceError(friendlyMicrophoneError(error))
       setVoiceStatus('')
       setVoicePhase('idle')
@@ -2598,6 +2735,14 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
       } : undefined}
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}
+      onKeyDown={(event) => {
+        if (!responses.length || event.nativeEvent.isComposing || event.keyCode === 229) return
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+          event.preventDefault()
+          if (historySearchOpen) historySearchInputRef.current?.focus({ preventScroll: true })
+          else setHistorySearchOpen(true)
+        }
+      }}
     >
       <div className="dy-command-console__fullscreen-main flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       {/* Header */}
@@ -2716,8 +2861,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
                 <IconButton
                   onClick={toggleHistorySearch}
                   className="dy-command-console__action"
-                  title={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+                  title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
                   aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+                  aria-keyshortcuts="Control+F Meta+F"
                   aria-controls="agent-chat-history-search"
                   aria-expanded={historySearchOpen}
                   data-active={historySearchOpen ? 'true' : 'false'}
@@ -3271,6 +3417,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
                 setPrompt(e.target.value)
               }}
               onKeyDown={(e) => {
+                // Enter can commit an input-method composition; it must not
+                // submit the message while the user is still choosing text.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && promptHistory.length) {
                   e.preventDefault()
                   e.stopPropagation()

@@ -27,6 +27,14 @@ test('speech requests have a deadline, cancel promptly, and can restart after fa
   await timeoutAssertion
   assert.equal(first.terminated, true)
 
+  const preparationController = new AbortController()
+  const preparationCanceled = prepareLocalSpeechModel(undefined, { signal: preparationController.signal })
+  const preparationAssertion = assert.rejects(preparationCanceled, { name: 'AbortError' })
+  const preparationWorker = FakeSpeechWorker.instances.at(-1)!
+  preparationController.abort()
+  await preparationAssertion
+  assert.equal(preparationWorker.terminated, true)
+
   const controller = new AbortController()
   const canceled = transcribeAudioLocally(new Float32Array(100), undefined, { signal: controller.signal })
   const cancellationAssertion = assert.rejects(canceled, { name: 'AbortError' })

@@ -345,7 +345,8 @@ form.addEventListener('submit', async (event) => {
 })
 
 promptInput.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+  if (event.isComposing || event.keyCode === 229) return
+  if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     form.requestSubmit()
   }

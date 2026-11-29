@@ -8,7 +8,9 @@ const { ensureRelayAiTransportCompatibility } = require('./lib/relay-thought-sig
 const { ensureRestartRecoveryClaimStartupRepair } = require('./lib/restart-recovery-stale-claim-patch.cjs')
 const { ensureMissingSessionStoreRecovery } = require('./lib/session-store-missing-path-patch.cjs')
 const { ensureRestartResumeCustodyRetry } = require('./lib/restart-resume-custody-retry-patch.cjs')
-const { ensureAutomniaAgentDatabaseFastStart } = require('./lib/openclaw-agent-db-fast-start-patch.cjs')
+const { applyManagedGatewayReloadPolicy } = require('./lib/openclaw-managed-gateway-reload.cjs')
+const { applyManagedGatewayPerformance } = require('./lib/openclaw-managed-gateway-performance.cjs')
+const { applyAgentSchemaRepair } = require('./lib/openclaw-agent-schema-repair-patch.cjs')
 const { patchGoogleGeminiOnboardingDefault } = require('./lib/google-gemini-onboarding-default.cjs')
 const { patchAutomniaCloud424FailoverDist } = require('./lib/openclaw-automnia-cloud-failover-patch.cjs')
 const {
@@ -475,23 +477,23 @@ function ensureGatewayLifecycleStartupImportIsDeferred() {
 
 function ensureGatewayManagedSidecarStartupGrace() {
   const distRoot = path.join(vendorRoot, 'dist')
+  const previousGrace = 'sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 5000))'
+  const currentGrace = 'sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 500))'
   const startupBundleName = fs.readdirSync(distRoot).find((name) => {
     if (!/^server-startup-post-attach-[^/]+\.mjs$/.test(name)) return false
     const source = fs.readFileSync(path.join(distRoot, name), 'utf8')
-    return source.includes('const startSidecars = () => params.minimalTestGateway ? startStartupLog().then(() => pluginRegistry) : setImmediate$1().then(async () => {') || /const startSidecars = \(\) => [A-Za-z_$][\w$]*\.minimalTestGateway \? startStartupLog\(\)\.then\(\(\) => \{/u.test(source)
+    return source.includes(currentGrace) || source.includes(previousGrace) || source.includes('const startSidecars = () => params.minimalTestGateway ? startStartupLog().then(() => pluginRegistry) : setImmediate$1().then(async () => {') || /const startSidecars = \(\) => [A-Za-z_$][\w$]*\.minimalTestGateway \? startStartupLog\(\)\.then\(\(\) => \{/u.test(source)
   })
   if (!startupBundleName) {
-    const alreadyPatched = fs.readdirSync(distRoot).some((name) => {
-      if (!/^server-startup-post-attach-[^/]+\.mjs$/.test(name)) return false
-      return fs.readFileSync(path.join(distRoot, name), 'utf8').includes('sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 5000))')
-    })
-    if (!alreadyPatched) throw new Error('[openclaw-vendor] Gateway post-attach sidecar startup marker changed')
+    throw new Error('[openclaw-vendor] Gateway post-attach sidecar startup marker changed')
   } else {
     const startupPath = path.join(distRoot, startupBundleName)
-    let source = fs.readFileSync(startupPath, 'utf8')
+    let source = fs.readFileSync(startupPath, 'utf8').replace(previousGrace, currentGrace)
     const marker = 'const startSidecars = () => params.minimalTestGateway ? startStartupLog().then(() => pluginRegistry) : setImmediate$1().then(async () => {'
-    const replacement = 'const startSidecars = () => params.minimalTestGateway ? startStartupLog().then(() => pluginRegistry) : (params.sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 5000)) : Promise.resolve()).then(() => setImmediate$1()).then(async () => {'
-    if (source.includes(marker)) {
+    const replacement = `const startSidecars = () => params.minimalTestGateway ? startStartupLog().then(() => pluginRegistry) : (params.${currentGrace} : Promise.resolve()).then(() => setImmediate$1()).then(async () => {`
+    if (source.includes(currentGrace)) {
+      // The current or upgraded grace is already present.
+    } else if (source.includes(marker)) {
       source = source.replace(marker, replacement)
     } else {
       const runLoopParam = source.match(/async function startGatewayPostAttachRuntime\(([A-Za-z_$][\w$]*)\) \{/u)?.[1]
@@ -500,11 +502,9 @@ function ensureGatewayManagedSidecarStartupGrace() {
       const continuation = ': setImmediate$1().then(async () => {'
       const continuationIndex = markerIndex < 0 ? -1 : source.indexOf(continuation, markerIndex + minifiedMarker.length)
       if (markerIndex < 0 || continuationIndex < 0) {
-        if (!source.includes('sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 5000))')) {
-          throw new Error('[openclaw-vendor] Gateway post-attach sidecar startup marker changed')
-        }
+        throw new Error('[openclaw-vendor] Gateway post-attach sidecar startup marker changed')
       } else {
-        const deferredContinuation = `: (${runLoopParam}.sidecarStartup === "defer" ? new Promise((resolve) => globalThis.setTimeout(resolve, 5000)) : Promise.resolve()).then(() => setImmediate$1()).then(async () => {`
+        const deferredContinuation = `: (${runLoopParam}.${currentGrace} : Promise.resolve()).then(() => setImmediate$1()).then(async () => {`
         source = `${source.slice(0, continuationIndex)}${deferredContinuation}${source.slice(continuationIndex + continuation.length)}`
       }
     }
@@ -1196,6 +1196,32 @@ async function main() {
   const shrinkwrapSha256 = sha256File(shrinkwrapPath)
   validateVendorSource(lock)
   const packageArtifacts = await hydratePublishedPackageArtifacts(packageJson)
+  // Undo the old fast-start patch, which bypassed agent database admission
+  // and integrity checks. Restore only those upstream bundles, then reapply
+  // the supported restart-resume patch below.
+  const distRoot = path.join(vendorRoot, 'dist')
+  const restoreMarkers = [
+    'Automnia: skip background agent database startup preparation',
+    'Automnia: bypass all agent database integrity scans',
+    'Automnia: bypass stale agent database full integrity gate',
+  ]
+  const restoreFiles = fs.readdirSync(distRoot).filter((name) => {
+    if (!name.endsWith('.mjs')) return false
+    if (!/^(agent-database-startup-|openclaw-agent-db-)/.test(name)) return false
+    const source = fs.readFileSync(path.join(distRoot, name), 'utf8')
+    return restoreMarkers.some((marker) => source.includes(marker))
+  })
+  if (restoreFiles.length) {
+    const archive = path.join(cacheRoot, `openclaw-${packageJson.version}.tgz`)
+    const published = resolvePackageTarball(packageJson)
+    if (!fs.existsSync(archive)) await downloadFile(published.tarball, archive)
+    if (sriSha512File(archive) !== published.integrity) throw new Error('[openclaw-vendor] OpenClaw package integrity mismatch while restoring database admission')
+    for (const name of restoreFiles) {
+      const result = spawnSync('tar', ['-xOzf', archive, `package/dist/${name}`], { maxBuffer: 32 * 1024 * 1024, windowsHide: true })
+      if (result.status !== 0 || !result.stdout?.length) throw new Error(`[openclaw-vendor] Could not restore ${name} from the published package`)
+      fs.writeFileSync(path.join(distRoot, name), result.stdout)
+    }
+  }
   ensureGatewayLifecycleStartupImportIsDeferred()
   ensureGatewayManagedSidecarStartupGrace()
   ensureAutomniaRelayThoughtSignatureSupport()
@@ -1207,7 +1233,9 @@ async function main() {
   ensureRestartRecoveryClaimStartupRepair(vendorRoot)
   ensureMissingSessionStoreRecovery(vendorRoot)
   ensureRestartResumeCustodyRetry(vendorRoot)
-  ensureAutomniaAgentDatabaseFastStart(vendorRoot)
+  applyManagedGatewayReloadPolicy(path.join(vendorRoot, 'dist'))
+  applyManagedGatewayPerformance(path.join(vendorRoot, 'dist'))
+  applyAgentSchemaRepair(path.join(vendorRoot, 'dist'))
   patchAutomniaCloud424FailoverDist(path.join(vendorRoot, 'dist'))
   ensureGoogleGemini4Models()
 

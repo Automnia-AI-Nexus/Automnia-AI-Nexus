@@ -5,6 +5,30 @@ import test from 'node:test'
 import express from 'express'
 import { registerToolApprovalRoutes } from '../server/routes/toolApprovalRoutes'
 
+test('empty approval polls do not read policy or start extra Gateway RPCs', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method) => {
+      calls.push(method)
+      if (method === 'exec.approval.list') return []
+      throw new Error(`unnecessary Gateway RPC: ${method}`)
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tool-approvals`)
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    assert.deepEqual(result.data.pending, [])
+    assert.deepEqual(calls, ['exec.approval.list'])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
 test('stale Full-access approvals are settled, not hidden while waiting forever', async () => {
   const app = express()
   const resolutions: unknown[] = []
@@ -25,6 +49,114 @@ test('stale Full-access approvals are settled, not hidden while waiting forever'
     assert.deepEqual(resolutions, [{ id: 'stale', decision: 'deny' }])
     assert.deepEqual(result.data.pending.map((item: { id: string }) => item.id), ['visible'])
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
+for (const stage of ['exec.approval.list', 'exec.approvals.get'] as const) {
+  test(`disconnecting an approval poll cancels its ${stage} read and skips later work`, async () => {
+    const app = express()
+    const calls: string[] = []
+    let releaseRead!: (value: unknown) => void
+    let markStarted!: () => void
+    let markAborted!: () => void
+    const started = new Promise<void>((resolve) => { markStarted = resolve })
+    const aborted = new Promise<void>((resolve) => { markAborted = resolve })
+    registerToolApprovalRoutes(app, {
+      validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+      request: async (method, _params, options) => {
+        calls.push(method)
+        if (method === stage) {
+          options?.signal?.addEventListener('abort', markAborted, { once: true })
+          markStarted()
+          // Simulate an RPC transport that resolves despite its caller leaving.
+          return new Promise<unknown>((resolve) => { releaseRead = resolve })
+        }
+        if (method === 'exec.approval.list') return [{ id: 'stale', request: { agentId: 'full' } }]
+        if (method === 'exec.approvals.get') return { file: { agents: { full: { security: 'full', ask: 'off' } } } }
+        return {}
+      },
+    })
+    const server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const controller = new AbortController()
+    const request = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tool-approvals`, { signal: controller.signal })
+    try {
+      await started
+      controller.abort()
+      await assert.rejects(request)
+      const abortObserved = await Promise.race([
+        aborted.then(() => true),
+        new Promise<false>((resolve) => {
+          const timer = setTimeout(() => resolve(false), 1_500)
+          timer.unref()
+        }),
+      ])
+      releaseRead(stage === 'exec.approval.list'
+        ? [{ id: 'stale', request: { agentId: 'full' } }]
+        : { file: { agents: { full: { security: 'full', ask: 'off' } } } })
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(abortObserved, true, 'the pending read must receive cancellation')
+      assert.deepEqual(calls, stage === 'exec.approval.list'
+        ? ['exec.approval.list']
+        : ['exec.approval.list', 'exec.approvals.get'])
+    } finally {
+      releaseRead?.({})
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
+}
+
+test('a stale-approval denial already sent to the Gateway settles after the poll disconnects', async () => {
+  const app = express()
+  const calls: string[] = []
+  let finishDenial!: () => void
+  let markDenialStarted!: () => void
+  let markDenialSettled!: () => void
+  let markPollAborted!: () => void
+  const denialStarted = new Promise<void>((resolve) => { markDenialStarted = resolve })
+  const denialSettled = new Promise<void>((resolve) => { markDenialSettled = resolve })
+  const pollAborted = new Promise<void>((resolve) => { markPollAborted = resolve })
+  let denialSignal: AbortSignal | undefined
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method, _params, options) => {
+      calls.push(method)
+      if (method === 'exec.approval.list') {
+        options?.signal?.addEventListener('abort', markPollAborted, { once: true })
+        return [
+          { id: 'stale-1', request: { agentId: 'full' } },
+          { id: 'stale-2', request: { agentId: 'full' } },
+        ]
+      }
+      if (method === 'exec.approvals.get') return { file: { agents: { full: { security: 'full', ask: 'off' } } } }
+      if (method === 'exec.approval.resolve') {
+        denialSignal = options?.signal
+        markDenialStarted()
+        await new Promise<void>((resolve) => { finishDenial = resolve })
+        markDenialSettled()
+      }
+      return {}
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const controller = new AbortController()
+  const request = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tool-approvals`, { signal: controller.signal })
+  try {
+    await denialStarted
+    controller.abort()
+    await assert.rejects(request)
+    await pollAborted
+    assert.equal(denialSignal, undefined)
+    finishDenial()
+    await denialSettled
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(calls, ['exec.approval.list', 'exec.approvals.get', 'exec.approval.resolve'])
+  } finally {
+    finishDenial?.()
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
 })
 
 test('permission mutation fails closed when the old turn cannot be interrupted', async () => {

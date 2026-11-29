@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,6 +10,8 @@ import {
   CONTROL_CENTER_STATE_KEYS,
   createRuntimeLedgerStore,
   runtimeLedgerPathsForStateRoot,
+  scheduleGatewayLogMaintenance,
+  compactRuntimeLedgerAfterShutdown,
 } from '../server/state/runtimeLedgerStore'
 
 async function withRuntimeLedgerStore<T>(
@@ -44,6 +47,73 @@ test('runtime ledger store preserves JSONL fallback diagnostics', async () => {
     assert.equal(status.jsonlTailDiagnostic?.ledger, 'runtime-runs')
     assert.equal(status.jsonlTailDiagnostic?.malformedRows, 1)
     assert.equal(status.jsonlTailDiagnostic?.discardedPartialLine, true)
+  })
+})
+
+test('shutdown compaction reclaims free pages while preserving ledger records', async () => {
+  await withRuntimeLedgerStore('ledger-compact', async (store) => {
+    store.status()
+    const db = new DatabaseSync(store.paths.sqlite)
+    db.exec('CREATE TABLE temporary_space (value BLOB); INSERT INTO temporary_space VALUES (zeroblob(2097152)); DELETE FROM temporary_space')
+    db.close()
+    await store.appendGatewayEvent({ timestamp: '2026-11-29T00:00:00Z', stream: 'lifecycle', message: 'keep this event' }, { mirrorJsonl: false })
+    store.close()
+    const before = statSync(store.paths.sqlite).size
+    await compactRuntimeLedgerAfterShutdown({ minimumBytes: 0, minimumFreeBytes: 1, timeoutMs: 10_000 })
+    assert.ok(statSync(store.paths.sqlite).size < before)
+    assert.equal((await store.readGatewayEvents<{ message: string }>(10))[0].message, 'keep this event')
+  })
+})
+
+test('shutdown compaction reports an open or locked ledger and leaves records intact', async () => {
+  await withRuntimeLedgerStore('ledger-compact-busy', async (store) => {
+    await store.appendGatewayEvent({ message: 'keep this event' }, { mirrorJsonl: false })
+    await assert.rejects(compactRuntimeLedgerAfterShutdown({ minimumBytes: 0, minimumFreeBytes: 1 }), /must be closed/)
+    store.close()
+    const db = new DatabaseSync(store.paths.sqlite)
+    db.exec('CREATE TABLE temporary_space (value BLOB); INSERT INTO temporary_space VALUES (zeroblob(2097152)); DELETE FROM temporary_space; BEGIN IMMEDIATE')
+    try {
+      await assert.rejects(compactRuntimeLedgerAfterShutdown({ minimumBytes: 0, minimumFreeBytes: 1, timeoutMs: 10_000 }), /compaction failed:.*(?:busy|locked)/i)
+    } finally {
+      db.exec('ROLLBACK')
+      db.close()
+    }
+    assert.equal((await store.readGatewayEvents<{ message: string }>(10))[0].message, 'keep this event')
+  })
+})
+
+test('shutdown compaction reports a timeout and skips a missing ledger', async () => {
+  await withRuntimeLedgerStore('ledger-compact-timeout', async (store) => {
+    await compactRuntimeLedgerAfterShutdown({ minimumBytes: 0, timeoutMs: 10_000 })
+    await assert.rejects(compactRuntimeLedgerAfterShutdown({ minimumBytes: 0, timeoutMs: 1 }), /timed out/)
+    assert.equal(existsSync(store.paths.sqlite), false)
+  })
+})
+
+test('gateway log maintenance waits until idle, removes only repeated Node warnings, and remembers its cadence', async (context) => {
+  await withRuntimeLedgerStore('ledger-gateway-maintenance', async (store) => {
+    if (!store.status().sqliteAvailable) return
+    context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse('2026-11-28T00:00:00Z') })
+    const warning = '(node:25864) Warning: File descriptor 28 closed but not opened in unmanaged mode'
+    const append = (message: string, stream = 'stderr') => store.appendGatewayEvent({ stream, message }, { mirrorJsonl: false })
+    const readMessages = async () => (await store.readGatewayEvents<{ message: string }>(10)).map((record) => record.message)
+    await append(warning)
+    await append('Gateway database failed with SQLITE_IOERR')
+
+    let idle = false
+    scheduleGatewayLogMaintenance(() => idle, 1)
+    context.mock.timers.tick(1)
+    assert.equal((await readMessages()).length, 2)
+    idle = true
+    context.mock.timers.tick(60_000)
+    assert.deepEqual(await readMessages(), ['Gateway database failed with SQLITE_IOERR'])
+
+    await append(warning.replace('28', '29'))
+    store.close()
+    store.status()
+    scheduleGatewayLogMaintenance(() => true, 1)
+    context.mock.timers.tick(1)
+    assert.equal((await readMessages()).length, 2)
   })
 })
 

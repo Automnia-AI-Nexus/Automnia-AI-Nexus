@@ -8,7 +8,7 @@ export type SseFrameParser = {
   flush: () => SseFrame[]
 }
 
-export function createSseFrameParser(): SseFrameParser {
+export function createSseFrameParser(maxFrameChars = 2_000_000): SseFrameParser {
   let buffer = ''
   let pendingCr = false
 
@@ -24,19 +24,22 @@ export function createSseFrameParser(): SseFrameParser {
       const boundary = buffer.indexOf('\n\n', cursor)
       if (boundary === -1) break
       const raw = buffer.slice(cursor, boundary)
+      if (raw.length > maxFrameChars) throw new Error('Agent stream frame exceeded the permitted size.')
       cursor = boundary + 2
       let event = 'message'
       const data: string[] = []
 
       for (const line of raw.split('\n')) {
         if (line.startsWith('event:')) event = line.slice(6).trim() || 'message'
-        if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+        if (line === 'data') data.push('')
+        else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
       }
 
       if (data.length) frames.push({ event, data: data.join('\n') })
     }
 
     if (cursor > 0) buffer = buffer.slice(cursor)
+    if (buffer.length > maxFrameChars) throw new Error('Agent stream frame exceeded the permitted size.')
     return frames
   }
 

@@ -101,8 +101,7 @@ function createHarness(options: HarnessOptions = {}) {
     restartCount: 0,
     enabledCalls: [] as Array<{ pluginId: string; enabled: boolean }>,
     persistedAllowlist: [] as unknown[][],
-    pauseCount: 0,
-    resumeCount: 0,
+    offlineMutations: [] as string[],
     registryReasons: [] as string[],
     codexRepairCalls: [] as Array<{ runCliEnable: boolean; verifyRoutes: boolean; bundledSource?: string }>,
     clawTalkRepairCount: 0,
@@ -122,10 +121,6 @@ function createHarness(options: HarnessOptions = {}) {
     delayMs: async () => undefined,
     listPluginControls: async () => nextControls(),
     openClawConfigNeedsCodexPlugin: options.openClawConfigNeedsCodexPlugin || (() => false),
-    pauseGatewayForPluginInstallRepair: async (actions) => {
-      state.pauseCount += 1
-      actions.push('paused Gateway for plugin install repair')
-    },
     persistTrustedPluginAllowlist: async (...extraIds) => {
       state.persistedAllowlist.push(extraIds)
     },
@@ -154,10 +149,6 @@ function createHarness(options: HarnessOptions = {}) {
         : { applied: false, reason: '', actions: [] }
     },
     resolveBundledCodexPluginRoot: options.resolveBundledCodexPluginRoot || (() => ''),
-    resumeGatewayAfterPluginInstallRepair: (actions) => {
-      state.resumeCount += 1
-      actions.push('resumed Gateway after plugin install repair')
-    },
     runOpenClaw: async (args, timeoutMs) => {
       state.runs.push({ args: [...args], timeoutMs })
       return runQueue.shift() || { code: 0, stdout: '', stderr: '' }
@@ -170,10 +161,10 @@ function createHarness(options: HarnessOptions = {}) {
       state.enabledCalls.push({ pluginId, enabled })
     },
     warn: (message) => state.warnings.push(message),
-    withGatewayStoppedForPluginMutation: async (_reason, operation) => ({
-      value: await operation(),
-      restarted: false,
-    }),
+    withGatewayStoppedForPluginMutation: async (reason, operation) => {
+      state.offlineMutations.push(reason)
+      return { value: await operation(), restarted: false, detail: 'Gateway was already offline' }
+    },
     writePluginRuntimeState: async (runtimeState) => {
       state.runtimeState = clone(runtimeState)
     },
@@ -304,8 +295,7 @@ test('plugin install service repairs Windows stage rename failure and retries wi
     assert.deepEqual(state.runs[1]?.args, ['plugins', 'install', 'weather', '--pin', '--force'])
     assert.equal(result.repair?.applied, true)
     assert.equal(result.repair?.retryArgs?.includes('--force'), true)
-    assert.equal(state.pauseCount, 1)
-    assert.equal(state.resumeCount, 1)
+    assert.deepEqual(state.offlineMutations, ['repair install for weather'])
     assert.equal(result.restart.scheduled, false)
     const quarantined = await readdir(path.join(tempRoot, 'tmp', 'plugin-install-repair'))
     assert.equal(quarantined.some((entry) => entry.startsWith('previous-weather-weather-')), true)

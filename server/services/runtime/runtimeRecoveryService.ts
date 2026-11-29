@@ -43,6 +43,7 @@ export type RuntimeRecoveryServiceOptions = {
   closeOAuthCallbackServersForProcessExit: (reason: string) => void
   closeOAuthCallbackServersForShutdown: (reason: string) => Promise<unknown>
   closeRuntimeLedger: () => void
+  compactRuntimeLedgerAfterShutdown?: () => Promise<void>
   getActiveOpenClawRunCount: () => number
   getRecentOpenClawRunCount: () => number
   invalidateGatewayLedgerSnapshotCache: () => void
@@ -80,6 +81,14 @@ export function createRuntimeRecoveryService(options: RuntimeRecoveryServiceOpti
   const now = options.now ?? (() => new Date())
   let shutdownInFlight: Promise<RuntimeShutdownResult> | null = null
 
+  function shutdownWarning(reason: string, label: string, error: unknown) {
+    try { options.pushGatewayLog('lifecycle', `${reason}: ${label} warning: ${String(error)}`) } catch { /* Continue shutdown even if logging is unavailable. */ }
+  }
+
+  function attemptShutdownStep(reason: string, label: string, action: () => void) {
+    try { action() } catch (error) { shutdownWarning(reason, label, error) }
+  }
+
   async function clearRuntimeMonitor(): Promise<RuntimeMonitorClearResult> {
     const lockCleanup = await options.sweepOpenClawSessionLocks('monitor clear', {
       minIntervalMs: 0,
@@ -107,17 +116,17 @@ export function createRuntimeRecoveryService(options: RuntimeRecoveryServiceOpti
   async function shutdownControlCenterRuntime(reason = 'control center shutdown'): Promise<RuntimeShutdownResult> {
     if (shutdownInFlight) return shutdownInFlight
     shutdownInFlight = (async () => {
-      options.markShuttingDown()
-      options.pauseGatewayAutoRestart()
-      options.clearShutdownPinnedTimers()
-      options.stopGatewayHealthMonitor()
-      options.stopMissionCronExpirySweep()
+      attemptShutdownStep(reason, 'mark shutdown', () => options.markShuttingDown())
+      attemptShutdownStep(reason, 'pause gateway restart', () => options.pauseGatewayAutoRestart())
+      attemptShutdownStep(reason, 'clear pinned timers', () => options.clearShutdownPinnedTimers())
+      attemptShutdownStep(reason, 'stop gateway health monitor', () => options.stopGatewayHealthMonitor())
+      attemptShutdownStep(reason, 'stop mission scheduler', () => options.stopMissionCronExpirySweep())
       // A failed save or one broken cleanup must not strand other resources.
       const attempt = async <T>(label: string, action: () => T | Promise<T>, fallback: T): Promise<T> => {
         try {
           return await action()
         } catch (error) {
-          options.pushGatewayLog('lifecycle', `${reason}: ${label} warning: ${String(error)}`)
+          shutdownWarning(reason, label, error)
           return fallback
         }
       }
@@ -137,6 +146,9 @@ export function createRuntimeRecoveryService(options: RuntimeRecoveryServiceOpti
         await attempt('mission lifecycle persistence flush', () => options.flushMissionPersistence!(), undefined)
       }
       await attempt('ledger close', () => options.closeRuntimeLedger(), undefined)
+      if (options.compactRuntimeLedgerAfterShutdown) {
+        await attempt('ledger space reclamation', () => options.compactRuntimeLedgerAfterShutdown!(), undefined)
+      }
       return {
         sessions,
         terminatedRuns,
@@ -157,17 +169,17 @@ export function createRuntimeRecoveryService(options: RuntimeRecoveryServiceOpti
   }
 
   function processExitCleanup(reason: string): void {
-    options.markShuttingDown()
-    options.pauseGatewayAutoRestart()
-    options.clearShutdownPinnedTimers()
-    options.stopControlCenterGatewayClient(reason)
-    options.stopAllPluginSetupTerminalSessions(reason)
-    options.closeOAuthCallbackServersForProcessExit(reason)
-    options.terminateAllOpenClawRuns(reason)
-    options.stopGateway()
-    options.stopGatewayHealthMonitor()
-    options.stopMissionCronExpirySweep()
-    options.closeRuntimeLedger()
+    attemptShutdownStep(reason, 'mark shutdown', () => options.markShuttingDown())
+    attemptShutdownStep(reason, 'pause gateway restart', () => options.pauseGatewayAutoRestart())
+    attemptShutdownStep(reason, 'clear pinned timers', () => options.clearShutdownPinnedTimers())
+    attemptShutdownStep(reason, 'gateway client cleanup', () => options.stopControlCenterGatewayClient(reason))
+    attemptShutdownStep(reason, 'plugin terminal cleanup', () => { options.stopAllPluginSetupTerminalSessions(reason) })
+    attemptShutdownStep(reason, 'OAuth cleanup', () => options.closeOAuthCallbackServersForProcessExit(reason))
+    attemptShutdownStep(reason, 'run termination', () => options.terminateAllOpenClawRuns(reason))
+    attemptShutdownStep(reason, 'gateway shutdown', () => options.stopGateway())
+    attemptShutdownStep(reason, 'stop gateway health monitor', () => options.stopGatewayHealthMonitor())
+    attemptShutdownStep(reason, 'stop mission scheduler', () => options.stopMissionCronExpirySweep())
+    attemptShutdownStep(reason, 'ledger close', () => options.closeRuntimeLedger())
   }
 
   return {

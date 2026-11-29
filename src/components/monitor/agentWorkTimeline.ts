@@ -6,6 +6,16 @@ export type WorkPart = { kind: 'commentary'; id: string; text: string } | { kind
 
 const WORK_EVENT_PREFIXES = ['tool.', 'command.', 'file.', 'browser.']
 
+export function statusWithoutAgentName(status: string, agentName: string) {
+  const clean = status.trim()
+  const name = agentName.trim()
+  if (!name || clean.slice(0, name.length).toLowerCase() !== name.toLowerCase()) return clean
+  const suffix = clean.slice(name.length)
+  if (!suffix) return ''
+  if (!/^(?:\s|[:,]|[-–—]\s)/u.test(suffix)) return clean
+  return suffix.replace(/^\s*(?:[:,]\s*|[-–—]\s+)?/u, '').trim()
+}
+
 function isWorkEvent(type: string) {
   return WORK_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix))
 }
@@ -15,18 +25,19 @@ function isStatusEvent(type: string) {
     && (type.startsWith('agent.') || type.startsWith('run.') || type.startsWith('approval.') || type.startsWith('gateway.'))
 }
 
-function isToolNarration(value: string) {
-  return /\b(?:is using\s+|just finished using\b|working with\s+|is executing:\s*|is executing a command\b|just finished executing\b|just received command output\b|could not complete (?:the command\b|[\w.-]+\b))/i.test(value)
+function isSetupStatus(value: string) {
+  return /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing the request|starting the request|agent started working|tool work started)\.?$/i.test(value)
+    || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat)\b/i.test(value)
 }
 
-/** Keep the live narration focused on progress; tool calls remain in the work list below. */
+/** Keep transport setup out of the live narration while retaining real tool work. */
 export function statusUpdatesForWork(events: AgentActivityEvent[], progressLines: string[]): string[] {
   const workLabels = new Set(events.filter((event) => isWorkEvent(event.type.toLowerCase())).map((event) => event.label.trim()))
-  const progress = progressLines.map((line) => line.trim()).filter((line) => line && !/\brun_status\b/i.test(line) && !workLabels.has(line) && !isToolNarration(line))
+  const progress = progressLines.map((line) => line.trim()).filter((line) => line && !/\brun_status\b/i.test(line) && !workLabels.has(line))
   const source = progress.length
     ? progress
     : events.filter((event) => isStatusEvent(event.type.toLowerCase())).map((event) => event.label.trim()).filter(Boolean)
-  return [...new Set(source)].slice(-12)
+  return [...new Set(source.filter((line) => !isSetupStatus(line)))].slice(-12)
 }
 
 export function latestWorkStatus(events: AgentActivityEvent[], progressLines: string[]): string {
@@ -97,4 +108,16 @@ export function workDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
   return `${minutes}m${remainder ? ` ${remainder}s` : ''}`
+}
+
+/** Format the time from an admitted turn to its first visible assistant bytes. */
+export function firstResponseDuration(startedAt?: string, firstTokenAt?: string): string {
+  if (!startedAt || !firstTokenAt) return ''
+  const startedMs = new Date(startedAt).getTime()
+  const firstMs = new Date(firstTokenAt).getTime()
+  if (!Number.isFinite(startedMs) || !Number.isFinite(firstMs) || firstMs < startedMs) return ''
+  const elapsedMs = firstMs - startedMs
+  if (elapsedMs < 1_000) return `${Math.max(1, Math.round(elapsedMs))}ms`
+  if (elapsedMs < 60_000) return `${Math.round(elapsedMs / 100) / 10}s`
+  return workDuration(elapsedMs)
 }

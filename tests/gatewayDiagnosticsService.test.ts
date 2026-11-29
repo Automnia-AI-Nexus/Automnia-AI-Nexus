@@ -14,6 +14,12 @@ function response(status: number, body: string) {
   }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void
+  const promise = new Promise<T>((nextResolve) => { resolve = nextResolve })
+  return { promise, resolve }
+}
+
 function createService(options: {
   fetch?: GatewayDiagnosticsFetch
   client?: GatewayDiagnosticsClient | null
@@ -108,6 +114,49 @@ test('Gateway HTTP probes reject responses over their configured byte budget', a
   assert.match(readiness.error || '', /response exceeded its size limit/)
 })
 
+test('concurrent Gateway health and readiness diagnostics share one live probe without caching the next probe', async () => {
+  const health = deferred<ReturnType<typeof response>>()
+  const readiness = deferred<ReturnType<typeof response>>()
+  let healthCalls = 0
+  let readinessCalls = 0
+  const service = createService({
+    fetch: async (url) => {
+      if (url.endsWith('/healthz')) {
+        healthCalls += 1
+        return health.promise
+      }
+      if (url.endsWith('/readyz')) {
+        readinessCalls += 1
+        return readiness.promise
+      }
+      throw new Error(`unexpected diagnostic path: ${url}`)
+    },
+  })
+
+  const firstHealth = service.fetchGatewayHealthPayload()
+  const secondHealth = service.fetchGatewayHealthPayload()
+  const firstReadiness = service.fetchGatewayReadinessPayload()
+  const secondReadiness = service.fetchGatewayReadinessPayload()
+
+  assert.strictEqual(firstHealth, secondHealth)
+  assert.strictEqual(firstReadiness, secondReadiness)
+  assert.equal(healthCalls, 1)
+  assert.equal(readinessCalls, 1)
+
+  health.resolve(response(200, JSON.stringify({ ok: true })))
+  readiness.resolve(response(200, JSON.stringify({ ready: true })))
+  await Promise.all([firstHealth, firstReadiness])
+  await Promise.resolve()
+
+  const laterHealth = service.fetchGatewayHealthPayload()
+  const laterReadiness = service.fetchGatewayReadinessPayload()
+  assert.equal(healthCalls, 2)
+  assert.equal(readinessCalls, 2)
+  health.resolve(response(200, JSON.stringify({ ok: true })))
+  readiness.resolve(response(200, JSON.stringify({ ready: true })))
+  await Promise.all([laterHealth, laterReadiness])
+})
+
 test('readGatewayStabilitySnapshot returns unavailable when the Gateway client is missing', async () => {
   const service = createService()
 
@@ -159,4 +208,41 @@ test('readGatewayStabilitySnapshot redacts warning details and request failures'
   const failure = await failingService.readGatewayStabilitySnapshot()
   assert.equal(failure.available, false)
   assert.equal(failure.error, 'Error: [redacted] failed')
+})
+
+test('Gateway stability diagnostics coalesce matching requests and enforce a bounded event limit', async () => {
+  const result = deferred<unknown>()
+  const requestedLimits: number[] = []
+  const service = createService({
+    client: {
+      request: async (_method, params) => {
+        requestedLimits.push((params as { limit: number }).limit)
+        return result.promise
+      },
+    },
+  })
+
+  const first = service.readGatewayStabilitySnapshot(999_999)
+  const second = service.readGatewayStabilitySnapshot(999_999)
+  assert.strictEqual(first, second)
+  assert.deepEqual(requestedLimits, [64])
+
+  result.resolve({
+    count: 100,
+    events: Array.from({ length: 100 }, (_value, index) => ({ type: 'queue.sample', seq: index + 1 })),
+  })
+  const snapshot = await first
+  assert.equal(snapshot.events.length, 64)
+  await Promise.resolve()
+
+  const minimumService = createService({
+    client: {
+      request: async (_method, params) => ({
+        events: Array.from({ length: 3 }, (_value, index) => ({ type: 'queue.sample', seq: index + 1 })),
+        requestedLimit: (params as { limit: number }).limit,
+      }),
+    },
+  })
+  const minimum = await minimumService.readGatewayStabilitySnapshot(-4)
+  assert.equal(minimum.events.length, 1)
 })

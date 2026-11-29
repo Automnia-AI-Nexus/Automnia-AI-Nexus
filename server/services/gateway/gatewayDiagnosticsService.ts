@@ -112,6 +112,9 @@ export type GatewayDiagnosticsServiceOptions = {
   readinessMaxResponseBytes?: number
 }
 
+const DEFAULT_GATEWAY_STABILITY_LIMIT = 12
+const MAX_GATEWAY_STABILITY_LIMIT = 64
+
 function isLooseRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
@@ -130,6 +133,11 @@ function finiteGatewayStabilityNumber(value: unknown): number | undefined {
   return value
 }
 
+function normalizeGatewayStabilityLimit(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_GATEWAY_STABILITY_LIMIT
+  return Math.max(1, Math.min(MAX_GATEWAY_STABILITY_LIMIT, Math.floor(value)))
+}
+
 function gatewayStabilityTimestamp(value: unknown): string | undefined {
   const parsed = typeof value === 'number'
     ? value
@@ -146,6 +154,9 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
   const stabilityTimeoutMs = options.stabilityTimeoutMs ?? 2_500
   const healthMaxResponseBytes = options.healthMaxResponseBytes ?? 64 * 1024
   const readinessMaxResponseBytes = options.readinessMaxResponseBytes ?? 128 * 1024
+  let healthInFlight: Promise<{ healthy: boolean; payload: GatewayHealthPayload | null }> | undefined
+  let readinessInFlight: Promise<GatewayReadinessSummary> | undefined
+  const stabilityInFlight = new Map<number, Promise<GatewayStabilityStatus>>()
 
   function sanitize(message: string, max = 180) {
     return options.sanitizeGatewayMessage(message, max)
@@ -275,11 +286,12 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
 
   function normalizeGatewayStabilityPayload(payload: unknown, limit: number): GatewayStabilityStatus {
     if (!isLooseRecord(payload)) return gatewayStabilityUnavailable('diagnostics.stability', 'empty diagnostics response')
+    const normalizedLimit = normalizeGatewayStabilityLimit(limit)
     const rawEvents = Array.isArray(payload.events) ? payload.events : []
     const events = rawEvents
       .map(gatewayStabilityEventSnapshot)
       .filter((event): event is GatewayStabilityEventSnapshot => Boolean(event))
-      .slice(-Math.max(1, limit))
+      .slice(-normalizedLimit)
     const summary = isLooseRecord(payload.summary) ? payload.summary : {}
     const rawByType = isLooseRecord(summary.byType) ? summary.byType : {}
     const byType: Record<string, number> = {}
@@ -324,7 +336,7 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
     }
   }
 
-  async function fetchGatewayHealthPayload(): Promise<{ healthy: boolean; payload: GatewayHealthPayload | null }> {
+  async function fetchGatewayHealthPayloadUnshared(): Promise<{ healthy: boolean; payload: GatewayHealthPayload | null }> {
     // OpenClaw 2026.10.x exposes the liveness probe at /healthz. Keep a
     // narrow /health fallback for older bundled runtimes, but never make the
     // legacy path the primary probe: on newer runtimes it is a protected
@@ -355,7 +367,18 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
     return { healthy: false, payload: null }
   }
 
-  async function fetchGatewayReadinessPayload(): Promise<GatewayReadinessSummary> {
+  function fetchGatewayHealthPayload() {
+    if (healthInFlight) return healthInFlight
+    const request = fetchGatewayHealthPayloadUnshared()
+    healthInFlight = request
+    void request.then(
+      () => { if (healthInFlight === request) healthInFlight = undefined },
+      () => { if (healthInFlight === request) healthInFlight = undefined },
+    )
+    return request
+  }
+
+  async function fetchGatewayReadinessPayloadUnshared(): Promise<GatewayReadinessSummary> {
     const checkedAt = new Date().toISOString()
     try {
       const { response: res, text } = await boundedHttpRequest(
@@ -391,16 +414,40 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
     }
   }
 
-  async function readGatewayStabilitySnapshot(limit = 12): Promise<GatewayStabilityStatus> {
-    const client = options.getGatewayClient()
-    if (!client) return gatewayStabilityUnavailable('gateway-client-not-ready')
+  function fetchGatewayReadinessPayload() {
+    if (readinessInFlight) return readinessInFlight
+    const request = fetchGatewayReadinessPayloadUnshared()
+    readinessInFlight = request
+    void request.then(
+      () => { if (readinessInFlight === request) readinessInFlight = undefined },
+      () => { if (readinessInFlight === request) readinessInFlight = undefined },
+    )
+    return request
+  }
 
+  async function readGatewayStabilitySnapshotUnshared(limit: number): Promise<GatewayStabilityStatus> {
     try {
+      const client = options.getGatewayClient()
+      if (!client) return gatewayStabilityUnavailable('gateway-client-not-ready')
       const payload = await client.request('diagnostics.stability', { limit }, { timeoutMs: stabilityTimeoutMs })
       return normalizeGatewayStabilityPayload(payload, limit)
     } catch (error) {
       return gatewayStabilityUnavailable('diagnostics.stability', options.redactSensitiveText(String(error)))
     }
+  }
+
+  function readGatewayStabilitySnapshot(limit = DEFAULT_GATEWAY_STABILITY_LIMIT): Promise<GatewayStabilityStatus> {
+    const normalizedLimit = normalizeGatewayStabilityLimit(limit)
+    const existing = stabilityInFlight.get(normalizedLimit)
+    if (existing) return existing
+
+    const request = readGatewayStabilitySnapshotUnshared(normalizedLimit)
+    stabilityInFlight.set(normalizedLimit, request)
+    void request.then(
+      () => { if (stabilityInFlight.get(normalizedLimit) === request) stabilityInFlight.delete(normalizedLimit) },
+      () => { if (stabilityInFlight.get(normalizedLimit) === request) stabilityInFlight.delete(normalizedLimit) },
+    )
+    return request
   }
 
   return {

@@ -63,6 +63,9 @@ export function registerClawTalkConsoleRoutes(app: Express, options: ClawTalkCon
       const eventName = typeof event.event === 'string' && event.event.trim() ? event.event.trim() : 'message'
       options.writeSseEvent(res, eventName, event)
     }
+    if (replay.gap) {
+      options.writeSseEvent(res, 'replay-gap', { event: 'replay-gap' })
+    }
 
     const heartbeat = setInterval(() => {
       if (client.closed) return

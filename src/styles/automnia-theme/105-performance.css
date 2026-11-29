@@ -186,6 +186,18 @@ html.dy-fast-renderer :is(.dui-button, button, input, select, textarea) {
   transition-duration: 140ms !important;
 }
 
+/* These performance defaults are imported after the general accessibility
+   layer, so reduced-motion rules must be repeated here to win the cascade. */
+@media (prefers-reduced-motion: reduce) {
+  html.dy-fast-renderer.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel] :is(button, input, select, textarea, [role="button"], [role="link"]) {
+    transition-duration: .001ms !important;
+  }
+}
+
+html.dy-fast-renderer.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] [data-dui-panel] :is(button, input, select, textarea, [role="button"], [role="link"]) {
+  transition-duration: .001ms !important;
+}
+
 html.dy-fast-renderer .dy-agent-card-entry {
   min-width: 0;
   contain: layout paint style;

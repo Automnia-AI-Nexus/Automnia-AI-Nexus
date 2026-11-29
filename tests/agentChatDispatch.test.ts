@@ -47,6 +47,16 @@ test('one rejected parallel agent does not prevent the other from completing', a
   assert.deepEqual(finished, ['b'])
 })
 
+test('a synchronous failure cannot prevent other parallel agents from starting', async () => {
+  const started: string[] = []
+  await dispatchAgentChat(['a', 'b'], true, (id) => {
+    started.push(id)
+    if (id === 'a') throw new Error('dispatch failed before returning a promise')
+    return Promise.resolve()
+  })
+  assert.deepEqual(started, ['a', 'b'])
+})
+
 test('sequential cancellation stops later dispatches', async () => {
   const started: string[] = []
   await dispatchAgentChat(['a', 'b'], false, async (id) => {

@@ -69,6 +69,20 @@ test('pushGatewayLog normalizes channel activity and redacts persisted entries',
   assert.doesNotMatch(ledger[0]?.message ?? '', /secret-alpha/)
 })
 
+test('file descriptor warning floods never reach the gateway ledger, while other errors remain visible', () => {
+  const { service, ledger } = createService()
+  const warning = '(node:25864) Warning: File descriptor 28 closed but not opened in unmanaged mode'
+  assert.equal(service.formatGatewayProcessOutput('[gateway-err]', warning), '')
+  service.pushGatewayLog('stderr', `${warning}\nThe gateway failed with EIO`)
+  assert.deepEqual(ledger.map((entry) => entry.message), ['The gateway failed with EIO'])
+})
+
+test('routine startup trace lines stay out of the activity feed while startup failures remain visible', () => {
+  const { service, ledger } = createService()
+  service.pushGatewayLog('stderr', '[gateway] startup phase: cli.environment.config-recovery starting total=2854.2ms\nGateway failed to start: database requires repair')
+  assert.deepEqual(ledger.map((entry) => entry.message), ['Gateway failed to start: database requires repair'])
+})
+
 test('pushGatewayLog turns an invalid OpenAI Codex refresh token into an actionable reconnect error', () => {
   const { service } = createService()
 

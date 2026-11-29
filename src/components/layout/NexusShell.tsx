@@ -234,12 +234,29 @@ export function NexusShell() {
   // Runtime status is useful context, not a frame-by-frame feed. Keep the
   // Monitor responsive without repeatedly waking the Gateway and renderer on
   // lower-powered PCs; polling also pauses when the window is not focused.
-  const runtimeSummaryPollInterval = tab === 'monitor' ? 15000 : 30000
+  const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
-  const gatewayOnline = Boolean(runtimeStatus?.gateway.healthy || runtimeStatus?.gateway.processRunning)
+  const gateway = runtimeStatus?.gateway
+  const gatewayOnline = gateway?.healthy === true && !runtimeError
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
-    || 'OpenClaw is applying startup migrations. The Gateway may restart several times while this completes.'
+    || 'OpenClaw is applying startup migrations.'
+  const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
+  const gatewayStarting = !gatewayOnline && !gatewayRecovering && gateway?.state === 'starting'
+  const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
+    : runtimeError ? 'UNKNOWN'
+      : gatewayOnline ? 'ON'
+        : gatewayRecovering ? 'RECOVERING'
+          : gatewayStarting ? 'STARTING'
+            : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
+              : gateway ? 'OFF' : '...'
+  const gatewayWarning = Boolean(runtimeError || (gateway && !gatewayOnline))
+  const gatewayStatusMessage = gatewayMigration ? gatewayMigrationMessage
+    : runtimeError ? 'Gateway status is unavailable. Reconnecting to the local runtime.'
+      : gatewayRecovering ? 'The gateway went offline. Recovering automatically.'
+        : gatewayStarting ? 'The gateway is starting.'
+          : gateway?.state === 'unresponsive' ? 'The gateway is running but is not responding.'
+            : 'The gateway is offline. Open the Runtime Monitor for details.'
   const cronJobs = runtimeStatus?.shifts?.active ?? EMPTY_RUNTIME_CRON_JOBS
   const cronStatusUnavailable = Boolean(runtimeStatus?.shifts?.error)
   const activeCronCount = runtimeStatus?.shifts?.activeCount ?? cronJobs.length
@@ -408,7 +425,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'settings-account' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
+      if (target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)
@@ -632,6 +649,11 @@ export function NexusShell() {
       </aside>
 
       <main id="automnia-main" tabIndex={-1} data-workspace={tab} className="dy-app-main mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8">
+        {tab === 'chat' && gatewayWarning && (
+          <div className="dy-workspace-context__state" data-state={gatewayStarting || gatewayRecovering ? 'active' : 'offline'} role="status">
+            {gatewayStatusMessage}
+          </div>
+        )}
         {/* Workspace header */}
         {tab !== 'chat' && <section className="dy-workspace-context" data-workspace={tab} aria-labelledby="automnia-workspace-title">
           <div className="dy-workspace-context__copy">
@@ -679,15 +701,15 @@ export function NexusShell() {
                 showDot={false}
               />
               <StatusChip
-                className={gatewayMigration ? 'badge badge--warn dy-status-chip' : gatewayOnline ? 'badge badge--success dy-status-chip' : 'badge dy-status-chip'}
+                className={gatewayWarning ? 'badge badge--warn dy-status-chip' : gatewayOnline ? 'badge badge--success dy-status-chip' : 'badge dy-status-chip'}
                 data-indicator="gateway"
-                data-tone={gatewayMigration ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
+                data-tone={gatewayWarning ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : runtimeStatus ? 'offline' : 'loading'}
-                tone={gatewayMigration ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
-                value={gatewayMigration ? 'MIGRATING' : gatewayOnline ? 'ON' : runtimeStatus ? 'OFF' : '...'}
-                title={gatewayMigration ? gatewayMigrationMessage : undefined}
-                live={gatewayMigration}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gateway?.state || 'loading'}
+                tone={gatewayWarning ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
+                value={gatewayStatusLabel}
+                title={gatewayWarning ? gatewayStatusMessage : undefined}
+                live
                 showDot={false}
               />
               <button

@@ -21,6 +21,24 @@ test('speech audio preparation trims silence and normalizes a quiet voice signal
   assert.ok(Math.max(...prepared.audio) > 0.3)
 })
 
+test('audio track loss is observed once and can be detached before it fires', async () => {
+  const { observeAudioTrackEnd } = await import('../src/speech/audioCapture')
+  const track = new EventTarget() as MediaStreamTrack
+  let endedTrack: MediaStreamTrack | undefined
+  const detach = observeAudioTrackEnd({ getAudioTracks: () => [track] }, (ended) => { endedTrack = ended })
+  track.dispatchEvent(new Event('ended'))
+  track.dispatchEvent(new Event('ended'))
+  assert.equal(endedTrack, track)
+
+  let detachedCallbackCount = 0
+  const secondTrack = new EventTarget() as MediaStreamTrack
+  const detachSecond = observeAudioTrackEnd({ getAudioTracks: () => [secondTrack] }, () => { detachedCallbackCount++ })
+  detachSecond()
+  secondTrack.dispatchEvent(new Event('ended'))
+  assert.equal(detachedCallbackCount, 0)
+  detach()
+})
+
 test('speech audio preparation rejects silent microphone captures', () => {
   assert.throws(
     () => prepareAudioForSpeechRecognition(new Float32Array(SAMPLE_RATE), SAMPLE_RATE),
@@ -84,4 +102,55 @@ test('native denial prevents capture and unavailable saved microphones fall back
   assert.equal(fallback.stream, stream)
   assert.equal(fallback.usedFallback, true)
   assert.equal(settings.microphoneDeviceId, 'disconnected')
+})
+
+test('Automnia microphone off switch blocks the OS prompt and capture', async (context) => {
+  const { requestSpeechMicrophone } = await import('../src/speech/audioCapture')
+  const { DEFAULT_SPEECH_SETTINGS } = await import('../src/speech/speechSettings')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  context.after(() => { if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window') })
+  let permissionRequests = 0
+  let captureRequests = 0
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { automniaDesktop: { requestMicrophoneAccess: async () => { permissionRequests++; return { status: 'granted', platform: 'darwin' } } } } })
+  await assert.rejects(
+    requestSpeechMicrophone({ ...DEFAULT_SPEECH_SETTINGS, microphoneEnabled: false }, { getUserMedia: async () => { captureRequests++; throw new Error('capture must be blocked') } }),
+    { name: 'MicrophoneDisabledError' },
+  )
+  assert.equal(permissionRequests, 0)
+  assert.equal(captureRequests, 0)
+})
+
+test('canceling a pending OS permission prompt skips getUserMedia', async (context) => {
+  const { requestSpeechMicrophone } = await import('../src/speech/audioCapture')
+  const { DEFAULT_SPEECH_SETTINGS } = await import('../src/speech/speechSettings')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  context.after(() => { if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window') })
+  let grantPermission!: () => void
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { automniaDesktop: { requestMicrophoneAccess: () => new Promise((resolve) => { grantPermission = () => resolve({ status: 'granted', platform: 'win32' }) }) } } })
+  const controller = new AbortController()
+  let captureRequests = 0
+  const request = requestSpeechMicrophone(DEFAULT_SPEECH_SETTINGS, { getUserMedia: async () => { captureRequests++; throw new Error('capture must be skipped') } } as MediaDevices, controller.signal)
+  controller.abort()
+  grantPermission()
+  await assert.rejects(request, { name: 'AbortError' })
+  assert.equal(captureRequests, 0)
+})
+
+test('a stream that resolves after cancellation is stopped before returning', async (context) => {
+  const { requestSpeechMicrophone } = await import('../src/speech/audioCapture')
+  const { DEFAULT_SPEECH_SETTINGS } = await import('../src/speech/speechSettings')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  context.after(() => { if (previous) Object.defineProperty(globalThis, 'window', previous); else Reflect.deleteProperty(globalThis, 'window') })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} })
+  const controller = new AbortController()
+  let releaseCapture!: (stream: MediaStream) => void
+  let stoppedTracks = 0
+  const track = { stop: () => { stoppedTracks++ } } as MediaStreamTrack
+  const stream = { getTracks: () => [track] } as MediaStream
+  const request = requestSpeechMicrophone(DEFAULT_SPEECH_SETTINGS, { getUserMedia: async () => new Promise((resolve) => { releaseCapture = resolve }) } as unknown as MediaDevices, controller.signal)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  controller.abort()
+  releaseCapture(stream)
+  await assert.rejects(request, { name: 'AbortError' })
+  assert.equal(stoppedTracks, 1)
 })

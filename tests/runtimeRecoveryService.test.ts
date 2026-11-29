@@ -13,6 +13,9 @@ function createHarness(overrides: Partial<{
   gatewayStopRejects: boolean
   persistWait: Promise<void>
   onPersist: (reason: string) => void
+  pinnedTimerCleanupFails: boolean
+  gatewayClientCleanupFails: boolean
+  loggingFails: boolean
 }> = {}) {
   const state = {
     now: overrides.now || new Date('2026-06-30T13:00:00.000Z'),
@@ -59,6 +62,7 @@ function createHarness(overrides: Partial<{
     },
     clearShutdownPinnedTimers: () => {
       state.timersCleared += 1
+      if (overrides.pinnedTimerCleanupFails) throw new Error('timer cleanup failed')
     },
     closeOAuthCallbackServersForProcessExit: (reason) => {
       state.oauthProcessExitReasons.push(reason)
@@ -90,6 +94,7 @@ function createHarness(overrides: Partial<{
       if (overrides.persistWait) await overrides.persistWait
     },
     pushGatewayLog: (stream, message, level) => {
+      if (overrides.loggingFails) throw new Error('logger unavailable')
       state.logs.push({ stream, message, level })
     },
     setRuntimeMonitorClearedAtMs: (value) => {
@@ -101,6 +106,7 @@ function createHarness(overrides: Partial<{
     },
     stopControlCenterGatewayClient: (reason) => {
       state.gatewayClientStops.push(reason)
+      if (overrides.gatewayClientCleanupFails) throw new Error('client cleanup failed')
     },
     stopGateway: () => {
       state.gatewayHardStops += 1
@@ -240,4 +246,23 @@ test('failed mission snapshot still stops workers, terminals, OAuth and gateway'
   assert.deepEqual(state.gatewayStopReasons, ['desktop quit'])
   assert.equal(state.ledgerCloses, 1)
   assert.match(state.logs[0].message, /mission snapshot warning/)
+})
+
+test('initial shutdown cleanup failure does not strand later cleanup or persistence', async () => {
+  const { service, state } = createHarness({ pinnedTimerCleanupFails: true })
+  await service.shutdownControlCenterRuntime('desktop quit')
+  assert.equal(state.gatewayHealthStops, 1)
+  assert.deepEqual(state.persistedMissionReasons, ['desktop quit:snapshot-before-shutdown'])
+  assert.deepEqual(state.terminatedNowReasons, ['desktop quit'])
+  assert.equal(state.ledgerCloses, 1)
+  assert.match(state.logs[0].message, /clear pinned timers warning/)
+})
+
+test('process exit continues all cleanup when a step and its logger fail', () => {
+  const { service, state } = createHarness({ gatewayClientCleanupFails: true, loggingFails: true })
+  assert.doesNotThrow(() => service.processExitCleanup('process exit'))
+  assert.deepEqual(state.pluginTerminalStops, ['process exit'])
+  assert.deepEqual(state.terminatedProcessExitReasons, ['process exit'])
+  assert.equal(state.gatewayHardStops, 1)
+  assert.equal(state.ledgerCloses, 1)
 })

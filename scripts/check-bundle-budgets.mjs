@@ -41,6 +41,8 @@ const metrics = {
   entryJsGzipBytes: sum(entryJs, gzipBytes),
   entryCssBytes: sum(entryCss, rawBytes),
   entryCssGzipBytes: sum(entryCss, gzipBytes),
+  totalCssBytes: sum(allCss, rawBytes),
+  totalCssGzipBytes: sum(allCss, gzipBytes),
   totalJsBytes: sum(interactiveJs, rawBytes),
   totalJsGzipBytes: sum(interactiveJs, gzipBytes),
   deferredSpeechJsBytes: sum(deferredSpeechJs, rawBytes),
@@ -60,6 +62,10 @@ const budgets = {
   // for small implementation changes.
   entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_000_000),
   entryCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_GZIP_BYTES', 250_000),
+  // Include deferred settings and workspace styles, not just the initial
+  // stylesheet, so lazy panels remain bounded as the product grows.
+  totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_250_000),
+  totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 280_000),
   // Vite 7.3.8, which is pinned in the lockfile, measures the full interactive
   // bundle at ~1.203 MB on Linux and macOS. Keep a small cross-platform margin
   // while keeping the interactive bundle bounded.
@@ -79,6 +85,7 @@ for (const [metric, actual] of Object.entries(metrics)) {
 console.log(JSON.stringify({
   entryScripts: scriptUrls,
   entryStyles: styleUrls,
+  totalStylesheets: allCss.length,
   deferredSpeechScripts: deferredSpeechJs.map((filePath) => `/${path.relative(distDir, filePath)}`),
   metrics,
   budgets,

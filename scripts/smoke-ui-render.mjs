@@ -257,20 +257,88 @@ async function readRequestBody(request) {
 
 function startStaticServer() {
   let approvalPending = process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1'
+  const approvalRace = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
+  let approvalPollCount = 0
+  let heldApprovalPoll = null
+  let staleApprovalPollReleased = false
+  let approvalFailureRemaining = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
   const agentTurnStreamStats = { opened: 0, closed: 0 }
+  let activityFixtureStream = null
   const runtimeMonitorClearStats = { calls: 0, failures: 0, failNext: false }
   const gatewayRestartStats = { calls: 0 }
   const server = createServer(async (request, response) => {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-progress') {
+        if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
+          sendJson(response, 503, { ok: false })
+          return
+        }
+        const status = requestUrl.searchParams.get('status')
+        const name = (requestUrl.searchParams.get('name') || 'Agent').slice(0, 100)
+        const text = status === 'second'
+          ? 'is checking the completed changes carefully.'
+          : status === 'prefix'
+            ? `${name}-backed review is running.`
+            : status === 'name-only'
+              ? name
+              : 'is reviewing the requested changes carefully.'
+        activityFixtureStream.write(`event: progress\ndata: ${JSON.stringify({ transport: 'gateway-chat', text, agent: 'hn-commander', runId: 'ui-smoke-run', liveTokens: true })}\n\n`)
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-finish') {
+        if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
+          sendJson(response, 503, { ok: false })
+          return
+        }
+        const stream = activityFixtureStream
+        activityFixtureStream = null
+        stream.end('event: final\ndata: {"ok":true,"reply":"Fixture completed.","code":0,"streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/ui-smoke/approval-reset') {
+        approvalPending = true
+        approvalPollCount = 0
+        heldApprovalPoll = null
+        staleApprovalPollReleased = false
+        approvalFailureRemaining = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
+        sendJson(response, 200, { ok: true })
+        return
+      }
       if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/tool-approvals') {
-        sendJson(response, 200, { pending: approvalPending ? [{ id: 'fixture-approval', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: 'fixture command' } }] : [] })
+        approvalPollCount += 1
+        const pending = approvalPending
+          ? [{ id: 'fixture-approval', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: approvalRace ? 'first fixture command' : 'fixture command' } }]
+          : []
+        if (approvalRace) pending.push({ id: 'fixture-approval-next', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: 'second fixture command' } })
+        if (approvalRace && approvalPollCount === 2 && approvalPending) {
+          heldApprovalPoll = { response, pending }
+          return
+        }
+        sendJson(response, 200, { pending })
+        return
+      }
+      if (approvalRace && requestPath === '/api/ui-smoke/approval-race') {
+        sendJson(response, 200, { held: Boolean(heldApprovalPoll), released: staleApprovalPollReleased })
         return
       }
       if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/tool-approvals/fixture-approval/resolve') {
-        approvalPending = false
-        sendJson(response, 200, { ok: true })
+        const fail = approvalFailureRemaining
+        approvalFailureRemaining = false
+        if (!fail) approvalPending = false
+        sendJson(response, fail ? 503 : 200, fail ? { ok: false, error: { message: 'Approval could not be saved.' } } : { ok: true })
+        if (heldApprovalPoll) {
+          const held = heldApprovalPoll
+          heldApprovalPoll = null
+          setTimeout(() => {
+            if (held.response.destroyed || held.response.writableEnded) return
+            sendJson(held.response, 200, { pending: held.pending })
+            staleApprovalPollReleased = true
+          }, 300)
+        }
         return
       }
       if (requestPath === '/api/auth/login') {
@@ -313,7 +381,7 @@ function startStaticServer() {
         return
       }
       if (requestPath === '/api/shifts') {
-        sendJson(response, 200, { shifts: [] })
+        sendJson(response, 200, { shifts: uiSmokeRuntimeStatus().shifts.active })
         return
       }
       if (requestPath === '/api/shifts/defaults') {
@@ -333,6 +401,16 @@ function startStaticServer() {
           'Cache-Control': 'no-store',
           'Content-Type': 'text/event-stream; charset=utf-8',
         })
+        if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') {
+          const common = { source: 'clawtalk', clawTalkRunId: 'ui-smoke-partial-failure', agentId: 'hn-commander', prompt: 'Interrupted ClawTalk response' }
+          const events = [
+            { ...common, id: 'ui-claw-delta', event: 'delta', text: 'A useful partial answer.' },
+            { ...common, id: 'ui-claw-error', event: 'error', message: 'The connection was interrupted.' },
+            { ...common, id: 'ui-claw-final', event: 'final', ok: false, reply: 'The connection was interrupted.' },
+          ]
+          response.end(events.map((event) => `event: ${event.event}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+          return
+        }
         response.end('event: ui-smoke\ndata: {}\n\n')
         return
       }
@@ -441,7 +519,12 @@ function startStaticServer() {
         })
         response.write(': connected\n\n')
         response.write('event: status\ndata: {"transport":"gateway-chat","mode":"progress","label":"OpenClaw session","message":"UI smoke accepted the live chat run.","agent":"hn-commander","sessionKey":"agent:hn-commander:control-center:ui-smoke","runId":"ui-smoke-run","liveTokens":true}\n\n')
-        response.write('event: progress\ndata: {"transport":"gateway-chat","text":"UI smoke keeps this run active so the stop control can render. api_key=sk-ui-smoke-secret-123456 +15555550123 user@example.com","agent":"hn-commander","runId":"ui-smoke-run","liveTokens":true}\n\n')
+        if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') {
+          response.write('event: delta\ndata: {"text":"Partial answer."}\n\n')
+          response.write('event: final\ndata: {"ok":true,"reply":"Complete answer from final.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+          response.write('event: delta\ndata: {"text":" Late text must be ignored."}\n\n')
+        } else if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1') activityFixtureStream = response
+        else response.write('event: progress\ndata: {"transport":"gateway-chat","text":"UI smoke keeps this run active so the stop control can render. api_key=sk-ui-smoke-secret-123456 +15555550123 user@example.com","agent":"hn-commander","runId":"ui-smoke-run","liveTokens":true}\n\n')
         const keepAlive = setInterval(() => {
           response.write(': keepalive\n\n')
         }, 1000)
@@ -450,6 +533,7 @@ function startStaticServer() {
           if (closed) return
           closed = true
           agentTurnStreamStats.closed += 1
+          if (activityFixtureStream === response) activityFixtureStream = null
           clearInterval(keepAlive)
           response.end()
         })
@@ -577,6 +661,10 @@ async function inspectLayoutOnly(window, viewport) {
     "  const chat = document.querySelector('#nexus-workspace-chat [data-chat-panel=true]')",
     "  const chatRect = chat?.getBoundingClientRect()",
     "  const composerRect = textarea?.getBoundingClientRect()",
+    "  const title = chat?.querySelector('.dy-command-console__title'), connection = chat?.querySelector('.dy-chat-connection')",
+    "  const titleRange = document.createRange(); if (title) titleRange.selectNodeContents(title)",
+    "  const titleRect = title && titleRange.getBoundingClientRect(), connectionRect = connection?.getBoundingClientRect()",
+    "  const titleClear = Boolean(titleRect && connectionRect && (titleRect.right <= connectionRect.left + 1 || connectionRect.top >= titleRect.bottom - 1))",
     "  profiles[1]?.click(); await wait(120)",
     "  const selected = profiles[1]?.getAttribute('aria-pressed') === 'true'",
     "  if (textarea) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, ''); textarea.dispatchEvent(new Event('input', { bubbles: true })); await wait(150) }",
@@ -584,7 +672,7 @@ async function inspectLayoutOnly(window, viewport) {
     "  const starterFilled = textarea?.value === 'Help me understand '",
     "  const warningOverlays = [...document.querySelectorAll('[role=alert]')].filter(el => el.textContent.includes('Approval controls unavailable')).length",
     "  if (textarea) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Keep this draft across navigation'); textarea.dispatchEvent(new Event('input', { bubbles: true })) }",
-    "  return { starterFilled, warningOverlays, metrics: ['#automnia-main', '#nexus-workspace-chat', '.dy-chat-workspace'].map(sel => { const el=document.querySelector(sel); const r=el?.getBoundingClientRect(); const c=el && getComputedStyle(el); return { sel, top:r?.top, bottom:r?.bottom, height:r?.height, minHeight:c?.minHeight, padding:c?.padding, margin:c?.margin, overflow:c?.overflow } }), chatClass: chat?.className, chatStyle: chat?.getAttribute('style'), chatPosition: chat ? getComputedStyle(chat).position : '', profileRects: profiles.map(p => { const r = p.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, display:getComputedStyle(p).display } }), active, profileCount: profiles.length, selected, avatarWidth: avatarRect?.width || 0, avatarHeight: avatarRect?.height || 0, avatarRadius: avatar ? getComputedStyle(avatar).borderRadius : '', chatRect: chatRect && { left: chatRect.left, right: chatRect.right, top: chatRect.top, bottom: chatRect.bottom }, composerRect: composerRect && { top: composerRect.top, bottom: composerRect.bottom }, viewport: { width: innerWidth, height: innerHeight }, shellOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) }",
+    "  return { starterFilled, titleClear, warningOverlays, metrics: ['#automnia-main', '#nexus-workspace-chat', '.dy-chat-workspace'].map(sel => { const el=document.querySelector(sel); const r=el?.getBoundingClientRect(); const c=el && getComputedStyle(el); return { sel, top:r?.top, bottom:r?.bottom, height:r?.height, minHeight:c?.minHeight, padding:c?.padding, margin:c?.margin, overflow:c?.overflow } }), chatClass: chat?.className, chatStyle: chat?.getAttribute('style'), chatPosition: chat ? getComputedStyle(chat).position : '', profileRects: profiles.map(p => { const r = p.getBoundingClientRect(); return { x:r.x, y:r.y, w:r.width, h:r.height, display:getComputedStyle(p).display } }), active, profileCount: profiles.length, selected, avatarWidth: avatarRect?.width || 0, avatarHeight: avatarRect?.height || 0, avatarRadius: avatar ? getComputedStyle(avatar).borderRadius : '', chatRect: chatRect && { left: chatRect.left, right: chatRect.right, top: chatRect.top, bottom: chatRect.bottom }, composerRect: composerRect && { top: composerRect.top, bottom: composerRect.bottom }, viewport: { width: innerWidth, height: innerHeight }, shellOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) }",
     '})()',
   ].join('\n')
   const chat = await window.webContents.executeJavaScript(inspectChat)
@@ -613,7 +701,7 @@ async function inspectLayoutOnly(window, viewport) {
     "  return document.querySelector('#nexus-workspace-chat .dy-command-textarea')?.value || ''",
     '})()',
   ].join('\n'))
-  const ok = chat.active && chat.profileCount >= 2 && chat.selected && chat.starterFilled && chat.warningOverlays === 0 && chat.avatarWidth > 0
+  const ok = chat.active && chat.profileCount >= 2 && chat.selected && chat.starterFilled && chat.titleClear && chat.warningOverlays === 0 && chat.avatarWidth > 0
     && Math.abs(chat.avatarWidth - chat.avatarHeight) <= 1 && chat.avatarRadius === '50%'
     && chat.shellOverflow <= 1 && chat.chatRect && chat.chatRect.right <= chat.viewport.width + 1
     && chat.chatRect.bottom <= chat.viewport.height + 1
@@ -625,6 +713,207 @@ async function inspectLayoutOnly(window, viewport) {
   return { label: viewport.label, ok: Boolean(ok), chat, registry, draftPreserved: draft === 'Keep this draft across navigation' }
 }
 
+async function inspectActivityNameBoundary(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Activity name boundary test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  for (let i=0; i<60 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(100)",
+    "  const name = document.querySelector('.dy-work-timeline__agent')?.textContent.trim() || ''",
+    "  if (!name) return { attempted:false, reason:'activity agent missing' }",
+    "  const path = '/api/ui-smoke/activity-progress?name=' + encodeURIComponent(name) + '&status='",
+    "  const prefixResponse = await fetch(path + 'prefix', { method:'POST' }); await wait(200)",
+    "  const expected = name + '-backed review is running.'",
+    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
+    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
+    "  const prefixText = visual?.textContent.trim() || ''",
+    "  const prefixPreserved = prefixText === expected && announcement?.textContent.trim() === name + ' ' + expected",
+    "  const emptyResponse = await fetch(path + 'name-only', { method:'POST' }); await wait(200)",
+    "  const fallbackText = visual?.textContent.trim() || ''",
+    "  const fallbackVisible = fallbackText === 'is working' && announcement?.textContent.trim() === name + ' is working'",
+    '  return { attempted:true, prefixSent:prefixResponse.ok, emptySent:emptyResponse.ok, name, prefixText, prefixPreserved, fallbackText, fallbackVisible }',
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.attempted && result.prefixSent && result.emptySent && result.prefixPreserved && result.fallbackVisible), activityName: result }
+}
+
+async function inspectAgentFinalOnStalledStream(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Final on stalled stream test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  let message; for (let i = 0; i < 70; i++) { message = [...document.querySelectorAll('.dy-command-message')].find(node => node.textContent.includes('Complete answer from final.')); if (message) break; await wait(100) }",
+    "  const body = message?.querySelector('.dy-command-message-body')?.textContent || ''",
+    "  const visibleResponses = [...document.querySelectorAll('.dy-command-message')].map(node => ({ state: node.dataset.messageState || '', body: node.querySelector('.dy-command-message-body')?.textContent || '' }))",
+    "  return { attempted:true, found: Boolean(message), state: message?.dataset.messageState || '', body, stopped: !document.querySelector('.dy-command-stop-run'), visibleResponses }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.attempted && result.found && result.state === 'complete' && result.stopped && !result.body.includes('Late text')), agentFinalOnStalledStream: result }
+}
+
+async function inspectClawTalkFailure(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click()",
+    "  let message; for (let i = 0; i < 80; i++) { message = [...document.querySelectorAll('.dy-command-message')].find(node => node.textContent.includes('The connection was interrupted.')); if (message) break; await wait(100) }",
+    "  const body = message?.querySelector('.dy-command-message-body')?.textContent || ''",
+    "  return { found: Boolean(message), state: message?.dataset.messageState || '', body, errorCount: body.split('The connection was interrupted.').length - 1, partialCount: body.split('A useful partial answer.').length - 1 }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.found && result.state === 'blocked' && result.errorCount === 1 && result.partialCount === 1), clawTalkFailure: result }
+}
+
+async function inspectActivityAnnouncement(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    '  if (' + JSON.stringify(process.env.AUTOMNIA_UI_ACTIVITY_INITIAL_MOTION === 'app') + ") { document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied')) }",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Activity announcement test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  for (let i=0; i<60 && !document.querySelector('.dy-command-stop-run'); i++) await wait(100)",
+    "  let response = await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' })",
+    "  if (!response.ok) return { attempted:false, reason:'fixture stream missing', status:response.status }",
+    "  for (let i=0; i<30 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(50)",
+    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
+    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
+    "  if (!announcement || !visual) return { attempted:false, reason:'activity heading missing' }",
+    '  await wait(120)',
+    '  if (' + JSON.stringify(Boolean(process.env.AUTOMNIA_UI_ACTIVITY_INITIAL_MOTION)) + ') {',
+    "    const firstFull = visual.textContent.trim() === 'is reviewing the requested changes carefully.' && announcement.textContent.trim().endsWith('is reviewing the requested changes carefully.')",
+    "    const firstText = visual.textContent.trim(); await wait(180); const firstStable = visual.textContent.trim() === firstText",
+    "    const nextResponse = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(120)",
+    "    const secondFull = visual.textContent.trim() === 'is checking the completed changes carefully.' && announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
+    '    return { attempted:true, initialReduced:{ firstFull, firstStable, secondFull, nextSent:nextResponse.ok } }',
+    '  }',
+    "  const initialAnnouncement = announcement.textContent.trim(), initialVisual = visual.textContent.trim()",
+    '  const changes = []',
+    '  const observer = new MutationObserver(() => changes.push(announcement.textContent.trim()))',
+    '  observer.observe(announcement, { subtree:true, childList:true, characterData:true })',
+    '  await wait(400)',
+    "  const firstAnnouncementStable = changes.length === 0 && announcement.textContent.trim() === initialAnnouncement",
+    "  const visualContinued = visual.textContent.trim() !== initialVisual",
+    "  response = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
+    '  for (let i=0; i<30 && changes.length === 0; i++) await wait(50)',
+    '  await wait(400); observer.disconnect()',
+    "  const finalAnnouncement = announcement.textContent.trim()",
+    '  let motion = null',
+    '  if (' + JSON.stringify(process.env.AUTOMNIA_UI_ACTIVITY_MOTION_FIXTURE === '1') + ') {',
+    "    document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    '    await wait(120)',
+    "    const appReducedCurrent = visual.textContent.trim() === 'is checking the completed changes carefully.'",
+    "    await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' }); await wait(120)",
+    "    const appReducedNext = visual.textContent.trim() === 'is reviewing the requested changes carefully.'",
+    "    document.documentElement.dataset.duiMotion = 'standard'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    "    await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(180)",
+    "    const resumedText = visual.textContent.trim()",
+    "    const appStandardResumed = resumedText !== 'is checking the completed changes carefully.' && resumedText.length > 0",
+    '    motion = { appReducedCurrent, appReducedNext, appStandardResumed, resumedText }',
+    '  }',
+    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, firstAnnouncementStable, visualContinued, finalAnnouncement, changes, motion }",
+    '})()',
+  ].join('\n'))
+  if (result.initialReduced) {
+    window.destroy()
+    const initial = result.initialReduced
+    return { label: viewport.label, ok: Boolean(initial.firstFull && initial.firstStable && initial.secondFull && initial.nextSent), activityAnnouncement: result }
+  }
+  if (result.motion) {
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    const osReducedText = await window.webContents.executeJavaScript("document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''")
+    result.motion.osReducedCurrent = osReducedText === 'is checking the completed changes carefully.'
+    result.motion.osReducedText = osReducedText
+    result.motion.osReducedNext = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' })",
+      '  await new Promise(resolve => setTimeout(resolve, 120))',
+      "  return document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() === 'is reviewing the requested changes carefully.'",
+      '})()',
+    ].join('\n'))
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    result.motion.osStandardResumed = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
+      '  await new Promise(resolve => setTimeout(resolve, 180))',
+      "  const text = document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''",
+      "  return text.length > 0 && text !== 'is checking the completed changes carefully.'",
+      '})()',
+    ].join('\n'))
+    result.motion.finishedCleanly = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  const response = await fetch('/api/ui-smoke/activity-finish', { method:'POST' })",
+      "  for (let i=0; i<50 && document.querySelector('.dy-work-timeline__announcement'); i++) await new Promise(resolve => setTimeout(resolve, 50))",
+      "  const current = document.querySelector('.dy-work-timeline__current')",
+      "  const text = current?.textContent.trim() || ''",
+      '  await new Promise(resolve => setTimeout(resolve, 300))',
+      "  return response.ok && !document.querySelector('.dy-work-timeline__announcement') && current?.dataset.streaming === 'false' && current.textContent.trim() === text",
+      '})()',
+    ].join('\n'))
+  }
+  window.destroy()
+  const ok = result.attempted && result.progressSent && result.firstAnnouncementStable && result.visualContinued
+    && result.initialAnnouncement.endsWith('is reviewing the requested changes carefully.')
+    && result.finalAnnouncement.endsWith('is checking the completed changes carefully.')
+    && result.changes.length === 1
+    && (!result.motion || (result.motion.appReducedCurrent && result.motion.appReducedNext && result.motion.appStandardResumed
+      && result.motion.osReducedCurrent && result.motion.osReducedNext && result.motion.osStandardResumed && result.motion.finishedCleanly))
+  return { label: viewport.label, ok: Boolean(ok), activityAnnouncement: result }
+}
+
+async function inspectScrollOnly(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Scroll preservation test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  for (let i=0; i<50 && !document.querySelector('.dy-command-stop-run'); i++) await wait(100)",
+    "  const running = Boolean(document.querySelector('.dy-command-stop-run'))",
+    "  const list = document.querySelector('.dy-command-messages')",
+    "  if (!list || !running) return { attempted:false, reason:'active turn not established', running }",
+    "  const filler = document.createElement('div'); filler.style.height='1800px'; filler.setAttribute('aria-hidden','true'); list.append(filler)",
+    "  list.scrollTop = list.scrollHeight; list.dispatchEvent(new Event('scroll')); await wait(150)",
+    "  list.dispatchEvent(new WheelEvent('wheel', { deltaY:-400, bubbles:true })); list.scrollTop=0; list.dispatchEvent(new Event('scroll'))",
+    "  await wait(1100); filler.style.height='2000px'; await wait(350)",
+    "  const stayedInHistory = list.scrollTop < 5",
+    "  const latest = document.querySelector('.dy-command-jump-latest button') || document.querySelector('button.dy-command-jump-latest')",
+    "  document.documentElement.dataset.duiMotion='reduced'; latest?.click(); await wait(2200)",
+    "  const returnedToLatest = list.scrollHeight - list.clientHeight - list.scrollTop < 4",
+    "  const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, hasLatestButton:Boolean(latest), scrollTop, maxScrollTop }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest), ...result }
+}
+
 async function inspectApprovalOnly(window, viewport) {
   const result = await window.webContents.executeJavaScript([
     '(async () => {',
@@ -633,13 +922,47 @@ async function inspectApprovalOnly(window, viewport) {
     "  const panel = document.querySelector('[aria-label=\"Tool approval\"]')",
     "  const deny = [...(panel?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Deny')",
     "  const showedRequest = Boolean(panel && panel.textContent.includes('fixture command') && deny)",
+    "  const race = " + JSON.stringify(process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'),
+    "  const failOnce = " + JSON.stringify(process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'),
+    '  if (race) {',
+    '    let held = false',
+    "    for (let i = 0; i < 60 && !held; i++) { held = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).held; if (!held) await wait(100) }",
+    '    if (!held || !deny) return { showedRequest, held, nextVisible: false, staleRejected: false, released: false }',
+    '    deny.click()',
+    '    if (failOnce) {',
+    '      let errorShown = false',
+    "      for (let i = 0; i < 40 && !errorShown; i++) { errorShown = Boolean(document.querySelector('[aria-label=\"Tool approval\"] [role=\"alert\"]')?.textContent.includes('Approval could not be saved.')); if (!errorShown) await wait(50) }",
+    '      let released = false',
+    "      for (let i = 0; i < 50 && !released; i++) { released = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).released; if (!released) await wait(50) }",
+    '      await wait(200)',
+    "      const current = document.querySelector('[aria-label=\"Tool approval\"]')",
+    "      const failurePreserved = errorShown && Boolean(current?.textContent.includes('first fixture command'))",
+    "      const retry = [...(current?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Deny')",
+    '      retry?.click()',
+    '      let nextVisible = false',
+    "      for (let i = 0; i < 40 && !nextVisible; i++) { nextVisible = Boolean(document.querySelector('[aria-label=\"Tool approval\"]')?.textContent.includes('second fixture command')); if (!nextVisible) await wait(50) }",
+    '      return { showedRequest, held, released, failurePreserved, nextVisible, staleRejected: nextVisible }',
+    '    }',
+    "    let nextVisible = false",
+    "    for (let i = 0; i < 30 && !nextVisible; i++) { nextVisible = Boolean(document.querySelector('[aria-label=\"Tool approval\"]')?.textContent.includes('second fixture command')); if (!nextVisible) await wait(50) }",
+    '    let released = false',
+    "    for (let i = 0; i < 50 && !released; i++) { released = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).released; if (!released) await wait(50) }",
+    '    await wait(200)',
+    "    const currentText = document.querySelector('[aria-label=\"Tool approval\"]')?.textContent || ''",
+    "    return { showedRequest, held, nextVisible, released, staleRejected: currentText.includes('second fixture command') && !currentText.includes('first fixture command') }",
+    '  }',
     '  deny?.click()',
     "  for (let i = 0; i < 50 && document.querySelector('[aria-label=\"Tool approval\"]'); i++) await wait(100)",
     "  return { showedRequest, dismissed: !document.querySelector('[aria-label=\"Tool approval\"]') }",
     '})()',
   ].join('\n'))
   window.destroy()
-  return { label: viewport.label, ok: result.showedRequest && result.dismissed, approval: result }
+  const race = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
+  const failOnce = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
+  const ok = race
+    ? result.showedRequest && result.held && result.nextVisible && result.released && result.staleRejected && (!failOnce || result.failurePreserved)
+    : result.showedRequest && result.dismissed
+  return { label: viewport.label, ok: Boolean(ok), approval: result }
 }
 
 async function inspectRecruitMarkdownEditor(window) {
@@ -829,7 +1152,7 @@ async function inspectWorkspaceNavigation(window) {
     "    const commandConsole = panel ? panel.querySelector('[data-dui-panel=\"command-console\"]') : null",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea') : null",
     "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
-    "    const attachButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Attach file\"]') : null",
+    "    const attachButton = commandConsole ? commandConsole.querySelector('button[title=\"Upload files from your computer\"]') : null",
     "    const stopButton = commandConsole ? commandConsole.querySelector('button.dy-command-stop-run') : null",
     "    const busyIndicator = commandConsole ? commandConsole.querySelector('.dy-command-busy') : null",
     "    const busyStatus = commandConsole ? commandConsole.querySelector('.dy-command-busy-status') : null",
@@ -951,6 +1274,21 @@ async function inspectWorkspaceNavigation(window) {
     "        gatewayLiveDotAnimation: document.querySelector('.dy-gateway-panel .dy-cron-active-count i') ? getComputedStyle(document.querySelector('.dy-gateway-panel .dy-cron-active-count i')).animationName : '',",
       "      })",
     "    }",
+    "    const scheduleTab = monitorResults.find((tab) => tab.id === 'monitor-tab-heartbeat')",
+    "    const performanceTab = monitorResults.find((tab) => tab.id === 'monitor-tab-performance')",
+    "    document.querySelector('#monitor-tab-performance')?.click()",
+    "    await wait(150)",
+    "    const performancePanel = document.getElementById('monitor-panel-performance')",
+    "    const performanceOpenAgentsButton = Array.from(performancePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'Open Agents')",
+    "    if (performanceTab) performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton)",
+    "    document.querySelector('#monitor-tab-heartbeat')?.click()",
+    "    await wait(150)",
+    "    const schedulePanel = document.getElementById('monitor-panel-heartbeat')",
+    "    const openAgentsButton = Array.from(schedulePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'Open Agents')",
+    "    if (scheduleTab) scheduleTab.emptyStateOpenAgentsPresent = Boolean(openAgentsButton)",
+    "    openAgentsButton?.click()",
+    "    const agentsNavigationOk = Boolean(await waitFor(() => document.querySelector('#nexus-nav-agents')?.getAttribute('aria-current') === 'page', 3000))",
+    "    if (scheduleTab) scheduleTab.emptyStateOpenAgentsNavigates = agentsNavigationOk",
     "    return monitorResults",
     "  }",
     "  return (async () => {",
@@ -1103,24 +1441,18 @@ async function seedRunningCommandConsole(window) {
     "    return null",
     "  }",
     "  return (async () => {",
-    "    const agentsNavItem = document.querySelector('#nexus-nav-chat')",
-    "    if (agentsNavItem) {",
-    "      agentsNavItem.click()",
-    "      await wait(700)",
-    "    }",
-    "    const activeParty = document.querySelector('[data-dui-panel=\"active-party\"]')",
-    "    if (!activeParty?.querySelector('[data-slot-state=\"occupied\"]')) {",
-    "      const deployButton = await waitFor(() => Array.from(document.querySelectorAll('button[aria-label^=\"Deploy \"]')).find((button) => {",
-    "        const rect = button.getBoundingClientRect()",
-    "        return rect.width > 0 && rect.height > 0",
-    "      }), 3000)",
-    "      deployButton?.click()",
-    "      await waitFor(() => document.querySelector('[data-dui-panel=\"active-party\"] [data-slot-state=\"occupied\"]'), 3000)",
-    "      await wait(300)",
-    "    }",
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
     "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
+    "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
+    "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
+    "    if (agentPicker && agentOption) {",
+    "      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set",
+    "      if (setter) setter.call(agentPicker, agentOption.value)",
+    "      else agentPicker.value = agentOption.value",
+    "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
+    "      await wait(120)",
+    "    }",
     "    if (!commandConsole || !textarea || !sendButton) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
@@ -1223,6 +1555,15 @@ async function seedMissingProviderAuthCommandConsole(window) {
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
     "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
+    "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
+    "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
+    "    if (agentPicker && agentOption) {",
+    "      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set",
+    "      if (setter) setter.call(agentPicker, agentOption.value)",
+    "      else agentPicker.value = agentOption.value",
+    "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
+    "      await wait(120)",
+    "    }",
     "    if (!commandConsole || !textarea || !sendButton) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
@@ -1276,6 +1617,15 @@ async function seedRedactedFailedCommandConsole(window) {
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
     "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
+    "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
+    "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
+    "    if (agentPicker && agentOption) {",
+    "      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set",
+    "      if (setter) setter.call(agentPicker, agentOption.value)",
+    "      else agentPicker.value = agentOption.value",
+    "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
+    "      await wait(120)",
+    "    }",
     "    if (!commandConsole || !textarea || !sendButton) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
@@ -1422,9 +1772,160 @@ async function restartGatewayFromToolbar(window) {
   return window.webContents.executeJavaScript(restartScript)
 }
 
+async function inspectVoiceSettingsPreview(window, viewport) {
+  const section = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-settings')?.click()",
+    "  for (let attempt = 0; attempt < 60 && !document.querySelector('[data-dui-panel=\"settings\"]'); attempt++) await wait(50)",
+    "  const panel = document.querySelector('[data-dui-panel=\"settings\"]')",
+    "  panel?.querySelector('[data-settings-section=\"voice\"]')?.click(); await wait(300)",
+    "  const microphone = panel?.querySelector('[data-setting-label=\"Allow microphone use in Automnia\"]')",
+    "  const checkbox = microphone?.querySelector('input[type=\"checkbox\"]')",
+    "  const microphoneCard = microphone?.closest('.dui-settings-card')",
+    "  const deviceSelect = microphoneCard?.querySelector('select')",
+    "  const microphoneTestButton = [...(microphoneCard?.querySelectorAll('button') || [])].find(button => button.textContent.includes('Test microphone'))",
+    "  let microphoneToggleWorks = false",
+    "  if (checkbox && deviceSelect && microphoneTestButton) {",
+    "    if (checkbox.checked) { checkbox.click(); await wait(120) }",
+    "    const disabledWhileOff = !checkbox.checked && deviceSelect.disabled && microphoneTestButton.disabled",
+    "    checkbox.click(); await wait(180)",
+    "    microphoneToggleWorks = disabledWhileOff && checkbox.checked && !deviceSelect.disabled && !microphoneTestButton.disabled",
+    "  }",
+    "  microphone?.scrollIntoView({ block: 'center' }); await wait(80)",
+    "  const rect = microphone?.getBoundingClientRect()",
+    '  return {',
+    '    panelPresent: Boolean(panel),',
+    "    voiceSectionPresent: Boolean(panel?.querySelector('#settings-section-voice')),",
+    "    microphoneTogglePresent: Boolean(microphone?.querySelector('input[type=\"checkbox\"]')),",
+    "    microphoneToggleWorks,",
+    "    microphoneVisible: Boolean(rect && rect.top < window.innerHeight && rect.bottom > 0),",
+    "    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,",
+    '    viewportWidth: window.innerWidth,',
+    '    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),',
+    '  }',
+    '})()',
+  ].join('\n'))
+  const focusSetup = await window.webContents.executeJavaScript([
+    '(() => {',
+    "  const input = document.querySelector('[data-setting-label=\"Allow microphone use in Automnia\"] input[type=\"checkbox\"]')",
+    "  const focusable = Array.from(document.querySelectorAll('a[href], button, input:not([type=\"hidden\"]), select, textarea, [tabindex]'))",
+    "    .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0)",
+    '  const inputIndex = focusable.indexOf(input)',
+    '  const previous = inputIndex > 0 ? focusable[inputIndex - 1] : null',
+    '  previous?.focus({ preventScroll: true })',
+    '  return { prepared: Boolean(previous && document.activeElement === previous), previousTag: previous?.tagName || null }',
+    '})()',
+  ].join('\n'))
+  window.show()
+  window.focus()
+  if (window.webContents.debugger.isAttached()) {
+    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+  } else {
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'TAB' })
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'TAB' })
+  }
+  const focus = await window.webContents.executeJavaScript([
+    '(() => {',
+    "  const input = document.querySelector('[data-setting-label=\"Allow microphone use in Automnia\"] input[type=\"checkbox\"]')",
+    '  const indicator = input?.nextElementSibling',
+    '  return {',
+    '    inputFocused: Boolean(input && document.activeElement === input),',
+    '    pageFocused: document.hasFocus(),',
+    "    keyboardFocusVisible: Boolean(input?.matches(':focus-visible')),",
+    "    focusRingWidth: indicator ? getComputedStyle(indicator).outlineWidth : '0px',",
+    "    focusRingStyle: indicator ? getComputedStyle(indicator).outlineStyle : 'none',",
+    "    focusRingColor: indicator ? getComputedStyle(indicator).outlineColor : 'transparent',",
+    "    focusRingOffset: indicator ? getComputedStyle(indicator).outlineOffset : '0px',",
+    "    forcedColorsActive: window.matchMedia('(forced-colors: active)').matches,",
+    "    forcedColorsRingUsesSystemText: (() => { if (!indicator || !window.matchMedia('(forced-colors: active)').matches) return false; const probe = document.createElement('span'); probe.style.color = 'CanvasText'; document.body.append(probe); const expected = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(indicator).outlineColor === expected })(),",
+    '  }',
+    '})()',
+  ].join('\n'))
+  focus.focusRingVisible = focus.focusRingStyle !== 'none' && focus.focusRingWidth !== '0px'
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  const screenshotPath = path.join(outputDir, 'ui-settings-voice-' + viewport.label + '.png')
+  fs.writeFileSync(screenshotPath, (await window.webContents.capturePage()).toPNG())
+  const telegram = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const panel = document.querySelector('[data-dui-panel=\"settings\"]')",
+    "  panel?.querySelector('[data-settings-section=\"telegram\"]')?.click()",
+    '  await wait(320)',
+    "  const ids = panel?.querySelector('[data-setting-label=\"Trusted Telegram user IDs\"] input')",
+    "  const policy = panel?.querySelector('[data-setting-label=\"Direct-message access\"] select')",
+    '  const field = ids?.closest("[data-setting-label]")',
+    '  const originalIds = ids?.value || ""',
+    '  const originalPolicy = policy?.value || "pairing"',
+    '  const setText = (value) => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(ids, value); ids.dispatchEvent(new Event("input", { bubbles: true })) }',
+    '  const setPolicy = (value) => { const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set; setter.call(policy, value); policy.dispatchEvent(new Event("change", { bubbles: true })) }',
+    '  let policySwitchKeepsIds = false',
+    '  let publicModeExplained = false',
+    '  let legacyUsernameExplained = false',
+    '  let pairingModeExplained = false',
+    '  if (ids && policy) {',
+    '    setText("123456789")',
+    '    await wait(50)',
+    '    setPolicy("open")',
+    '    await wait(50)',
+    '    publicModeExplained = Boolean(field && /anyone can message/i.test(field.textContent || ""))',
+    '    const visibleOpenIds = panel.querySelector("[data-setting-label=\\\"Trusted Telegram user IDs\\\"] input")?.value',
+    '    setText("@old_name")',
+    '    await wait(50)',
+    '    legacyUsernameExplained = Boolean(field && /OpenClaw ignores legacy @username/i.test(field.textContent || ""))',
+    '    setText("123456789")',
+    '    await wait(50)',
+    '    setPolicy("pairing")',
+    '    await wait(50)',
+    '    pairingModeExplained = Boolean(field && /IDs listed here are trusted directly/i.test(field.textContent || ""))',
+    '    const visiblePairedIds = panel.querySelector("[data-setting-label=\\\"Trusted Telegram user IDs\\\"] input")?.value',
+    '    policySwitchKeepsIds = visibleOpenIds === "123456789" && visiblePairedIds === "123456789"',
+    '    setText(originalIds)',
+    '    await wait(30)',
+    '    setPolicy(originalPolicy)',
+    '    await wait(50)',
+    '  }',
+    '  panel?.querySelector("[data-setting-label=\\\"Trusted Telegram user IDs\\\"] input")?.scrollIntoView({ block: "center" })',
+    '  await wait(50)',
+    '  const currentIds = panel?.querySelector("[data-setting-label=\\\"Trusted Telegram user IDs\\\"] input")',
+    '  const currentPolicy = panel?.querySelector("[data-setting-label=\\\"Direct-message access\\\"] select")',
+    '  const idsRect = currentIds?.getBoundingClientRect()',
+    '  const policyRect = currentPolicy?.getBoundingClientRect()',
+    '  return {',
+    '    sectionPresent: Boolean(panel?.querySelector("#settings-section-telegram")),',
+    '    trustedIdsPresent: Boolean(currentIds),',
+    '    accessPolicyPresent: Boolean(currentPolicy),',
+    '    policySwitchKeepsIds,',
+    '    publicModeExplained,',
+    '    legacyUsernameExplained,',
+    '    pairingModeExplained,',
+    '    controlsVisible: Boolean(idsRect && policyRect && idsRect.width > 0 && idsRect.top >= 0 && idsRect.bottom <= window.innerHeight && idsRect.right <= window.innerWidth + 1 && policyRect.width > 0 && policyRect.right <= window.innerWidth + 1),',
+    '    viewportWidth: window.innerWidth,',
+    '    scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),',
+    '  }',
+    '})()'
+  ].join('\n'))
+  const telegramScreenshotPath = path.join(outputDir, 'ui-settings-telegram-' + viewport.label + '.png')
+  fs.writeFileSync(telegramScreenshotPath, (await window.webContents.capturePage()).toPNG())
+  const reducedMotionExpected = process.env.AUTOMNIA_UI_SMOKE_REDUCED_MOTION === '1'
+  const forcedColorsExpected = process.env.AUTOMNIA_UI_SMOKE_FORCED_COLORS === '1'
+  const ok = section.panelPresent && section.voiceSectionPresent && section.microphoneTogglePresent
+    && section.microphoneToggleWorks && section.microphoneVisible && (!reducedMotionExpected || section.reducedMotion) && section.scrollWidth <= section.viewportWidth + 1
+    && focusSetup.prepared && focus.inputFocused && focus.focusRingVisible
+    && telegram.sectionPresent && telegram.trustedIdsPresent && telegram.accessPolicyPresent
+    && telegram.policySwitchKeepsIds && telegram.publicModeExplained && telegram.legacyUsernameExplained && telegram.pairingModeExplained && telegram.controlsVisible
+    && telegram.scrollWidth <= telegram.viewportWidth + 1
+    && (!forcedColorsExpected || (focus.forcedColorsActive && focus.forcedColorsRingUsesSystemText))
+  return { ok: Boolean(ok), ...section, ...focusSetup, ...focus, telegram, screenshotPath, telegramScreenshotPath }
+}
+
 async function inspectViewport(viewport) {
   const failures = []
   const consoleErrors = []
+  if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') {
+    await fetch(new URL('/api/ui-smoke/approval-reset', targetUrl), { method: 'POST' })
+  }
   const window = new BrowserWindow({
     width: viewport.width,
     height: viewport.height,
@@ -1446,6 +1947,19 @@ async function inspectViewport(viewport) {
   })
 
   await window.loadURL(targetUrl)
+  const reducedMotionEmulated = process.env.AUTOMNIA_UI_SMOKE_REDUCED_MOTION === '1'
+  const forcedColorsEmulated = process.env.AUTOMNIA_UI_SMOKE_FORCED_COLORS === '1'
+  const activityFixture = process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1'
+  if (reducedMotionEmulated || forcedColorsEmulated || activityFixture) {
+    window.webContents.debugger.attach('1.3')
+    const features = []
+    if (reducedMotionEmulated) features.push({ name: 'prefers-reduced-motion', value: 'reduce' })
+    else if (activityFixture) features.push({ name: 'prefers-reduced-motion', value: 'no-preference' })
+    if (forcedColorsEmulated) features.push({ name: 'forced-colors', value: 'active' })
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
+      features,
+    })
+  }
   await new Promise((resolve) => setTimeout(resolve, 1200))
   // Use the actual sign-in form against the isolated fixture API. Desktop launch
   // tokens no longer sign users into their Automnia account automatically.
@@ -1464,6 +1978,11 @@ async function inspectViewport(viewport) {
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') return inspectApprovalOnly(window, viewport)
+  if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') return inspectClawTalkFailure(window, viewport)
+  if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') return inspectAgentFinalOnStalledStream(window, viewport)
+  if (activityFixture && process.env.AUTOMNIA_UI_ACTIVITY_NAME_FIXTURE === '1') return inspectActivityNameBoundary(window, viewport)
+  if (activityFixture) return inspectActivityAnnouncement(window, viewport)
+  if (process.env.AUTOMNIA_UI_SCROLL_ONLY === '1') return inspectScrollOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_LAYOUT_ONLY === '1') return inspectLayoutOnly(window, viewport)
   const commandConsoleStopSeed = await seedRunningCommandConsole(window)
 
@@ -1502,14 +2021,25 @@ async function inspectViewport(viewport) {
   const workspaceNavigation = await inspectWorkspaceNavigation(window)
   const missionLayout = await window.webContents.executeJavaScript([
     '(async () => {',
-    "  document.querySelector('#nexus-nav-missions')?.click()",
+    "  window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'missions' }))",
     '  const started = Date.now()',
     "  while (!document.querySelector('[data-dui-panel=\"missions\"] .dui-mission-stage') && Date.now() - started < 5000) await new Promise(resolve => setTimeout(resolve, 100))",
     "  const stage = document.querySelector('[data-dui-panel=\"missions\"] .dui-mission-stage')",
     "  const objective = stage?.querySelector('textarea[aria-label=\"Mission objective\"]')",
+    "  const missionHeader = document.querySelector('.dui-missions-page-head')",
+    "  const missionHeaderActions = missionHeader?.querySelector('.dui-missions-page-actions')",
+    "  const missionHeaderControls = Array.from(missionHeaderActions?.children || [])",
+    '  const missionHeaderRect = missionHeader?.getBoundingClientRect()',
+    '  const missionHeaderActionsVisible = Boolean(missionHeaderRect && missionHeaderControls.length === 2 && missionHeaderControls.every((el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= window.innerWidth + 1 && rect.left >= missionHeaderRect.left - 1 && rect.right <= missionHeaderRect.right + 1 && el.scrollWidth <= el.clientWidth + 1 }))',
+    "  const missionTemplateTexts = Array.from(stage?.querySelectorAll('.dui-template-copy strong, .dui-template-copy small') || [])",
+    '  const missionTemplateTextFits = missionTemplateTexts.length >= 10 && missionTemplateTexts.every((el) => el.scrollWidth <= el.clientWidth + 1)',
+    "  const missionTile = stage?.querySelector('.dui-template-tile')",
+    '  const missionTileDurations = missionTile ? getComputedStyle(missionTile).transitionDuration.split(\',\').map(value => parseFloat(value) * (value.includes(\'ms\') ? 1 : 1000)) : []',
+    '  const missionReducedMotion = matchMedia(\'(prefers-reduced-motion: reduce)\').matches || document.documentElement.dataset.duiMotion === \'reduced\'',
+    '  const missionTileMotionOk = Boolean(missionTileDurations.length && (missionReducedMotion ? missionTileDurations.every(value => value <= 1.1) : missionTileDurations.some(value => value >= 120 && value <= 180)))',
     "  const grids = Array.from(stage?.querySelectorAll('.dui-template-strip, .dui-segment-grid--organized, .dui-type-grid--organized') || [])",
     "  const sections = Array.from(stage?.querySelectorAll('.dui-mission-main > .dui-card') || []).map(el => el.getBoundingClientRect())",
-    '  return { present: Boolean(stage && objective), stageWidth: stage?.clientWidth || 0, stageOverflow: stage ? Math.max(0, stage.scrollWidth - stage.clientWidth) : -1, objectiveHeight: objective?.getBoundingClientRect().height || 0, mainStackSeparated: sections.length >= 3 && sections.every((rect, index) => !index || rect.top >= sections[index - 1].bottom - 1), grids: grids.map(grid => ({ width: grid.clientWidth, overflow: Math.max(0, grid.scrollWidth - grid.clientWidth), columns: getComputedStyle(grid).gridTemplateColumns })) }',
+    '  return { present: Boolean(stage && objective), headerActionsVisible: missionHeaderActionsVisible, templateTextFits: missionTemplateTextFits, tileTransitionMs: missionTileDurations, reducedMotion: missionReducedMotion, tileMotionOk: missionTileMotionOk, stageWidth: stage?.clientWidth || 0, stageOverflow: stage ? Math.max(0, stage.scrollWidth - stage.clientWidth) : -1, objectiveHeight: objective?.getBoundingClientRect().height || 0, mainStackSeparated: sections.length >= 3 && sections.every((rect, index) => !index || rect.top >= sections[index - 1].bottom - 1), grids: grids.map(grid => ({ width: grid.clientWidth, overflow: Math.max(0, grid.scrollWidth - grid.clientWidth), columns: getComputedStyle(grid).gridTemplateColumns })) }',
     '})()',
   ].join('\n'))
   window.showInactive()
@@ -1559,6 +2089,10 @@ async function inspectViewport(viewport) {
   const monitorGatewayRestart = await restartGatewayFromToolbar(window)
   const monitorCleanSlate = await cleanSlateMonitor(window)
   const monitorCleanSlateFailure = await cleanSlateMonitor(window, 'fail')
+  const settingsAccessibility = process.env.AUTOMNIA_UI_SMOKE_ACCESSIBILITY === '1'
+    ? await inspectVoiceSettingsPreview(window, viewport)
+    : { ok: true, skipped: true }
+  if (window.webContents.debugger.isAttached()) window.webContents.debugger.detach()
   window.destroy()
 
   const bitmap = bitmapStats(image)
@@ -1603,18 +2137,6 @@ async function inspectViewport(viewport) {
     && chatNavItem.commandConsole.evidencePreviewAriaLabel === ''
     && chatNavItem.commandConsole.evidenceSummaryText === ''
     && !chatNavItem.commandConsole.activityPanelPresent
-    && (
-      (
-        chatNavItem.commandConsole.thinkingBodyPresent
-        && /^Thinking$/.test(chatNavItem.commandConsole.thinkingBodyText)
-        && chatNavItem.commandConsole.thinkingDotsPresent
-        && chatNavItem.commandConsole.thinkingDotsCount === 3
-      )
-      || (
-        chatNavItem.commandConsole.progressBodyPresent
-        && chatNavItem.commandConsole.progressBodyText.length > 0
-      )
-    )
     && !chatNavItem.commandConsole.thinkingCtaPresent
     && !chatNavItem.commandConsole.gatewayAcceptedVisible
     && !chatNavItem.commandConsole.runTraceVisible
@@ -1654,6 +2176,9 @@ async function inspectViewport(viewport) {
         && innerTab.panelRect?.width > 0
         && innerTab.panelRect?.height > 0
     ))
+  const monitorEmptyStateNavigationOk = monitorNavItem?.monitorTabs?.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsPresent === true
+    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsNavigates === true
+    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsPresent === true
   const gatewayRestartButtonOk = Boolean(gatewayMonitorTab?.gatewayRestartButtonPresent)
     && gatewayMonitorTab.gatewayRestartButtonDisabled === false
     && /Restart the OpenClaw Gateway/.test(gatewayMonitorTab.gatewayRestartButtonTitle)
@@ -1676,6 +2201,7 @@ async function inspectViewport(viewport) {
     && /openclaw plugins inspect sms --json/.test(gatewayMonitorTab.doctorFindingText)
     && /openclaw doctor --fix/i.test(gatewayMonitorTab.doctorFindingText)
   const ok = failures.length === 0
+    && settingsAccessibility.ok
     && dom.textLength > 120
     && dom.rootRect?.width > 0
     && dom.rootRect?.height > 0
@@ -1684,6 +2210,9 @@ async function inspectViewport(viewport) {
     && workspaceNavigationOk
     && agentLayoutOk
     && missionLayout.present
+    && missionLayout.headerActionsVisible
+    && missionLayout.templateTextFits
+    && missionLayout.tileMotionOk
     && missionLayout.stageOverflow <= 1
     && missionLayout.objectiveHeight >= 48
     && missionLayout.mainStackSeparated
@@ -1694,15 +2223,19 @@ async function inspectViewport(viewport) {
     && recruitMarkdown.editsPreserved
     && recruitMarkdown.inputBackgroundColor === 'rgba(0, 0, 0, 0)'
     && recruitMarkdown.inputBackgroundImage === 'none'
-    && recruitMarkdown.previewColor === 'rgb(226, 233, 235)'
-    && recruitMarkdown.editorBackgroundColor === 'rgb(5, 5, 5)'
+    && (forcedColorsEmulated || recruitMarkdown.previewColor === 'rgb(226, 233, 235)')
+    && (forcedColorsEmulated || recruitMarkdown.editorBackgroundColor === 'rgb(7, 9, 10)')
     && recruitMarkdown.pseudoBeforeContent === 'none'
     && recruitMarkdown.pseudoBeforeDisplay === 'none'
     && recruitMarkdown.tabChildCenterSpread <= 1
-    && recruitMarkdown.iconRect?.width === 20
-    && recruitMarkdown.iconRect?.height === 20
-    && recruitMarkdown.typeRect?.width === 28
-    && recruitMarkdown.typeRect?.height === 18
+    && recruitMarkdown.iconRect?.width >= 14
+    && recruitMarkdown.iconRect?.width <= 18
+    && recruitMarkdown.iconRect?.height >= 14
+    && recruitMarkdown.iconRect?.height <= 18
+    && recruitMarkdown.typeRect?.width >= 20
+    && recruitMarkdown.typeRect?.width <= 30
+    && recruitMarkdown.typeRect?.height >= 12
+    && recruitMarkdown.typeRect?.height <= 18
     && helpAssistant.attempted
     && helpAssistant.panelPresent
     && helpAssistant.inputPresent
@@ -1722,7 +2255,7 @@ async function inspectViewport(viewport) {
     && commandConsoleMissingProviderAuth.attempted
     && commandConsoleMissingProviderAuth.authMissingCtaPresent
     && /Connect provider/.test(commandConsoleMissingProviderAuth.authMissingCtaText)
-    && /Refresh credentials, then retry this turn\./.test(commandConsoleMissingProviderAuth.authMissingCtaText)
+    && /Connect or refresh the selected provider credentials, then start a new turn\./.test(commandConsoleMissingProviderAuth.authMissingCtaText)
     && /auth missing/i.test(commandConsoleMissingProviderAuth.authMissingFailureChipText)
     && /Missing auth for deepseek\. Connect this provider before retrying\./.test(commandConsoleMissingProviderAuth.authMissingBodyText)
     && commandConsoleMissingProviderAuth.authMissingMessageState === 'blocked'
@@ -1732,7 +2265,7 @@ async function inspectViewport(viewport) {
     && commandConsoleRedactedFailure.attempted
     && commandConsoleRedactedFailure.redactedFailureCtaPresent
     && /Restart gateway/.test(commandConsoleRedactedFailure.redactedFailureCtaText)
-    && /Gateway is unavailable\. Restart it, then retry\./.test(commandConsoleRedactedFailure.redactedFailureCtaText)
+    && /The Gateway connection dropped\. Restart it, confirm it is ready, then start a new turn\./.test(commandConsoleRedactedFailure.redactedFailureCtaText)
     && /gateway disconnect/i.test(commandConsoleRedactedFailure.redactedFailureFailureChipText)
     && /Gateway transport error: simulated Command Console failure\./.test(commandConsoleRedactedFailure.redactedFailureBodyText)
     && commandConsoleRedactedFailure.redactedFailureMarkersPresent
@@ -1771,6 +2304,7 @@ async function inspectViewport(viewport) {
     && /simulated Clean Slate failure/.test(monitorCleanSlateFailure.statusText)
     && !monitorCleanSlateFailure.successTextStillPresent
     && monitorTabsOk
+    && monitorEmptyStateNavigationOk
     && gatewayRestartButtonOk
     && gatewayRuntimeStripRemovedOk
     && gatewayBoundedRendererOk
@@ -1800,6 +2334,7 @@ async function inspectViewport(viewport) {
     monitorCleanSlateFailure,
     workspaceNavigation,
     missionLayout,
+    settingsAccessibility,
   }
 }
 

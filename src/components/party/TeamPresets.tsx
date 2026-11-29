@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
-import { sanitizePartyIds } from '../../store/agentConfigState'
+import { MAX_PARTY_SIZE, sanitizePartyIds } from '../../store/agentConfigState'
 import { Button, Dialog } from '../ui'
+import './team-presets.css'
 
 type TeamPreset = { id: string; name: string; agentIds: string[] }
 const STORAGE_KEY = 'automnia:team-presets:v1'
@@ -27,17 +28,30 @@ export function TeamPresets() {
   }
   return <>
     <Button variant="secondary" size="compact" className="active-party-action" onClick={() => setOpen(true)}>Teams</Button>
-    <Dialog open={open} onClose={() => setOpen(false)} title="Saved teams" description="Save a party once and restore its members in the same order.">
-      <div className="grid min-w-0 gap-3">
-        <label htmlFor={nameId}>Name this party</label>
-        <input id={nameId} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} className="min-w-0 rounded border border-white/15 bg-transparent px-3 py-2" />
+    <Dialog open={open} onClose={() => setOpen(false)} className="team-presets-dialog" title="Saved teams" description="Save your current team and load it whenever you need it.">
+      <div className="team-presets">
+        <div className="team-presets__heading">
+          <div><strong>Current team</strong><span>{activePartyIds.length} of {MAX_PARTY_SIZE} agents selected</span></div>
+          <Button variant="secondary" disabled={missionRunning} onClick={() => {
+            if (useNexusStore.getState().activeMission?.status === 'running') { setMessage('Wait for the active mission before starting a new team.'); return }
+            useNexusStore.setState({ activePartyIds: [], confirmedPartyIds: [], selectedAgentId: null, selectedAgentIds: [] })
+            setName('')
+            setMessage('')
+            setOpen(false)
+          }}>New</Button>
+        </div>
+        <label className="team-presets__label" htmlFor={nameId}>Team name</label>
+        <div className="team-presets__save">
+        <input id={nameId} value={name} onChange={(event) => setName(event.target.value)} maxLength={80} placeholder="Give your team a name" />
         <Button disabled={!name.trim() || !activePartyIds.length} onClick={() => {
           if (teams.length >= 20) { setMessage('You can save 20 teams. Remove one to make space.'); return }
           if (save([...teams, { id: crypto.randomUUID(), name: name.trim(), agentIds: [...activePartyIds] }])) { setName(''); setMessage('Team saved on this device.') }
-        }}>Save current party</Button>
-        {!teams.length && <p className="text-[13px] text-slate-300">Your saved teams will appear here.</p>}
-        {teams.map((team) => <div key={team.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded border border-white/10 p-3">
-          <span className="min-w-0 flex-1 break-words">{team.name} · {team.agentIds.length} agents</span>
+        }}>Save team</Button>
+        </div>
+        <div className="team-presets__list-heading"><strong>Saved teams</strong><span>{teams.length} / 20</span></div>
+        {!teams.length && <p className="team-presets__empty">Your saved teams will appear here.</p>}
+        <div className="team-presets__list">{teams.map((team) => <div key={team.id} className="team-presets__row">
+          <span className="team-presets__identity"><strong>{team.name}</strong><small>{team.agentIds.length} {team.agentIds.length === 1 ? 'agent' : 'agents'}</small></span>
           <Button size="compact" disabled={missionRunning} onClick={() => {
             const current = useNexusStore.getState()
             if (current.activeMission?.status === 'running') { setMessage('Wait for the active mission before switching teams.'); return }
@@ -47,9 +61,9 @@ export function TeamPresets() {
             setMessage(ids.length === team.agentIds.length ? `${team.name} loaded. Review and confirm the party.` : `${team.name} loaded with ${ids.length} available agents. Missing agents were skipped.`)
           }}>Load</Button>
           <Button size="compact" variant="quiet" aria-label={`Remove saved team ${team.name}`} onClick={() => { if (save(teams.filter((entry) => entry.id !== team.id))) setMessage('Saved team removed.') }}>Remove</Button>
-        </div>)}
-        {missionRunning && <p className="text-[13px]">Team switching is paused during the active mission.</p>}
-        {message && <p role="status" className="break-words text-[13px]">{message}</p>}
+        </div>)}</div>
+        {missionRunning && <p className="team-presets__notice">Team switching is paused during the active mission.</p>}
+        {message && <p role="status" className="team-presets__notice">{message}</p>}
       </div>
     </Dialog>
   </>

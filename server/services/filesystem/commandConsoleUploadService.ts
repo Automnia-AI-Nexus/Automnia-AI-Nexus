@@ -4,11 +4,18 @@ import { constants, promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { FileHandle } from 'node:fs/promises'
 
-async function readBounded(handle: FileHandle, limit: number) {
+function throwIfAborted(signal?: AbortSignal) {
+  if (!signal?.aborted) return
+  throw Object.assign(new Error('Attachment preparation was aborted.'), { name: 'AbortError' })
+}
+
+async function readBounded(handle: FileHandle, limit: number, signal?: AbortSignal) {
   const buffer = Buffer.alloc(limit + 1)
   let offset = 0
   while (offset < buffer.length) {
+    throwIfAborted(signal)
     const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
+    throwIfAborted(signal)
     if (!bytesRead) break
     offset += bytesRead
   }
@@ -470,13 +477,15 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
     }
   }
 
-  async function cleanupExpiredUploads() {
+  async function cleanupExpiredUploads(signal?: AbortSignal) {
+    throwIfAborted(signal)
     const resolvedUploadDir = path.resolve(uploadsDir)
     let entries: import('node:fs').Dirent[]
     try {
       await fs.mkdir(resolvedUploadDir, { recursive: true })
       await assertUploadWriteRoot(resolvedUploadDir)
       entries = await fs.readdir(resolvedUploadDir, { withFileTypes: true })
+      throwIfAborted(signal)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return { scanned: 0, removed: 0, failed: 0, truncated: false }
@@ -496,6 +505,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
     let failed = 0
 
     for (const entry of candidates) {
+      throwIfAborted(signal)
       const id = entry.name.slice(0, -'.upload.json'.length)
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) continue
       try {
@@ -507,7 +517,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
         try {
           const stat = await handle.stat()
           if (!stat.isFile() || stat.size > 16_384) continue
-          raw = JSON.parse((await readBounded(handle, 16_384)).toString('utf8'))
+          raw = JSON.parse((await readBounded(handle, 16_384, signal)).toString('utf8'))
         } finally { await handle.close() }
         if (!isLooseRecord(raw) || raw.version !== COMMAND_CONSOLE_UPLOAD_MANIFEST_VERSION) continue
         const attachment = normalizeAttachment(raw.attachment)
@@ -523,6 +533,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
         ) continue
         if (expiresAt <= now()) expired.push({ id, attachment, expiresAt })
       } catch {
+        throwIfAborted(signal)
         failed += 1
       }
     }
@@ -530,6 +541,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
     expired.sort((left, right) => left.expiresAt - right.expiresAt)
     let removed = 0
     for (const candidate of expired.slice(0, cleanupDeleteLimit)) {
+      throwIfAborted(signal)
       try {
         const attachmentPath = path.resolve(candidate.attachment.path)
         if (path.dirname(attachmentPath) !== resolvedUploadDir) continue
@@ -537,29 +549,36 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
           if (error.code === 'ENOENT') return null
           throw error
         })
+        throwIfAborted(signal)
         // Unlinking a symlink removes only the link itself; it never follows the target.
         if (payloadStat && (payloadStat.isFile() || payloadStat.isSymbolicLink())) await fs.unlink(attachmentPath)
+        throwIfAborted(signal)
         const manifestPath = path.join(resolvedUploadDir, `${candidate.id}.upload.json`)
         const manifestStat = await fs.lstat(manifestPath).catch((error: NodeJS.ErrnoException) => {
           if (error.code === 'ENOENT') return null
           throw error
         })
+        throwIfAborted(signal)
         if (manifestStat && (manifestStat.isFile() || manifestStat.isSymbolicLink())) await fs.unlink(manifestPath)
         removed += 1
       } catch {
+        throwIfAborted(signal)
         failed += 1
       }
     }
     return { scanned: candidates.length, removed, failed, truncated }
   }
 
-  async function gatewayAttachmentsFromTurnAttachments(attachments: unknown[] | undefined) {
-    await cleanupExpiredUploads()
+  async function gatewayAttachmentsFromTurnAttachments(attachments: unknown[] | undefined, signal?: AbortSignal) {
+    throwIfAborted(signal)
+    await cleanupExpiredUploads(signal)
+    throwIfAborted(signal)
     if ((attachments?.length || 0) > 8) throw new Error('Attach at most 8 files to one message.')
     const gatewayAttachments: Record<string, unknown>[] = []
     let inlineBytes = 0
     const seen = new Set<string>()
     for (const input of attachments || []) {
+      throwIfAborted(signal)
       const id = isLooseRecord(input) && typeof input.id === 'string' ? input.id : ''
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error('An attachment is invalid. Remove it and upload the file again.')
       if (seen.has(id)) continue
@@ -568,12 +587,14 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
       try {
         const manifestPath = path.join(path.resolve(uploadsDir), `${id}.upload.json`)
         const realManifest = await resolveAttachmentReadPath({ path: manifestPath } as CommandConsoleUploadAttachment)
+        throwIfAborted(signal)
         if (!realManifest) throw new Error('missing')
         const handle = await fs.open(realManifest, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
         try {
+          throwIfAborted(signal)
           const stat = await handle.stat()
           if (!stat.isFile() || stat.size > 16_384) throw new Error('invalid')
-          const raw = JSON.parse((await readBounded(handle, 16_384)).toString('utf8'))
+          const raw = JSON.parse((await readBounded(handle, 16_384, signal)).toString('utf8'))
           const attachment = normalizeAttachment(raw.attachment)
           if (
             !isLooseRecord(raw) ||
@@ -588,19 +609,23 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
           record = { attachment, sha256: String(raw.sha256) }
         } finally { await handle.close() }
       } catch { throw new Error('An attachment record is unavailable. Remove it and upload the file again.') }
+      throwIfAborted(signal)
       const { attachment } = record
       const inlineLimit = attachment.kind === 'image' ? imageInlineLimitBytes : fileInlineLimitBytes
       const readPath = await resolveAttachmentReadPath(attachment)
+      throwIfAborted(signal)
       if (!readPath) throw new Error(`Attachment ${attachment.name} is unavailable. Upload it again.`)
       const handle = await fs.open(readPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
       let bytes: Buffer
       try {
+        throwIfAborted(signal)
         const stat = await handle.stat()
         if (!stat.isFile() || stat.size !== attachment.size) throw new Error(`Attachment ${attachment.name} changed on disk. Upload it again.`)
         if (stat.size > inlineLimit) continue
         if (inlineBytes + stat.size > 20 * 1024 * 1024) throw new Error('These attachments exceed the combined 20 MB inline limit. Send them in separate messages.')
         // A bounded read also limits memory if another process grows the file after stat.
-        bytes = await readBounded(handle, stat.size)
+        bytes = await readBounded(handle, stat.size, signal)
+        throwIfAborted(signal)
         if (bytes.length !== stat.size) throw new Error(`Attachment ${attachment.name} changed on disk. Upload it again.`)
         if (createHash('sha256').update(bytes).digest('hex') !== record.sha256) throw new Error(`Attachment ${attachment.name} changed on disk. Upload it again.`)
       } finally { await handle.close() }
