@@ -156,13 +156,11 @@ const gatewayClientStartup = sectionBetween(
 assertOrderedIncludes(gatewayClientStartup, [
   'startGatewayHealthMonitor()',
   'const healthy = await options.isGatewayHealthy()',
-  'if (!healthy) {',
-  'await options.ensureGatewayRunning()',
-  'const ready = await options.isGatewayHealthy()',
+  'const ready = await options.ensureGatewayReady(healthy)',
   'if (!ready) {',
   'throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)',
   'stopStaleClient()',
-], 'Gateway chat client only runs startup when health probe fails')
+], 'Gateway chat client reuses the startup health probe')
 assertIncludes(gatewayAgentTurnService, "gateway agent run aborted before Gateway dispatch", 'Command Console Gateway abort checkpoint')
 assertIncludes(server, 'runtimeLedgerStore.appendRuntimeRun(openClawRunLedgerPayload(record), { mirrorJsonl: false })', 'Runtime run hot path writes SQLite-primary state through the store')
 assertIncludes(server, 'appendGatewayLogEntry: (entry) => {', 'Gateway log ledger append uses the durable store boundary')
