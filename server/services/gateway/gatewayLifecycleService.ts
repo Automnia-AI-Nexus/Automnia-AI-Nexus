@@ -592,8 +592,13 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function isGatewayHealthy(): Promise<boolean> {
+    const ensureGeneration = gatewayEnsureGeneration
+    const child = gatewayProcess
     const health = await options.fetchGatewayHealthPayload()
-    if (health.healthy) {
+    // A probe can finish after a forced restart has replaced its child. Its
+    // result may still be returned to the caller, but it must not mutate the
+    // replacement's health or migration state.
+    if (health.healthy && ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
       markGatewayHealthy()
       completeGatewayMigration()
     }

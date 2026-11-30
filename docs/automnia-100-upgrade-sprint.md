@@ -221,9 +221,21 @@ measure or reproduce before modifying behavior.
 
 13. [Implemented, P1] Reject stale startup progress from replaced processes.
     Target: gatewayLifecycleService.ts.
-    Work: gate stdout, stderr, and process-error handlers on current child
-    identity so a replaced process cannot repaint current startup status.
+    Work: gate stdout, stderr, process-error handlers, and delayed health-result
+    side effects on current child identity so a replaced process cannot repaint
+    or mutate current startup state.
     Proof: delayed old-child output and errors after forced restart are ignored.
+    Follow-up: a healthy probe started for the replaced child could still mark
+    the replacement healthy and clear its active migration. The lifecycle now
+    captures ensure generation and child identity before the probe, returning
+    the result while skipping health/migration mutations when either changed.
+    Regression proof: before the fix, the replacement's migration.active flag
+    became false when only the old probe resolved. After the fix, it remains
+    active until the replacement probe reports healthy, then completes normally.
+    The full unit suite passed 1,195 tests with one platform-dependent skip;
+    app/server/Electron typechecks, changed-file ESLint, Gateway lifecycle and
+    agent-turn control-plane smokes, and the OpenClaw matrix (161 tests, 20
+    adapter contracts) passed. No live Gateway restart was performed.
 
 14. [Evidence first, P1] Rate-limit nonessential startup status messages.
     Target: runtimeActivity.ts and Gateway status adapter.
