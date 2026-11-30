@@ -371,10 +371,15 @@ measure or reproduce before modifying behavior.
 
 ## C. OpenClaw contract adoption and config safety
 
-41. [Evidence first, P1] Verify background turns survive a safe config edit.
+41. [Partially implemented, P1] Verify background turns survive a safe config edit.
     Target: OpenClaw adapter smoke and config-patch service.
     Work: run a copied-state contract that edits an unrelated setting during
     an active background turn.
+    Progress: Gateway Chat now marks an admitted turn active after startup and
+    holds the guard through its terminal event. Ordinary config writes are
+    deferred until overlapping active turns finish; explicitly allowed writes
+    retain their existing hot path. Helper overlap and release behavior is
+    covered, but a copied-state config-revision integration fixture remains.
     Proof: one completion, no replay, and no lost config revision.
 
 42. [Evidence first, P1] Verify subagent results survive Gateway restart.
@@ -757,11 +762,15 @@ measure or reproduce before modifying behavior.
     unsafe kill/restart controls until positively identified.
     Proof: process identity fixtures.
 
-98. [Evidence first, P1] Prevent scheduled maintenance from fighting active
+98. [Partially implemented, P1] Prevent scheduled maintenance from fighting active
     turns.
     Target: gateway maintenance scheduler and lifecycle service.
     Work: defer maintenance while active/queued work exceeds a threshold,
     retry within a bounded window, and record the reason.
+    Progress: Gateway Chat turns now drive the existing idle predicate, so
+    scheduled Gateway log maintenance yields during an active turn. Queued
+    work beyond admitted Gateway Chat turns and a deterministic maintenance
+    schedule simulation remain open.
     Proof: active-turn plus schedule simulation.
 
 ## H. Verification, observability, and release guardrails
@@ -978,3 +987,24 @@ run focused regression checks, record the exact result here and in the
 coordination record, and then choose the next item. A failed test or missing
 evidence is a valid outcome: record it and move to an independent item rather
 than broadening a risky change.
+
+## T-041 Current pulse (2026-11-30 02:52 EST)
+
+- PR #176 candidate 15 remains on the shared branch. Prepared config snapshot
+  reuse keeps the existing 750 ms/revision guard and refreshes after Codex
+  setup repairs; turn telemetry stays bounded and redacted.
+- New finding: `beginAgentTurnExecution` had no production caller, leaving the
+  active-turn config-write protection and maintenance idle predicate inactive
+  for Gateway Chat. Gateway Chat now begins the guard after client admission
+  and releases it at terminal settlement.
+- Ordinary config writes during active or overlapping turns are queued and
+  serialized after the final turn, avoiding silent drops. Explicitly allowed
+  writes retain their prior immediate path.
+- Verification: full unit suite 1,168 passed, 0 failed, 1 platform-dependent
+  skip; server typecheck, changed-file lint, config-save and Gateway Chat
+  smokes, server build, server-architecture smoke, Gateway lifecycle smoke,
+  and agent-turn control-plane smoke passed. No live Gateway restart or
+  provider-backed turn was run.
+- PR #176 follow-up commit and hosted checks are pending. The copied-state
+  config-revision fixture and queued-work maintenance simulation remain open;
+  do not merge until current-head hosted checks pass.

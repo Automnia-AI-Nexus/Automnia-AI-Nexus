@@ -49,6 +49,8 @@ function createHarness(options: {
   attachments?: Record<string, unknown>[]
   prepareAttachments?: (signal?: AbortSignal) => Promise<Record<string, unknown>[]>
   prepareDefaults?: (agentId?: string) => Promise<void>
+  beginAgentTurnExecution?: () => () => void
+  onChatSend?: () => void
   defaultsReady?: boolean
   healthCheck?: () => Promise<boolean>
   startError?: () => Error | undefined
@@ -95,6 +97,7 @@ function createHarness(options: {
       return options.healthCheck ? options.healthCheck() : true
     },
     getOpenClawAgentRunDefaultsReady: () => options.defaultsReady ?? true,
+    beginAgentTurnExecution: options.beginAgentTurnExecution,
     ensureOpenclawAgentRunConfigDefaults: async (agentId) => {
       if (agentId) ensuredAgentIds.push(agentId)
       await options.prepareDefaults?.(agentId)
@@ -138,6 +141,7 @@ function createHarness(options: {
           requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs, signal: requestOptions?.signal })
           if (method === 'sessions.compact') return options.compactResult ?? { ok: true, compacted: true }
           if (method === 'chat.send') {
+            options.onChatSend?.()
             const sendError = typeof options.sendError === 'function' ? options.sendError() : options.sendError
             if (sendError) throw sendError
             const runId = isRecord(params) && typeof params.idempotencyKey === 'string' ? params.idempotencyKey : ''
@@ -303,6 +307,67 @@ test('a cancelled request does not prepare or dispatch Gateway work', async () =
   assert.equal(harness.ensuredGateway, 0)
   assert.deepEqual(harness.ensuredAgentIds, [])
   assert.equal(harness.finishes.length, 0)
+})
+
+test('active-turn config guard starts after Gateway admission and releases on success or send failure', async () => {
+  const successfulGuardEvents: string[] = []
+  let successfulGuardDepth = 0
+  let guardWasActiveAtSend = false
+  const successful = createHarness({
+    beginAgentTurnExecution: () => {
+      successfulGuardDepth += 1
+      successfulGuardEvents.push('begin')
+      return () => {
+        successfulGuardDepth -= 1
+        successfulGuardEvents.push('end')
+      }
+    },
+    onChatSend: () => { guardWasActiveAtSend = successfulGuardDepth > 0 },
+  })
+
+  const result = await successful.service.runTurn({
+    agentId: 'agent-alpha', message: 'keep config stable for this turn', sessionId: 'guard-success',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+  })
+
+  assert.equal(result.code, 0)
+  assert.equal(guardWasActiveAtSend, true)
+  assert.deepEqual(successfulGuardEvents, ['begin', 'end'])
+  assert.equal(successfulGuardDepth, 0)
+
+  const failedGuardEvents: string[] = []
+  let failedGuardDepth = 0
+  const sendFailure = createHarness({
+    sendError: new Error('chat.send failed before acceptance'),
+    beginAgentTurnExecution: () => {
+      failedGuardDepth += 1
+      failedGuardEvents.push('begin')
+      return () => {
+        failedGuardDepth -= 1
+        failedGuardEvents.push('end')
+      }
+    },
+  })
+  await assert.rejects(sendFailure.service.runTurn({
+    agentId: 'agent-alpha', message: 'failure still releases config guard', sessionId: 'guard-failure',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+  }))
+  assert.deepEqual(failedGuardEvents, ['begin', 'end'])
+  assert.equal(failedGuardDepth, 0)
+
+  let startedBeforeClientAdmission = 0
+  const connectionFailure = createHarness({
+    startError: () => new Error('Gateway client could not connect'),
+    beginAgentTurnExecution: () => {
+      startedBeforeClientAdmission += 1
+      return () => undefined
+    },
+  })
+  await assert.rejects(connectionFailure.service.runTurn({
+    agentId: 'agent-alpha', message: 'startup failure stays outside active turn', sessionId: 'guard-startup-failure',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+  }))
+  assert.equal(startedBeforeClientAdmission, 0)
 })
 
 test('cancelling during cold Gateway prewarm releases the turn without stopping shared startup', async () => {

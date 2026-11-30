@@ -166,6 +166,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
   getOpenClawAgentRunDefaultsReady: () => boolean
+  beginAgentTurnExecution?: () => () => void
   ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<void>
   gatewayChatAttachmentsFromTurnAttachments: (attachments: unknown[] | undefined, signal?: AbortSignal) => Promise<Record<string, unknown>[]>
   normalizeFastMode: (value: GatewayChatFastModePreference | undefined) => GatewayChatOpenClawFastMode | null
@@ -2081,6 +2082,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       timeoutMs: params.timeoutMs,
       idempotencyKey: runId,
     }
+    // Start the config-write and maintenance guards after Gateway startup/client
+    // admission, then hold them through terminal settlement.
+    const finishAgentTurnExecution = options.beginAgentTurnExecution?.()
+    if (finishAgentTurnExecution) void finalPromise.then(finishAgentTurnExecution, finishAgentTurnExecution)
     async function sendWhenReady(client: GatewayClientLike) {
       const startupDeadline = nowMs() + GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS
       let retryDelayMs = 250

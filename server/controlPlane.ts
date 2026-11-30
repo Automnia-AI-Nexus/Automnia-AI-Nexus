@@ -2,6 +2,7 @@
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
 import { createIdempotentShiftService, type PreparedShift } from './services/runtime/idempotentShiftService'
+import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
 import { telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
 import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisionConflict } from './services/plugins/telegramSettingsPatchService'
@@ -3910,6 +3911,7 @@ const gatewayChatService = createGatewayChatService({
   startGatewayHealthMonitor,
   isGatewayHealthy,
   getOpenClawAgentRunDefaultsReady: () => openclawAgentRunDefaultsReady,
+  beginAgentTurnExecution,
   ensureOpenclawAgentRunConfigDefaults: async (agentId) => { await ensureOpenclawAgentRunConfigDefaults(agentId) },
   gatewayChatAttachmentsFromTurnAttachments,
   normalizeFastMode: openClawChatFastMode,
@@ -9858,24 +9860,46 @@ let openclawAgentRunDefaultsPending: Promise<void> | null = null
 let openclawCodexPluginAutoInstallReady = false
 let openclawCodexPluginAutoInstallPending: Promise<void> | null = null
 
-let activeAgentTurnExecutionCount = 0
+const agentTurnExecutionGuard = createAgentTurnExecutionGuard((deferredWrites) => {
+  for (const runDeferredWrite of deferredWrites) runDeferredWrite()
+})
+
+function deferOpenclawConfigWrite(write: () => Promise<void>, reason: string) {
+  const deferred = agentTurnExecutionGuard.defer(() => {
+    void scheduleOpenclawConfigWrite(write, false).catch((error) => {
+      console.warn(`[config] deferred writeOpenclawConfig failed: ${String(error)}`)
+    })
+  })
+  if (deferred) console.info(`[config] writeOpenclawConfig deferred: ${reason}`)
+  return deferred
+}
+
+function scheduleOpenclawConfigWrite(write: () => Promise<void>, allowDuringAgentTurn: boolean) {
+  if (!allowDuringAgentTurn && deferOpenclawConfigWrite(write, 'agent turn in progress')) {
+    return Promise.resolve()
+  }
+
+  const run = async () => {
+    // A turn can start after this write is queued but before its serialized
+    // callback runs. Recheck at the point where the config file would change.
+    if (!allowDuringAgentTurn && deferOpenclawConfigWrite(write, 'agent turn started before write')) {
+      return
+    }
+    await write()
+  }
+  openclawConfigWriteChain = openclawConfigWriteChain.then(run, run)
+  return openclawConfigWriteChain
+}
 
 export function beginAgentTurnExecution(): () => void {
-  activeAgentTurnExecutionCount += 1
-  return () => {
-    activeAgentTurnExecutionCount = Math.max(0, activeAgentTurnExecutionCount - 1)
-  }
+  return agentTurnExecutionGuard.begin()
 }
 
 export function isAgentTurnExecuting(): boolean {
-  return activeAgentTurnExecutionCount > 0
+  return agentTurnExecutionGuard.isActive()
 }
 
 async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentTurn?: boolean } = {}) {
-  if (isAgentTurnExecuting() && options.allowDuringAgentTurn !== true) {
-    console.info('[config] writeOpenclawConfig suppressed: agent turn in progress')
-    return
-  }
   const desired = cloneJson((config || {}) as OpenClawConfigFile)
   const base = config && typeof config === 'object' ? configSnapshot(config) : undefined
   const write = async () => {
@@ -9964,8 +9988,7 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
     }
     throw new ConfigEditConflict()
   }
-  openclawConfigWriteChain = openclawConfigWriteChain.then(write, write)
-  return openclawConfigWriteChain
+  return scheduleOpenclawConfigWrite(write, options.allowDuringAgentTurn === true)
 }
 
 // OpenClaw owns channel ingress, session routing, tool execution, and reply
