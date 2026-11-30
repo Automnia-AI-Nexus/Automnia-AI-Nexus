@@ -42,6 +42,88 @@ test('desktop API restart retries use capped exponential backoff', () => {
   assert.deepEqual(menuRefreshes, [1, 1, 1, 1, 1, 1, 1], 'each scheduled recovery should refresh the tray receipt')
 })
 
+test('desktop API restart backoff survives short-lived ready children and resets after stability', async () => {
+  type FakeTimer = { callback: () => unknown; delay: number; cleared: boolean; unref(): void }
+  type SimulatedChild = EventEmitter & {
+    pid: number
+    exitCode: number | null
+    signalCode: string | null
+    killed: boolean
+  }
+  const timers: FakeTimer[] = []
+  const children: SimulatedChild[] = []
+  const context = vm.createContext({
+    isQuitting: false,
+    startupFailed: false,
+    startingUp: false,
+    serverRestartTimer: null,
+    serverRestartAttempts: 0,
+    serverRestartScheduledDelayMs: 0,
+    serverRestartInFlight: false,
+    serverRestartCleanupChild: null,
+    serverRestartStabilityTimer: null,
+    controlServerEntry: 'server',
+    SERVER_RESTART_BASE_DELAY_MS: 1000,
+    SERVER_RESTART_MAX_DELAY_MS: 10_000,
+    SERVER_RESTART_STABILITY_WINDOW_MS: 30_000,
+    APP_PORT: 18790,
+    setTimeout: (callback: () => unknown, delay: number) => {
+      const timer = { callback, delay, cleared: false, unref() {} }
+      timers.push(timer)
+      return timer
+    },
+    clearTimeout: (timer: FakeTimer) => { timer.cleared = true },
+    startControlServerProcess: () => {
+      const child = Object.assign(new EventEmitter(), {
+        pid: children.length + 1,
+        exitCode: null as number | null,
+        signalCode: null as string | null,
+        killed: false,
+      })
+      children.push(child)
+      context.serverProcess = child
+      child.once('exit', () => {
+        if (context.serverProcess !== child) return
+        context.serverProcess = null
+        if (context.serverRestartStabilityTimer) {
+          context.clearTimeout(context.serverRestartStabilityTimer)
+          context.serverRestartStabilityTimer = null
+        }
+        context.scheduleControlServerRestart('short-lived ready child exited')
+      })
+      return child
+    },
+    waitForSpawnedControlServer: async () => {},
+    serverProcess: null,
+    mainWindow: null,
+    console: { warn() {}, log() {}, error() {} },
+    updateTrayMenu() {},
+  })
+  vm.runInContext(section(main, 'function scheduleControlServerRestart(', 'function startControlServerProcess('), context)
+
+  context.scheduleControlServerRestart('first simulated crash')
+  assert.equal(timers[0].delay, 1000)
+  await timers[0].callback()
+  assert.equal(context.serverRestartAttempts, 1, 'readiness alone must not clear the restart history')
+  const firstStabilityTimer = timers.find(timer => timer.delay === 30_000 && !timer.cleared)
+  assert.ok(firstStabilityTimer, 'a recovered child should earn a backoff reset only after a stability window')
+
+  children[0].exitCode = 1
+  children[0].emit('exit', 1, null)
+  assert.equal(firstStabilityTimer.cleared, true, 'a short-lived child must cancel its stability window')
+  assert.equal(timers.filter(timer => timer.delay !== 30_000).at(-1)?.delay, 2000)
+
+  await timers.filter(timer => timer.delay !== 30_000).at(-1)?.callback()
+  const secondStabilityTimer = timers.filter(timer => timer.delay === 30_000).at(-1)
+  assert.ok(secondStabilityTimer)
+  await secondStabilityTimer.callback()
+  assert.equal(context.serverRestartAttempts, 0, 'a continuously healthy child should clear the accumulated backoff')
+
+  children[1].exitCode = 1
+  children[1].emit('exit', 1, null)
+  assert.equal(timers.filter(timer => timer.delay !== 30_000).at(-1)?.delay, 1000)
+})
+
 test('tray menu shows and clears Control Center API recovery state', () => {
   let menu: Array<{ label?: string; enabled?: boolean }> = []
   const context = vm.createContext({
@@ -74,7 +156,7 @@ test('desktop supervision retains live children and catches exits during startup
   const children: Array<EventEmitter & { pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
   const context = vm.createContext({
     isQuitting: false, startupFailed: false, startingUp: false, serverProcess: null,
-    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0,
+    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0, serverRestartStabilityTimer: null,
     process: { execPath: 'node', env: {}, resourcesPath: '', platform: 'win32', pid: 1 },
     path: { dirname: () => '.' }, console: { log() {}, error() {} },
     scheduleControlServerRestart: (reason: string) => restarts.push(reason), pipeServerOutput() {},
@@ -105,7 +187,7 @@ test('desktop API startup output ignores late data from replaced children', () =
   const children: Array<EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
   const context = vm.createContext({
     isQuitting: false, startupFailed: false, startingUp: true, serverProcess: null,
-    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0,
+    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0, serverRestartStabilityTimer: null,
     process: { execPath: 'node', env: {}, resourcesPath: '', platform: 'win32', pid: 1 },
     path: { dirname: () => '.' }, console: { log() {}, error() {} },
     scheduleControlServerRestart() {},
@@ -134,7 +216,7 @@ test('desktop API startup output ignores late data from replaced children', () =
 test('desktop escalates the owned process group even after its leader exits', async () => {
   const signals: Array<[number, string]> = []
   const context = vm.createContext({
-    serverRestartTimer: null,
+    serverRestartTimer: null, serverRestartStabilityTimer: null,
     serverProcess: { pid: 12345 },
     console: { log() {} },
     process: { platform: 'linux', kill: (pid: number, signal: string) => signals.push([pid, signal]) },
@@ -293,7 +375,7 @@ test('full cleanup kills a real worker that ignores SIGTERM after its parent exi
     await once(child.stdout!, 'data')
     const closed = once(child, 'close')
     const context = vm.createContext({
-      serverRestartTimer: null, serverProcess: child, process,
+      serverRestartTimer: null, serverRestartStabilityTimer: null, serverProcess: child, process,
       console: { log() {} }, setTimeout, clearTimeout,
     })
     vm.runInContext(section(main, 'function waitForProcessExit(', 'function forceKillSpawnedGateway('), context)

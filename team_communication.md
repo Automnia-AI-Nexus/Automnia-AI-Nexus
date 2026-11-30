@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 17:43 EST
+- Current Date/Time: 2026-11-30 18:25 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -80,7 +80,8 @@
 - `T-048`: Completed and released; PR #195 merged to main as `2a4a4e03` after required PR checks passed.
 - `T-049`: Completed; PR #196 merged to main as `36ec6e99` after current-head checks passed.
 - `T-051`: Completed; PR #197 merged to main as `90c2d775` after current-head PR checks passed.
-- `T-052`: Owned by the current Codex execution; make Control Center API recovery state visible in the tray during bounded retries.
+- `T-052`: Completed and released; PR #198 merged to `main` as `b90f5b38` after current-head PR checks passed and post-merge Cross-Platform Quality and Control Plane CI passed.
+- `T-053`: Owned by the current Codex execution; preserve capped exponential recovery backoff when the desktop API child repeatedly becomes ready and then exits before a stability window.
 - `T-050`: Closed after source audit; `electron/main.cjs` does not assign a Gateway child, so the suspected force-kill path is unreachable in the current desktop lifecycle. No code change was justified.
 
 ## 5. Active File Ownership (Renewable Leases)
@@ -171,10 +172,14 @@
 | `tests/desktopShutdown.test.ts` | Released | 17:01 EST | 17:37 EST | T-051 regression for late output from replaced children |
 | `docs/automnia-100-upgrade-sprint.md` | Released | 17:01 EST | 17:37 EST | T-051 candidate 94 evidence and pulse record |
 | `team_communication.md` | Released | 17:01 EST | 17:37 EST | T-051 coordination and validation handoff |
-| `electron/main.cjs` | Codex current pulse | 17:37 EST | 18:30 EST | T-052 expose Control Center API retry state in the tray |
-| `tests/desktopShutdown.test.ts` | Codex current pulse | 17:37 EST | 18:30 EST | T-052 tray recovery-state regression coverage |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 17:37 EST | 18:30 EST | T-052 candidate 94 evidence |
-| `team_communication.md` | Codex current pulse | 17:37 EST | 18:30 EST | T-052 investigation and validation handoff |
+| `electron/main.cjs` | Released | 17:37 EST | 18:04 EST | T-052 tray recovery status merged in PR #198 (`b90f5b38`) |
+| `tests/desktopShutdown.test.ts` | Released | 17:37 EST | 18:04 EST | T-052 tray recovery regression merged in PR #198 (`b90f5b38`) |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 17:37 EST | 18:04 EST | T-052 candidate 94 evidence merged in PR #198 (`b90f5b38`) |
+| `team_communication.md` | Released | 17:37 EST | 18:04 EST | T-052 merged status and T-053 handoff recorded under shared file lock |
+| `electron/main.cjs` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 retain retry backoff across short-lived ready API children |
+| `tests/desktopShutdown.test.ts` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 repeated-ready-flap regression coverage |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 candidate 94 evidence |
+| `team_communication.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 ownership, evidence and validation handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -613,4 +618,13 @@
 - Reproduced the missing tray refresh and status item with two focused regressions; both failed against the prior supervisor/menu. The tests now prove that scheduled recovery refreshes the menu and that scheduled, in-flight, and cleared states render the expected disabled item.
 - The supervisor stores the scheduled retry delay and refreshes the tray on scheduling, retry start, early clear, and successful recovery. The menu reports `Control Center API retry scheduled in Nms` or `Restarting Control Center API...`; Gateway restart/shutdown actions are unchanged.
 - Verification: desktop shutdown/supervision tests 11 passed, 0 failed, 1 Windows-only skip; Electron typecheck; changed-file ESLint; `smoke:electron-e2e`; and `git diff --check` passed. No live Gateway restart or provider-backed turn was performed.
-- T-052 implementation is on `codex/gateway-recovery-visibility-20261130`, based on merged `origin/main` at `90c2d775`; a focused PR is next. PR #197 post-merge Cross-Platform Quality passed, and Control Plane CI remains in progress.
+- PR #198 merged T-052 to `main` as `b90f5b38`. The current-head Control Plane, Ubuntu and macOS PR checks passed; post-merge Cross-Platform Quality and Control Plane CI passed. No later commit from the other computer or open Gateway PR was present at the 18:04 EST pulse check. T-052 leases are released.
+
+## T-053 Current pulse (2026-11-30 18:04 EST)
+
+- Current-head `origin/main` was `b90f5b38` (PR #198); no other Gateway PR or later commit from the other computer was present. The root checkout has unrelated dirty edits and remains untouched.
+- Reproduced the retry-reset defect with a simulated successful readiness followed by a short-lived API child exit. The regression fails against the pre-fix supervisor because it has no stability reset window.
+- Restart attempts now remain accumulated until the replacement child has survived 30 seconds. Exits and managed stops cancel the reset timer, and only the still-current live child clears the retry history. Initial startup behavior is unchanged.
+- The first hosted PR checks found one cross-platform fixture omission: the real-worker cleanup test runs on Unix (Windows skips it), and its isolated supervisor context lacked the new stability-timer state. Added that state to the fixture. Local full coverage now passes 1,206, fails 0, skips 1; Electron typecheck, targeted ESLint, and the isolated Electron E2E smoke also pass. The 913cfffc hosted attempt failed at this fixture; rerun current-head checks after this correction.
+- No live Gateway/desktop restart or provider-backed agent turn was performed.
+- Work is on `codex/gateway-flap-backoff-20261130` based on `b90f5b38`; PR #199 remains open and mergeable, with current-head hosted checks pending after the fixture correction. T-053 file leases remain active through 18:40 EST.
