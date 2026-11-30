@@ -571,9 +571,10 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
 
   async function gatewayAttachmentsFromTurnAttachments(attachments: unknown[] | undefined, signal?: AbortSignal) {
     throwIfAborted(signal)
+    if (!attachments?.length) return []
+    if (attachments.length > 8) throw new Error('Attach at most 8 files to one message.')
     await cleanupExpiredUploads(signal)
     throwIfAborted(signal)
-    if ((attachments?.length || 0) > 8) throw new Error('Attach at most 8 files to one message.')
     const gatewayAttachments: Record<string, unknown>[] = []
     let inlineBytes = 0
     const seen = new Set<string>()

@@ -540,4 +540,13 @@
 - Coalesced the plugin-inventory cold bootstrap while preserving read-only refresh and fresh-disk passive reads. Added a model-catalog revision fence: invalidation during refresh discards that result and reloads once; coalesced callers receive the same fresh cache.
 - Verification: focused plugin inventory and route tests 29/29 plus model catalog tests 7/7; server TypeScript check; changed-file ESLint; plugin inventory, runtime-status, model-catalog, and agent-turn control-plane smokes; git diff --check. No live Gateway restart or provider-backed turn was run.
 - PR #193 on codex/gateway-inventory-bootstrap-coalesce-20261130 contains candidates 50 and 51, based on 84bb938e. Required hosted checks must pass for the final head before merge. The initial architecture job had a transient onnxruntime-node network timeout; its retry passed. No live restart or provider-backed turn was run.
-- Active leases through 16:15 EST: server/services/plugins/pluginInventoryService.ts, tests/pluginInventoryService.test.ts, server/services/providers/modelCatalogService.ts, tests/modelCatalogService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.
+- Released the T-046 file leases after PR #193 merged to main as 0f566dbe at 14:44 EST.
+
+## T-047 Current pulse (2026-11-30 14:47 EST)
+
+- PR #193 merged to main as 0f566dbe after all current-head PR checks passed. Post-merge architecture and report passed; Control Plane CI is still building the unsigned Windows installer candidate.
+- Reproduced candidate 22: an empty Gateway turn removed an expired upload because it still ran cleanup; cleanup reads up to 10,000 manifest entries, so no-attachment turns hit the filesystem. The regression failed before the fix.
+- Empty attachment conversion now returns before expiry cleanup, and over-limit inputs reject before cleanup. Explicit cleanup, upload-time cleanup, and attachment-bearing turn validation retain their expiry behavior.
+- Current branch: codex/gateway-skip-empty-upload-scan-20261130, based on origin/main at 0f566dbe. A focused commit and PR are being prepared; required hosted checks must pass on the final head before merge. No live Gateway restart or provider-backed turn was run.
+- Verification: command-console upload, Gateway Chat, and Gateway turn-preparation suites 72/72; server typecheck; changed-file ESLint; agent-turn and command-console files smokes; git diff --check. The post-merge Control Plane run for PR #193 was still validating its installer artifact. No live Gateway restart or provider-backed turn was run.
+- Active leases through 15:45 EST: server/services/filesystem/commandConsoleUploadService.ts, tests/commandConsoleUploadService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.

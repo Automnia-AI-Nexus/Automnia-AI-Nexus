@@ -312,13 +312,15 @@ measure or reproduce before modifying behavior.
     and dispatch, reports monotonic bounded timings, and exposes no attachment
     or prompt content.
 
-22. [Evidence first, P1] Ensure a cancelled queued turn never performs an
-    expensive attachment scan.
+22. [Implemented, P1] Skip upload scans for cancelled or attachment-free turns.
     Target: commandConsoleUploadService.ts and gateway agent turn path.
-    Work: propagate AbortSignal before each filesystem boundary.
+    Work: propagate AbortSignal before filesystem boundaries, and return
+    immediately when a Gateway turn has no attachments instead of scanning up
+    to 10,000 upload manifests for expiry.
     Proof: cancellation while restart admission is paused performs zero
-    attachment scans, Gateway starts, or dispatches; upload persistence stays
-    empty.
+    attachment scans, Gateway starts, or dispatches. An expired-upload fixture
+    remains untouched by empty-attachment turns, while explicit cleanup still
+    removes it. Gateway agent-turn and command-console file smokes pass.
 
 23. [Evidence first, P1] Serialize only same-conversation work.
     Target: agentStreamingService.ts.
