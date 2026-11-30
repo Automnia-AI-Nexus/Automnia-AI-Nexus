@@ -2,6 +2,7 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { BoundedProcessResult } from '../process/boundedProcessService'
+import { createGatewayStartupTraceCollector } from './gatewayStartupTrace'
 
 export const DEFAULT_TELEGRAM_SPOOLED_HANDLER_TIMEOUT_MS = 5 * 60 * 1000
 const DEFAULT_GATEWAY_RESTART_DRAIN_TIMEOUT_MS = 2 * 60 * 60 * 1000
@@ -210,8 +211,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   const spawnProcess = options.spawnProcess || spawn
   const gatewayStartupTimeline: GatewayStartupTimelineEvent[] = []
   const gatewayStartupPhaseStartedAtMs = new Map<GatewayStartupPhase, number>()
+  const startupTrace = createGatewayStartupTraceCollector()
   const startupTimelineLimit = 18
   const restartTimelineLimit = 5
+  let lastStartupTraceSummary = ''
 
   let gatewayProcess: ChildProcess | null = null
   let gatewayRestartTimer: NodeJS.Timeout | null = null
@@ -396,11 +399,21 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
   }
 
+  function publishGatewayStartupTrace(outcome: 'ready' | 'health-confirmed' | 'still-starting' | 'process-exited' | 'process-error' | 'replaced'): void {
+    startupTrace.finish()
+    const summary = startupTrace.summary()
+    if (!summary || summary === lastStartupTraceSummary) return
+    lastStartupTraceSummary = summary
+    options.pushGatewayLog('lifecycle', `${summary}; outcome=${outcome}`)
+  }
+
   function markGatewayHealthy(): void {
+    const firstManagedHealth = Boolean(gatewayProcess && gatewayProcessOwnedByControlCenter && !gatewayProcessHasBeenHealthy)
     if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
     gatewayListenerUnresponsive = false
     gatewayLastHealthyAt = new Date().toISOString()
     if (gatewayProcess && gatewayProcessOwnedByControlCenter) gatewayProcessHasBeenHealthy = true
+    if (firstManagedHealth) publishGatewayStartupTrace('health-confirmed')
   }
 
   function recordGatewayRestartLifecycleLedger(
@@ -458,6 +471,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function resetGatewayStartupTimeline(message: string): void {
+    publishGatewayStartupTrace('replaced')
+    startupTrace.reset()
+    lastStartupTraceSummary = ''
     gatewayStartupTimeline.length = 0
     gatewayStartupPhaseStartedAtMs.clear()
     gatewayStartupTimelineStartedAtMs = Date.now()
@@ -785,6 +801,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       child.stdout?.on('data', (chunk) => {
         if (gatewayProcess !== child) return
         const text = chunk.toString()
+        startupTrace.ingest('stdout', text)
         stdout = options.appendBoundedRuntimeOutput(stdout, text)
         markGatewayMigrationInProgress(text)
         if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
@@ -800,6 +817,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         if (!sawReady && reportedReady) {
           sawReady = true
           recordGatewayStartupEvent('ready', 'completed', 'Gateway reported ready', { pid: child.pid ?? null })
+          publishGatewayStartupTrace('ready')
         }
         if (!sawAgentRuntimePrewarm && lowerText.includes('agent runtime plugins pre-warmed')) {
           sawAgentRuntimePrewarm = true
@@ -816,6 +834,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       child.stderr?.on('data', (chunk) => {
         if (gatewayProcess !== child) return
         const text = chunk.toString()
+        startupTrace.ingest('stderr', text)
         stderr = options.appendBoundedRuntimeOutput(stderr, text)
         markGatewayMigrationInProgress(text)
         if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
@@ -825,6 +844,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       })
       child.on('error', (err) => {
         if (gatewayProcess !== child) return
+        publishGatewayStartupTrace('process-error')
         options.pushGatewayLog('lifecycle', `gateway process error: ${err.message}`)
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))
@@ -837,6 +857,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         if (exitHandled || gatewayProcess !== child) return
         exitHandled = true
+        publishGatewayStartupTrace('process-exited')
         const expectedRestartExit = expectedRestartChild === child
         if (expectedRestartExit) expectedRestartChild = null
         const exitCode = code === null ? 'unknown' : `${code < 0 || code > 255 ? `0x${(code >>> 0).toString(16).toUpperCase()}` : code}`
@@ -1235,6 +1256,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       gatewayListenerUnresponsive = true
       options.invalidateRuntimeStatusCache()
       const detail = `health check did not confirm within ${options.startupHealthConfirmTimeoutMs}ms, but process is running`
+      publishGatewayStartupTrace('still-starting')
       log.warn(`[gateway] ${detail}`)
       options.pushGatewayLog('lifecycle', detail)
       recordGatewayStartupEvent('warning', 'warning', detail, { pid })

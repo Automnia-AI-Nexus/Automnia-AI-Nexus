@@ -714,6 +714,34 @@ test('Gateway health confirmation starts on the child spawn event without waitin
   assert.equal(harness.spawnCalls, 1)
 })
 
+test('managed startup emits a redacted phase summary when OpenClaw reports ready', async () => {
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupOutput: false,
+    healthFromActiveProcess: true,
+    onSpawn: (child) => {
+      process.nextTick(() => child.stdout?.emit('data', Buffer.from([
+        '[gateway] startup phase: cli.environment.config-recovery starting total=100ms',
+        '[gateway] startup phase: cli.environment.config-recovery completed total=135ms rssMb=1188.5 heapUsedMb=245.2 workers=12 token=secret-fixture',
+        '[gateway] startup phase: gateway.model-preparation starting total=140ms',
+        '[gateway] startup phase: gateway.model-preparation completed total=240ms workers=13',
+        'Gateway ready',
+      ].join('\n') + '\n')))
+    },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+  const summaries = harness.logs.filter((entry) => entry.message.startsWith('OpenClaw startup phase summary'))
+
+  assert.equal(ready, true)
+  assert.equal(summaries.length, 1)
+  assert.match(summaries[0].message, /gateway\.model-preparation 100ms/)
+  assert.match(summaries[0].message, /RSS 1189 MiB/)
+  assert.match(summaries[0].message, /12 workers/)
+  assert.doesNotMatch(summaries[0].message, /secret-fixture|token=/i)
+})
+
 test('Gateway startup remains healthy through the recorded 363-second cold-start window', async (context) => {
   context.mock.timers.enable({ apis: ['Date'] })
   const startupAt = Date.now()
