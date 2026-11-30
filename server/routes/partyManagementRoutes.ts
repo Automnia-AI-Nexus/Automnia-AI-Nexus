@@ -186,7 +186,6 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
     runOpenClaw,
     samePath,
     sanitizeProfile,
-    schedulePluginGatewayRestart,
     seedAgentWorkspace,
     splitModelId,
     syncAgentDerivedFiles,
@@ -345,14 +344,13 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
         { clearManualOverrides: true },
       )
       const sessionReset = clearAgentTurnSessions(target.id)
-      const gatewayRestart = schedulePluginGatewayRestart()
       return apiSuccess(res, {
         ok: true,
         agentId: target.id,
         channels: requestedChannels,
         modelOverrideCleanup,
         sessionReset,
-        gatewayRestart,
+        gatewayRestart: null,
       })
     } catch (error) {
       return apiFailure(res, 500, 'party_operation_failed', 'Failed to set the default message agent.', redactedErrorDetail(error))

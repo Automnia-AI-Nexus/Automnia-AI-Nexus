@@ -109,9 +109,50 @@ test('Gateway HTTP probes reject responses over their configured byte budget', a
   const readiness = await service.fetchGatewayReadinessPayload()
 
   assert.equal(health.healthy, false)
-  assert.equal(urls.filter((url) => url.endsWith('/healthz') || url.endsWith('/health')).length, 2)
+  assert.equal(urls.filter((url) => url.endsWith('/healthz')).length, 1)
+  assert.equal(urls.filter((url) => url.endsWith('/health')).length, 0)
   assert.equal(readiness.reachable, false)
   assert.match(readiness.error || '', /response exceeded its size limit/)
+})
+
+test('Gateway health uses the legacy route only when /healthz is unsupported', async () => {
+  const urls: string[] = []
+  const service = createService({
+    fetch: async (url) => {
+      urls.push(url)
+      return url.endsWith('/healthz')
+        ? response(404, 'not found')
+        : response(200, JSON.stringify({ status: 'ok' }))
+    },
+  })
+
+  const result = await service.fetchGatewayHealthPayload()
+
+  assert.equal(result.healthy, true)
+  assert.deepEqual(urls, [
+    'http://127.0.0.1:19998/healthz',
+    'http://127.0.0.1:19998/health',
+  ])
+})
+
+test('Gateway health does not probe the protected legacy route after timeout or overload', async () => {
+  for (const healthzResult of [
+    Promise.reject(new Error('health check timed out')),
+    Promise.resolve(response(503, 'starting')),
+  ]) {
+    const urls: string[] = []
+    const service = createService({
+      fetch: async (url) => {
+        urls.push(url)
+        return healthzResult
+      },
+    })
+
+    const result = await service.fetchGatewayHealthPayload()
+
+    assert.equal(result.healthy, false)
+    assert.deepEqual(urls, ['http://127.0.0.1:19998/healthz'])
+  }
 })
 
 test('concurrent Gateway health and readiness diagnostics share one live probe without caching the next probe', async () => {

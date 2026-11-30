@@ -68,6 +68,7 @@ test('pinned retention scheduler clamps startup and invalidation to the persiste
     sessionChanges: { subscribeFacts: (fn) => { sessionChanged = fn; return () => {} } },
     sessionChangeScopeAffectsStoredRows: () => true,
     isCronRunSessionKey: () => true,
+    getAutomniaActiveGatewayWorkCount: () => 0,
     normalizeDatabasePath: (p) => p,
     resolveOpenClawStateSqlitePath: () => 'state',
     isConstrainedProcessLowOnMemory: () => false,

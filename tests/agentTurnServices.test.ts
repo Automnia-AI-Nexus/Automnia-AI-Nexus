@@ -626,6 +626,9 @@ test('agent runtime service identifies a safe Gateway chat client to Gateway fal
 test('agent runtime service keeps a console turn on a ready Gateway chat client', async () => {
   let cliRuns = 0
   let chatTurns = 0
+  let gatewayEnsureCalls = 0
+  let gatewayMonitorStarts = 0
+  let gatewayHealthChecks = 0
   let receivedFastMode: string | undefined
   const service = createAgentRuntimeService({
     controlCenterGatewayAgentSessions: true,
@@ -638,9 +641,16 @@ test('agent runtime service keeps a console turn on a ready Gateway chat client'
       return { stdout: 'unexpected CLI turn', stderr: '', code: 0 }
     },
     withAgentRuntimeFlags: (args) => args,
-    ensureGatewayRunning: async () => undefined,
-    startGatewayHealthMonitor: () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayRunning: async () => {
+      gatewayEnsureCalls += 1
+    },
+    startGatewayHealthMonitor: () => {
+      gatewayMonitorStarts += 1
+    },
+    isGatewayHealthy: async () => {
+      gatewayHealthChecks += 1
+      return true
+    },
     runControlCenterGatewayChatTurn: async (params) => {
       chatTurns += 1
       receivedFastMode = params.fastMode
@@ -667,6 +677,9 @@ test('agent runtime service keeps a console turn on a ready Gateway chat client'
 
   assert.equal(chatTurns, 1)
   assert.equal(cliRuns, 0)
+  assert.equal(gatewayEnsureCalls, 0)
+  assert.equal(gatewayMonitorStarts, 0)
+  assert.equal(gatewayHealthChecks, 0)
   assert.equal(receivedFastMode, 'on')
   assert.equal(result.runtimeTransport, 'gateway-chat')
   assert.equal(result.runtimeFallback, undefined)

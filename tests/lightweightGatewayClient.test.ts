@@ -129,6 +129,31 @@ test('opening and handshake failures retry without leaving a permanently stuck c
   assert.equal(Socket.instances.length, 3)
 })
 
+test('socket closure replaces a retryable connect response timer with a fresh socket reconnect', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, hellos, closes } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000 })
+  await flush()
+
+  socket.emit('close', { code: 1006, reason: 'gateway restarted' })
+  context.mock.timers.tick(500)
+
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'a fresh WebSocket should open after the old socket closes')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  const request = client.request('chat.startup')
+  reconnected.response('chat.startup', { ready: true })
+
+  assert.equal(hellos.length, 1)
+  assert.deepEqual(await request, { ready: true })
+  assert.deepEqual(closes, ['gateway restarted'])
+  context.mock.timers.tick(10_000)
+  assert.equal(Socket.instances.length, 2, 'the retired retry timer must not create another socket')
+  assert.equal(reconnected.closed, false)
+})
+
 test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)

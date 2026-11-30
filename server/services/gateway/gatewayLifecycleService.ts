@@ -109,6 +109,12 @@ export type GatewayStartupMaintenanceMode = 'off' | 'deferred' | 'blocking'
 
 export type SpawnTextResult = BoundedProcessResult
 
+// Confirm a sustained failure across monitor ticks, and leave a first startup
+// additional time beyond its explicit health deadline before replacing it.
+const GATEWAY_HEALTH_CHECK_INTERVAL_MS = 15_000
+const GATEWAY_HEALTH_FAILURES_BEFORE_RECOVERY = 3
+const GATEWAY_STARTUP_STALL_RECOVERY_GRACE_MS = 120_000
+
 type GatewayHealthResult = {
   healthy: boolean
   payload: unknown
@@ -238,6 +244,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayStartupTimelineStartedAtMs = 0
   let gatewayHealthCheckInterval: NodeJS.Timeout | null = null
   let gatewayHealthCheckInFlight: symbol | null = null
+  let gatewayHealthFailureCount = 0
+  let gatewayHealthRecoveryDeferredLogged = false
+  let gatewayProcessHasBeenHealthy = false
   let gatewayHealthMonitorGeneration = 0
   let gatewayMigrationStartedAt: string | null = null
   let gatewayMigrationLastSeenAt: string | null = null
@@ -391,6 +400,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
     gatewayListenerUnresponsive = false
     gatewayLastHealthyAt = new Date().toISOString()
+    if (gatewayProcess && gatewayProcessOwnedByControlCenter) gatewayProcessHasBeenHealthy = true
   }
 
   function recordGatewayRestartLifecycleLedger(
@@ -617,6 +627,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           // A probe may finish after the monitor is stopped or the operator
           // pauses recovery. Its result must not start a new Gateway then.
           if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight) return
+          if (healthy) {
+            gatewayHealthFailureCount = 0
+            gatewayHealthRecoveryDeferredLogged = false
+          } else {
+            gatewayHealthFailureCount += 1
+          }
           if (!healthy && !gatewayProcess) {
             const listening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
             if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight || gatewayEnsureInFlight) return
@@ -632,6 +648,51 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           } else if (healthy && gatewayRestartCount > 0) {
             gatewayRestartCount = 0
           }
+          const processPid = gatewayProcess?.pid
+          const managedProcessRunning = Boolean(
+            gatewayProcessOwnedByControlCenter
+            && processPid
+            && options.isPidAlive(processPid),
+          )
+          if (!healthy && managedProcessRunning && gatewayHealthFailureCount >= GATEWAY_HEALTH_FAILURES_BEFORE_RECOVERY) {
+            const startedAtMs = gatewayLastStartedAt ? Date.parse(gatewayLastStartedAt) : NaN
+            const startupRecoveryDelayMs = options.startupHealthConfirmTimeoutMs
+              + options.startupHealthGraceMs
+              + GATEWAY_STARTUP_STALL_RECOVERY_GRACE_MS
+            const startupHasHadTime = gatewayProcessHasBeenHealthy
+              || (Number.isFinite(startedAtMs) && Date.now() - startedAtMs >= startupRecoveryDelayMs)
+            if (startupHasHadTime) {
+              let activeRuns: number | null = 0
+              if (options.getActiveAgentRunCount) {
+                try {
+                  activeRuns = await options.getActiveAgentRunCount()
+                } catch {
+                  activeRuns = null
+                }
+              }
+              if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight) return
+              if (activeRuns !== 0) {
+                if (!gatewayHealthRecoveryDeferredLogged) {
+                  const activity = activeRuns === null ? 'active agent work could not be confirmed' : `${activeRuns} active agent run(s)`
+                  options.pushGatewayLog('lifecycle', `Gateway health recovery is waiting for ${activity}.`, 'warning')
+                  gatewayHealthRecoveryDeferredLogged = true
+                }
+              } else {
+                options.pushGatewayLog('lifecycle', 'Gateway stayed unhealthy across repeated probes; restarting the idle managed process.')
+                void tryRestartGatewayService({ force: true, reason: 'health monitor confirmed managed Gateway unresponsive' })
+                  .then((result) => {
+                    if (!result.restarted) {
+                      const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(result.detail), 220)
+                      options.pushGatewayLog('lifecycle', `Gateway health recovery did not complete: ${detail}`, 'warning')
+                    }
+                  })
+                  .catch((error) => {
+                    const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 220)
+                    options.pushGatewayLog('lifecycle', `Gateway health recovery failed: ${detail}`, 'warning')
+                  })
+              }
+            }
+          }
         } catch (error) {
           if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration)) return
           const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
@@ -641,7 +702,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           if (gatewayHealthCheckInFlight === probe) gatewayHealthCheckInFlight = null
         }
       })()
-    }, 15000)
+    }, GATEWAY_HEALTH_CHECK_INTERVAL_MS)
     gatewayHealthCheckInterval.unref?.()
   }
 
@@ -790,6 +851,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         )
         gatewayProcess = null
         gatewayProcessOwnedByControlCenter = false
+        gatewayProcessHasBeenHealthy = false
+        gatewayHealthFailureCount = 0
+        gatewayHealthRecoveryDeferredLogged = false
         gatewayStartupGraceUntilMs = 0
         gatewayListenerUnresponsive = false
         clearListenerPidCache()
@@ -861,6 +925,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       child.once('close', (code, signal) => onExit(code, signal ?? null))
       gatewayProcess = child
       gatewayProcessOwnedByControlCenter = true
+      gatewayProcessHasBeenHealthy = false
+      gatewayHealthFailureCount = 0
+      gatewayHealthRecoveryDeferredLogged = false
       readyFallbackTimer = setTimeout(() => {
         settle(() => resolve({ pid: child.pid ?? 0 }))
       }, 10000)

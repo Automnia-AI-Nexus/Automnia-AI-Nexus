@@ -240,7 +240,6 @@ export function savePluginSetup(
       body: {
         values,
         providerAuth,
-        restart: true,
       },
       timeoutMs: 30_000,
     },
@@ -256,7 +255,6 @@ export function setupClawTalkPlugin(apiKey: string): Promise<PluginApiPayload> {
       body: {
         apiKey,
         install: true,
-        restart: true,
       },
       timeoutMs: 1_400_000,
     },

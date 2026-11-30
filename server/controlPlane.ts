@@ -14643,9 +14643,13 @@ async function purgeAgentState(agentId: string): Promise<RetireAgentReport & {
     await removeAgentPathIfPresent(path.join(memoryRoot, `${agentId}${suffix}`), memoryRoot, report)
   }
 
-  const gatewayRestart = configRemoved
-    ? schedulePluginGatewayRestart()
-    : { restarted: false, scheduled: false, detail: 'gateway restart skipped; agent was not present in config' }
+  const gatewayRestart = {
+    restarted: false,
+    scheduled: false,
+    detail: configRemoved
+      ? 'gateway restart skipped; agent roster changes hot-reload'
+      : 'gateway restart skipped; agent was not present in config',
+  }
 
   return {
     ...report,
@@ -19395,7 +19399,6 @@ export type PartyManagementRoutesContext = {
   runOpenClaw: typeof runOpenClaw
   samePath: typeof samePath
   sanitizeProfile: typeof sanitizeProfile
-  schedulePluginGatewayRestart: typeof schedulePluginGatewayRestart
   seedAgentWorkspace: typeof seedAgentWorkspace
   splitModelId: typeof splitModelId
   syncAgentDerivedFiles: typeof syncAgentDerivedFiles
@@ -19478,7 +19481,6 @@ const partyManagementRoutesContext: PartyManagementRoutesContext = {
   runOpenClaw,
   samePath,
   sanitizeProfile,
-  schedulePluginGatewayRestart,
   seedAgentWorkspace,
   splitModelId,
   syncAgentDerivedFiles,
@@ -20406,7 +20408,6 @@ export type AgentConfigRoutesContext = {
   resetAgentTurnSessionsForAgentContextChange: typeof resetAgentTurnSessionsForAgentContextChange
   resetAgentTurnSessionsForModelChange: typeof resetAgentTurnSessionsForModelChange
   sanitizeProfile: typeof sanitizeProfile
-  schedulePluginGatewayRestart: typeof schedulePluginGatewayRestart
   syncAgentDerivedFiles: typeof syncAgentDerivedFiles
   syncAllAgentLocalConfigs: typeof syncAllAgentLocalConfigs
   validateWorkspaceAccess: typeof validateWorkspaceAccess
@@ -20449,7 +20450,6 @@ const agentConfigRoutesContext: AgentConfigRoutesContext = {
   resetAgentTurnSessionsForAgentContextChange,
   resetAgentTurnSessionsForModelChange,
   sanitizeProfile,
-  schedulePluginGatewayRestart,
   syncAgentDerivedFiles,
   syncAllAgentLocalConfigs,
   validateWorkspaceAccess,

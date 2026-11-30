@@ -265,6 +265,41 @@ test('health monitor contains probe errors and continues checking', async (conte
   harness.service.stopGatewayHealthMonitor()
 })
 
+test('health monitor recovers an idle managed Gateway after sustained failures and waits for active turns', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let healthy = false
+  let activeRuns = 1
+  const harness = createHarness({
+    healthProbe: async () => ({ healthy, payload: {} }),
+    getActiveAgentRunCount: () => activeRuns,
+    onSpawn: () => { healthy = true },
+  })
+
+  await harness.service.ensureGatewayRunning()
+  assert.equal(harness.spawnCalls, 1)
+  healthy = false
+  harness.service.startGatewayHealthMonitor()
+
+  for (let probe = 0; probe < 3; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /waiting for 1 active agent run/)
+
+  activeRuns = 0
+  context.mock.timers.tick(15_000)
+  for (let turn = 0; turn < 10 && harness.spawnCalls < 2; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  assert.equal(harness.spawnCalls, 2)
+  assert.ok(harness.processEvents.some((event) => event.startsWith('terminate:')))
+  assert.equal(await harness.service.isGatewayHealthy(), true)
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('health monitor does not overlap probes or restart after being stopped', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval'] })
   let finishProbe!: (value: { healthy: boolean; payload: unknown }) => void

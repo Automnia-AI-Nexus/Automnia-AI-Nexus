@@ -328,6 +328,13 @@ export class LightweightGatewayClient implements GatewayClientLike {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.ws = null
       this.clearSocketTimers()
+      // A retryable connect response may have scheduled a delayed handshake
+      // retry on this socket. It cannot reconnect after the socket closes, and
+      // it would block scheduleReconnect() from opening a fresh transport.
+      if (this.connectRetryTimer) {
+        clearTimeout(this.connectRetryTimer)
+        this.connectRetryTimer = null
+      }
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))

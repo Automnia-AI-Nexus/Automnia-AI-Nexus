@@ -47,7 +47,6 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
     resetAgentTurnSessionsForAgentContextChange,
     resetAgentTurnSessionsForModelChange,
     sanitizeProfile,
-    schedulePluginGatewayRestart,
     syncAgentDerivedFiles,
     syncAllAgentLocalConfigs,
     validateWorkspaceAccess,
@@ -468,10 +467,6 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
     if (patch.model) {
       modelOverrideCleanup = await clearDisallowedAutoModelOverridesForAgent(target.id, local.model, { clearManualOverrides: true })
     }
-    const gatewayRestart = patch.runtime
-      ? schedulePluginGatewayRestart()
-      : null
-
     return apiSuccess(res, {
       agentId: target.id,
       path: agentLocalConfigPath(target.id),
@@ -482,7 +477,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       contextSessionReset,
       modelOverrideCleanup,
       modelSessionReset,
-      gatewayRestart,
+      gatewayRestart: null,
     })
   })
 

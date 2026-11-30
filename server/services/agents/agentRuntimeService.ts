@@ -140,6 +140,7 @@ export function createAgentRuntimeService(options: AgentRuntimeServiceOptions) {
 
     let gatewayFallbackDetail = ''
     let runtimeFallback: AgentRuntimeFallback | undefined
+    const usesGatewayChatClient = options.controlCenterGatewayChatClient && params.gatewayChat?.enabled
     const fallbackRecord = (
       source: AgentRuntimeFallback['source'],
       destination: AgentRuntimeFallback['destination'],
@@ -152,43 +153,47 @@ export function createAgentRuntimeService(options: AgentRuntimeServiceOptions) {
       detail: options.redactSensitiveText(detail).trim().slice(0, 800),
     })
     try {
-      await options.ensureGatewayRunning()
-      options.startGatewayHealthMonitor()
-      if (await options.isGatewayHealthy()) {
-        if (options.controlCenterGatewayChatClient && params.gatewayChat?.enabled) {
-          try {
-            return await options.runControlCenterGatewayChatTurn({
-              agentId: params.agentId,
-              message: params.gatewayChat.message,
-              attachments: params.gatewayChat.attachments,
-              sessionId: params.gatewayChat.sessionId,
-              requestedSessionKey: params.gatewayChat.requestedSessionKey,
-              freshSession: params.gatewayChat.freshSession,
-              thinking: params.gatewayChat.thinking,
-              fastMode: params.gatewayChat.fastMode,
-              timeoutMs: params.timeoutMs,
-              cwd: params.cwd,
-              streamObserverId: params.gatewayChat.streamObserverId,
-              signal: params.signal,
-            })
-          } catch (error) {
-            if (params.signal?.aborted) throw error
-            gatewayFallbackDetail = options.redactSensitiveText(String(error).trim() || 'gateway chat client failed')
-            runtimeFallback = fallbackRecord('gateway-chat', 'gateway', 'gateway-chat-client-failed', gatewayFallbackDetail)
-            const dispatched = error as { gatewayDispatchState?: string; gatewayRunId?: string }
-            if (dispatched?.gatewayDispatchState === 'uncertain' || dispatched?.gatewayDispatchState === 'accepted') {
-              return {
-                stdout: '',
-                stderr: 'The Gateway connection was interrupted after this request was sent. Its outcome is not confirmed. Check this run in Runtime Monitor before retrying; it may still be running.',
-                code: 503,
-                failureKind: 'interrupted',
-                runtimeTransport: 'gateway-chat',
-                controlCenterRunId: dispatched.gatewayRunId,
-                gatewayFallbackDetail,
-              }
+      if (usesGatewayChatClient && params.gatewayChat) {
+        const gatewayChat = params.gatewayChat
+        // The Gateway chat client owns its health check, startup and connection
+        // sequence through ensureClient(). Avoid serial preflight probes here.
+        try {
+          return await options.runControlCenterGatewayChatTurn({
+            agentId: params.agentId,
+            message: gatewayChat.message,
+            attachments: gatewayChat.attachments,
+            sessionId: gatewayChat.sessionId,
+            requestedSessionKey: gatewayChat.requestedSessionKey,
+            freshSession: gatewayChat.freshSession,
+            thinking: gatewayChat.thinking,
+            fastMode: gatewayChat.fastMode,
+            timeoutMs: params.timeoutMs,
+            cwd: params.cwd,
+            streamObserverId: gatewayChat.streamObserverId,
+            signal: params.signal,
+          })
+        } catch (error) {
+          if (params.signal?.aborted) throw error
+          gatewayFallbackDetail = options.redactSensitiveText(String(error).trim() || 'gateway chat client failed')
+          runtimeFallback = fallbackRecord('gateway-chat', 'gateway', 'gateway-chat-client-failed', gatewayFallbackDetail)
+          const dispatched = error as { gatewayDispatchState?: string; gatewayRunId?: string }
+          if (dispatched?.gatewayDispatchState === 'uncertain' || dispatched?.gatewayDispatchState === 'accepted') {
+            return {
+              stdout: '',
+              stderr: 'The Gateway connection was interrupted after this request was sent. Its outcome is not confirmed. Check this run in Runtime Monitor before retrying; it may still be running.',
+              code: 503,
+              failureKind: 'interrupted',
+              runtimeTransport: 'gateway-chat',
+              controlCenterRunId: dispatched.gatewayRunId,
+              gatewayFallbackDetail,
             }
           }
         }
+      } else {
+        await options.ensureGatewayRunning()
+        options.startGatewayHealthMonitor()
+      }
+      if (await options.isGatewayHealthy()) {
         const gateway = await run('gateway')
         if (!shouldFallbackGatewayAgentRun(gateway)) {
           return {

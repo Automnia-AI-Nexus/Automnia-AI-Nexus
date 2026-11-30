@@ -359,7 +359,7 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
       apiKey: z.string().trim().min(1).max(512),
       server: z.string().trim().max(320).optional(),
       install: z.boolean().optional().default(true),
-      restart: z.boolean().optional().default(true),
+      restart: z.boolean().optional().default(false),
     })
     const parsed = schema.safeParse(req.body)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
@@ -716,7 +716,7 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
     const schema = z.object({
       values: z.record(z.string(), z.union([z.string().max(20_000), z.number().finite(), z.boolean()])).optional().default({}),
       providerAuth: z.record(z.string(), z.string().max(20_000)).optional().default({}),
-      restart: z.boolean().optional().default(true),
+      restart: z.boolean().optional().default(false),
     })
     const parsed = schema.safeParse(req.body)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
