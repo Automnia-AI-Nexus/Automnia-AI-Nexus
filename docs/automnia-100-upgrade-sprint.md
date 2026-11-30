@@ -534,11 +534,12 @@ measure or reproduce before modifying behavior.
     Proof: a two-caller cold-cache regression verifies one bootstrap cache
     write, one OpenClaw list refresh, and no mutation command.
 
-51. [Evidence first, P1] Avoid redundant model-catalog refreshes.
+51. [Implemented, P1] Prevent stale model catalogs after settings revisions.
     Target: model catalog service and settings selectors.
-    Work: key cache invalidation to auth/config/plugin revisions; coalesce
-    concurrent reads but never hold stale catalog after a revision change.
-    Proof: revision transition test.
+    Work: discard and reload an in-flight catalog result if auth/config/plugin
+    invalidation advances its revision before publication.
+    Proof: a gated stale-refresh regression confirms the new catalog is
+    published and the pre-invalidation result is discarded.
 
 52. [Evidence first, P1] Show model readiness as a separate state.
     Target: model picker and runtime status projection.
