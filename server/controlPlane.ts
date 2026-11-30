@@ -276,7 +276,7 @@ import {
   selectedModelsNeedCodexRuntime,
   OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
 } from './services/plugins/codexPluginHealth'
-import { pluginToggleRequiresGatewayRestart } from './services/plugins/pluginRestartPolicy'
+import { resolvePluginToggleRestartDisposition } from './services/plugins/pluginRestartPolicy'
 import { computeShiftDurationMinutes } from './shiftContracts'
 import type {
   HeartbeatRuntimeDefaults,
@@ -13529,15 +13529,22 @@ async function setOpenClawPluginEnabledForControlCenter(pluginId: string, enable
   // The native Codex harness is registered while the gateway process starts.
   // A config hot reload makes it look enabled but leaves `codex` unregistered
   // for the current process, causing every OpenAI/Codex turn to fail closed.
-  const restartRequested = options.restart || pluginToggleRequiresGatewayRestart(id)
-  const restart = restartRequested
-    ? (options.immediateRestart || pluginToggleRequiresGatewayRestart(id))
+  const gatewayRestartPending = isLooseRecord(applyResult.payload) && applyResult.payload.restartPending === true
+  const restartDisposition = resolvePluginToggleRestartDisposition(id, {
+    restartRequested: options.restart,
+    immediateRestart: options.immediateRestart,
+    gatewayRestartPending,
+  })
+  const restart = restartDisposition === 'openclaw-pending'
+    ? { restarted: false, scheduled: true, detail: 'OpenClaw already scheduled the Gateway restart required to apply the plugin change.' }
+    : restartDisposition === 'immediate'
       ? {
           ...(await tryRestartGatewayService({ force: true, reason: `plugin ${enabled ? 'enable' : 'disable'} immediate gateway restart: ${id}` })),
           scheduled: false,
         }
-      : schedulePluginGatewayRestart()
-    : { restarted: false, scheduled: false, detail: 'gateway restart not required; plugin config hot reload requested' }
+      : restartDisposition === 'scheduled'
+        ? schedulePluginGatewayRestart()
+        : { restarted: false, scheduled: false, detail: 'gateway restart not required; plugin config hot reload requested' }
   const controls = await listPluginControls()
   return {
     command: pluginConfigApplyCommandResult(applyResult),

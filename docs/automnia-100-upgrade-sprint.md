@@ -1308,3 +1308,38 @@ than broadening a risky change.
   provider-backed turn was run.
 - Current source work is on codex/gateway-deferred-maintenance-health-20261130,
   based on bf9f6e88. PR and hosted validation are pending.
+
+## T-047 Empty-turn upload scan (2026-11-30 14:47 EST)
+
+- Candidate 22 reproduced: a Gateway turn with no attachments ran upload
+  expiry cleanup and scanned as many as 10,000 manifests. Empty and undefined
+  attachment lists now return before cleanup; over-limit lists reject before
+  scanning. Upload-time, explicit cleanup, and attachment-bearing validation
+  retain expiry behavior.
+- Focused command-console upload, Gateway Chat, and turn-preparation tests
+  passed 72/72; server typecheck, changed-file ESLint, agent-turn and
+  command-console-file smokes, and diff check passed. No live restart or
+  provider-backed turn was run.
+- PR #194 merged to `main` as `80f9ba45` after all current-head checks passed;
+  the four post-merge workflows are running.
+
+## T-048 Plugin-toggle restart deduplication (2026-11-30 15:20 EST)
+
+- Reproduced a duplicate restart path: `config.patch` can return
+  `restartPending: true` after OpenClaw has already scheduled a Gateway
+  restart, but Automnia ignored that receipt and could also issue a managed
+  restart for the same plugin toggle. Codex toggles always meet the managed
+  restart policy, making this an unnecessary second lifecycle request.
+- Plugin restart disposition now recognizes OpenClaw's pending restart and
+  reports it as scheduled instead of issuing a second restart. If no restart
+  is pending, existing Codex/manual-restart policy is preserved.
+- Local verification: plugin restart policy, plugin routes, and plugin
+  inventory tests 33/33; server typecheck; changed-file ESLint; plugin
+  control-plane, Gateway lifecycle, and agent-turn smokes; diff check. No live
+  Gateway restart or provider-backed turn was performed.
+- Candidate 92 remains an investigation: pinned OpenClaw documents
+  `config.patch` as the authoritative reload planner and exposes path-level
+  `reloadKind`, but no preflight plan RPC was found in the pinned Gateway
+  contract. No behavior was guessed or changed for a pre-save prediction.
+- Work is on `codex/gateway-plugin-restart-dedupe-20261130`, based on
+  `80f9ba45`. Hosted validation is required before merge.
