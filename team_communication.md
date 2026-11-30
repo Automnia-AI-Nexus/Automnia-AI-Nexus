@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 03:40 EST
+- Current Date/Time: 2026-11-30 04:13 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -131,6 +131,11 @@
 | tests/gatewayChatService.test.ts | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 copied-state Gateway Chat/config revision integration test verified |
 | docs/automnia-100-upgrade-sprint.md | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 acceptance evidence recorded |
 | team_communication.md | Released | 03:28 EST | 03:40 EST | T-041 pulse results and handoff recorded |
+| server/runtimeLedger.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 bound maintenance retries, readiness reasons, and no-work polling |
+| server/controlPlane.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 report active or queued Gateway work to maintenance scheduler |
+| tests/runtimeLedgerStore.test.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 deterministic queue/maintenance schedule simulation |
+| docs/automnia-100-upgrade-sprint.md | Codex current execution | 04:02 EST | 04:32 EST | T-041 record candidate 98 evidence and remaining reliability follow-up |
+| team_communication.md | Codex current execution | 04:02 EST | 04:32 EST | T-041 record candidate 98 pulse and file lease handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -344,3 +349,9 @@
 - Previous active leases ended at 03:22 EST. This pulse owned tests/gatewayChatService.test.ts, the sprint board, and this coordination file; the new leases were released at 03:40 EST.
 - Candidate 41 is implemented with a copied-state Gateway Chat fixture: one terminal completion and one chat.send; an ordinary settings edit remains deferred during the turn; after an external maxConcurrent revision is applied, the deferred UI edit rebases and preserves both values. Send failure and connection-startup failure still verify guard cleanup and admission ordering.
 - Verification passed: full unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; config-save, Gateway Chat, and agent-turn control-plane smokes. No production source behavior changed, and no live Gateway restart or provider-backed turn was run. Candidate 98 queued-work maintenance simulation remains open.
+
+## T-041 Current pulse (2026-11-30 04:02 EST)
+- PR #177 merged to main as fd729b88 after all current-head PR checks passed. Post-merge Cross-Platform Quality and Control Plane CI passed; the only annotation was the existing Node.js 20 deprecation notice.
+- Candidate 98 implementation is on codex/gateway-maintenance-idle-20261130 from origin/main at fd729b88. The scheduler now checks cadence before readiness, reports active/queued deferral reasons, bounds retries to 30 minutes, then skips and checks again on a daily timer.
+- Verification passed: unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; runtime-ledger maintenance tests 10/10; server typecheck, changed-file ESLint, Gateway log smoke, server build, and server architecture smoke.
+- No live Gateway restart or provider-backed turn was performed. The new branch work is in progress; file leases expire at 04:32 EST.

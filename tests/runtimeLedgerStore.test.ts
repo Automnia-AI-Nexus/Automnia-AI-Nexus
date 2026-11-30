@@ -90,7 +90,7 @@ test('shutdown compaction reports a timeout and skips a missing ledger', async (
   })
 })
 
-test('gateway log maintenance waits until idle, removes only repeated Node warnings, and remembers its cadence', async (context) => {
+test('gateway log maintenance yields to active and queued turns, records a bounded deferral, and avoids no-work polling', async (context) => {
   await withRuntimeLedgerStore('ledger-gateway-maintenance', async (store) => {
     if (!store.status().sqliteAvailable) return
     context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse('2026-11-28T00:00:00Z') })
@@ -100,13 +100,45 @@ test('gateway log maintenance waits until idle, removes only repeated Node warni
     await append(warning)
     await append('Gateway database failed with SQLITE_IOERR')
 
-    let idle = false
-    scheduleGatewayLogMaintenance(() => idle, 1)
+    let activeRuns = 1
+    let queuedRuns = 1
+    let readinessChecks = 0
+    const deferralLogs: string[] = []
+    scheduleGatewayLogMaintenance(() => {
+      readinessChecks += 1
+      const idle = activeRuns + queuedRuns === 0
+      return {
+        idle,
+        reason: idle ? undefined : `${activeRuns} active and ${queuedRuns} queued Gateway turns`,
+      }
+    }, 1, {
+      retryDelayMs: 30_000,
+      maxDeferralMs: 60_000,
+      logDeferral: (message) => deferralLogs.push(message),
+    })
     context.mock.timers.tick(1)
     assert.equal((await readMessages()).length, 2)
-    idle = true
-    context.mock.timers.tick(60_000)
+    assert.equal(readinessChecks, 1)
+    assert.deepEqual(deferralLogs, ['Gateway log maintenance deferred: 1 active and 1 queued Gateway turns.'])
+
+    queuedRuns = 0
+    context.mock.timers.tick(30_000)
+    assert.equal((await readMessages()).length, 2)
+    assert.match(deferralLogs[1], /1 active and 0 queued Gateway turns/u)
+
+    activeRuns = 0
+    queuedRuns = 1
+    context.mock.timers.tick(30_000)
+    assert.equal((await readMessages()).length, 2)
+    assert.match(deferralLogs.at(-1) || '', /skipped after 60000ms of deferral: 0 active and 1 queued Gateway turns/u)
+
+    queuedRuns = 0
+    context.mock.timers.tick(24 * 60 * 60 * 1000)
     assert.deepEqual(await readMessages(), ['Gateway database failed with SQLITE_IOERR'])
+    const readinessChecksAfterMaintenance = readinessChecks
+
+    context.mock.timers.tick(24 * 60 * 60 * 1000)
+    assert.equal(readinessChecks, readinessChecksAfterMaintenance)
 
     await append(warning.replace('28', '29'))
     store.close()

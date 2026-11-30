@@ -730,11 +730,30 @@ export function scheduleLegacyRuntimeLedgerImport(delayMs = 10_000) {
 
 type GatewayLogMaintenanceProgress = { throughRowId: number; completedAt: number }
 
-export function scheduleGatewayLogMaintenance(isIdle: () => boolean, initialDelayMs = 10 * 60_000) {
+export type GatewayLogMaintenanceReadiness = boolean | { idle: boolean; reason?: string }
+
+export type GatewayLogMaintenanceOptions = {
+  retryDelayMs?: number
+  maxDeferralMs?: number
+  logDeferral?: (message: string) => void
+  now?: () => number
+}
+
+export function scheduleGatewayLogMaintenance(
+  getReadiness: () => GatewayLogMaintenanceReadiness,
+  initialDelayMs = 10 * 60_000,
+  options: GatewayLogMaintenanceOptions = {},
+) {
   if (gatewayLogMaintenanceTimer) return
   let progress: GatewayLogMaintenanceProgress | null = null
   let checkpointRowId = 0
   let lastRowId = 0
+  let deferralStartedAt: number | null = null
+  let lastDeferralReason: string | null = null
+  const retryDelayMs = Math.max(1, Math.round(options.retryDelayMs ?? 60_000))
+  const maxDeferralMs = Math.max(1, Math.round(options.maxDeferralMs ?? 30 * 60_000))
+  const now = options.now ?? Date.now
+  const logDeferral = options.logDeferral ?? ((message: string) => console.info(`[automnia] ${message}`))
 
   const schedule = (delayMs: number) => {
     gatewayLogMaintenanceTimer = setTimeout(tick, delayMs)
@@ -742,20 +761,49 @@ export function scheduleGatewayLogMaintenance(isIdle: () => boolean, initialDela
   }
 
   const tick = () => {
-    if (!isIdle() || !database) return schedule(60_000)
+    gatewayLogMaintenanceTimer = null
     const db = database
-    let retryDelayMs = 60_000
+    if (!db) return schedule(retryDelayMs)
+    let nextDelayMs = retryDelayMs
     try {
       // Live reads/writes can overlap maintenance from another process. Yield
       // immediately if SQLite is busy instead of blocking the control API.
       db.exec('PRAGMA busy_timeout = 0')
       progress ??= readControlCenterState<GatewayLogMaintenanceProgress>('maintenance', GATEWAY_LOG_MAINTENANCE_KEY)
         ?? { throughRowId: 0, completedAt: 0 }
-      const remainingMs = progress.completedAt + GATEWAY_LOG_MAINTENANCE_INTERVAL_MS - Date.now()
+      const remainingMs = progress.completedAt + GATEWAY_LOG_MAINTENANCE_INTERVAL_MS - now()
       if (remainingMs > 0) {
-        retryDelayMs = Math.min(remainingMs, 24 * 60 * 60 * 1000)
+        nextDelayMs = Math.min(remainingMs, 24 * 60 * 60 * 1000)
         return
       }
+
+      const readiness = getReadiness()
+      const idle = typeof readiness === 'boolean' ? readiness : readiness.idle
+      if (!idle) {
+        const reason = typeof readiness === 'boolean'
+          ? 'active or queued Gateway work'
+          : readiness.reason?.trim() || 'active or queued Gateway work'
+        const currentTime = now()
+        deferralStartedAt ??= currentTime
+        if (lastDeferralReason !== reason) {
+          logDeferral(`Gateway log maintenance deferred: ${reason}.`)
+          lastDeferralReason = reason
+        }
+
+        const deferredMs = Math.max(0, currentTime - deferralStartedAt)
+        const deferralRemainingMs = maxDeferralMs - deferredMs
+        if (deferralRemainingMs <= 0) {
+          logDeferral(`Gateway log maintenance skipped after ${maxDeferralMs}ms of deferral: ${reason}.`)
+          deferralStartedAt = null
+          lastDeferralReason = null
+          nextDelayMs = Math.min(GATEWAY_LOG_MAINTENANCE_INTERVAL_MS, 24 * 60 * 60 * 1000)
+        } else {
+          nextDelayMs = Math.max(1, Math.min(retryDelayMs, deferralRemainingMs))
+        }
+        return
+      }
+      deferralStartedAt = null
+      lastDeferralReason = null
 
       if (lastRowId === 0) {
         checkpointRowId = progress.throughRowId
@@ -777,19 +825,23 @@ export function scheduleGatewayLogMaintenance(isIdle: () => boolean, initialDela
 
       const completed = rows.length < 512
       const throughRowId = completed ? Math.max(progress.throughRowId, lastRowId) : Number(rows[rows.length - 1].rowid)
-      const next = { throughRowId, completedAt: completed ? Date.now() : progress.completedAt }
+      const next = { throughRowId, completedAt: completed ? now() : progress.completedAt }
       if (completed || throughRowId - checkpointRowId >= 16_384) {
         if (!writeControlCenterState('maintenance', GATEWAY_LOG_MAINTENANCE_KEY, next)) return
         checkpointRowId = throughRowId
       }
       progress = next
       if (completed) lastRowId = 0
-      retryDelayMs = completed ? 24 * 60 * 60 * 1000 : 150
+      nextDelayMs = completed ? 24 * 60 * 60 * 1000 : 150
     } catch (error) {
       if (!/busy|locked/i.test(String(error))) console.warn(`[automnia] Gateway log maintenance deferred: ${String(error)}`)
     } finally {
-      db.exec('PRAGMA busy_timeout = 5000')
-      schedule(retryDelayMs)
+      try {
+        db.exec('PRAGMA busy_timeout = 5000')
+      } catch (error) {
+        if (!/busy|locked/i.test(String(error))) console.warn(`[automnia] Gateway log maintenance could not restore SQLite busy timeout: ${String(error)}`)
+      }
+      schedule(nextDelayMs)
     }
   }
 
