@@ -322,7 +322,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.lastFrameAt = Date.now()
-      this.handleFrameData(event.data)
+      this.handleFrameData(event.data, ws)
     })
     ws.addEventListener('error', (event: unknown) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
@@ -502,24 +502,37 @@ export class LightweightGatewayClient implements GatewayClientLike {
     })
   }
 
-  private handleFrameData(data: unknown) {
+  private handleFrameData(data: unknown, ws: LightweightWebSocket) {
     const text = gatewayFrameText(data)
     if (!text.trim()) return
     let frame: unknown
     try {
       frame = JSON.parse(text)
     } catch {
-      this.options.onConnectError?.(new Error('Gateway sent a non-JSON frame'))
+      this.retireMalformedFrame(ws, 'Gateway sent a non-JSON frame')
       return
     }
-    if (!isLooseRecord(frame)) return
+    if (!isLooseRecord(frame)) {
+      this.retireMalformedFrame(ws, 'Gateway sent an invalid protocol frame')
+      return
+    }
     if (frame.type === 'event') {
       this.handleEventFrame(frame)
       return
     }
-    if (frame.type === 'res') {
-      this.handleResponseFrame(frame)
+    if (frame.type !== 'res') {
+      this.retireMalformedFrame(ws, 'Gateway sent an unsupported protocol frame')
+      return
     }
+    this.handleResponseFrame(frame)
+  }
+
+  private retireMalformedFrame(ws: LightweightWebSocket, message: string) {
+    this.options.onConnectError?.(new Error(message))
+    // A corrupt frame makes the stream position unknowable. Retire the socket
+    // so accepted chat runs enter the normal reconnect and history-recovery path
+    // instead of leaving readiness false on a transport that will never retry.
+    this.reconnectSocket(ws)
   }
 
   private handleEventFrame(frame: Record<string, unknown>) {
@@ -1649,7 +1662,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (gatewayClientState?.ready) return gatewayClientState
     if (gatewayClientState?.connectedOnce) {
       const reconnectingState = gatewayClientState
-      await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
+      try {
+        await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
+      } catch (error) {
+        if (signal?.aborted) throw error
+        if (gatewayClientState?.generation === reconnectingState.generation && !reconnectingState.ready) {
+          // The existing client's reconnect loop may remain in a long backoff
+          // after an outage. Replace it after the bounded wait so new turns
+          // can start a fresh connection attempt and pending runs can reconcile
+          // on the replacement client's hello.
+          stopStaleClient()
+        }
+        return ensureClient(signal)
+      }
       if (gatewayClientState?.generation === reconnectingState.generation) return reconnectingState
       return ensureClient(signal)
     }

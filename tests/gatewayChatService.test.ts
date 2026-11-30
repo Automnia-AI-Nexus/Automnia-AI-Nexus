@@ -64,6 +64,7 @@ function createHarness(options: {
   let clientOptions: LightweightGatewayClientOptions | null = null
   let gatewayClient: GatewayClientLike | null = null
   let stopped = false
+  let clientStarts = 0
   let ensuredGateway = 0
   const ensureHealthHints: boolean[] = []
   let healthChecks = 0
@@ -123,6 +124,7 @@ function createHarness(options: {
       clientOptions = createdOptions
       const client: GatewayClientLike = {
         start: () => {
+          clientStarts += 1
           const startError = options.startError?.()
           if (startError) throw startError
           queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
@@ -200,6 +202,9 @@ function createHarness(options: {
     },
     get stopped() {
       return stopped
+    },
+    get clientStarts() {
+      return clientStarts
     },
     get ensuredGateway() {
       return ensuredGateway
@@ -284,6 +289,20 @@ test('cancelling during cold Gateway prewarm releases the turn without stopping 
   await waitUntil(() => harness.service.ready())
   assert.equal(outcome, 'aborted')
   assert.equal(harness.requests.some((entry) => entry.method === 'chat.send'), false)
+  harness.service.stopClient('test complete')
+})
+
+test('a disconnected Gateway client is replaced after its bounded reconnect wait expires', async () => {
+  const harness = createHarness()
+  const original = await harness.service.ensureClient()
+  harness.clientOptions?.onClose?.(1006, 'Gateway stayed offline')
+
+  const recovered = await harness.service.ensureClient()
+
+  assert.notEqual(recovered.generation, original.generation)
+  assert.equal(recovered.ready, true)
+  assert.equal(harness.clientStarts, 2)
+  assert.equal(harness.service.runtimeSnapshot().connection, 'connected')
   harness.service.stopClient('test complete')
 })
 
