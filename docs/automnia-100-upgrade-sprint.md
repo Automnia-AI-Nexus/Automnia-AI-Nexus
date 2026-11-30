@@ -1409,10 +1409,15 @@ than broadening a risky change.
   cancels that stability timer; only a still-current, non-exited child clears
   accumulated backoff. The initial cold-start success path remains unchanged.
 - Verification: desktop shutdown/supervision tests 12 passed, 0 failed, 1
-  Windows-only skip; Electron typecheck; changed-file ESLint;
-  `smoke:electron-e2e` (all cases); and `git diff --check` passed. The E2E
-  used disposable state and dynamically allocated ports. No live desktop/API
-  restart or provider-backed agent turn was performed.
+  Windows-only skip; full coverage suite 1,206 passed, 0 failed, 1 skipped;
+  Electron typecheck; changed-file ESLint; `smoke:electron-e2e` (all cases);
+  and `git diff --check` passed. The E2E used disposable state and dynamically
+  allocated ports.
+- The first hosted PR checks exposed a cross-platform fixture omission: the
+  real-worker cleanup test runs on Unix but is skipped on Windows, and its VM
+  context did not include the new timer state. The fixture now supplies it;
+  rerun current-head checks after this correction. No live desktop/API restart
+  or provider-backed agent turn was performed.
 - Work is on `codex/gateway-flap-backoff-20261130`, based on merged
-  `origin/main` at `b90f5b38`; PR #199 is open at `77b40a34`, mergeable,
-  and awaiting current-head hosted checks.
+  `origin/main` at `b90f5b38`; PR #199 is open and awaiting current-head
+  hosted checks after the fixture correction.

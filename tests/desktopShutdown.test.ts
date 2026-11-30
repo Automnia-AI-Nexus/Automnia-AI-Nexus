@@ -375,7 +375,7 @@ test('full cleanup kills a real worker that ignores SIGTERM after its parent exi
     await once(child.stdout!, 'data')
     const closed = once(child, 'close')
     const context = vm.createContext({
-      serverRestartTimer: null, serverProcess: child, process,
+      serverRestartTimer: null, serverRestartStabilityTimer: null, serverProcess: child, process,
       console: { log() {} }, setTimeout, clearTimeout,
     })
     vm.runInContext(section(main, 'function waitForProcessExit(', 'function forceKillSpawnedGateway('), context)
