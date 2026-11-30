@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 02:52 EST
+- Current Date/Time: 2026-11-30 03:40 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -89,7 +89,7 @@
 | `server/services/missions/missionReportService.ts` | `hn-architect` | 19:18 EST | 20:18 EST | T-021 report telemetry accuracy & durable snapshot normalization |
 | `tests/missionSchedulerService.test.ts` | `hn-architect` | 19:18 EST | 20:18 EST | T-021 unit & concurrency/security regression tests |
 | `tests/missionReportService.test.ts` | `hn-architect` | 19:18 EST | 20:18 EST | T-021 report telemetry regression tests |
-| `server/services/gateway/gatewayChatService.ts` | Codex current execution | 02:41 EST | 03:22 EST | T-041 wire active-turn guard after Gateway admission and release on terminal settlement |
+| `server/services/gateway/gatewayChatService.ts` | Released | 02:41 EST | 03:28 EST | T-041 wire active-turn guard after Gateway admission and release on terminal settlement |
 | `scripts/prepare-openclaw-vendor.cjs` | Preserved (operator/runtime changes untouched) | — | — | OpenClaw fast-start prewarm patch preserved |
 | `src/styles/automnia-theme/*` | Preserved (untouched by all agents) | — | — | Active UI theme work preserved without interference |
 | `server/services/gateway/gatewayChatService.ts` | Released | 23:34 EST | 23:51 EST | T-041 passive approval polling connects only to a healthy Gateway; explicit agent turns retain startup authority; committed after focused and full-suite verification |
@@ -118,16 +118,19 @@
 | `tests/restartRecoveryStaleClaimPatch.test.mjs` | Released | 21:53 EST | 22:15 EST | T-041 startup-recovery patch regressions committed and pushed |
 | `scripts/smoke-renderer-store-boundary.ts` | Released | 21:56 EST | 22:15 EST | T-041 corrected stream projector callback contract committed and pushed |
 
-| `server/controlPlane.ts` | Codex current execution | 02:16 EST | 03:22 EST | T-041 candidate 15 PR #176; wire active-turn guard and defer config writes without losing edits |
+| `server/controlPlane.ts` | Released | 02:16 EST | 03:28 EST | T-041 candidate 15 PR #176; wire active-turn guard and defer config writes without losing edits |
 | `server/services/agents/gatewayAgentTurnService.ts` | Released | 02:16 EST | 02:41 EST | Candidate 15 committed in PR #176; no further edits planned |
 | `tests/gatewayTurnPreparation.test.ts` | Released | 02:16 EST | 02:41 EST | Candidate 15 regression coverage committed in PR #176 |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 02:16 EST | 03:22 EST | T-041 record candidate 15 and partial active-turn/config-write/maintenance results |
-| `team_communication.md` | Codex current execution | 02:16 EST | 03:22 EST | T-041 PR #176 verification, push/merge state, and active-turn follow-up |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 02:16 EST | 03:28 EST | T-041 record candidate 15 and partial active-turn/config-write/maintenance results |
+| `team_communication.md` | Released | 02:16 EST | 03:28 EST | T-041 PR #176 verification, push/merge state, and active-turn follow-up |
 
-| `tests/gatewayChatService.test.ts` | Codex current execution | 02:41 EST | 03:22 EST | T-041 verify guard starts after admission and releases on terminal success/failure |
-| `server/services/gateway/agentTurnExecutionGuard.ts` | Codex current execution | 02:52 EST | 03:22 EST | T-041 defer config writes until overlapping active turns complete |
-| `tests/agentTurnExecutionGuard.test.ts` | Codex current execution | 02:52 EST | 03:22 EST | T-041 verify idle flush, overlapping turns, and idempotent release |
+| `tests/gatewayChatService.test.ts` | Released | 02:41 EST | 03:28 EST | T-041 verify guard starts after admission and releases on terminal success/failure |
+| `server/services/gateway/agentTurnExecutionGuard.ts` | Released | 02:52 EST | 03:28 EST | T-041 defer config writes until overlapping active turns complete |
+| `tests/agentTurnExecutionGuard.test.ts` | Released | 02:52 EST | 03:28 EST | T-041 verify idle flush, overlapping turns, and idempotent release |
 
+| tests/gatewayChatService.test.ts | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 copied-state Gateway Chat/config revision integration test verified |
+| docs/automnia-100-upgrade-sprint.md | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 acceptance evidence recorded |
+| team_communication.md | Released | 03:28 EST | 03:40 EST | T-041 pulse results and handoff recorded |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -335,10 +338,9 @@
 - `2026-11-29 02:18 EST` - Codex current sprint: six-hour, 30-minute heartbeat initiated; baseline unit suite and Gateway lifecycle smoke passed. T-024 claimed in unowned diagnostics files to eliminate duplicate diagnostic probes without restarting or lengthening Gateway startup.
 - `2026-11-29 02:29 EST` - Codex current sprint: completed and released T-024 (single-flight Gateway diagnostics plus 1–64 event bounds) and T-025 (timeout/abort cancellation of an open stalled HTTP stream). Focused tests, full typecheck, full unit suite, and diagnostics smoke passed; full lint has three pre-existing errors in unowned dirty files.
 
-## T-041 Current pulse (2026-11-30 02:52 EST)
-- PR #176 includes follow-up commit `5c566037`; hosted checks are running. Candidate 15 reuses the prepared config snapshot behind the existing revision/750 ms guard, refreshes after Codex setup repairs, and emits bounded redacted timings.
-- New finding: `beginAgentTurnExecution` had no production caller. Gateway Chat now starts the active-turn guard after client admission and releases it when the terminal waiter settles, so startup migrations remain outside the guard and scheduled log maintenance can see active Gateway Chat work.
-- Ordinary OpenClaw config writes during active or overlapping turns are deferred and serialized after the final turn instead of being silently dropped. Explicitly allowed writes retain their immediate path.
-- Local verification passed: full unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file lint; config-save and Gateway Chat smokes; server build; server-architecture, Gateway lifecycle, and agent-turn control-plane smokes. No live Gateway restart or provider-backed turn was run.
-- The copied-state config-revision fixture and queued-work maintenance simulation remain open. No measurement of live startup latency or live provider reliability is claimed.
-- Keep the active-turn follow-up on PR #176, wait for current-head hosted checks, and merge only when all required checks pass.
+## T-041 Current pulse (2026-11-30 03:28 EST)
+- PR #176 merged to main as 8ca344d3; current-head hosted PR checks and all post-merge main checks are green.
+- A read-only local Gateway health probe returned HTTP 200 from /healthz on port 18789 (PID 36940). No live restart or provider-backed turn was performed.
+- Previous active leases ended at 03:22 EST. This pulse owned tests/gatewayChatService.test.ts, the sprint board, and this coordination file; the new leases were released at 03:40 EST.
+- Candidate 41 is implemented with a copied-state Gateway Chat fixture: one terminal completion and one chat.send; an ordinary settings edit remains deferred during the turn; after an external maxConcurrent revision is applied, the deferred UI edit rebases and preserves both values. Send failure and connection-startup failure still verify guard cleanup and admission ordering.
+- Verification passed: full unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; config-save, Gateway Chat, and agent-turn control-plane smokes. No production source behavior changed, and no live Gateway restart or provider-backed turn was run. Candidate 98 queued-work maintenance simulation remains open.
