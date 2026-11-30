@@ -433,3 +433,10 @@
 - Candidate 12 is pushed on `codex/gateway-startup-cancel-receipt-20261130`, based on merged `origin/main` at `3d672427`. PR #185 is open and hosted checks are running; the sprint board marks item 12 implemented.
 - Candidate 11 leases on `server/routes/toolApprovalRoutes.ts`, `tests/toolApprovalRoutes.test.ts`, and `tests/telegramToolAccessE2E.test.ts` are released after PR #184 merged.
 - Active leases through 08:28 EST: `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
+
+## T-041 Current pulse (2026-11-30 08:11 EST)
+- PR #185 merged to main as `1c44a720` after both Control Plane runs, both cross-platform runs, architecture, and report checks passed. The post-merge PR #184 macOS dependency-audit failure was an npm registry endpoint error; rerunning the failed job passed.
+- Candidate 16 is implemented in PR #186: optional Gateway stability and Doctor diagnostics now time out independently within 1.5 seconds and at most half the response deadline. Required health and readiness remain available; diagnostics fall back to unavailable/cached shapes.
+- Verification: runtime-status tests 17/17, server typecheck, changed-file ESLint, `git diff --check`, and runtime-status control-plane smoke passed. PR #186 is rebased on main at `1c44a720`; current hosted Control Plane and macOS checks are still running. No live Gateway restart or provider-backed turn was run.
+- Candidate 16 is recorded as implemented in the sprint board. Candidate 12 leases on `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` are released after PR #185 merged.
+- Active leases through 08:41 EST: `server/services/runtime/runtimeStatusService.ts`, `tests/runtimeStatusService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.

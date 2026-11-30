@@ -238,12 +238,18 @@ measure or reproduce before modifying behavior.
     server build passed. No live Gateway restart or provider-backed turn was
     performed.
 
-16. [Evidence first, P1] Prevent optional diagnostics from consuming the
-    startup deadline.
+16. [Implemented, P1] Keep optional diagnostics outside the runtime status
+    deadline.
     Target: runtimeStatusService.ts.
-    Work: ensure a bounded diagnostics timeout returns a partial status and
-    never blocks start ownership or readiness evaluation.
-    Proof: hung diagnostics promise with timely status fallback.
+    Work: bound Gateway stability and Doctor summaries independently to at
+    most 1.5 seconds and at most half the response deadline. Timed-out
+    stability data reports unavailable and Doctor data uses its cached
+    summary; required Gateway health/readiness still return normally.
+    Proof: hung diagnostics fixtures preserve ready status and avoid whole-
+    payload fallback. Runtime status tests 17/17, server typecheck,
+    changed-file ESLint, `git diff --check`, and the runtime-status
+    control-plane smoke passed. PR #186 hosted checks are in progress. No
+    live Gateway restart or provider-backed turn was run.
 
 17. [Evidence first, P1] Establish an isolated resource-profile experiment.
     Target: package smoke scripts, not the live vendor runtime.
