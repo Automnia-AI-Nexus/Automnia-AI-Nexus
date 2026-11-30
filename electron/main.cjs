@@ -265,6 +265,7 @@ let serverRestartTimer = null
 let serverRestartAttempts = 0
 let serverRestartScheduledDelayMs = 0
 let serverRestartInFlight = false
+let serverRestartStabilityTimer = null
 let serverRestartCleanupChild = null
 let controlCenterLaunchToken = ''
 let lastTrayMenuSnapshot = []
@@ -274,6 +275,7 @@ let gpuRecoveryRelaunchRequested = false
 let desktopUpdater = null
 const SERVER_RESTART_BASE_DELAY_MS = 1000
 const SERVER_RESTART_MAX_DELAY_MS = 10_000
+const SERVER_RESTART_STABILITY_WINDOW_MS = 30_000
 const SERVER_STARTUP_OUTPUT_TAIL_MAX_CHARS = 12_000
 const RENDERER_LOAD_TIMEOUT_MS = Math.max(
   10_000,
@@ -2914,7 +2916,17 @@ function scheduleControlServerRestart(reason) {
           }
           throw error
         }
-        serverRestartAttempts = 0
+        // A readiness probe can succeed just before the child crashes. Keep
+        // the accumulated backoff until this replacement has stayed healthy
+        // for a short window, otherwise a flapping API retries every second.
+        if (serverRestartStabilityTimer) clearTimeout(serverRestartStabilityTimer)
+        serverRestartStabilityTimer = setTimeout(() => {
+          serverRestartStabilityTimer = null
+          if (serverProcess === child && child.exitCode === null && !child.signalCode) {
+            serverRestartAttempts = 0
+          }
+        }, SERVER_RESTART_STABILITY_WINDOW_MS)
+        serverRestartStabilityTimer.unref?.()
         console.log('[automnia] API server restarted on port', APP_PORT)
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.reloadIgnoringCache()
@@ -2982,7 +2994,13 @@ function startControlServerProcess(serverEntry) {
   })
   child.once('exit', (code, signal) => {
     const wasCurrentServer = serverProcess === child
-    if (wasCurrentServer) serverProcess = null
+    if (wasCurrentServer) {
+      serverProcess = null
+      if (serverRestartStabilityTimer) {
+        clearTimeout(serverRestartStabilityTimer)
+        serverRestartStabilityTimer = null
+      }
+    }
     if (wasCurrentServer && !isQuitting && !startupFailed && !startingUp) {
       const reason = `unexpected exit (code=${code ?? 'unknown'}, signal=${signal || 'none'})`
       console.error(`[automnia] API server ${reason}`)
@@ -3055,6 +3073,10 @@ async function stopControlServerProcess(reason = 'control server cleanup', expec
   if (serverRestartTimer) {
     clearTimeout(serverRestartTimer)
     serverRestartTimer = null
+  }
+  if (serverRestartStabilityTimer) {
+    clearTimeout(serverRestartStabilityTimer)
+    serverRestartStabilityTimer = null
   }
   const child = expectedChild || serverProcess
   if (!child?.pid) {

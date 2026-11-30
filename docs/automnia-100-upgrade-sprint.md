@@ -1393,5 +1393,25 @@ than broadening a risky change.
   Windows-only skip; Electron typecheck, changed-file ESLint,
   `smoke:electron-e2e`, and `git diff --check` passed. No live Gateway restart
   or provider-backed agent turn was performed.
-- Work is on `codex/gateway-recovery-visibility-20261130`, based on merged
-  `origin/main` at `90c2d775`; PR and hosted validation are pending.
+- PR #198 merged T-052 to `main` as `b90f5b38`; its current-head PR checks and
+  post-merge Cross-Platform Quality and Control Plane CI passed. No live
+  Gateway restart or provider-backed agent turn was run.
+
+## T-053 Preserve API restart backoff across short-lived ready children (2026-11-30 18:04 EST)
+
+- Source audit found that `scheduleControlServerRestart` reset
+  `serverRestartAttempts` as soon as `/api/ready` succeeded. A child that
+  repeatedly passed readiness and exited shortly afterward therefore retried
+  at the 1-second base delay forever instead of using the existing capped
+  exponential backoff. The new simulation first reproduced this behavior.
+- Restart recovery now retains its attempt count until the replacement child
+  has remained alive for 30 seconds. A current-child exit or managed stop
+  cancels that stability timer; only a still-current, non-exited child clears
+  accumulated backoff. The initial cold-start success path remains unchanged.
+- Verification: desktop shutdown/supervision tests 12 passed, 0 failed, 1
+  Windows-only skip; Electron typecheck; changed-file ESLint;
+  `smoke:electron-e2e` (all cases); and `git diff --check` passed. The E2E
+  used disposable state and dynamically allocated ports. No live desktop/API
+  restart or provider-backed agent turn was performed.
+- Work is on `codex/gateway-flap-backoff-20261130`, based on merged
+  `origin/main` at `b90f5b38`; hosted PR validation is pending.
