@@ -11,7 +11,6 @@ function applyAgentSchemaRepair(distRoot) {
   const marker = '// Automnia: repair verified agent schema metadata under Doctor maintenance ownership'
   const versionAssertion = '\t\tconst s = assertSupportedAgentSchemaVersion(o, r);'
   const versionLine = '\t\tconst c = a.schemaVersion;'
-  const updatedWithVersionAssertion = '\t\t\tinvalidateSqliteSchemaFacts(o);\n\t\t\tassertOpenClawAgentDatabaseForMaintenance(o, { agentId: n, pathname: r });\n\t\t\treturn;\n\t\t}\n\t\tconst s = assertSupportedAgentSchemaVersion(o, r);\n\t\tconst c = a.schemaVersion;'
   const placeVersionAssertionAfterRepair = () => {
     let markerIndex = source.indexOf(marker)
     const assertionIndex = source.indexOf(versionAssertion)
@@ -37,7 +36,7 @@ function applyAgentSchemaRepair(distRoot) {
       versionLine,
     ].join('\n')
     if (source.includes(old)) source = source.replace(old, updated)
-    else if (!source.includes(updated) && !source.includes(updatedWithVersionAssertion)) {
+    else if (!source.includes(updated)) {
       throw new Error('[openclaw-vendor] Existing metadata repair marker changed')
     }
 

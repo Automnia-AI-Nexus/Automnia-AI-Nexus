@@ -27,16 +27,20 @@ function withMaintenanceBundle(run) {
 test('Agent Schema repair vendor patch is idempotent after moving the version assertion', () => {
   withMaintenanceBundle((distRoot, bundlePath) => {
     applyAgentSchemaRepair(distRoot)
-    applyAgentSchemaRepair(distRoot)
-
-    const source = readFileSync(bundlePath, 'utf8')
+    const firstPass = readFileSync(bundlePath, 'utf8')
     const marker = '// Automnia: repair verified agent schema metadata under Doctor maintenance ownership'
     const versionAssertion = '\t\tconst s = assertSupportedAgentSchemaVersion(o, r);'
     const versionLine = '\t\tconst c = a.schemaVersion;'
-    assert.equal(source.split(marker).length - 1, 1)
-    assert.equal(source.split(versionAssertion).length - 1, 1)
-    assert.equal(source.split("import { repairAgentSchemaMetadata }").length - 1, 1)
-    assert.ok(source.indexOf(marker) < source.indexOf(versionAssertion))
-    assert.ok(source.indexOf(versionAssertion) < source.indexOf(versionLine))
+
+    assert.equal(firstPass.split(marker).length - 1, 1)
+    assert.equal(firstPass.split(versionAssertion).length - 1, 1)
+    assert.equal(firstPass.split("import { repairAgentSchemaMetadata }").length - 1, 1)
+    assert.ok(firstPass.indexOf(marker) < firstPass.indexOf(versionAssertion))
+    assert.ok(firstPass.indexOf(versionAssertion) < firstPass.indexOf(versionLine))
+
+    applyAgentSchemaRepair(distRoot)
+
+    const source = readFileSync(bundlePath, 'utf8')
+    assert.equal(source, firstPass)
   })
 })
