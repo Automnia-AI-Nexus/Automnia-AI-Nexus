@@ -477,3 +477,30 @@
 - Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; Gateway lifecycle and OpenClaw smokes. No live Gateway restart or provider-backed turn was run.
 - PR #190 first failed its hosted Control Plane run on a stale smoke assertion for the old health-helper name; the assertion now targets the scoped startup helper. Full local OpenClaw smoke passed after ignored runtime bundles were prepared; hosted checks rerun on the updated head.
 - Active leases through 11:00 EST: server/services/gateway/gatewayLifecycleService.ts, tests/gatewayLifecycleService.test.ts, scripts/smoke-openclaw-contracts.mjs, docs/automnia-100-upgrade-sprint.md, and team_communication.md.
+
+## T-044 Current pulse (2026-11-30 11:10 EST)
+
+- PR #190 merged to main as `60990429`; the new work is based on that head on
+  `codex/gateway-stale-health-generation-20261130`.
+- Reproduced a stale lifecycle side effect: a health probe begun for the old
+  child resolved healthy after forced replacement and cleared the replacement
+  child's active startup-migration state. The test failed before the fix.
+- `isGatewayHealthy` now captures the ensure generation and child reference
+  before probing and only applies healthy-state and migration mutations if
+  both still match. The probe's reported boolean remains available to its
+  caller. The regression proves old-child health cannot change the replacement
+  migration or last-healthy timestamp, while the replacement's own healthy
+  probe completes migration.
+- Verification passed: focused regression; full unit suite (1,195 passed,
+  0 failed, 1 platform-dependent skip); app/server/Electron TypeScript checks;
+  changed-file ESLint; Gateway lifecycle smoke; agent-turn control-plane
+  smoke; OpenClaw integration matrix (161/161 tests, 20 adapter contracts);
+  `git diff --check`. The package `typecheck` script's worktree-relative
+  TypeScript path was absent, so checks used the shared root TypeScript binary
+  directly for all three projects. No live Gateway restart was attempted.
+- Current branch is ready for a focused PR. Hosted checks are pending. No
+  provider-backed turn or active-run status check was available, so no live
+  restart was performed.
+- Active leases through 11:40 EST: `server/services/gateway/gatewayLifecycleService.ts`,
+  `tests/gatewayLifecycleService.test.ts`, `docs/automnia-100-upgrade-sprint.md`,
+  and `team_communication.md`.

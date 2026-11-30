@@ -364,6 +364,52 @@ test('a probe started before recovery was paused cannot affect the resumed monit
   harness.service.stopGatewayHealthMonitor()
 })
 
+test('a healthy probe from a replaced Gateway cannot complete the replacement startup', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let probeCount = 0
+  let resolveOldProbe!: (value: { healthy: boolean; payload: unknown }) => void
+  let resolveReplacementProbe!: (value: { healthy: boolean; payload: unknown }) => void
+  const oldProbe = new Promise<{ healthy: boolean; payload: unknown }>((resolve) => { resolveOldProbe = resolve })
+  const replacementProbe = new Promise<{ healthy: boolean; payload: unknown }>((resolve) => { resolveReplacementProbe = resolve })
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupHealthGraceMs: 60_000,
+    startupHealthConfirmTimeoutMs: 50,
+    startupHealthPollMs: 1,
+    healthProbe: () => {
+      probeCount += 1
+      if (probeCount === 1 || probeCount === 4) return Promise.resolve({ healthy: false, payload: null })
+      if (probeCount === 2) return Promise.resolve({ healthy: true, payload: {} })
+      if (probeCount === 3) return oldProbe
+      if (probeCount === 5) return replacementProbe
+      return Promise.resolve({ healthy: false, payload: null })
+    },
+  })
+
+  await harness.service.ensureGatewayRunning()
+  context.mock.timers.tick(15_000)
+  assert.equal(probeCount, 3)
+
+  const restart = harness.service.tryRestartGatewayService({ force: true, reason: 'replace during health probe' })
+  for (let turn = 0; turn < 100 && (harness.spawnCalls < 2 || probeCount < 5); turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(harness.spawnCalls, 2)
+  assert.equal(probeCount, 5)
+  harness.spawnedChildren[1]?.stderr?.emit('data', Buffer.from('startup migrations are already running\n'))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).migration.active, true)
+  const replacementLastHealthyAt = harness.service.gatewayStatusSnapshot(false).lastHealthyAt
+
+  resolveOldProbe({ healthy: true, payload: {} })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).migration.active, true)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).lastHealthyAt, replacementLastHealthyAt)
+  resolveReplacementProbe({ healthy: true, payload: {} })
+  await restart
+  assert.equal(harness.service.gatewayStatusSnapshot(false).migration.active, false)
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('an unexpected process exit schedules recovery without waiting for health or pipe closure', async () => {
   let spawned = false
   let exited = false
