@@ -85,10 +85,16 @@ const pluginToggleHotPath = sectionBlock(
   'async function applyPluginToggleViaGatewayConfigPatch(',
   'async function applyPluginToggleViaLocalConfigWrite(',
 )
+const runtimeSessionAbortPath = sectionBlock(
+  server,
+  'async function requestGatewaySessionAbort(',
+  'async function abortGatewayRuntimeSessionsForClose(',
+)
 for (const [name, block] of [
   ['Telegram settings', telegramSettingsHotPath],
   ['billing route', billingRouteHotPath],
   ['plugin toggle', pluginToggleHotPath],
+  ['runtime session close', runtimeSessionAbortPath],
 ]) {
   assert(
     block.includes('connectControlCenterGatewayClientIfHealthy('),

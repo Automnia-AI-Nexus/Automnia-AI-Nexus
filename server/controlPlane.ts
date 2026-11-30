@@ -3182,15 +3182,23 @@ function gatewayAbortCandidatesForRuntimeClose(input: RuntimeSessionCloseInput) 
 }
 
 async function requestGatewaySessionAbort(candidate: { sessionKey: string; runId?: string; agentId?: string; sessionId?: string }): Promise<GatewayRuntimeSessionAbortResult> {
-  let state: Awaited<ReturnType<typeof ensureControlCenterGatewayClient>>
+  let state: Awaited<ReturnType<typeof connectControlCenterGatewayClientIfHealthy>>
   try {
-    state = await ensureControlCenterGatewayClient(AbortSignal.timeout(5_000))
+    state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(5_000))
   } catch (error) {
     return {
       ...candidate,
       ok: false,
       method: 'gateway-client',
       detail: redactSensitiveText(String(error)),
+    }
+  }
+  if (!state) {
+    return {
+      ...candidate,
+      ok: false,
+      method: 'gateway-client',
+      detail: `gateway is not healthy on port ${GATEWAY_HTTP_PORT}`,
     }
   }
 
