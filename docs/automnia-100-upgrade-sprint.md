@@ -1418,6 +1418,31 @@ than broadening a risky change.
   context did not include the new timer state. The fixture now supplies it;
   rerun current-head checks after this correction. No live desktop/API restart
   or provider-backed agent turn was performed.
-- Work is on `codex/gateway-flap-backoff-20261130`, based on merged
-  `origin/main` at `b90f5b38`; PR #199 is open and awaiting current-head
-  hosted checks after the fixture correction.
+- PR #199 merged to `main` as `e2f611c1` after all current-head hosted checks
+  passed. Post-merge Control Plane CI is in progress at the T-054 pulse start.
+
+## T-054 Keep Gateway reconnect readiness pending across failed handshakes (2026-11-30 18:40 EST)
+
+- Reproduced a premature replacement race in Gateway Chat. After a healthy
+  client disconnected, `onClose` created the pending readiness promise. A
+  failed reconnect handshake then called `onConnectError`, which rejected that
+  promise; `ensureClient()` treated it as a completed reconnect failure and
+  immediately stopped the still-retrying client instead of honoring the
+  configured readiness wait. The new regression failed before the fix because
+  the wait settled within 8 ms instead of remaining pending.
+- Reconnect errors now leave the current readiness promise intact. The promise
+  is reset only when a ready connection first transitions to reconnecting;
+  repeated failed sockets no longer reject it. Initial non-transport handshake
+  errors retain their existing fail-fast behavior, and callers still replace
+  a client after the bounded reconnect wait expires.
+- Verification: Gateway Chat and lightweight client tests 59/59; full unit
+  coverage suite 1,207 passed, 0 failed, 1 platform-dependent skip; server
+  typecheck, targeted ESLint, Gateway Chat smoke, agent-turn control-plane
+  smoke, and `git diff --check` passed. The linked worktree has no local
+  `node_modules`, so the server typecheck used the shared workspace TypeScript
+  executable after the package-script path failed to resolve it.
+- No live Gateway restart or provider-backed agent turn was performed. No
+  startup-time reduction is claimed; the fix avoids premature client
+  replacement and preserves the existing reconnect backoff.
+- Work is on `codex/gateway-reconnect-ready-gate-20261130`, based on merged
+  `origin/main` at `e2f611c1`; push and hosted PR checks are next.
