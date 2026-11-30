@@ -52,6 +52,7 @@ function createHarness(options: {
   defaultsReady?: boolean
   healthCheck?: () => Promise<boolean>
   startError?: () => Error | undefined
+  holdFirstHello?: boolean
   now?: () => number
   deltaText?: string
   execStartupTimeoutMs?: number
@@ -66,6 +67,7 @@ function createHarness(options: {
   let stopped = false
   let clientStarts = 0
   let ensuredGateway = 0
+  let healthMonitorStarts = 0
   const ensureHealthHints: boolean[] = []
   let healthChecks = 0
   const ensuredAgentIds: string[] = []
@@ -87,7 +89,7 @@ function createHarness(options: {
       healthChecks += 1
       return options.healthCheck ? options.healthCheck() : true
     },
-    startGatewayHealthMonitor: () => undefined,
+    startGatewayHealthMonitor: () => { healthMonitorStarts += 1 },
     isGatewayHealthy: async () => {
       healthChecks += 1
       return options.healthCheck ? options.healthCheck() : true
@@ -127,7 +129,7 @@ function createHarness(options: {
           clientStarts += 1
           const startError = options.startError?.()
           if (startError) throw startError
-          queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
+          if (!options.holdFirstHello || clientStarts > 1) queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
         },
         stop: () => {
           stopped = true
@@ -213,8 +215,49 @@ function createHarness(options: {
     get healthChecks() {
       return healthChecks
     },
+    get healthMonitorStarts() {
+      return healthMonitorStarts
+    },
   }
 }
+
+test('passive Gateway approval connections do not start an unhealthy Gateway', async () => {
+  const harness = createHarness({ healthCheck: async () => false })
+
+  assert.equal(await harness.service.ensureClientIfGatewayHealthy(), null)
+  assert.equal(harness.healthChecks, 1)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.healthMonitorStarts, 0)
+  assert.equal(harness.clientStarts, 0)
+})
+
+test('passive Gateway approval connections can reach an externally started Gateway', async () => {
+  const harness = createHarness({ healthCheck: async () => true })
+
+  const state = await harness.service.ensureClientIfGatewayHealthy()
+
+  assert.ok(state?.ready)
+  assert.equal(harness.healthChecks, 1)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.healthMonitorStarts, 0)
+  assert.equal(harness.clientStarts, 1)
+  harness.service.stopClient('test complete')
+})
+
+test('an explicit turn recovers if its shared passive Gateway connection fails', async () => {
+  const harness = createHarness({ healthCheck: async () => true, holdFirstHello: true })
+  const passiveConnection = harness.service.ensureClientIfGatewayHealthy()
+  await waitUntil(() => harness.clientStarts === 1)
+
+  const explicitConnection = harness.service.ensureClient()
+  const [passiveState, explicitState] = await Promise.all([passiveConnection, explicitConnection])
+
+  assert.equal(passiveState, null)
+  assert.ok(explicitState.ready)
+  assert.equal(harness.ensuredGateway, 1)
+  assert.equal(harness.clientStarts, 2)
+  harness.service.stopClient('test complete')
+})
 
 test('compactSession uses the canonical Gateway session key', async () => {
   const harness = createHarness({ compactResult: { ok: true, compacted: true, result: { tokensBefore: 100, tokensAfter: 40 } } })
