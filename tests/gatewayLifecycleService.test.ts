@@ -23,6 +23,9 @@ type HarnessOptions = {
   repairClawTalkResult?: string[]
   repairTelegramResult?: string[]
   startupMaintenanceMode?: 'off' | 'deferred' | 'blocking'
+  startupHealthGraceMs?: number
+  startupHealthConfirmTimeoutMs?: number
+  startupHealthPollMs?: number
   startupOutput?: boolean
   onClawTalkRepair?: () => Promise<void> | void
   onTelegramRepair?: () => Promise<void> | void
@@ -79,9 +82,9 @@ function createHarness(config: HarnessOptions = {}) {
     controlCenterPort: 13337,
     openClawConfigPath: 'test-openclaw.json',
     openClawStateRoot: 'test-state',
-    startupHealthGraceMs: 15_000,
-    startupHealthConfirmTimeoutMs: 50,
-    startupHealthPollMs: 1,
+    startupHealthGraceMs: config.startupHealthGraceMs ?? 15_000,
+    startupHealthConfirmTimeoutMs: config.startupHealthConfirmTimeoutMs ?? 50,
+    startupHealthPollMs: config.startupHealthPollMs ?? 1,
     startupMaintenanceMode: config.startupMaintenanceMode,
     isShuttingDown: () => false,
     isOpenClawRuntimeAvailable: () => config.runtimeAvailable !== false,
@@ -709,6 +712,42 @@ test('Gateway health confirmation starts on the child spawn event without waitin
   assert.equal(healthCalls, 2)
   assert.ok(Date.now() - startedAt < 1_000, 'startup should not wait for the old fixed log fallback')
   assert.equal(harness.spawnCalls, 1)
+})
+
+test('Gateway startup remains healthy through the recorded 363-second cold-start window', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'] })
+  const startupAt = Date.now()
+  const reachedFiveMinutes = deferred()
+  const continueStartup = deferred()
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupHealthConfirmTimeoutMs: 480_000,
+    startupHealthPollMs: 1_500,
+    delayMs: async (ms) => {
+      context.mock.timers.tick(ms)
+      if (Date.now() - startupAt === 300_000) {
+        reachedFiveMinutes.resolve()
+        await continueStartup.promise
+      }
+    },
+    healthProbe: async () => ({ healthy: Date.now() - startupAt >= 363_000, payload: {} }),
+  })
+
+  const pendingReady = harness.service.ensureGatewayReady()
+  await reachedFiveMinutes.promise
+  const atFiveMinutes = harness.service.gatewayStatusSnapshot(false)
+  continueStartup.resolve()
+  const ready = await pendingReady
+  const status = harness.service.gatewayStatusSnapshot(ready)
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(atFiveMinutes.state, 'starting')
+  assert.equal(atFiveMinutes.processRunning, true)
+  assert.equal(ready, true)
+  assert.equal(Date.now() - startupAt, 363_000)
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(status.state, 'healthy')
+  assert.doesNotMatch(harness.logs.map((entry) => entry.message).join('\n'), /health check did not confirm/i)
 })
 
 test('ensureGatewayReady returns healthy without repeating the caller health probe', async () => {

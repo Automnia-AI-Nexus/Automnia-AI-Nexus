@@ -136,10 +136,16 @@
 | tests/runtimeLedgerStore.test.ts | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
 | docs/automnia-100-upgrade-sprint.md | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
 | team_communication.md | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
-| `server/services/gateway/gatewayChatService.ts` | Codex current execution | 04:32 EST | 05:02 EST | T-041 candidate 43 preserve terminal settlement across requester disconnect |
-| `tests/gatewayChatService.test.ts` | Codex current execution | 04:32 EST | 05:02 EST | T-041 disconnect-after-terminal regression |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 04:32 EST | 05:02 EST | T-041 record candidate 43 evidence |
-| `team_communication.md` | Codex current execution | 04:32 EST | 05:02 EST | T-041 pulse and file lease handoff |
+| `server/services/gateway/gatewayChatService.ts` | Released | 04:32 EST | 05:02 EST | T-041 candidate 43 merged in PR #179 |
+| `tests/gatewayChatService.test.ts` | Released | 04:32 EST | 05:02 EST | T-041 candidate 43 regression merged in PR #179 |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 04:32 EST | 05:02 EST | T-041 candidate 43 evidence merged in PR #179 |
+| `team_communication.md` | Released | 04:32 EST | 05:02 EST | T-041 pulse and file leases released after PR #179 |
+| `server/controlPlane.ts` | Released | 04:58 EST | 05:14 EST | T-041 candidate 20 raise managed startup health confirmation window |
+| `tests/gatewayLifecycleService.test.ts` | Released | 04:58 EST | 05:14 EST | T-041 candidate 20 delayed-ready regression |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 04:58 EST | 05:14 EST | T-041 candidate 20 evidence recorded after rebase; candidate 43 preserved |
+| `team_communication.md` | Released | 05:10 EST | 05:14 EST | T-041 merge and pulse record updated under mutex |
+| `scripts/smoke-openclaw-contracts.mjs` | Released | 05:20 EST | 05:22 EST | T-041 startup timeout contract now matches the 480-second default and 600-second cap |
+| `team_communication.md` | Released | 05:20 EST | 05:22 EST | T-041 CI failure and focused smoke correction recorded |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -365,3 +371,10 @@
 - Candidate 43 reproduced a settlement bug: after a Gateway final event, caller cancellation during transcript expansion changed the already-settled run to `aborted`. Gateway transcript recovery now uses bounded requests independent of the caller signal; Runtime Monitor keeps the terminal status and output preview, and a warning log records that delivery was interrupted. Cancellation before a Gateway terminal event still aborts the run.
 - Verification passed: Gateway Chat tests 44/44; full unit suite 1,170 passed, 0 failed, 1 platform-dependent skip; OpenClaw integration matrix 152/152 (20 contracts); server typecheck, changed-file ESLint, and server build. No live Gateway restart or provider-backed turn was performed.
 - Work is on `codex/gateway-requester-settlement-20261130`, based on merged `origin/main` at `7a9e535d`; the focused PR is next.
+
+## T-041 Current pulse (2026-11-30 05:22 EST)
+- PR #179 merged to main as f7e5bdaf after all hosted checks passed, including both control-plane runs, Windows installer packaging, macOS and Ubuntu validation, architecture, and report.
+- Candidate 20 addresses a measured readiness mismatch: a cold-start trace reached health at about 363 seconds, beyond the previous five-minute confirmation deadline. The managed default is now eight minutes, configurable up to ten minutes; an alive process remains starting through the five-minute point.
+- Verification passed: Gateway lifecycle tests 36/36; full unit suite 1,171 passed, 0 failed, 1 platform-dependent skip; OpenClaw integration matrix 153/153 across 20 adapter contracts; server typecheck, changed-file ESLint, git diff check, and 4.1 MB server build. No live Gateway restart or provider-backed turn was performed.
+- The first full-suite attempt found this worktree lacked ignored OpenClaw vendor outputs; prepare:openclaw-vendor materialized them and the rerun passed.
+- Candidate 20 is committed as 0b456aa9 on codex/gateway-startup-deadline-20261130, rebased on origin/main at f7e5bdaf. PR #180 is open. Both hosted Windows Control Plane runs failed because the source smoke still expected 300_000; all other checks passed. Updated the smoke to assert the 480_000 default and 600_000 cap, and the focused OpenClaw contract smoke and ESLint pass. The broader local OpenClaw smoke then reached a missing ignored runtime-bundle output; CI prepares that artifact before running the same smoke. Pushing the correction for a hosted rerun.

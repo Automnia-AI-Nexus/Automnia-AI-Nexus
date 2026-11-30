@@ -225,11 +225,13 @@ measure or reproduce before modifying behavior.
     does not launch a conflicting direct process.
     Proof: supervised, foreign, and absent process fixtures.
 
-20. [Evidence first, P1] Preserve a non-destructive "still starting" state.
+20. [Implemented, P1] Preserve a non-destructive "still starting" state.
     Target: Gateway health/readiness presentation.
-    Work: distinguish a long startup from failure; retain retry/recovery
-    actions without an automatic kill-and-relaunch loop.
-    Proof: delayed-ready test and no extra child spawn assertion.
+    Work: allow up to 8 minutes by default (10-minute configuration cap) for a
+    managed Gateway cold start to answer health, keeping the live process in
+    the starting state instead of declaring it unresponsive at five minutes.
+    Proof: delayed-ready regression confirms readiness after the recorded
+    363-second cold-start trace with a single spawn and no timeout warning.
 
 ## B. Agent-turn dispatch, streaming, and cancellation
 

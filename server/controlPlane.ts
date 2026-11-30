@@ -3789,8 +3789,8 @@ const GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS = (() => {
   // Multi-agent Gateway cold starts can spend several minutes preparing durable
   // stores before /healthz answers; keep the managed process alive through that
   // startup instead of declaring it failed while it is still making progress.
-  const configured = Number(process.env.CONTROL_CENTER_GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS || 300_000)
-  return Number.isFinite(configured) ? Math.max(10_000, Math.min(300_000, configured)) : 300_000
+  const configured = Number(process.env.CONTROL_CENTER_GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS || 480_000)
+  return Number.isFinite(configured) ? Math.max(10_000, Math.min(600_000, configured)) : 480_000
 })()
 const GATEWAY_STARTUP_HEALTH_POLL_MS = (() => {
   const configured = Number(process.env.CONTROL_CENTER_GATEWAY_STARTUP_HEALTH_POLL_MS || 1_500)
