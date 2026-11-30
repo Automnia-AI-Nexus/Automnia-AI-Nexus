@@ -59,6 +59,7 @@ function createHarness(options: {
   onChatSend?: () => void
   defaultsReady?: boolean
   healthCheck?: () => Promise<boolean>
+  waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startError?: () => Error | undefined
   holdFirstHello?: boolean
   now?: () => number
@@ -97,6 +98,7 @@ function createHarness(options: {
       healthChecks += 1
       return options.healthCheck ? options.healthCheck() : true
     },
+    waitForGatewayAdmission: options.waitForGatewayAdmission,
     startGatewayHealthMonitor: () => { healthMonitorStarts += 1 },
     isGatewayHealthy: async () => {
       healthChecks += 1
@@ -315,6 +317,38 @@ test('a cancelled request does not prepare or dispatch Gateway work', async () =
   assert.equal(harness.ensuredGateway, 0)
   assert.deepEqual(harness.ensuredAgentIds, [])
   assert.equal(harness.finishes.length, 0)
+})
+
+test('cancelling during restart admission skips Gateway startup and attachment scanning', async () => {
+  let admissionWaitStarted = false
+  let attachmentScans = 0
+  const harness = createHarness({
+    waitForGatewayAdmission: async (signal) => {
+      admissionWaitStarted = true
+      await new Promise<void>((_resolve, reject) => {
+        const abort = () => reject(Object.assign(new Error('Gateway admission wait aborted'), { name: 'AbortError' }))
+        if (signal?.aborted) abort()
+        else signal?.addEventListener('abort', abort, { once: true })
+      })
+    },
+    prepareAttachments: async () => {
+      attachmentScans += 1
+      return []
+    },
+  })
+  const controller = new AbortController()
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'cancel during restart admission', attachments: [{ name: 'large-upload.zip' }],
+    sessionId: 'cancel-during-admission', thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  })
+
+  await waitUntil(() => admissionWaitStarted)
+  controller.abort()
+  await assert.rejects(run, { name: 'AbortError' })
+  assert.equal(attachmentScans, 0)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.requests.length, 0)
+  harness.service.stopClient('test complete')
 })
 
 test('active Gateway turn defers config edits, preserves newer revisions, and dispatches once', async () => {
@@ -570,6 +604,55 @@ test('cancellation during attachment preparation prevents Gateway dispatch', asy
   await assert.rejects(run, { name: 'AbortError' })
   assert.equal(harness.requests.some((entry) => entry.method === 'chat.send'), false)
   assert.equal(harness.finishes.length, 0)
+  harness.service.stopClient('test complete')
+})
+
+test('Gateway Chat reports preparation, connection, and dispatch stages with bounded timings', async () => {
+  let releaseAttachments!: () => void
+  let attachmentsStarted = false
+  const order: string[] = []
+  const harness = createHarness({
+    prepareAttachments: async () => {
+      attachmentsStarted = true
+      await new Promise<void>((resolve) => { releaseAttachments = resolve })
+      return [{ type: 'image', data: 'private-attachment-marker' }]
+    },
+    onChatSend: () => order.push('chat.send'),
+  })
+  const progress: Array<Record<string, unknown>> = []
+  const stream = harness.service.registerStreamObserver((event, data) => {
+    if (event !== 'progress') return
+    progress.push(data)
+    if (data.phase === 'dispatch') order.push('dispatch-progress')
+  })
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'inspect this image', attachments: [{ name: 'private-attachment-marker' }],
+    sessionId: 'staged-preparation', thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+    streamObserverId: stream.observer.id,
+  })
+
+  await waitUntil(() => attachmentsStarted)
+  assert.equal(progress.some((entry) => entry.phase === 'gateway-admission'), false)
+  assert.equal(progress.some((entry) => entry.phase === 'gateway-connection'), false)
+  assert.equal(progress.some((entry) => entry.phase === 'dispatch'), false)
+
+  releaseAttachments()
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const phases = progress.filter((entry) => typeof entry.phase === 'string').map((entry) => entry.phase)
+  assert.deepEqual(phases, ['gateway-admission', 'gateway-connection', 'dispatch'])
+  const connection = progress.find((entry) => entry.phase === 'gateway-connection')!
+  const timings = connection.preparationTimingsMs as Record<string, unknown>
+  assert.equal(typeof timings.prewarm, 'number')
+  assert.equal(typeof timings.attachments, 'number')
+  assert.equal(Number(timings.prewarm) >= 0 && Number(timings.prewarm) <= 3_600_000, true)
+  assert.equal(Number(timings.attachments) >= 0 && Number(timings.attachments) <= 3_600_000, true)
+  assert.deepEqual(order, ['dispatch-progress', 'chat.send'])
+  assert.equal(JSON.stringify(progress).includes('private-attachment-marker'), false)
+  assert.deepEqual(
+    progress.map((entry) => entry.elapsedMs),
+    [...progress.map((entry) => entry.elapsedMs)].sort((left, right) => Number(left) - Number(right)),
+  )
+  assert.equal((await run).code, 0)
   harness.service.stopClient('test complete')
 })
 
