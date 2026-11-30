@@ -438,10 +438,18 @@ measure or reproduce before modifying behavior.
     release and admission ordering.
     Proof: one completion, no replay, and no lost config revision.
 
-42. [Evidence first, P1] Verify subagent results survive Gateway restart.
-    Target: packaged OpenClaw recovery smoke.
-    Work: exercise a synthetic subagent completion during supervised restart.
-    Proof: result delivered once with a recovery receipt.
+42. [Implemented, P1] Preserve the parent result when a Gateway reconnect
+    catches a completed subagent before the parent turn finishes.
+    Target: Gateway chat reconnect recovery and Runtime Monitor lifecycle log.
+    Work: keep a parent waiter open when reconnect history contains only the
+    child's completion; recover the parent terminal message on the next
+    snapshot and emit one bounded recovery receipt from saved history.
+    Proof: regression fixture reports the child result first and the parent
+    result second after reconnect. It delivers the parent answer once from one
+    `chat.send`, completes one run record, and emits one recovery
+    receipt. Gateway Chat tests 48/48, server typecheck, changed-file ESLint,
+    `git diff --check`, Gateway Chat smoke, and agent-turn control-plane smoke
+    passed. No live Gateway restart or provider-backed turn was run.
 
 43. [Implemented, P1] Preserve Gateway settlement when the requester disconnects.
     Target: Gateway chat service and Runtime Monitor receipts.

@@ -135,6 +135,7 @@ type GatewayChatRunWaiter = {
   streamedText: string
   message: string
   recoveryPending: boolean
+  recoveredFromTranscript: boolean
   recoveryVersion: number
   recoveryInFlight: boolean
   recoveryAttempts: number
@@ -1436,6 +1437,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
 
       const terminal = gatewayHistoryTerminalPayload(messages, waiter.runId)
       if (terminal) {
+        waiter.recoveredFromTranscript = true
         if (waiter.recoveryVersion === recoveryVersion) {
           waiter.recoveryPending = false
           waiter.recoveryAttempts = 0
@@ -1906,7 +1908,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     streamObserverId?: string
     message: string
     signal?: AbortSignal
-  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string }> {
+  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string; recoveredFromTranscript: boolean }> {
     if (params.signal?.aborted) {
       return Promise.reject(Object.assign(new Error('gateway chat run aborted'), { name: 'AbortError' }))
     }
@@ -1930,6 +1932,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         streamedText: '',
         message: params.message,
         recoveryPending: false,
+        recoveredFromTranscript: false,
         recoveryVersion: 0,
         recoveryInFlight: false,
         recoveryAttempts: 0,
@@ -1938,7 +1941,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         timer,
         resolve: (payload) => {
           cleanup()
-          resolve({ payload, toolEventCount: waiter.toolEventCount, streamedText: waiter.streamedText })
+          resolve({
+            payload,
+            toolEventCount: waiter.toolEventCount,
+            streamedText: waiter.streamedText,
+            recoveredFromTranscript: waiter.recoveredFromTranscript,
+          })
         },
         reject: (error) => {
           cleanup()
@@ -2208,6 +2216,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const final = await finalPromise
       const finalPayload = final.payload
       const finalState = gatewayPayloadChatState(finalPayload) || 'final'
+      if (final.recoveredFromTranscript) {
+        options.pushGatewayLog(
+          'lifecycle',
+          `Gateway reconnect recovered the terminal result for chat run ${runId} from saved history.`,
+        )
+      }
       // The Gateway terminal event settles the run independently of whether
       // the HTTP/SSE requester is still connected. Keep its bounded history
       // expansion alive so a lost terminal payload can still be persisted in
