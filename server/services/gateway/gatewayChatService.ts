@@ -1860,7 +1860,6 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     sessionKey: string
     agentId: string
     messageId: string
-    signal?: AbortSignal
   }) {
     if (!params.messageId) return ''
     const response = await params.client.request('chat.message.get', {
@@ -1868,11 +1867,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       agentId: params.agentId,
       messageId: params.messageId,
       maxChars: messageGetMaxChars,
-    }, { timeoutMs: 10_000, signal: params.signal }).catch(() => {
-      if (params.signal?.aborted) throw gatewayChatAbortError()
-      return null
-    })
-    params.signal?.throwIfAborted()
+    }, { timeoutMs: 10_000 }).catch(() => null)
     if (!isLooseRecord(response) || response.ok !== true) return ''
     const text = options.sanitizeUserVisibleRuntimeText(gatewayChatMessageText(response.message))
     return isVisibleGatewayAssistantText(text) && !isGatewayHistoryPlaceholder(text) ? text : ''
@@ -2178,6 +2173,17 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const final = await finalPromise
       const finalPayload = final.payload
       const finalState = gatewayPayloadChatState(finalPayload) || 'final'
+      // The Gateway terminal event settles the run independently of whether
+      // the HTTP/SSE requester is still connected. Keep its bounded history
+      // expansion alive so a lost terminal payload can still be persisted in
+      // the Runtime Monitor receipt after a client disconnect.
+      if (params.signal?.aborted) {
+        options.pushGatewayLog(
+          'gateway',
+          `Requester disconnected after Gateway run ${runId} settled; its terminal receipt is in Runtime Monitor.`,
+          'warning',
+        )
+      }
       const finalText = options.sanitizeUserVisibleRuntimeText(gatewayChatMessageText(finalPayload.message))
       const finalTextIsVisible = isVisibleGatewayAssistantText(finalText) && !isGatewayProtocolStatusText(finalText)
       // The Gateway's terminal event is the fastest authoritative reply when
@@ -2185,19 +2191,14 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // partial terminal payloads, where it supplies the display-normalized
       // transcript entry and a possible chat.message.get expansion.
       const shouldReadHistory = !finalTextIsVisible
-      if (shouldReadHistory) params.signal?.throwIfAborted()
       const history = shouldReadHistory
         ? await state.client.request('chat.history', {
             sessionKey,
             agentId: params.agentId,
             limit: historyLimit,
             maxChars: historyMaxChars,
-          }, { timeoutMs: 10_000, signal: params.signal }).catch(() => {
-            if (params.signal?.aborted) throw gatewayChatAbortError()
-            return null
-          })
+          }, { timeoutMs: 10_000 }).catch(() => null)
         : null
-      params.signal?.throwIfAborted()
       const historyReply = gatewayChatHistoryReply(history)
       const fullHistoryText = historyReply.placeholder || !historyReply.text
         ? await readGatewayChatMessageText({
@@ -2205,7 +2206,6 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             sessionKey,
             agentId: params.agentId,
             messageId: historyReply.messageId,
-            signal: params.signal,
           })
         : ''
       const candidateHistoryText = fullHistoryText || historyReply.text

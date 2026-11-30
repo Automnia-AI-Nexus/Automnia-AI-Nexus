@@ -391,12 +391,19 @@ measure or reproduce before modifying behavior.
     Work: exercise a synthetic subagent completion during supervised restart.
     Proof: result delivered once with a recovery receipt.
 
-43. [Evidence first, P1] Preserve requester settlement separately from
-    delivery success.
-    Target: Gateway chat service and activity receipts.
-    Work: a delivered result must not be consumed twice after a client
-    disconnect; a delivery failure must remain visible.
-    Proof: disconnect-after-complete fixture.
+43. [Implemented, P1] Preserve Gateway settlement when the requester disconnects.
+    Target: Gateway chat service and Runtime Monitor receipts.
+    Progress: a Gateway terminal event now settles the run independently of
+    the HTTP/SSE request. Bounded `chat.history` and `chat.message.get`
+    transcript recovery continue without the request abort signal, so the
+    completed status and bounded output preview remain in the durable recent-run
+    receipt. A disconnect warning makes delivery loss visible; aborts before a
+    terminal event still cancel the run and never replay `chat.send`.
+    Proof: fixtures cover disconnect immediately after a visible final and
+    during delayed `chat.history` and `chat.message.get` recovery; they retain
+    one completed result from one `chat.send`. All 44 Gateway Chat tests pass;
+    the full unit suite passed 1,170 tests, with one platform-dependent skip;
+    server typecheck and changed-file ESLint passed.
 
 44. [Evidence first, P1] Verify append-only provider history through a long
     tool turn.
@@ -1053,3 +1060,19 @@ than broadening a risky change.
 - Candidate 98 work is on fresh branch
   `codex/gateway-maintenance-idle-20261130`, based on `origin/main` at
   `fd729b88`.
+
+## T-041 Current pulse (2026-11-30 04:32 EST)
+
+- PR #178 merged to `main` as `7a9e535d`; post-merge Cross-Platform Quality,
+  Control Plane CI, and both architecture workflows passed.
+- Candidate 43 reproduced a settlement bug: after a Gateway final event,
+  caller cancellation during transcript expansion changed the already-settled
+  run to `aborted`. Gateway transcript recovery now uses bounded requests
+  independent of the caller signal; Runtime Monitor keeps the terminal status
+  and output preview, and a warning log records that delivery was interrupted.
+  Cancellation before a Gateway terminal event still aborts the run.
+- Verification passed: Gateway Chat tests 44/44; full unit suite 1,170 passed,
+  0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint.
+  No live Gateway restart or provider-backed turn was performed.
+- Work is on `codex/gateway-requester-settlement-20261130`, based on merged
+  `origin/main` at `7a9e535d`; PR and hosted checks are next.

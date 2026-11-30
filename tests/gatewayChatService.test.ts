@@ -48,7 +48,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 2_000) {
 function createHarness(options: {
   history?: unknown
   startup?: unknown | ((params: unknown) => unknown)
-  messageGet?: unknown
+  messageGet?: unknown | ((params: unknown, requestOptions?: { timeoutMs?: number | null; signal?: AbortSignal }) => unknown)
   finalPayload?: Record<string, unknown> | ((runId: string) => Record<string, unknown>)
   suppressFinal?: boolean
   sendError?: Error | (() => Error | undefined)
@@ -188,7 +188,9 @@ function createHarness(options: {
               : options.startup ?? { messages: [] }
           }
           if (method === 'chat.message.get') {
-            return options.messageGet ?? { ok: true, message: { text: 'Full final' } }
+            return typeof options.messageGet === 'function'
+              ? options.messageGet(params, requestOptions)
+              : options.messageGet ?? { ok: true, message: { text: 'Full final' } }
           }
           if (method === 'chat.abort') return { ok: true }
           if (method === 'exec.approval.list') return options.pendingApprovals ?? []
@@ -896,22 +898,13 @@ test('runTurn falls back to chat.message.get for placeholder history rows', asyn
   assert.equal(harness.finishes.at(-1)?.status, 'completed')
 })
 
-test('runTurn aborts transcript recovery when the request is cancelled after a terminal event', async () => {
+test('a requester disconnect after a visible terminal event keeps the Gateway result settled', async () => {
   const controller = new AbortController()
-  let historySignal: AbortSignal | undefined
-  const harness = createHarness({
-    finalPayload: (runId) => ({ runId, state: 'final' }),
-    history: (_params: unknown, requestOptions?: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
-      historySignal = requestOptions?.signal
-      const onAbort = () => reject(Object.assign(new Error('chat.history aborted'), { name: 'AbortError' }))
-      if (historySignal?.aborted) onAbort()
-      else historySignal?.addEventListener('abort', onAbort, { once: true })
-    }),
-  })
+  const harness = createHarness({ suppressFinal: true })
 
   const pending = harness.service.runTurn({
     agentId: 'agent-history-abort',
-    message: 'wait for transcript recovery',
+    message: 'disconnect after terminal reply',
     sessionId: 'session-history-abort',
     thinking: 'off',
     timeoutMs: 1000,
@@ -919,16 +912,23 @@ test('runTurn aborts transcript recovery when the request is cancelled after a t
     signal: controller.signal,
   })
 
-  try {
-    await waitUntil(() => harness.requests.some((request) => request.method === 'chat.history'))
-    assert.equal(historySignal, controller.signal)
-    controller.abort()
-    await assert.rejects(pending, { name: 'AbortError' })
-    assert.equal(harness.finishes.at(-1)?.status, 'aborted')
-  } finally {
-    controller.abort()
-    harness.service.stopClient('transcript recovery cancellation test complete')
-  }
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({
+    event: 'chat',
+    payload: { runId, state: 'final', message: { text: 'Gateway completed before disconnect.' } },
+  })
+  // The terminal event removes the request-abort listener before the
+  // continuation projects and persists the authoritative Gateway result.
+  controller.abort()
+
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.equal(JSON.parse(result.stdout).text, 'Gateway completed before disconnect.')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.finishes.at(-1)?.output.stdout, 'Gateway completed before disconnect.')
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /Requester disconnected after Gateway run .* terminal receipt is in Runtime Monitor/)
 })
 
 test('runTurn isolates fresh Gateway chat turns from stable requested session keys', async () => {
@@ -1147,6 +1147,95 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
   assert.equal(harness.finishes.at(-1)?.status, 'completed')
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
+})
+
+test('a requester disconnect after Gateway completion does not erase the settled result', async () => {
+  const controller = new AbortController()
+  let resolveHistory!: (value: unknown) => void
+  let signalPassedToHistory: AbortSignal | undefined
+  let markHistoryStarted!: () => void
+  const historyStarted = new Promise<void>((resolve) => { markHistoryStarted = resolve })
+  const harness = createHarness({
+    suppressFinal: true,
+    history: (_params: unknown, requestOptions?: { signal?: AbortSignal }) => {
+      signalPassedToHistory = requestOptions?.signal
+      markHistoryStarted()
+      return new Promise((resolve) => { resolveHistory = resolve })
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-disconnect-after-final',
+    message: 'disconnect after completion',
+    sessionId: 'session-disconnect-after-final',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+    signal: controller.signal,
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: '' } } })
+  await historyStarted
+  controller.abort()
+  resolveHistory({ messages: [
+    { role: 'user', idempotencyKey: runId, text: 'disconnect after completion' },
+    { role: 'assistant', __openclaw: { runId }, text: 'Recovered completed answer' },
+  ] })
+
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.equal(JSON.parse(result.stdout).text, 'Recovered completed answer')
+  assert.equal(signalPassedToHistory, undefined)
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 1)
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.finishes.at(-1)?.output.stdout, 'Recovered completed answer')
+})
+
+test('a requester disconnect during bounded message expansion keeps the Gateway result visible', async () => {
+  const controller = new AbortController()
+  let resolveMessage!: (value: unknown) => void
+  let signalPassedToMessageGet: AbortSignal | undefined
+  let markMessageGetStarted!: () => void
+  const messageGetStarted = new Promise<void>((resolve) => { markMessageGetStarted = resolve })
+  const harness = createHarness({
+    suppressFinal: true,
+    history: { messages: [
+      { role: 'user', text: 'disconnect during message expansion' },
+      { role: 'assistant', text: '[chat.history omitted: message too large]', __openclaw: { id: 'large-final' } },
+    ] },
+    messageGet: (_params: unknown, requestOptions?: { signal?: AbortSignal }) => {
+      signalPassedToMessageGet = requestOptions?.signal
+      markMessageGetStarted()
+      return new Promise((resolve) => { resolveMessage = resolve })
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-message-expansion-disconnect',
+    message: 'disconnect during message expansion',
+    sessionId: 'session-message-expansion-disconnect',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+    signal: controller.signal,
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: '' } } })
+  await messageGetStarted
+  controller.abort()
+  resolveMessage({ ok: true, message: { text: 'Expanded Gateway answer' } })
+
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.equal(JSON.parse(result.stdout).text, 'Expanded Gateway answer')
+  assert.equal(signalPassedToMessageGet, undefined)
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 1)
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.finishes.at(-1)?.output.stdout, 'Expanded Gateway answer')
 })
 
 test('Gateway reconnect retries a transient terminal-history read failure', async () => {
