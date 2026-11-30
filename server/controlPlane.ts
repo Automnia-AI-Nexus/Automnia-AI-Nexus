@@ -3886,7 +3886,7 @@ const gatewayChatService = createGatewayChatService({
   fastAutoOnSeconds: DEFAULT_OPENCLAW_FAST_AUTO_ON_SECONDS,
   getGatewayAuthEnv,
   isShuttingDown: () => shuttingDown,
-  ensureGatewayRunning,
+  ensureGatewayRunning: (initialHealthCheckKnownUnhealthy) => ensureGatewayRunning(false, initialHealthCheckKnownUnhealthy),
   waitForGatewayAdmission: (signal) => gatewayLifecycleRef.current?.waitForGatewayAdmission(signal) || Promise.resolve(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
@@ -4420,13 +4420,13 @@ function stopGatewayHealthMonitor(): void {
   gatewayLifecycle.stopGatewayHealthMonitor()
 }
 
-async function ensureGatewayRunning(explicit = false): Promise<void> {
+async function ensureGatewayRunning(explicit = false, initialHealthCheckKnownUnhealthy = false): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway start blocked by the Automnia traffic gate.', 'warning')
     return
   }
-  return gatewayLifecycle.ensureGatewayRunning(explicit)
+  return gatewayLifecycle.ensureGatewayRunning(explicit, initialHealthCheckKnownUnhealthy)
 }
 
 function stopGateway(): void {

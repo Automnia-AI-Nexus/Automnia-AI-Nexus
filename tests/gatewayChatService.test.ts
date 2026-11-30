@@ -65,6 +65,7 @@ function createHarness(options: {
   let gatewayClient: GatewayClientLike | null = null
   let stopped = false
   let ensuredGateway = 0
+  const ensureHealthHints: boolean[] = []
   let healthChecks = 0
   const ensuredAgentIds: string[] = []
 
@@ -78,8 +79,9 @@ function createHarness(options: {
     fastAutoOnSeconds: 60,
     getGatewayAuthEnv: () => ({ OPENCLAW_GATEWAY_TOKEN: 'test-token' }),
     isShuttingDown: () => false,
-    ensureGatewayRunning: async () => {
+    ensureGatewayRunning: async (initialHealthCheckKnownUnhealthy) => {
       ensuredGateway += 1
+      ensureHealthHints.push(initialHealthCheckKnownUnhealthy === true)
     },
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => {
@@ -199,6 +201,7 @@ function createHarness(options: {
     get ensuredGateway() {
       return ensuredGateway
     },
+    ensureHealthHints,
     get healthChecks() {
       return healthChecks
     },
@@ -329,6 +332,7 @@ test('Gateway prewarm starts an offline Gateway and verifies it before connectin
   await harness.service.prewarm('offline')
   assert.equal(harness.healthChecks, 2)
   assert.equal(harness.ensuredGateway, 1)
+  assert.deepEqual(harness.ensureHealthHints, [true])
   assert.ok(harness.client)
   harness.service.stopClient('test complete')
 })

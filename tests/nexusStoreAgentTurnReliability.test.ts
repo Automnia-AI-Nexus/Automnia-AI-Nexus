@@ -62,3 +62,38 @@ test('an accepted Gateway stream disconnect is surfaced without a buffered resen
   assert.match(failedTurn.response, /may still be running/i)
   assert.equal(useNexusStore.getState().busyAgentIds.includes(agentId), false)
 })
+
+test('a completed Gateway stream leaves the agent response finalized and ready for another turn', async () => {
+  fetchCalls.length = 0
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode([
+        'event: start\ndata: {"transport":"gateway-chat","sessionKey":"agent:alpha:main"}\n\n',
+        'event: delta\ndata: {"text":"Gateway turn "}\n\n',
+        'event: final\ndata: {"ok":true,"reply":"Gateway turn finished","runtimeTransport":"gateway-chat"}\n\n',
+      ].join('')))
+      controller.close()
+    },
+  })
+  nextResponse = new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+  })
+
+  const initial = useNexusStore.getState()
+  const agentId = initial.agents[0]?.id
+  assert.ok(agentId, 'the store should have a seeded agent for the turn')
+  await initial.sendPromptToAgent(agentId, 'finish the active run')
+
+  assert.equal(fetchCalls.length, 1, 'a healthy Gateway stream should stay on the streaming route')
+  const completedTurn = useNexusStore.getState().agentResponses.find((response) =>
+    response.agentId === agentId && response.prompt.includes('finish the active run'),
+  )
+  assert.ok(completedTurn, 'the completed turn should remain visible in Agent Chat')
+  assert.equal(completedTurn.ok, true)
+  assert.equal(completedTurn.streaming, false)
+  assert.equal(completedTurn.response, 'Gateway turn finished')
+  assert.equal(completedTurn.sessionKey, 'agent:alpha:main')
+  assert.equal(useNexusStore.getState().busyAgentIds.includes(agentId), false)
+})

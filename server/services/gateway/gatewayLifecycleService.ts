@@ -960,7 +960,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     options.invalidateRuntimeStatusCache()
   }
 
-  async function ensureGatewayRunning(explicit = false): Promise<void> {
+  async function ensureGatewayRunning(explicit = false, initialHealthCheckKnownUnhealthy = false): Promise<void> {
     if (pluginOfflineMutationPending > 0) {
       await pluginOfflineMutationQueue
       return ensureGatewayRunning(explicit)
@@ -976,7 +976,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
     if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
     startGatewayHealthMonitor()
-    return ensureGatewayRunningIfAllowed()
+    return ensureGatewayRunningIfAllowed(initialHealthCheckKnownUnhealthy)
   }
 
   function isGatewayEnsureCurrent(generation: number): boolean {
@@ -1047,7 +1047,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
   }
 
-  async function ensureGatewayRunningIfAllowed(): Promise<void> {
+  async function ensureGatewayRunningIfAllowed(initialHealthCheckKnownUnhealthy = false): Promise<void> {
     if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
     const generation = gatewayEnsureGeneration
     if (gatewayEnsureInFlight) {
@@ -1059,7 +1059,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
     gatewayEnsureStartedAtMs = Date.now()
     gatewayEnsureInFlightGeneration = generation
-    gatewayEnsureInFlight = ensureGatewayRunningInner(generation).finally(() => {
+    gatewayEnsureInFlight = ensureGatewayRunningInner(generation, initialHealthCheckKnownUnhealthy).finally(() => {
       gatewayEnsureInFlight = null
       gatewayEnsureInFlightGeneration = null
       gatewayEnsureStartedAtMs = 0
@@ -1067,9 +1067,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     return gatewayEnsureInFlight
   }
 
-  async function ensureGatewayRunningInner(generation: number): Promise<void> {
+  async function ensureGatewayRunningInner(generation: number, initialHealthCheckKnownUnhealthy = false): Promise<void> {
     if (!isGatewayEnsureCurrent(generation)) return
-    if (await isGatewayHealthy()) {
+    if (!initialHealthCheckKnownUnhealthy && await isGatewayHealthy()) {
       if (!isGatewayEnsureCurrent(generation)) return
       gatewayStartupGraceUntilMs = 0
       if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {

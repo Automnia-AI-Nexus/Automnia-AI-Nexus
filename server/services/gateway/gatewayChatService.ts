@@ -152,7 +152,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   fastAutoOnSeconds: number
   getGatewayAuthEnv: () => Record<string, string>
   isShuttingDown: () => boolean
-  ensureGatewayRunning: () => Promise<void>
+  ensureGatewayRunning: (initialHealthCheckKnownUnhealthy?: boolean) => Promise<void>
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
@@ -1499,7 +1499,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const healthy = await options.isGatewayHealthy()
     ensureCurrent()
     if (!healthy) {
-      await options.ensureGatewayRunning()
+      await options.ensureGatewayRunning(true)
       ensureCurrent()
       const ready = await options.isGatewayHealthy()
       ensureCurrent()
