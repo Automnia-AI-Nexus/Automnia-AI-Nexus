@@ -115,6 +115,14 @@ export const FALLBACK_MODELS: Array<{ id: string; alias?: string }> = [
   // remains authoritative for account and deployment availability.
   { id: 'openai/gpt-6.2-astra', alias: 'GPT-6.2 Astra (frontier)' },
   { id: 'openai/gpt-6.2-sol', alias: 'GPT-6.2 Sol (balanced)' },
+  { id: 'openai/gpt-6.1-sol', alias: 'GPT-6.1 Sol' },
+  { id: 'openai/gpt-6.1-terra', alias: 'GPT-6.1 Terra (fast)' },
+  { id: 'openai/gpt-6-astra', alias: 'GPT-6 Astra' },
+  { id: 'openai/gpt-6-sol', alias: 'GPT-6 Sol' },
+  { id: 'openai/gpt-6-luna', alias: 'GPT-6 Luna (efficient)' },
+  { id: 'openai/gpt-5.6-sol', alias: 'GPT-5.6 Sol' },
+  { id: 'openai/gpt-5.6-terra', alias: 'GPT-5.6 Terra' },
+  { id: 'openai/gpt-5.6-luna', alias: 'GPT-5.6 Luna' },
   // Automnia is a provider-backed billing route. Keep its bounded hosted
   // fallback chain in the shared catalog so the Gateway can fail over without
   // ever leaving the hosted credits boundary.

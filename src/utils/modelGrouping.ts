@@ -102,7 +102,7 @@ const splitModelId = (modelId: string) => {
 
 const isOpenAiCodexSubscriptionModel = (modelId: string) => {
   const { provider, model } = splitModelId(modelId)
-  return /^(openai|openai-codex|codex)$/i.test(provider) && /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
+  return /^(openai|openai-codex|codex)$/i.test(provider) && /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
 }
 
 const modelProviderForGrouping = (model: ModelOptionLike) => {

@@ -14,7 +14,12 @@ function normalizedOpenAiModel(model: string) {
 }
 
 export function isOpenAiAstraModel(model: string) {
-  return /^gpt-6-astra(?:$|[-@])/.test(normalizedOpenAiModel(model))
+  return /^gpt-6(?:\.\d+)?-astra(?:$|[-@])/.test(normalizedOpenAiModel(model))
+}
+
+export function isOpenAiLowMinimumReasoningModel(model: string) {
+  const normalized = normalizedOpenAiModel(model)
+  return isOpenAiAstraModel(normalized) || /^gpt-6\.(?:1|2)-sol(?:$|[-@])/.test(normalized)
 }
 
 /**
@@ -38,25 +43,33 @@ function parsedOpenAiGpt5Minor(model: string): number | null {
   return match[1] ? Number(match[1]) : 0
 }
 
+function isOpenAiGpt6Model(model: string) {
+  return /^gpt-6(?:\.\d+)?(?:$|[-@])/.test(normalizedOpenAiModel(model))
+}
+
 function openAiSupportsReasoningNone(model: string) {
+  if (isOpenAiLowMinimumReasoningModel(model)) return false
+  if (isOpenAiGpt6Model(model)) return true
   const minor = parsedOpenAiGpt5Minor(model)
   return minor !== null && minor >= 1
 }
 
 function openAiSupportsMinimalReasoning(model: string) {
+  if (isOpenAiLowMinimumReasoningModel(model) || isOpenAiGpt6Model(model)) return false
   const minor = parsedOpenAiGpt5Minor(model)
-  return minor !== null && minor >= 2
+  return minor !== null && minor >= 2 && minor <= 5
 }
 
 /**
- * GPT-6 Astra accepts low through max reasoning effort, but not none or
- * minimal. The product-wide selector intentionally retains those choices for
- * older providers, so map them to Astra's lowest valid effort.
+ * GPT-6 Astra, GPT-6.2 Astra, GPT-6.2 Sol, and GPT-6.1 Sol accept low through
+ * max reasoning effort, but not none or minimal. The product-wide selector
+ * intentionally retains those choices for other providers, so map them to the
+ * lowest valid effort for these models.
  */
 export function openAiReasoningEffortForModel(model: string, thinking: OpenAiThinkingLevel) {
   if (!isOpenAiReasoningModel(model)) return undefined
   if (isOpenAiLunaModel(model)) return openAiSupportsReasoningNone(model) ? 'none' : undefined
-  if (isOpenAiAstraModel(model)) return openAiThinkingForRuntime(model, thinking)
+  if (isOpenAiLowMinimumReasoningModel(model)) return openAiThinkingForRuntime(model, thinking)
   if (thinking === 'off') return openAiSupportsReasoningNone(model) ? 'none' : undefined
   if (thinking === 'minimal') return openAiSupportsMinimalReasoning(model) ? 'minimal' : 'low'
   return thinking
@@ -64,12 +77,12 @@ export function openAiReasoningEffortForModel(model: string, thinking: OpenAiThi
 
 /**
  * Gateway/OpenClaw model configuration uses the shared product thinking level
- * rather than an OpenAI request body. Keep Astra on the same valid lower bound
- * as the direct Responses and Chat Completions paths.
+ * rather than an OpenAI request body. Keep Astra and 6.1/6.2 Sol on the same
+ * valid lower bound as the direct Responses and Chat Completions paths.
  */
 export function openAiThinkingForRuntime(model: string, thinking: OpenAiThinkingLevel): OpenAiThinkingLevel {
   if (isOpenAiLunaModel(model)) return 'off'
-  if (isOpenAiAstraModel(model) && (thinking === 'off' || thinking === 'minimal')) return 'low'
+  if (isOpenAiLowMinimumReasoningModel(model) && (thinking === 'off' || thinking === 'minimal')) return 'low'
   return thinking
 }
 

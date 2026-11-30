@@ -1882,6 +1882,36 @@ const MODEL_RESILIENCE_FALLBACKS: Record<string, string[]> = {
   'openai/gpt-6.2-sol': [
     'openai/gpt-6.2-astra',
   ],
+  'openai/gpt-6.1-sol': [
+    'openai/gpt-6.1-terra',
+    'openai/gpt-6.2-sol',
+  ],
+  'openai/gpt-6.1-terra': [
+    'openai/gpt-6.1-sol',
+    'openai/gpt-6-luna',
+  ],
+  'openai/gpt-6-astra': [
+    'openai/gpt-6-sol',
+    'openai/gpt-6.1-sol',
+  ],
+  'openai/gpt-6-sol': [
+    'openai/gpt-6-luna',
+    'openai/gpt-6.1-sol',
+  ],
+  'openai/gpt-6-luna': [
+    'openai/gpt-6-sol',
+  ],
+  'openai/gpt-5.6-sol': [
+    'openai/gpt-5.6-terra',
+    'openai/gpt-6.2-sol',
+  ],
+  'openai/gpt-5.6-terra': [
+    'openai/gpt-5.6-luna',
+    'openai/gpt-5.6-sol',
+  ],
+  'openai/gpt-5.6-luna': [
+    'openai/gpt-5.6-terra',
+  ],
   'google/gemini-4-carbon': [
     'google/gemini-4-argon',
     'google/gemini-4-hydrogen',

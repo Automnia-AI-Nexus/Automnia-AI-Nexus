@@ -38,6 +38,26 @@ test('current Astra, Fable, and Hydrogen models retain their provider grouping',
   assert.equal(groups.every((group) => group.models.length === 1), true)
 })
 
+test('all OpenAI 5.6 through 6.2 models group together under OpenAI / Codex', () => {
+  const openAiIds = [
+    'openai/gpt-6.2-astra',
+    'openai/gpt-6.2-sol',
+    'openai/gpt-6.1-sol',
+    'openai/gpt-6.1-terra',
+    'openai/gpt-6-astra',
+    'openai/gpt-6-sol',
+    'openai/gpt-6-luna',
+    'openai/gpt-5.6-sol',
+    'openai/gpt-5.6-terra',
+    'openai/gpt-5.6-luna',
+  ]
+  const groups = groupAvailableModels(
+    openAiIds.map((id) => ({ id, provider: id.startsWith('openai/') ? 'openai-codex' : 'openai', name: id.split('/')[1] })),
+  )
+  assert.deepEqual(groups.map((group) => group.key), ['openai'])
+  assert.deepEqual(groups[0]?.models.map((model) => model.id), openAiIds)
+})
+
 test('superseded Google Gemini generations are not selectable', () => {
   assert.equal(isSelectableModelId('google/gemini-3.7-reasoning'), false)
   assert.equal(isSelectableModelId('google-vertex/gemini-3.7-flash'), false)
