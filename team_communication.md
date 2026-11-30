@@ -404,3 +404,10 @@
 - Candidate 4 captures OpenClaw startup phase records from the managed child stdout/stderr. It keeps bounded, allowlisted metrics and publishes the three longest phase timings to the Gateway log/runtime ledger on health/readiness, timeout, or exit. Raw Gateway output is not copied to the summary, and no Gateway RPC or blocking startup maintenance was added.
 - Verification: focused Gateway lifecycle/parser tests 39/39; full unit suite 1,176 passed, 0 failed, 1 platform-dependent skip; app/server/Electron typecheck; changed-file ESLint; server bundle 4.1 MB; Gateway lifecycle smoke. Read-only Gateway and Control Plane health probes both returned HTTP 200. No live Gateway restart or provider-backed agent turn was run. This improves startup attribution and does not claim a measured startup-speed reduction.
 - Candidate 4 follow-up is local on codex/gateway-reliability-pulse-20261130, based on merged origin/main at c9c612d9; focused PR and hosted checks are next.
+
+## T-041 Current pulse (2026-11-30 07:10 EST)
+- PR #182 merged to main as `cb68c0cc` after all PR-head checks passed. Post-merge Cross-Platform Quality and Control Plane CI are running; architecture and report checks passed.
+- Candidate 9 is implemented in the Monitor startup notice. HTTP liveness no longer implies that agent and channel routes are ready; the notice waits for `/readyz` or reports a readiness failure without gating turn dispatch.
+- Verification: readiness-notice tests 4/4; full unit suite 1,177 passed, 0 failed, 1 platform-dependent skip; app/server/Electron typecheck, changed-file ESLint, client build, and runtime-status control-plane smoke passed. No live Gateway restart or provider-backed turn was run.
+- Commit `a80106f4` is on `codex/gateway-readiness-notice-20261130`, rebased on merged `origin/main` at `cb68c0cc`; the focused PR is next.
+- Active leases through 07:40 EST: `src/components/monitor/AgentResponseConsole.tsx`, `src/utils/gatewayStartupNotice.ts`, `tests/gatewayStartupNotice.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.

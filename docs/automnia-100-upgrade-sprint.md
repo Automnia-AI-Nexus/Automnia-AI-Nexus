@@ -39,6 +39,23 @@ inspection and a reproducible test or measurement before code changes.
   deleted. The unexplained work gap means six hours of continuous work cannot
   be claimed.
 
+## Gateway reliability follow-up (2026-11-30 07:10 EST)
+
+- PR #181 merged as `c9c612d9`, adding bounded turn-preparation timings and a
+  cancellation regression for queued Gateway startup admission. PR #182 merged
+  as `cb68c0cc`, adding bounded startup-phase summaries from managed Gateway
+  output. All PR-head checks passed for both changes.
+- Candidate 9 now has a focused Monitor fix: `/healthz` alone no longer
+  produces a claim that agent and channel routes are ready. The notice uses
+  `/readyz` evidence and stays in a checking or attention state while
+  readiness is false or unavailable.
+- Candidate 9 verification: focused notice tests 4/4; full unit suite 1,177
+  passed, 0 failed, 1 platform-dependent skip; app/server/Electron typecheck,
+  changed-file ESLint, client production build, and runtime-status control-plane
+  smoke passed. No live Gateway restart or provider-backed turn was run.
+- PR #182 post-merge Cross-Platform Quality and Control Plane CI checks are
+  still running; its architecture and report checks have passed.
+
 ## Operating constraints
 
 - Preserve the existing dirty checkout. It already contains substantial
@@ -144,11 +161,12 @@ measure or reproduce before modifying behavior.
    launch paths; preserve the current start single-flight owner.
    Proof: fake clock race test with one launch and bounded probes.
 
-9. [Evidence first, P1] Separate "listening" from "ready for tool turns."
-   Target: runtimeStatusService.ts and status type definitions.
-   Work: display the explicit readiness phase and explain that a listener
-   alone is not a usable Gateway.
-   Proof: startup fixture with listening-but-unready state and UI contract.
+9. [Implemented, P1] Separate "listening" from "ready for tool turns."
+   Target: AgentResponseConsole.tsx and gatewayStartupNotice.ts.
+   Work: use /readyz evidence in the startup notice, showing a listener as
+   still checking or needing attention until readiness confirms the routes.
+   Proof: four readiness-notice fixtures and runtime-status control-plane
+   smoke; full unit suite, typecheck, lint, and client build passed.
 
 10. [Evidence first, P1] Add a startup-side-effect budget.
     Target: smoke-runtime-reproducibility.ts.
