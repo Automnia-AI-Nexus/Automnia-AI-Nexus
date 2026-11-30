@@ -357,6 +357,29 @@ test('upload cleanup expires old files, retains fresh files, and respects its de
   assert.equal(await fs.readFile(fresh.path, 'utf-8'), 'fresh')
 })
 
+test('Gateway turns without attachments skip upload expiry scans', async (t) => {
+  const uploadsDir = await createTempUploadsRoot(t)
+  let now = 1_717_171_717_000
+  const service = createCommandConsoleUploadService({
+    uploadsDir,
+    uploadTtlMs: 60_000,
+    now: () => now,
+    randomId: () => 'expired-upload',
+  })
+  await service.persistUpload(Buffer.from('expired'), 'expired.txt', 'text/plain')
+  now += 60_001
+  const persistedEntries = (await fs.readdir(uploadsDir)).sort()
+
+  assert.deepEqual(await service.gatewayAttachmentsFromTurnAttachments(undefined), [])
+  assert.deepEqual((await fs.readdir(uploadsDir)).sort(), persistedEntries)
+  assert.deepEqual(await service.gatewayAttachmentsFromTurnAttachments([]), [])
+  assert.deepEqual((await fs.readdir(uploadsDir)).sort(), persistedEntries)
+
+  const cleanup = await service.cleanupExpiredUploads()
+  assert.equal(cleanup.removed, 1)
+  assert.deepEqual(await fs.readdir(uploadsDir), [])
+})
+
 test('Gateway inline limits use actual server metadata and reject changed content', async (t) => {
   const uploadsDir = await createTempUploadsRoot(t)
   const service = createCommandConsoleUploadService({ uploadsDir, fileInlineLimitBytes: 4, imageInlineLimitBytes: 8 })
