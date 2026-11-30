@@ -19787,7 +19787,9 @@ async function synchronizeBillingRoutePass(version: number, allowRestart: boolea
         // A billing route can change just before the server's scheduled
         // first-start callback fires. Start or join that one lifecycle now;
         // do not interpret the tiny scheduling gap as an unhealthy Gateway.
-        await ensureGatewayRunning()
+        // Pass the failed probe through instead of repeating the same HTTP
+        // health request inside the lifecycle ensure path.
+        await ensureGatewayRunning(false, true)
         startup = await gatewayLifecycle.waitForGatewayStartupHealthIfStarting()
       }
       if (version !== billingRouteSyncVersion) return

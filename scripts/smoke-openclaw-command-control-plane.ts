@@ -90,6 +90,11 @@ const runtimeSessionAbortPath = sectionBlock(
   'async function requestGatewaySessionAbort(',
   'async function abortGatewayRuntimeSessionsForClose(',
 )
+const billingRouteStartupRecovery = sectionBlock(
+  server,
+  'async function synchronizeBillingRoutePass(',
+  'const synchronizeBillingRouteWithGateway =',
+)
 for (const [name, block] of [
   ['Telegram settings', telegramSettingsHotPath],
   ['billing route', billingRouteHotPath],
@@ -106,6 +111,10 @@ for (const [name, block] of [
 assert(
   server.includes('return gatewayChatService.ensureClientIfGatewayHealthy(signal)'),
   'config hot paths should use the Gateway chat service health-gated connection path',
+)
+assert(
+  billingRouteStartupRecovery.includes('await ensureGatewayRunning(false, true)'),
+  'billing-route startup recovery should pass its known-unhealthy probe into Gateway ensure without re-probing health',
 )
 
 assert(commandBlock.includes('pluginCommandResult(redactedArgs, result)'), 'OpenClaw command route should preserve sanitized command result evidence')
