@@ -248,7 +248,9 @@ measure or reproduce before modifying behavior.
     expensive attachment scan.
     Target: commandConsoleUploadService.ts and gateway agent turn path.
     Work: propagate AbortSignal before each filesystem boundary.
-    Proof: pre-aborted fixture has zero reads and zero persisted uploads.
+    Proof: cancellation while restart admission is paused performs zero
+    attachment scans, Gateway starts, or dispatches; upload persistence stays
+    empty.
 
 23. [Evidence first, P1] Serialize only same-conversation work.
     Target: agentStreamingService.ts.
@@ -1103,3 +1105,22 @@ than broadening a risky change.
   reduction.
 - Work is on `codex/gateway-turn-stage-timings-20261130`, based on merged
   `origin/main` at `fdaeb06b`; PR and hosted checks are next.
+
+## T-041 Current pulse (2026-11-30 06:00 EST)
+
+- Candidate 21 is pushed as commit `fc3b681c` in PR #181. The PR's Windows,
+  macOS, Linux, architecture, and Control Plane checks are running; the
+  architecture and report checks are green.
+- Candidate 22's cancellation path was already guarded: lifecycle admission
+  receives the request signal before prewarm or attachment conversion, and
+  upload scanning checks cancellation. A queued-restart regression fixture
+  now holds admission, cancels the turn, and proves zero attachment scans,
+  Gateway starts, and chat requests.
+- Verification after that fixture: 73 focused Gateway/agent-turn tests;
+  full unit suite 1,173 passed, 0 failed, 1 platform skip; all typechecks and
+  changed-file ESLint passed. Earlier in this pulse, Gateway Chat, lifecycle,
+  agent-turn control-plane, and OpenClaw integration-matrix smokes passed.
+  Local Gateway and Control Plane health both returned HTTP 200. No live
+  restart or provider-backed turn was performed.
+- The follow-up regression is prepared locally for PR #181; the original
+  hosted checks do not yet include it.

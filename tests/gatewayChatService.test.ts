@@ -59,6 +59,7 @@ function createHarness(options: {
   onChatSend?: () => void
   defaultsReady?: boolean
   healthCheck?: () => Promise<boolean>
+  waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startError?: () => Error | undefined
   holdFirstHello?: boolean
   now?: () => number
@@ -97,6 +98,7 @@ function createHarness(options: {
       healthChecks += 1
       return options.healthCheck ? options.healthCheck() : true
     },
+    waitForGatewayAdmission: options.waitForGatewayAdmission,
     startGatewayHealthMonitor: () => { healthMonitorStarts += 1 },
     isGatewayHealthy: async () => {
       healthChecks += 1
@@ -315,6 +317,38 @@ test('a cancelled request does not prepare or dispatch Gateway work', async () =
   assert.equal(harness.ensuredGateway, 0)
   assert.deepEqual(harness.ensuredAgentIds, [])
   assert.equal(harness.finishes.length, 0)
+})
+
+test('cancelling during restart admission skips Gateway startup and attachment scanning', async () => {
+  let admissionWaitStarted = false
+  let attachmentScans = 0
+  const harness = createHarness({
+    waitForGatewayAdmission: async (signal) => {
+      admissionWaitStarted = true
+      await new Promise<void>((_resolve, reject) => {
+        const abort = () => reject(Object.assign(new Error('Gateway admission wait aborted'), { name: 'AbortError' }))
+        if (signal?.aborted) abort()
+        else signal?.addEventListener('abort', abort, { once: true })
+      })
+    },
+    prepareAttachments: async () => {
+      attachmentScans += 1
+      return []
+    },
+  })
+  const controller = new AbortController()
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'cancel during restart admission', attachments: [{ name: 'large-upload.zip' }],
+    sessionId: 'cancel-during-admission', thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  })
+
+  await waitUntil(() => admissionWaitStarted)
+  controller.abort()
+  await assert.rejects(run, { name: 'AbortError' })
+  assert.equal(attachmentScans, 0)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.requests.length, 0)
+  harness.service.stopClient('test complete')
 })
 
 test('active Gateway turn defers config edits, preserves newer revisions, and dispatches once', async () => {
