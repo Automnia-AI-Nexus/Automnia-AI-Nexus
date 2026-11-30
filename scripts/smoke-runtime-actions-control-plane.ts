@@ -180,6 +180,15 @@ assert(oauthCallbackService.includes('failPendingOAuthSessionsForShutdown(reason
 assert(server.includes('const closeOAuthCallbackServersForShutdown = oauthCallbackService.closeOAuthCallbackServersForShutdown'), 'control plane should inject OAuth callback shutdown cleanup from the service')
 assert(gatewayChatService.includes('if (prewarmTimer) {'), 'Gateway prewarm timer should be tracked for shutdown cleanup')
 assert(server.includes('gatewayAutostartTimer'), 'Gateway autostart timer should be tracked for shutdown cleanup')
+const gatewayAutostartStart = server.indexOf('if (AUTO_START_GATEWAY) {')
+const gatewayAutostartEnd = server.indexOf("\ncontrolServer.on('error'", gatewayAutostartStart)
+const gatewayAutostartBlock = gatewayAutostartStart >= 0 && gatewayAutostartEnd >= 0
+  ? server.slice(gatewayAutostartStart, gatewayAutostartEnd)
+  : ''
+assert(gatewayAutostartBlock.includes('if (connectGatewayChatStandby) {'), 'Gateway autostart should select the standby client path when Gateway chat is enabled')
+assert(gatewayAutostartBlock.includes('void ensureControlCenterGatewayClient().catch'), 'standby client startup should own Gateway readiness instead of calling lifecycle startup first')
+assert(gatewayAutostartBlock.includes('void ensureGatewayRunning().catch'), 'Gateway autostart should still start the process when Gateway chat is disabled')
+assert(!gatewayAutostartBlock.includes('ensureGatewayRunning().then(async () =>'), 'standby startup should not repeat Gateway readiness before connecting the chat client')
 assert(gatewayLifecycleService.includes('stopControlCenterGatewayClient(`${reason}: gateway runtime stop`)'), 'manual gateway runtime stop should stop the Gateway client too')
 assert(server.includes('async function openClawDoctorLintCheck()'), 'Doctor checks should include the upstream OpenClaw lint integration')
 assert(server.includes("const args = ['doctor', '--lint', '--json', '--severity-min', 'warning']"), 'Doctor lint should use the documented structured OpenClaw automation posture')
