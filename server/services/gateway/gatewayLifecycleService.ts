@@ -226,6 +226,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
   let gatewayEnsureStartedAtMs = 0
+  let gatewayStartupHealthProbeInFlight: {
+    generation: number
+    startupSequence: number
+    child: ChildProcess | null
+    promise: Promise<boolean>
+  } | null = null
   let gatewayRestartInFlight: Promise<{ restarted: boolean; detail: string }> | null = null
   let expectedRestartChild: ChildProcess | null = null
   let pluginOfflineMutationQueue: Promise<void> = Promise.resolve()
@@ -594,6 +600,30 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     return health.healthy
   }
 
+  async function isGatewayStartupHealthy(): Promise<boolean> {
+    const generation = gatewayEnsureGeneration
+    const startupSequence = gatewayStartupTimelineSeq
+    const child = gatewayProcess
+    const current = gatewayStartupHealthProbeInFlight
+    const probe = current
+      && current.generation === generation
+      && current.startupSequence === startupSequence
+      && current.child === child
+      ? current
+      : {
+          generation,
+          startupSequence,
+          child,
+          promise: isGatewayHealthy(),
+        }
+    gatewayStartupHealthProbeInFlight = probe
+    try {
+      return await probe.promise
+    } finally {
+      if (gatewayStartupHealthProbeInFlight === probe) gatewayStartupHealthProbeInFlight = null
+    }
+  }
+
   function gatewayStartupGraceRemainingMs(now = Date.now()): number {
     return Math.max(0, gatewayStartupGraceUntilMs - now)
   }
@@ -606,7 +636,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const deadline = Date.now() + timeoutMs
     const startingChild = gatewayProcess
     while (Date.now() <= deadline) {
-      if (await isGatewayHealthy()) return true
+      if (await isGatewayStartupHealthy()) return true
       if (startingChild && (gatewayProcess !== startingChild || (startingChild.pid && !options.isPidAlive(startingChild.pid)))) return false
       await options.delayMs(options.startupHealthPollMs)
     }
@@ -620,7 +650,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     options.pushGatewayLog('lifecycle', `existing gateway listener pid=${listenerPid} detected; waiting for health before recovery`)
     while (Date.now() <= deadline) {
       if (!options.isPidAlive(listenerPid)) break
-      if (await isGatewayHealthy()) {
+      if (await isGatewayStartupHealthy()) {
         gatewayStartupGraceUntilMs = 0
         gatewayRestartCount = 0
         if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
@@ -654,7 +684,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     options.pushGatewayLog('lifecycle', 'waiting for the in-progress Gateway startup to become healthy')
 
     while (Date.now() <= deadline) {
-      if (await isGatewayHealthy()) return { waited: true, healthy: true }
+      if (await isGatewayStartupHealthy()) return { waited: true, healthy: true }
       if (!hasStartupWork()) return { waited: true, healthy: false }
 
       const remainingMs = Math.max(1, deadline - Date.now())
@@ -667,7 +697,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
     }
 
-    return { waited: true, healthy: await isGatewayHealthy() }
+    return { waited: true, healthy: await isGatewayStartupHealthy() }
   }
 
   function startGatewayHealthMonitor(): void {

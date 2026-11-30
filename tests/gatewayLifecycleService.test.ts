@@ -795,6 +795,39 @@ test('ensureGatewayReady returns healthy without repeating the caller health pro
   assert.equal(harness.spawnCalls, 0)
 })
 
+test('startup readiness wait shares the active lifecycle health probe', async () => {
+  let healthCalls = 0
+  const thirdProbeEntered = deferred()
+  let resolveStartupProbe!: (health: { healthy: boolean; payload: unknown }) => void
+  const startupProbe = new Promise<{ healthy: boolean; payload: unknown }>((resolve) => {
+    resolveStartupProbe = resolve
+  })
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => {
+      healthCalls += 1
+      if (healthCalls === 3) {
+        thirdProbeEntered.resolve()
+        return startupProbe
+      }
+      return { healthy: healthCalls > 3, payload: {} }
+    },
+  })
+
+  const pendingReady = harness.service.ensureGatewayReady()
+  await thirdProbeEntered.promise
+  const pendingStartupWait = harness.service.waitForGatewayStartupHealthIfStarting()
+  const healthCallsWhileStartupProbePending = healthCalls
+  resolveStartupProbe({ healthy: true, payload: {} })
+  const [ready, startup] = await Promise.all([pendingReady, pendingStartupWait])
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(healthCallsWhileStartupProbePending, 3)
+  assert.equal(healthCalls, 3)
+  assert.equal(ready, true)
+  assert.deepEqual(startup, { waited: true, healthy: true })
+})
+
 test('non-forced restart confirms readiness without claiming a restart or duplicating the health probe', async () => {
   const harness = createHarness({ healthSequence: [true] })
 
