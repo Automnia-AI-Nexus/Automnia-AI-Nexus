@@ -1624,17 +1624,21 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           )
           return
         }
-        // Keep the initial bounded readiness wait across transient transport
-        // retries. Otherwise the first refused socket stops its own reconnect.
-        if (!state.ready && (state.connectedOnce || !/^gateway websocket\b/i.test(error.message))) {
+        // A failed reconnect attempt must leave the current readiness wait
+        // pending. Rejecting it makes ensureClient replace the client before
+        // its bounded reconnect wait can give the existing retry loop time.
+        // During initial startup, retain fail-fast behavior for non-transport
+        // protocol errors while transient WebSocket errors keep the original wait.
+        if (!state.ready && !state.connectedOnce && !/^gateway websocket\b/i.test(error.message)) {
           resetGatewayReadyPromiseAfterFailure(state, error)
         }
         options.pushGatewayLog('gateway', `control center gateway client connect error: ${options.redactSensitiveText(String(error))}`, 'warning')
       },
-      onClose: (_code: number, reason: string) => {
+      onClose: () => {
         if (gatewayClientState?.generation !== state.generation) return
-        const error = new Error(`gateway client disconnected: ${reason || 'no reason'}`)
-        if (state.connectedOnce) resetGatewayReadyPromiseAfterFailure(state, error)
+        // Start one pending readiness generation on the transition to
+        // reconnecting. Later failed reconnect sockets must not reject it.
+        if (state.connectedOnce && state.ready) resetGatewayReadyPromise(state)
         markGatewayChatWaitersForRecovery()
       },
       onReconnectPaused: (info: unknown) => {

@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 18:25 EST
+- Current Date/Time: 2026-11-30 18:40 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -58,6 +58,7 @@
 | T-039 | Codex current sprint | P2 | COMPLETED | Removed the activity heading's synchronous effect state updates while preserving streaming, reduced motion and completion behavior; isolated Electron fixtures and lint passed. | `src/components/monitor/AgentResponseActivityTimeline.tsx` |
 | T-040 | Codex current sprint | P1 | COMPLETED | Verified Agent Chat final-event completion across every UTF-8/CRLF split, ignoring trailing output and releasing the reader. | `tests/agentTurnStreamCleanup.test.ts` |
 | T-041 | Codex current sprint | P1 | RUNNING | User continued the Gateway speed and agent-functionality sprint into an ongoing 30-minute reliability pulse. Preserve prior turn-preparation work; prioritize measured startup delays, avoid unnecessary restarts on hot settings, keep passive approval polling from starting an unhealthy Gateway, recover errored WebSockets promptly without replaying accepted work, verify startup and agent-turn paths, and push focused commits on the shared branch. Open follow-up PRs after merged batches, then continue finding roughly 10 evidence-backed defects per pulse toward the user's roughly 40-item target, keeping only independently verified fixes. | Gateway lifecycle/chat services and tests, hot-settings routes and tests, `scripts/smoke-openclaw-integration-matrix.mjs`, related files |
+| T-054 | Codex current pulse | P1 | RUNNING | Keep an established Gateway client alive across transient WebSocket reconnect failures until the bounded readiness wait expires; preserve initial handshake failure behavior. | server/services/gateway/gatewayChatService.ts, tests/gatewayChatService.test.ts |
 
 ## 4. Active Task Ownership
 - `T-014`, `T-018`, `T-022`: Completed & verified by `engineering-senior-developer` (Marcus Vance); file locks released; queued for peer review (`H-003`, `H-004`).
@@ -81,7 +82,8 @@
 - `T-049`: Completed; PR #196 merged to main as `36ec6e99` after current-head checks passed.
 - `T-051`: Completed; PR #197 merged to main as `90c2d775` after current-head PR checks passed.
 - `T-052`: Completed and released; PR #198 merged to `main` as `b90f5b38` after current-head PR checks passed and post-merge Cross-Platform Quality and Control Plane CI passed.
-- `T-053`: Owned by the current Codex execution; preserve capped exponential recovery backoff when the desktop API child repeatedly becomes ready and then exits before a stability window.
+- `T-053`: Completed and released; PR #199 merged to main as e2f611c1 after all current-head PR checks passed. Post-merge Control Plane CI is still running.
+- `T-054`: Owned by the current Codex execution; inspect transient WebSocket reconnect failures that currently reject pending readiness and replace the client before its bounded reconnect wait.
 - `T-050`: Closed after source audit; `electron/main.cjs` does not assign a Gateway child, so the suspected force-kill path is unreachable in the current desktop lifecycle. No code change was justified.
 
 ## 5. Active File Ownership (Renewable Leases)
@@ -176,10 +178,14 @@
 | `tests/desktopShutdown.test.ts` | Released | 17:37 EST | 18:04 EST | T-052 tray recovery regression merged in PR #198 (`b90f5b38`) |
 | `docs/automnia-100-upgrade-sprint.md` | Released | 17:37 EST | 18:04 EST | T-052 candidate 94 evidence merged in PR #198 (`b90f5b38`) |
 | `team_communication.md` | Released | 17:37 EST | 18:04 EST | T-052 merged status and T-053 handoff recorded under shared file lock |
-| `electron/main.cjs` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 retain retry backoff across short-lived ready API children |
-| `tests/desktopShutdown.test.ts` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 repeated-ready-flap regression coverage |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 candidate 94 evidence |
-| `team_communication.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 ownership, evidence and validation handoff |
+| `electron/main.cjs` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 retain retry backoff across short-lived ready API children |
+| `tests/desktopShutdown.test.ts` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 repeated-ready-flap regression coverage |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 candidate 94 evidence |
+| `team_communication.md` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 ownership, evidence and validation handoff |
+| `server/services/gateway/gatewayChatService.ts` | Codex current pulse | 18:40 EST | 19:10 EST | T-054 idempotent readiness transition across transient WebSocket reconnect failures |
+| `tests/gatewayChatService.test.ts` | Codex current pulse | 18:40 EST | 19:10 EST | T-054 bounded reconnect wait regression coverage |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 18:40 EST | 19:10 EST | T-054 candidate evidence and verification |
+| `team_communication.md` | Codex current pulse | 18:40 EST | 19:10 EST | T-054 ownership and pulse handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -628,3 +634,13 @@
 - The first hosted PR checks found one cross-platform fixture omission: the real-worker cleanup test runs on Unix (Windows skips it), and its isolated supervisor context lacked the new stability-timer state. Added that state to the fixture. Local full coverage now passes 1,206, fails 0, skips 1; Electron typecheck, targeted ESLint, and the isolated Electron E2E smoke also pass. The 913cfffc hosted attempt failed at this fixture; rerun current-head checks after this correction.
 - No live Gateway/desktop restart or provider-backed agent turn was performed.
 - Work is on `codex/gateway-flap-backoff-20261130` based on `b90f5b38`; PR #199 remains open and mergeable, with current-head hosted checks pending after the fixture correction. T-053 file leases remain active through 18:40 EST.
+
+
+## T-054 Current pulse (2026-11-30 18:40 EST)
+
+- PR #199 merged to main as e2f611c1 after its current-head Control Plane and Cross-Platform checks passed; post-merge Control Plane CI is still running. The new branch is based on that merge.
+- Reproduced the reconnect race: after an established connection closed, a failed reconnect handshake rejected the new readiness promise and caused ensureClient to replace the still-retrying client immediately. The regression failed before the fix (settled within 8 ms instead of pending through the configured wait).
+- Readiness now changes to a pending generation only on the first transition from ready to reconnecting. Subsequent failed reconnect handshakes preserve it; initial non-transport handshake errors retain fail-fast handling. A caller still replaces the client after the bounded wait expires.
+- Verification: Gateway Chat and lightweight WebSocket client tests 59/59; full unit coverage suite 1,207 passed, 0 failed, 1 platform-dependent skip; server typecheck; targeted ESLint; Gateway Chat smoke; agent-turn control-plane smoke; and diff check passed. The linked worktree has no local node_modules, so the server typecheck used the shared workspace TypeScript executable after the package-script path failed to resolve it.
+- No live Gateway restart or provider-backed turn was performed. No startup-time reduction is claimed; this prevents premature reconnect-client replacement and preserves retry backoff.
+- Code, regression, sprint board, and handoff are on codex/gateway-reconnect-ready-gate-20261130, based on origin/main e2f611c1. A focused PR and hosted checks are next.
