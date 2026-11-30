@@ -1255,6 +1255,71 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
 })
 
+test('Gateway reconnect waits for the parent turn after a subagent result and records one recovery receipt', async () => {
+  let acceptedRunId = ''
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'research and report back' },
+          {
+            role: 'assistant',
+            __openclaw: { runId: 'subagent-run-1', agentId: 'researcher' },
+            text: 'Subagent result: the service recovered successfully.',
+          },
+          ...(startupCalls >= 2 ? [{
+            role: 'assistant',
+            __openclaw: { runId: acceptedRunId },
+            text: 'Parent answer: the researcher verified the service recovered successfully.',
+          }] : []),
+        ],
+      }
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-subagent-recovery',
+    message: 'research and report back',
+    sessionId: 'session-subagent-recovery',
+    thinking: 'low',
+    timeoutMs: 5_000,
+    cwd: process.cwd(),
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({
+    event: 'agent',
+    payload: {
+      runId: acceptedRunId,
+      stream: 'tool',
+      data: { phase: 'start', name: 'sessions_spawn', toolCallId: 'spawn-researcher' },
+    },
+  })
+  harness.clientOptions?.onClose?.(1006, 'gateway restarting')
+  await delay(0)
+  harness.clientOptions?.onHelloOk?.({ ok: true })
+
+  await waitUntil(() => startupCalls === 1)
+  await delay(20)
+  assert.equal(harness.finishes.length, 0, 'a child result must not settle its parent turn')
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 1)
+
+  const result = await pending
+  assert.equal(startupCalls, 2, 'the parent result is recovered after it reaches saved history')
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Parent answer: the researcher verified the service recovered successfully/)
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 1)
+  assert.equal(harness.finishes.length, 1)
+  assert.equal(harness.finishes[0]?.status, 'completed')
+  assert.equal(harness.finishes[0]?.output.stdout, 'Parent answer: the researcher verified the service recovered successfully.')
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+  assert.equal(harness.logs.filter((entry) => /recovered the terminal result for chat run/iu.test(entry.message)).length, 1)
+})
+
 test('a requester disconnect after Gateway completion does not erase the settled result', async () => {
   const controller = new AbortController()
   let resolveHistory!: (value: unknown) => void

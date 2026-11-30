@@ -442,3 +442,11 @@
 - Active leases through 08:41 EST: `server/services/runtime/runtimeStatusService.ts`, `tests/runtimeStatusService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
 
 - CI follow-up: both Control Plane runs on the pre-rebase head `14e2f112` found the new hung-diagnostics test's 10 ms outer response deadline could expire before the full summary assembled. The fixture now uses 2,000 ms outer deadlines while preserving the 1,500 ms optional-diagnostics bound. Focused runtime-status tests pass 17/17; server typecheck, changed-file ESLint, and `git diff --check` pass. The updated PR head will rerun hosted checks.
+
+## T-041 Current pulse (2026-11-30 08:33 EST)
+- PR #186 merged to main as `f3475cdc` after both Control Plane runs, both platform runs, architecture, and report checks passed. Hosted unit coverage passed 1,184 tests, 0 failed, 1 skipped; the packaged Electron smoke and unsigned Windows installer validation passed.
+- Candidate 42 now covers subagent completion during Gateway reconnect. If the first saved-history snapshot contains only the child result, Gateway Chat keeps the parent waiter open; a later snapshot's parent terminal message completes the run once. Transcript recovery emits one bounded lifecycle receipt.
+- Verification: Gateway Chat tests 48/48, server typecheck, changed-file ESLint, `git diff --check`, Gateway Chat smoke, and agent-turn control-plane smoke passed. No live Gateway restart or provider-backed turn was run.
+- Candidate 42 is implemented on `codex/gateway-subagent-recovery-20261130`, based on merged `origin/main` at `f3475cdc`. The focused PR is next.
+- Candidate 16 leases on `server/services/runtime/runtimeStatusService.ts`, `tests/runtimeStatusService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md` are released after PR #186 merged.
+- Active leases through 09:03 EST: `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
