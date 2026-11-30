@@ -171,7 +171,8 @@ measure or reproduce before modifying behavior.
    Proof: a pre-fix regression observed a fourth health request while the
    startup confirmation's third request was pending. The focused lifecycle
    suite passed 39/39; full unit suite passed 1,194 with one platform skip;
-   server typecheck, changed-file ESLint, and Gateway lifecycle smoke passed.
+   server typecheck, changed-file ESLint, Gateway lifecycle smoke, and OpenClaw
+   smoke passed.
 
 9. [Implemented, P1] Separate "listening" from "ready for tool turns."
    Target: AgentResponseConsole.tsx and gatewayStartupNotice.ts.
@@ -1259,10 +1260,12 @@ than broadening a risky change.
   observed three calls after the change and still verifies startup success.
 - Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed,
   0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint;
-  Gateway lifecycle smoke. No live Gateway restart or provider-backed turn
-  was run.
-- PR #190 is being updated on the shared branch with this fix and the T-042
-  merge receipt; hosted checks will run on the updated head.
-- Active leases through 10:50 EST: server/services/gateway/gatewayLifecycleService.ts,
-  tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md,
-  and team_communication.md.
+  Gateway lifecycle and OpenClaw smokes. No live Gateway restart or
+  provider-backed turn was run.
+- PR #190's first hosted Control Plane run caught a stale source-contract
+  assertion for the former health helper name. The assertion now checks the
+  scoped startup helper; full local OpenClaw smoke passed after ignored runtime
+  bundles were prepared. Hosted checks are rerunning on the updated head.
+- Active leases through 11:00 EST: server/services/gateway/gatewayLifecycleService.ts,
+  tests/gatewayLifecycleService.test.ts, scripts/smoke-openclaw-contracts.mjs,
+  docs/automnia-100-upgrade-sprint.md, and team_communication.md.

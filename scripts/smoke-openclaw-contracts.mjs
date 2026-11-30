@@ -149,7 +149,7 @@ assertIncludes(gatewayChatService, 'async function ensureClientIfGatewayHealthy(
 assertIncludes(gatewayChatService, 'if (!healthy && !attempt.allowGatewayStart)', 'passive Gateway connection does not start an unhealthy Gateway')
 assertIncludes(server, 'requestIfGatewayHealthy: async (method, params, requestOptions)', 'approval polls are wired to passive Gateway acquisition')
 assertIncludes(gatewayChatService, 'function stopStaleClient', 'Gateway chat client poisoned startup reset')
-assertIncludes(gatewayLifecycleService, 'if (await isGatewayHealthy()) {', 'Gateway startup skips repair work when already healthy')
+assertIncludes(gatewayLifecycleService, 'if (await isGatewayStartupHealthy()) {', 'Gateway startup wait shares its in-flight health probe')
 const gatewayClientStartup = sectionBetween(
   gatewayChatService,
   'async function startClient(attempt: GatewayClientConnectAttempt, initialHealthCheckResult?: boolean): Promise<GatewayClientState> {',

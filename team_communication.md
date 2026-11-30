@@ -474,6 +474,6 @@
 
 - Candidate 8 reproduced an overlapping health probe: while the startup confirmation's third request was pending, a caller in waitForGatewayStartupHealthIfStarting issued a fourth request.
 - Startup health waits now share only an in-flight request from the same lifecycle generation, startup timeline, and child process. No result is cached, and health-monitor probes remain independent.
-- Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; Gateway lifecycle smoke. No live Gateway restart or provider-backed turn was run.
-- PR #190 is being updated on the shared branch with this fix and the T-042 merge receipt; hosted checks will run on the updated head.
-- Active leases through 10:50 EST: server/services/gateway/gatewayLifecycleService.ts, tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.
+- Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; Gateway lifecycle and OpenClaw smokes. No live Gateway restart or provider-backed turn was run.
+- PR #190 first failed its hosted Control Plane run on a stale smoke assertion for the old health-helper name; the assertion now targets the scoped startup helper. Full local OpenClaw smoke passed after ignored runtime bundles were prepared; hosted checks rerun on the updated head.
+- Active leases through 11:00 EST: server/services/gateway/gatewayLifecycleService.ts, tests/gatewayLifecycleService.test.ts, scripts/smoke-openclaw-contracts.mjs, docs/automnia-100-upgrade-sprint.md, and team_communication.md.
