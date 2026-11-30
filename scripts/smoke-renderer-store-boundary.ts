@@ -133,7 +133,7 @@ assert.match(store, /removeCommandConsoleDraftsForAgent\(normalized\)/, 'nexusSt
 assert.doesNotMatch(store, /automnia:command-draft:/, 'command draft storage keys should stay out of nexusStore after Phase H item 84')
 assert.match(store, /createControlStreamProjector\(\)/, 'nexusStore should keep stream projection state separate from transport')
 assert.match(store, /sendStreamingAgentTurn\(/, 'nexusStore should delegate agent-turn streaming transport to src/api/agentTurns.ts')
-assert.match(store, /onStreamComplete: streamProjector\.complete/, 'nexusStore should finalize stream projection through the API helper callback')
+assert.match(store, /onStreamComplete: projector\.complete/, 'nexusStore should finalize stream projection through the API helper callback')
 assert.match(store, /await fetchMissionProjection\(\)/, 'nexusStore should sync mission projection through the mission API module')
 assert.match(store, /requestMissionStart\(\{/, 'nexusStore should launch missions through the mission API module')
 assert.match(store, /requestMissionStop\(current\.id\)/, 'nexusStore should stop missions through the mission API module')

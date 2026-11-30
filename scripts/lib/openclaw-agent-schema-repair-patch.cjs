@@ -27,9 +27,18 @@ function applyAgentSchemaRepair(distRoot) {
   }
   if (source.includes(marker)) {
     const old = '\t\t\tinvalidateSqliteSchemaFacts(o);\n\t\t}\n\t\tconst c = backup ? 38 : a.schemaVersion;'
-    const updated = '\t\t\tinvalidateSqliteSchemaFacts(o);\n\t\t\tassertOpenClawAgentDatabaseForMaintenance(o, { agentId: n, pathname: r });\n\t\t\treturn;\n\t\t}\n\t\tconst c = a.schemaVersion;'
+    const updated = [
+      '\t\t\tinvalidateSqliteSchemaFacts(o);',
+      '\t\t\tassertOpenClawAgentDatabaseForMaintenance(o, { agentId: n, pathname: r });',
+      '\t\t\treturn;',
+      '\t\t}',
+      versionAssertion,
+      versionLine,
+    ].join('\n')
     if (source.includes(old)) source = source.replace(old, updated)
-    else if (!source.includes(updated)) throw new Error('[openclaw-vendor] Existing metadata repair marker changed')
+    else if (!source.includes(updated)) {
+      throw new Error('[openclaw-vendor] Existing metadata repair marker changed')
+    }
 
     // The supported-version assertion rejects the old metadata before the
     // guarded helper can verify the current schema and repair that metadata.

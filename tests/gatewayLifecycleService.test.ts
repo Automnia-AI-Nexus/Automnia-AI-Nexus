@@ -23,6 +23,7 @@ type HarnessOptions = {
   repairClawTalkResult?: string[]
   repairTelegramResult?: string[]
   startupMaintenanceMode?: 'off' | 'deferred' | 'blocking'
+  startupOutput?: boolean
   onClawTalkRepair?: () => Promise<void> | void
   onTelegramRepair?: () => Promise<void> | void
   onSpawn?: (child: ChildProcess) => void
@@ -109,9 +110,10 @@ function createHarness(config: HarnessOptions = {}) {
       return fakeChildProcess((child) => {
         spawnedChildren.push(child)
         config.onSpawn?.(child)
-        process.nextTick(() => {
-          child.stdout?.emit('data', Buffer.from('http server listening\n'))
-        })
+        process.nextTick(() => child.emit('spawn'))
+        if (config.startupOutput !== false) {
+          setImmediate(() => child.stdout?.emit('data', Buffer.from('http server listening\n')))
+        }
       }, pid)
     },
     terminateProcessTree: async (pid) => {
@@ -262,6 +264,41 @@ test('health monitor contains probe errors and continues checking', async (conte
   context.mock.timers.tick(15_000)
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(calls, 2)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('health monitor recovers an idle managed Gateway after sustained failures and waits for active turns', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let healthy = false
+  let activeRuns = 1
+  const harness = createHarness({
+    healthProbe: async () => ({ healthy, payload: {} }),
+    getActiveAgentRunCount: () => activeRuns,
+    onSpawn: () => { healthy = true },
+  })
+
+  await harness.service.ensureGatewayRunning()
+  assert.equal(harness.spawnCalls, 1)
+  healthy = false
+  harness.service.startGatewayHealthMonitor()
+
+  for (let probe = 0; probe < 3; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /waiting for 1 active agent run/)
+
+  activeRuns = 0
+  context.mock.timers.tick(15_000)
+  for (let turn = 0; turn < 10 && harness.spawnCalls < 2; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  assert.equal(harness.spawnCalls, 2)
+  assert.ok(harness.processEvents.some((event) => event.startsWith('terminate:')))
+  assert.equal(await harness.service.isGatewayHealthy(), true)
   harness.service.stopGatewayHealthMonitor()
 })
 
@@ -622,6 +659,102 @@ test('fast startup skips integrity, plugin, lock, and config maintenance before 
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 
+test('fast startup does not repeat the failed health probe before checking the port and spawning', async () => {
+  let healthCalls = 0
+  const healthCallsAtSpawn: number[] = []
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => ({ healthy: ++healthCalls > 1, payload: {} }),
+    onSpawn: () => healthCallsAtSpawn.push(healthCalls),
+  })
+
+  await harness.service.ensureGatewayRunning()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.deepEqual(healthCallsAtSpawn, [1])
+  assert.equal(healthCalls, 2)
+  assert.equal(harness.spawnCalls, 1)
+})
+
+test('client startup reuses its recent failed health probe before checking the port and spawning', async () => {
+  let healthCalls = 0
+  const healthCallsAtSpawn: number[] = []
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => ({ healthy: ++healthCalls > 0, payload: {} }),
+    onSpawn: () => healthCallsAtSpawn.push(healthCalls),
+  })
+
+  await harness.service.ensureGatewayRunning(false, true)
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.deepEqual(healthCallsAtSpawn, [0])
+  assert.equal(healthCalls, 1, 'the remaining health probe confirms the spawned Gateway')
+  assert.equal(harness.spawnCalls, 1)
+})
+
+test('Gateway health confirmation starts on the child spawn event without waiting for log output', async () => {
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupOutput: false,
+    healthProbe: async () => ({ healthy: ++healthCalls > 1, payload: {} }),
+  })
+  const startedAt = Date.now()
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 2)
+  assert.ok(Date.now() - startedAt < 1_000, 'startup should not wait for the old fixed log fallback')
+  assert.equal(harness.spawnCalls, 1)
+})
+
+test('ensureGatewayReady returns healthy without repeating the caller health probe', async () => {
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => ({ healthy: ++healthCalls === 1, payload: {} }),
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 1)
+  assert.equal(harness.spawnCalls, 0)
+})
+
+test('non-forced restart confirms readiness without claiming a restart or duplicating the health probe', async () => {
+  const harness = createHarness({ healthSequence: [true] })
+
+  const result = await harness.service.tryRestartGatewayService()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(result.restarted, false)
+  assert.match(result.detail, /Gateway is healthy; no restart was needed/)
+  assert.equal(harness.healthCalls, 1)
+  assert.equal(harness.spawnCalls, 0)
+})
+
+test('ensureGatewayReady starts a cold Gateway from a recent failed probe and reports readiness', async () => {
+  let spawned = false
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => { healthCalls += 1; return { healthy: spawned, payload: {} } },
+    onSpawn: () => { spawned = true },
+  })
+
+  const ready = await harness.service.ensureGatewayReady(false, false)
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 1)
+  assert.equal(harness.spawnCalls, 1)
+})
+
 test('ensureGatewayRunning preserves an occupied port even when listener PID lookup fails', async () => {
   const harness = createHarness({
     healthSequence: [false, false],
@@ -656,6 +789,7 @@ test('forced restart releases the port and starts the gateway with Control Cente
     String(resolveTelegramSpooledHandlerTimeoutMs()),
   )
   assert.equal(harness.service.lifecycleSnapshot().lastRestartOutcome, 'succeeded')
+  assert.equal(harness.healthCalls, 3, 'successful startup readiness is reused without a second confirmation probe')
 })
 
 test('Telegram ingress adoption timeout stays bounded and preserves valid overrides', () => {

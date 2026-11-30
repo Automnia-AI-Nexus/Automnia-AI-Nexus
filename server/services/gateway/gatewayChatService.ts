@@ -83,6 +83,8 @@ type LightweightGatewayPendingRequest = {
 const MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT = 256
 const MAX_GATEWAY_CHAT_STREAMED_TEXT_CHARS = 256_000
 const GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS = 5 * 60_000
+const GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS = 1_000
+const GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS = 15_000
 
 export type GatewayClientState = {
   client: GatewayClientLike
@@ -130,6 +132,8 @@ type GatewayChatRunWaiter = {
   recoveryPending: boolean
   recoveryVersion: number
   recoveryInFlight: boolean
+  recoveryAttempts: number
+  recoveryRetryTimer: NodeJS.Timeout | null
   aliases: Set<string>
   resolve: (payload: Record<string, unknown>) => void
   reject: (error: Error) => void
@@ -152,7 +156,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   fastAutoOnSeconds: number
   getGatewayAuthEnv: () => Record<string, string>
   isShuttingDown: () => boolean
-  ensureGatewayRunning: () => Promise<void>
+  ensureGatewayReady: (initialHealthCheckResult?: boolean) => Promise<boolean>
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
@@ -318,16 +322,29 @@ export class LightweightGatewayClient implements GatewayClientLike {
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.lastFrameAt = Date.now()
-      this.handleFrameData(event.data)
+      this.handleFrameData(event.data, ws)
     })
     ws.addEventListener('error', (event: unknown) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
-      this.options.onConnectError?.(new Error(`gateway websocket error: ${String(event)}`))
+      const detail = event instanceof Error
+        ? event.message
+        : isLooseRecord(event) && typeof event.message === 'string'
+          ? event.message.trim()
+          : ''
+      this.options.onConnectError?.(new Error(`gateway websocket error${detail ? `: ${detail}` : ''}`))
+      // Some runtimes report a transport error without ever delivering close.
+      // Retire this socket now so reconnection does not wait for the silence
+      // watchdog (which can be minutes for an otherwise quiet Gateway).
+      this.reconnectSocket(ws)
     })
     ws.addEventListener('close', (event: { code?: number; reason?: string }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.ws = null
       this.clearSocketTimers()
+      // A retryable connect response may have scheduled a delayed handshake
+      // retry on this socket. It cannot reconnect after the socket closes, and
+      // it would block scheduleReconnect() from opening a fresh transport.
+      this.clearConnectRetryTimer()
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))
@@ -345,12 +362,18 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.heartbeatTimer = null
   }
 
+  private clearConnectRetryTimer() {
+    if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
+    this.connectRetryTimer = null
+  }
+
   private reconnectSocket(ws: LightweightWebSocket) {
     if (this.closed || this.ws !== ws) return
     // Retire this socket immediately: a dead transport may never emit close.
     this.ws = null
     this.socketGeneration += 1
     this.clearSocketTimers()
+    this.clearConnectRetryTimer()
     this.rejectAll(new Error('gateway client disconnected: transport recovery'))
     try { ws.close?.() } catch { /* Reconnection does not depend on close. */ }
     this.options.onClose?.(0, 'transport recovery')
@@ -389,10 +412,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.closed = true
     this.clearSocketTimers()
     this.socketGeneration += 1
-    if (this.connectRetryTimer) {
-      clearTimeout(this.connectRetryTimer)
-      this.connectRetryTimer = null
-    }
+    this.clearConnectRetryTimer()
     this.rejectAll(gatewayChatAbortError('gateway client stopped'))
     try {
       this.ws?.close?.()
@@ -405,12 +425,20 @@ export class LightweightGatewayClient implements GatewayClientLike {
   request(method: string, params?: unknown, options: { timeoutMs?: number | null; signal?: AbortSignal } = {}): Promise<unknown> {
     if (options.signal?.aborted) return Promise.reject(gatewayChatAbortError('gateway request aborted'))
     const id = randomUUID()
+    const requestSocket = this.ws
     const timeoutMs = options.timeoutMs === null ? this.options.requestTimeoutMs : options.timeoutMs || this.options.requestTimeoutMs
     const requestPromise = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         this.clearPendingRequest(pending)
         reject(Object.assign(new Error(`gateway request timed out: ${method}`), { name: 'TimeoutError' }))
+        if (method === 'chat.send' && requestSocket && this.ws === requestSocket) {
+          // chat.send acknowledgement can be lost on a half-open socket. The
+          // caller safely retries with the same idempotency key, but that only
+          // helps if the retry waits for a new transport instead of reusing
+          // this timed-out connection.
+          this.reconnectSocket(requestSocket)
+        }
       }, timeoutMs)
       timer.unref?.()
       const pending: LightweightGatewayPendingRequest = { method, resolve, reject, timer, signal: options.signal }
@@ -482,24 +510,37 @@ export class LightweightGatewayClient implements GatewayClientLike {
     })
   }
 
-  private handleFrameData(data: unknown) {
+  private handleFrameData(data: unknown, ws: LightweightWebSocket) {
     const text = gatewayFrameText(data)
     if (!text.trim()) return
     let frame: unknown
     try {
       frame = JSON.parse(text)
     } catch {
-      this.options.onConnectError?.(new Error('Gateway sent a non-JSON frame'))
+      this.retireMalformedFrame(ws, 'Gateway sent a non-JSON frame')
       return
     }
-    if (!isLooseRecord(frame)) return
+    if (!isLooseRecord(frame)) {
+      this.retireMalformedFrame(ws, 'Gateway sent an invalid protocol frame')
+      return
+    }
     if (frame.type === 'event') {
       this.handleEventFrame(frame)
       return
     }
-    if (frame.type === 'res') {
-      this.handleResponseFrame(frame)
+    if (frame.type !== 'res') {
+      this.retireMalformedFrame(ws, 'Gateway sent an unsupported protocol frame')
+      return
     }
+    this.handleResponseFrame(frame)
+  }
+
+  private retireMalformedFrame(ws: LightweightWebSocket, message: string) {
+    this.options.onConnectError?.(new Error(message))
+    // A corrupt frame makes the stream position unknowable. Retire the socket
+    // so accepted chat runs enter the normal reconnect and history-recovery path
+    // instead of leaving readiness false on a transport that will never retry.
+    this.reconnectSocket(ws)
   }
 
   private handleEventFrame(frame: Record<string, unknown>) {
@@ -774,6 +815,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const waiter = gatewayChatRunWaiters.get(runId)
     if (!waiter) return null
     gatewayChatRunWaiters.delete(runId)
+    if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+    waiter.recoveryRetryTimer = null
     for (const alias of waiter.aliases) gatewayChatRunAliases.delete(alias)
     waiter.aliases.clear()
     return waiter
@@ -1330,8 +1373,26 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
 
   async function reconcileGatewayChatWaiterAfterReconnect(state: GatewayClientState, waiter: GatewayChatRunWaiter) {
     if (!waiter.recoveryPending || waiter.recoveryInFlight || gatewayChatRunWaiters.get(waiter.runId) !== waiter || !state.ready) return
+    if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+    waiter.recoveryRetryTimer = null
     const recoveryVersion = waiter.recoveryVersion
     waiter.recoveryInFlight = true
+    const scheduleRetry = () => {
+      if (!waiter.recoveryPending || waiter.recoveryRetryTimer || gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      const delayMs = Math.min(
+        GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS * (2 ** Math.min(waiter.recoveryAttempts, 4)),
+        GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS,
+      )
+      waiter.recoveryAttempts += 1
+      waiter.recoveryRetryTimer = setTimeout(() => {
+        waiter.recoveryRetryTimer = null
+        const currentState = gatewayClientState
+        if (waiter.recoveryPending && currentState?.ready && gatewayChatRunWaiters.get(waiter.runId) === waiter) {
+          void reconcileGatewayChatWaiterAfterReconnect(currentState, waiter)
+        }
+      }, delayMs)
+      waiter.recoveryRetryTimer.unref?.()
+    }
     try {
       const snapshot = await state.client.request('chat.startup', {
         sessionKey: waiter.sessionKey,
@@ -1339,12 +1400,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         limit: 20,
         maxChars: 60_000,
       }, { timeoutMs: 15_000 })
-      if (!isLooseRecord(snapshot) || gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      if (gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      if (!isLooseRecord(snapshot)) {
+        scheduleRetry()
+        return
+      }
       const messages = Array.isArray(snapshot.messages) ? snapshot.messages : []
       const activeRun = isLooseRecord(snapshot.inFlightRun) ? snapshot.inFlightRun : null
       const activeRunId = typeof activeRun?.runId === 'string' ? activeRun.runId.trim() : ''
       if (activeRunId === waiter.runId) {
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         return
       }
 
@@ -1353,23 +1421,32 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         && gatewayHistoryInputRunId(message) === waiter.runId)
       if (activeRunId && acceptedInputStillPresent) {
         addGatewayChatRunAlias(waiter, activeRunId)
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         return
       }
 
       const terminal = gatewayHistoryTerminalPayload(messages, waiter.runId)
       if (terminal) {
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         handleGatewayClientEvent({ event: 'chat', payload: terminal })
         return
       }
-
+      scheduleRetry()
     } catch (error) {
       options.pushGatewayLog('gateway', `could not reconcile accepted run ${waiter.runId} after reconnect: ${options.redactSensitiveText(String(error))}`, 'warning')
+      scheduleRetry()
     } finally {
       waiter.recoveryInFlight = false
       if (waiter.recoveryPending && waiter.recoveryVersion !== recoveryVersion
         && gatewayChatRunWaiters.get(waiter.runId) === waiter && state.ready) {
+        if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+        waiter.recoveryRetryTimer = null
         queueMicrotask(() => void reconcileGatewayChatWaiterAfterReconnect(state, waiter))
       }
     }
@@ -1482,14 +1559,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     options.startGatewayHealthMonitor()
     const healthy = await options.isGatewayHealthy()
     ensureCurrent()
-    if (!healthy) {
-      await options.ensureGatewayRunning()
-      ensureCurrent()
-      const ready = await options.isGatewayHealthy()
-      ensureCurrent()
-      if (!ready) {
-        throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
-      }
+    const ready = await options.ensureGatewayReady(healthy)
+    ensureCurrent()
+    if (!ready) {
+      throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
     }
 
     stopStaleClient()
@@ -1597,7 +1670,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (gatewayClientState?.ready) return gatewayClientState
     if (gatewayClientState?.connectedOnce) {
       const reconnectingState = gatewayClientState
-      await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
+      try {
+        await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
+      } catch (error) {
+        if (signal?.aborted) throw error
+        if (gatewayClientState?.generation === reconnectingState.generation && !reconnectingState.ready) {
+          // The existing client's reconnect loop may remain in a long backoff
+          // after an outage. Replace it after the bounded wait so new turns
+          // can start a fresh connection attempt and pending runs can reconcile
+          // on the replacement client's hello.
+          stopStaleClient()
+        }
+        return ensureClient(signal)
+      }
       if (gatewayClientState?.generation === reconnectingState.generation) return reconnectingState
       return ensureClient(signal)
     }
@@ -1770,6 +1855,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         recoveryPending: false,
         recoveryVersion: 0,
         recoveryInFlight: false,
+        recoveryAttempts: 0,
+        recoveryRetryTimer: null,
         aliases: new Set<string>(),
         timer,
         resolve: (payload) => {
@@ -1788,6 +1875,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       }
       const cleanup = () => {
         clearTimeout(timer)
+        if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+        waiter.recoveryRetryTimer = null
         for (const startupTimer of waiter.execStartupTimers.values()) clearTimeout(startupTimer)
         waiter.execStartupTimers.clear()
         params.signal?.removeEventListener('abort', onAbort)

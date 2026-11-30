@@ -129,7 +129,117 @@ test('opening and handshake failures retry without leaving a permanently stuck c
   assert.equal(Socket.instances.length, 3)
 })
 
-test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
+test('socket closure replaces a retryable connect response timer with a fresh socket reconnect', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, hellos, closes } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000 })
+  await flush()
+
+  socket.emit('close', { code: 1006, reason: 'gateway restarted' })
+  context.mock.timers.tick(500)
+
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'a fresh WebSocket should open after the old socket closes')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  const request = client.request('chat.startup')
+  reconnected.response('chat.startup', { ready: true })
+
+  assert.equal(hellos.length, 1)
+  assert.deepEqual(await request, { ready: true })
+  assert.deepEqual(closes, ['gateway restarted'])
+  context.mock.timers.tick(10_000)
+  assert.equal(Socket.instances.length, 2, 'the retired retry timer must not create another socket')
+  assert.equal(reconnected.closed, false)
+})
+
+test('an active WebSocket error retires the failed transport and reconnects promptly', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, errors, closes } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  const pending = client.request('chat.startup', {}, { timeoutMs: 300_000 })
+
+  socket.emit('error', { message: 'connection reset' })
+  await assert.rejects(pending, /transport recovery/)
+  assert.match(errors[0]?.message || '', /connection reset/)
+  assert.equal(socket.closed, true, 'an errored WebSocket should be retired immediately')
+  assert.deepEqual(closes, ['transport recovery'])
+
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'a failed transport should not wait for the long silence watchdog')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  assert.equal(reconnected.closed, false)
+})
+
+test('a WebSocket error cancels a delayed retry from the retired connect socket', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000 })
+  await flush()
+
+  socket.emit('error', { message: 'connection reset' })
+  context.mock.timers.tick(500)
+
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'retiring an errored socket must release its delayed connect retry timer')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  context.mock.timers.tick(10_000)
+  assert.equal(Socket.instances.length, 2, 'the stale retry must not run against a missing socket')
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
+test('malformed frames retire a stale transport and reconnect', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, errors, closes, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect')
+
+  socket.emit('message', { data: 'bad json' })
+
+  assert.equal(errors.length, 1)
+  assert.match(errors[0].message, /non-JSON frame/)
+  assert.equal(socket.closed, true)
+  assert.deepEqual(closes, ['transport recovery'])
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected)
+  reconnected.open()
+  reconnected.response('connect')
+  assert.equal(hellos.length, 2)
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
+test('a timed out chat.send retires its half-open socket before the idempotent retry', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, closes, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect')
+
+  const pending = client.request('chat.send', { idempotencyKey: 'run-1' }, { timeoutMs: 10 })
+  context.mock.timers.tick(10)
+  await assert.rejects(pending, { name: 'TimeoutError' })
+  assert.equal(socket.closed, true)
+  assert.deepEqual(closes, ['transport recovery'])
+
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected)
+  reconnected.open()
+  reconnected.response('connect')
+  assert.equal(hellos.length, 2)
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
+test('requests handle responses, timeouts, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)
   socket.open()
@@ -140,12 +250,10 @@ test('requests handle responses, timeouts, malformed frames, event gaps, and soc
   const timed = client.request('chat.startup', {}, { timeoutMs: 10 })
   context.mock.timers.tick(10)
   await assert.rejects(timed, { name: 'TimeoutError' })
-  socket.emit('message', { data: 'bad json' })
   socket.emit('message', { data: '  ' })
-  socket.emit('message', { data: '[]' })
   socket.event(1)
   socket.event(3)
-  assert.equal(errors.length, 1)
+  assert.equal(errors.length, 0)
   assert.deepEqual(gaps, [{ expected: 2, received: 3 }])
   const interrupted = client.request('chat.startup')
   socket.emit('close', { code: 1006, reason: 'network lost' })

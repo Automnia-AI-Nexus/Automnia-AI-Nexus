@@ -64,7 +64,9 @@ function createHarness(options: {
   let clientOptions: LightweightGatewayClientOptions | null = null
   let gatewayClient: GatewayClientLike | null = null
   let stopped = false
+  let clientStarts = 0
   let ensuredGateway = 0
+  const ensureHealthHints: boolean[] = []
   let healthChecks = 0
   const ensuredAgentIds: string[] = []
 
@@ -78,8 +80,12 @@ function createHarness(options: {
     fastAutoOnSeconds: 60,
     getGatewayAuthEnv: () => ({ OPENCLAW_GATEWAY_TOKEN: 'test-token' }),
     isShuttingDown: () => false,
-    ensureGatewayRunning: async () => {
+    ensureGatewayReady: async (initialHealthCheckResult) => {
       ensuredGateway += 1
+      ensureHealthHints.push(initialHealthCheckResult === true)
+      if (initialHealthCheckResult === true) return true
+      healthChecks += 1
+      return options.healthCheck ? options.healthCheck() : true
     },
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => {
@@ -118,6 +124,7 @@ function createHarness(options: {
       clientOptions = createdOptions
       const client: GatewayClientLike = {
         start: () => {
+          clientStarts += 1
           const startError = options.startError?.()
           if (startError) throw startError
           queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
@@ -196,9 +203,13 @@ function createHarness(options: {
     get stopped() {
       return stopped
     },
+    get clientStarts() {
+      return clientStarts
+    },
     get ensuredGateway() {
       return ensuredGateway
     },
+    ensureHealthHints,
     get healthChecks() {
       return healthChecks
     },
@@ -231,7 +242,7 @@ test('idle reconnect failures do not create unhandled readiness rejections and s
   }
   harness.clientOptions?.onHelloOk?.({})
   assert.equal(await harness.service.ensureClient(), original)
-  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.ensuredGateway, 1)
   assert.equal(harness.healthChecks, 1)
   assert.equal(harness.stopped, false)
   harness.service.stopClient('test complete')
@@ -281,6 +292,20 @@ test('cancelling during cold Gateway prewarm releases the turn without stopping 
   harness.service.stopClient('test complete')
 })
 
+test('a disconnected Gateway client is replaced after its bounded reconnect wait expires', async () => {
+  const harness = createHarness()
+  const original = await harness.service.ensureClient()
+  harness.clientOptions?.onClose?.(1006, 'Gateway stayed offline')
+
+  const recovered = await harness.service.ensureClient()
+
+  assert.notEqual(recovered.generation, original.generation)
+  assert.equal(recovered.ready, true)
+  assert.equal(harness.clientStarts, 2)
+  assert.equal(harness.service.runtimeSnapshot().connection, 'connected')
+  harness.service.stopClient('test complete')
+})
+
 test('a cancelled compaction is not sent even when the Gateway is warm', async () => {
   const harness = createHarness()
   await harness.service.prewarm('test')
@@ -318,7 +343,7 @@ test('healthy Gateway prewarm shares the client startup health probe', async () 
   const harness = createHarness()
   await harness.service.prewarm('healthy')
   assert.equal(harness.healthChecks, 1)
-  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need another start request')
+  assert.equal(harness.ensuredGateway, 1, 'readiness still passes through lifecycle serialization')
   assert.ok(harness.client)
   harness.service.stopClient('test complete')
 })
@@ -329,6 +354,7 @@ test('Gateway prewarm starts an offline Gateway and verifies it before connectin
   await harness.service.prewarm('offline')
   assert.equal(harness.healthChecks, 2)
   assert.equal(harness.ensuredGateway, 1)
+  assert.deepEqual(harness.ensureHealthHints, [false])
   assert.ok(harness.client)
   harness.service.stopClient('test complete')
 })
@@ -477,7 +503,7 @@ test('runTurn sends Gateway chat payloads and uses a visible terminal reply with
   const send = harness.requests.find((request) => request.method === 'chat.send')
   assert.ok(send)
   assert.deepEqual(harness.ensuredAgentIds, [], 'Gateway chat should reuse the defaults prepared by the agent-turn layer')
-  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need a redundant start request')
+  assert.equal(harness.ensuredGateway, 1, 'a healthy Gateway still passes through lifecycle serialization')
   assert.equal(harness.healthChecks, 1, 'first-message prewarm and client startup share one health probe')
   assert.equal(harness.clientOptions?.clientName, 'gateway-client')
   assert.equal(harness.clientOptions?.mode, 'backend')
@@ -965,6 +991,47 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
   assert.equal(harness.finishes.at(-1)?.status, 'completed')
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
+})
+
+test('Gateway reconnect retries a transient terminal-history read failure', async () => {
+  let acceptedRunId = ''
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      if (startupCalls === 1) throw new Error('temporary startup snapshot failure')
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'recover a transient snapshot error' },
+          { role: 'assistant', __openclaw: { runId: acceptedRunId }, text: 'Recovered after retry' },
+        ],
+      }
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-reconnect-retry',
+    message: 'recover a transient snapshot error',
+    sessionId: 'session-reconnect-retry',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onClose?.(1006, 'gateway starting')
+  await delay(0)
+  harness.clientOptions?.onHelloOk?.({ ok: true })
+
+  const result = await pending
+  assert.equal(startupCalls, 2)
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Recovered after retry/)
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.logs.some((entry) => entry.message.includes('temporary startup snapshot failure')), true)
 })
 
 test('Gateway event gaps reconcile saved terminal history without waiting for a disconnect', async () => {

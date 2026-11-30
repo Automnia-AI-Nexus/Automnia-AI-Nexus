@@ -14,7 +14,7 @@ for (const abortAt of ['initial-prompt-dump', 'first-result', 'retry-prompt-dump
       isValidAgentId: () => true, isRetiredAgentId: () => false, streamObserver: () => null,
       ensureOpenclawAgentRunConfigDefaults: async () => undefined, readOpenclawConfig: async () => ({}),
       ensureAgentRuntimeHealthPreflight: async () => undefined, ensureAgentSandboxCompatibleWithHost: async () => undefined,
-      startGatewayHealthMonitor: () => undefined, ensureGatewayRunning: async () => undefined, isGatewayHealthy: async () => true,
+      startGatewayHealthMonitor: () => undefined, ensureGatewayReady: async () => true,
       isClawTalkSetupIntentMessage: () => false, isClawTalkIntentMessage: () => false,
       buildClawTalkRuntimeInstruction: (message) => message, readAgentPrimaryModelIdSync: () => 'openai-codex/model',
       isGoogleGeminiModelId: () => false, thinkingForOpenClawRuntimeModel: (_model, thinking) => thinking,

@@ -3886,7 +3886,7 @@ const gatewayChatService = createGatewayChatService({
   fastAutoOnSeconds: DEFAULT_OPENCLAW_FAST_AUTO_ON_SECONDS,
   getGatewayAuthEnv,
   isShuttingDown: () => shuttingDown,
-  ensureGatewayRunning,
+  ensureGatewayReady,
   waitForGatewayAdmission: (signal) => gatewayLifecycleRef.current?.waitForGatewayAdmission(signal) || Promise.resolve(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
@@ -4420,13 +4420,22 @@ function stopGatewayHealthMonitor(): void {
   gatewayLifecycle.stopGatewayHealthMonitor()
 }
 
-async function ensureGatewayRunning(explicit = false): Promise<void> {
+async function ensureGatewayRunning(explicit = false, initialHealthCheckKnownUnhealthy = false): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway start blocked by the Automnia traffic gate.', 'warning')
     return
   }
-  return gatewayLifecycle.ensureGatewayRunning(explicit)
+  return gatewayLifecycle.ensureGatewayRunning(explicit, initialHealthCheckKnownUnhealthy)
+}
+
+async function ensureGatewayReady(initialHealthCheckResult?: boolean): Promise<boolean> {
+  const gate = licenseService.getTrafficGate()
+  if (gate.blocked) {
+    pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway start blocked by the Automnia traffic gate.', 'warning')
+    return false
+  }
+  return gatewayLifecycle.ensureGatewayReady(false, initialHealthCheckResult)
 }
 
 function stopGateway(): void {
@@ -8298,20 +8307,9 @@ async function tryRestartGatewayService(options: { force?: boolean; allowExterna
 async function ensureGatewayReadyForCronMission(): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) throw new Error(gate.blockMessage || 'Automnia traffic is blocked until credits are restored.')
-  if (await isGatewayHealthy()) {
-    startGatewayHealthMonitor()
-    return
-  }
-
-  await ensureGatewayRunning()
+  const ready = await ensureGatewayReady()
   startGatewayHealthMonitor()
-  if (await isGatewayHealthy()) return
-
-  const recovered = await tryRestartGatewayService({ reason: 'mission cron gateway recovery' })
-  if (recovered.restarted || await isGatewayHealthy()) return
-
-  const detail = recovered.detail ? ` ${recovered.detail}` : ''
-  throw new Error(`OpenClaw gateway is offline; mission cron cannot run.${detail}`)
+  if (!ready) throw new Error('OpenClaw gateway is offline; mission cron cannot run.')
 }
 
 function checkTcpPort(host: string, port: number, timeoutMs = 1000): Promise<boolean> {
@@ -8401,10 +8399,9 @@ const browserPreflightService = createBrowserPreflightService({
   ensureOpenclawAgentRunConfigDefaults,
   getOpenClawPluginEnabled,
   repairGatewayTokenConfigSync,
-  ensureGatewayRunning,
+  ensureGatewayReady: () => ensureGatewayReady(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
-  tryRestartGatewayService,
   tryStartBrowserRelayWithRepair,
   runBrowserToolProbe,
   tryReleaseBrowserRelayPort: async () => {
@@ -14643,9 +14640,13 @@ async function purgeAgentState(agentId: string): Promise<RetireAgentReport & {
     await removeAgentPathIfPresent(path.join(memoryRoot, `${agentId}${suffix}`), memoryRoot, report)
   }
 
-  const gatewayRestart = configRemoved
-    ? schedulePluginGatewayRestart()
-    : { restarted: false, scheduled: false, detail: 'gateway restart skipped; agent was not present in config' }
+  const gatewayRestart = {
+    restarted: false,
+    scheduled: false,
+    detail: configRemoved
+      ? 'gateway restart skipped; agent roster changes hot-reload'
+      : 'gateway restart skipped; agent was not present in config',
+  }
 
   return {
     ...report,
@@ -19395,7 +19396,6 @@ export type PartyManagementRoutesContext = {
   runOpenClaw: typeof runOpenClaw
   samePath: typeof samePath
   sanitizeProfile: typeof sanitizeProfile
-  schedulePluginGatewayRestart: typeof schedulePluginGatewayRestart
   seedAgentWorkspace: typeof seedAgentWorkspace
   splitModelId: typeof splitModelId
   syncAgentDerivedFiles: typeof syncAgentDerivedFiles
@@ -19478,7 +19478,6 @@ const partyManagementRoutesContext: PartyManagementRoutesContext = {
   runOpenClaw,
   samePath,
   sanitizeProfile,
-  schedulePluginGatewayRestart,
   seedAgentWorkspace,
   splitModelId,
   syncAgentDerivedFiles,
@@ -19613,8 +19612,7 @@ const gatewayAgentTurnService = createGatewayAgentTurnService({
   },
   ensureAgentSandboxCompatibleWithHost,
   startGatewayHealthMonitor,
-  ensureGatewayRunning,
-  isGatewayHealthy,
+  ensureGatewayReady: () => ensureGatewayReady(),
   isClawTalkSetupIntentMessage,
   isClawTalkIntentMessage,
   buildClawTalkRuntimeInstruction,
@@ -19669,7 +19667,7 @@ const agentRuntimeService = createAgentRuntimeService({
   trafficGate: () => licenseService.getTrafficGate(),
   runOpenClawWithGeminiToolWritePolicy,
   withAgentRuntimeFlags,
-  ensureGatewayRunning,
+  ensureGatewayReady: () => ensureGatewayReady(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
   runControlCenterGatewayChatTurn,
@@ -20406,7 +20404,6 @@ export type AgentConfigRoutesContext = {
   resetAgentTurnSessionsForAgentContextChange: typeof resetAgentTurnSessionsForAgentContextChange
   resetAgentTurnSessionsForModelChange: typeof resetAgentTurnSessionsForModelChange
   sanitizeProfile: typeof sanitizeProfile
-  schedulePluginGatewayRestart: typeof schedulePluginGatewayRestart
   syncAgentDerivedFiles: typeof syncAgentDerivedFiles
   syncAllAgentLocalConfigs: typeof syncAllAgentLocalConfigs
   validateWorkspaceAccess: typeof validateWorkspaceAccess
@@ -20449,7 +20446,6 @@ const agentConfigRoutesContext: AgentConfigRoutesContext = {
   resetAgentTurnSessionsForAgentContextChange,
   resetAgentTurnSessionsForModelChange,
   sanitizeProfile,
-  schedulePluginGatewayRestart,
   syncAgentDerivedFiles,
   syncAllAgentLocalConfigs,
   validateWorkspaceAccess,

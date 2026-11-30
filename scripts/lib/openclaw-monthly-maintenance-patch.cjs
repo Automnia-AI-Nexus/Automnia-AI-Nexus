@@ -5,6 +5,10 @@ const marker = '// Automnia: persist monthly routine retention across Gateway la
 
 function patchMonthlyGatewayMaintenance(source) {
   if (source.includes(marker)) return source
+  // The managed performance patch already applies the monthly scheduler and
+  // active-work guard earlier in vendor preparation. Do not run this legacy
+  // rewrite over the same anchors a second time.
+  if (source.includes('getAutomniaActiveGatewayWorkCount') && source.includes('automniaMaintenanceSchedule')) return source
   const edits = [
     ['let scope;', 'let scope;\nlet automniaMaintenanceSchedule;'],
     ['async function sweep(e, t) {', 'async function sweep(e, t) {\n\tif (automniaMaintenanceSchedule && Date.now() < automniaMaintenanceSchedule.nextAt()) return;'],

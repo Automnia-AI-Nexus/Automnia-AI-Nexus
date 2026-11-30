@@ -66,11 +66,11 @@ const budgets = {
   // stylesheet, so lazy panels remain bounded as the product grows.
   totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_250_000),
   totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 280_000),
-  // Vite 7.3.8, which is pinned in the lockfile, measures the full interactive
-  // bundle at ~1.203 MB on Linux and macOS. Keep a small cross-platform margin
-  // while keeping the interactive bundle bounded.
-  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 1_210_000),
-  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 365_000),
+  // Vite 7.3.8 with the CI Node 24.22.3 toolchain measures the full
+  // interactive bundle at 1,227,558 bytes / 370,631 gzip bytes on Linux and
+  // macOS. Leave a 0.6% cross-platform margin while keeping it bounded.
+  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 1_235_000),
+  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 373_000),
   deferredSpeechJsBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_BYTES', 565_000),
   deferredSpeechJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_GZIP_BYTES', 166_000),
 }

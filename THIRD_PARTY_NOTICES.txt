@@ -147,57 +147,57 @@ node_modules/@electron/windows-sign@1.2.2
   License: BSD-2-Clause
 node_modules/@emnapi/runtime@1.11.3
   License: MIT
-node_modules/@esbuild/aix-ppc64@0.28.1
+node_modules/@esbuild/aix-ppc64@0.28.2
   License: MIT
-node_modules/@esbuild/android-arm@0.28.1
+node_modules/@esbuild/android-arm@0.28.2
   License: MIT
-node_modules/@esbuild/android-arm64@0.28.1
+node_modules/@esbuild/android-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/android-x64@0.28.1
+node_modules/@esbuild/android-x64@0.28.2
   License: MIT
-node_modules/@esbuild/darwin-arm64@0.28.1
+node_modules/@esbuild/darwin-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/darwin-x64@0.28.1
+node_modules/@esbuild/darwin-x64@0.28.2
   License: MIT
-node_modules/@esbuild/freebsd-arm64@0.28.1
+node_modules/@esbuild/freebsd-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/freebsd-x64@0.28.1
+node_modules/@esbuild/freebsd-x64@0.28.2
   License: MIT
-node_modules/@esbuild/linux-arm@0.28.1
+node_modules/@esbuild/linux-arm@0.28.2
   License: MIT
-node_modules/@esbuild/linux-arm64@0.28.1
+node_modules/@esbuild/linux-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/linux-ia32@0.28.1
+node_modules/@esbuild/linux-ia32@0.28.2
   License: MIT
-node_modules/@esbuild/linux-loong64@0.28.1
+node_modules/@esbuild/linux-loong64@0.28.2
   License: MIT
-node_modules/@esbuild/linux-mips64el@0.28.1
+node_modules/@esbuild/linux-mips64el@0.28.2
   License: MIT
-node_modules/@esbuild/linux-ppc64@0.28.1
+node_modules/@esbuild/linux-ppc64@0.28.2
   License: MIT
-node_modules/@esbuild/linux-riscv64@0.28.1
+node_modules/@esbuild/linux-riscv64@0.28.2
   License: MIT
-node_modules/@esbuild/linux-s390x@0.28.1
+node_modules/@esbuild/linux-s390x@0.28.2
   License: MIT
-node_modules/@esbuild/linux-x64@0.28.1
+node_modules/@esbuild/linux-x64@0.28.2
   License: MIT
-node_modules/@esbuild/netbsd-arm64@0.28.1
+node_modules/@esbuild/netbsd-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/netbsd-x64@0.28.1
+node_modules/@esbuild/netbsd-x64@0.28.2
   License: MIT
-node_modules/@esbuild/openbsd-arm64@0.28.1
+node_modules/@esbuild/openbsd-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/openbsd-x64@0.28.1
+node_modules/@esbuild/openbsd-x64@0.28.2
   License: MIT
-node_modules/@esbuild/openharmony-arm64@0.28.1
+node_modules/@esbuild/openharmony-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/sunos-x64@0.28.1
+node_modules/@esbuild/sunos-x64@0.28.2
   License: MIT
-node_modules/@esbuild/win32-arm64@0.28.1
+node_modules/@esbuild/win32-arm64@0.28.2
   License: MIT
-node_modules/@esbuild/win32-ia32@0.28.1
+node_modules/@esbuild/win32-ia32@0.28.2
   License: MIT
-node_modules/@esbuild/win32-x64@0.28.1
+node_modules/@esbuild/win32-x64@0.28.2
   License: MIT
 node_modules/@eslint-community/eslint-utils@4.9.1
   License: MIT
@@ -701,7 +701,7 @@ node_modules/es-set-tostringtag@2.1.0
   License: MIT
 node_modules/es6-error@4.1.1
   License: MIT
-node_modules/esbuild@0.28.1
+node_modules/esbuild@0.28.2
   License: MIT
 node_modules/escalade@3.2.0
   License: MIT
@@ -1055,7 +1055,7 @@ node_modules/postcss-selector-parser@6.1.6
   License: MIT
 node_modules/postcss-value-parser@4.2.0
   License: MIT
-node_modules/postcss@8.5.26
+node_modules/postcss@8.5.28
   License: MIT
 node_modules/postject@1.0.0-alpha.6
   License: MIT

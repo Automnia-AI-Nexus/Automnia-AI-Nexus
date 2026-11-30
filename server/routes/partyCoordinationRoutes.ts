@@ -9,6 +9,7 @@ import {
   retryTransientFileLock,
   withSerializedFileLock,
 } from '../services/filesystem/atomicControlFile'
+import { markBrowserRelayTurnInterrupted } from '../services/agents/agentTurnRecoveryService'
 
 type OpenClawResultLike = {
   stdout: string
@@ -183,7 +184,6 @@ export function registerPartyCoordinationRoutes(app: Express, options: PartyCoor
     splitTextForAppend,
     trimTask,
     tryReleaseBrowserRelayPort,
-    tryRestartGatewayService,
     withAgentRuntimeFlags,
     writeTeamSyncSnapshot,
   } = options
@@ -539,43 +539,9 @@ app.post('/api/party/dispatch', async (req, res) => {
         }
 
         if (result.code === 0 && assignmentBrowserIntent && hasBrowserRelayDisconnected(result.stderr || '')) {
-          const gateway = await tryRestartGatewayService({ reason: 'party coordination browser relay recovery' })
-          if (gateway.restarted) {
-            const gatewayRecoveryPrompt = composeAgentDoctrinePrompt(
-              assignment.agent,
-              [
-                `/new You are ${agentLabel} (${assignment.agent}).`,
-                'Browser relay gateway was restarted after a transient disconnect.',
-                buildBrowserRecoveryInstruction(assignment.message),
-              ].join('\n'),
-              context.executionWorkspace,
-              context.doctrineWorkspace,
-            )
-            const retrySessionId = randomUUID()
-            const retry = await runOpenClawWithGeminiToolWritePolicy(
-              assignment.agent,
-              effectiveAssignmentMessage,
-              context,
-              withAgentRuntimeFlags([
-                'agent',
-                '--agent',
-                assignment.agent,
-                '--session-id',
-                retrySessionId,
-                '--message',
-                gatewayRecoveryPrompt,
-                '--thinking',
-                effectiveThinking,
-                '--timeout',
-                String(effectiveTimeoutSeconds),
-                '--json',
-              ]),
-              agentWorkTimeoutWrapperMs(effectiveTimeoutSeconds),
-              { cwd: runCwdForContext(context), envOverrides, retry: false },
-            ).catch((error) => ({ stdout: '', stderr: String(error), code: 1 }))
-            result = retry
-            assignmentReply = extractAgentReply(retry.stdout, retry.stderr)
-          }
+          const interrupted = markBrowserRelayTurnInterrupted(result, assignmentReply)
+          result = interrupted.result
+          assignmentReply = interrupted.reply
         }
       } finally {
         await cleanupDoctrineMirrorsAfterRun(assignment.agent, context.executionWorkspace).catch(() => undefined)

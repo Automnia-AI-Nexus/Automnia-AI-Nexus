@@ -138,6 +138,8 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
   const currentControls = () => controlsPayload(currentPluginEntries)
   const calls = {
     config: 0,
+    gatewayRestart: 0,
+    clawTalkRestart: null as boolean | null,
     install: 0,
     inspect: 0,
     list: 0,
@@ -187,7 +189,10 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
       calls.config += 1
       if (errors.config) throw errors.config
     },
-    schedulePluginGatewayRestart: () => ({ restarted: false, scheduled: true, detail: 'gateway restart queued' }),
+    schedulePluginGatewayRestart: () => {
+      calls.gatewayRestart += 1
+      return { restarted: false, scheduled: true, detail: 'gateway restart queued' }
+    },
     searchOpenClawPlugins: async () => {
       if (errors.search) throw errors.search
       return { results: [] }
@@ -214,7 +219,8 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
         controls,
       }
     },
-    setupClawTalkPlugin: async () => {
+    setupClawTalkPlugin: async (params) => {
+      calls.clawTalkRestart = params.restart
       if (errors.clawTalkSetup) throw errors.clawTalkSetup
       throw new Error('setup should not run in this harness')
     },
@@ -667,7 +673,7 @@ test('plugin routes still run known plugin mutations after the not-found guard',
 })
 
 test('plugin mutation routes append safe action records for enable, disable, config, and restart', async () => {
-  const { app } = createPluginRoutesHarness(['codex'])
+  const { app, calls } = createPluginRoutesHarness(['codex'])
   const configValue = 'must-not-appear-config-value'
   const authValue = 'must-not-appear-provider-auth'
   const fieldName = 'must-not-appear-secret-field-name'
@@ -709,11 +715,30 @@ test('plugin mutation routes append safe action records for enable, disable, con
     assert.doesNotMatch(listing.text, new RegExp(fieldName))
     assert.ok(ledger.data.actionLedger.every(({ summary }) => !summary?.includes(configValue) && !summary?.includes(authValue)))
   })
+
+  assert.equal(calls.gatewayRestart, 1)
+})
+
+test('plugin config saves without restarting the Gateway by default', async () => {
+  const { app, calls } = createPluginRoutesHarness(['codex'])
+
+  await withRouteServer(app, async (baseUrl) => {
+    const result = await requestJson(baseUrl, 'POST', '/api/plugins/codex/config', {
+      values: { label: 'updated' },
+    })
+    assert.equal(result.status, 200)
+    const payload = JSON.parse(result.text) as { ok: boolean; data: { restart: { restarted: boolean; scheduled?: boolean } } }
+    assert.equal(payload.ok, true)
+    assert.deepEqual(payload.data.restart, { restarted: false, scheduled: false, detail: 'gateway restart skipped' })
+  })
+
+  assert.equal(calls.config, 1)
+  assert.equal(calls.gatewayRestart, 0)
 })
 
 test('ClawTalk setup without installation is audited without storing supplied credentials or failures', async () => {
   const setupKey = 'clawtalk-api-key-must-not-be-persisted'
-  const { app } = createPluginRoutesHarness(['clawtalk'], {
+  const { app, calls } = createPluginRoutesHarness(['clawtalk'], {
     errors: { clawTalkSetup: routeError('clawTalkSetup') },
   })
 
@@ -733,6 +758,8 @@ test('ClawTalk setup without installation is audited without storing supplied cr
     ])
     assert.doesNotMatch(listing.text, /clawtalk-api-key-must-not-be-persisted|route-secret-token|route-redaction-secret/)
   })
+
+  assert.equal(calls.clawTalkRestart, false)
 })
 
 test('plugin setup terminal start, input, and stop are audited without storing terminal input', async () => {

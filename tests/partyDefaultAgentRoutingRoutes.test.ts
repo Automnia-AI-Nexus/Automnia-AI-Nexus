@@ -64,16 +64,17 @@ test('default agent route writes a global default and replaces only Telegram cat
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agentId: 'elena', channels: ['telegram'] }),
     })
-    const payload = await response.json() as { ok: boolean; data: { agentId: string; channels: string[] } }
+    const payload = await response.json() as { ok: boolean; data: { agentId: string; channels: string[]; gatewayRestart: null } }
     assert.equal(response.status, 200)
     assert.equal(payload.ok, true)
     assert.equal(payload.data.agentId, 'elena')
     assert.deepEqual(payload.data.channels, ['telegram'])
+    assert.equal(payload.data.gatewayRestart, null)
   })
 
   assert.equal(calls.writes, 1)
   assert.deepEqual(calls.sessionReset, ['elena'])
-  assert.equal(calls.restarts, 1)
+  assert.equal(calls.restarts, 0)
   assert.deepEqual(calls.modelCleanup, [{ agentId: 'elena', primary: 'google-vertex/gemini-3.5-flash', clearManualOverrides: true }])
   assert.deepEqual(config.agents.list.map((agent) => [agent.id, Boolean(agent.default)]), [['sarah', false], ['elena', true]])
   assert.deepEqual(config.bindings, [

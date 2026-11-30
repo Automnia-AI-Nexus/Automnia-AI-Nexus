@@ -168,7 +168,6 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       if (timer.current !== undefined) window.clearTimeout(timer.current)
       timer.current = undefined
       queuedStatuses.current = []
-      setTypedStatus('')
       return
     }
     pumpStatusQueue()

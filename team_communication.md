@@ -57,7 +57,7 @@
 | T-038 | Codex current sprint | P2 | COMPLETED | Added a repeatable isolated measurement of ClawTalk snapshot payload amplification for future replay-safe optimization; ASCII and Unicode scenarios and lint passed. | `scripts/measure-clawtalk-snapshots.ts` |
 | T-039 | Codex current sprint | P2 | COMPLETED | Removed the activity heading's synchronous effect state updates while preserving streaming, reduced motion and completion behavior; isolated Electron fixtures and lint passed. | `src/components/monitor/AgentResponseActivityTimeline.tsx` |
 | T-040 | Codex current sprint | P1 | COMPLETED | Verified Agent Chat final-event completion across every UTF-8/CRLF split, ignoring trailing output and releasing the reader. | `tests/agentTurnStreamCleanup.test.ts` |
-| T-041 | Codex current sprint | P1 | RUNNING | User-requested one-hour speed and agent-functionality sprint: validate and harden the unverified Gateway turn-preparation latency work, with bounded prompt-dump backpressure, cancellation-safe dispatch, bounded milestones, redacted live tool/command details, a compact activity-deduplication key, and an explicit 20-point OpenClaw adapter contract matrix. | `server/services/agents/gatewayAgentTurnService.ts`, `server/services/gateway/gatewayChatService.ts`, `src/store/runtimeActivity.ts`, `src/store/nexusStore.ts`, `scripts/smoke-openclaw-integration-matrix.mjs`, related tests |
+| T-041 | Codex current sprint | P1 | RUNNING | User continued the Gateway speed and agent-functionality sprint into an ongoing 30-minute reliability pulse. Preserve prior turn-preparation work; prioritize measured startup delays, avoid unnecessary restarts on hot settings, recover errored WebSockets promptly without replaying accepted work, verify startup and agent-turn paths, and push focused commits to PR #171. Continue finding roughly 10 evidence-backed defects per pulse toward the user's roughly 40-item target, keeping only independently verified fixes. | Gateway lifecycle/chat services and tests, hot-settings routes and tests, `scripts/smoke-openclaw-integration-matrix.mjs`, related files |
 
 ## 4. Active Task Ownership
 - `T-014`, `T-018`, `T-022`: Completed & verified by `engineering-senior-developer` (Marcus Vance); file locks released; queued for peer review (`H-003`, `H-004`).
@@ -76,7 +76,7 @@
 - `T-038`: Completed and released by the current sprint; synthetic measurement only, no Gateway changes.
 - `T-039`: Completed and released by the current sprint; historical and protected file assignments remain unchanged.
 - `T-040`: Completed and released by the current sprint; stream-boundary verification only.
-- `T-041`: Owned by the current Codex execution; scope is limited to Gateway turn-preparation latency/cancellation and its independent regression tests. Historical protected assignments remain untouched.
+- `T-041`: Owned by the current Codex execution; expanded by the user to ongoing Gateway startup, reliability, and agent-turn work. Historical protected assignments remain untouched.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
@@ -92,26 +92,31 @@
 | `server/services/gateway/gatewayChatService.ts` | Preserved (operator/runtime changes untouched) | — | — | Gateway startup admission timeout window preserved |
 | `scripts/prepare-openclaw-vendor.cjs` | Preserved (operator/runtime changes untouched) | — | — | OpenClaw fast-start prewarm patch preserved |
 | `src/styles/automnia-theme/*` | Preserved (untouched by all agents) | — | — | Active UI theme work preserved without interference |
-| `server/services/agents/gatewayAgentTurnService.ts` | `Codex current sprint` | 09:46 EST | 10:46 EST | T-041 bounded prompt-dump dispatch, abort boundaries, and existing latency optimization verification |
-| `tests/gatewayTurnPreparation.test.ts` | `Codex current sprint` | 09:46 EST | 10:46 EST | T-041 latency/concurrency regression coverage |
-| `tests/gatewayTurnRetryAbort.test.ts` | `Codex current sprint` | 09:46 EST | 10:46 EST | T-041 cancelled queued/retry dispatch regression coverage |
-| `server/services/gateway/gatewayChatService.ts` | `Codex current sprint` | 09:53 EST | 10:46 EST | T-041 safe, bounded activity text emitted from Gateway tool/command events |
-| `tests/gatewayChatService.test.ts` | `Codex current sprint` | 09:53 EST | 10:46 EST | T-041 agent activity disclosure and redaction regression coverage |
-| `scripts/smoke-openclaw-integration-matrix.mjs` | `Codex current sprint` | 10:01 EST | 10:46 EST | T-041 deterministic source-contract checks for the 20 recorded OpenClaw adapter capabilities |
-| `package.json` | `Codex current sprint` | 10:01 EST | 10:46 EST | T-041 explicit matrix smoke entry point |
-| `src/store/runtimeActivity.ts` | `Codex current sprint` | 09:56 EST | 10:46 EST | T-041 bounded, stable activity deduplication keys for verbose tool events |
-| `src/store/nexusStore.ts` | `Codex current sprint` | 09:56 EST | 10:46 EST | T-041 renderer activity projection uses compact dedupe keys rather than retaining tool output |
-| `tests/runtimeActivity.test.ts` | `Codex current sprint` | 09:56 EST | 10:46 EST | T-041 activity burst/dedupe regression coverage |
-| `src/utils/diagnosticRedaction.ts` | `Codex current sprint` | 10:03 EST | 10:46 EST | T-041 retain only safe bounded phase-duration telemetry in renderer activity payloads |
-| `tests/diagnosticRedaction.test.ts` | `Codex current sprint` | 10:03 EST | 10:46 EST | T-041 phase-duration payload filtering regression coverage |
-| `src/components/monitor/AgentResponseActivityTimeline.tsx` | `Codex current sprint` | 10:05 EST | 10:46 EST | T-041 render first-visible-response timing alongside completed turn duration |
-| `src/components/monitor/AgentResponseConsole.tsx` | `Codex current sprint` | 10:05 EST | 10:46 EST | T-041 pass existing response timing metadata into the activity timeline |
-| `src/components/monitor/agentWorkTimeline.ts` | `Codex current sprint` | 10:05 EST | 10:46 EST | T-041 pure, defensive first-response latency formatter |
-| `tests/agentWorkTimeline.test.ts` | `Codex current sprint` | 10:05 EST | 10:46 EST | T-041 first-response timing formatter regression coverage |
-| `src/utils/latestValueScheduler.ts` | `Codex current sprint` | 10:09 EST | 10:46 EST | T-041 coalesce replaceable streamed response render updates to the latest value |
-| `tests/latestValueScheduler.test.ts` | `Codex current sprint` | 10:09 EST | 10:46 EST | T-041 latest-value flush/cancel regression coverage |
+| `server/services/gateway/gatewayChatService.ts` | `Codex current sprint` | 22:15 EST | 23:15 EST | T-041 remove the duplicate failed health probe during cold Gateway client startup |
+| `server/services/gateway/gatewayLifecycleService.ts` | `Codex current sprint` | 22:15 EST | 23:15 EST | T-041 reuse the caller's fresh failed health probe while retaining process/port ownership checks |
+| `tests/gatewayChatService.test.ts` | `Codex current sprint` | 22:15 EST | 23:15 EST | T-041 verify the fresh unhealthy result is passed into Gateway lifecycle startup |
+| `tests/gatewayLifecycleService.test.ts` | `Codex current sprint` | 22:15 EST | 23:15 EST | T-041 verify the duplicate probe is skipped and spawned Gateway health is still confirmed |
+| `tests/nexusStoreAgentTurnReliability.test.ts` | `Codex current sprint` | 22:15 EST | 23:15 EST | T-041 verify a successful Gateway stream finalizes the response and releases the agent |
+| `tests/lightweightGatewayClient.test.ts` | Released | 21:35 EST | 22:15 EST | T-041 socket error and stale retry regressions committed and pushed |
+| `tests/apiClient.test.ts` | Released | 21:53 EST | 22:15 EST | T-041 agent-turn and party API route tests committed and pushed |
+| `tests/restartRecoveryStaleClaimPatch.test.mjs` | Released | 21:53 EST | 22:15 EST | T-041 startup-recovery patch regressions committed and pushed |
+| `scripts/smoke-renderer-store-boundary.ts` | Released | 21:56 EST | 22:15 EST | T-041 corrected stream projector callback contract committed and pushed |
 
 ## 6. Agent Communication
+- `2026-11-29 21:35 EST | Codex current sprint | T-041 continued`:
+  - The user expanded the Gateway turn/reliability sprint and requested a recurring 30-minute pulse, focused fixes, and pushed commits for the other computer. The existing six-hour continuation had ended; a new active thread heartbeat was created.
+  - Confirmed PR #171 is the current shared branch. A deterministic fake-socket regression reproduced a WebSocket `error` event without a matching `close`; the prior client left the stale transport in place until its silence watchdog. The fix now retires the socket and reconnects immediately. The local `/healthz` probe returned HTTP 200, but no live transport outage, Gateway restart, or provider-backed agent message was induced.
+  - The startup-port path already checks the listener before resolving its owner; no startup change was justified there. PR checks exposed stale generated dependency notices and coverage below the branch thresholds (84.22% lines, 79.59% functions). The latest `main` quality run failed separately at the vendored maintenance patch anchor, so the coverage gap is not established as a `main` baseline.
+- `2026-11-29 21:46 EST | Codex current sprint | T-041 verification`:
+  - The WebSocket recovery fix and regression test are committed and pushed in `0f2a212f`. Focused Gateway tests (43), the full unit suite, typecheck, targeted lint, Gateway lifecycle/chat smoke checks, and `notices:check` passed locally. The regenerated `THIRD_PARTY_NOTICES.txt` was later committed as `ee306556`. GitHub checks for `0f2a212f` were still running at this checkpoint; no live restart or provider-backed turn was performed.
+- `2026-11-29 22:00 EST | Codex current sprint | T-041 reconnect and gate follow-up`:
+  - The shared branch added `42e136f7`, which also clears a retry timer owned by an errored/retired WebSocket. This fixes a second reconnect stall: an old retry timer could block the new socket schedule and later target the missing transport. The regression covers an `UNAVAILABLE` connect response followed by a socket error.
+  - Added unit coverage for agent-turn preflight/warm, buffered and non-SSE streaming fallbacks, cancellation, party setup routes, and vendor restart-recovery patch variants. Updated the renderer-store smoke to assert the existing `projector.complete` callback; its former `streamProjector.complete` expectation was stale on `main` and failed `npm test` locally before the correction.
+  - Verification: the full `npm test` sequence passed, including lint, app/server/Electron typecheck, unit tests, notices, and all smoke checks. Focused API/vendor tests passed 24/24. Coverage passed locally using bundled Node v24.22.1: 85.07% lines and 80.45% functions. The API/vendor tests and smoke correction were later committed and pushed in `4ed21196`; no live restart or provider-backed turn was performed.
+- `2026-11-29 22:15 EST | Codex current sprint | T-041 cold-start probe pulse`:
+  - Shared branch advanced to `9920517f` while this pulse was in progress. Preserved the added accepted-stream disconnect regression; it verifies that the client does not replay an accepted agent turn through the buffered endpoint.
+  - Found a repeated cold-start probe: `gatewayChatService.startClient` had just received an unhealthy health result, then `gatewayLifecycleService.ensureGatewayRunningInner` immediately repeated the same health request before checking process ownership and the port. The client now passes that fresh result into lifecycle startup; queued mutations and generation changes discard the hint and retain a fresh check. Managed-process and occupied-port guards remain.
+  - Added lifecycle/client handoff coverage and a successful Gateway SSE completion case that checks the response is final and the agent busy flag clears. Targeted Gateway tests passed 66/66; the full Windows coverage suite passed at 86.81% lines / 80.91% functions; targeted ESLint and full app/server/Electron typecheck passed. GitHub's current matrix runs failed at the renderer JavaScript budget (1,227,558 bytes vs 1,210,000), and this branch has only small renderer-side removals/adjustments; investigate the baseline before changing that budget. No live Gateway restart or provider-backed turn was performed.
 - `2026-11-29 09:46 EST | Codex current sprint | T-041 started`:
   - New user-requested 60-minute focused sprint. The permanent directive, the full current coordination record, active-file table, sprint board, and actual execution tree were reviewed; no other live team execution is present. Preserving all dirty work and historical protected files. Beginning only with the unowned Gateway turn-preparation path whose ten documented latency edits were never verified; focused regression tests will cover cancellation and backpressure before any completion claim.
 - `2026-11-29 08:12 EST | Codex current heartbeat | sprint ended`:
@@ -214,6 +219,7 @@
   - Claimed, implemented, verified, and released locks for `T-017` (`workboardService.ts`, `workboardRoutes.ts`, `controlPlaneHttp.ts`, `src/api/workboard.ts`, `WorkboardPanel.tsx`, `tests/workboardService.test.ts`).
 
 ## 7. Implementation Progress
+- **Gateway startup, reconnect, and agent-turn reliability (`T-041`, ongoing):** WebSocket error retirement, stale retry-timer cleanup, accepted-turn no-replay behavior, and the duplicate cold-start health-probe optimization are pushed or staged in shared PR #171. Offline tests now cover reconnect after close-less errors, accepted Gateway stream failures, successful stream finalization, client/lifecycle health-probe handoff, and retained port/process guards. Full local coverage is 86.81% lines / 80.91% functions; typecheck and targeted lint pass. GitHub checks still report renderer JavaScript 1,227,558 bytes over the 1,210,000-byte gate; no live restart or provider-backed turn has been run.
 - **Party Coordination & `TEAM_SYNC` (`T-016`):** Duplicate parallel agent run guard (`400 invalid_payload`), isolated per-agent runtime error & doctrine mirror cleanup, live mid-run `TEAM_SYNC` snapshots across sequential dispatch & two-stage handoffs, `parallel-health` CLI-flag/retired/duplicate/non-party rejection, and `team-sync/append` party membership validation.
 - **Workboard Orchestration & Handoff Protocol (`T-017`):**
   - Added `WorkboardExecutionState` (`queued`, `running`, `waiting_for_dependency`, `waiting_for_review`, `waiting_for_integration`, `blocked`, `break`, `checkpointing`, `recovering`, `completed`, `failed`) tracked independently from task `status`.

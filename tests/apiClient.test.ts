@@ -40,7 +40,9 @@ Object.defineProperty(globalThis, 'window', {
 })
 
 const { apiErrorMessage, apiRequest } = await import('../src/api/client')
-const { patchTelegramSettings } = await import('../src/api/plugins')
+const { patchTelegramSettings, savePluginSetup, setupClawTalkPlugin } = await import('../src/api/plugins')
+const agentTurnApi = await import('../src/api/agentTurns')
+const partyApi = await import('../src/api/party')
 
 test('invalid successful responses become a safe contract failure without automatic retries', async () => {
   queueFetchResult(new Response(JSON.stringify({ ok: true, data: { private: 'never display this' } }), { status: 200 }))
@@ -263,6 +265,140 @@ test('Telegram settings apply timeout covers the bounded config revision retry',
     window.setTimeout = originalSetTimeout
   }
   assert.ok(observedTimeouts.includes(620_000))
+})
+
+test('plugin setup requests do not ask for a Gateway restart', async () => {
+  const before = fetchCalls.length
+  queueFetchResult(
+    new Response(JSON.stringify({ ok: true, data: { saved: true } }), { status: 200 }),
+    new Response(JSON.stringify({ ok: true, data: { configured: true } }), { status: 200 }),
+  )
+
+  await savePluginSetup('demo plugin', { enabled: true }, { provider: 'test' })
+  await setupClawTalkPlugin('clawtalk-test-key')
+
+  const [configRequest, clawTalkRequest] = fetchCalls.slice(before)
+  assert.equal(String(configRequest?.input), '/api/plugins/demo%20plugin/config')
+  assert.deepEqual(JSON.parse(String(configRequest?.init?.body)), {
+    values: { enabled: true },
+    providerAuth: { provider: 'test' },
+  })
+  assert.equal(String(clawTalkRequest?.input), '/api/plugins/clawtalk/setup')
+  assert.deepEqual(JSON.parse(String(clawTalkRequest?.init?.body)), {
+    apiKey: 'clawtalk-test-key',
+    install: true,
+  })
+})
+
+test('agent-turn API wrappers preserve preflight, send, clear, and cancellation routes', async () => {
+  const before = fetchCalls.length
+  queueFetchResult(...Array.from({ length: 5 }, () => new Response(JSON.stringify({ ok: true, data: { ready: true } }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })))
+  const body = {
+    agent: 'agent-1',
+    message: 'keep working',
+    thinking: 'off',
+    fastMode: 'auto',
+    timeoutSeconds: 30,
+    promptProfile: 'fast',
+  } as const
+  const signal = new AbortController().signal
+
+  await agentTurnApi.preflightAgentRuntime('agent-1')
+  await agentTurnApi.prewarmAgentTurn('agent-2')
+  await agentTurnApi.sendBufferedAgentTurn(body, { signal, timeoutMs: 45_000 })
+  await agentTurnApi.clearAgentTurnSessions()
+  await agentTurnApi.cancelRecoverableAgentTurn('turn/one')
+
+  const calls = fetchCalls.slice(before)
+  assert.deepEqual(calls.map((call) => String(call.input)), [
+    '/api/openclaw/agent-preflight',
+    '/api/openclaw/agent-preflight',
+    '/api/openclaw/agent-turn',
+    '/api/openclaw/agent-turn/sessions/clear',
+    '/api/openclaw/agent-turn/turn%2Fone',
+  ])
+  assert.equal(JSON.parse(String(calls[0]?.init?.body)).agent, 'agent-1')
+  assert.equal(JSON.parse(String(calls[1]?.init?.body)).agent, 'agent-2')
+  assert.deepEqual(JSON.parse(String(calls[2]?.init?.body)), body)
+  assert.equal(calls[2]?.init?.signal instanceof AbortSignal, true)
+  assert.deepEqual(JSON.parse(String(calls[3]?.init?.body)), {})
+  assert.equal(calls[4]?.init?.method, 'DELETE')
+})
+
+test('agent-turn streaming falls back to response payload or safe text when SSE is unavailable', async () => {
+  const before = fetchCalls.length
+  queueFetchResult(
+    new Response(JSON.stringify({ ok: true, reply: 'buffered reply' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+    new Response('upstream response unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain' },
+    }),
+    new Response(null, { status: 204 }),
+  )
+  const body = {
+    agent: 'agent-1', message: 'hello', thinking: 'off', fastMode: 'auto', timeoutSeconds: 30, promptProfile: 'fast',
+  } as const
+  const options = {
+    signal: new AbortController().signal,
+    onFrame: () => assert.fail('non-SSE responses must not emit frames'),
+    onStreamComplete: () => assert.fail('non-SSE responses must use the fallback payload'),
+    fallbackPayload: (_response: Response, text: string) => ({ ok: false, stderr: text }),
+  }
+
+  const buffered = await agentTurnApi.sendStreamingAgentTurn(body, options)
+  const textFallback = await agentTurnApi.sendStreamingAgentTurn(body, options)
+  const emptyFallback = await agentTurnApi.sendStreamingAgentTurn(body, options)
+
+  assert.deepEqual(buffered, { payload: { ok: true, reply: 'buffered reply' }, responseOk: true, streamed: false })
+  assert.deepEqual(textFallback, {
+    payload: { ok: false, stderr: 'upstream response unavailable' }, responseOk: false, streamed: false,
+  })
+  assert.deepEqual(emptyFallback, { payload: { ok: false, stderr: '' }, responseOk: true, streamed: false })
+  assert.equal(fetchCalls.length, before + 3)
+})
+
+test('party agent API helpers encode path segments and preserve request deadlines', async () => {
+  const before = fetchCalls.length
+  queueFetchResult(...Array.from({ length: 9 }, () => new Response(JSON.stringify({ ok: true, data: { saved: true } }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })))
+  const recruitBody = { agentId: 'agent-1', name: 'Agent One' } as never
+
+  assert.equal(partyApi.partyAvatarUrl('agent one', 'rev/2'), '/api/party/avatar/agent%20one?v=rev%2F2')
+  await partyApi.fetchPartyOverview()
+  await partyApi.fetchRecruitAgentTemplates()
+  await partyApi.fetchRecruitAgentTemplates(true)
+  await partyApi.fetchRecruitAgentTemplate('template/one')
+  await partyApi.saveAgentConfig('agent/one', { enabled: true })
+  await partyApi.saveAgentConfig('agent-two', { enabled: false }, { timeoutMs: 31_000 })
+  await partyApi.recruitPartyAgent(recruitBody)
+  await partyApi.saveAgentResource('agent/one', 'notes/IDENTITY.md', 'agent identity')
+  await partyApi.retirePartyAgent('agent/one', 12_000)
+
+  const calls = fetchCalls.slice(before)
+  assert.deepEqual(calls.map((call) => String(call.input)), [
+    '/api/party/overview',
+    '/api/party/recruit/templates',
+    '/api/party/recruit/templates?refresh=1',
+    '/api/party/recruit/templates/template%2Fone',
+    '/api/party/agent/agent%2Fone/config',
+    '/api/party/agent/agent-two/config',
+    '/api/party/recruit',
+    '/api/party/resources/agent%2Fone/notes%2FIDENTITY.md',
+    '/api/party/agent/agent%2Fone',
+  ])
+  assert.equal(calls[4]?.init?.timeoutMs, 18_000)
+  assert.equal(calls[5]?.init?.timeoutMs, 31_000)
+  assert.equal(calls[6]?.init?.timeoutMs, 120_000)
+  assert.equal(calls[7]?.init?.method, 'PUT')
+  assert.equal(calls[8]?.init?.method, 'DELETE')
 })
 
 test('unserializable request bodies return a failure without leaking a deadline timer', async () => {

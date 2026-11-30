@@ -348,7 +348,13 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
           {},
           { timeoutMs: healthTimeoutMs, maxResponseBytes: healthMaxResponseBytes, fetch: fetchImpl },
         )
-        if (!res.ok) continue
+        if (!res.ok) {
+          // Only a missing/unsupported /healthz route identifies an older
+          // runtime. A timeout, overload, or other failure must not pay for a
+          // second full probe against the protected legacy /health route.
+          if (path === '/healthz' && (res.status === 404 || res.status === 405)) continue
+          return { healthy: false, payload: null }
+        }
         try {
           const body = JSON.parse(text) as GatewayHealthPayload
           const healthy = body.ok === true || /^ok$/i.test(String(body.status || ''))
@@ -360,8 +366,10 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
           return { healthy, payload: null }
         }
       } catch {
-        // Gateway may be offline or still starting; try the compatibility path
-        // once before surfacing the structured unhealthy status.
+        // Only an explicit missing-route response is safe evidence for trying
+        // the legacy path. A timeout or connection failure is already the
+        // useful liveness result and should not double the probe deadline.
+        return { healthy: false, payload: null }
       }
     }
     return { healthy: false, payload: null }

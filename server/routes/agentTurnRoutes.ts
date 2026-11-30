@@ -5,6 +5,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from '../services/agents/contextOverflowRecovery'
+import { markBrowserRelayTurnInterrupted } from '../services/agents/agentTurnRecoveryService'
 import type { AgentRuntimeFallback } from '../services/agents/agentRuntimeService'
 
 type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -347,7 +348,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     trimTask,
     tryGoogleGeminiDirectArtifactWriteFallback,
     tryReleaseBrowserRelayPort,
-    tryRestartGatewayService,
     unwrapCanonicalApiPayload,
     withRuntimeTimeoutResumeAdvice,
     writeSseEvent,
@@ -1367,57 +1367,9 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     }
 
     if (result.code === 0 && browserIntent && hasBrowserRelayDisconnected(result.stderr || '')) {
-      const gateway = await tryRestartGatewayService({ reason: 'agent turn browser relay recovery' })
-      if (gateway.restarted) {
-        const retrySessionId = randomUUID()
-        const recoveryPrompt = composeAgentDoctrinePrompt(
-          agent,
-          [
-            'Browser relay gateway was restarted after a transient disconnect.',
-            buildBrowserRecoveryInstruction(message),
-          ].join('\n'),
-          context.executionWorkspace,
-          context.doctrineWorkspace,
-        )
-        const recoveryMessage = `/new ${recoveryPrompt}`
-        const retry = await runControlCenterAgentRuntimeTurn({
-          agentId: agent,
-          message: effectiveMessage,
-          context,
-          args: [
-            'agent',
-            '--agent',
-            agent,
-            '--session-id',
-            retrySessionId,
-            '--message',
-            recoveryMessage,
-            '--thinking',
-            effectiveThinking,
-            '--timeout',
-            String(effectiveTimeoutSeconds),
-            '--json',
-          ],
-          timeoutMs: openClawTimeoutMs,
-          cwd: runCwdForContext(context),
-          envOverrides,
-          signal: requestAbortController.signal,
-          retry: false,
-          gatewayChat: {
-            enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
-            sessionId: retrySessionId,
-            requestedSessionKey: parsed.data.sessionKey,
-            freshSession: true,
-            thinking: effectiveThinking,
-            fastMode: effectiveFastMode,
-            message: recoveryPrompt,
-            attachments: parsed.data.attachments,
-            streamObserverId: parsed.data.gatewayStreamObserverId,
-          },
-        }).catch(openClawErrorResult)
-        result = retry
-        reply = extractAgentReply(retry.stdout, retry.stderr)
-      }
+      const interrupted = markBrowserRelayTurnInterrupted(result, reply)
+      result = interrupted.result
+      reply = interrupted.reply
     }
 
     let geminiArtifactFallback:

@@ -1901,7 +1901,7 @@ export const useNexusStore = create<NexusState>()(
               severity: options.severity,
               payload: options.payload,
               refresh: false,
-              dedupeKey: `${activityType}:${line}:${options.payload?.toolId || ''}:${options.payload?.toolInput || ''}:${options.payload?.toolOutput || ''}`,
+              dedupeKey: activityDedupeKey(activityType, line, options.payload),
             },
           )
           if (liveResponseCreated || options.refresh) {

@@ -35,8 +35,7 @@ export type GatewayAgentTurnServiceOptions = {
   ensureAgentRuntimeHealthPreflight: (agentId: string, runtimeConfig: unknown) => Promise<unknown>
   ensureAgentSandboxCompatibleWithHost: (agentId: string) => Promise<unknown>
   startGatewayHealthMonitor: () => void
-  ensureGatewayRunning: () => Promise<void>
-  isGatewayHealthy: () => Promise<boolean>
+  ensureGatewayReady: () => Promise<boolean>
   isClawTalkSetupIntentMessage: (message: string) => boolean
   isClawTalkIntentMessage: (message: string) => boolean
   buildClawTalkRuntimeInstruction: (message: string, setupIntent: boolean) => string
@@ -262,9 +261,9 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     options.startGatewayHealthMonitor()
     if (isClawTalkRoute) {
       emitGatewayStage('Checking Gateway health.', 'gateway-health')
-      await options.ensureGatewayRunning()
+      const gatewayReady = await options.ensureGatewayReady()
       if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
-      if (!await options.isGatewayHealthy()) throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
+      if (!gatewayReady) throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
     }
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
 

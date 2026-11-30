@@ -23,13 +23,12 @@ function createHarness(overrides: Partial<BrowserPreflightServiceOptions> = {}) 
     },
     getOpenClawPluginEnabled: async () => ({ enabled: true, detail: 'browser plugin enabled' }),
     repairGatewayTokenConfigSync: () => ({ repaired: false }),
-    ensureGatewayRunning: async () => undefined,
+    ensureGatewayReady: async () => true,
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => {
       gatewayHealthyChecks += 1
       return true
     },
-    tryRestartGatewayService: async () => ({ restarted: false, detail: 'restart skipped' }),
     tryStartBrowserRelayWithRepair: async () => ({ started: true, detail: 'browser relay ready' }),
     runBrowserToolProbe: async () => {
       state.runBrowserToolProbeCalls += 1
@@ -69,10 +68,10 @@ test('browser preflight reports disabled browser plugin without starting gateway
   assert.equal(state.gatewayHealthyChecks(), 0)
 })
 
-test('browser preflight reports offline gateway with redacted recovery detail', async () => {
+test('browser preflight reports offline Gateway without retrying startup or leaking details', async () => {
   const { service } = createHarness({
+    ensureGatewayReady: async () => false,
     isGatewayHealthy: async () => false,
-    tryRestartGatewayService: async () => ({ restarted: false, detail: 'restart failed with secret-gateway-token' }),
   })
 
   const result = await service.checkBrowserPreflight()
@@ -81,8 +80,7 @@ test('browser preflight reports offline gateway with redacted recovery detail', 
   assert.equal(result.reason, 'gateway_unhealthy')
   assert.match(result.message, /gateway is not healthy/i)
   assert.match(result.detail || '', /gateway \/healthz did not respond/)
-  assert.match(result.detail || '', /restart failed with \[redacted\]/)
-  assert.doesNotMatch(result.detail || '', /secret-gateway-token/)
+  assert.doesNotMatch(result.detail || '', /recovery:|secret-gateway-token/)
 })
 
 test('browser preflight reports missing relay attachment without leaking raw relay errors', async () => {
@@ -130,5 +128,6 @@ test('browser preflight redacts probe warnings while allowing execution to conti
   assert.match(result.detail || '', /\[redacted\]/)
   assert.doesNotMatch(result.detail || '', /secret-probe-token/)
   assert.equal(state.runBrowserToolProbeCalls, 1)
+  assert.equal(state.gatewayHealthyChecks(), 0, 'confirmed lifecycle readiness avoids a duplicate Gateway probe')
   assert.deepEqual(state.ensuredAgentIds, ['Ada'], 'browser preflight should scope startup repair to the requesting agent')
 })
