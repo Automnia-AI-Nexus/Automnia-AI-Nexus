@@ -40,7 +40,7 @@ Object.defineProperty(globalThis, 'window', {
 })
 
 const { apiErrorMessage, apiRequest } = await import('../src/api/client')
-const { patchTelegramSettings } = await import('../src/api/plugins')
+const { patchTelegramSettings, savePluginSetup, setupClawTalkPlugin } = await import('../src/api/plugins')
 
 test('invalid successful responses become a safe contract failure without automatic retries', async () => {
   queueFetchResult(new Response(JSON.stringify({ ok: true, data: { private: 'never display this' } }), { status: 200 }))
@@ -263,6 +263,29 @@ test('Telegram settings apply timeout covers the bounded config revision retry',
     window.setTimeout = originalSetTimeout
   }
   assert.ok(observedTimeouts.includes(620_000))
+})
+
+test('plugin setup requests do not ask for a Gateway restart', async () => {
+  const before = fetchCalls.length
+  queueFetchResult(
+    new Response(JSON.stringify({ ok: true, data: { saved: true } }), { status: 200 }),
+    new Response(JSON.stringify({ ok: true, data: { configured: true } }), { status: 200 }),
+  )
+
+  await savePluginSetup('demo plugin', { enabled: true }, { provider: 'test' })
+  await setupClawTalkPlugin('clawtalk-test-key')
+
+  const [configRequest, clawTalkRequest] = fetchCalls.slice(before)
+  assert.equal(String(configRequest?.input), '/api/plugins/demo%20plugin/config')
+  assert.deepEqual(JSON.parse(String(configRequest?.init?.body)), {
+    values: { enabled: true },
+    providerAuth: { provider: 'test' },
+  })
+  assert.equal(String(clawTalkRequest?.input), '/api/plugins/clawtalk/setup')
+  assert.deepEqual(JSON.parse(String(clawTalkRequest?.init?.body)), {
+    apiKey: 'clawtalk-test-key',
+    install: true,
+  })
 })
 
 test('unserializable request bodies return a failure without leaking a deadline timer', async () => {

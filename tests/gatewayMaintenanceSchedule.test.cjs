@@ -4,7 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
 const { createGatewayMaintenanceSchedule, MONTH_MS } = require('../scripts/lib/gateway-maintenance-schedule.cjs')
-const { patchMonthlyGatewayMaintenance } = require('../scripts/lib/openclaw-monthly-maintenance-patch.cjs')
+const { ensureMonthlyGatewayMaintenance, patchMonthlyGatewayMaintenance } = require('../scripts/lib/openclaw-monthly-maintenance-patch.cjs')
 
 test('routine retention is monthly across restarts, including a first launch and an overdue date', (context) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-maintenance-'))
@@ -41,6 +41,31 @@ test('monthly maintenance compatibility patch leaves the managed performance pat
     'let automniaMaintenanceSchedule;',
   ].join('\n')
   assert.equal(patchMonthlyGatewayMaintenance(source), source)
+})
+
+test('vendor preparation patches one monthly maintenance bundle and copies its scheduler', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-maintenance-vendor-'))
+  const dist = path.join(root, 'dist')
+  fs.mkdirSync(dist)
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const source = [
+    'let scope;',
+    'async function sweep(e, t) {',
+    '\t\t}, "cron:maintenance", e);',
+    '\tscope = e.scope();',
+    '\t\t\tatMs: e,',
+    'nextHistorySweepAtMs = nextRegistrySweepAtMs = scope.now() + 5e3;',
+    'function startCronMaintenance(e, t) {',
+    '}',
+  ].join('\n')
+  fs.writeFileSync(path.join(dist, 'maintenance-test.mjs'), source)
+
+  ensureMonthlyGatewayMaintenance(root)
+
+  const patched = fs.readFileSync(path.join(dist, 'maintenance-test.mjs'), 'utf8')
+  assert.ok(patched.startsWith('// Automnia: persist monthly routine retention across Gateway launches'))
+  assert.ok(patched.includes('automniaMaintenanceSchedule'))
+  assert.ok(fs.existsSync(path.join(dist, 'automnia-gateway-maintenance.cjs')))
 })
 
 test('pinned retention scheduler clamps startup and invalidation to the persisted monthly date', async (context) => {
