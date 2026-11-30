@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
+import { mergeConfigEdit } from '../server/services/filesystem/configMerge'
+import { createAgentTurnExecutionGuard } from '../server/services/gateway/agentTurnExecutionGuard'
 import {
   createGatewayChatService,
   gatewayPayloadChatState,
@@ -309,65 +315,107 @@ test('a cancelled request does not prepare or dispatch Gateway work', async () =
   assert.equal(harness.finishes.length, 0)
 })
 
-test('active-turn config guard starts after Gateway admission and releases on success or send failure', async () => {
-  const successfulGuardEvents: string[] = []
-  let successfulGuardDepth = 0
-  let guardWasActiveAtSend = false
-  const successful = createHarness({
-    beginAgentTurnExecution: () => {
-      successfulGuardDepth += 1
-      successfulGuardEvents.push('begin')
-      return () => {
-        successfulGuardDepth -= 1
-        successfulGuardEvents.push('end')
-      }
-    },
-    onChatSend: () => { guardWasActiveAtSend = successfulGuardDepth > 0 },
-  })
+test('active Gateway turn defers config edits, preserves newer revisions, and dispatches once', async () => {
+  const stateRoot = await mkdtemp(path.join(os.tmpdir(), 'automnia-active-turn-config-'))
+  const configPath = path.join(stateRoot, 'openclaw.json')
+  const initialConfig = {
+    agents: { defaults: { model: 'openai/gpt-5.6', maxConcurrent: 1 } },
+    ui: { compact: false },
+  }
 
-  const result = await successful.service.runTurn({
-    agentId: 'agent-alpha', message: 'keep config stable for this turn', sessionId: 'guard-success',
-    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
-  })
+  try {
+    await writeFile(configPath, JSON.stringify(initialConfig), 'utf8')
+    const baseConfig = JSON.parse(await readFile(configPath, 'utf8')) as typeof initialConfig
+    const desiredConfig = { ...baseConfig, ui: { ...baseConfig.ui, compact: true } }
+    const guard = createAgentTurnExecutionGuard((work) => work.forEach((run) => run()))
+    const successfulGuardEvents: string[] = []
+    let guardWasActiveAtSend = false
+    let configWriteWasDeferred = false
+    let configStayedUneditedDuringTurn = false
+    let deferredConfigWrite: Promise<void> | undefined
+    const persistConfigEdit = async () => {
+      const currentConfig = JSON.parse(await readFile(configPath, 'utf8')) as typeof initialConfig
+      const rebasedConfig = mergeConfigEdit(baseConfig, desiredConfig, currentConfig)
+      await writeFile(configPath, JSON.stringify(rebasedConfig), 'utf8')
+    }
+    const successful = createHarness({
+      beginAgentTurnExecution: () => {
+        successfulGuardEvents.push('begin')
+        const finishTurn = guard.begin()
+        return () => {
+          finishTurn()
+          successfulGuardEvents.push('end')
+        }
+      },
+      onChatSend: () => {
+        guardWasActiveAtSend = guard.isActive()
+        configWriteWasDeferred = guard.defer(() => { deferredConfigWrite = persistConfigEdit() })
+        writeFileSync(configPath, JSON.stringify({
+          ...initialConfig,
+          agents: { defaults: { ...initialConfig.agents.defaults, maxConcurrent: 2 } },
+        }), 'utf8')
+        const duringTurn = JSON.parse(readFileSync(configPath, 'utf8')) as typeof initialConfig
+        configStayedUneditedDuringTurn = duringTurn.ui.compact === false
+          && duringTurn.agents.defaults.maxConcurrent === 2
+      },
+    })
 
-  assert.equal(result.code, 0)
-  assert.equal(guardWasActiveAtSend, true)
-  assert.deepEqual(successfulGuardEvents, ['begin', 'end'])
-  assert.equal(successfulGuardDepth, 0)
+    const result = await successful.service.runTurn({
+      agentId: 'agent-alpha', message: 'keep config stable for this turn', sessionId: 'guard-success',
+      thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+    })
 
-  const failedGuardEvents: string[] = []
-  let failedGuardDepth = 0
-  const sendFailure = createHarness({
-    sendError: new Error('chat.send failed before acceptance'),
-    beginAgentTurnExecution: () => {
-      failedGuardDepth += 1
-      failedGuardEvents.push('begin')
-      return () => {
-        failedGuardDepth -= 1
-        failedGuardEvents.push('end')
-      }
-    },
-  })
-  await assert.rejects(sendFailure.service.runTurn({
-    agentId: 'agent-alpha', message: 'failure still releases config guard', sessionId: 'guard-failure',
-    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
-  }))
-  assert.deepEqual(failedGuardEvents, ['begin', 'end'])
-  assert.equal(failedGuardDepth, 0)
+    assert.equal(result.code, 0)
+    assert.equal(guardWasActiveAtSend, true)
+    assert.equal(configWriteWasDeferred, true)
+    assert.equal(configStayedUneditedDuringTurn, true)
+    assert.equal(successful.requests.filter(({ method }) => method === 'chat.send').length, 1)
+    assert.deepEqual(successfulGuardEvents, ['begin', 'end'])
+    assert.equal(guard.isActive(), false)
+    assert.ok(deferredConfigWrite, 'deferred config write should start after the Gateway turn finishes')
+    await deferredConfigWrite
 
-  let startedBeforeClientAdmission = 0
-  const connectionFailure = createHarness({
-    startError: () => new Error('Gateway client could not connect'),
-    beginAgentTurnExecution: () => {
-      startedBeforeClientAdmission += 1
-      return () => undefined
-    },
-  })
-  await assert.rejects(connectionFailure.service.runTurn({
-    agentId: 'agent-alpha', message: 'startup failure stays outside active turn', sessionId: 'guard-startup-failure',
-    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
-  }))
-  assert.equal(startedBeforeClientAdmission, 0)
+    const persistedConfig = JSON.parse(await readFile(configPath, 'utf8')) as typeof initialConfig
+    assert.equal(persistedConfig.ui.compact, true)
+    assert.equal(persistedConfig.agents.defaults.maxConcurrent, 2)
+    assert.equal(persistedConfig.agents.defaults.model, 'openai/gpt-5.6')
+
+    const failedGuardEvents: string[] = []
+    let failedGuardDepth = 0
+    const sendFailure = createHarness({
+      sendError: new Error('chat.send failed before acceptance'),
+      beginAgentTurnExecution: () => {
+        failedGuardDepth += 1
+        failedGuardEvents.push('begin')
+        return () => {
+          failedGuardDepth -= 1
+          failedGuardEvents.push('end')
+        }
+      },
+    })
+    await assert.rejects(sendFailure.service.runTurn({
+      agentId: 'agent-alpha', message: 'failure still releases config guard', sessionId: 'guard-failure',
+      thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+    }))
+    assert.deepEqual(failedGuardEvents, ['begin', 'end'])
+    assert.equal(failedGuardDepth, 0)
+
+    let startedBeforeClientAdmission = 0
+    const connectionFailure = createHarness({
+      startError: () => new Error('Gateway client could not connect'),
+      beginAgentTurnExecution: () => {
+        startedBeforeClientAdmission += 1
+        return () => undefined
+      },
+    })
+    await assert.rejects(connectionFailure.service.runTurn({
+      agentId: 'agent-alpha', message: 'startup failure stays outside active turn', sessionId: 'guard-startup-failure',
+      thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+    }))
+    assert.equal(startedBeforeClientAdmission, 0)
+  } finally {
+    await rm(stateRoot, { recursive: true, force: true })
+  }
 })
 
 test('cancelling during cold Gateway prewarm releases the turn without stopping shared startup', async () => {

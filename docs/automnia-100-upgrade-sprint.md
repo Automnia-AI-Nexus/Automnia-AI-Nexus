@@ -371,15 +371,19 @@ measure or reproduce before modifying behavior.
 
 ## C. OpenClaw contract adoption and config safety
 
-41. [Partially implemented, P1] Verify background turns survive a safe config edit.
+41. [Implemented, P1] Verify background turns survive a safe config edit.
     Target: OpenClaw adapter smoke and config-patch service.
     Work: run a copied-state contract that edits an unrelated setting during
     an active background turn.
-    Progress: Gateway Chat now marks an admitted turn active after startup and
+    Progress: Gateway Chat marks an admitted turn active after startup and
     holds the guard through its terminal event. Ordinary config writes are
     deferred until overlapping active turns finish; explicitly allowed writes
-    retain their existing hot path. Helper overlap and release behavior is
-    covered, but a copied-state config-revision integration fixture remains.
+    retain their existing hot path. A copied-state Gateway Chat fixture queues
+    an unrelated settings edit, applies a newer config revision while the turn
+    is active, verifies exactly one chat.send and a successful completion, then
+    confirms the deferred edit rebases without losing the newer revision.
+    Send failure and connection-startup failure continue to verify guard
+    release and admission ordering.
     Proof: one completion, no replay, and no lost config revision.
 
 42. [Evidence first, P1] Verify subagent results survive Gateway restart.
@@ -1008,3 +1012,20 @@ than broadening a risky change.
 - PR #176 includes follow-up commit `5c566037`; hosted checks are running. The
   copied-state config-revision fixture and queued-work maintenance
   simulation remain open; do not merge until current-head hosted checks pass.
+
+## T-041 Current pulse (2026-11-30 03:28 EST)
+
+- PR #176 merged to main as `8ca344d3`; current-head hosted PR checks and all
+  post-merge main checks are green. The read-only local Gateway health probe
+  returned HTTP 200 from `/healthz` on port 18789 (PID 36940).
+- Candidate 41 is now covered by a copied-state Gateway Chat fixture: one
+  successful completion and one `chat.send`; the config edit waits until the
+  turn finishes; a newer `maxConcurrent` revision survives alongside the
+  deferred UI edit. The unit suite passed 1,168 tests, with one platform skip;
+  server typecheck, changed-file lint, and config-save/Gateway Chat/agent-turn
+  control-plane smokes passed.
+- No live Gateway restart or provider-backed turn was performed. Candidate 98's
+  queued-work maintenance simulation remains open for a later pulse.
+- Work is on fresh branch `codex/gateway-config-edit-turn-20261130`, based on
+  merged `origin/main` at `8ca344d3`; no other non-Dependabot PR or concurrent
+  Gateway branch change was found.
