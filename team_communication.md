@@ -131,11 +131,15 @@
 | tests/gatewayChatService.test.ts | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 copied-state Gateway Chat/config revision integration test verified |
 | docs/automnia-100-upgrade-sprint.md | Released | 03:28 EST | 03:40 EST | T-041 candidate 41 acceptance evidence recorded |
 | team_communication.md | Released | 03:28 EST | 03:40 EST | T-041 pulse results and handoff recorded |
-| server/runtimeLedger.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 bound maintenance retries, readiness reasons, and no-work polling |
-| server/controlPlane.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 report active or queued Gateway work to maintenance scheduler |
-| tests/runtimeLedgerStore.test.ts | Codex current execution | 04:02 EST | 04:32 EST | T-041 candidate 98 deterministic queue/maintenance schedule simulation |
-| docs/automnia-100-upgrade-sprint.md | Codex current execution | 04:02 EST | 04:32 EST | T-041 record candidate 98 evidence and remaining reliability follow-up |
-| team_communication.md | Codex current execution | 04:02 EST | 04:32 EST | T-041 record candidate 98 pulse and file lease handoff |
+| server/runtimeLedger.ts | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
+| server/controlPlane.ts | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
+| tests/runtimeLedgerStore.test.ts | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
+| docs/automnia-100-upgrade-sprint.md | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
+| team_communication.md | Released | 04:02 EST | 04:32 EST | Candidate 98 merged in PR #178 |
+| `server/services/gateway/gatewayChatService.ts` | Codex current execution | 04:32 EST | 05:02 EST | T-041 candidate 43 preserve terminal settlement across requester disconnect |
+| `tests/gatewayChatService.test.ts` | Codex current execution | 04:32 EST | 05:02 EST | T-041 disconnect-after-terminal regression |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 04:32 EST | 05:02 EST | T-041 record candidate 43 evidence |
+| `team_communication.md` | Codex current execution | 04:32 EST | 05:02 EST | T-041 pulse and file lease handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -355,3 +359,9 @@
 - Candidate 98 implementation is on codex/gateway-maintenance-idle-20261130 from origin/main at fd729b88. The scheduler now checks cadence before readiness, reports active/queued deferral reasons, bounds retries to 30 minutes, then skips and checks again on a daily timer.
 - Verification passed: unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; runtime-ledger maintenance tests 10/10; server typecheck, changed-file ESLint, Gateway log smoke, server build, and server architecture smoke.
 - No live Gateway restart or provider-backed turn was performed. The new branch work is in progress; file leases expire at 04:32 EST.
+
+## T-041 Current pulse (2026-11-30 04:32 EST)
+- PR #178 merged to `main` as `7a9e535d`; post-merge Cross-Platform Quality, Control Plane CI, and both architecture workflows passed.
+- Candidate 43 reproduced a settlement bug: after a Gateway final event, caller cancellation during transcript expansion changed the already-settled run to `aborted`. Gateway transcript recovery now uses bounded requests independent of the caller signal; Runtime Monitor keeps the terminal status and output preview, and a warning log records that delivery was interrupted. Cancellation before a Gateway terminal event still aborts the run.
+- Verification passed: Gateway Chat tests 44/44; full unit suite 1,170 passed, 0 failed, 1 platform-dependent skip; OpenClaw integration matrix 152/152 (20 contracts); server typecheck, changed-file ESLint, and server build. No live Gateway restart or provider-backed turn was performed.
+- Work is on `codex/gateway-requester-settlement-20261130`, based on merged `origin/main` at `7a9e535d`; the focused PR is next.
