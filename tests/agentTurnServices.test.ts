@@ -44,8 +44,7 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
     startGatewayHealthMonitor: () => {
       healthMonitorStarts += 1
     },
-    ensureGatewayRunning: async () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayReady: async () => true,
     isClawTalkSetupIntentMessage: () => false,
     isClawTalkIntentMessage: () => false,
     buildClawTalkRuntimeInstruction: (message) => message,
@@ -143,6 +142,7 @@ test('gateway agent turn service resets and retries a stale Codex session for Cl
   const gatewayTurns: Array<Record<string, unknown>> = []
   const deletedSessionIds: string[] = []
   const sessions = new Map<string, string>()
+  let gatewayReadinessChecks = 0
 
   const service = createGatewayAgentTurnService({
     gatewayHttpPort: 18789,
@@ -155,8 +155,7 @@ test('gateway agent turn service resets and retries a stale Codex session for Cl
     ensureAgentRuntimeHealthPreflight: async () => undefined,
     ensureAgentSandboxCompatibleWithHost: async () => undefined,
     startGatewayHealthMonitor: () => undefined,
-    ensureGatewayRunning: async () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayReady: async () => { gatewayReadinessChecks += 1; return true },
     isClawTalkSetupIntentMessage: () => false,
     isClawTalkIntentMessage: () => false,
     buildClawTalkRuntimeInstruction: (message) => message,
@@ -209,6 +208,7 @@ test('gateway agent turn service resets and retries a stale Codex session for Cl
   assert.deepEqual(deletedSessionIds, [gatewayTurns[0].sessionId])
   assert.equal(sessions.get('agent-alpha:clawtalk:sms:example'), gatewayTurns[1].sessionId)
   assert.equal(events.some((entry) => entry.data.retry === 'stale-codex-session'), true)
+  assert.equal(gatewayReadinessChecks, 1)
 })
 
 test('gateway agent turn service refreshes hosted billing access and retries a relay billing failure once', async () => {
@@ -234,8 +234,7 @@ test('gateway agent turn service refreshes hosted billing access and retries a r
     ensureAgentRuntimeHealthPreflight: async () => undefined,
     ensureAgentSandboxCompatibleWithHost: async () => undefined,
     startGatewayHealthMonitor: () => undefined,
-    ensureGatewayRunning: async () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayReady: async () => true,
     isClawTalkSetupIntentMessage: () => false,
     isClawTalkIntentMessage: () => false,
     buildClawTalkRuntimeInstruction: (message) => message,
@@ -314,8 +313,7 @@ test('gateway agent turn service does not replay a hosted turn for a 424 upstrea
     ensureAgentRuntimeHealthPreflight: async () => undefined,
     ensureAgentSandboxCompatibleWithHost: async () => undefined,
     startGatewayHealthMonitor: () => undefined,
-    ensureGatewayRunning: async () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayReady: async () => true,
     isClawTalkSetupIntentMessage: () => false,
     isClawTalkIntentMessage: () => false,
     buildClawTalkRuntimeInstruction: (message) => message,
@@ -1383,8 +1381,7 @@ test('gateway agent turn service rejects cancellation before dispatch', async ()
     ensureAgentRuntimeHealthPreflight: async () => undefined,
     ensureAgentSandboxCompatibleWithHost: async () => undefined,
     startGatewayHealthMonitor: () => undefined,
-    ensureGatewayRunning: async () => undefined,
-    isGatewayHealthy: async () => true,
+    ensureGatewayReady: async () => true,
     isClawTalkSetupIntentMessage: () => false,
     isClawTalkIntentMessage: () => false,
     buildClawTalkRuntimeInstruction: (message) => message,

@@ -8307,14 +8307,9 @@ async function tryRestartGatewayService(options: { force?: boolean; allowExterna
 async function ensureGatewayReadyForCronMission(): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) throw new Error(gate.blockMessage || 'Automnia traffic is blocked until credits are restored.')
-  if (await isGatewayHealthy()) {
-    startGatewayHealthMonitor()
-    return
-  }
-
-  await ensureGatewayRunning()
+  const ready = await ensureGatewayReady()
   startGatewayHealthMonitor()
-  if (await isGatewayHealthy()) return
+  if (ready) return
 
   const recovered = await tryRestartGatewayService({ reason: 'mission cron gateway recovery' })
   if (recovered.restarted || await isGatewayHealthy()) return
@@ -8410,7 +8405,7 @@ const browserPreflightService = createBrowserPreflightService({
   ensureOpenclawAgentRunConfigDefaults,
   getOpenClawPluginEnabled,
   repairGatewayTokenConfigSync,
-  ensureGatewayRunning,
+  ensureGatewayReady: () => ensureGatewayReady(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
   tryRestartGatewayService,
@@ -19624,8 +19619,7 @@ const gatewayAgentTurnService = createGatewayAgentTurnService({
   },
   ensureAgentSandboxCompatibleWithHost,
   startGatewayHealthMonitor,
-  ensureGatewayRunning,
-  isGatewayHealthy,
+  ensureGatewayReady: () => ensureGatewayReady(),
   isClawTalkSetupIntentMessage,
   isClawTalkIntentMessage,
   buildClawTalkRuntimeInstruction,

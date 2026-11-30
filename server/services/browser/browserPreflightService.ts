@@ -36,7 +36,7 @@ export type BrowserPreflightServiceOptions = {
   ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<unknown>
   getOpenClawPluginEnabled: (pluginId: string) => Promise<BrowserPluginStatus>
   repairGatewayTokenConfigSync: () => { repaired: boolean; detail?: string }
-  ensureGatewayRunning: () => Promise<unknown>
+  ensureGatewayReady: () => Promise<boolean>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
   tryRestartGatewayService: (options: { reason: string }) => Promise<BrowserGatewayRestartResult>
@@ -137,10 +137,12 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
     }
 
     const configRepair = options.repairGatewayTokenConfigSync()
-    await options.ensureGatewayRunning()
+    const gatewayReady = await options.ensureGatewayReady()
     options.startGatewayHealthMonitor()
 
-    let firstProbe = await probeGatewayHealth()
+    let firstProbe = gatewayReady
+      ? { gatewayOk: true, gatewayNormalized: 'gateway health ok (http)', code: 0 }
+      : await probeGatewayHealth()
     if (!firstProbe.gatewayOk && /token_missing|gateway token missing|unauthorized/i.test(firstProbe.gatewayNormalized)) {
       options.repairGatewayTokenConfigSync()
       firstProbe = await probeGatewayHealth()
