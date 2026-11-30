@@ -13,7 +13,9 @@ function section(source: string, start: string, end: string) {
 
 test('desktop API restart retries use capped exponential backoff', () => {
   const delays: number[] = []
+  const menuRefreshes: number[] = []
   for (let attempt = 1; attempt <= 7; attempt += 1) {
+    let refreshCount = 0
     const context = vm.createContext({
       isQuitting: false,
       startupFailed: false,
@@ -29,12 +31,42 @@ test('desktop API restart retries use capped exponential backoff', () => {
         return { unref() {} }
       },
       console: { warn() {} },
+      updateTrayMenu: () => { refreshCount += 1 },
     })
     vm.runInContext(section(main, 'function scheduleControlServerRestart(', 'function startControlServerProcess('), context)
     vm.runInContext("scheduleControlServerRestart('simulated crash')", context)
+    menuRefreshes.push(refreshCount)
   }
 
   assert.deepEqual(delays, [1000, 2000, 4000, 8000, 10_000, 10_000, 10_000])
+  assert.deepEqual(menuRefreshes, [1, 1, 1, 1, 1, 1, 1], 'each scheduled recovery should refresh the tray receipt')
+})
+
+test('tray menu shows and clears Control Center API recovery state', () => {
+  let menu: Array<{ label?: string; enabled?: boolean }> = []
+  const context = vm.createContext({
+    tray: { setContextMenu: (value: Array<{ label?: string; enabled?: boolean }>) => { menu = value } },
+    gatewayShutdownInFlight: null, gatewayResetInFlight: null,
+    mainWindow: null, isQuitting: false,
+    serverRestartTimer: {}, serverRestartAttempts: 2, serverRestartScheduledDelayMs: 4000,
+    serverRestartInFlight: false, lastTrayMenuSnapshot: [],
+    Menu: { buildFromTemplate: (template: Array<{ label?: string; enabled?: boolean }>) => template },
+    ELECTRON_E2E: false, process: { env: {} },
+    openFrontend() {}, hideFrontend() {},
+  })
+  vm.runInContext(section(main, 'function updateTrayMenu(', 'function createTray('), context)
+
+  vm.runInContext('updateTrayMenu()', context)
+  assert.ok(menu.some(item => item.label === 'Control Center API retry scheduled in 4000ms' && item.enabled === false))
+
+  context.serverRestartTimer = null
+  context.serverRestartInFlight = true
+  vm.runInContext('updateTrayMenu()', context)
+  assert.ok(menu.some(item => item.label === 'Restarting Control Center API...' && item.enabled === false))
+
+  context.serverRestartInFlight = false
+  vm.runInContext('updateTrayMenu()', context)
+  assert.equal(menu.some(item => item.label?.includes('Control Center API')), false)
 })
 
 test('desktop supervision retains live children and catches exits during startup', () => {
