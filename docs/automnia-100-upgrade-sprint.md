@@ -1342,4 +1342,5 @@ than broadening a risky change.
   `reloadKind`, but no preflight plan RPC was found in the pinned Gateway
   contract. No behavior was guessed or changed for a pre-save prediction.
 - Work is on `codex/gateway-plugin-restart-dedupe-20261130`, based on
-  `80f9ba45`. Hosted validation is required before merge.
+  `80f9ba45`. PR #195 (`e4c139f3`) is open; merge only after required
+  current-head hosted checks pass.

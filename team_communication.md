@@ -564,4 +564,4 @@
 - Reproduced the duplicate restart path: OpenClaw config.patch can return restartPending=true, but plugin toggle handling ignored the receipt and also requested a managed restart (always for Codex). The pinned OpenClaw config RPC docs define this receipt as an already scheduled Gateway restart.
 - Restart disposition now reports OpenClaw pending work instead of issuing a second lifecycle request; Codex and manual managed restart behavior remains when no OpenClaw restart is pending.
 - Verification: plugin restart policy, plugin route, and plugin inventory tests 33/33; server TypeScript check; changed-file ESLint; plugin control-plane, Gateway lifecycle, and agent-turn control-plane smokes; git diff --check. No live restart or provider-backed turn was run.
-- Branch codex/gateway-plugin-restart-dedupe-20261130 is based on 80f9ba45. Active file leases through 16:20 EST are recorded above.
+- PR #195 is open on codex/gateway-plugin-restart-dedupe-20261130 at e4c139f3, based on 80f9ba45. Current-head hosted checks are running; merge only after required checks pass. Active file leases through 16:20 EST are recorded above.
