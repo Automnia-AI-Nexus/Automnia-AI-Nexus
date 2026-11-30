@@ -710,6 +710,46 @@ test('fast startup skips integrity, plugin, lock, and config maintenance before 
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 
+test('deferred startup maintenance waits for Gateway health before repairing runtime files', async () => {
+  let healthCalls = 0
+  let maintenanceStarted = 0
+  let resolveStartupProbe!: (value: { healthy: boolean; payload: unknown }) => void
+  const startupProbe = new Promise<{ healthy: boolean; payload: unknown }>((resolve) => {
+    resolveStartupProbe = resolve
+  })
+  const harness = createHarness({
+    startupMaintenanceMode: 'deferred',
+    startupHealthConfirmTimeoutMs: 5_000,
+    healthProbe: () => {
+      healthCalls += 1
+      return healthCalls === 1
+        ? Promise.resolve({ healthy: false, payload: null })
+        : startupProbe
+    },
+    onClawTalkRepair: () => { maintenanceStarted += 1 },
+  })
+
+  const startup = harness.service.ensureGatewayReady()
+  for (let turn = 0; turn < 100 && (!harness.spawnCalls || healthCalls < 2); turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(healthCalls, 2)
+
+  await new Promise((resolve) => setTimeout(resolve, 1_600))
+  const maintenanceStartedBeforeHealth = maintenanceStarted
+  resolveStartupProbe({ healthy: true, payload: {} })
+  assert.equal(await startup, true)
+  for (let turn = 0; turn < 100 && maintenanceStarted === 0; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(maintenanceStartedBeforeHealth, 0)
+  assert.equal(maintenanceStarted, 1)
+  assert.equal(healthCalls, 2, 'deferred maintenance shares startup health without another probe')
+})
+
 test('fast startup does not repeat the failed health probe before checking the port and spawning', async () => {
   let healthCalls = 0
   const healthCallsAtSpawn: number[] = []

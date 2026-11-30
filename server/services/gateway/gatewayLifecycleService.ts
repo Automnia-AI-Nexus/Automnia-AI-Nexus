@@ -1304,22 +1304,26 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       log.log(`[gateway] started with pid ${pid}`)
       options.pushGatewayLog('lifecycle', `started with pid ${pid}`)
 
+      const startupHealth = waitForGatewayStartupHealth()
       if (startupMaintenanceMode === 'deferred') {
-        const deferredMaintenanceTimer = setTimeout(() => {
-          if (!isGatewayEnsureCurrent(generation)) return
-          void runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance').then((result) => {
-            if (result && !result.configReady) {
-              options.pushGatewayLog('lifecycle', 'deferred Gateway startup maintenance found an invalid config; use Doctor for repair details', 'warning')
-            }
-          }).catch((error) => {
+        const startupChild = gatewayProcess
+        // Share startup's health result so repairs don't contend with the
+        // Gateway's cold start or add another health request.
+        void startupHealth.then((healthy) => {
+          if (!healthy || !isGatewayEnsureCurrent(generation) || gatewayProcess !== startupChild) return null
+          return runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance').catch((error) => {
             log.warn('[gateway] deferred startup maintenance failed:', error)
             options.pushGatewayLog('lifecycle', `deferred startup maintenance failed: ${String(error)}`, 'warning')
+            return null
           })
-        }, 1500)
-        deferredMaintenanceTimer.unref?.()
+        }).then((result) => {
+          if (result && !result.configReady) {
+            options.pushGatewayLog('lifecycle', 'deferred Gateway startup maintenance found an invalid config; use Doctor for repair details', 'warning')
+          }
+        }).catch(() => undefined)
       }
 
-      if (await waitForGatewayStartupHealth()) {
+      if (await startupHealth) {
         gatewayStartupGraceUntilMs = 0
         recordGatewayStartupEvent('healthy', 'completed', 'Gateway health confirmed', { pid })
         log.log(`[gateway] healthy on http://127.0.0.1:${options.gatewayHttpPort}`)

@@ -1281,3 +1281,25 @@ than broadening a risky change.
 - Active leases through 11:00 EST: server/services/gateway/gatewayLifecycleService.ts,
   tests/gatewayLifecycleService.test.ts, scripts/smoke-openclaw-contracts.mjs,
   docs/automnia-100-upgrade-sprint.md, and team_communication.md.
+
+## T-045 Deferred startup maintenance (2026-11-30 11:51 EST)
+
+- Reproduced the deferred-maintenance race with the lifecycle test harness:
+  after the managed Gateway child spawned, maintenance began at 1.5 seconds
+  while the startup health probe remained unresolved. The pre-fix regression
+  observed a repair before health confirmation.
+- The deferred path now waits on the same startup health promise used by
+  readiness. It proceeds only after a healthy result and only while the same
+  lifecycle generation and child remain current. This preserves fast startup,
+  adds no health request, and does not block readiness on the repairs.
+- Regression coverage holds the health probe pending beyond the old timer,
+  verifies zero early repairs, resolves health, and verifies one repair with
+  only the original two health requests.
+- Verification: lifecycle tests 41/41; full unit suite 1,196 passed, one
+  platform skip; app/server/Electron typechecks; changed-file ESLint; Gateway
+  lifecycle and agent-turn control-plane smokes; OpenClaw matrix 162/162
+  across 20 contracts; diff check. Read-only live health/readiness were HTTP
+  200 and Control Center showed zero active runs/observers. No restart or
+  provider-backed turn was run.
+- Current source work is on codex/gateway-deferred-maintenance-health-20261130,
+  based on bf9f6e88. PR and hosted validation are pending.
