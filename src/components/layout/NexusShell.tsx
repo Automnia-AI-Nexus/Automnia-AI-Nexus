@@ -844,6 +844,7 @@ export function NexusShell() {
               <AgentResponseConsole
                 quickLinksOpen={isQuickLinksOpen}
                 onToggleQuickLinks={() => setQuickLinksOpen((open) => !open)}
+                isActive={tab === 'chat'}
               />
             </Suspense>
           </div>
