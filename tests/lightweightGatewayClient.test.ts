@@ -154,6 +154,27 @@ test('socket closure replaces a retryable connect response timer with a fresh so
   assert.equal(reconnected.closed, false)
 })
 
+test('an active WebSocket error retires the failed transport and reconnects promptly', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, errors, closes } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  const pending = client.request('chat.startup', {}, { timeoutMs: 300_000 })
+
+  socket.emit('error', { message: 'connection reset' })
+  await assert.rejects(pending, /transport recovery/)
+  assert.match(errors[0]?.message || '', /connection reset/)
+  assert.equal(socket.closed, true, 'an errored WebSocket should be retired immediately')
+  assert.deepEqual(closes, ['transport recovery'])
+
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'a failed transport should not wait for the long silence watchdog')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  assert.equal(reconnected.closed, false)
+})
+
 test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)

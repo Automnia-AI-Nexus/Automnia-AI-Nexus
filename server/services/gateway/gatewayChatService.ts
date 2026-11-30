@@ -322,7 +322,16 @@ export class LightweightGatewayClient implements GatewayClientLike {
     })
     ws.addEventListener('error', (event: unknown) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
-      this.options.onConnectError?.(new Error(`gateway websocket error: ${String(event)}`))
+      const detail = event instanceof Error
+        ? event.message
+        : isLooseRecord(event) && typeof event.message === 'string'
+          ? event.message.trim()
+          : ''
+      this.options.onConnectError?.(new Error(`gateway websocket error${detail ? `: ${detail}` : ''}`))
+      // Some runtimes report a transport error without ever delivering close.
+      // Retire this socket now so reconnection does not wait for the silence
+      // watchdog (which can be minutes for an otherwise quiet Gateway).
+      this.reconnectSocket(ws)
     })
     ws.addEventListener('close', (event: { code?: number; reason?: string }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
