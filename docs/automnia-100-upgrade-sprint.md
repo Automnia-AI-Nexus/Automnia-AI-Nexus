@@ -1238,6 +1238,7 @@ than broadening a risky change.
 - Verification: Gateway lifecycle suite 38/38; full unit suite 1,193 passed,
   0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint;
   Gateway lifecycle smoke. No live restart or provider-backed turn was run.
-- The fix is committed as `e7f3d7b4` on
-  `codex/gateway-invalid-config-retry-20261130`, based on merged `main` at
-  `98218e9e`; PR creation and hosted checks are next.
+- The fix is committed as e7f3d7b4 on codex/gateway-invalid-config-retry-20261130, based on merged main at 98218e9e.
+  PR #189 merged to main as ebadd481 after both Control Plane runs, Ubuntu/macOS validation, architecture, and report checks passed.
+  Packaged desktop launch smoke and unsigned Windows installer validation passed; post-merge read-only /healthz and /readyz remain healthy.
+  Candidate 6 remains evidence-first: no current-start phase records were available to correlate slow SQLite warnings, so no latency correlation or startup-speed claim is made.
