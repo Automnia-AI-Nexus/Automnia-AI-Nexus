@@ -176,7 +176,7 @@ measure or reproduce before modifying behavior.
     plugin inventory calls during a synthetic cold start.
     Proof: baseline JSON and regression threshold; never add timing sleeps.
 
-11. [Partially implemented, P1] Prevent passive approval polling from starting the Gateway.
+11. [Implemented, P1] Keep passive approval and tool-catalog reads from starting the Gateway.
     Target: `ToolApprovals`, tool approval routes, and Gateway client acquisition.
     Work: the always-mounted ToolApprovals poll now reuses a ready client or
     connects only after `/healthz` confirms an already-healthy Gateway. It
@@ -188,9 +188,16 @@ measure or reproduce before modifying behavior.
     overlaps and recovers from a failed shared passive connection. Existing
     Telegram approval-route tests and the full unit suite pass. Live Telegram
     delivery and a live Gateway restart were not exercised.
-    Scope left open: audit other Monitor, Settings, plugin-status, and tool
-    catalog mounts for automatic Gateway startup; this change closes the
-    ToolApprovals path only.
+    Follow-up: AgentToolPicker's editor-mounted tool-catalog request also used
+    the lifecycle-capable client and could start a stopped Gateway when an
+    editor opened. It now uses only `requestIfGatewayHealthy` and returns 503
+    while the Gateway is unhealthy, without invoking auto-start. The audit of
+    Monitor/status polls, read-only plugin inventory, and approval polling
+    found no other passive-read startup path in the reviewed surfaces.
+    Proof: offline catalog reads never call the auto-start request; healthy
+    catalog reads use the passive connector; Telegram approval/catalog flow
+    passes. Full unit suite: 1,178 passed, 0 failed, 1 platform-dependent skip.
+    No live Gateway restart or provider-backed turn was run.
 
 12. [Evidence first, P1] Add a startup cancellation receipt.
     Target: gatewayLifecycleService.ts and runtime activity projection.

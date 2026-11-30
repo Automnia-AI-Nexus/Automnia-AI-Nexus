@@ -47,8 +47,19 @@ test('Telegram main agent approval grants Full access and exposes the full tool 
         approvalFile = params.file as typeof approvalFile
         return { ok: true }
       }
-      if (method === 'tools.catalog') return { tools: ['read', 'exec', 'process', 'message', 'browser'] }
+      if (method === 'tools.catalog') throw new Error('tool catalog reads must not use the Gateway auto-start path')
       return { ok: true }
+    },
+    requestIfGatewayHealthy: async (method, params) => {
+      calls.push({ method: `passive:${method}`, params })
+      if (method === 'exec.approval.list') return [pending]
+      if (method === 'exec.approvals.get') return { hash: 'revision-1', file: approvalFile }
+      if (method === 'exec.approval.resolve' || method === 'tools.catalog') {
+        return method === 'tools.catalog'
+          ? { tools: ['read', 'exec', 'process', 'message', 'browser'] }
+          : { ok: true }
+      }
+      return null
     },
   })
 
@@ -84,13 +95,13 @@ test('Telegram main agent approval grants Full access and exposes the full tool 
     assert.equal(catalogResponse.status, 200)
     const catalog = await catalogResponse.json()
     assert.deepEqual(catalog.data.catalog.tools, ['read', 'exec', 'process', 'message', 'browser'])
-    assert.ok(calls.some((call) => call.method === 'tools.catalog'
+    assert.ok(calls.some((call) => call.method === 'passive:tools.catalog'
       && call.params.agentId === 'finance-investment-researcher'
       && call.params.includePlugins === true))
 
     const stale = await fetch(base + '/api/tool-approvals').then((response) => response.json())
     assert.deepEqual(stale.data.pending, [])
-    assert.ok(calls.some((call) => call.method === 'exec.approval.resolve'
+    assert.ok(calls.some((call) => call.method === 'passive:exec.approval.resolve'
       && call.params.id === pending.id && call.params.decision === 'deny'))
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))

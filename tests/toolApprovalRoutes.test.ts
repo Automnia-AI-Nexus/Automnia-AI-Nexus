@@ -24,6 +24,50 @@ test('approval polls report an unavailable Gateway without calling the auto-star
   }
 })
 
+test('tool catalog reads report an offline Gateway without invoking auto-start', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method) => { calls.push(`auto:${method}`); throw new Error('tool catalog read must not auto-start the Gateway') },
+    requestIfGatewayHealthy: async (method) => { calls.push(`passive:${method}`); return null },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-catalog`)
+    assert.equal(response.status, 503)
+    assert.deepEqual(calls, ['passive:tools.catalog'])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('tool catalog reads use the existing Gateway without requesting a lifecycle start', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method) => { calls.push(`auto:${method}`); throw new Error('unexpected auto-start request') },
+    requestIfGatewayHealthy: async (method, params) => {
+      calls.push(`passive:${method}`)
+      assert.deepEqual(params, { agentId: 'brandon', includePlugins: true })
+      return { groups: [{ id: 'core', tools: [] }] }
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-catalog`)
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    assert.deepEqual(result.data.catalog.groups, [{ id: 'core', tools: [] }])
+    assert.deepEqual(calls, ['passive:tools.catalog'])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
 test('approval polls still read requests from an externally started Gateway', async () => {
   const app = express()
   const calls: string[] = []
@@ -241,6 +285,13 @@ test('approvals validate decisions, preserve other agents, and synchronize host 
       if (method === 'exec.approval.list') return [{ id: 'pending-1', request: { agentId: 'brandon', command: 'pwd' } }]
       if (method === 'exec.approvals.get') return { hash: 'revision-1', file: { version: 1, agents: { other: { security: 'deny' }, brandon: { allowlist: [{ pattern: '/usr/bin/pwd' }] } } } }
       return { ok: true }
+    },
+    requestIfGatewayHealthy: async (method, params) => {
+      calls.push({ method, params })
+      if (method === 'tools.catalog') return { groups: [{ id: 'core', tools: [] }] }
+      if (method === 'exec.approval.list') return [{ id: 'pending-1', request: { agentId: 'brandon', command: 'pwd' } }]
+      if (method === 'exec.approvals.get') return { hash: 'revision-1', file: { version: 1, agents: { other: { security: 'deny' }, brandon: { allowlist: [{ pattern: '/usr/bin/pwd' }] } } } }
+      return null
     },
   })
   const server = app.listen(0, '127.0.0.1')
