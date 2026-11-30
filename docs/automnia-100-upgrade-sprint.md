@@ -53,6 +53,8 @@ inspection and a reproducible test or measurement before code changes.
   passed, 0 failed, 1 platform-dependent skip; app/server/Electron typecheck,
   changed-file ESLint, client production build, and runtime-status control-plane
   smoke passed. No live Gateway restart or provider-backed turn was run.
+- Candidate 9 is pushed on `codex/gateway-readiness-notice-20261130`; PR #183
+  is open and its hosted validation is running.
 - PR #182 post-merge Cross-Platform Quality and Control Plane CI checks are
   still running; its architecture and report checks have passed.
 
