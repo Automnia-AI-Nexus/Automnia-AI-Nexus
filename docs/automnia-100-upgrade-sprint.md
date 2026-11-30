@@ -181,11 +181,23 @@ measure or reproduce before modifying behavior.
     and final failure details.
     Proof: burst fixture keeps first, transition, and final messages.
 
-15. [Evidence first, P1] Measure configuration file I/O on the turn path.
+15. [Implemented, P1] Reuse the prepared OpenClaw config snapshot on turns.
     Target: gatewayAgentTurnService.ts and controlPlane composition.
-    Work: add redacted elapsed milestones around read, projection, and write
-    steps, then only cache an observed repeated read.
-    Proof: timing fixture and unchanged-config write-skip assertion.
+    Work: pass the defaults-preparation snapshot into sandbox projection and
+    reuse it only while its config revision is current and it is younger than
+    the existing 750 ms JSON cache window. Config writes and cache refreshes
+    advance the revision; Codex setup refreshes its snapshot after any repair.
+    Emit bounded, redacted elapsed timings for defaults, config read,
+    projection, and config write. The normal turn path skips the second
+    OpenClaw config load, while ClawTalk still reads current config for its
+    runtime preflight.
+    Proof: 7/7 turn-preparation tests pass, including snapshot reuse, redacted
+    timings, and ClawTalk freshness; the agent-turn smoke asserts revision/age
+    guards and that unchanged projection skips config writes. Full unit suite
+    passed (1,165 passed, 0 failed, 1 platform-dependent skip); server
+    typecheck, changed-file lint, config-save and Gateway Chat smokes, and
+    server build passed. No live Gateway restart or provider-backed turn was
+    performed.
 
 16. [Evidence first, P1] Prevent optional diagnostics from consuming the
     startup deadline.

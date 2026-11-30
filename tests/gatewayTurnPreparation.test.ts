@@ -40,6 +40,77 @@ test('independent agent speed and timeout settings resolve concurrently before d
   assert.equal(captured?.timeoutMs, 90_000)
 })
 
+test('turn preparation reuses the defaults config snapshot and reports redacted config timings', async () => {
+  const preparedConfig = { credentials: { token: 'private-config-marker' } }
+  const progress: Array<Record<string, unknown>> = []
+  let sandboxConfig: unknown
+  let configReads = 0
+  let clock = 0
+  const service = createGatewayAgentTurnService(createTurnOptions({
+    now: () => { clock += 5; return clock },
+    streamObserver: () => ({
+      emit: (event, data) => { if (event === 'progress') progress.push(data) },
+    }),
+    ensureOpenclawAgentRunConfigDefaults: async () => preparedConfig,
+    readOpenclawConfig: async () => { configReads += 1; return {} },
+    ensureAgentSandboxCompatibleWithHost: async (_agentId, config) => {
+      sandboxConfig = config
+      return {
+        changed: false,
+        timings: {
+          configReadMs: 0,
+          projectionMs: 7,
+          configWriteMs: 0,
+          configSnapshotReused: true,
+        },
+      }
+    },
+  }))
+
+  await runTurn(service, 'config-snapshot')
+
+  assert.strictEqual(sandboxConfig, preparedConfig)
+  assert.equal(configReads, 0, 'normal turns should not read OpenClaw config again after defaults preparation')
+  const completed = progress.find((entry) => entry.text === 'Gateway runtime configuration is ready.')
+  assert.deepEqual(completed?.configTimingsMs, {
+    defaults: 5,
+    configRead: 0,
+    projection: 7,
+    configWrite: 0,
+  })
+  assert.equal(completed?.configSnapshotReused, true)
+  assert.equal(JSON.stringify(progress).includes('private-config-marker'), false)
+})
+
+test('ClawTalk health preflight reads the current config after sandbox projection', async () => {
+  const preparedConfig = { revision: 'turn-start' }
+  const currentConfig = { revision: 'after-projection' }
+  const calls: string[] = []
+  let preflightConfig: unknown
+  const service = createGatewayAgentTurnService(createTurnOptions({
+    ensureOpenclawAgentRunConfigDefaults: async () => { calls.push('defaults'); return preparedConfig },
+    ensureAgentSandboxCompatibleWithHost: async (_agentId, config) => {
+      calls.push('sandbox')
+      assert.strictEqual(config, preparedConfig)
+      return { changed: false }
+    },
+    readOpenclawConfig: async () => { calls.push('read-current-config'); return currentConfig },
+    ensureAgentRuntimeHealthPreflight: async (_agentId, config) => {
+      calls.push('preflight')
+      preflightConfig = config
+    },
+    startGatewayHealthMonitor: () => { calls.push('monitor') },
+    ensureGatewayReady: async () => { calls.push('ready'); return true },
+  }))
+
+  await runTurn(service, 'clawtalk-current-config', undefined, 'ClawTalk')
+
+  assert.strictEqual(preflightConfig, currentConfig)
+  assert.deepEqual(calls.slice(0, 6), [
+    'defaults', 'sandbox', 'read-current-config', 'preflight', 'monitor', 'ready',
+  ])
+})
+
 function createTurnOptions(overrides: Partial<GatewayAgentTurnServiceOptions> = {}): GatewayAgentTurnServiceOptions {
   return {
     gatewayHttpPort: 18789,
@@ -85,12 +156,13 @@ function runTurn(
   service: ReturnType<typeof createGatewayAgentTurnService>,
   sessionKey: string,
   signal = new AbortController().signal,
+  route = 'test',
 ) {
   return service.runGatewayAgentTurnForStream({
     agent: 'agent',
     message: 'Do the work',
     sessionKey,
-  }, 'observer', signal, { route: 'test', note: 'test' })
+  }, 'observer', signal, { route, note: 'test' })
 }
 
 test('run context name avoids a party-roster read and passes the prepared-defaults receipt to Gateway', async () => {
@@ -132,7 +204,7 @@ test('turn preparation publishes bounded monotonic phase timing without prompt c
   await runTurn(service, 'timings')
 
   assert.deepEqual(progress.map((entry) => entry.phase), [
-    'runtime-config', 'turn-context', 'workspace', 'message', 'dispatch',
+    'runtime-config', 'runtime-config', 'turn-context', 'workspace', 'message', 'dispatch',
   ])
   const elapsed = progress.map((entry) => entry.elapsedMs)
   assert.equal(elapsed.every((value) => typeof value === 'number' && value >= 0), true)

@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 01:44 EST
+- Current Date/Time: 2026-11-30 02:32 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -107,16 +107,22 @@
 | `server/controlPlane.ts` | Released | 00:40 EST | 01:40 EST | T-041 passive settings/session paths and billing probe reuse merged in PR #174 (`7540b5c5`) |
 | `scripts/smoke-openclaw-command-control-plane.ts` | Released | 00:40 EST | 01:40 EST | T-041 passive path and billing probe regressions merged in PR #174 (`7540b5c5`) |
 | `team_communication.md` | Released | 00:40 EST | 01:40 EST | T-041 PR #174 coordination entry merged as `7540b5c5` |
-| `server/services/gateway/gatewayLifecycleService.ts` | Codex current execution | 01:46 EST | 02:46 EST | T-041 ignore stdout/stderr/error events from a Gateway child after replacement |
-| `tests/gatewayLifecycleService.test.ts` | Codex current execution | 01:46 EST | 02:46 EST | T-041 reproduce and prevent stale replaced-child output/error from changing current startup state |
-| `team_communication.md` | Codex current execution | 01:46 EST | 02:46 EST | T-041 coordinate stale Gateway child event regression and focused PR |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 01:46 EST | 02:46 EST | T-041 record completed stale startup-generation candidate and verification |
+| `server/services/gateway/gatewayLifecycleService.ts` | Released | 01:46 EST | 02:16 EST | PR #175 merged as 542f21ed; hosted checks green |
+| `tests/gatewayLifecycleService.test.ts` | Released | 01:46 EST | 02:16 EST | PR #175 regression merged and verified |
+| `team_communication.md` | Released | 01:46 EST | 02:16 EST | PR #175 merge recorded; next T-041 scope claimed |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 01:46 EST | 02:16 EST | Candidate 13 implementation recorded in prior pulse |
 | `tests/toolApprovalRoutes.test.ts` | Released | 23:34 EST | 23:51 EST | T-041 verify unavailable polls do not use auto-start and external approval requests remain visible |
 | `scripts/smoke-gateway-chat-service.ts` | Released | 23:34 EST | 23:51 EST | T-041 update the Gateway chat source contract for promoted connection attempts and passive startup guard |
 | `tests/lightweightGatewayClient.test.ts` | Released | 21:35 EST | 22:15 EST | T-041 socket error and stale retry regressions committed and pushed |
 | `tests/apiClient.test.ts` | Released | 21:53 EST | 22:15 EST | T-041 agent-turn and party API route tests committed and pushed |
 | `tests/restartRecoveryStaleClaimPatch.test.mjs` | Released | 21:53 EST | 22:15 EST | T-041 startup-recovery patch regressions committed and pushed |
 | `scripts/smoke-renderer-store-boundary.ts` | Released | 21:56 EST | 22:15 EST | T-041 corrected stream projector callback contract committed and pushed |
+
+| `server/controlPlane.ts` | Codex current execution | 02:16 EST | 03:02 EST | T-041 candidate 15: pass prepared config snapshot with revision/age guard; redacted phase timing |
+| `server/services/agents/gatewayAgentTurnService.ts` | Codex current execution | 02:16 EST | 02:46 EST | T-041 reuse prepared config and expose bounded config preparation timings |
+| `tests/gatewayTurnPreparation.test.ts` | Codex current execution | 02:16 EST | 02:46 EST | T-041 count config reads and verify timing metadata is redacted |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 02:16 EST | 02:46 EST | T-041 update candidate 15 only after measurement and verification |
+| `team_communication.md` | Codex current execution | 02:16 EST | 02:46 EST | T-041 record PR #175 merge and candidate 15 lease/results |
 
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
@@ -324,3 +330,9 @@
 - `2026-11-26 18:19 EST` - Elena: Recovered from Gateway restart interruption; finalized T-015 (`missionRecoveryService` per-mission error isolation, `13/13` tests + smokes green), implemented & verified T-019 (`missionStateService` single-flight launch idempotency coalescing, mid-setup `stopMission` cancellation guard & late cron teardown, `14/14` tests + smokes green), acknowledged & approved H-001 (`T-016` & `T-017` architectural/security sign-off), and handed off H-002 (`T-019` review) with all Elena file locks released.
 - `2026-11-29 02:18 EST` - Codex current sprint: six-hour, 30-minute heartbeat initiated; baseline unit suite and Gateway lifecycle smoke passed. T-024 claimed in unowned diagnostics files to eliminate duplicate diagnostic probes without restarting or lengthening Gateway startup.
 - `2026-11-29 02:29 EST` - Codex current sprint: completed and released T-024 (single-flight Gateway diagnostics plus 1–64 event bounds) and T-025 (timeout/abort cancellation of an open stalled HTTP stream). Focused tests, full typecheck, full unit suite, and diagnostics smoke passed; full lint has three pre-existing errors in unowned dirty files.
+
+## T-041 Current pulse (2026-11-30 02:16 EST)
+- PR #175 merged to main as 542f21ed; the PR checks and post-merge main control-plane run are green.
+- Candidate 15 investigation found duplicate OpenClaw config loads on ordinary turns: defaults preparation reads a config snapshot, then sandbox projection rereads it. The 750 ms cache can mask disk I/O but not the duplicate clone/read path after expiry.
+- Implementation and local verification are complete. The turn now reuses the prepared config snapshot behind revision/age checks, preserves ClawTalk current-config preflight, and emits redacted defaults/read/projection/write timings. The full unit suite, targeted test, smoke checks, server typecheck, changed-file lint, and server build passed; the focused commit and PR are next.
+- No live Gateway restart or provider-backed turn is planned for this measurement-focused change.

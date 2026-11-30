@@ -45,6 +45,11 @@ const bufferedAgentTurnService = readWorkspaceFile('server/services/agents/agent
 const gatewayAgentTurnService = readWorkspaceFile('server/services/agents/gatewayAgentTurnService.ts')
 const agentRuntimeService = readWorkspaceFile('server/services/agents/agentRuntimeService.ts')
 const agentStreamingService = readWorkspaceFile('server/services/agents/agentStreamingService.ts')
+const sandboxConfigPreparation = sliceBetween(
+  server,
+  'async function ensureAgentSandboxCompatibleWithHost(',
+  '\nasync function syncAllAgentLocalConfigs()',
+)
 const agentTurnRoutes = readWorkspaceFile('server/routes/agentTurnRoutes.ts')
 const browserRoutes = readWorkspaceFile('server/routes/browserRoutes.ts')
 const clawTalkConsoleRoutes = readWorkspaceFile('server/routes/clawTalkConsoleRoutes.ts')
@@ -99,6 +104,15 @@ assert(server.includes('createAgentRuntimeService({'), 'server should wire agent
 assert(server.includes('createAgentStreamingService({'), 'server should wire agent streaming service')
 assert(gatewayAgentTurnService.includes('async function runGatewayAgentTurnForStream'), 'Gateway agent-turn service should own Gateway stream preparation')
 assert(gatewayAgentTurnService.includes('runGatewayChatTurn({'), 'Gateway agent-turn service should dispatch through Gateway chat')
+assert(
+  sandboxConfigPreparation.includes('snapshot.revision === openclawConfigRevision')
+    && sandboxConfigPreparation.includes('snapshotAgeMs < JSON_DISK_CACHE_STAT_MS'),
+  'agent-turn config snapshot reuse should reject invalidated or old snapshots',
+)
+assert(
+  /if \(changed\) \{\s*const writeStartedAt = performance\.now\(\)\s*await writeOpenclawConfig\(config, \{ allowDuringAgentTurn: true \}\)\s*configWriteMs =/.test(sandboxConfigPreparation),
+  'agent-turn sandbox projection should skip OpenClaw config writes when unchanged',
+)
 assert(agentRuntimeService.includes('async function runControlCenterAgentRuntimeTurn'), 'agent runtime service should own runtime fallback orchestration')
 assert(agentRuntimeService.includes("throw Object.assign(new Error('gateway agent run aborted before fallback'), { name: 'AbortError' })"), 'agent runtime service should preserve abort-before-fallback behavior')
 assert(agentStreamingService.includes('async function streamProviderAgentTurn'), 'agent streaming service should own direct provider streaming orchestration')
