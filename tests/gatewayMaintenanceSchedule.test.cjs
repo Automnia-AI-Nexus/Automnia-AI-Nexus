@@ -34,6 +34,15 @@ test('unwritable maintenance marker defers routine work without breaking Gateway
   assert.equal(warnings.length, 1)
 })
 
+test('monthly maintenance compatibility patch leaves the managed performance patch intact', () => {
+  const source = [
+    'import { createGatewayMaintenanceSchedule } from "./automnia-gateway-maintenance.cjs";',
+    'import { getAutomniaActiveGatewayWorkCount } from "./gateway-work-admission-state.mjs";',
+    'let automniaMaintenanceSchedule;',
+  ].join('\n')
+  assert.equal(patchMonthlyGatewayMaintenance(source), source)
+})
+
 test('pinned retention scheduler clamps startup and invalidation to the persisted monthly date', async (context) => {
   context.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const dist = path.resolve(__dirname, '../vendor/openclaw/dist')
