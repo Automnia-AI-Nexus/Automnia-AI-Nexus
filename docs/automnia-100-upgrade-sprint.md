@@ -1005,6 +1005,6 @@ than broadening a risky change.
   smokes, server build, server-architecture smoke, Gateway lifecycle smoke,
   and agent-turn control-plane smoke passed. No live Gateway restart or
   provider-backed turn was run.
-- PR #176 follow-up commit and hosted checks are pending. The copied-state
-  config-revision fixture and queued-work maintenance simulation remain open;
-  do not merge until current-head hosted checks pass.
+- PR #176 includes follow-up commit `5c566037`; hosted checks are running. The
+  copied-state config-revision fixture and queued-work maintenance
+  simulation remain open; do not merge until current-head hosted checks pass.

@@ -336,7 +336,7 @@
 - `2026-11-29 02:29 EST` - Codex current sprint: completed and released T-024 (single-flight Gateway diagnostics plus 1–64 event bounds) and T-025 (timeout/abort cancellation of an open stalled HTTP stream). Focused tests, full typecheck, full unit suite, and diagnostics smoke passed; full lint has three pre-existing errors in unowned dirty files.
 
 ## T-041 Current pulse (2026-11-30 02:52 EST)
-- PR #176 (`7f93c4e5`) is the active shared branch. Candidate 15 reuses the prepared config snapshot behind the existing revision/750 ms guard, refreshes after Codex setup repairs, and emits bounded redacted timings.
+- PR #176 includes follow-up commit `5c566037`; hosted checks are running. Candidate 15 reuses the prepared config snapshot behind the existing revision/750 ms guard, refreshes after Codex setup repairs, and emits bounded redacted timings.
 - New finding: `beginAgentTurnExecution` had no production caller. Gateway Chat now starts the active-turn guard after client admission and releases it when the terminal waiter settles, so startup migrations remain outside the guard and scheduled log maintenance can see active Gateway Chat work.
 - Ordinary OpenClaw config writes during active or overlapping turns are deferred and serialized after the final turn instead of being silently dropped. Explicitly allowed writes retain their immediate path.
 - Local verification passed: full unit suite 1,168 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file lint; config-save and Gateway Chat smokes; server build; server-architecture, Gateway lifecycle, and agent-turn control-plane smokes. No live Gateway restart or provider-backed turn was run.
