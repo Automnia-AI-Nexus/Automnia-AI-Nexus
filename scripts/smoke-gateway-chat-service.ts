@@ -59,8 +59,18 @@ assert.doesNotMatch(
 )
 assert.match(
   gatewayChatService,
-  /waitForGatewayClientConnect\(gatewayClientConnectPromise, signal\)/,
+  /waitForGatewayClientConnect\(attempt\.promise, signal\)/,
   'Gateway chat service should isolate request aborts from persistent startup',
+)
+assert.match(
+  gatewayChatService,
+  /async function ensureClientIfGatewayHealthy\(/,
+  'passive approval reads should have a distinct Gateway client path',
+)
+assert.match(
+  gatewayChatService,
+  /if \(!healthy && !attempt\.allowGatewayStart\)/,
+  'passive approval reads should not start an unhealthy Gateway',
 )
 assert.match(
   gatewayChatService,
@@ -116,6 +126,11 @@ assert.match(
   controlPlane,
   /const CONTROL_CENTER_ALLOW_LOCAL_AGENT_FALLBACK = \/\^\(1\|true\|yes\)\$\/i\.test\(/,
   'embedded local fallback should require an explicit opt-in',
+)
+assert.match(
+  controlPlane,
+  /requestIfGatewayHealthy: async \(method, params, requestOptions\) => \{\s+const state = await gatewayChatService\.ensureClientIfGatewayHealthy/,
+  'approval polls should connect only when the Gateway is already healthy',
 )
 assert.doesNotMatch(
   controlPlane,

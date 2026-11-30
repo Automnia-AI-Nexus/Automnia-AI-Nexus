@@ -5,6 +5,51 @@ import test from 'node:test'
 import express from 'express'
 import { registerToolApprovalRoutes } from '../server/routes/toolApprovalRoutes'
 
+test('approval polls report an unavailable Gateway without calling the auto-start request path', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method) => { calls.push(`auto:${method}`); throw new Error('approval poll must not auto-start the Gateway') },
+    requestIfGatewayHealthy: async (method) => { calls.push(`passive:${method}`); return null },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tool-approvals`)
+    assert.equal(response.status, 503)
+    assert.deepEqual(calls, ['passive:exec.approval.list'])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('approval polls still read requests from an externally started Gateway', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async (method) => { calls.push(`auto:${method}`); throw new Error('unexpected auto-start path') },
+    requestIfGatewayHealthy: async (method) => {
+      calls.push(`passive:${method}`)
+      if (method === 'exec.approval.list') return [{ id: 'telegram-pending', request: { agentId: 'telegram-agent', command: 'echo hello' } }]
+      if (method === 'exec.approvals.get') return { file: { agents: { 'telegram-agent': { security: 'allowlist', ask: 'on-miss' } } } }
+      throw new Error(`unexpected passive Gateway request: ${method}`)
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/tool-approvals`)
+    assert.equal(response.status, 200)
+    const result = await response.json()
+    assert.deepEqual(result.data.pending.map((item: { id: string }) => item.id), ['telegram-pending'])
+    assert.deepEqual(calls, ['passive:exec.approval.list', 'passive:exec.approvals.get'])
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
 test('empty approval polls do not read policy or start extra Gateway RPCs', async () => {
   const app = express()
   const calls: string[] = []

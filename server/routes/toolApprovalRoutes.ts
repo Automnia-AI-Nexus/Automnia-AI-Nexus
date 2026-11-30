@@ -17,6 +17,7 @@ export function execAccessForMode(mode: 'ask' | 'full'): ExecAccess {
 
 export function registerToolApprovalRoutes(app: Express, options: {
   request: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown>
+  requestIfGatewayHealthy?: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown | null>
   configure: (agentId: string, access: ExecAccess) => Promise<void>
   interruptAgent: (agentId: string) => Promise<unknown>
   waitForAgentRunsToFinish?: (agentId: string, timeoutMs?: number) => Promise<{ drained: boolean; activeRuns: number; waitedMs: number }>
@@ -56,16 +57,20 @@ export function registerToolApprovalRoutes(app: Express, options: {
       if (!res.writableEnded) controller.abort()
     }
     res.once('close', abortOnClientDisconnect)
+    const unavailable = () => apiFailure(res, 503, 'approval_service_unavailable', 'Tool approvals are unavailable while the Gateway is starting. Retry when it is ready.')
     try {
       if (res.destroyed) controller.abort()
       if (controller.signal.aborted) return
+      const requestApprovalPoll = options.requestIfGatewayHealthy || options.request
       const readOptions = { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS, signal: controller.signal }
-      const pending = await options.request('exec.approval.list', {}, readOptions)
+      const pending = await requestApprovalPoll('exec.approval.list', {}, readOptions)
       if (controller.signal.aborted) return
+      if (pending === null) return unavailable()
       // The policy snapshot is only needed to classify existing approvals.
       if (Array.isArray(pending) && pending.length === 0) return apiSuccess(res, { pending: [] })
-      const snapshot = await options.request('exec.approvals.get', {}, readOptions) as { file?: { agents?: Record<string, { security?: string; ask?: string }> } }
+      const snapshot = await requestApprovalPoll('exec.approvals.get', {}, readOptions) as { file?: { agents?: Record<string, { security?: string; ask?: string }> } } | null
       if (controller.signal.aborted) return
+      if (snapshot === null) return unavailable()
       const agents = snapshot.file?.agents || {}
       const visible = []
       for (const item of (Array.isArray(pending) ? pending : [])) {
@@ -77,14 +82,16 @@ export function registerToolApprovalRoutes(app: Express, options: {
           // not hide a live waiter: cancel its stale authorization explicitly.
           // Never replay the command or bypass the runtime's policy snapshot.
           // Once dispatched, let this mutation settle even if the UI leaves.
-          await options.request('exec.approval.resolve', { id: item.id, decision: 'deny' }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+          const resolved = await requestApprovalPoll('exec.approval.resolve', { id: item.id, decision: 'deny' }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+          if (controller.signal.aborted) return
+          if (resolved === null) return unavailable()
         } else visible.push(item)
       }
       if (controller.signal.aborted) return
       return apiSuccess(res, { pending: visible })
     } catch {
       if (controller.signal.aborted) return
-      return apiFailure(res, 503, 'approval_service_unavailable', 'Tool approvals are unavailable while the Gateway is starting. Retry when it is ready.')
+      return unavailable()
     } finally {
       res.off('close', abortOnClientDisconnect)
     }

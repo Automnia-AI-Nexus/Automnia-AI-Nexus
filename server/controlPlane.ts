@@ -19862,6 +19862,10 @@ registerToolApprovalRoutes(app, {
   interruptAgent: (agentId) => gatewayChatService.interruptAgent(agentId),
   waitForAgentRunsToFinish: (agentId, timeoutMs) => gatewayChatService.waitForAgentRunsToFinish(agentId, timeoutMs),
   request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient(requestOptions?.signal)).client.request(method, params, requestOptions),
+  requestIfGatewayHealthy: async (method, params, requestOptions) => {
+    const state = await gatewayChatService.ensureClientIfGatewayHealthy(requestOptions?.signal)
+    return state ? state.client.request(method, params, requestOptions) : null
+  },
   validAgent: async (id) => isValidAgentId(id) && !isRetiredAgentId(id) && (
     isImplicitMainAgentId(id) || Boolean((await readOpenclawConfig()).agents?.list?.some((entry) => entry.id === id))
   ),

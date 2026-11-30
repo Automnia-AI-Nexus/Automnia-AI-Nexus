@@ -147,26 +147,21 @@ measure or reproduce before modifying behavior.
     plugin inventory calls during a synthetic cold start.
     Proof: baseline JSON and regression threshold; never add timing sleeps.
 
-11. [Investigation required, P1] Confirm no UI panel starts the Gateway on mount.
-    Target: Monitor, Settings, and plugin status components.
-    Work: inventory API calls and route each panel through read-only cached
-    status while the Gateway is unavailable.
-    Proof: component/route test with a disabled Gateway and zero starts.
-    Finding on 2026-11-29: the always-mounted ToolApprovals poll reaches
-    ensureClient(), whose unhealthy path can call ensureGatewayRunning().
-    Cancellation of abandoned poll reads is implemented in T-027, but a
-    shared client startup can outlive its caller. A safe change must retain
-    external Telegram approval visibility and explicit lazy-start behavior.
-    T-028 removes the unnecessary second Gateway RPC when the pending list is
-    empty, but does not yet change that startup behavior.
-    Further investigation: `gatewayChatService.getReadyClient()` can reuse an
-    existing ready connection without starting anything, but using only that
-    method would miss approvals when an externally started Gateway is healthy
-    and this Control Center has not yet connected. A future passive-connect
-    path needs to establish a client only against an already-healthy Gateway,
-    while a simultaneous explicit agent turn retains its ability to start the
-    Gateway. Test passive-only, external startup, concurrent explicit startup,
-    reconnect, and Telegram approvals before changing this protected service.
+11. [Partially implemented, P1] Prevent passive approval polling from starting the Gateway.
+    Target: `ToolApprovals`, tool approval routes, and Gateway client acquisition.
+    Work: the always-mounted ToolApprovals poll now reuses a ready client or
+    connects only after `/healthz` confirms an already-healthy Gateway. It
+    returns unavailable while Gateway health is down and does not invoke the
+    lifecycle health monitor or startup path. A concurrent explicit agent turn
+    can promote the shared attempt and retry normal startup if necessary.
+    Proof: regressions cover unhealthy passive-only polling, approval
+    visibility from an externally started Gateway, and an explicit turn that
+    overlaps and recovers from a failed shared passive connection. Existing
+    Telegram approval-route tests and the full unit suite pass. Live Telegram
+    delivery and a live Gateway restart were not exercised.
+    Scope left open: audit other Monitor, Settings, plugin-status, and tool
+    catalog mounts for automatic Gateway startup; this change closes the
+    ToolApprovals path only.
 
 12. [Evidence first, P1] Add a startup cancellation receipt.
     Target: gatewayLifecycleService.ts and runtime activity projection.

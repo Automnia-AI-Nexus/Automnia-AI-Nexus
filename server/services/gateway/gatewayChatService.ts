@@ -97,6 +97,11 @@ export type GatewayClientState = {
   generation: number
 }
 
+type GatewayClientConnectAttempt = {
+  allowGatewayStart: boolean
+  promise: Promise<GatewayClientState>
+}
+
 export type GatewayChatStreamEmitter = (event: string, data: Record<string, unknown>) => void
 
 export type GatewayChatStreamObserver = {
@@ -701,7 +706,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   const messageGetMaxChars = options.messageGetMaxChars ?? 1_000_000
 
   let gatewayClientState: GatewayClientState | null = null
-  let gatewayClientConnectPromise: Promise<GatewayClientState> | null = null
+  let gatewayClientConnectAttempt: GatewayClientConnectAttempt | null = null
   let gatewayClientEpoch = 0
   let gatewayClientGeneration = 0
   let prewarmPromise: Promise<void> | null = null
@@ -1506,7 +1511,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     closeGatewayChatStreamObservers(reason)
     const state = gatewayClientState
     gatewayClientState = null
-    gatewayClientConnectPromise = null
+    gatewayClientConnectAttempt = null
     prewarmPromise = null
     if (prewarmTimer) {
       clearTimeout(prewarmTimer)
@@ -1550,16 +1555,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     })
   }
 
-  async function startClient(): Promise<GatewayClientState> {
+  async function startClient(attempt: GatewayClientConnectAttempt, initialHealthCheckResult?: boolean): Promise<GatewayClientState> {
     const epoch = gatewayClientEpoch
     const ensureCurrent = () => {
       if (epoch !== gatewayClientEpoch || options.isShuttingDown()) throw gatewayChatAbortError('gateway client startup was interrupted')
     }
     ensureCurrent()
-    options.startGatewayHealthMonitor()
-    const healthy = await options.isGatewayHealthy()
+    if (attempt.allowGatewayStart) options.startGatewayHealthMonitor()
+    const healthy = initialHealthCheckResult ?? await options.isGatewayHealthy()
     ensureCurrent()
-    const ready = await options.ensureGatewayReady(healthy)
+    if (!healthy && !attempt.allowGatewayStart) {
+      throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
+    }
+    const ready = attempt.allowGatewayStart ? await options.ensureGatewayReady(healthy) : healthy
     ensureCurrent()
     if (!ready) {
       throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
@@ -1665,6 +1673,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     }
   }
 
+  function beginGatewayClientConnect(allowGatewayStart: boolean, initialHealthCheckResult?: boolean) {
+    const attempt = { allowGatewayStart } as GatewayClientConnectAttempt
+    gatewayClientConnectAttempt = attempt
+    attempt.promise = startClient(attempt, initialHealthCheckResult).finally(() => {
+      if (gatewayClientConnectAttempt === attempt) gatewayClientConnectAttempt = null
+    })
+    return attempt
+  }
+
   async function ensureClient(signal?: AbortSignal): Promise<GatewayClientState> {
     if (signal?.aborted) throw gatewayChatAbortError('gateway client connection aborted')
     if (gatewayClientState?.ready) return gatewayClientState
@@ -1686,13 +1703,76 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       if (gatewayClientState?.generation === reconnectingState.generation) return reconnectingState
       return ensureClient(signal)
     }
-    if (!gatewayClientConnectPromise) {
-      const connecting = startClient().finally(() => {
-        if (gatewayClientConnectPromise === connecting) gatewayClientConnectPromise = null
-      })
-      gatewayClientConnectPromise = connecting
+    let attempt = gatewayClientConnectAttempt
+    let promotedPassiveAttempt = false
+    if (attempt) {
+      promotedPassiveAttempt = !attempt.allowGatewayStart
+      if (promotedPassiveAttempt) {
+        attempt.allowGatewayStart = true
+        options.startGatewayHealthMonitor()
+      }
+    } else {
+      attempt = beginGatewayClientConnect(true)
     }
-    return waitForGatewayClientConnect(gatewayClientConnectPromise, signal)
+    try {
+      return await waitForGatewayClientConnect(attempt.promise, signal)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      // A passive approval poll may have started this connection just before
+      // an explicit agent turn joined it. If that connection failed before it
+      // could be promoted, the explicit turn gets its own normal startup path.
+      if (promotedPassiveAttempt) return ensureClient(signal)
+      throw error
+    }
+  }
+
+  async function ensureClientIfGatewayHealthy(signal?: AbortSignal): Promise<GatewayClientState | null> {
+    if (signal?.aborted) throw gatewayChatAbortError('gateway client connection aborted')
+    if (gatewayClientState?.ready) return gatewayClientState
+
+    if (gatewayClientState?.connectedOnce) {
+      const reconnectingState = gatewayClientState
+      try {
+        await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
+      } catch (error) {
+        if (signal?.aborted) throw error
+        return null
+      }
+      return gatewayClientState?.generation === reconnectingState.generation && reconnectingState.ready
+        ? reconnectingState
+        : null
+    }
+
+    if (gatewayClientConnectAttempt) {
+      try {
+        return await waitForGatewayClientConnect(gatewayClientConnectAttempt.promise, signal)
+      } catch (error) {
+        if (signal?.aborted) throw error
+        return null
+      }
+    }
+
+    const healthy = await options.isGatewayHealthy()
+    if (signal?.aborted) throw gatewayChatAbortError('gateway client connection aborted')
+    if (!healthy) return null
+    if (gatewayClientState?.ready) return gatewayClientState
+    const attemptAfterHealthProbe = gatewayClientConnectAttempt as GatewayClientConnectAttempt | null
+    if (attemptAfterHealthProbe) {
+      try {
+        return await waitForGatewayClientConnect(attemptAfterHealthProbe.promise, signal)
+      } catch (error) {
+        if (signal?.aborted) throw error
+        return null
+      }
+    }
+
+    const attempt = beginGatewayClientConnect(false, true)
+    try {
+      return await waitForGatewayClientConnect(attempt.promise, signal)
+    } catch (error) {
+      if (signal?.aborted) throw error
+      return null
+    }
   }
 
   function prewarm(reason = 'startup', runtimeDefaultsReady = false) {
@@ -2215,6 +2295,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     abortRun,
     abortStaleWaiters,
     ensureClient,
+    ensureClientIfGatewayHealthy,
     getReadyClient: () => gatewayClientState?.ready ? gatewayClientState.client : null,
     prewarm,
     prewarmedAt: () => prewarmedAt || null,
