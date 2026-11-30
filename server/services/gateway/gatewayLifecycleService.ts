@@ -1492,7 +1492,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (!optionsArg.force) {
       return (async () => {
         const healthy = await ensureGatewayReady()
-        return { restarted: healthy, detail: healthy ? 'Gateway is healthy' : 'Gateway is unavailable. Automatic recovery preserves any existing listener.' }
+        return {
+          restarted: false,
+          detail: healthy
+            ? 'Gateway is healthy; no restart was needed.'
+            : 'Gateway is unavailable. Automatic recovery preserves any existing listener.',
+        }
       })()
     }
     if (gatewayManuallyStopped && !optionsArg.allowExternalTakeover) {

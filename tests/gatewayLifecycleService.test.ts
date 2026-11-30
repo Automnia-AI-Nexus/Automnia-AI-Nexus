@@ -706,13 +706,14 @@ test('ensureGatewayReady returns healthy without repeating the caller health pro
   assert.equal(harness.spawnCalls, 0)
 })
 
-test('non-forced restart reports lifecycle readiness without a duplicate health probe', async () => {
+test('non-forced restart confirms readiness without claiming a restart or duplicating the health probe', async () => {
   const harness = createHarness({ healthSequence: [true] })
 
   const result = await harness.service.tryRestartGatewayService()
   harness.service.stopGatewayHealthMonitor()
 
-  assert.equal(result.restarted, true)
+  assert.equal(result.restarted, false)
+  assert.match(result.detail, /Gateway is healthy; no restart was needed/)
   assert.equal(harness.healthCalls, 1)
   assert.equal(harness.spawnCalls, 0)
 })

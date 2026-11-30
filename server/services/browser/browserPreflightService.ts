@@ -17,11 +17,6 @@ export type BrowserPluginStatus = {
   detail?: string
 }
 
-export type BrowserGatewayRestartResult = {
-  restarted: boolean
-  detail: string
-}
-
 export type BrowserRelayStartResult = {
   started: boolean
   detail: string
@@ -39,7 +34,6 @@ export type BrowserPreflightServiceOptions = {
   ensureGatewayReady: () => Promise<boolean>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
-  tryRestartGatewayService: (options: { reason: string }) => Promise<BrowserGatewayRestartResult>
   tryStartBrowserRelayWithRepair: () => Promise<BrowserRelayStartResult>
   runBrowserToolProbe: (agentId: string) => Promise<BrowserToolProbeResult>
   tryReleaseBrowserRelayPort: () => Promise<{ released: boolean; detail: string }>
@@ -151,7 +145,6 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
     const gatewayNormalized = firstProbe.gatewayNormalized
     const gatewayOk = firstProbe.gatewayOk
     if (!gatewayOk) {
-      const recovered = await options.tryRestartGatewayService({ reason: 'browser relay gateway recovery' })
       const recheck = await waitForGatewayHealthy(gatewayRecoveryWaitMs)
       if (recheck.ok) {
         const browserStartedAfterRecovery = await startBrowserRelay()
@@ -159,10 +152,10 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
           return {
             ok: true,
             reason: 'ready',
-            message: 'Browser relay preflight passed after gateway recovery.',
+            message: 'Browser relay preflight passed after Gateway startup completed.',
             detail: joinDetails([
               configRepair.repaired ? `[gateway-token-autofix] ${configRepair.detail}` : '',
-              `Gateway recovered and browser service started.\n${browserStartedAfterRecovery.detail}`,
+              `Gateway became healthy and browser service started.\n${browserStartedAfterRecovery.detail}`,
             ], redact),
           }
         }
@@ -175,7 +168,6 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
         detail: joinDetails([
           configRepair.repaired ? `[gateway-token-autofix] ${configRepair.detail}` : '',
           gatewayNormalized || `gateway health exit code ${firstProbe.code}`,
-          recovered.detail ? `recovery: ${recovered.detail}` : '',
         ], redact) || `gateway health exit code ${firstProbe.code}`,
       }
     }

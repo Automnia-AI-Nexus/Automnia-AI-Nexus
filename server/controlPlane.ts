@@ -8309,13 +8309,7 @@ async function ensureGatewayReadyForCronMission(): Promise<void> {
   if (gate.blocked) throw new Error(gate.blockMessage || 'Automnia traffic is blocked until credits are restored.')
   const ready = await ensureGatewayReady()
   startGatewayHealthMonitor()
-  if (ready) return
-
-  const recovered = await tryRestartGatewayService({ reason: 'mission cron gateway recovery' })
-  if (recovered.restarted || await isGatewayHealthy()) return
-
-  const detail = recovered.detail ? ` ${recovered.detail}` : ''
-  throw new Error(`OpenClaw gateway is offline; mission cron cannot run.${detail}`)
+  if (!ready) throw new Error('OpenClaw gateway is offline; mission cron cannot run.')
 }
 
 function checkTcpPort(host: string, port: number, timeoutMs = 1000): Promise<boolean> {
@@ -8408,7 +8402,6 @@ const browserPreflightService = createBrowserPreflightService({
   ensureGatewayReady: () => ensureGatewayReady(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
-  tryRestartGatewayService,
   tryStartBrowserRelayWithRepair,
   runBrowserToolProbe,
   tryReleaseBrowserRelayPort: async () => {
