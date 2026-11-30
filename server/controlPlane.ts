@@ -20568,16 +20568,26 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       gatewayAutostartTimer = setTimeout(() => {
         gatewayAutostartTimer = null
         if (shuttingDown) return
-        void ensureGatewayRunning().then(async () => {
-          if (!shuttingDown && CONTROL_CENTER_GATEWAY_CHAT_CLIENT && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS) {
-            await ensureControlCenterGatewayClient()
-          }
-        }).catch((error) => {
-          pushGatewayLog('lifecycle', `Gateway standby connection is retrying: ${redactSensitiveText(String(error))}`, 'warning')
-        })
+        const connectGatewayChatStandby = CONTROL_CENTER_GATEWAY_CHAT_CLIENT
+          && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS
+          && !FORCE_LOCAL_AGENT_RUNTIME
+        if (connectGatewayChatStandby) {
+          // The Gateway client owns the health probe and lifecycle ensure. A
+          // separate ensureGatewayRunning() here repeats the same startup
+          // readiness path immediately before connecting the standby client.
+          void ensureControlCenterGatewayClient().catch((error) => {
+            pushGatewayLog('lifecycle', `Gateway standby connection failed: ${redactSensitiveText(String(error))}`, 'warning')
+          })
+        } else {
+          void ensureGatewayRunning().catch((error) => {
+            pushGatewayLog('lifecycle', `Gateway autostart failed: ${redactSensitiveText(String(error))}`, 'warning')
+          })
+        }
       }, 0)
       gatewayAutostartTimer.unref?.()
-      console.log('[gateway] connecting chat transport after Gateway startup for standby readiness.')
+      if (CONTROL_CENTER_GATEWAY_CHAT_CLIENT && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS && !FORCE_LOCAL_AGENT_RUNTIME) {
+        console.log('[gateway] connecting standby chat transport through the shared Gateway startup path.')
+      }
     }
   } else {
     console.log('[gateway] auto-start disabled; gateway will start lazily for browser turns.')
