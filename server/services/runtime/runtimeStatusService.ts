@@ -2,6 +2,7 @@ import type { GatewayHealthPayload, GatewayReadinessSummary, GatewayStabilitySta
 import type { GatewayActivitySummary, GatewayLogEntry } from '../gateway/gatewayLogService'
 import type { GatewayRestartLifecycleSnapshot } from '../gateway/gatewayLifecycleService'
 import { projectPluginLoaderFailures } from '../plugins/pluginLoaderHealth'
+import { gatewayStartupPhaseDiagnostics } from './gatewayStartupPhaseDiagnostics'
 
 type RuntimeStatusGatewaySnapshot = Record<string, unknown> & {
   logs?: GatewayLogEntry[]
@@ -152,6 +153,21 @@ function isRuntimeResponseTimeout(error: unknown) {
 
 function gatewayLogs(gateway: RuntimeStatusGatewaySnapshot): GatewayLogEntry[] {
   return Array.isArray(gateway.logs) ? gateway.logs : []
+}
+
+function attachGatewayStartupPhaseDiagnostics(
+  gateway: RuntimeStatusGatewaySnapshot,
+  entries: GatewayLogEntry[],
+  redactSensitiveText: (value: string) => string,
+) {
+  const startup = gateway.startup
+  if (!isLooseRecord(startup)) return
+  const diagnostics = gatewayStartupPhaseDiagnostics(entries, {
+    startupStartedAt: typeof startup.startedAt === 'string' ? startup.startedAt : null,
+    redactSensitiveText,
+  })
+  if (!diagnostics) return
+  gateway.startup = { ...startup, phaseDiagnostics: diagnostics }
 }
 
 function loadedPluginIdsFromGatewayHealth(payload: GatewayHealthPayload | null) {
@@ -543,6 +559,7 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
     const currentChannelActivityLogs = options.gatewayLogEntriesSinceCurrentStart(visibleChannelActivityLogs)
     const currentGatewayLogs = options.dedupeGatewayLogEntries([...currentLedgerGatewayLogs, ...currentExternalGatewayLogs], 120)
     const visibleGatewayLogs = gatewayLogs(gateway).filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp))
+    attachGatewayStartupPhaseDiagnostics(gateway, currentGatewayLogs, options.redactSensitiveText)
     const runtimeLoadedPluginIds = new Set(
       [
         ...loadedPluginIdsFromGatewayHealth(gatewayHealth.payload),
@@ -668,6 +685,7 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
       ...currentLedgerGatewayLogs,
       ...currentExternalGatewayLogs,
     ], 48)
+    attachGatewayStartupPhaseDiagnostics(gateway, currentGatewayLogs, options.redactSensitiveText)
     const currentChannelActivityLogs = options.gatewayLogEntriesSinceCurrentStart(
       externalChannelActivityLogs.filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp)),
     )

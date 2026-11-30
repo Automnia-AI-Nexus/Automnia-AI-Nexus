@@ -201,6 +201,7 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
     gatewayStatusSnapshot: (healthy, _listenerPid, restartSnapshot, recentRestarts) => ({
       healthy,
       processRunning: healthy,
+      startup: { startedAt: '2026-06-30T11:59:50.000Z', timeline: [] },
       logs: [],
       lastRestartReason: restartSnapshot?.reason || null,
       recentRestarts,
@@ -277,6 +278,39 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
   })
   return { service, state, requestedLedgerLimits }
 }
+
+test('runtime status and summary show the ranked, redacted Gateway startup phase evidence', async () => {
+  const { service } = createService({
+    gatewayLedgerEntries: [
+      {
+        id: 9,
+        timestamp: '2026-06-30T11:59:40.000Z',
+        stream: 'lifecycle',
+        message: 'OpenClaw startup phase summary (top 1; nested timings can overlap): stale.phase 20s; outcome=ready',
+      },
+      {
+        id: 10,
+        timestamp: '2026-06-30T11:59:58.000Z',
+        stream: 'lifecycle',
+        message: 'OpenClaw startup phase summary (top 2; nested timings can overlap): plugin.load 800ms · RSS 1,164 MiB · 12 workers | sqlite.open 2.5s · token=secret-startup-evidence; outcome=health-confirmed',
+      },
+    ],
+  })
+
+  const status = await service.getRuntimeStatusPayload(true)
+  const statusGateway = record(status.gateway)
+  const statusStartup = record(statusGateway.startup)
+  const statusDiagnostics = record(statusStartup.phaseDiagnostics)
+  const statusPhases = array(statusDiagnostics.phases).map(record)
+  assert.deepEqual(statusPhases.map((phase) => phase.phase), ['sqlite.open', 'plugin.load'])
+  assert.deepEqual(statusPhases.map((phase) => phase.durationMs), [2500, 800])
+  assert.deepEqual(statusPhases[1].metrics, ['RSS 1,164 MiB', '12 workers'])
+
+  const summary = await service.getRuntimeSummaryPayload(true)
+  const summaryDiagnostics = record(record(record(summary.gateway).startup).phaseDiagnostics)
+  assert.deepEqual(array(summaryDiagnostics.phases).map((phase) => record(phase).phase), ['sqlite.open', 'plugin.load'])
+  assert.equal(JSON.stringify({ statusDiagnostics, summaryDiagnostics }).includes('secret-startup-evidence'), false)
+})
 
 test('runtime summary projects a healthy Gateway without changing API shape', async () => {
   const { service, state, requestedLedgerLimits } = createService({

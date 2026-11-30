@@ -138,12 +138,17 @@ measure or reproduce before modifying behavior.
    server build (4.1 MB), and Gateway lifecycle smoke passed. This is startup
    attribution, not evidence of a faster cold start.
 
-5. [Evidence first, P1] Surface the top three startup phases, not a wall of
+5. [Implemented, P1] Surface the top three startup phases, not a wall of
    raw output.
    Target: runtime status service and Monitor UI.
-   Work: rank phase durations and show one concise diagnosis plus an
-   expandable redacted evidence panel.
-   Proof: deterministic ranking fixture and narrow-screen snapshot.
+   Work: rank the latest phase summary for the current Gateway start and show
+   one concise diagnosis with an expandable panel containing only allowlisted
+   timing and resource metrics. Older summaries are ignored once a new start
+   begins; raw Gateway output is never attached to the status response.
+   Proof: fixtures verify current-start filtering, descending ranking,
+   redaction, bounded metrics, and diagnosis text; runtime-status smoke and
+   full unit suite pass. App/server/Electron typechecks and changed-file ESLint
+   pass. Narrow-screen browser rendering remains unverified.
 
 6. [Evidence first, P1] Correlate slow SQLite warnings with startup phases.
    Target: runtimeLedgerStore.ts and gateway diagnostics normalization.
@@ -1196,3 +1201,22 @@ than broadening a risky change.
 - Candidate 4 follow-up is local on `codex/gateway-reliability-pulse-20261130`,
   based on merged `origin/main` at `c9c612d9`; focused PR and hosted checks are
   next.
+
+## T-041 Current pulse (2026-11-30 09:05 EST)
+
+- PR #187 merged to `main` as `e95690ca`. The parent run now recovers its
+  terminal message from saved Gateway history after reconnect; subagent-only
+  completions do not settle the parent. Both Control Plane runs, Windows
+  packaged checks, macOS and Ubuntu validation, architecture, and report checks
+  passed.
+- Candidate 5 now exposes the latest current-start startup phase summary in
+  Runtime Status. Runtime Monitor shows a short ranked diagnosis and an
+  expandable panel of allowlisted timings/resource metrics. Raw Gateway output
+  is excluded, and prior-start summaries are ignored.
+- Verification: full unit suite 1,191 passed, 0 failed, 1 platform skip; app,
+  server, and Electron typechecks; changed-file ESLint; runtime-status,
+  interactive-controls, and production-shell UI smokes; production client build.
+  Read-only Gateway `/healthz` and `/readyz` returned HTTP 200. No live restart
+  or provider-backed turn was performed.
+- Candidate 5 is on `codex/gateway-startup-phase-ui-20261130`, pending rebase
+  onto merged `main` at `e95690ca` and PR creation.

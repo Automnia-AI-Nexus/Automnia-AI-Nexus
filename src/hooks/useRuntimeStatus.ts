@@ -44,6 +44,18 @@ export type GatewayStartupSummary = {
   lastPhase: string | null
   lastStatus: string | null
   timeline: GatewayStartupTimelineEvent[]
+  phaseDiagnostics?: GatewayStartupPhaseDiagnostics
+}
+
+export type GatewayStartupPhaseDiagnostics = {
+  timestamp: string
+  phases: Array<{
+    phase: string
+    durationMs: number
+    status: 'completed' | 'failed'
+    metrics: string[]
+  }>
+  outcome?: 'ready' | 'health-confirmed' | 'still-starting' | 'process-exited' | 'process-error' | 'replaced'
 }
 
 export type GatewayReadinessEventLoop = {
