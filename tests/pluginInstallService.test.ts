@@ -213,6 +213,75 @@ test('plugin install service installs, enables, refreshes controls, schedules re
   assert.equal(state.runtimeState.installs?.weather?.installedBy, 'control-center')
 })
 
+test('Codex plugin update waits for offline SQLite maintenance to finish and retries the exact command', async () => {
+  const { service, state } = createHarness({
+    controls: [controlsPayload([pluginEntry('codex')])],
+    runResults: [
+      {
+        code: 1,
+        stdout: '',
+        stderr: 'OpenClaw state at /tmp/openclaw.sqlite is undergoing offline maintenance by sqlite-maintenance process 63767 (ownerKind=process); retry when it finishes. For update progress, run `openclaw update status --json`.',
+      },
+      { code: 0, stdout: 'updated codex', stderr: '' },
+    ],
+  })
+
+  const result = await service.updateOpenClawPlugin('codex', false)
+
+  assert.deepEqual(state.runs.map((run) => run.args), [
+    ['plugins', 'update', 'codex'],
+    ['plugins', 'update', 'codex'],
+  ])
+  assert.deepEqual(state.offlineMutations, ['update plugin codex'])
+  assert.equal(result.command.code, 0)
+  assert.equal(result.command.output, 'updated codex')
+  assert.equal(state.warnings.length, 1)
+})
+
+test('Codex bundle install retries after the Gateway is stopped while SQLite maintenance owns state', async () => {
+  const codexPlugin = pluginEntry('codex')
+  const { service, state } = createHarness({
+    controls: [
+      controlsPayload([]),
+      controlsPayload([codexPlugin]),
+      controlsPayload([codexPlugin]),
+    ],
+    resolveBundledCodexPluginRoot: () => '/tmp/codex',
+    runResults: [
+      {
+        code: 1,
+        stdout: '',
+        stderr: 'Cannot admit plugins.install hook fallback: This operation requires exclusive offline state ownership. No local mutation was attempted.',
+      },
+      {
+        code: 1,
+        stdout: '',
+        stderr: 'OpenClaw state at /tmp/openclaw.sqlite is undergoing offline maintenance by sqlite-maintenance process 63767 (ownerKind=process); retry when it finishes.',
+      },
+      { code: 0, stdout: 'installed codex 2026.11.6', stderr: '' },
+    ],
+  })
+
+  const result = await service.installOpenClawPlugin({
+    spec: 'npm:@openclaw/codex@2026.11.6',
+    pluginId: 'codex',
+    pin: true,
+    enable: false,
+    force: false,
+    restart: false,
+  })
+
+  assert.deepEqual(state.runs.map((run) => run.args), [
+    ['plugins', 'install', '/tmp/codex'],
+    ['plugins', 'install', '/tmp/codex'],
+    ['plugins', 'install', '/tmp/codex'],
+  ])
+  assert.deepEqual(state.offlineMutations, ['install plugin codex'])
+  assert.equal(result.install.code, 0)
+  assert.equal(result.plugin?.id, 'codex')
+  assert.equal(state.warnings.length, 1)
+})
+
 test('plugin install leaves a plugin disabled when required secret configuration is missing', async () => {
   const missingConfigPlugin = {
     ...pluginEntry('weather', false),

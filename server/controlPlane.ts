@@ -13080,9 +13080,12 @@ async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfig
         }
         openclawCodexPluginAutoInstallReady = true
       } catch (error) {
+        const repairGuidance = bundledCodexSource
+          ? 'Retry from Automnia after Gateway recovery; Automnia will use its bundled Codex package.'
+          : `Install the pinned package with "openclaw plugins install ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} --pin" or use the Plugins panel.`
         throw new Error(
           `Codex plugin is enabled, but automatic repair did not complete. ` +
-            `Run "openclaw plugins install codex --pin" or use the Plugins panel to install Codex. ${String(error)}`,
+            `${repairGuidance} ${String(error)}`,
         )
       }
     })().finally(() => {

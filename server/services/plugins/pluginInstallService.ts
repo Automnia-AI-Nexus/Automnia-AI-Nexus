@@ -110,6 +110,8 @@ export type PluginInstallServiceOptions = {
   pluginExtensionsDir: string
   stateRoot: string
   delayMs?: (ms: number) => Promise<void>
+  sqliteMaintenanceRetryDelayMs?: number
+  sqliteMaintenanceWaitMs?: number
   withGatewayStoppedForPluginMutation: <T>(
     reason: string,
     operation: () => Promise<T>,
@@ -147,6 +149,8 @@ export type PluginInstallService = {
 const ANSI_ESCAPE = String.fromCharCode(27)
 const ANSI_BEL = String.fromCharCode(7)
 const PLUGIN_UPDATE_TIMEOUT_MS = 10 * 60 * 1000
+const SQLITE_MAINTENANCE_RETRY_DELAY_MS = 1_000
+const SQLITE_MAINTENANCE_WAIT_MS = 10 * 60 * 1000
 const ANSI_CSI_PATTERN = new RegExp(`${ANSI_ESCAPE}\\[[0-9;?]*[ -/]*[@-~]`, 'g')
 const ANSI_OSC_PATTERN = new RegExp(`${ANSI_ESCAPE}\\][^${ANSI_BEL}]*(?:${ANSI_BEL}|${ANSI_ESCAPE}\\\\)`, 'g')
 
@@ -175,6 +179,12 @@ function isOfflinePluginMutationRefusal(result: PluginOpenClawResult) {
   const output = stripAnsi(`${result.stdout}\n${result.stderr}`)
   return /no local mutation was attempted/i.test(output)
     && /exclusive offline state ownership/i.test(output)
+}
+
+function isSqliteMaintenancePending(result: PluginOpenClawResult) {
+  if (result.code === 0) return false
+  const output = stripAnsi(`${result.stdout}\n${result.stderr}`)
+  return /undergoing offline maintenance by [^\r\n]{1,160}\bprocess\s+\d+\s+\(ownerKind=(?:process|schema)\);\s*retry when it finishes\./i.test(output)
 }
 
 function offlineMutationRestart(result: { restarted: boolean; detail: string }): PluginGatewayRestartRequest {
@@ -457,6 +467,14 @@ function throwPluginCommandError(
 
 export function createPluginInstallService(options: PluginInstallServiceOptions): PluginInstallService {
   const delay = options.delayMs || ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const configuredRetryDelay = options.sqliteMaintenanceRetryDelayMs
+  const configuredMaintenanceWait = options.sqliteMaintenanceWaitMs
+  const sqliteMaintenanceRetryDelayMs = Number.isSafeInteger(options.sqliteMaintenanceRetryDelayMs)
+    ? Math.max(0, configuredRetryDelay ?? SQLITE_MAINTENANCE_RETRY_DELAY_MS)
+    : SQLITE_MAINTENANCE_RETRY_DELAY_MS
+  const sqliteMaintenanceWaitMs = Number.isSafeInteger(options.sqliteMaintenanceWaitMs)
+    ? Math.max(0, configuredMaintenanceWait ?? SQLITE_MAINTENANCE_WAIT_MS)
+    : SQLITE_MAINTENANCE_WAIT_MS
   const skippedRestart = (): PluginGatewayRestartRequest => ({ restarted: false, scheduled: false, detail: 'gateway restart skipped' })
   const renamePath = options.renamePath || ((source: string, destination: string) => fs.rename(source, destination))
   const warn = (message: string, error: unknown) => {
@@ -467,6 +485,37 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     }
   }
   const commandResult = (args: string[], result: PluginOpenClawResult) => pluginCommandResult(args, result, options.redactSensitiveText)
+
+  /**
+   * OpenClaw refuses mutations while a separate SQLite maintenance owner is
+   * active and guarantees that this refusal happens before local mutation.
+   * Wait for that owner to finish, then retry the exact command instead of
+   * surfacing a transient Codex install/update failure to the agent turn.
+   */
+  async function runOpenClawWithMaintenanceRetry(args: string[], timeoutMs: number) {
+    let result = await options.runOpenClaw(args, timeoutMs)
+    if (!isSqliteMaintenancePending(result)) return result
+
+    const deadline = Date.now() + sqliteMaintenanceWaitMs
+    let retryCount = 0
+    warn('[plugins] waiting for OpenClaw SQLite maintenance to finish before retrying a plugin command.', new Error(
+      `${pluginCommandString(args)} was refused before mutation because another process owns offline SQLite maintenance.`,
+    ))
+    while (isSqliteMaintenancePending(result) && Date.now() < deadline) {
+      const remainingMs = Math.max(0, deadline - Date.now())
+      const backoffMs = Math.min(sqliteMaintenanceRetryDelayMs * (2 ** Math.min(retryCount, 3)), 8_000)
+      await delay(Math.min(backoffMs, remainingMs))
+      retryCount += 1
+      result = await options.runOpenClaw(args, timeoutMs)
+    }
+
+    if (isSqliteMaintenancePending(result)) {
+      const waitSeconds = Math.ceil(sqliteMaintenanceWaitMs / 1_000)
+      const guidance = `Automnia waited ${waitSeconds} seconds for offline SQLite maintenance, then stopped safely without retrying while the owner was active. Check \`openclaw update status --json\` and retry after maintenance finishes.`
+      return { ...result, stderr: [result.stderr, guidance].filter(Boolean).join('\n') }
+    }
+    return result
+  }
 
   async function recordPluginInstallRuntimeState(params: {
     pluginId: string
@@ -542,7 +591,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       await quarantinePluginInstallPath(failure.sourcePath, `failed-stage-${failure.pluginId}`, options.installRepairDir, renamePath, actions)
       await quarantineStalePluginInstallStages(options.pluginExtensionsDir, options.installRepairDir, renamePath, actions)
       await delay(450)
-      return options.runOpenClaw(retryArgs, 240_000)
+      return runOpenClawWithMaintenanceRetry(retryArgs, 240_000)
     })
     if (offline.detail) actions.push(offline.detail)
     return {
@@ -587,14 +636,14 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       return args
     }
     let args = buildInstallArgs(false)
-    let install = await options.runOpenClaw(args, 240_000)
+    let install = await runOpenClawWithMaintenanceRetry(args, 240_000)
     let offlineRestart: PluginGatewayRestartRequest | undefined
     if (isOfflinePluginMutationRefusal(install)) {
       let offline: { value: PluginOpenClawResult; restarted: boolean; detail: string }
       try {
         offline = await options.withGatewayStoppedForPluginMutation(
           `install plugin ${pluginIdFromInstallSpec(spec) || spec}`,
-          () => options.runOpenClaw(args, 240_000),
+          () => runOpenClawWithMaintenanceRetry(args, 240_000),
         )
       } catch (error) {
         const cliDetail = options.redactSensitiveText(stripAnsi(`${install.stdout}\n${install.stderr}`).trim())
@@ -651,7 +700,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
         }
       : undefined
     if (params.enable && activationId && !activationBlocked) {
-      activation = await options.runOpenClaw(['plugins', 'enable', activationId], 120_000)
+      activation = await runOpenClawWithMaintenanceRetry(['plugins', 'enable', activationId], 120_000)
       if (activation.code !== 0) {
         const detail = options.redactSensitiveText(stripAnsi(`${activation.stdout}\n${activation.stderr}`).trim() || `openclaw plugins enable exited ${activation.code}`)
         const error = new Error(`Plugin installed, but activation failed for ${activationId}: ${detail}`)
@@ -735,7 +784,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const args = ['plugins', 'update', id]
     const offline = await options.withGatewayStoppedForPluginMutation(
       `update plugin ${id}`,
-      () => options.runOpenClaw(args, PLUGIN_UPDATE_TIMEOUT_MS),
+      () => runOpenClawWithMaintenanceRetry(args, PLUGIN_UPDATE_TIMEOUT_MS),
     )
     const command = offline.value
     if (command.code !== 0) throwPluginCommandError(args, command, options.redactSensitiveText)
@@ -761,7 +810,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const args = ['plugins', 'update', '--all']
     const offline = await options.withGatewayStoppedForPluginMutation(
       'update all plugins',
-      () => options.runOpenClaw(args, PLUGIN_UPDATE_TIMEOUT_MS),
+      () => runOpenClawWithMaintenanceRetry(args, PLUGIN_UPDATE_TIMEOUT_MS),
     )
     const command = offline.value
     if (command.code !== 0) throwPluginCommandError(args, command, options.redactSensitiveText)
@@ -788,14 +837,14 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const args = ['plugins', 'uninstall', id]
     if (uninstallOptions.keepFiles) args.push('--keep-files')
     if (uninstallOptions.force) args.push('--force')
-    let command = await options.runOpenClaw(args, 240_000)
+    let command = await runOpenClawWithMaintenanceRetry(args, 240_000)
     let offlineRestart: PluginGatewayRestartRequest | undefined
     if (isOfflinePluginMutationRefusal(command)) {
       let offline: { value: PluginOpenClawResult; restarted: boolean; detail: string }
       try {
         offline = await options.withGatewayStoppedForPluginMutation(
           `uninstall plugin ${id}`,
-          () => options.runOpenClaw(args, 240_000),
+          () => runOpenClawWithMaintenanceRetry(args, 240_000),
         )
       } catch (error) {
         const cliDetail = options.redactSensitiveText(stripAnsi(`${command.stdout}\n${command.stderr}`).trim())

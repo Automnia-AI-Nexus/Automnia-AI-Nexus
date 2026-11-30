@@ -24,6 +24,7 @@ for (const marker of [
   'function forgetPluginRuntimeState',
   'function parsePluginInstallInput',
   'function repairPluginInstallRenameFailure',
+  'async function runOpenClawWithMaintenanceRetry',
   'options.schedulePluginGatewayRestart()',
   'options.refreshPluginListCache()',
   'options.redactSensitiveText',
@@ -31,6 +32,15 @@ for (const marker of [
 ]) {
   assert.ok(pluginInstallService.includes(marker), `pluginInstallService.ts is missing ${marker}`)
 }
+
+assert.ok(
+  controlPlane.includes('Install the pinned package with "openclaw plugins install ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} --pin"'),
+  'Codex recovery guidance must point to the exact pinned package when no bundled package is available',
+)
+assert.ok(
+  !controlPlane.includes('Run "openclaw plugins install codex --pin"'),
+  'Codex recovery guidance must not suggest an unpinned package alias',
+)
 
 for (const marker of [
   "from './services/plugins/pluginInstallService'",
@@ -87,6 +97,8 @@ assert.match(
 
 for (const coverage of [
   'plugin install service installs, enables, refreshes controls, schedules restart, and records runtime state',
+  'Codex plugin update waits for offline SQLite maintenance to finish and retries the exact command',
+  'Codex bundle install retries after the Gateway is stopped while SQLite maintenance owns state',
   'plugin install service repairs Windows stage rename failure and retries with force',
   'plugin install service updates, update-all touches, and uninstall forgets managed runtime state',
   'plugin install service redacts plugin command failures',
