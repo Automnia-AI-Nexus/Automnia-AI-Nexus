@@ -469,3 +469,11 @@
   Both Control Plane runs, Ubuntu/macOS validation, architecture, report, packaged desktop launch smoke, and unsigned Windows installer validation passed. Candidate 5 leases were released after PR #188 merged.
 - Post-merge read-only Gateway health and readiness both returned HTTP 200; readiness and core readiness were true, no checks were failing, and the event loop was not degraded. No live restart or provider-backed turn was run.
 - Released the T-042 lifecycle, regression-test, sprint-board, and coordination-file leases after PR #189 merged as ebadd481.
+
+## T-043 Current pulse (2026-11-30 10:19 EST)
+
+- Candidate 8 reproduced an overlapping health probe: while the startup confirmation's third request was pending, a caller in waitForGatewayStartupHealthIfStarting issued a fourth request.
+- Startup health waits now share only an in-flight request from the same lifecycle generation, startup timeline, and child process. No result is cached, and health-monitor probes remain independent.
+- Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed, 0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint; Gateway lifecycle smoke. No live Gateway restart or provider-backed turn was run.
+- PR #190 is being updated on the shared branch with this fix and the T-042 merge receipt; hosted checks will run on the updated head.
+- Active leases through 10:50 EST: server/services/gateway/gatewayLifecycleService.ts, tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.

@@ -162,11 +162,16 @@ measure or reproduce before modifying behavior.
    before/after resource profile comparison without log growth.
    Proof: capped-series test and memory-size assertion.
 
-8. [Evidence first, P1] Detect readiness probes that overlap a pending start.
-   Target: gatewayLifecycleService.ts integration boundary.
-   Work: count and report overlapping probes rather than starting additional
-   launch paths; preserve the current start single-flight owner.
-   Proof: fake clock race test with one launch and bounded probes.
+8. [Implemented, P1] Share overlapping health probes within one Gateway startup.
+   Target: gatewayLifecycleService.ts.
+   Work: startup confirmation and other startup waiters share one in-flight
+   health request only for the same lifecycle generation, startup sequence,
+   and child process. The result is not cached; monitor probes and later starts
+   remain independent.
+   Proof: a pre-fix regression observed a fourth health request while the
+   startup confirmation's third request was pending. The focused lifecycle
+   suite passed 39/39; full unit suite passed 1,194 with one platform skip;
+   server typecheck, changed-file ESLint, and Gateway lifecycle smoke passed.
 
 9. [Implemented, P1] Separate "listening" from "ready for tool turns."
    Target: AgentResponseConsole.tsx and gatewayStartupNotice.ts.
@@ -1242,3 +1247,22 @@ than broadening a risky change.
   PR #189 merged to main as ebadd481 after both Control Plane runs, Ubuntu/macOS validation, architecture, and report checks passed.
   Packaged desktop launch smoke and unsigned Windows installer validation passed; post-merge read-only /healthz and /readyz remain healthy.
   Candidate 6 remains evidence-first: no current-start phase records were available to correlate slow SQLite warnings, so no latency correlation or startup-speed claim is made.
+
+## T-043 Current pulse (2026-11-30 10:19 EST)
+
+- Candidate 8 reproduced an overlapping health probe: while the startup
+  confirmation's third request was pending, a caller in
+  waitForGatewayStartupHealthIfStarting issued a fourth request.
+- Startup health waits now share only an in-flight request from the same
+  lifecycle generation, startup timeline, and child process. No result is
+  cached, and health-monitor probes remain independent. The regression test
+  observed three calls after the change and still verifies startup success.
+- Verification: Gateway lifecycle tests 39/39; full unit suite 1,194 passed,
+  0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint;
+  Gateway lifecycle smoke. No live Gateway restart or provider-backed turn
+  was run.
+- PR #190 is being updated on the shared branch with this fix and the T-042
+  merge receipt; hosted checks will run on the updated head.
+- Active leases through 10:50 EST: server/services/gateway/gatewayLifecycleService.ts,
+  tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md,
+  and team_communication.md.
