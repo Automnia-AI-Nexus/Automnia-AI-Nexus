@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 06:43 EST
+- Current Date/Time: 2026-11-30 09:05 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -450,3 +450,12 @@
 - Candidate 42 is implemented on `codex/gateway-subagent-recovery-20261130`, based on merged `origin/main` at `f3475cdc`. The focused PR is next.
 - Candidate 16 leases on `server/services/runtime/runtimeStatusService.ts`, `tests/runtimeStatusService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md` are released after PR #186 merged.
 - Active leases through 09:03 EST: `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
+
+## T-041 Current pulse (2026-11-30 09:05 EST)
+
+- PR #187 merged to main as e95690ca after both Control Plane runs, Windows packaged checks, macOS and Ubuntu validation, architecture, and report checks passed. The merged change recovers a parent agent's terminal result from saved Gateway history after reconnect while ignoring subagent-only completion events.
+- Candidate 5 is implemented on codex/gateway-startup-phase-ui-20261130: Runtime Status exposes the newest allowlisted startup phase summary for the current Gateway start, ranks its top three timings, and Monitor shows a concise diagnosis with an expandable panel of redacted resource metrics. A prior-start summary is excluded after a new start begins.
+- Verification: focused startup/runtime-status tests 22/22; full unit suite 1,191 passed, 0 failed, 1 platform-dependent skip; app/server/Electron typechecks; changed-file ESLint; runtime-status, interactive-controls, and production-shell UI smokes; client production build passed. The existing >500 KB chunk notice remains. No live Gateway restart or provider-backed turn was performed.
+- Read-only Gateway /healthz and /readyz both returned HTTP 200; /readyz reported ready with no failing checks and a non-degraded event loop. PR #187 does not rely on this current health sample for its reconnect regression.
+- Candidate 5 is ready for push/PR after rebasing on e95690ca.
+- Active leases through 09:33 EST: server/services/runtime/gatewayStartupPhaseDiagnostics.ts, server/services/runtime/runtimeStatusService.ts, src/components/monitor/LiveOperationMonitor.tsx, src/hooks/useRuntimeStatus.ts, src/utils/gatewayStartupPhasePresentation.ts, tests/gatewayStartupPhaseDiagnostics.test.ts, tests/gatewayStartupPhasePresentation.test.ts, tests/runtimeStatusService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.

@@ -8,6 +8,11 @@ import { agentPortraitSrc } from '../../utils/portrait'
 import { useChannelActivitySettings } from '../settings/channelActivitySettings'
 import { isRuntimeMonitorEntryVisible, useRuntimeMonitorClearCutoffMs } from '../../hooks/runtimeMonitorClear'
 import { projectGatewayLogEntriesForSurface } from '../../utils/gatewayActivityPresentation'
+import {
+  formatGatewayStartupPhaseDuration,
+  gatewayStartupDiagnosis,
+  gatewayStartupPhaseLabel,
+} from '../../utils/gatewayStartupPhasePresentation'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
 import { Badge, Button, IconButton, StatusChip } from '../ui'
 import type { BadgeTone } from '../ui'
@@ -1254,6 +1259,8 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     [activeCronJobs, visibleCronStart],
   )
   const activity = gateway?.activity
+  const startupPhaseDiagnostics = gateway?.startup?.phaseDiagnostics
+  const startupPhaseDiagnosis = gatewayStartupDiagnosis(startupPhaseDiagnostics)
   const [cronCancelKey, setCronCancelKey] = useState('')
   const [cronCancelConfirm, setCronCancelConfirm] = useState(false)
   const [cronEditJob, setCronEditJob] = useState<RuntimeCronJob | null>(null)
@@ -1427,6 +1434,37 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
           }}
           onSave={saveCronJobEdit}
         />
+      )}
+
+      {startupPhaseDiagnostics && startupPhaseDiagnosis && (
+        <section
+          className="dy-monitor-card rounded-none border border-cyan-300/10 bg-cyan-300/[0.025] px-4 py-3"
+          aria-label="Gateway startup phase diagnosis"
+          data-gateway-startup-phase-diagnostics="true"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100/60">Gateway startup diagnosis</div>
+              <p className="mt-1 text-[12px] leading-relaxed text-slate-100">{startupPhaseDiagnosis}</p>
+            </div>
+            <span className="shrink-0 text-[10px] tabular-nums text-slate-400">{formatRuntimeTime(startupPhaseDiagnostics.timestamp)}</span>
+          </div>
+          <details className="mt-2 border-t border-white/[0.06] pt-2 text-[11px] text-slate-300">
+            <summary className="w-fit cursor-pointer select-none text-cyan-100/75 hover:text-cyan-50">Show redacted phase evidence</summary>
+            <ol className="mt-2 grid gap-1.5">
+              {startupPhaseDiagnostics.phases.map((phase, index) => (
+                <li key={`${phase.phase}-${phase.durationMs}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-slate-400">{index + 1}.</span>
+                  <strong className={phase.status === 'failed' ? 'text-amber-100' : 'text-slate-100'}>{gatewayStartupPhaseLabel(phase.phase)}</strong>
+                  <span className="tabular-nums">{formatGatewayStartupPhaseDuration(phase.durationMs)}</span>
+                  {phase.status === 'failed' && <span className="text-amber-200/75">failed</span>}
+                  {phase.metrics.length > 0 && <span className="text-slate-400">{phase.metrics.join(' · ')}</span>}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 text-[10px] text-slate-500">The panel contains allowlisted timing and resource metrics only. Nested phase timings can overlap.</p>
+          </details>
+        </section>
       )}
 
       <div className="dy-gateway-layout">
