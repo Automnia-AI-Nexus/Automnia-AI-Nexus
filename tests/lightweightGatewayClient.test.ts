@@ -195,7 +195,29 @@ test('a WebSocket error cancels a delayed retry from the retired connect socket'
   client.stop()
 })
 
-test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
+test('malformed frames retire a stale transport and reconnect', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, errors, closes, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect')
+
+  socket.emit('message', { data: 'bad json' })
+
+  assert.equal(errors.length, 1)
+  assert.match(errors[0].message, /non-JSON frame/)
+  assert.equal(socket.closed, true)
+  assert.deepEqual(closes, ['transport recovery'])
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected)
+  reconnected.open()
+  reconnected.response('connect')
+  assert.equal(hellos.length, 2)
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
+test('requests handle responses, timeouts, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)
   socket.open()
@@ -206,12 +228,10 @@ test('requests handle responses, timeouts, malformed frames, event gaps, and soc
   const timed = client.request('chat.startup', {}, { timeoutMs: 10 })
   context.mock.timers.tick(10)
   await assert.rejects(timed, { name: 'TimeoutError' })
-  socket.emit('message', { data: 'bad json' })
   socket.emit('message', { data: '  ' })
-  socket.emit('message', { data: '[]' })
   socket.event(1)
   socket.event(3)
-  assert.equal(errors.length, 1)
+  assert.equal(errors.length, 0)
   assert.deepEqual(gaps, [{ expected: 2, received: 3 }])
   const interrupted = client.request('chat.startup')
   socket.emit('close', { code: 1006, reason: 'network lost' })
