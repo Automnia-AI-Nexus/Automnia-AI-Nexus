@@ -783,6 +783,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         `starting OpenClaw gateway on port ${options.gatewayHttpPort} (pid=${child.pid ?? 'n/a'}, config=${options.openClawConfigPath}, state=${options.openClawStateRoot})`,
       )
       child.stdout?.on('data', (chunk) => {
+        if (gatewayProcess !== child) return
         const text = chunk.toString()
         stdout = options.appendBoundedRuntimeOutput(stdout, text)
         markGatewayMigrationInProgress(text)
@@ -813,6 +814,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         }
       })
       child.stderr?.on('data', (chunk) => {
+        if (gatewayProcess !== child) return
         const text = chunk.toString()
         stderr = options.appendBoundedRuntimeOutput(stderr, text)
         markGatewayMigrationInProgress(text)
@@ -822,6 +824,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         options.pushGatewayLog('stderr', text)
       })
       child.on('error', (err) => {
+        if (gatewayProcess !== child) return
         options.pushGatewayLog('lifecycle', `gateway process error: ${err.message}`)
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))

@@ -169,12 +169,11 @@ measure or reproduce before modifying behavior.
     shared startup owner and show that the caller left without stopping it.
     Proof: two-waiter cancellation race.
 
-13. [Evidence first, P1] Reject stale startup progress from a previous
-    generation.
+13. [Implemented, P1] Reject stale startup progress from replaced processes.
     Target: gatewayLifecycleService.ts.
-    Work: attach generation IDs to async status/progress callbacks so a
-    replaced process cannot repaint current startup status.
-    Proof: old process resolves after a new start and is ignored.
+    Work: gate stdout, stderr, and process-error handlers on current child
+    identity so a replaced process cannot repaint current startup status.
+    Proof: delayed old-child output and errors after forced restart are ignored.
 
 14. [Evidence first, P1] Rate-limit nonessential startup status messages.
     Target: runtimeActivity.ts and Gateway status adapter.
@@ -949,6 +948,15 @@ measure or reproduce before modifying behavior.
 - These fixes do not restart the running Gateway, alter OpenClaw plugins, add
   a startup phase, or claim an unmeasured reduction in the 363-second cold
   start.
+
+- T-041 closes candidate 13: after a forced restart, late stdout/stderr/error
+  events from the previous child could append false `ready`/`failed` phases to
+  the replacement child's startup timeline and update migration state. A
+  pre-fix test reproduced this with PID 4243 emitting after PID 4244 had
+  started. The callbacks now ignore events unless their child is still the
+  current Gateway process. Focused lifecycle tests passed 35/35, server
+  typecheck, changed-file lint, Gateway lifecycle smoke, and server build
+  passed. No live Gateway restart or provider-backed agent turn was run.
 
 ## Thirty-minute continuation cadence
 
