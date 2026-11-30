@@ -35,6 +35,14 @@ const pluginsPanel = readWorkspaceFile('src/components/plugins/PluginsPanel.tsx'
 const pluginsApi = readWorkspaceFile('src/api/plugins.ts')
 const packageJson = JSON.parse(readWorkspaceFile('package.json')) as { scripts?: Record<string, string> }
 
+function sectionBlock(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker)
+  assert(start >= 0, `Missing source marker: ${startMarker}`)
+  const end = source.indexOf(endMarker, start + startMarker.length)
+  assert(end > start, `Missing source boundary after ${startMarker}: ${endMarker}`)
+  return source.slice(start, end)
+}
+
 for (const code of [
   'openclaw_command_failed',
   'openclaw_summary_failed',
@@ -61,6 +69,38 @@ assert(
 )
 assert(server.includes('registerPartyCoordinationRoutes(app, {'), 'server should register party coordination routes')
 assert(!server.includes("app.post('/api/party/parallel-health'"), 'server should not inline parallel-health route')
+
+const telegramSettingsHotPath = sectionBlock(
+  server,
+  'async function applyTelegramSettingsViaGateway(',
+  'function billingRouteModelSnapshot(',
+)
+const billingRouteHotPath = sectionBlock(
+  server,
+  'async function applyBillingRouteViaGatewayConfigPatch(',
+  'function pluginConfigApplyCommandResult(',
+)
+const pluginToggleHotPath = sectionBlock(
+  server,
+  'async function applyPluginToggleViaGatewayConfigPatch(',
+  'async function applyPluginToggleViaLocalConfigWrite(',
+)
+for (const [name, block] of [
+  ['Telegram settings', telegramSettingsHotPath],
+  ['billing route', billingRouteHotPath],
+  ['plugin toggle', pluginToggleHotPath],
+]) {
+  assert(
+    block.includes('connectControlCenterGatewayClientIfHealthy('),
+    `${name} hot path should reuse a healthy Gateway client without invoking lifecycle startup`,
+  )
+  assert(!block.includes('ensureControlCenterGatewayClient('), `${name} hot path must not start Gateway after a stale health check`)
+  assert(!block.includes('isGatewayHealthy()'), `${name} hot path should not repeat a standalone Gateway health probe`)
+}
+assert(
+  server.includes('return gatewayChatService.ensureClientIfGatewayHealthy(signal)'),
+  'config hot paths should use the Gateway chat service health-gated connection path',
+)
 
 assert(commandBlock.includes('pluginCommandResult(redactedArgs, result)'), 'OpenClaw command route should preserve sanitized command result evidence')
 assert(commandBlock.includes('ok: result.code === 0'), 'OpenClaw command route should preserve command success data')

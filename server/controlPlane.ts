@@ -3928,6 +3928,12 @@ function ensureControlCenterGatewayClient(signal?: AbortSignal) {
   return gatewayChatService.ensureClient(signal)
 }
 
+function connectControlCenterGatewayClientIfHealthy(signal?: AbortSignal) {
+  // Config hot paths may use a running Gateway, but should never start it when
+  // a health probe races with the Gateway going offline.
+  return gatewayChatService.ensureClientIfGatewayHealthy(signal)
+}
+
 function prewarmControlCenterGatewayAgentRuntime(reason = 'startup') {
   return gatewayChatService.prewarm(reason)
 }
@@ -10439,7 +10445,7 @@ async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfig
   await synchronizeOpenClawBillingRoute(config)
   const afterConfig = await readOpenclawConfig().catch(() => null)
   const afterRoute = automniaBillingRouteSnapshot(afterConfig)
-  if (beforeRoute === afterRoute || !await isGatewayHealthy().catch(() => false)) return
+  if (beforeRoute === afterRoute) return
 
   const hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || config)
   if (hotReload.ok) return
@@ -13160,8 +13166,9 @@ async function applyTelegramSettingsViaGateway(
   const startedAt = Date.now()
   try {
     const { patch, batch, replacePaths } = buildTelegramSettingsConfigPayload(settings, changedKeys)
-
-    if (!(await isGatewayHealthy().catch(() => false))) {
+    const timeoutSignal = () => AbortSignal.timeout(TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS)
+    const state = await connectControlCenterGatewayClientIfHealthy(timeoutSignal())
+    if (!state) {
       pushGatewayLog('lifecycle', `Saving ${new Set(changedKeys).size} Telegram setting(s) through OpenClaw's offline config writer.`)
       const offlineWrite = await runOpenClaw(
         ['config', 'set', '--batch-json', JSON.stringify(batch)],
@@ -13183,8 +13190,6 @@ async function applyTelegramSettingsViaGateway(
     }
 
     pushGatewayLog('lifecycle', `Applying ${new Set(changedKeys).size} Telegram setting(s) through the managed Gateway config reload.`)
-    const timeoutSignal = () => AbortSignal.timeout(TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS)
-    const state = await ensureControlCenterGatewayClient(timeoutSignal())
     const payload = await retryTelegramConfigPatchAfterRevisionConflict(async () => {
       const current = await state.client.request('config.get', {}, {
         timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
@@ -13260,11 +13265,8 @@ type BillingRouteConfigApplyResult = {
 async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawConfigFile): Promise<BillingRouteConfigApplyResult> {
   const startedAt = Date.now()
   try {
-    if (!(await isGatewayHealthy().catch(() => false))) {
-      throw new Error(`gateway is not healthy on port ${GATEWAY_HTTP_PORT}`)
-    }
-
-    const state = await ensureControlCenterGatewayClient(AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS))
+    const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS))
+    if (!state) throw new Error(`gateway is not healthy on port ${GATEWAY_HTTP_PORT}`)
     const getPayload = await state.client.request(
       'config.get',
       {},
@@ -13340,10 +13342,6 @@ async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawCon
     if (!verifiedConfig || billingRouteModelSnapshot(verifiedConfig) !== billingRouteModelSnapshot(desiredConfig)) {
       throw new Error('Gateway did not confirm the selected usage priority route')
     }
-    if (!(await isGatewayHealthy().catch(() => false))) {
-      throw new Error('Gateway became unhealthy after the usage priority route patch')
-    }
-
     return {
       ok: true,
       detail: 'Gateway hot-reloaded the selected usage priority route',
@@ -13376,11 +13374,8 @@ async function applyPluginToggleViaGatewayConfigPatch(pluginId: string, enabled:
   const startedAt = Date.now()
   const action = enabled ? 'enable' : 'disable'
   try {
-    if (!(await isGatewayHealthy().catch(() => false))) {
-      throw new Error(`gateway is not healthy on port ${GATEWAY_HTTP_PORT}`)
-    }
-
-    const state = await ensureControlCenterGatewayClient(AbortSignal.timeout(PLUGIN_TOGGLE_GATEWAY_PATCH_TIMEOUT_MS))
+    const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(PLUGIN_TOGGLE_GATEWAY_PATCH_TIMEOUT_MS))
+    if (!state) throw new Error(`gateway is not healthy on port ${GATEWAY_HTTP_PORT}`)
     const getPayload = await state.client.request(
       'config.get',
       {},
