@@ -199,11 +199,14 @@ measure or reproduce before modifying behavior.
     passes. Full unit suite: 1,178 passed, 0 failed, 1 platform-dependent skip.
     No live Gateway restart or provider-backed turn was run.
 
-12. [Evidence first, P1] Add a startup cancellation receipt.
-    Target: gatewayLifecycleService.ts and runtime activity projection.
-    Work: when an operator cancels a startup wait, preserve the underlying
-    shared startup owner and show that the caller left without stopping it.
-    Proof: two-waiter cancellation race.
+12. [Implemented, P1] Record cancelled waits without cancelling shared Gateway startup.
+    Target: Gateway client connection wait and lifecycle activity log.
+    Work: when one caller cancels while awaiting a shared client connection,
+    return `AbortError` to that caller, record that the shared connection
+    attempt continues for other waiters, and leave the attempt untouched.
+    Proof: two-waiter cancellation regression cancels the first waiter, keeps
+    the client alive, completes the same attempt for the second waiter, and
+    confirms there was no duplicate Gateway start.
 
 13. [Implemented, P1] Reject stale startup progress from replaced processes.
     Target: gatewayLifecycleService.ts.
