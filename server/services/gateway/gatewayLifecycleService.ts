@@ -977,8 +977,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       resumeAutoRestart()
     }
     if (gatewayRestartInFlight) {
-      await gatewayRestartInFlight
-      return isGatewayHealthy().catch(() => false)
+      const restartResult = await gatewayRestartInFlight
+      return restartResult.restarted || isGatewayHealthy().catch(() => false)
     }
     if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return false
     startGatewayHealthMonitor()
@@ -1491,8 +1491,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   function tryRestartGatewayService(optionsArg: { force?: boolean; allowExternalTakeover?: boolean; reason?: string } = {}): Promise<{ restarted: boolean; detail: string }> {
     if (!optionsArg.force) {
       return (async () => {
-        await ensureGatewayRunning()
-        const healthy = await isGatewayHealthy()
+        const healthy = await ensureGatewayReady()
         return { restarted: healthy, detail: healthy ? 'Gateway is healthy' : 'Gateway is unavailable. Automatic recovery preserves any existing listener.' }
       })()
     }
@@ -1650,8 +1649,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         logs.push(`[gateway-port-release] ${released.released ? 'ok' : 'failed'} | ${released.detail}`)
       }
       gatewayRestartCount = 0
-      await ensureGatewayRunningIfAllowed()
-      let restarted = await isGatewayHealthy()
+      let restarted = await ensureGatewayRunningIfAllowed()
       if (!restarted) {
         const startupAfterRestart = await waitForGatewayStartupHealthIfStarting()
         restarted = startupAfterRestart.waited && startupAfterRestart.healthy
@@ -1800,10 +1798,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
             )
           }
         } else {
-          await ensureGatewayRunningIfAllowed()
-          const health = await waitForGatewayStartupHealthIfStarting()
-          if (!health.healthy && !await isGatewayHealthy()) {
-            throw new Error(`Gateway did not become healthy after ${reason}.`)
+          const ready = await ensureGatewayRunningIfAllowed()
+          if (!ready) {
+            const health = await waitForGatewayStartupHealthIfStarting()
+            if (!health.healthy && !await isGatewayHealthy()) {
+              throw new Error(`Gateway did not become healthy after ${reason}.`)
+            }
           }
         }
         startGatewayHealthMonitor()

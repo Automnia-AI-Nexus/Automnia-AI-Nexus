@@ -706,6 +706,17 @@ test('ensureGatewayReady returns healthy without repeating the caller health pro
   assert.equal(harness.spawnCalls, 0)
 })
 
+test('non-forced restart reports lifecycle readiness without a duplicate health probe', async () => {
+  const harness = createHarness({ healthSequence: [true] })
+
+  const result = await harness.service.tryRestartGatewayService()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(result.restarted, true)
+  assert.equal(harness.healthCalls, 1)
+  assert.equal(harness.spawnCalls, 0)
+})
+
 test('ensureGatewayReady starts a cold Gateway from a recent failed probe and reports readiness', async () => {
   let spawned = false
   let healthCalls = 0
@@ -757,6 +768,7 @@ test('forced restart releases the port and starts the gateway with Control Cente
     String(resolveTelegramSpooledHandlerTimeoutMs()),
   )
   assert.equal(harness.service.lifecycleSnapshot().lastRestartOutcome, 'succeeded')
+  assert.equal(harness.healthCalls, 3, 'successful startup readiness is reused without a second confirmation probe')
 })
 
 test('Telegram ingress adoption timeout stays bounded and preserves valid overrides', () => {
