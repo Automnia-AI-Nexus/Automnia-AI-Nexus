@@ -457,6 +457,9 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     const parsed = schema.safeParse(req.body)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
 
+    if (parsed.data.responseId && recoverableTurns.has(parsed.data.responseId)) {
+      return apiFailure(res, 409, 'resource_conflict', 'This agent turn is already running. Check the conversation before retrying.')
+    }
     initializeSseResponse(res)
     const abortController = new AbortController()
     if (parsed.data.responseId) recoverableTurns.set(parsed.data.responseId, abortController)
@@ -792,7 +795,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         streaming: { transport: failureTransport, liveTokens: false },
       }, liveTextStreamed))
     } finally {
-      if (parsed.data.responseId) recoverableTurns.delete(parsed.data.responseId)
+      if (parsed.data.responseId && recoverableTurns.get(parsed.data.responseId) === abortController) recoverableTurns.delete(parsed.data.responseId)
       clearInterval(heartbeat)
       if (!closed) res.end()
     }

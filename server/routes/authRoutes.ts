@@ -4,6 +4,7 @@ import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { createLoginAttemptLimiter, type LoginAttemptLimiter } from '../loginAttemptLimiter'
 import { secureTokenEqual, type SessionTokenStore } from '../sessionTokenStore'
 import { AccountAuthError, type AccountAuthService } from '../services/auth/accountAuthService'
+import { GoogleSessionLoginCache } from '../services/auth/googleSessionLoginCache'
 import type { LocalOAuthCredential } from '../services/providers/providerAuthService'
 import type { ProviderOAuthSession } from '../services/providers/oauthCallbackService'
 
@@ -52,7 +53,7 @@ function accountFailure(res: Response, error: unknown) {
 
 export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
   const loginAttempts = options.loginAttempts || createLoginAttemptLimiter()
-  const googleSessionLogins = new Map<string, { token: string; account: unknown }>()
+  const googleSessionLogins = new GoogleSessionLoginCache()
 
   app.post('/api/auth/login', async (req, res) => {
     const attemptKey = loginAttemptKey(req)
@@ -173,18 +174,22 @@ export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
     if (previous) return apiSuccess(res, { sessionId, status: 'complete', ...previous })
     if (session.purpose === 'account') {
       if (!session.account) return apiFailure(res, 409, 'oauth_operation_failed', 'Google sign-in completed, but Automnia could not verify the subscriber account yet.')
-      const result = { token: options.sessionTokens.issue().token, account: session.account }
-      googleSessionLogins.set(sessionId, result)
+      const result = await googleSessionLogins.getOrCreate(sessionId, () => ({ token: options.sessionTokens.issue().token, account: session.account }))
+      if (!result) return apiFailure(res, 409, 'oauth_operation_failed', 'Google sign-in completed, but Automnia could not verify the subscriber account yet.')
       return apiSuccess(res, { sessionId, status: 'complete', ...result })
     }
-    if (!options.accountAuth || !options.getLocalProviderOAuth) return apiFailure(res, 503, 'account_service_unavailable', 'Google account sign-in is not configured.')
+    const accountAuth = options.accountAuth
+    const getLocalProviderOAuth = options.getLocalProviderOAuth
+    if (!accountAuth || !getLocalProviderOAuth) return apiFailure(res, 503, 'account_service_unavailable', 'Google account sign-in is not configured.')
     try {
-      await options.ensureProviderAuthReady?.()
-      const credential = options.getLocalProviderOAuth('google')
-      if (!credential?.accessToken) return apiFailure(res, 409, 'oauth_operation_failed', 'Google sign-in completed, but the local account credential was not available yet.')
-      const account = await options.accountAuth.loginWithGoogle(credential.accessToken)
-      const result = { token: options.sessionTokens.issue().token, account }
-      googleSessionLogins.set(sessionId, result)
+      const result = await googleSessionLogins.getOrCreate(sessionId, async () => {
+        await options.ensureProviderAuthReady?.()
+        const credential = getLocalProviderOAuth('google')
+        if (!credential?.accessToken) return undefined
+        const account = await accountAuth.loginWithGoogle(credential.accessToken)
+        return { token: options.sessionTokens.issue().token, account }
+      })
+      if (!result) return apiFailure(res, 409, 'oauth_operation_failed', 'Google sign-in completed, but the local account credential was not available yet.')
       return apiSuccess(res, { sessionId, status: 'complete', ...result })
     } catch (error) {
       return accountFailure(res, error)

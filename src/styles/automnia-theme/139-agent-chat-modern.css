@@ -40,9 +40,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-console__title-row > div {
-  display:grid !important;
-  grid-template-columns:minmax(0,1fr) !important;
-  gap:5px !important;
+  display:flex !important;
+  flex-wrap:wrap !important;
+  gap:4px 10px !important;
   text-align:left !important;
   width:100% !important;
   max-width:none !important;
@@ -635,20 +635,17 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-composer { padding: 10px !important; }
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-console__title-row > div {
-  grid-template-columns:minmax(0,1fr) auto !important;
-  align-items:center !important;
-}
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-console__title-row > div { align-items:center !important; }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-console__subtitle {
-  grid-row:2 !important;
-  grid-column:1 / -1 !important;
+  order:2 !important;
+  flex:1 0 100% !important;
   width:auto !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-connection {
-  grid-row:1 !important;
-  grid-column:2 !important;
+  order:1 !important;
+  flex:0 0 auto !important;
   margin:0 !important;
 }
 

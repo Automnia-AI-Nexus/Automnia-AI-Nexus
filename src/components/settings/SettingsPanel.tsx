@@ -88,11 +88,14 @@ import {
 } from './channelActivitySettings'
 import {
   DEFAULT_TELEGRAM_SETTINGS,
+  TELEGRAM_STREAMING_MODE_OPTIONS,
+  telegramExplicitAllowFromText,
+  normalizeTelegramAllowFromText,
   normalizeTelegramSettings,
   parseTelegramConfigOutput,
   readTelegramSettings,
   saveTelegramSettings,
-  telegramSettingCommandEntries,
+  changedTelegramSettingKeys,
   type TelegramSettings,
 } from './telegramSettings'
 
@@ -453,38 +456,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const updateCursorAgentSettings = (patch: Partial<CursorAgentSettings>) => {
     const next = saveCursorAgentSettings({ ...cursorAgentSettings, ...patch })
     setCursorAgentSettings(next)
-    const agent = agents.find((entry) => entry.id === next.agentId)
-    const bridge = window.automniaDesktop?.cursorAgent
-    if (!next.enabled) {
-      setCursorAgentStatus('Cursor agent is off.')
-      publishCursorAgentStatus('Cursor agent is off.')
-      void bridge?.setSettings({ ...next, agentName: agent?.name || '' })
-      announceSaved('Cursor agent settings')
-      return
-    }
-    if (!agent) {
-      setCursorAgentStatus('Choose an available agent before turning this on.')
-      publishCursorAgentStatus('Choose an available agent before turning this on.')
-      announceSaved('Cursor agent settings')
-      return
-    }
-    if (!bridge) {
-      setCursorAgentStatus('System-wide pointer access is available in the Automnia desktop app.')
-      publishCursorAgentStatus('System-wide pointer access is available in the Automnia desktop app.')
-      announceSaved('Cursor agent settings')
-      return
-    }
-    setCursorAgentStatus('Starting system-wide pointer access…')
-    publishCursorAgentStatus('Starting system-wide pointer access…')
-    void bridge.setSettings({ ...next, agentName: agent.name }).then((status) => {
-      const message = status.message || (status.enabled ? 'Ready. Hide Automnia, then double-click the pointer mark to open quick chat.' : 'Cursor agent is off.')
-      setCursorAgentStatus(message)
-      publishCursorAgentStatus(message)
-    }).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : 'System-wide pointer access could not start.'
-      setCursorAgentStatus(message)
-      publishCursorAgentStatus(message)
-    })
+    if (!window.automniaDesktop?.cursorAgent) publishCursorAgentStatus('System-wide pointer access is available in the Automnia desktop app.')
     announceSaved('Cursor agent settings')
   }
 
@@ -537,7 +509,14 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       const parsedTelegram = parseTelegramConfigOutput(telegramPayload.command?.output || '')
       const parsedMessages = parseTelegramConfigOutput(messagesPayload.command?.output || '')
       if (!parsedTelegram) throw new Error('Automnia could not read the current Telegram settings.')
-      const next = normalizeTelegramSettings({ ...readTelegramSettings(), ...parsedTelegram, ...(parsedMessages || {}) })
+      const next = normalizeTelegramSettings({
+        ...readTelegramSettings(),
+        ...parsedTelegram,
+        // A missing OpenClaw allowFrom list means no explicit trusted IDs.
+        // config get messages is parsed separately and must not override it.
+        ...(!Array.isArray(parsedTelegram.allowFrom) ? { allowFrom: '' } : {}),
+        ...(parsedMessages || {}),
+      })
       setTelegramSettings(next)
       setTelegramGatewaySettings(next)
       saveTelegramSettings(next)
@@ -574,12 +553,15 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     setTelegramSaving(true)
     setTelegramLoadError('')
     try {
-      const changedKeys = telegramSettingCommandEntries(next)
-        .filter(({ key }) => next[key] !== telegramGatewaySettings[key])
-        .map(({ key }) => key)
+      const settled = normalizeTelegramSettings({
+        ...next,
+        allowFrom: normalizeTelegramAllowFromText(next.allowFrom, next.dmPolicy),
+      })
+      const changedKeys = changedTelegramSettingKeys(next, telegramGatewaySettings)
       if (!changedKeys.length) {
-        setTelegramSettings(next)
-        saveTelegramSettings(next)
+        setTelegramSettings(settled)
+        setTelegramGatewaySettings(settled)
+        saveTelegramSettings(settled)
         setNotice({ tone: 'success', text: 'Your Telegram settings are already up to date.' })
         return
       }
@@ -587,9 +569,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       const payload = await patchTelegramSettings(next as unknown as Record<string, unknown>, changedKeys)
       const failure = openClawCommandFailure(payload, 'Telegram settings could not be saved. Check your Telegram connection and try again.')
       if (failure) throw new Error(failure)
-      setTelegramSettings(next)
-      setTelegramGatewaySettings(next)
-      saveTelegramSettings(next)
+      setTelegramSettings(settled)
+      setTelegramGatewaySettings(settled)
+      saveTelegramSettings(settled)
       setNotice(payload.restartPending
         ? { tone: 'neutral', text: 'Telegram settings saved. OpenClaw queued the managed Gateway restart needed to apply them.' }
         : { tone: 'success', text: 'Telegram settings saved and applied.' })
@@ -675,7 +657,6 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     setSpeechSettings(DEFAULT_SPEECH_SETTINGS)
     setCursorAgentSettings(DEFAULT_CURSOR_AGENT_SETTINGS)
     setCursorAgentStatus('Cursor agent is off.')
-    void window.automniaDesktop?.cursorAgent?.setSettings({ ...DEFAULT_CURSOR_AGENT_SETTINGS, agentName: '' })
     clearAllCommandConsoleDrafts()
     try { window.localStorage.removeItem('automnia-monitor-doctor-dismissed-run') } catch { /* Retain a usable workspace when storage is blocked. */ }
     resetMission()
@@ -770,11 +751,6 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           const value = backupPreview.cursorAgent!
           const next = saveCursorAgentSettings(value)
           setCursorAgentSettings(next)
-          const agent = agents.find((entry) => entry.id === next.agentId)
-          void window.automniaDesktop?.cursorAgent?.setSettings({ ...next, enabled: next.enabled && Boolean(agent), agentName: agent?.name || '' })
-          const status = next.enabled && !agent ? 'Restored setting. Choose an available agent before enabling it.' : next.enabled ? 'Cursor agent settings restored.' : 'Cursor agent is off.'
-          setCursorAgentStatus(status)
-          publishCursorAgentStatus(status)
           break
         }
         case 'registry': {
@@ -839,7 +815,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <WorkspaceProfiles onApply={() => { setUiSettings(readUiSettings()); setRegistryPreferences(readRegistryPreferences()); setConsolePreferences(readConsolePreferences()) }} />
       <SettingsCard title="Notifications" description="Choose when Automnia should alert you."><NotificationSettings /></SettingsCard>
       <SettingsCard title="Agent list" description="Choose how your agents are displayed.">
-        <Field label="Default view" hint="Simple shows 9 agents. Detailed shows 12 agents with more information.">
+        <Field label="Default view" hint="Choose a card or list layout. The number visible adjusts to your window.">
           <select value={registryPreferences.displayMode} onChange={(event) => updateRegistryPreferences({ displayMode: event.target.value as AgentDisplayMode }, 'Agent view')}>
             {REGISTRY_DISPLAY_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.hint}</option>)}
           </select>
@@ -900,7 +876,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         />
         <ToggleField
           label="Include current clipboard content"
-          hint="When you open quick chat, Automnia reads the current clipboard text or image locally. It is sent only after you press Send, and you can remove it from the bubble first."
+          hint="Quick chat can include selected text and clipboard content. Automnia checks for newly copied images locally while this is on. Review or remove the content before sending."
           checked={cursorAgentSettings.includeClipboard}
           disabled={!cursorAgentSettings.enabled}
           onChange={(includeClipboard) => updateCursorAgentSettings({ includeClipboard })}
@@ -917,7 +893,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <SettingsCard title="Dictation service" description="Choose private on-device dictation or connected cloud dictation.">
         <SettingGroup label="Dictation mode" hint="Your choice is used the next time you select the microphone.">
           <div className="dui-settings-voice-mode" role="group" aria-label="Voice transcription provider" data-mode={speechSettings.mode}>
-            {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'OpenAI · internet required' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
+            {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'Google Cloud Speech-to-Text · internet required' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
               <button key={option.id} type="button" aria-pressed={speechSettings.mode === option.id} onClick={() => updateSpeechSettings({ mode: option.id }, 'Voice provider')}>
                 <span><strong>{option.label}</strong><small>{option.detail}</small></span>
               </button>
@@ -925,6 +901,14 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </div>
         </SettingGroup>
       </SettingsCard>
+      {speechSettings.mode === 'online' && <SettingsCard title="Google Cloud transcription" description="Uses Google Speech-to-Text Chirp 3. Audio is sent to Google Cloud and usage is billed to the selected project.">
+        <Field label="Google Cloud project ID" hint="Leave blank to use your Google Cloud sign-in or the automnia-speech gcloud configuration.">
+          <input value={speechSettings.googleProjectId || ''} maxLength={30} onChange={(event) => updateSpeechSettings({ googleProjectId: event.target.value }, 'Google Cloud project')} placeholder="Use configured project" />
+        </Field>
+        <Field label="Processing region" hint="Choose where Google processes your voice recording.">
+          <select value={speechSettings.googleLocation || 'us'} onChange={(event) => updateSpeechSettings({ googleLocation: event.target.value === 'eu' ? 'eu' : 'us' }, 'Speech processing region')}><option value="us">United States</option><option value="eu">European Union</option></select>
+        </Field>
+      </SettingsCard>}
       <SettingsCard title="Language and vocabulary" description="Help Automnia understand your speech more accurately.">
         <Field label="Spoken language" hint="Choose a language, or let cloud dictation detect it automatically.">
           <select value={speechSettings.language || ''} onChange={(event) => updateSpeechSettings({ language: event.target.value }, 'Spoken language')}>
@@ -947,7 +931,10 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </select>
         </Field>
       </SettingsCard>
-      <SettingsCard title="Microphone device and test" description="Record a short local sample and check playback before dictating."><MicrophoneSettings settings={speechSettings} onChange={(microphoneDeviceId) => updateSpeechSettings({ microphoneDeviceId }, 'Microphone selection')} /></SettingsCard>
+      <SettingsCard title="Microphone access" description="Control Automnia's microphone use and test your input. Operating-system access is managed in system settings.">
+        <ToggleField label="Allow microphone use in Automnia" hint="When off, active recordings stop and are discarded. New dictation and microphone tests are blocked." checked={speechSettings.microphoneEnabled !== false} onChange={(value) => updateSpeechSettings({ microphoneEnabled: value }, 'Microphone access')} />
+        <MicrophoneSettings settings={speechSettings} onChange={(microphoneDeviceId) => updateSpeechSettings({ microphoneDeviceId }, 'Microphone selection')} />
+      </SettingsCard>
       <SettingsCard title="Sound quality" description="Improve voice clarity before your speech is transcribed.">
         <ToggleField label="Noise suppression" hint="Reduces fans, room noise and steady background sound." checked={speechSettings.noiseSuppression} onChange={(value) => updateSpeechSettings({ noiseSuppression: value }, 'Noise suppression')} />
         <ToggleField label="Echo cancellation" hint="Reduces speaker audio feeding back into the microphone." checked={speechSettings.echoCancellation} onChange={(value) => updateSpeechSettings({ echoCancellation: value }, 'Echo cancellation')} />
@@ -1083,6 +1070,20 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             <option value="pairing">Approve new users</option><option value="allowlist">Approved users only</option><option value="open">Anyone</option><option value="disabled">Disabled</option>
           </select>
         </Field>
+        <Field label="Trusted Telegram user IDs" hint={telegramSettings.allowFrom.split(/[\s,;]+/u).some((entry) => /^@[a-z0-9_]{5,32}$/iu.test(entry))
+          ? 'OpenClaw ignores legacy @username entries. Replace them with numeric Telegram user IDs before changing this access policy.'
+          : telegramSettings.dmPolicy !== 'open' && telegramSettings.allowFrom.split(/[\s,;]+/u).includes('*')
+            ? 'OpenClaw still has a wildcard with a restricted policy. Saving removes the wildcard; allowlist mode needs at least one numeric ID.'
+            : telegramSettings.dmPolicy === 'open'
+              ? 'Anyone can message this bot while access is open. Keep numeric IDs here so you can restore a restricted policy later.'
+              : 'IDs listed here are trusted directly. Unlisted users still need pairing approval; allowlist mode requires at least one numeric ID.'}>
+          <input
+            value={telegramExplicitAllowFromText(telegramSettings.allowFrom)}
+            maxLength={2_000}
+            onChange={(event) => updateTelegramDraft('allowFrom', event.target.value)}
+            placeholder="123456789, 987654321"
+          />
+        </Field>
         <Field label="Group access" hint="Choose which group chats can use your bot.">
           <select value={telegramSettings.groupPolicy} onChange={(event) => updateTelegramDraft('groupPolicy', event.target.value as TelegramSettings['groupPolicy'])}>
             <option value="allowlist">Approved groups only</option><option value="open">Any group</option><option value="disabled">Disabled</option>
@@ -1092,12 +1093,12 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       </SettingsCard>
 
       <SettingsCard title="Replies and formatting" description="Choose how replies appear while Automnia is working.">
-        <Field label="Response updates" hint="Choose what Telegram shows before the final answer is ready.">
+        <Field label="Response updates" hint="Progress shows work updates; Partial previews answer text; Block previews larger answer chunks; Off sends only the final answer.">
           <select value={telegramSettings.streamingMode} onChange={(event) => updateTelegramDraft('streamingMode', event.target.value as TelegramSettings['streamingMode'])}>
-            <option value="progress">Show progress</option><option value="partial">Preview the answer</option><option value="block">Send when complete</option><option value="off">Off</option>
+            {TELEGRAM_STREAMING_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </Field>
-        <ToggleField label="Show work updates" hint="Displays short progress messages while Automnia works." checked={telegramSettings.toolProgress} onChange={(value) => updateTelegramDraft('toolProgress', value)} />
+        <ToggleField label="Show work updates" hint="Show tool activity in Progress drafts and answer previews. Off keeps only the final answer visible." checked={telegramSettings.toolProgress} onChange={(value) => updateTelegramDraft('toolProgress', value)} />
         <ToggleField label="Link previews" hint="Show a preview when a reply includes a link." checked={telegramSettings.linkPreview} onChange={(value) => updateTelegramDraft('linkPreview', value)} />
         <Field label="Quoted replies" hint="Choose when responses should quote the original message.">
           <select value={telegramSettings.replyToMode} onChange={(event) => updateTelegramDraft('replyToMode', event.target.value as TelegramSettings['replyToMode'])}>

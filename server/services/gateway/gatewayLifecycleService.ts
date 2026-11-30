@@ -214,6 +214,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let pluginOfflineMutationQueue: Promise<void> = Promise.resolve()
   let pluginOfflineMutationPending = 0
   const gatewayRestartAdmissionPauses = new Set<symbol>()
+  const gatewayAdmissionWaiters = new Set<() => void>()
   let gatewayProcessOwnedByControlCenter = false
   let lastGatewayPortReleaseAt = 0
   let gatewayAutoRestartPaused = false
@@ -229,6 +230,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayStartupTimelineSeq = 0
   let gatewayStartupTimelineStartedAtMs = 0
   let gatewayHealthCheckInterval: NodeJS.Timeout | null = null
+  let gatewayHealthCheckInFlight: symbol | null = null
+  let gatewayHealthMonitorGeneration = 0
   let gatewayMigrationStartedAt: string | null = null
   let gatewayMigrationLastSeenAt: string | null = null
   let gatewayMigrationRetryAfterAt: string | null = null
@@ -243,6 +246,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (!gatewayRestartAdmissionPauses.delete(token)) return
       if (gatewayRestartAdmissionPauses.size === 0) {
         options.pushGatewayLog('lifecycle', `Gateway turn admission resumed after: ${reason}`)
+        for (const wake of gatewayAdmissionWaiters) wake()
       }
     }
   }
@@ -254,7 +258,25 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         error.name = 'AbortError'
         throw error
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, 100))
+      await new Promise<void>((resolve, reject) => {
+        const cleanup = () => {
+          gatewayAdmissionWaiters.delete(wake)
+          signal?.removeEventListener('abort', abort)
+        }
+        const wake = () => {
+          cleanup()
+          resolve()
+        }
+        const abort = () => {
+          cleanup()
+          const error = new Error('Gateway agent turn aborted while waiting for restart admission')
+          error.name = 'AbortError'
+          reject(error)
+        }
+        gatewayAdmissionWaiters.add(wake)
+        signal?.addEventListener('abort', abort, { once: true })
+        if (signal?.aborted) abort()
+      })
     }
     if (signal?.aborted) {
       const error = new Error('Gateway agent turn aborted before dispatch')
@@ -315,6 +337,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     // the retry timer can otherwise let that attempt spawn after an operator
     // has stopped the Gateway.
     gatewayEnsureGeneration += 1
+    gatewayHealthCheckInFlight = null
     clearRestartTimer()
   }
 
@@ -570,17 +593,36 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   function startGatewayHealthMonitor(): void {
     if (gatewayHealthCheckInterval) return
-    gatewayHealthCheckInterval = setInterval(async () => {
+    const generation = ++gatewayHealthMonitorGeneration
+    gatewayHealthCheckInterval = setInterval(() => {
       if (options.isShuttingDown()) return
       if (gatewayAutoRestartPaused) return
       if (gatewayEnsureInFlight || gatewayStartupGraceRemainingMs() > 0) return
-      const healthy = await isGatewayHealthy()
-      if (!healthy && !gatewayProcess) {
-        log.log('[gateway] health check failed - attempting restart')
-        scheduleGatewayRestart('health monitor detected an unhealthy gateway')
-      } else if (healthy && gatewayRestartCount > 0) {
-        gatewayRestartCount = 0
-      }
+      if (gatewayHealthCheckInFlight) return
+      const probe = Symbol('gateway health probe')
+      const ensureGeneration = gatewayEnsureGeneration
+      gatewayHealthCheckInFlight = probe
+      void (async () => {
+        try {
+          const healthy = await isGatewayHealthy()
+          // A probe may finish after the monitor is stopped or the operator
+          // pauses recovery. Its result must not start a new Gateway then.
+          if (generation !== gatewayHealthMonitorGeneration || ensureGeneration !== gatewayEnsureGeneration || options.isShuttingDown() || gatewayAutoRestartPaused) return
+          if (!healthy && !gatewayProcess) {
+            log.log('[gateway] health check failed - attempting restart')
+            scheduleGatewayRestart('health monitor detected an unhealthy gateway')
+          } else if (healthy && gatewayRestartCount > 0) {
+            gatewayRestartCount = 0
+          }
+        } catch (error) {
+          if (generation !== gatewayHealthMonitorGeneration || ensureGeneration !== gatewayEnsureGeneration || options.isShuttingDown() || gatewayAutoRestartPaused) return
+          const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
+          log.warn(`[gateway] health monitor probe failed: ${detail}`)
+          options.pushGatewayLog('lifecycle', `Gateway health monitor probe failed: ${detail}`, 'warning')
+        } finally {
+          if (gatewayHealthCheckInFlight === probe) gatewayHealthCheckInFlight = null
+        }
+      })()
     }, 15000)
   }
 
@@ -588,6 +630,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (gatewayHealthCheckInterval) {
       clearInterval(gatewayHealthCheckInterval)
       gatewayHealthCheckInterval = null
+      gatewayHealthMonitorGeneration += 1
+      gatewayHealthCheckInFlight = null
     }
   }
 
@@ -613,6 +657,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         // plugin/channel sidecars finish loading.  Sidecars still start
         // asynchronously after the listener is available.
         AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer',
+        AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR: options.openClawStateRoot,
         // The injected ClawTalk and Telegram helpers prefer this alias when
         // both names exist. Refresh it as well so a stale parent-process
         // value cannot make the local traffic gate appear unauthorized.
@@ -698,8 +743,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))
       })
-      child.on('close', (code) => {
-        log.log(`[gateway] process exited (code=${code})`)
+      child.on('close', (code, signal) => {
+        log.log(`[gateway] process exited (code=${code}, signal=${signal || 'none'})`)
         gatewayLastExitAt = new Date().toISOString()
         gatewayLastExitCode = code ?? null
         options.pushGatewayLog('lifecycle', `process exited (code=${code ?? 'unknown'})`)
@@ -716,18 +761,28 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         }
         options.scheduleOpenClawSessionLockSweep('gateway process exit')
         const detail = options.compactGatewayLogMessage(options.redactSensitiveText(options.stripAnsi(`${stderr}\n${stdout}`)).trim(), 1200)
+        if (!options.isShuttingDown() && !gatewayAutoRestartPaused && (code !== 0 || signal)) {
+          options.pushGatewayLog('lifecycle', `Unexpected Gateway exit: pid=${child.pid ?? 'unknown'}, code=${code ?? 'unknown'}, signal=${signal || 'none'}${detail ? `; last output: ${detail}` : ''}`, 'error')
+        }
         settle(() => reject(new Error(`Gateway exited prematurely with code ${code}${detail ? `: ${detail}` : ''}`)))
         if (!options.isShuttingDown() && !gatewayAutoRestartPaused) {
           if (sawInvalidConfig) {
             options.pushGatewayLog('lifecycle', 'gateway exited after invalid config; startup repair will handle retry')
             return
           }
+          const ensureGeneration = gatewayEnsureGeneration
           void isGatewayHealthy().then((healthy) => {
+            if (ensureGeneration !== gatewayEnsureGeneration || gatewayProcess || options.isShuttingDown() || gatewayAutoRestartPaused) return
             if (healthy) {
               gatewayRestartCount = 0
               return
             }
             scheduleGatewayRestart('gateway process exited while health probe was unhealthy')
+          }).catch((error) => {
+            if (ensureGeneration !== gatewayEnsureGeneration || gatewayProcess || options.isShuttingDown() || gatewayAutoRestartPaused) return
+            const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
+            options.pushGatewayLog('lifecycle', `Gateway exit health probe failed: ${detail}`, 'warning')
+            scheduleGatewayRestart('gateway process exited and health probe failed')
           })
         }
       })

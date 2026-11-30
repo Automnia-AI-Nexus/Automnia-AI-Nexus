@@ -334,6 +334,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-
     var(--mission-surface-2) !important;
   color: var(--mission-text-2) !important;
   box-shadow: none !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile:hover,
@@ -855,6 +856,20 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav button[aria-current="page"] 
 
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-strip, .dui-segment-grid--organized, .dui-type-grid--organized, .dui-duration-grid) {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile {
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-copy {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-copy strong, .dui-template-copy small) {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
   }
 
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {

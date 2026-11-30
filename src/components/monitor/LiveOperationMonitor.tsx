@@ -1490,6 +1490,9 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
                     >
                       ‹
                     </Button>
+                    <span className="dy-cron-page-indicator px-1 text-[11px] tabular-nums text-slate-400" aria-live="polite" aria-atomic="true">
+                      Page {visibleCronPage + 1} of {cronPageCount}
+                    </span>
                     <Button
                       onClick={() => setCronPage((page) => Math.min(cronPageCount - 1, page + 1))}
                       disabled={visibleCronPage >= cronPageCount - 1}
@@ -1537,6 +1540,15 @@ const MonitorHeartbeatPanel = memo(function MonitorHeartbeatPanel({ visibleAgent
 
   return (
     <div className="grid gap-3 md:grid-cols-2">
+      {!visibleAgents.length && (
+        <div className="col-span-full flex flex-col items-center">
+          <div className="dy-monitor-empty dy-session-empty-state py-8 text-center" role="status" aria-live="polite">
+            <strong>No active agents to monitor.</strong>
+            <span>Add agents to the active party to view heartbeat cadence, retries, and recovery state.</span>
+          </div>
+          <Button onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))} variant="secondary" size="compact" className="mt-3">Open Agents</Button>
+        </div>
+      )}
       {visibleAgents.map((agent) => {
         const op = operationStates[agent.id]
         return (
@@ -1606,6 +1618,15 @@ const MonitorPerformancePanel = memo(function MonitorPerformancePanel({ visibleA
 
   return (
     <div className="grid gap-3">
+      {!visibleAgents.length && (
+        <div className="flex flex-col items-center">
+          <div className="dy-monitor-empty dy-session-empty-state py-8 text-center" role="status" aria-live="polite">
+            <strong>No active agents to measure.</strong>
+            <span>Performance metrics appear here after agents join the active party and complete work.</span>
+          </div>
+          <Button onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))} variant="secondary" size="compact" className="mt-3">Open Agents</Button>
+        </div>
+      )}
       {visibleAgents.map((agent) => (
         <div key={agent.id} className="rounded-xl border border-white/[0.04] bg-white/[0.015] p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

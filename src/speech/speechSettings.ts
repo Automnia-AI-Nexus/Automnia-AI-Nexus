@@ -5,6 +5,9 @@ export type SpeechSettings = {
   language?: string
   vocabulary?: string
   microphoneDeviceId?: string
+  microphoneEnabled?: boolean
+  googleProjectId?: string
+  googleLocation?: 'us' | 'eu'
   mode: SpeechTranscriptionMode
   autoStop: boolean
   pauseDurationMs: number
@@ -21,6 +24,9 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   language: '',
   vocabulary: '',
   microphoneDeviceId: '',
+  microphoneEnabled: true,
+  googleProjectId: '',
+  googleLocation: 'us',
   mode: 'local',
   autoStop: true,
   pauseDurationMs: 1_800,
@@ -47,6 +53,9 @@ export function readSpeechSettings(): SpeechSettings {
       language: typeof parsed.language === 'string' && /^[a-z]{2}$/.test(parsed.language) ? parsed.language : '',
       vocabulary: typeof parsed.vocabulary === 'string' ? parsed.vocabulary.slice(0, 1000) : '',
       microphoneDeviceId: typeof parsed.microphoneDeviceId === 'string' ? parsed.microphoneDeviceId.slice(0, 512) : '',
+      microphoneEnabled: booleanSetting(parsed.microphoneEnabled, true),
+      googleProjectId: typeof parsed.googleProjectId === 'string' ? parsed.googleProjectId.trim().slice(0, 30) : '',
+      googleLocation: parsed.googleLocation === 'eu' ? 'eu' : 'us',
       mode: parsed.mode === 'online' ? 'online' : 'local',
       autoStop: booleanSetting(parsed.autoStop, DEFAULT_SPEECH_SETTINGS.autoStop),
       pauseDurationMs: boundedNumber(parsed.pauseDurationMs, DEFAULT_SPEECH_SETTINGS.pauseDurationMs, 600, 3_000),
@@ -66,6 +75,9 @@ export function saveSpeechSettings(settings: SpeechSettings): void {
     language: typeof settings.language === 'string' && /^[a-z]{2}$/.test(settings.language) ? settings.language : '',
     vocabulary: typeof settings.vocabulary === 'string' ? settings.vocabulary.slice(0, 1000) : '',
     microphoneDeviceId: typeof settings.microphoneDeviceId === 'string' ? settings.microphoneDeviceId.slice(0, 512) : '',
+    microphoneEnabled: booleanSetting(settings.microphoneEnabled, true),
+    googleProjectId: typeof settings.googleProjectId === 'string' ? settings.googleProjectId.trim().slice(0, 30) : '',
+    googleLocation: settings.googleLocation === 'eu' ? 'eu' : 'us',
     mode: settings.mode === 'online' ? 'online' : 'local',
     autoStop: Boolean(settings.autoStop),
     pauseDurationMs: boundedNumber(settings.pauseDurationMs, DEFAULT_SPEECH_SETTINGS.pauseDurationMs, 600, 3_000),

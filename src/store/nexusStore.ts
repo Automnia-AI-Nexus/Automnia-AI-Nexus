@@ -1,9 +1,12 @@
 import { dispatchAgentChat } from './agentChatDispatch'
+import { selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
 import { createTextEventBatcher } from './textEventBatcher'
+import { completedStreamText, invalidStreamFinal, isValidStreamFinal, streamFailureText } from './agentStreamText'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { createBufferedJsonStorage } from './bufferedJsonStorage'
+import { createMissionProjectionFence } from './missionProjectionFence'
 import { CoordinationBus } from '../engine/CoordinationBus'
 import { MDSValidator } from '../engine/MDSValidator'
 import { DEFAULT_MISSION_DRAFT, SKILL_TREE, makeDormantState } from '../data/seeds'
@@ -39,8 +42,6 @@ import {
   fetchMissionProjection,
   startMission as requestMissionStart,
   stopMission as requestMissionStop,
-  type BackendMission,
-  type BackendMissionEvent,
 } from '../api/missions'
 import {
   makeNexusUiState,
@@ -72,6 +73,7 @@ import {
   makeMissionState,
   type NexusMissionState,
 } from './missionState'
+import { backendEventToMissionEvent, backendMissionToRun } from './missionProjection'
 import {
   configSaveEntry,
   makeRuntimeProjectionState,
@@ -110,7 +112,7 @@ import {
 } from './nexusPersistence'
 import { redactDiagnosticText, safeDiagnosticPayload } from '../utils/diagnosticRedaction'
 import { isGatewayRunStatusTelemetry } from '../utils/gatewayEventTelemetry'
-import { activityTypeForOperationalText, activityTypeFromGatewayFrame, compactLine, redactActivityText, safeActivityPayload, severityForActivity, surfaceForActivity } from './runtimeActivity'
+import { acceptActivityEvent, activityTypeForOperationalText, activityTypeFromGatewayFrame, compactLine, progressTextFromFrame, redactActivityText, safeActivityPayload, severityForActivity, surfaceForActivity } from './runtimeActivity'
 import type {
   AgentMessage,
   AgentMessageKind,
@@ -125,11 +127,8 @@ import type {
   CapabilityKey,
   AgentMDS,
   AgentTurnAttachment,
-  CollaborationMode,
   CoreAttributes,
   DelegationRequest,
-  DurationMode,
-  DurationUnit,
   FastModeDefault,
   HeartbeatConfig,
   MissionDraft,
@@ -667,6 +666,7 @@ type ClawTalkConsoleEvent = {
   buffered?: boolean
   liveTokens?: boolean
   failureKind?: string
+  failureDetail?: string
   modelId?: string
   usagePriority?: AgentResponse['usagePriority']
   billingRoute?: AgentResponse['billingRoute']
@@ -703,7 +703,7 @@ interface NexusState extends NexusAgentConfigState, NexusMissionState, NexusUiSt
   deployMission: () => void
   steerMission: () => void
   stopMission: () => void
-  sendPromptToAgent: (agentId: string, prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string) => Promise<void>
+  sendPromptToAgent: (agentId: string, prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string, onAdmitted?: () => void, admissionSignal?: AbortSignal) => Promise<void>
   sendPromptToSelectedAgents: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string) => Promise<void>
   sendPromptToActiveParty: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, targetAgentIds?: string[]) => Promise<void>
   stopActiveAgentRuns: (agentIds?: string[]) => number
@@ -1048,6 +1048,7 @@ let refreshLoopDelegationsFn: ((commanderId: string, commanderOutput: string) =>
 const pendingWorkerCycle = new Set<string>()
 let commanderCycleRetryTimer: ReturnType<typeof setTimeout> | null = null
 let missionBackendPollTimer: ReturnType<typeof setInterval> | null = null
+const missionProjectionFence = createMissionProjectionFence()
 
 function clearAllContinuousTimers() {
   for (const timer of continuousTimers.values()) clearInterval(timer)
@@ -1055,6 +1056,7 @@ function clearAllContinuousTimers() {
 }
 
 function clearMissionBackendPollTimer() {
+  missionProjectionFence.invalidate()
   if (missionBackendPollTimer) clearInterval(missionBackendPollTimer)
   missionBackendPollTimer = null
 }
@@ -1340,61 +1342,10 @@ export const useNexusStore = create<NexusState>()(
           }, ...s.missionFeed].slice(0, MAX_FEED_EVENTS),
         }))
       }
-      const backendMissionStatusToRunStatus = (mission: BackendMission): MissionRun['status'] => {
-        if (mission.lifecycleState === 'failed') return 'failed'
-        if (mission.status === 'active') return 'running'
-        if (mission.status === 'completed') return 'completed'
-        return 'cancelled'
-      }
-      const backendMissionToRun = (mission: BackendMission, fallback: MissionDraft): MissionRun => {
-        const durationMode: DurationMode =
-          mission.mode === 'instant'
-            ? 'instant'
-            : mission.mode === 'continuous'
-              ? 'continuous'
-              : mission.mode === 'indefinite'
-                ? 'indefinite'
-                : 'timed'
-        const durationUnit: DurationUnit = mission.mode === 'days' ? 'days' : mission.mode === 'weeks' ? 'weeks' : 'hours'
-        return {
-          id: mission.id,
-          title: mission.title,
-          description: mission.brief,
-          complexity: mission.complexity ?? fallback.complexity,
-          riskTolerance: mission.riskTolerance ?? fallback.riskTolerance,
-          durationMode,
-          durationValue: mission.amount || fallback.durationValue || 1,
-          durationUnit,
-          collaborationMode: (mission.collaborationMode as CollaborationMode) || fallback.collaborationMode,
-          missionType: (mission.missionType as CapabilityKey) || fallback.missionType,
-          requiredEvidence: fallback.requiredEvidence,
-          selectedAgents: mission.party,
-          startedAt: mission.startAt,
-          endedAt: mission.completedAt,
-          status: backendMissionStatusToRunStatus(mission),
-          heartbeatLifecycle: 'cron scheduler controlled',
-          schedulerLifecycle: `OpenClaw cron ${mission.scheduler?.policy || 'leader-first'}${mission.scheduler ? `, round ${mission.scheduler.round}` : ''}`,
-          scheduler: mission.scheduler,
-        }
-      }
-      const backendEventToMissionEvent = (event: BackendMissionEvent): MissionEvent => {
-        const type: MissionEvent['type'] =
-          event.type === 'agent_assigned' || event.type === 'agent_update'
-            ? 'agent'
-            : event.type === 'mission_cancelled' || event.type === 'mission_completed' || event.type === 'mission_started'
-              ? 'mission'
-              : 'runtime'
-        return {
-          id: event.id,
-          missionId: event.missionId,
-          timestamp: event.at,
-          type,
-          agentId: event.agentId,
-          message: event.message,
-        }
-      }
-      const syncBackendMissions = async () => {
+      const syncBackendMissions = async (pollingGeneration = missionProjectionFence.currentPollingGeneration()) => {
+        const requestGeneration = missionProjectionFence.beginRequest()
         const result = await fetchMissionProjection()
+        if (!missionProjectionFence.isCurrent(requestGeneration, pollingGeneration)) return
         if (!result.ok) throw new Error(apiErrorMessage(result.error))
         const payload = result.data || {}
         const backendMissions = payload.missions || []
@@ -1423,14 +1374,23 @@ export const useNexusStore = create<NexusState>()(
         })
         if (!activeRun) clearMissionBackendPollTimer()
       }
+      const syncBackendMissionsSingleFlight = async (pollingGeneration = missionProjectionFence.currentPollingGeneration()) => {
+        if (!missionProjectionFence.beginPoll(pollingGeneration)) return
+        try {
+          await syncBackendMissions(pollingGeneration)
+        } finally {
+          missionProjectionFence.endPoll(pollingGeneration)
+        }
+      }
       const startMissionBackendPolling = () => {
         clearMissionBackendPollTimer()
+        const pollingGeneration = missionProjectionFence.currentPollingGeneration()
         missionBackendPollTimer = setInterval(() => {
-          void syncBackendMissions().catch(() => undefined)
+          void syncBackendMissionsSingleFlight(pollingGeneration).catch(() => undefined)
         }, 4000)
       }
       const syncMissionProjection = async () => {
-        await syncBackendMissions()
+        await syncBackendMissionsSingleFlight()
         if (get().activeMission?.status === 'running') startMissionBackendPolling()
       }
       void startMissionBackendPolling
@@ -1825,9 +1785,7 @@ export const useNexusStore = create<NexusState>()(
           const safePayload = safeActivityPayload(options.payload)
           const dedupeKey = options.dedupeKey || `${type}:${safeLabel}:${safePayload?.runId || options.runId || ''}:${safePayload?.sessionId || options.sessionId || ''}:${safePayload?.sessionKey || options.sessionKey || ''}`
           const nowMs = Date.now()
-          const previousAt = liveActivityDedupe.get(dedupeKey) || 0
-          if (nowMs - previousAt < 1500) return
-          liveActivityDedupe.set(dedupeKey, nowMs)
+          if (!acceptActivityEvent(liveActivityDedupe, dedupeKey, nowMs, MAX_ACTIVITY_EVENTS * 2)) return
           const event: AgentActivityEvent = {
             id: crypto.randomUUID(),
             type,
@@ -2036,14 +1994,6 @@ export const useNexusStore = create<NexusState>()(
             liveStartedAt = liveStartedAt || new Date().toISOString()
             upsertLiveResponse(placeholder, true, Date.now() - start, true)
           }
-          const progressTextFromFrame = (data: Record<string, unknown>, fallback = '') => {
-            const text = typeof data.text === 'string'
-              ? data.text
-              : typeof data.message === 'string'
-              ? data.message
-              : fallback
-            return text.trim()
-          }
           const captureStreamMeta = (data: Record<string, unknown>) => {
             const sessionKey = typeof data.sessionKey === 'string' ? data.sessionKey.trim() : ''
             if (sessionKey) liveSessionKey = sessionKey
@@ -2067,17 +2017,10 @@ export const useNexusStore = create<NexusState>()(
           const consumeFrame = (event: string, rawData: string) => {
             let data: Record<string, unknown> = {}
             try {
-              data = JSON.parse(rawData) as Record<string, unknown>
-            } catch (error) {
-              if (event === 'final' && accumulated) {
-                finalPayload = {
-                  ok: true,
-                  reply: accumulated,
-                  code: 0,
-                  streaming: { transport: 'control-center-sse', liveTokens: true },
-                  warning: `Final stream metadata was malformed after live text arrived: ${String(error)}`,
-                } as AT
-              }
+              const parsed: unknown = JSON.parse(rawData)
+              data = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+            } catch {
+              if (event === 'final') finalPayload = invalidStreamFinal()
               return
             }
             if (event === 'start') {
@@ -2191,11 +2134,11 @@ export const useNexusStore = create<NexusState>()(
                 refresh: true,
               })
               const failureKind = typeof data.failureKind === 'string' ? data.failureKind : inferFailureKind(displayMessage)
-              upsertLiveResponse(displayMessage, false, Date.now() - start, false, liveResponseModelId, failureKind)
+              upsertLiveResponse(streamFailureText(accumulated, displayMessage), false, Date.now() - start, false, liveResponseModelId, failureKind)
               return
             }
             if (event === 'final') {
-              finalPayload = data as AT
+              finalPayload = isValidStreamFinal(data) ? data : invalidStreamFinal()
               captureStreamMeta(data)
               liveResponseModelId = modelIdFromTurnPayload(finalPayload) || liveResponseModelId
               liveTransport = transportFromTurnPayload(finalPayload) || liveTransport
@@ -2204,12 +2147,12 @@ export const useNexusStore = create<NexusState>()(
               liveUsagePriority = finalPayload.usagePriority || liveUsagePriority
               liveBillingRoute = finalPayload.billingRoute || liveBillingRoute
               liveFallbackUsed = finalPayload.fallbackUsed === true || liveFallbackUsed
-              addLiveActivity(finalPayload?.ok === false ? 'run.failed' : 'run.finished', finalPayload?.ok === false ? 'Agent run failed.' : 'Agent finished.', 'control-center.sse.final', {
-                severity: finalPayload?.ok === false ? 'error' : 'success',
+              addLiveActivity(finalPayload?.ok === true ? 'run.finished' : 'run.failed', finalPayload?.ok === true ? 'Agent finished.' : 'Agent run failed.', 'control-center.sse.final', {
+                severity: finalPayload?.ok === true ? 'success' : 'error',
                 payload: streamPayload(data),
                 refresh: true,
               })
-              if (finalPayload?.ok !== false) {
+              if (finalPayload?.ok === true) {
                 addLiveActivity('message.final', 'Final response received.', 'control-center.sse.final', {
                   severity: 'success',
                   payload: streamPayload(data),
@@ -2222,11 +2165,15 @@ export const useNexusStore = create<NexusState>()(
           const complete = (res: Response): { payload: AT; responseOk: boolean; streamed: boolean } => {
             const payload: AT = finalPayload || {
               ok: false,
-              reply: accumulated || lastStreamError || 'Streaming response ended without a final payload.',
+              reply: lastStreamError || 'Streaming response ended without a final payload. Check Agent Activity before retrying.',
               stderr: lastStreamError,
               code: 1,
+              failureKind: 'interrupted',
             }
-            const finalText = accumulated || extractOutput(payload)
+            const extracted = extractOutput(payload)
+            const finalText = payload.ok
+              ? completedStreamText(accumulated, extracted, Array.isArray(payload.sseCompactedFields) && payload.sseCompactedFields.includes('reply') && !(Array.isArray(payload.runtimeLogsFilteredFields) && payload.runtimeLogsFilteredFields.includes('reply')))
+              : streamFailureText(accumulated, extracted)
             liveResponseModelId = modelIdFromTurnPayload(payload) || liveResponseModelId
             liveTransport = transportFromTurnPayload(payload) || liveTransport
             liveBuffered = bufferedFromTurnPayload(payload) || liveBuffered
@@ -2503,7 +2450,7 @@ export const useNexusStore = create<NexusState>()(
               ].join('\n')
             : 'Try request again.'
           if (liveResponseCreated) {
-            finalizeLiveResponse(output, false, Date.now() - start, cancelledByOperator ? 'aborted' : inferFailureKind(output, timedOut))
+            finalizeLiveResponse(streamFailureText(liveResponseText, output), false, Date.now() - start, cancelledByOperator ? 'aborted' : inferFailureKind(output, timedOut))
           } else {
             recordResponse(
               aid,
@@ -2809,7 +2756,7 @@ export const useNexusStore = create<NexusState>()(
             }
 
             const ok = eventName === 'error' ? false : isTerminal ? frame.ok !== false : existing?.ok ?? true
-            const response = frame.snapshot ? frame.text || '' : eventName === 'delta'
+            const response = frame.snapshot ? (!ok && isTerminal ? streamFailureText(frame.text || '', frame.failureDetail || frame.message || frame.error || frame.detail || frame.reply || '') : frame.text || '') : eventName === 'delta'
               ? frame.replace
                 ? text
                 : `${existing?.response || ''}${text}`
@@ -3331,6 +3278,7 @@ export const useNexusStore = create<NexusState>()(
             )
             const readinessWarnings = readiness.issues.filter((issue) => issue.severity === 'warning')
             const requestId = crypto.randomUUID()
+            const launchPollingGeneration = missionProjectionFence.currentPollingGeneration()
             set((st) => ({
               missionLaunchPending: true,
               missionFeed: [{
@@ -3389,13 +3337,13 @@ export const useNexusStore = create<NexusState>()(
                   missionFeed: [...launchEvents, ...st.missionFeed.filter((event) => event.missionId !== requestId)].slice(0, MAX_FEED_EVENTS),
                 }))
                 startMissionBackendPolling()
-                void syncBackendMissions().catch(() => undefined)
+                void syncBackendMissionsSingleFlight(missionProjectionFence.currentPollingGeneration()).catch(() => undefined)
               } catch (error) {
                 set((st) => ({
                   missionLaunchPending: false,
                   missionFeed: st.missionFeed.filter((event) => event.missionId !== requestId),
                 }))
-                await syncBackendMissions().catch(() => undefined)
+                await syncBackendMissionsSingleFlight(launchPollingGeneration).catch(() => undefined)
                 addMissionFeedEvent(requestId, `Cron mission start failed: ${String(error)}`, 'mission')
                 if (get().activeMission?.status === 'running') startMissionBackendPolling()
               }
@@ -3407,6 +3355,7 @@ export const useNexusStore = create<NexusState>()(
           const current = get().activeMission
           clearAllContinuousTimers()
           clearMissionBackendPollTimer()
+          const stopPollingGeneration = missionProjectionFence.currentPollingGeneration()
           if (commanderCycleRetryTimer) clearTimeout(commanderCycleRetryTimer || undefined)
           commanderCycleRetryTimer = null
           pendingWorkerCycle.clear()
@@ -3419,9 +3368,9 @@ export const useNexusStore = create<NexusState>()(
             try {
               const result = await requestMissionStop(current.id)
               if (!result.ok) throw new Error(apiErrorMessage(result.error))
-              await syncBackendMissions().catch(() => undefined)
+              await syncBackendMissionsSingleFlight(stopPollingGeneration).catch(() => undefined)
             } catch (error) {
-              await syncBackendMissions().catch(() => undefined)
+              await syncBackendMissionsSingleFlight(stopPollingGeneration).catch(() => undefined)
               addMissionFeedEvent(current.id, `Cron mission stop failed: ${String(error)}`, 'mission')
               if (get().activeMission?.status === 'running') startMissionBackendPolling()
             }
@@ -3438,12 +3387,13 @@ export const useNexusStore = create<NexusState>()(
           }))
         },
 
-        sendPromptToAgent: async (aid, prompt, attachments, userTurnId, displayPrompt) => {
+        sendPromptToAgent: async (aid, prompt, attachments, userTurnId, displayPrompt, onAdmitted, admissionSignal) => {
           if (consoleClearPromise) await consoleClearPromise
+          admissionSignal?.throwIfAborted()
           const normalized = normalizeOperatorPrompt(prompt)
-          if (!normalized || isRetiredAgentId(aid)) return
           const state = get()
-          const agent = state.agents.find((entry) => entry.id === aid)
+          const agent = selectAgentForPrompt({ agentId: aid, agents: state.agents, message: normalized,
+            retired: isRetiredAgentId(aid), requireAdmission: Boolean(onAdmitted), signal: admissionSignal })
           if (!agent) return
           const continuation = isContinuationPrompt(normalized)
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
@@ -3464,9 +3414,12 @@ export const useNexusStore = create<NexusState>()(
           }
           if (state.busyAgentIds.includes(aid)) {
             queueCommandConsoleFollowups([agent], normalized, attachments, () => options, 'single')
+            onAdmitted?.()
             return
           }
-          await runAgentPrompt(aid, normalized, options)
+          const run = runAgentPrompt(aid, normalized, options)
+          onAdmitted?.()
+          await run
         },
         sendPromptToSelectedAgents: async (prompt, attachments, userTurnId) => {
           if (consoleClearPromise) await consoleClearPromise

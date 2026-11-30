@@ -28,6 +28,7 @@ type HarnessOptions = {
   onSpawn?: (child: ChildProcess) => void
   healthFromActiveProcess?: boolean
   delayMs?: (ms: number) => Promise<void>
+  healthProbe?: () => Promise<{ healthy: boolean; payload: unknown }>
 }
 
 function fakeChildProcess(onSpawn?: (child: ChildProcess) => void, pid = 4242): ChildProcess {
@@ -157,6 +158,7 @@ function createHarness(config: HarnessOptions = {}) {
       },
     }),
     fetchGatewayHealthPayload: async () => {
+      if (config.healthProbe) return config.healthProbe()
       if (config.healthFromActiveProcess) {
         return { healthy: spawnCalls > terminatedPids.size, payload: {} }
       }
@@ -238,6 +240,127 @@ function deferred() {
 
 test('buildGatewayRunArgs constructs the OpenClaw gateway command', () => {
   assert.deepEqual(buildGatewayRunArgs(18789), ['gateway', 'run', '--port', '18789', '--allow-unconfigured'])
+})
+
+test('health monitor contains probe errors and continues checking', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let calls = 0
+  const harness = createHarness({ healthProbe: async () => {
+    calls += 1
+    if (calls === 1) throw new Error('secret probe failure')
+    return { healthy: true, payload: {} }
+  } })
+  harness.service.startGatewayHealthMonitor()
+  context.mock.timers.tick(15_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /\[redacted\] probe failure/)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  context.mock.timers.tick(15_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(calls, 2)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('health monitor does not overlap probes or restart after being stopped', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let finishProbe!: (value: { healthy: boolean; payload: unknown }) => void
+  let calls = 0
+  const harness = createHarness({ healthProbe: () => {
+    calls += 1
+    return new Promise((resolve) => { finishProbe = resolve })
+  } })
+  harness.service.startGatewayHealthMonitor()
+  context.mock.timers.tick(30_000)
+  assert.equal(calls, 1)
+  harness.service.stopGatewayHealthMonitor()
+  finishProbe({ healthy: false, payload: null })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+})
+
+test('a restarted health monitor can probe while an earlier probe is still pending', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  const probes: Array<(value: { healthy: boolean; payload: unknown }) => void> = []
+  const harness = createHarness({ healthProbe: () => new Promise((resolve) => probes.push(resolve)) })
+  harness.service.startGatewayHealthMonitor()
+  context.mock.timers.tick(15_000)
+  harness.service.stopGatewayHealthMonitor()
+  harness.service.startGatewayHealthMonitor()
+  context.mock.timers.tick(15_000)
+  assert.equal(probes.length, 2)
+  probes[0]({ healthy: false, payload: null })
+  await new Promise((resolve) => setImmediate(resolve))
+  context.mock.timers.tick(15_000)
+  assert.equal(probes.length, 2, 'the stale probe must not clear the current in-flight check')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  probes[1]({ healthy: true, payload: {} })
+  await new Promise((resolve) => setImmediate(resolve))
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('a probe started before recovery was paused cannot affect the resumed monitor', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  const probes: Array<(value: { healthy: boolean; payload: unknown }) => void> = []
+  const harness = createHarness({ healthProbe: () => new Promise((resolve) => probes.push(resolve)) })
+  harness.service.startGatewayHealthMonitor()
+  context.mock.timers.tick(15_000)
+  harness.service.pauseAutoRestart()
+  harness.service.resumeAutoRestartAfterConfigRepair()
+  context.mock.timers.tick(15_000)
+  assert.equal(probes.length, 2)
+  probes[0]({ healthy: false, payload: null })
+  await new Promise((resolve) => setImmediate(resolve))
+  context.mock.timers.tick(15_000)
+  assert.equal(probes.length, 2)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  probes[1]({ healthy: true, payload: {} })
+  await new Promise((resolve) => setImmediate(resolve))
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('a failed health probe after process exit still schedules recovery', async () => {
+  let spawned = false
+  let exited = false
+  const harness = createHarness({
+    healthProbe: async () => {
+      if (exited) throw new Error('secret probe failure')
+      return { healthy: spawned, payload: {} }
+    },
+    onSpawn: () => { spawned = true },
+  })
+  await harness.service.ensureGatewayRunning()
+  exited = true
+  harness.spawnedChildren[0]?.emit('close', 1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, true)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /exit health probe failed: Error: \[redacted\] probe failure/)
+  harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('Gateway admission wakes promptly after plugin maintenance and cancellation', async () => {
+  const started = deferred()
+  const finishMutation = deferred()
+  const harness = createHarness()
+  const mutation = harness.service.withGatewayStoppedForPluginMutation('test', async () => {
+    started.resolve()
+    await finishMutation.promise
+    return 'done'
+  })
+  await started.promise
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), true)
+  const controller = new AbortController()
+  const cancelled = harness.service.waitForGatewayAdmission(controller.signal).then(
+    () => 'admitted',
+    (error: Error) => error.name,
+  )
+  const admitted = harness.service.waitForGatewayAdmission().then(() => 'admitted')
+  controller.abort()
+  assert.equal(await Promise.race([cancelled, new Promise((resolve) => setImmediate(() => resolve('delayed')))]), 'AbortError')
+  finishMutation.resolve()
+  await mutation
+  assert.equal(await Promise.race([admitted, new Promise((resolve) => setImmediate(() => resolve('delayed')))]), 'admitted')
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), false)
 })
 
 test('ensureGatewayRunning records unavailable runtime without spawning', async () => {

@@ -34,14 +34,17 @@ export function registerSpeechRoutes(app: Express, options: SpeechRoutesOptions)
       try { vocabulary = decodeURIComponent(req.get('x-speech-vocabulary') || '').slice(0, 1000) }
       catch { return apiFailure(res, 400, 'speech_transcription_failed', 'Invalid dictation vocabulary encoding.') }
       const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
-      const result = await options.speechTranscription.transcribeOnline({
+      const input = {
         bytes,
         language: req.get('x-speech-language'),
         vocabulary,
         signal: controller.signal,
         mimeType: req.get('content-type') || 'audio/webm',
         fileName: typeof req.query.filename === 'string' ? req.query.filename : undefined,
-      })
+      }
+      const result = req.get('x-speech-provider') === 'google'
+        ? await options.speechTranscription.transcribeGoogle({ ...input, projectId: req.get('x-speech-project'), location: req.get('x-speech-location') })
+        : await options.speechTranscription.transcribeOnline(input)
       return apiSuccess(res, result)
     } catch (error) {
       if (error instanceof SpeechTranscriptionError) {

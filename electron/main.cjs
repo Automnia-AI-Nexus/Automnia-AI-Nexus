@@ -11,6 +11,8 @@ const path = require('node:path')
 const { createMicrophonePermissions } = require('./microphone-permissions.cjs')
 const microphonePermissions = createMicrophonePermissions({ platform: process.platform, systemPreferences, shell })
 const { restoreWindowPlacement, restoreZoom } = require('./window-placement.cjs')
+const { readBoundedRegularFile } = require('./bounded-file-read.cjs')
+const { createLatestScheduler } = require('./latest-scheduler.cjs')
 const { bindWindowFocus, presentWindow } = require('./window-focus.cjs')
 
 // A packaged Windows app can be launched from a short-lived shell (including
@@ -214,6 +216,11 @@ let quickAgentPopupOpening = false
 let quickAgentOpenGeneration = 0
 let quickAgentFileDialogOpen = false
 let quickAgentLastPoint = { x: 0, y: 0 }
+const quickAgentMoveScheduler = createLatestScheduler((event) => {
+  if (!quickAgentSettings.enabled || !quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
+  quickAgentLastPoint = quickAgentCurrentPoint(event)
+  updateQuickAgentSurface()
+})
 let quickAgentCollapseTimer = null
 let quickAgentHideTimer = null
 let quickAgentClipboardImageMonitor = null
@@ -224,6 +231,13 @@ const quickAgentClipboardImageState = { initialized: false, hash: '', changedAt:
 const QUICK_AGENT_CLIPBOARD_IMAGE_MAX_AGE_MS = 5 * 60 * 1000
 const QUICK_AGENT_CLIPBOARD_IMAGE_POLL_MS = 2_000
 const quickAgentPendingRequests = new Map()
+function failPendingQuickAgentRequests(message) {
+  for (const [requestId, pending] of quickAgentPendingRequests) {
+    clearTimeout(pending.timer)
+    quickAgentPendingRequests.delete(requestId)
+    pending.resolve({ ok: false, message })
+  }
+}
 let rendererWindowRecreationAttempted = false
 let e2eRendererLoadCount = 0
 let e2eRendererGone = false
@@ -389,9 +403,11 @@ function quickAgentPointToDip(point) {
 }
 
 function quickAgentOverlayBounds(point, expanded) {
-  const bounds = expanded ? { width: 382, height: 344 } : { width: 40, height: 40 }
   const display = screen.getDisplayNearestPoint(point)
   const area = display?.workArea || screen.getPrimaryDisplay().workArea
+  const bounds = expanded
+    ? { width: Math.min(382, Math.max(1, area.width - 8)), height: Math.min(344, Math.max(1, area.height - 8)) }
+    : { width: 40, height: 40 }
   let x = expanded ? point.x - 20 : point.x - bounds.width / 2
   let y = expanded ? point.y - 20 : point.y - bounds.height / 2
   if (expanded && x + bounds.width > area.x + area.width - 6) x = point.x - bounds.width + 20
@@ -503,6 +519,7 @@ function createQuickAgentWindow() {
 }
 
 function hideQuickAgentWindow() {
+  quickAgentMoveScheduler.cancel()
   quickAgentOpenGeneration += 1
   if (quickAgentCollapseTimer) clearTimeout(quickAgentCollapseTimer)
   quickAgentCollapseTimer = null
@@ -698,7 +715,7 @@ async function readQuickAgentClipboardContext(captureSelection) {
       context.message = 'Clipboard image is over 20 MB. Use + to attach a smaller image.'
       context.image = null
     } else if (context.image && !(await quickAgentClipboardImagePayloadIsRecent(context.image))) {
-      context.message = 'Clipboard image is older than 5 minutes or was already on the clipboard when Automnia started. Take a new screenshot or attach the file with +.'
+      context.message = 'Clipboard image is older than 5 minutes or was already present when clipboard sharing started. Take a new screenshot or attach the file with +.'
       context.image = null
     }
   } catch (error) {
@@ -791,20 +808,10 @@ async function readQuickAgentSelectedFiles(filePaths, fileLimit = 8) {
   let totalBytes = 0
   const safePaths = Array.isArray(filePaths) ? filePaths : []
   for (const filePath of safePaths.slice(0, fileLimit)) {
+    const fileName = path.basename(filePath)
     try {
-      const stat = await fs.promises.stat(filePath)
-      const fileName = path.basename(filePath)
-      if (!stat.isFile()) { messages.push(fileName + ' is not a file and was skipped.'); continue }
-      if (!stat.size) { messages.push(fileName + ' is empty and was skipped.'); continue }
-      if (stat.size > 25 * 1024 * 1024) {
-        messages.push(fileName + ' is over 25 MB and was skipped.')
-        continue
-      }
-      if (totalBytes + stat.size > 100 * 1024 * 1024) {
-        messages.push('The selected files exceed the 100 MB total limit. The remaining files were skipped.')
-        break
-      }
-      const data = await fs.promises.readFile(filePath)
+      const remainingBytes = 100 * 1024 * 1024 - totalBytes
+      const data = await readBoundedRegularFile(filePath, Math.min(25 * 1024 * 1024, remainingBytes))
       totalBytes += data.length
       attachments.push({
         name: fileName,
@@ -812,8 +819,12 @@ async function readQuickAgentSelectedFiles(filePaths, fileLimit = 8) {
         size: data.length,
         data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
       })
-    } catch {
-      messages.push(path.basename(filePath) + ' could not be read.')
+    } catch (error) {
+      if (error?.code === 'NOT_FILE') messages.push(fileName + ' is not a file and was skipped.')
+      else if (error?.code === 'EMPTY_FILE') messages.push(fileName + ' is empty and was skipped.')
+      else if (error?.code === 'TOO_LARGE') messages.push(fileName + ' exceeds the remaining attachment size limit and was skipped.')
+      else if (error?.code === 'FILE_CHANGED') messages.push(fileName + ' changed while being read. Select it again to retry.')
+      else messages.push(fileName + ' could not be read.')
     }
   }
   if (safePaths.length > fileLimit) {
@@ -849,6 +860,8 @@ async function quickAgentClipboardImageFingerprint() {
   if (typeof clipboardApi.readImage === 'function') {
     const image = clipboardApi.readImage()
     if (image && !image.isEmpty()) return createHash('sha256').update(image.toPNG()).digest('hex')
+    // Electron's read(format) is not the browser Clipboard.read() API.
+    return ''
   }
   if (typeof clipboardApi.read !== 'function') return ''
   const items = await clipboardApi.read()
@@ -870,8 +883,8 @@ async function observeQuickAgentClipboardImage() {
     const hash = await quickAgentClipboardImageFingerprint()
     if (quickAgentClipboardImageMonitorPaused || generation !== quickAgentClipboardImageMonitorGeneration) return
     if (!quickAgentClipboardImageState.initialized) {
-      // An image already on the clipboard at startup has no trustworthy age.
-      // Do not attach it until the clipboard changes while Automnia is running.
+      // An image already present when monitoring begins has no trustworthy age.
+      // Do not attach it until the clipboard changes while sharing is enabled.
       quickAgentClipboardImageState.initialized = true
       quickAgentClipboardImageState.hash = hash
       quickAgentClipboardImageState.changedAt = 0
@@ -896,9 +909,12 @@ function startQuickAgentClipboardImageMonitor() {
 }
 
 function stopQuickAgentClipboardImageMonitor() {
-  if (!quickAgentClipboardImageMonitor) return
-  clearInterval(quickAgentClipboardImageMonitor)
+  if (quickAgentClipboardImageMonitor) clearInterval(quickAgentClipboardImageMonitor)
   quickAgentClipboardImageMonitor = null
+  quickAgentClipboardImageMonitorGeneration += 1
+  quickAgentClipboardImageState.initialized = false
+  quickAgentClipboardImageState.hash = ''
+  quickAgentClipboardImageState.changedAt = 0
 }
 
 async function quickAgentClipboardImagePayloadIsRecent(input) {
@@ -906,7 +922,9 @@ async function quickAgentClipboardImagePayloadIsRecent(input) {
   if (!image || !image.mimeType.startsWith('image/')) return false
   const hash = createHash('sha256').update(Buffer.from(image.data)).digest('hex')
   if (!quickAgentClipboardImageState.initialized) return false
+  const generation = quickAgentClipboardImageMonitorGeneration
   const clipboardHash = await quickAgentClipboardImageFingerprint()
+  if (generation !== quickAgentClipboardImageMonitorGeneration || !quickAgentSettings.enabled || !quickAgentSettings.includeClipboard) return false
   if (!clipboardHash || clipboardHash !== hash) return false
   if (clipboardHash !== quickAgentClipboardImageState.hash) {
     quickAgentClipboardImageState.hash = clipboardHash
@@ -924,6 +942,7 @@ async function quickAgentClipboardImagePayloadIsRecent(input) {
 
 async function openQuickAgentBubble(point) {
   if (!quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening) return
+  const openGeneration = ++quickAgentOpenGeneration
   quickAgentPopupOpening = true
   quickAgentFileDialogOpen = false
   quickAgentLastPoint = point
@@ -937,6 +956,7 @@ async function openQuickAgentBubble(point) {
     clipboardContext = { message: 'Selection context could not be read. You can still type or attach a file.' }
     appendDesktopDiagnostic('quick-agent-open-context-failed', { message: error?.message || String(error) })
   }
+  if (quickAgentOpenGeneration !== openGeneration) return
   if (!quickAgentIsInBackground()) {
     quickAgentPopupOpening = false
     return
@@ -960,7 +980,6 @@ async function openQuickAgentBubble(point) {
     message: 'Reading selected content…',
   }
   if (!quickAgentSendToOverlay('automnia:quick-agent-open', initialContext)) quickAgentPendingContext = initialContext
-  const openGeneration = ++quickAgentOpenGeneration
   void selectedPathsPromise
     .then((selectedPaths) => buildQuickAgentOpenContext(clipboardContext, selectedPaths))
     .then((context) => {
@@ -990,9 +1009,8 @@ function bindQuickAgentHookListeners(hook) {
   if (quickAgentHookListenersBound) return
   quickAgentHookListenersBound = true
   hook.on('mousemove', (event) => {
-    quickAgentLastPoint = quickAgentCurrentPoint(event)
     if (!quickAgentSettings.enabled || !quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
-    updateQuickAgentSurface()
+    quickAgentMoveScheduler.push({ x: event?.x, y: event?.y })
   })
   hook.on('mousedown', (event) => {
     const point = quickAgentCurrentPoint(event)
@@ -1054,15 +1072,19 @@ function stopQuickAgentHook() {
 function applyQuickAgentSettings(input) {
   quickAgentSettings = normalizeQuickAgentSettings(input)
   if (!quickAgentSettings.enabled) {
+    stopQuickAgentClipboardImageMonitor()
     stopQuickAgentHook()
     hideQuickAgentWindow()
     return quickAgentDesktopStatus(true)
   }
   const hookStatus = startQuickAgentHook()
   if (!hookStatus.ok) {
+    stopQuickAgentClipboardImageMonitor()
     hideQuickAgentWindow()
     return quickAgentDesktopStatus(false, hookStatus.message)
   }
+  if (quickAgentSettings.includeClipboard) startQuickAgentClipboardImageMonitor()
+  else stopQuickAgentClipboardImageMonitor()
   createQuickAgentWindow()
   updateQuickAgentSurface()
   return quickAgentDesktopStatus(true)
@@ -1104,38 +1126,52 @@ ipcMain.handle('automnia:quick-agent-submit', async (event, input = {}) => {
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isLoading()) {
     return { ok: false, message: 'Automnia is still opening. Wait a moment and try again.' }
   }
+  const submittedSettings = { ...quickAgentSettings }
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim().slice(0, 16_000) : ''
-  const clipboardText = quickAgentSettings.includeClipboard && typeof input?.clipboardText === 'string' ? input.clipboardText.slice(0, 32_000) : ''
-  const clipboardImageInput = quickAgentSettings.includeClipboard ? input?.clipboardImage : null
+  const clipboardText = submittedSettings.includeClipboard && typeof input?.clipboardText === 'string' ? input.clipboardText.slice(0, 32_000) : ''
+  const clipboardImageInput = submittedSettings.includeClipboard ? input?.clipboardImage : null
   if (clipboardImageInput && !(await quickAgentClipboardImagePayloadIsRecent(clipboardImageInput))) {
     return { ok: false, message: 'Clipboard screenshot expired. Take a new screenshot or attach the image with +.' }
   }
   const clipboardImage = clipboardImageInput ? quickAgentAttachmentBytes(clipboardImageInput) : null
   if (clipboardImageInput && !clipboardImage) return { ok: false, message: 'The clipboard screenshot could not be read. Take it again or attach the image with +.' }
-  const files = Array.isArray(input?.attachments) ? input.attachments.slice(0, 8).map(quickAgentAttachmentBytes) : []
+  if (Array.isArray(input?.attachments) && input.attachments.length > 8) return { ok: false, message: 'Attach up to 8 files.' }
+  const files = Array.isArray(input?.attachments) ? input.attachments.map(quickAgentAttachmentBytes) : []
   if (files.some((file) => !file)) return { ok: false, message: 'One of the selected files could not be read. Remove it and choose it again.' }
   const attachments = files.filter(Boolean)
   const totalBytes = attachments.reduce((total, file) => total + file.size, clipboardImage?.size || 0)
   if (clipboardImage && clipboardImage.mimeType.startsWith('image/')) attachments.unshift(clipboardImage)
   if (totalBytes > 100 * 1024 * 1024 || attachments.length > 8) return { ok: false, message: 'Attach up to 8 files and keep the total under 100 MB.' }
   if (!prompt && !clipboardText && !attachments.length) return { ok: false, message: 'Type a request or include clipboard content before sending.' }
+  if (!quickAgentSettings.enabled || quickAgentSettings.agentId !== submittedSettings.agentId || quickAgentSettings.includeClipboard !== submittedSettings.includeClipboard) {
+    return { ok: false, message: 'Cursor agent settings changed. Review your message and send it again.' }
+  }
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isLoading()) {
+    return { ok: false, message: 'Automnia is still opening. Wait a moment and try again.' }
+  }
   const requestId = randomUUID()
   const request = {
     requestId,
-    agentId: quickAgentSettings.agentId,
-    agentName: quickAgentSettings.agentName || 'Selected agent',
+    agentId: submittedSettings.agentId,
+    agentName: submittedSettings.agentName || 'Selected agent',
     prompt,
     clipboardText,
     attachments,
   }
-  if (!mainWindow.isVisible()) mainWindow.webContents.send('automnia:quick-agent-submit', request)
-  else return { ok: false, message: 'Show Automnia and hide it again before using the cursor agent.' }
+  if (mainWindow.isVisible()) return { ok: false, message: 'Show Automnia and hide it again before using the cursor agent.' }
   return await new Promise((resolve) => {
     const timer = setTimeout(() => {
       quickAgentPendingRequests.delete(requestId)
       resolve({ ok: false, message: 'The handoff timed out. Check the conversation before retrying; the request may still be running.' })
     }, 15 * 60_000)
     quickAgentPendingRequests.set(requestId, { resolve, timer })
+    try {
+      mainWindow.webContents.send('automnia:quick-agent-submit', request)
+    } catch {
+      clearTimeout(timer)
+      quickAgentPendingRequests.delete(requestId)
+      resolve({ ok: false, message: 'Automnia could not receive the message. Your draft is still available.' })
+    }
   })
 })
 
@@ -2917,12 +2953,18 @@ function startControlServerProcess(serverEntry) {
   child.stdout?.on('data', (chunk) => pipeServerOutput('stdout', chunk))
   child.stderr?.on('data', (chunk) => pipeServerOutput('stderr', chunk))
   child.once('error', (error) => {
-    if (serverProcess === child) serverProcess = null
     console.error('[automnia] API server process error:', error?.message || error)
+    // A failed spawn does not necessarily emit exit. A child with a PID may
+    // still be running, so retain ownership until it actually exits.
+    if (!child.pid && serverProcess === child) {
+      serverProcess = null
+      scheduleControlServerRestart('API server failed to spawn')
+    }
   })
   child.once('exit', (code, signal) => {
-    if (serverProcess === child) serverProcess = null
-    if (!isQuitting && !startupFailed && !startingUp) {
+    const wasCurrentServer = serverProcess === child
+    if (wasCurrentServer) serverProcess = null
+    if (wasCurrentServer && !isQuitting && !startupFailed && !startingUp) {
       const reason = `unexpected exit (code=${code ?? 'unknown'}, signal=${signal || 'none'})`
       console.error(`[automnia] API server ${reason}`)
       scheduleControlServerRestart(reason)
@@ -2930,6 +2972,15 @@ function startControlServerProcess(serverEntry) {
   })
 
   return child
+}
+
+function finishDesktopStartup() {
+  startingUp = false
+  // An exit between the readiness check and window setup is suppressed by
+  // startup handling; recheck once that suppression ends.
+  if (!serverProcess?.pid || serverProcess.exitCode !== null || serverProcess.signalCode) {
+    scheduleControlServerRestart('API server exited during desktop startup')
+  }
 }
 
 function waitForSpawnedControlServer(child, timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
@@ -3261,7 +3312,7 @@ function createMainWindow() {
     try { savedWindowState = JSON.parse(fs.readFileSync(stateFile, 'utf8')) || {} } catch { /* First launch or damaged preferences use visible defaults. */ }
   }
   const placement = restoreWindowPlacement(savedWindowState, screen.getAllDisplays(), screen.getPrimaryDisplay().id)
-  const initialZoom = restoreZoom(savedWindowState.zoom, DEFAULT_RENDERER_ZOOM_FACTOR)
+  let currentRendererZoom = restoreZoom(savedWindowState.zoom, DEFAULT_RENDERER_ZOOM_FACTOR)
 
   const win = new BrowserWindow({
     x: placement.x,
@@ -3316,7 +3367,8 @@ function createMainWindow() {
   win.on('close', savePlacement)
   const changeZoom = (direction) => {
     const current = win.webContents.getZoomFactor()
-    win.webContents.setZoomFactor(direction === 'reset' ? 1 : Math.min(2, Math.max(0.5, current * (direction === 'in' ? 1.1 : 1 / 1.1))))
+    currentRendererZoom = direction === 'reset' ? 1 : Math.min(2, Math.max(0.5, current * (direction === 'in' ? 1.1 : 1 / 1.1)))
+    win.webContents.setZoomFactor(currentRendererZoom)
     schedulePlacementSave()
   }
   win.webContents.on('zoom-changed', (_event, direction) => changeZoom(direction))
@@ -3357,7 +3409,7 @@ function createMainWindow() {
   const presentLoadedRenderer = (reason) => {
     if (isQuitting || win.isDestroyed()) return
     if (!ELECTRON_E2E) {
-      win.webContents.setZoomFactor(initialZoom)
+      win.webContents.setZoomFactor(currentRendererZoom)
       if (placement.maximized && !win.isMaximized()) win.maximize()
     }
     if (ELECTRON_E2E && process.env.AUTOMNIA_ELECTRON_E2E_KEEP_WINDOW_HIDDEN === '1') {
@@ -3462,6 +3514,7 @@ function createMainWindow() {
     }
   })
   win.webContents.on('render-process-gone', (_event, details) => {
+    failPendingQuickAgentRequests('The handoff was interrupted. Check the conversation before retrying; the request may have started.')
     appendDesktopDiagnostic('renderer-process-gone', {
       reason: details?.reason || 'unknown',
       exitCode: Number.isFinite(details?.exitCode) ? details.exitCode : null,
@@ -3473,6 +3526,7 @@ function createMainWindow() {
     scheduleRendererLoad(`renderer process gone: ${details?.reason || 'unknown'}`)
   })
   win.webContents.on('did-start-loading', () => {
+    failPendingQuickAgentRequests('Automnia is reloading. Check the conversation before retrying; the request may have started.')
     rendererRecoveryPageActive = false
     clearRendererLoadTimer()
     rendererLoadTimer = setTimeout(() => {
@@ -4523,7 +4577,6 @@ async function runElectronE2eTraySelfTest(win) {
 app.whenReady().then(async () => {
   logE2e('app-ready')
   if (!hasSingleInstanceLock) return
-  startQuickAgentClipboardImageMonitor()
   if (startingUp || startupFailed || isQuitting) return
   startingUp = true
   logE2e('startup-begin')
@@ -4607,7 +4660,7 @@ app.whenReady().then(async () => {
       }, ELECTRON_E2E_AUTO_QUIT_MS)
       if (typeof timer.unref === 'function') timer.unref()
     }
-    startingUp = false
+    finishDesktopStartup()
   } catch (err) {
     startupFailed = true
     startingUp = false
@@ -4648,11 +4701,7 @@ app.on('before-quit', (event) => {
   stopQuickAgentHook()
   stopQuickAgentClipboardImageMonitor()
   hideQuickAgentWindow()
-  for (const [requestId, pending] of quickAgentPendingRequests) {
-    clearTimeout(pending.timer)
-    pending.resolve({ ok: false, message: 'Automnia is closing.' })
-    quickAgentPendingRequests.delete(requestId)
-  }
+  failPendingQuickAgentRequests('Automnia is closing. Check the conversation before retrying; the request may have started.')
   if (quitCleanupComplete || !hasSingleInstanceLock) return
   event.preventDefault()
   void performQuitCleanup().catch((err) => {

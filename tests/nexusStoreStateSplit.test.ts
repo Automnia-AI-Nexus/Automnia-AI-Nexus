@@ -320,6 +320,23 @@ test('command-console draft helpers own draft storage and retired-agent cleanup'
   assert.equal(readCommandConsoleDraft(unrelatedKey, storage), 'keep me')
 })
 
+test('retiring an agent does not delete drafts for other agents with similar IDs', () => {
+  const storage = new MemoryDraftStorage()
+  const keys = [
+    makeCommandConsoleDraftStorageKey('direct:ann'),
+    makeCommandConsoleDraftStorageKey('direct:joann'),
+    makeCommandConsoleDraftStorageKey('selected:ann,mark'),
+    makeCommandConsoleDraftStorageKey('party:joann,mark'),
+    makeCommandConsoleDraftStorageKey('direct:announcement'),
+    makeCommandConsoleDraftStorageKey('future-route:ann'),
+  ]
+  for (const key of keys) storage.setItem(key, 'saved draft')
+  assert.equal(removeCommandConsoleDraftsForAgent('ANN', storage), 2)
+  assert.equal(storage.getItem(keys[0]), null)
+  assert.equal(storage.getItem(keys[2]), null)
+  for (const index of [1, 3, 4, 5]) assert.equal(storage.getItem(keys[index]), 'saved draft')
+})
+
 test('command-console queued response helpers own session keys, queue labels, and patch durations', () => {
   assert.equal(commandConsoleSessionKey('alpha'), 'agent:alpha:control-center:console')
   assert.deepEqual(queueProgressLines(1, 3), [

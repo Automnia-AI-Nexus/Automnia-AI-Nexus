@@ -55,6 +55,21 @@ test('quick composer waits for file reads, previews images, and retains a failed
   assert.equal(ui.ids['file-list'].children.length, 1)
 })
 
+test('quick composer does not submit while an input method is composing', () => {
+  const ui = composer()
+  let submissions = 0
+  let prevented = 0
+  ui.ids['quick-agent-form'].requestSubmit = () => { submissions += 1 }
+  const keydown = ui.ids.prompt.listeners.keydown
+  keydown({ key: 'Enter', isComposing: true, preventDefault() { prevented += 1 } })
+  keydown({ key: 'Enter', keyCode: 229, preventDefault() { prevented += 1 } })
+  assert.equal(submissions, 0)
+  assert.equal(prevented, 0)
+  keydown({ key: 'Enter', preventDefault() { prevented += 1 } })
+  assert.equal(submissions, 1)
+  assert.equal(prevented, 1)
+})
+
 test('image worker preserves transparency-capable formats', async () => {
   let type
   let result

@@ -40,6 +40,7 @@ Object.defineProperty(globalThis, 'window', {
 })
 
 const { apiErrorMessage, apiRequest } = await import('../src/api/client')
+const { patchTelegramSettings } = await import('../src/api/plugins')
 
 test('invalid successful responses become a safe contract failure without automatic retries', async () => {
   queueFetchResult(new Response(JSON.stringify({ ok: true, data: { private: 'never display this' } }), { status: 200 }))
@@ -243,6 +244,25 @@ test('body-stream AbortError retains the timeout that actually caused it', async
   const result = await apiRequest('/api/slow-body', { timeoutMs: 5 })
   assert.equal(result.ok, false)
   if (!result.ok) assert.equal(result.error.code, 'timeout')
+})
+
+test('Telegram settings apply timeout covers the bounded config revision retry', async () => {
+  const observedTimeouts: number[] = []
+  const originalSetTimeout = window.setTimeout
+  window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+    if (typeof timeout === 'number') observedTimeouts.push(timeout)
+    return originalSetTimeout(handler, timeout, ...args)
+  }) as typeof window.setTimeout
+  queueFetchResult(new Response(JSON.stringify({ ok: true, data: { saved: true } }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  }))
+  try {
+    await patchTelegramSettings({ streamingMode: 'partial' }, ['streamingMode'])
+  } finally {
+    window.setTimeout = originalSetTimeout
+  }
+  assert.ok(observedTimeouts.includes(620_000))
 })
 
 test('unserializable request bodies return a failure without leaking a deadline timer', async () => {

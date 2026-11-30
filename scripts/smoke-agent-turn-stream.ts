@@ -151,6 +151,27 @@ async function readFirstSseFrame(response: Response) {
   }
 }
 
+async function readUntilReplayGap(response: Response) {
+  assert.ok(response.body, 'Expected streaming response body.')
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSseFrameParser()
+  const frames: ReturnType<typeof parser.push> = []
+  const timeout = setTimeout(() => { void reader.cancel() }, 3000)
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      frames.push(...parser.push(decoder.decode(value, { stream: true })))
+      if (frames.some((frame) => frame.event === 'replay-gap')) break
+    }
+    return frames
+  } finally {
+    clearTimeout(timeout)
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
 function assertStreamHeaders(response: Response) {
   assert.equal(response.status, 200)
   assert.match(response.headers.get('content-type') || '', /^text\/event-stream\b/)
@@ -310,6 +331,13 @@ async function main() {
       body: JSON.stringify({ agent: 'hn-architect', message: 'Continue across refresh', responseId }),
     })
     await readFirstSseFrame(detached)
+    const duplicate = await fetch(`http://127.0.0.1:${port}/api/openclaw/agent-turn/stream`, {
+      method: 'POST', headers: streamHeaders('abort'),
+      body: JSON.stringify({ agent: 'hn-architect', message: 'Duplicate active turn', responseId }),
+    })
+    assert.equal(duplicate.status, 409)
+    const duplicatePayload = await duplicate.json() as { error?: { code?: string } }
+    assert.equal(duplicatePayload.error?.code, 'resource_conflict')
     const detachedMarker = await waitForJsonFile<AgentTurnStreamAbortMarker>(abortMarkerPath, 8000)
     assert.equal(detachedMarker.aborted, false)
     const recovered = await fetch(`http://127.0.0.1:${port}/api/openclaw/clawtalk-console/stream`, {
@@ -329,11 +357,12 @@ async function main() {
     const finalRecovery = await fetch(`http://127.0.0.1:${port}/api/openclaw/clawtalk-console/stream`, {
       headers: { Authorization: `Bearer ${smokeAuthToken}`, 'Last-Event-ID': 'expired-cursor' },
     })
-    const finalRecoveredFrame = await readFirstSseFrame(finalRecovery)
-    const finalRestored = JSON.parse(finalRecoveredFrame.data)
+    const replayFrames = await readUntilReplayGap(finalRecovery)
+    const finalRestored = JSON.parse(replayFrames[0].data)
     assert.equal(finalRestored.responseId, responseId)
     assert.equal(finalRestored.event, 'final')
     assert.equal(finalRestored.text, 'Mock gateway reply complete.')
+    assert.ok(replayFrames.some((frame) => frame.event === 'replay-gap'), 'an expired cursor should be reported')
 
     rmSync(abortMarkerPath)
     const stoppable = await fetch(`http://127.0.0.1:${port}/api/openclaw/agent-turn/stream`, {

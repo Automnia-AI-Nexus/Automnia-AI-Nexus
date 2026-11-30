@@ -15,7 +15,8 @@ function parseFrames(buffer: string, flush = false): { frames: UpstreamSseFrame[
     let event: string | undefined
     for (const line of rawFrame.split('\n')) {
       if (line.startsWith('event:')) event = line.slice(6).trim()
-      if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+      if (line === 'data') dataLines.push('')
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
     }
     if (dataLines.length) frames.push({ event, data: dataLines.join('\n') })
   }
@@ -55,16 +56,16 @@ export async function readUpstreamSse(
       buffer += decoded
       const parsed = parseFrames(buffer)
       buffer = parsed.rest
-      if (buffer.length > maxFrameChars) throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars without an SSE boundary.`)
       const terminal = deliver(parsed.frames)
       if (terminal !== true) return terminal
+      if (buffer.length > maxFrameChars) throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars without an SSE boundary.`)
     }
     buffer += decoder.decode()
     const terminal = deliver(parseFrames(`${buffer}\n\n`, true).frames)
     return terminal === true ? 'eof' as const : terminal
   } finally {
     try {
-      if (!reachedEof) await reader.cancel().catch(() => undefined)
+      if (!reachedEof) void reader.cancel().catch(() => undefined)
     } finally {
       reader.releaseLock()
     }
@@ -79,6 +80,7 @@ export async function readCompatibleSseCompletion(
   let content = ''
   let reasoningContent = ''
   let completed = false
+  let finishReason = ''
   const terminal = await readUpstreamSse(response, (frame) => {
     let payload: {
       error?: { message?: string } | string
@@ -103,9 +105,14 @@ export async function readCompatibleSseCompletion(
     reasoningContent += reasoning
     content += text
     if (text) emitText(text)
-    if (choice?.finish_reason) completed = true
+    if (choice?.finish_reason) {
+      completed = true
+      finishReason = choice.finish_reason
+    }
   })
   if (!completed && terminal !== 'done') throw new Error('Provider stream ended before confirming completion. Retry the request.')
+  if (finishReason === 'length') throw new Error('The provider reached its output limit before completing the answer. Review the partial response before continuing.')
+  if (finishReason === 'content_filter') throw new Error('The provider stopped the response due to content filtering. Review any partial response before continuing.')
   if (!content.trim()) throw new Error('Provider completed without an answer. Retry the request.')
   return { content, ...(reasoningContent ? { reasoningContent } : {}) }
 }

@@ -125,6 +125,8 @@ type GatewayChatRunWaiter = {
   streamedText: string
   message: string
   recoveryPending: boolean
+  recoveryVersion: number
+  recoveryInFlight: boolean
   aliases: Set<string>
   resolve: (payload: Record<string, unknown>) => void
   reject: (error: Error) => void
@@ -153,7 +155,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   isGatewayHealthy: () => Promise<boolean>
   getOpenClawAgentRunDefaultsReady: () => boolean
   ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<void>
-  gatewayChatAttachmentsFromTurnAttachments: (attachments: unknown[] | undefined) => Promise<Record<string, unknown>[]>
+  gatewayChatAttachmentsFromTurnAttachments: (attachments: unknown[] | undefined, signal?: AbortSignal) => Promise<Record<string, unknown>[]>
   normalizeFastMode: (value: GatewayChatFastModePreference | undefined) => GatewayChatOpenClawFastMode | null
   beginGatewayChatRun: (params: {
     runId: string
@@ -234,6 +236,29 @@ export function gatewayChatAbortError(message = 'gateway chat run aborted') {
   return Object.assign(new Error(message), { name: 'AbortError' })
 }
 
+function waitForGatewayChatPreparation<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(gatewayChatAbortError('gateway chat run aborted during preparation'))
+  return new Promise<T>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', onAbort)
+    const onAbort = () => {
+      cleanup()
+      reject(gatewayChatAbortError('gateway chat run aborted during preparation'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        cleanup()
+        resolve(value)
+      },
+      (error) => {
+        cleanup()
+        reject(error)
+      },
+    )
+  })
+}
+
 export class LightweightGatewayClient implements GatewayClientLike {
   private ws: LightweightWebSocket | null = null
   private closed = false
@@ -242,6 +267,9 @@ export class LightweightGatewayClient implements GatewayClientLike {
   private connectRetryTimer: NodeJS.Timeout | null = null
   private reconnectAttempt = 0
   private socketGeneration = 0
+  private handshakeTimer: NodeJS.Timeout | null = null
+  private heartbeatTimer: NodeJS.Timeout | null = null
+  private lastFrameAt = 0
   private readonly options: LightweightGatewayClientOptions
 
   constructor(options: LightweightGatewayClientOptions) {
@@ -272,12 +300,21 @@ export class LightweightGatewayClient implements GatewayClientLike {
     }
     const generation = ++this.socketGeneration
     this.ws = ws
+    this.lastSeq = null
+    this.clearSocketTimers()
+    this.handshakeTimer = setTimeout(() => {
+      if (generation !== this.socketGeneration || this.ws !== ws) return
+      this.options.onConnectError?.(new Error('gateway websocket handshake timed out'))
+      this.reconnectSocket(ws)
+    }, this.options.preauthHandshakeTimeoutMs || this.options.requestTimeoutMs)
+    this.handshakeTimer.unref?.()
     ws.addEventListener('open', () => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.sendConnect()
     })
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
+      this.lastFrameAt = Date.now()
       this.handleFrameData(event.data)
     })
     ws.addEventListener('error', (event: unknown) => {
@@ -287,6 +324,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     ws.addEventListener('close', (event: { code?: number; reason?: string }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.ws = null
+      this.clearSocketTimers()
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))
@@ -295,6 +333,42 @@ export class LightweightGatewayClient implements GatewayClientLike {
         this.scheduleReconnect()
       }
     })
+  }
+
+  private clearSocketTimers() {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
+    this.handshakeTimer = null
+    this.heartbeatTimer = null
+  }
+
+  private reconnectSocket(ws: LightweightWebSocket) {
+    if (this.closed || this.ws !== ws) return
+    // Retire this socket immediately: a dead transport may never emit close.
+    this.ws = null
+    this.socketGeneration += 1
+    this.clearSocketTimers()
+    this.rejectAll(new Error('gateway client disconnected: transport recovery'))
+    try { ws.close?.() } catch { /* Reconnection does not depend on close. */ }
+    this.options.onClose?.(0, 'transport recovery')
+    this.scheduleReconnect()
+  }
+
+  private monitorHeartbeat(hello: unknown) {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+    this.handshakeTimer = null
+    const policy = isLooseRecord(hello) && isLooseRecord(hello.policy) ? hello.policy : null
+    const tickIntervalMs = policy?.tickIntervalMs
+    // Only expect ticks when the server advertises them. An idle connection
+    // remains open indefinitely while its normal Gateway ticks keep arriving.
+    if (typeof tickIntervalMs !== 'number' || !Number.isFinite(tickIntervalMs) || tickIntervalMs <= 0) return
+    const silenceMs = Math.max(120_000, tickIntervalMs * 4)
+    this.lastFrameAt = Date.now()
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws && Date.now() - this.lastFrameAt > silenceMs) this.reconnectSocket(this.ws)
+    }, Math.min(tickIntervalMs, 30_000))
+    this.heartbeatTimer.unref?.()
   }
 
   private scheduleReconnect() {
@@ -310,6 +384,8 @@ export class LightweightGatewayClient implements GatewayClientLike {
 
   stop(): void {
     this.closed = true
+    this.clearSocketTimers()
+    this.socketGeneration += 1
     if (this.connectRetryTimer) {
       clearTimeout(this.connectRetryTimer)
       this.connectRetryTimer = null
@@ -361,6 +437,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
 
   private sendConnect() {
     if (this.closed) return
+    const ws = this.ws
     this.request('connect', {
       minProtocol: this.options.minProtocol,
       maxProtocol: this.options.maxProtocol,
@@ -387,7 +464,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
       const retryAfterMs = typeof (error as Error & { retryAfterMs?: unknown }).retryAfterMs === 'number'
         ? Math.max(250, Math.min(10_000, Number((error as Error & { retryAfterMs?: number }).retryAfterMs)))
         : 0
-      if (this.closed) return
+      if (this.closed || this.ws !== ws) return
       if ((error as Error & { retryable?: boolean }).retryable && retryAfterMs > 0) {
         if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
         this.connectRetryTimer = setTimeout(() => {
@@ -398,6 +475,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
         return
       }
       this.options.onConnectError?.(error as Error)
+      if (ws) this.reconnectSocket(ws)
     })
   }
 
@@ -444,6 +522,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     if (frame.ok === true) {
       if (pending.method === 'connect') {
         this.reconnectAttempt = 0
+        this.monitorHeartbeat(frame.payload)
         this.options.onHelloOk?.(frame.payload)
       }
       pending.resolve(frame.payload)
@@ -579,6 +658,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
 
   let gatewayClientState: GatewayClientState | null = null
   let gatewayClientConnectPromise: Promise<GatewayClientState> | null = null
+  let gatewayClientEpoch = 0
   let gatewayClientGeneration = 0
   let prewarmPromise: Promise<void> | null = null
   let prewarmTimer: NodeJS.Timeout | null = null
@@ -647,6 +727,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     }
 
     return {
+      connection: gatewayClientState?.ready ? 'connected' as const : gatewayClientState ? 'reconnecting' as const : 'idle' as const,
       activeRuns: gatewayChatRunWaiters.size,
       activeObservers,
       oldestRunAgeMs,
@@ -1050,6 +1131,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       state.resolveReady = resolve
       state.rejectReady = reject
     })
+    // Reconnect can fail while no turn is waiting (for example overnight).
+    // Observe every readiness generation without swallowing awaiters' errors.
+    void state.readyPromise.catch(() => undefined)
   }
 
   function resetGatewayReadyPromiseAfterFailure(state: GatewayClientState, error: Error) {
@@ -1058,9 +1142,11 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     rejectReady?.(error)
   }
 
-  function markGatewayChatWaitersForRecovery() {
+  function markGatewayChatWaitersForRecovery(notify = true) {
     for (const waiter of gatewayChatRunWaiters.values()) {
       waiter.recoveryPending = true
+      waiter.recoveryVersion += 1
+      if (!notify) continue
       const observer = streamObserver(waiter.streamObserverId)
       try {
         observer?.emit('status', {
@@ -1228,7 +1314,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   async function reconcileGatewayChatWaiterAfterReconnect(state: GatewayClientState, waiter: GatewayChatRunWaiter) {
-    if (!waiter.recoveryPending || gatewayChatRunWaiters.get(waiter.runId) !== waiter || !state.ready) return
+    if (!waiter.recoveryPending || waiter.recoveryInFlight || gatewayChatRunWaiters.get(waiter.runId) !== waiter || !state.ready) return
+    const recoveryVersion = waiter.recoveryVersion
+    waiter.recoveryInFlight = true
     try {
       const snapshot = await state.client.request('chat.startup', {
         sessionKey: waiter.sessionKey,
@@ -1241,7 +1329,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const activeRun = isLooseRecord(snapshot.inFlightRun) ? snapshot.inFlightRun : null
       const activeRunId = typeof activeRun?.runId === 'string' ? activeRun.runId.trim() : ''
       if (activeRunId === waiter.runId) {
-        waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
         return
       }
 
@@ -1250,19 +1338,25 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         && gatewayHistoryInputRunId(message) === waiter.runId)
       if (activeRunId && acceptedInputStillPresent) {
         addGatewayChatRunAlias(waiter, activeRunId)
-        waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
         return
       }
 
       const terminal = gatewayHistoryTerminalPayload(messages, waiter.runId)
       if (terminal) {
-        waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
         handleGatewayClientEvent({ event: 'chat', payload: terminal })
         return
       }
 
     } catch (error) {
       options.pushGatewayLog('gateway', `could not reconcile accepted run ${waiter.runId} after reconnect: ${options.redactSensitiveText(String(error))}`, 'warning')
+    } finally {
+      waiter.recoveryInFlight = false
+      if (waiter.recoveryPending && waiter.recoveryVersion !== recoveryVersion
+        && gatewayChatRunWaiters.get(waiter.runId) === waiter && state.ready) {
+        queueMicrotask(() => void reconcileGatewayChatWaiterAfterReconnect(state, waiter))
+      }
     }
   }
 
@@ -1273,8 +1367,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   function waitForGatewayReady(state: GatewayClientState, timeoutMs: number, signal?: AbortSignal) {
-    if (state.ready) return Promise.resolve()
     if (signal?.aborted) return Promise.reject(Object.assign(new Error('gateway client connection aborted'), { name: 'AbortError' }))
+    if (state.ready) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         cleanup()
@@ -1314,6 +1408,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   function stopClient(reason = 'control center shutdown') {
+    gatewayClientEpoch += 1
     const error = gatewayChatAbortError(reason)
     abortAndRejectGatewayChatWaiters(reason)
     closeGatewayChatStreamObservers(reason)
@@ -1364,17 +1459,26 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   async function startClient(): Promise<GatewayClientState> {
-    if (options.isShuttingDown()) throw gatewayChatAbortError('control center is shutting down')
+    const epoch = gatewayClientEpoch
+    const ensureCurrent = () => {
+      if (epoch !== gatewayClientEpoch || options.isShuttingDown()) throw gatewayChatAbortError('gateway client startup was interrupted')
+    }
+    ensureCurrent()
     options.startGatewayHealthMonitor()
-    if (!(await options.isGatewayHealthy())) {
+    const healthy = await options.isGatewayHealthy()
+    ensureCurrent()
+    if (!healthy) {
       await options.ensureGatewayRunning()
-      if (!(await options.isGatewayHealthy())) {
+      ensureCurrent()
+      const ready = await options.isGatewayHealthy()
+      ensureCurrent()
+      if (!ready) {
         throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
       }
     }
 
     stopStaleClient()
-    if (options.isShuttingDown()) throw gatewayChatAbortError('control center is shutting down')
+    ensureCurrent()
 
     const gatewayAuth = options.getGatewayAuthEnv()
     const state = {} as GatewayClientState
@@ -1420,13 +1524,17 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           )
           return
         }
-        if (!state.ready) resetGatewayReadyPromiseAfterFailure(state, error)
+        // Keep the initial bounded readiness wait across transient transport
+        // retries. Otherwise the first refused socket stops its own reconnect.
+        if (!state.ready && (state.connectedOnce || !/^gateway websocket\b/i.test(error.message))) {
+          resetGatewayReadyPromiseAfterFailure(state, error)
+        }
         options.pushGatewayLog('gateway', `control center gateway client connect error: ${options.redactSensitiveText(String(error))}`, 'warning')
       },
       onClose: (_code: number, reason: string) => {
         if (gatewayClientState?.generation !== state.generation) return
         const error = new Error(`gateway client disconnected: ${reason || 'no reason'}`)
-        resetGatewayReadyPromiseAfterFailure(state, error)
+        if (state.connectedOnce) resetGatewayReadyPromiseAfterFailure(state, error)
         markGatewayChatWaitersForRecovery()
       },
       onReconnectPaused: (info: unknown) => {
@@ -1436,20 +1544,25 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       onGap: (info: unknown) => {
         if (gatewayClientState?.generation !== state.generation) return
         options.pushGatewayLog('gateway', `control center gateway event gap: ${options.redactSensitiveText(JSON.stringify(info))}`, 'warning')
+        markGatewayChatWaitersForRecovery(false)
+        if (state.ready) queueMicrotask(() => reconcileGatewayChatWaitersAfterReconnect(state))
       },
     })
     state.client = client
     gatewayClientState = state
 
-    client.start()
-    if (options.isShuttingDown()) {
-      state.client.stop()
-      gatewayClientState = null
-      throw gatewayChatAbortError('control center is shutting down')
+    try {
+      client.start()
+      ensureCurrent()
+    } catch (error) {
+      try { state.client.stop() } catch { /* Preserve the startup error. */ }
+      if (gatewayClientState?.generation === state.generation) gatewayClientState = null
+      throw error
     }
 
     try {
       await waitForGatewayReady(state, readyTimeoutMs)
+      ensureCurrent()
       return state
     } catch (error) {
       if (gatewayClientState?.generation === state.generation && !state.ready) {
@@ -1465,6 +1578,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   async function ensureClient(signal?: AbortSignal): Promise<GatewayClientState> {
+    if (signal?.aborted) throw gatewayChatAbortError('gateway client connection aborted')
     if (gatewayClientState?.ready) return gatewayClientState
     if (gatewayClientState?.connectedOnce) {
       const reconnectingState = gatewayClientState
@@ -1473,14 +1587,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       return ensureClient(signal)
     }
     if (!gatewayClientConnectPromise) {
-      gatewayClientConnectPromise = startClient().finally(() => {
-        gatewayClientConnectPromise = null
+      const connecting = startClient().finally(() => {
+        if (gatewayClientConnectPromise === connecting) gatewayClientConnectPromise = null
       })
+      gatewayClientConnectPromise = connecting
     }
     return waitForGatewayClientConnect(gatewayClientConnectPromise, signal)
   }
 
-  function prewarm(reason = 'startup') {
+  function prewarm(reason = 'startup', runtimeDefaultsReady = false) {
     if (options.isShuttingDown()) return Promise.resolve()
     if (!options.gatewayAgentSessionsEnabled || options.forceLocalAgentRuntime || !options.gatewayChatClientEnabled) {
       return Promise.resolve()
@@ -1488,17 +1603,16 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (gatewayClientState?.ready && options.getOpenClawAgentRunDefaultsReady()) return Promise.resolve()
     if (prewarmPromise) return prewarmPromise
 
-    prewarmPromise = (async () => {
+    const epoch = gatewayClientEpoch
+    const warming = (async () => {
       const startedAt = nowMs()
-      await options.ensureOpenclawAgentRunConfigDefaults()
-      if (options.isShuttingDown()) return
-      await options.ensureGatewayRunning()
-      if (options.isShuttingDown()) return
-      options.startGatewayHealthMonitor()
-      if (!(await options.isGatewayHealthy())) {
-        throw new Error('gateway health check failed during prewarm')
-      }
+      if (!runtimeDefaultsReady) await options.ensureOpenclawAgentRunConfigDefaults()
+      if (epoch !== gatewayClientEpoch || options.isShuttingDown()) return
+      // Client startup owns the bounded health probe and starts/rechecks the
+      // Gateway only when needed. Probing here too made a healthy prewarm pay
+      // for the same readiness check twice before connecting.
       await ensureClient()
+      if (epoch !== gatewayClientEpoch || options.isShuttingDown()) return
       prewarmedAt = new Date().toISOString()
       const elapsedMs = nowMs() - startedAt
       log.log(`[gateway] control center chat prewarmed (${reason}) in ${elapsedMs}ms`)
@@ -1506,10 +1620,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     })().catch((error) => {
       log.warn(`[gateway] control center chat prewarm skipped (${reason}): ${options.redactSensitiveText(String(error))}`)
     }).finally(() => {
-      prewarmPromise = null
+      if (prewarmPromise === warming) prewarmPromise = null
     })
-
-    return prewarmPromise
+    prewarmPromise = warming
+    return warming
   }
 
   function schedulePrewarm(reason = 'startup', delayMs = 1500) {
@@ -1573,7 +1687,11 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       agentId: params.agentId,
       messageId: params.messageId,
       maxChars: messageGetMaxChars,
-    }, { timeoutMs: 10_000, signal: params.signal }).catch(() => null)
+    }, { timeoutMs: 10_000, signal: params.signal }).catch(() => {
+      if (params.signal?.aborted) throw gatewayChatAbortError()
+      return null
+    })
+    params.signal?.throwIfAborted()
     if (!isLooseRecord(response) || response.ok !== true) return ''
     const text = options.sanitizeUserVisibleRuntimeText(gatewayChatMessageText(response.message))
     return isVisibleGatewayAssistantText(text) && !isGatewayHistoryPlaceholder(text) ? text : ''
@@ -1586,6 +1704,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     signal?: AbortSignal
   }) {
     const state = await ensureClient(params.signal)
+    params.signal?.throwIfAborted()
     const sessionKey = gatewayChatSessionKey(params.agentId, params.sessionId, params.requestedSessionKey)
     const response = await state.client.request('sessions.compact', {
       key: sessionKey,
@@ -1634,6 +1753,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         streamedText: '',
         message: params.message,
         recoveryPending: false,
+        recoveryVersion: 0,
+        recoveryInFlight: false,
         aliases: new Set<string>(),
         timer,
         resolve: (payload) => {
@@ -1673,10 +1794,13 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     fastMode?: GatewayChatFastModePreference
     timeoutMs: number
     cwd: string
+    agentRunDefaultsReady?: boolean
     streamObserverId?: string
     signal?: AbortSignal
   }): Promise<GatewayChatTurnResult> {
+    params.signal?.throwIfAborted()
     await options.waitForGatewayAdmission?.(params.signal)
+    params.signal?.throwIfAborted()
     // Startup prewarming is also a turn barrier. The UI can become
     // interactive before the background startup task finishes; the first
     // message must join that same promise instead of triggering lifecycle
@@ -1684,13 +1808,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const runId = randomUUID()
     const agentName = params.agentName?.trim() || params.agentId
     const sessionKey = gatewayChatSessionKey(params.agentId, params.sessionId, params.requestedSessionKey, params.freshSession)
-    const [, attachments] = await Promise.all([
-      Promise.all([
-        options.ensureOpenclawAgentRunConfigDefaults(params.agentId),
-        prewarm('first-message'),
-      ]),
-      options.gatewayChatAttachmentsFromTurnAttachments(params.attachments),
+    const preparation = Promise.all([
+      prewarm('first-message', params.agentRunDefaultsReady === true),
+      options.gatewayChatAttachmentsFromTurnAttachments(params.attachments, params.signal),
     ])
+    const [, attachments] = await waitForGatewayChatPreparation(preparation, params.signal)
+    params.signal?.throwIfAborted()
     streamObserver(params.streamObserverId)?.emit('progress', {
       transport: 'gateway-chat',
       liveTokens: true,
@@ -1706,6 +1829,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     // client were being prepared. Recheck immediately before recording the
     // run so restarts can drain cleanly without losing a just-submitted turn.
     await options.waitForGatewayAdmission?.(params.signal)
+    params.signal?.throwIfAborted()
     const runRecord = options.beginGatewayChatRun({
       runId,
       agentId: params.agentId,
@@ -1719,6 +1843,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // The run is tracked before connecting so a restart requested during
       // connection setup sees this admitted turn and waits for it to finish.
       state = await ensureClient(params.signal)
+      params.signal?.throwIfAborted()
     } catch (error) {
       const aborted = params.signal?.aborted === true
       const shapedError = aborted
@@ -1871,14 +1996,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // partial terminal payloads, where it supplies the display-normalized
       // transcript entry and a possible chat.message.get expansion.
       const shouldReadHistory = !finalTextIsVisible
+      if (shouldReadHistory) params.signal?.throwIfAborted()
       const history = shouldReadHistory
         ? await state.client.request('chat.history', {
             sessionKey,
             agentId: params.agentId,
             limit: historyLimit,
             maxChars: historyMaxChars,
-          }, { timeoutMs: 10_000 }).catch(() => null)
+          }, { timeoutMs: 10_000, signal: params.signal }).catch(() => {
+            if (params.signal?.aborted) throw gatewayChatAbortError()
+            return null
+          })
         : null
+      params.signal?.throwIfAborted()
       const historyReply = gatewayChatHistoryReply(history)
       const fullHistoryText = historyReply.placeholder || !historyReply.text
         ? await readGatewayChatMessageText({

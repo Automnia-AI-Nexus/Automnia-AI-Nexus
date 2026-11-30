@@ -196,7 +196,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
 
               {agent && activePartyIds.length > 1 && (
                 <select
-                  className="party-slot-position"
+                  className="sr-only focus:not-sr-only"
                   value={slot}
                   disabled={missionRunning}
                   aria-label={`Move ${agent.name} to a party slot`}

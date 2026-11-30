@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
 import test from 'node:test'
 
 const main = readFileSync('electron/main.cjs', 'utf8')
@@ -10,6 +10,37 @@ const server = readFileSync('server/controlPlane.ts', 'utf8')
 function section(source: string, start: string, end: string) {
   return source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
 }
+
+test('desktop supervision retains live children and catches exits during startup', () => {
+  const restarts: string[] = []
+  const children: Array<EventEmitter & { pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
+  const context = vm.createContext({
+    isQuitting: false, startupFailed: false, startingUp: false, serverProcess: null,
+    controlServerEntry: '', serverStartupOutputTail: '',
+    process: { execPath: 'node', env: {}, resourcesPath: '', platform: 'win32', pid: 1 },
+    path: { dirname: () => '.' }, console: { log() {}, error() {} },
+    scheduleControlServerRestart: (reason: string) => restarts.push(reason), pipeServerOutput() {},
+    spawn: () => {
+      const child = Object.assign(new EventEmitter(), { pid: 42 as number | undefined, exitCode: null, signalCode: null, killed: false })
+      children.push(child)
+      return child
+    },
+  })
+  vm.runInContext(section(main, 'function startControlServerProcess(', 'function waitForSpawnedControlServer('), context)
+  vm.runInContext("startControlServerProcess('server')", context)
+  children[0].emit('error', new Error('nonfatal child error'))
+  assert.equal(context.serverProcess, children[0])
+  context.serverProcess = null
+  vm.runInContext("startControlServerProcess('server')", context)
+  children[0].emit('exit', 1, null)
+  assert.equal(restarts.length, 0, 'an old child must not restart over its replacement')
+  children[1].pid = undefined
+  children[1].emit('error', new Error('spawn failed'))
+  assert.match(restarts[0], /failed to spawn/)
+  context.startingUp = true
+  vm.runInContext('finishDesktopStartup()', context)
+  assert.match(restarts[1], /exited during desktop startup/)
+})
 
 test('desktop escalates the owned process group even after its leader exits', async () => {
   const signals: Array<[number, string]> = []
@@ -51,19 +82,23 @@ test('startup failures receive full quit cleanup; second instances do not touch 
     let prevented = false
     let cleanups = 0
     let clipboardMonitorStops = 0
+    let pendingResult: { ok: boolean; message: string } | undefined
     const context = vm.createContext({
       appendDesktopDiagnostic() {}, gpuRecoveryRelaunchRequested: false,
       startupFailed: true, isQuitting: false, quitCleanupComplete: false,
       hasSingleInstanceLock: hasLock, ELECTRON_E2E: false,
       stopQuickAgentHook() {}, stopQuickAgentClipboardImageMonitor: () => { clipboardMonitorStops++ }, hideQuickAgentWindow() {},
-      quickAgentPendingRequests: new Map(), clearTimeout() {},
+      quickAgentPendingRequests: new Map([['pending', { timer: 1, resolve: (result: { ok: boolean; message: string }) => { pendingResult = result } }]]), clearTimeout() {},
       performQuitCleanup: () => { cleanups++; return Promise.resolve() },
       app: { on: (_event: string, handler: (event: unknown) => void) => handler({ preventDefault: () => { prevented = true } }), exit() {} },
     })
+    vm.runInContext(section(main, 'function failPendingQuickAgentRequests(', 'let rendererWindowRecreationAttempted'), context)
     vm.runInContext(section(main, "app.on('before-quit'", "app.on('window-all-closed'"), context)
     assert.equal(prevented, hasLock)
     assert.equal(cleanups, hasLock ? 1 : 0)
     assert.equal(clipboardMonitorStops, 1)
+    assert.equal(pendingResult?.ok, false)
+    assert.match(pendingResult?.message || '', /check the conversation/i)
   }
 })
 

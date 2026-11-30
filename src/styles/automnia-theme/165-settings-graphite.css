@@ -923,3 +923,11 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="settings"].dui-settings-p
     & .dui-settings-nav { border-right: 0 !important; border-bottom: 1px solid #30363b !important; }
   }
 }
+
+@media (forced-colors: active) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="settings"][data-ui-revision="settings-v2"].dui-settings-panel.dui-settings-polished .dui-settings-toggle input:focus-visible + i {
+    outline: 2px solid CanvasText !important;
+    outline-offset: 2px !important;
+    forced-color-adjust: none;
+  }
+}
