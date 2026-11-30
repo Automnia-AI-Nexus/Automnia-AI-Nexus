@@ -11,6 +11,32 @@ function section(source: string, start: string, end: string) {
   return source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
 }
 
+test('desktop API restart retries use capped exponential backoff', () => {
+  const delays: number[] = []
+  for (let attempt = 1; attempt <= 7; attempt += 1) {
+    const context = vm.createContext({
+      isQuitting: false,
+      startupFailed: false,
+      startingUp: false,
+      serverRestartTimer: null,
+      serverRestartInFlight: false,
+      serverRestartAttempts: attempt - 1,
+      controlServerEntry: 'server',
+      SERVER_RESTART_BASE_DELAY_MS: 1000,
+      SERVER_RESTART_MAX_DELAY_MS: 10_000,
+      setTimeout: (_callback: () => void, delay: number) => {
+        delays.push(delay)
+        return { unref() {} }
+      },
+      console: { warn() {} },
+    })
+    vm.runInContext(section(main, 'function scheduleControlServerRestart(', 'function startControlServerProcess('), context)
+    vm.runInContext("scheduleControlServerRestart('simulated crash')", context)
+  }
+
+  assert.deepEqual(delays, [1000, 2000, 4000, 8000, 10_000, 10_000, 10_000])
+})
+
 test('desktop supervision retains live children and catches exits during startup', () => {
   const restarts: string[] = []
   const children: Array<EventEmitter & { pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
