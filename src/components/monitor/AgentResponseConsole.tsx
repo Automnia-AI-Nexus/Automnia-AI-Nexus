@@ -14,7 +14,7 @@ import { apiErrorMessage, apiRequest } from '../../api/client'
 import { isUploadResponse } from '../../api/responseValidation'
 import { compressAttachmentImage } from './attachmentImage'
 import { abortRuntimeRun, restartGatewayRuntime, useRuntimeSummaryStatus } from '../../hooks/useRuntimeStatus'
-import type { GatewayStabilityStatus, RuntimeRun, RuntimeStatus } from '../../hooks/useRuntimeStatus'
+import type { GatewayStabilityStatus, RuntimeRun } from '../../hooks/useRuntimeStatus'
 import {
   commandConsoleQueueAgeMs,
   isCommandConsoleQueueStale,
@@ -41,6 +41,7 @@ import { createSseFrameParser } from '../../utils/sseStream'
 import { releaseStreamReader } from '../../utils/releaseStreamReader'
 import { automniaRelayModelLabel, resolveLicenseEntitlement } from '../../utils/licenseEntitlement'
 import { formatAutomniaCredits } from '../../utils/creditDisplay'
+import { buildGatewayStartupNotice } from '../../utils/gatewayStartupNotice'
 import {
   decodeAudioToMono16Khz,
   friendlyMicrophoneError,
@@ -348,85 +349,6 @@ function timestampMs(value?: string) {
   if (!value) return 0
   const parsed = new Date(value).getTime()
   return Number.isFinite(parsed) ? parsed : 0
-}
-
-type GatewayStartupNotice = {
-  phase: string
-  state: 'working' | 'ready' | 'attention'
-  message: string
-  elapsedMs: number
-}
-
-const GATEWAY_STARTUP_READY_DISPLAY_MS = 15_000
-
-function buildGatewayStartupNotice(status?: RuntimeStatus | null): GatewayStartupNotice | null {
-  const gateway = status?.gateway
-  if (!gateway) return null
-
-  const timeline = gateway.startup?.timeline || []
-  const latest = timeline.at(-1)
-  const latestAt = timestampMs(latest?.timestamp)
-  const startupStartedAt = timestampMs(gateway.startup?.startedAt || gateway.lastStartedAt || undefined)
-  const elapsedMs = Math.max(
-    latest?.elapsedMs || 0,
-    startupStartedAt ? Date.now() - startupStartedAt : 0,
-  )
-  const startupInProgress = gateway.state === 'starting' ||
-    gateway.state === 'restarting' ||
-    gateway.ensureInFlight ||
-    gateway.restartScheduled ||
-    (gateway.startupGraceRemainingMs || 0) > 0
-  const recentlyReady = gateway.healthy &&
-    latest?.phase === 'healthy' &&
-    latest.status === 'completed' &&
-    latestAt > 0 &&
-    Date.now() - latestAt <= GATEWAY_STARTUP_READY_DISPLAY_MS
-
-  if (!startupInProgress && !recentlyReady) return null
-
-  if (gateway.healthy && (recentlyReady || latest?.phase === 'healthy')) {
-    return {
-      phase: 'healthy',
-      state: 'ready',
-      message: 'The Gateway is online and healthy. Your agents and channel routes are ready to use.',
-      elapsedMs,
-    }
-  }
-
-  if (latest?.status === 'failed') {
-    return {
-      phase: latest.phase || 'startup',
-      state: 'attention',
-      message: 'The Gateway needs another moment to start. I’m checking the next recovery step now.',
-      elapsedMs,
-    }
-  }
-
-  if (latest?.status === 'warning') {
-    return {
-      phase: latest.phase || 'startup',
-      state: 'attention',
-      message: 'One startup check needs attention, but I’m continuing to verify that the Gateway can serve your agents.',
-      elapsedMs,
-    }
-  }
-
-  const phase = latest?.phase || 'requested'
-  const messageByPhase: Record<string, string> = {
-    requested: 'I’m bringing the Gateway online and will keep checking it until it is ready for work.',
-    config: 'I’m checking the Gateway configuration before bringing your agents online.',
-    registry: 'I’m refreshing Gateway plugins and channel support, then I’ll verify the Gateway health.',
-    spawned: 'The Gateway process is starting. I’m waiting for it to report that it can accept work.',
-    http: 'The Gateway is listening. I’m confirming that it is ready for agent work.',
-    ready: 'The Gateway reported ready. I’m running one final health check before handing it over.',
-    prewarm: 'The Gateway is online. I’m warming the agent runtime so your first message starts smoothly.',
-  }
-  return {
-    phase,
-    state: 'working',
-    message: messageByPhase[phase] || 'I’m bringing the Gateway online and checking its health for you.',
-    elapsedMs,
-  }
 }
 
 function latestRunActivityMs(entry: AgentResponse) {
