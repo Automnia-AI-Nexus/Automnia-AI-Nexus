@@ -525,18 +525,21 @@ measure or reproduce before modifying behavior.
     Work: centralize redaction fixtures for tokens, URLs, paths, and headers.
     Proof: snapshot suite has zero unredacted secret markers.
 
-50. [Evidence first, P1] Audit plugin inventory calls for startup side
-    effects.
+50. [Implemented, P1] Keep passive plugin inventory reads non-mutating and
+    coalesce cold cache initialization.
     Target: plugin inventory/runtime services.
-    Work: distinguish read-only inventory from repair/activation and never
-    invoke the latter for passive UI refresh.
-    Proof: fake CLI log shows no mutation command on refresh.
+    Work: simultaneous first-time inventory reads now share one disk-cache
+    lookup and bundled-manifest scan before publishing the process cache. The
+    background CLI refresh remains a read-only `plugins list --json` call.
+    Proof: a two-caller cold-cache regression verifies one bootstrap cache
+    write, one OpenClaw list refresh, and no mutation command.
 
-51. [Evidence first, P1] Avoid redundant model-catalog refreshes.
+51. [Implemented, P1] Prevent stale model catalogs after settings revisions.
     Target: model catalog service and settings selectors.
-    Work: key cache invalidation to auth/config/plugin revisions; coalesce
-    concurrent reads but never hold stale catalog after a revision change.
-    Proof: revision transition test.
+    Work: discard and reload an in-flight catalog result if auth/config/plugin
+    invalidation advances its revision before publication.
+    Proof: a gated stale-refresh regression confirms the new catalog is
+    published and the pre-invalidation result is discarded.
 
 52. [Evidence first, P1] Show model readiness as a separate state.
     Target: model picker and runtime status projection.

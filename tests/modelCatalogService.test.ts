@@ -14,6 +14,7 @@ type HarnessOptions = {
   configuredProviders?: string[]
   openClawModels?: unknown
   openClawUnavailable?: boolean
+  runOpenClaw?: (args: string[], timeoutMs: number) => Promise<{ code: number; stdout: string; stderr: string }>
 }
 
 function clone<T>(value: T): T {
@@ -43,10 +44,10 @@ function createHarness(options: HarnessOptions = {}) {
     isProviderConfigured: (provider) => state.configuredProviders.has(provider),
     now: () => state.now,
     readOpenclawConfig: async () => state.config,
-    runOpenClaw: async () => {
+    runOpenClaw: options.runOpenClaw || (async () => {
       if (options.openClawUnavailable) return { code: 1, stdout: '', stderr: 'unavailable' }
       return { code: 0, stdout: JSON.stringify(options.openClawModels ?? { models: [] }) }
-    },
+    }),
     streamingCapabilityForModel: (modelId) => ({
       supported: true,
       provider: modelId.split('/')[0] || 'model',
@@ -267,6 +268,48 @@ test('refresh falls back to configured models when OpenClaw listing is unavailab
   const cache = await service.refreshAvailableModelsCache()
   assert.equal(cache.source, 'config')
   assert.ok(cache.models.some((model) => model.id === 'openai/gpt-5.4-mini' && model.alias === 'mini-from-config'))
+})
+
+test('refresh reloads the catalog when invalidated while an older refresh is in flight', async () => {
+  let resolveFirstRun!: (result: { code: number; stdout: string; stderr: string }) => void
+  let markFirstRunStarted!: () => void
+  const firstRunStarted = new Promise<void>((resolve) => {
+    markFirstRunStarted = resolve
+  })
+  let runCount = 0
+  const { service } = createHarness({
+    runOpenClaw: async () => {
+      runCount += 1
+      if (runCount === 1) {
+        markFirstRunStarted()
+        return await new Promise((resolve) => {
+          resolveFirstRun = resolve
+        })
+      }
+      return {
+        code: 0,
+        stdout: JSON.stringify({ models: [{ id: 'anthropic/current', alias: 'current' }] }),
+        stderr: '',
+      }
+    },
+  })
+
+  const refresh = service.refreshAvailableModelsCache()
+  await firstRunStarted
+  const coalescedRefresh = service.refreshAvailableModelsCache()
+  service.invalidateAvailableModelsForAuthChange()
+  resolveFirstRun({
+    code: 0,
+    stdout: JSON.stringify({ models: [{ id: 'anthropic/stale', alias: 'stale' }] }),
+    stderr: '',
+  })
+
+  const [cache, coalescedCache] = await Promise.all([refresh, coalescedRefresh])
+  assert.equal(coalescedCache, cache)
+  assert.equal(runCount, 2)
+  assert.ok(cache.models.some((model) => model.id === 'anthropic/current'))
+  assert.equal(cache.models.some((model) => model.id === 'anthropic/stale'), false)
+  assert.equal(service.getFastAvailableModelsCatalog().models.some((model) => model.id === 'anthropic/current'), true)
 })
 
 test('configured model allowlist normalizes provider entries and skips unsafe models', () => {

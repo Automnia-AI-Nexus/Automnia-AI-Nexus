@@ -491,6 +491,7 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
   let availableModelsCache: AvailableModelCatalogCache | null = null
   let availableModelsRefreshPromise: Promise<AvailableModelCatalogCache> | null = null
   let availableModelsRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  let availableModelsRevision = 0
 
   function ensureConfiguredModelAllowlist(config: ModelCatalogOpenClawConfig, modelIds: string[]) {
     const canonicalIds = Array.from(
@@ -598,15 +599,20 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
     if (availableModelsRefreshPromise) return availableModelsRefreshPromise
 
     availableModelsRefreshPromise = (async () => {
-      const loaded = await loadAvailableModelsFromOpenClaw()
-      const refreshedAt = nowMs()
-      const cache: AvailableModelCatalogCache = {
-        ...loaded,
-        refreshedAt,
-        expiresAt: refreshedAt + cacheMs,
+      while (true) {
+        const revision = availableModelsRevision
+        const loaded = await loadAvailableModelsFromOpenClaw()
+        if (revision !== availableModelsRevision) continue
+
+        const refreshedAt = nowMs()
+        const cache: AvailableModelCatalogCache = {
+          ...loaded,
+          refreshedAt,
+          expiresAt: refreshedAt + cacheMs,
+        }
+        availableModelsCache = cache
+        return cache
       }
-      availableModelsCache = cache
-      return cache
     })().finally(() => {
       availableModelsRefreshPromise = null
     })
@@ -626,11 +632,12 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
   }
 
   function invalidateAvailableModelsForAuthChange() {
-    availableModelsCache = null
+    invalidateAvailableModels()
     scheduleAvailableModelsCacheRefresh()
   }
 
   function invalidateAvailableModels() {
+    availableModelsRevision += 1
     availableModelsCache = null
   }
 

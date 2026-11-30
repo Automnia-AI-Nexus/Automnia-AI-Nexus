@@ -1151,6 +1151,9 @@ function buildPluginControlEntry(
 export function createPluginInventoryService(options: PluginInventoryServiceOptions): PluginInventoryService {
   const cacheMs = options.cacheMs ?? DEFAULT_PLUGIN_LIST_CACHE_MS
   let pluginListCache: PluginListCacheEntry | null = null
+  // Several runtime/status callers can arrive before the first async disk and
+  // bundled-manifest scan completes, so coalesce cache bootstrap separately.
+  let pluginListBootstrapPromise: Promise<PluginListCacheEntry> | null = null
   let pluginListRefreshPromise: Promise<PluginListCacheEntry> | null = null
   const warn = options.warn || ((message, error) => console.warn(message, error))
 
@@ -1449,6 +1452,34 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
     })
   }
 
+  async function ensureInitialPluginListCache(refreshedAt: number, cliError?: string): Promise<PluginListCacheEntry> {
+    if (pluginListCache) return pluginListCache
+    if (pluginListBootstrapPromise) return pluginListBootstrapPromise
+
+    const bootstrap = (async () => {
+      const diskCache = await readPluginListDiskCache()
+      if (diskCache) {
+        pluginListCache = diskCache
+        return diskCache
+      }
+
+      const cache = await createBundledCache(refreshedAt, cliError)
+      await writePluginListDiskCache(cache).catch((error) => {
+        warn('Failed to write bundled plugin list cache:', error)
+      })
+      pluginListCache = cache
+      refreshPluginListCacheInBackground()
+      return cache
+    })()
+    pluginListBootstrapPromise = bootstrap
+
+    try {
+      return await bootstrap
+    } finally {
+      if (pluginListBootstrapPromise === bootstrap) pluginListBootstrapPromise = null
+    }
+  }
+
   async function createBundledCache(refreshedAt: number, cliError?: string): Promise<PluginListCacheEntry> {
     const startedAt = Date.now()
     const scan = await loadBundledPluginManifestList(startedAt + PLUGIN_INVENTORY_LIMITS.scanDurationMs)
@@ -1468,49 +1499,23 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
   }
 
   async function getPluginList(listOptions: { forceRefresh?: boolean } = {}): Promise<PluginListResult> {
+    const now = Date.now()
     if (listOptions.forceRefresh) {
-      const now = Date.now()
-      if (pluginListCache) {
-        refreshPluginListCacheInBackground()
-        return { ...pluginListCache, refreshing: true }
-      }
-
-      const diskCache = await readPluginListDiskCache()
-      if (diskCache) {
-        pluginListCache = diskCache
-        refreshPluginListCacheInBackground()
-        return { ...diskCache, refreshing: true }
-      }
-
-      const cache = await createBundledCache(now, 'OpenClaw plugin refresh is running in the background.')
-      pluginListCache = cache
-      await writePluginListDiskCache(cache).catch((error) => {
-        warn('Failed to write bundled plugin list cache:', error)
-      })
+      const cache = pluginListCache
+        ? pluginListCache
+        : await ensureInitialPluginListCache(now, 'OpenClaw plugin refresh is running in the background.')
       refreshPluginListCacheInBackground()
       return { ...cache, refreshing: true }
     }
 
-    const now = Date.now()
     if (pluginListCache) {
       if (pluginListCache.expiresAt <= now) refreshPluginListCacheInBackground()
       return { ...pluginListCache, refreshing: Boolean(pluginListRefreshPromise) }
     }
 
-    const diskCache = await readPluginListDiskCache()
-    if (diskCache) {
-      pluginListCache = diskCache
-      if (diskCache.expiresAt <= now) refreshPluginListCacheInBackground()
-      return { ...diskCache, refreshing: Boolean(pluginListRefreshPromise) }
-    }
-
-    const cache = await createBundledCache(now)
-    pluginListCache = cache
-    await writePluginListDiskCache(cache).catch((error) => {
-      warn('Failed to write bundled plugin list cache:', error)
-    })
-    refreshPluginListCacheInBackground()
-    return { ...cache, refreshing: true }
+    const cache = await ensureInitialPluginListCache(now)
+    if (cache.expiresAt <= now) refreshPluginListCacheInBackground()
+    return { ...cache, refreshing: Boolean(pluginListRefreshPromise) }
   }
 
   async function listPluginControls(listOptions: { forceRefresh?: boolean } = {}): Promise<PluginControlsPayload> {
