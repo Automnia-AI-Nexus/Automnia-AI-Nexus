@@ -974,6 +974,47 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
 })
 
+test('Gateway reconnect retries a transient terminal-history read failure', async () => {
+  let acceptedRunId = ''
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      if (startupCalls === 1) throw new Error('temporary startup snapshot failure')
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'recover a transient snapshot error' },
+          { role: 'assistant', __openclaw: { runId: acceptedRunId }, text: 'Recovered after retry' },
+        ],
+      }
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-reconnect-retry',
+    message: 'recover a transient snapshot error',
+    sessionId: 'session-reconnect-retry',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+  })
+
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onClose?.(1006, 'gateway starting')
+  await delay(0)
+  harness.clientOptions?.onHelloOk?.({ ok: true })
+
+  const result = await pending
+  assert.equal(startupCalls, 2)
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Recovered after retry/)
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.logs.some((entry) => entry.message.includes('temporary startup snapshot failure')), true)
+})
+
 test('Gateway event gaps reconcile saved terminal history without waiting for a disconnect', async () => {
   let acceptedRunId = ''
   const harness = createHarness({

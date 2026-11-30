@@ -83,6 +83,8 @@ type LightweightGatewayPendingRequest = {
 const MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT = 256
 const MAX_GATEWAY_CHAT_STREAMED_TEXT_CHARS = 256_000
 const GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS = 5 * 60_000
+const GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS = 1_000
+const GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS = 15_000
 
 export type GatewayClientState = {
   client: GatewayClientLike
@@ -130,6 +132,8 @@ type GatewayChatRunWaiter = {
   recoveryPending: boolean
   recoveryVersion: number
   recoveryInFlight: boolean
+  recoveryAttempts: number
+  recoveryRetryTimer: NodeJS.Timeout | null
   aliases: Set<string>
   resolve: (payload: Record<string, unknown>) => void
   reject: (error: Error) => void
@@ -790,6 +794,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const waiter = gatewayChatRunWaiters.get(runId)
     if (!waiter) return null
     gatewayChatRunWaiters.delete(runId)
+    if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+    waiter.recoveryRetryTimer = null
     for (const alias of waiter.aliases) gatewayChatRunAliases.delete(alias)
     waiter.aliases.clear()
     return waiter
@@ -1346,8 +1352,26 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
 
   async function reconcileGatewayChatWaiterAfterReconnect(state: GatewayClientState, waiter: GatewayChatRunWaiter) {
     if (!waiter.recoveryPending || waiter.recoveryInFlight || gatewayChatRunWaiters.get(waiter.runId) !== waiter || !state.ready) return
+    if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+    waiter.recoveryRetryTimer = null
     const recoveryVersion = waiter.recoveryVersion
     waiter.recoveryInFlight = true
+    const scheduleRetry = () => {
+      if (!waiter.recoveryPending || waiter.recoveryRetryTimer || gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      const delayMs = Math.min(
+        GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS * (2 ** Math.min(waiter.recoveryAttempts, 4)),
+        GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS,
+      )
+      waiter.recoveryAttempts += 1
+      waiter.recoveryRetryTimer = setTimeout(() => {
+        waiter.recoveryRetryTimer = null
+        const currentState = gatewayClientState
+        if (waiter.recoveryPending && currentState?.ready && gatewayChatRunWaiters.get(waiter.runId) === waiter) {
+          void reconcileGatewayChatWaiterAfterReconnect(currentState, waiter)
+        }
+      }, delayMs)
+      waiter.recoveryRetryTimer.unref?.()
+    }
     try {
       const snapshot = await state.client.request('chat.startup', {
         sessionKey: waiter.sessionKey,
@@ -1355,12 +1379,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         limit: 20,
         maxChars: 60_000,
       }, { timeoutMs: 15_000 })
-      if (!isLooseRecord(snapshot) || gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      if (gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
+      if (!isLooseRecord(snapshot)) {
+        scheduleRetry()
+        return
+      }
       const messages = Array.isArray(snapshot.messages) ? snapshot.messages : []
       const activeRun = isLooseRecord(snapshot.inFlightRun) ? snapshot.inFlightRun : null
       const activeRunId = typeof activeRun?.runId === 'string' ? activeRun.runId.trim() : ''
       if (activeRunId === waiter.runId) {
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         return
       }
 
@@ -1369,23 +1400,32 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         && gatewayHistoryInputRunId(message) === waiter.runId)
       if (activeRunId && acceptedInputStillPresent) {
         addGatewayChatRunAlias(waiter, activeRunId)
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         return
       }
 
       const terminal = gatewayHistoryTerminalPayload(messages, waiter.runId)
       if (terminal) {
-        if (waiter.recoveryVersion === recoveryVersion) waiter.recoveryPending = false
+        if (waiter.recoveryVersion === recoveryVersion) {
+          waiter.recoveryPending = false
+          waiter.recoveryAttempts = 0
+        }
         handleGatewayClientEvent({ event: 'chat', payload: terminal })
         return
       }
-
+      scheduleRetry()
     } catch (error) {
       options.pushGatewayLog('gateway', `could not reconcile accepted run ${waiter.runId} after reconnect: ${options.redactSensitiveText(String(error))}`, 'warning')
+      scheduleRetry()
     } finally {
       waiter.recoveryInFlight = false
       if (waiter.recoveryPending && waiter.recoveryVersion !== recoveryVersion
         && gatewayChatRunWaiters.get(waiter.runId) === waiter && state.ready) {
+        if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+        waiter.recoveryRetryTimer = null
         queueMicrotask(() => void reconcileGatewayChatWaiterAfterReconnect(state, waiter))
       }
     }
@@ -1782,6 +1822,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         recoveryPending: false,
         recoveryVersion: 0,
         recoveryInFlight: false,
+        recoveryAttempts: 0,
+        recoveryRetryTimer: null,
         aliases: new Set<string>(),
         timer,
         resolve: (payload) => {
@@ -1800,6 +1842,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       }
       const cleanup = () => {
         clearTimeout(timer)
+        if (waiter.recoveryRetryTimer) clearTimeout(waiter.recoveryRetryTimer)
+        waiter.recoveryRetryTimer = null
         for (const startupTimer of waiter.execStartupTimers.values()) clearTimeout(startupTimer)
         waiter.execStartupTimers.clear()
         params.signal?.removeEventListener('abort', onAbort)
