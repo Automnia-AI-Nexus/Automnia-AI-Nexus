@@ -220,6 +220,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayRestartTimer: NodeJS.Timeout | null = null
   let gatewayRestartCount = 0
   let gatewayDatabaseRepairAttempted = false
+  let gatewayInvalidConfigRecoveryAttempted = false
+  let gatewayInvalidConfigRecoverySequence = 0
   let gatewayEnsureInFlight: Promise<boolean> | null = null
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
@@ -409,11 +411,52 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   function markGatewayHealthy(): void {
     const firstManagedHealth = Boolean(gatewayProcess && gatewayProcessOwnedByControlCenter && !gatewayProcessHasBeenHealthy)
+    resetGatewayInvalidConfigRecovery()
     if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
     gatewayListenerUnresponsive = false
     gatewayLastHealthyAt = new Date().toISOString()
     if (gatewayProcess && gatewayProcessOwnedByControlCenter) gatewayProcessHasBeenHealthy = true
     if (firstManagedHealth) publishGatewayStartupTrace('health-confirmed')
+  }
+
+  function resetGatewayInvalidConfigRecovery(): void {
+    gatewayInvalidConfigRecoveryAttempted = false
+    gatewayInvalidConfigRecoverySequence += 1
+  }
+
+  function recoverAfterInvalidConfigExit(): void {
+    if (gatewayInvalidConfigRecoveryAttempted) {
+      pauseAutoRestart()
+      options.pushGatewayLog(
+        'lifecycle',
+        'Gateway exited again after invalid-config recovery; automatic retries are paused until a manual start or restart.',
+        'warning',
+      )
+      return
+    }
+
+    gatewayInvalidConfigRecoveryAttempted = true
+    const recoverySequence = ++gatewayInvalidConfigRecoverySequence
+    pauseAutoRestart()
+    options.pushGatewayLog(
+      'lifecycle',
+      'Gateway exited with invalid config output; validating and repairing config before one retry.',
+      'warning',
+    )
+    void options.prepareOpenClawConfigForGatewayStartup('gateway invalid-config exit').then((configReady) => {
+      if (recoverySequence !== gatewayInvalidConfigRecoverySequence || options.isShuttingDown() || gatewayManuallyStopped) return
+      if (!configReady) return
+
+      resumeAutoRestart()
+      gatewayRestartCount = 0
+      options.pushGatewayLog('lifecycle', 'Gateway config validation passed after startup exit; scheduling one recovery retry.')
+      scheduleGatewayRestart('gateway config validated after invalid-config exit')
+    }).catch((error) => {
+      if (recoverySequence !== gatewayInvalidConfigRecoverySequence || options.isShuttingDown() || gatewayManuallyStopped) return
+      pauseAutoRestart()
+      const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
+      options.pushGatewayLog('lifecycle', `Gateway config recovery failed; automatic retries remain paused: ${detail}`, 'warning')
+    })
   }
 
   function recordGatewayRestartLifecycleLedger(
@@ -925,7 +968,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
             return
           }
           if (sawInvalidConfig) {
-            options.pushGatewayLog('lifecycle', 'gateway exited after invalid config; startup repair will handle retry')
+            recoverAfterInvalidConfigExit()
             return
           }
           const ensureGeneration = gatewayEnsureGeneration
@@ -991,6 +1034,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       return ensureGatewayReady(explicit)
     }
     if (explicit) {
+      resetGatewayInvalidConfigRecovery()
       gatewayManuallyStopped = false
       gatewayDatabaseRepairAttempted = false
       resumeAutoRestart()
@@ -1265,15 +1309,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       log.error('[gateway] failed to start:', err)
       options.pushGatewayLog('lifecycle', `failed to start: ${String(err)}`)
       recordGatewayStartupEvent('failed', 'failed', `Gateway startup failed: ${String(err)}`)
-      if (options.isInvalidOpenClawConfigText(String(err))) {
-        const repaired = await options.prepareOpenClawConfigForGatewayStartup('gateway invalid-config recovery')
-        if (repaired && !options.isShuttingDown()) {
-          options.pushGatewayLog('lifecycle', 'retrying gateway startup after config repair')
-          setTimeout(() => {
-            void ensureGatewayRunningIfAllowed()
-          }, 500).unref?.()
-        }
-      }
       if (!gatewayProcess) gatewayStartupGraceUntilMs = 0
       if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
         markGatewayRestartOutcome('failed')
@@ -1523,6 +1558,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (gatewayManuallyStopped && !optionsArg.allowExternalTakeover) {
       return Promise.resolve({ restarted: false, detail: 'Gateway was stopped manually. Start it from the Runtime Monitor.' })
     }
+    resetGatewayInvalidConfigRecovery()
     if (pluginOfflineMutationPending > 0) {
       return pluginOfflineMutationQueue.then(() => tryRestartGatewayService(optionsArg))
     }
