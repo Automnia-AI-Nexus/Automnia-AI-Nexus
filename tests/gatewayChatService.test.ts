@@ -79,9 +79,12 @@ function createHarness(options: {
     fastAutoOnSeconds: 60,
     getGatewayAuthEnv: () => ({ OPENCLAW_GATEWAY_TOKEN: 'test-token' }),
     isShuttingDown: () => false,
-    ensureGatewayRunning: async (initialHealthCheckKnownUnhealthy) => {
+    ensureGatewayReady: async (initialHealthCheckResult) => {
       ensuredGateway += 1
-      ensureHealthHints.push(initialHealthCheckKnownUnhealthy === true)
+      ensureHealthHints.push(initialHealthCheckResult === true)
+      if (initialHealthCheckResult === true) return true
+      healthChecks += 1
+      return options.healthCheck ? options.healthCheck() : true
     },
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => {
@@ -234,7 +237,7 @@ test('idle reconnect failures do not create unhandled readiness rejections and s
   }
   harness.clientOptions?.onHelloOk?.({})
   assert.equal(await harness.service.ensureClient(), original)
-  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.ensuredGateway, 1)
   assert.equal(harness.healthChecks, 1)
   assert.equal(harness.stopped, false)
   harness.service.stopClient('test complete')
@@ -321,7 +324,7 @@ test('healthy Gateway prewarm shares the client startup health probe', async () 
   const harness = createHarness()
   await harness.service.prewarm('healthy')
   assert.equal(harness.healthChecks, 1)
-  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need another start request')
+  assert.equal(harness.ensuredGateway, 1, 'readiness still passes through lifecycle serialization')
   assert.ok(harness.client)
   harness.service.stopClient('test complete')
 })
@@ -332,7 +335,7 @@ test('Gateway prewarm starts an offline Gateway and verifies it before connectin
   await harness.service.prewarm('offline')
   assert.equal(harness.healthChecks, 2)
   assert.equal(harness.ensuredGateway, 1)
-  assert.deepEqual(harness.ensureHealthHints, [true])
+  assert.deepEqual(harness.ensureHealthHints, [false])
   assert.ok(harness.client)
   harness.service.stopClient('test complete')
 })
@@ -481,7 +484,7 @@ test('runTurn sends Gateway chat payloads and uses a visible terminal reply with
   const send = harness.requests.find((request) => request.method === 'chat.send')
   assert.ok(send)
   assert.deepEqual(harness.ensuredAgentIds, [], 'Gateway chat should reuse the defaults prepared by the agent-turn layer')
-  assert.equal(harness.ensuredGateway, 0, 'a healthy Gateway does not need a redundant start request')
+  assert.equal(harness.ensuredGateway, 1, 'a healthy Gateway still passes through lifecycle serialization')
   assert.equal(harness.healthChecks, 1, 'first-message prewarm and client startup share one health probe')
   assert.equal(harness.clientOptions?.clientName, 'gateway-client')
   assert.equal(harness.clientOptions?.mode, 'backend')

@@ -691,6 +691,38 @@ test('client startup reuses its recent failed health probe before checking the p
   assert.equal(harness.spawnCalls, 1)
 })
 
+test('ensureGatewayReady returns healthy without repeating the caller health probe', async () => {
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => ({ healthy: ++healthCalls === 1, payload: {} }),
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 1)
+  assert.equal(harness.spawnCalls, 0)
+})
+
+test('ensureGatewayReady starts a cold Gateway from a recent failed probe and reports readiness', async () => {
+  let spawned = false
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => { healthCalls += 1; return { healthy: spawned, payload: {} } },
+    onSpawn: () => { spawned = true },
+  })
+
+  const ready = await harness.service.ensureGatewayReady(false, false)
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 1)
+  assert.equal(harness.spawnCalls, 1)
+})
+
 test('ensureGatewayRunning preserves an occupied port even when listener PID lookup fails', async () => {
   const harness = createHarness({
     healthSequence: [false, false],

@@ -217,7 +217,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayRestartTimer: NodeJS.Timeout | null = null
   let gatewayRestartCount = 0
   let gatewayDatabaseRepairAttempted = false
-  let gatewayEnsureInFlight: Promise<void> | null = null
+  let gatewayEnsureInFlight: Promise<boolean> | null = null
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
   let gatewayEnsureStartedAtMs = 0
@@ -961,9 +961,15 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function ensureGatewayRunning(explicit = false, initialHealthCheckKnownUnhealthy = false): Promise<void> {
+    await ensureGatewayReady(explicit, initialHealthCheckKnownUnhealthy ? false : undefined)
+  }
+
+  async function ensureGatewayReady(explicit = false, initialHealthCheckResult?: boolean): Promise<boolean> {
     if (pluginOfflineMutationPending > 0) {
       await pluginOfflineMutationQueue
-      return ensureGatewayRunning(explicit)
+      // The health result can be stale after a plugin mutation takes the
+      // lifecycle lock. Probe again after the mutation completes.
+      return ensureGatewayReady(explicit)
     }
     if (explicit) {
       gatewayManuallyStopped = false
@@ -972,11 +978,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
     if (gatewayRestartInFlight) {
       await gatewayRestartInFlight
-      return
+      return isGatewayHealthy().catch(() => false)
     }
-    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
+    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return false
     startGatewayHealthMonitor()
-    return ensureGatewayRunningIfAllowed(initialHealthCheckKnownUnhealthy)
+    return ensureGatewayRunningIfAllowed(initialHealthCheckResult)
   }
 
   function isGatewayEnsureCurrent(generation: number): boolean {
@@ -1047,19 +1053,19 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
   }
 
-  async function ensureGatewayRunningIfAllowed(initialHealthCheckKnownUnhealthy = false): Promise<void> {
-    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
+  async function ensureGatewayRunningIfAllowed(initialHealthCheckResult?: boolean): Promise<boolean> {
+    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return false
     const generation = gatewayEnsureGeneration
     if (gatewayEnsureInFlight) {
       const pending = gatewayEnsureInFlight
       if (gatewayEnsureInFlightGeneration === generation) return pending
       await pending.catch(() => undefined)
-      if (!isGatewayEnsureCurrent(generation)) return
+      if (!isGatewayEnsureCurrent(generation)) return false
       return ensureGatewayRunningIfAllowed()
     }
     gatewayEnsureStartedAtMs = Date.now()
     gatewayEnsureInFlightGeneration = generation
-    gatewayEnsureInFlight = ensureGatewayRunningInner(generation, initialHealthCheckKnownUnhealthy).finally(() => {
+    gatewayEnsureInFlight = ensureGatewayRunningInner(generation, initialHealthCheckResult).finally(() => {
       gatewayEnsureInFlight = null
       gatewayEnsureInFlightGeneration = null
       gatewayEnsureStartedAtMs = 0
@@ -1067,26 +1073,28 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     return gatewayEnsureInFlight
   }
 
-  async function ensureGatewayRunningInner(generation: number, initialHealthCheckKnownUnhealthy = false): Promise<void> {
-    if (!isGatewayEnsureCurrent(generation)) return
-    if (!initialHealthCheckKnownUnhealthy && await isGatewayHealthy()) {
-      if (!isGatewayEnsureCurrent(generation)) return
+  async function ensureGatewayRunningInner(generation: number, initialHealthCheckResult?: boolean): Promise<boolean> {
+    if (!isGatewayEnsureCurrent(generation)) return false
+    const initiallyHealthy = initialHealthCheckResult === true
+      || (initialHealthCheckResult === undefined && await isGatewayHealthy())
+    if (initiallyHealthy) {
+      if (!isGatewayEnsureCurrent(generation)) return false
       gatewayStartupGraceUntilMs = 0
       if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
         markGatewayRestartOutcome('succeeded')
       }
-      return
+      return true
     }
 
     const existingGatewayPid = gatewayProcess?.pid
     if (existingGatewayPid && options.isPidAlive(existingGatewayPid)) {
-      if (await waitForGatewayStartupHealth()) return
-      if (!isGatewayEnsureCurrent(generation)) return
+      if (await waitForGatewayStartupHealth()) return isGatewayEnsureCurrent(generation)
+      if (!isGatewayEnsureCurrent(generation)) return false
       if (gatewayProcess?.pid === existingGatewayPid && options.isPidAlive(existingGatewayPid)) {
         const detail = `managed Gateway pid=${existingGatewayPid} is still running without confirmed health; refusing to spawn a duplicate`
         log.warn(`[gateway] ${detail}`)
         options.pushGatewayLog('lifecycle', detail)
-        return
+        return false
       }
     }
 
@@ -1107,9 +1115,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
           markGatewayRestartOutcome('failed')
         }
-        return
+        return false
       }
-      if (!maintenanceResult || !isGatewayEnsureCurrent(generation)) return
+      if (!maintenanceResult || !isGatewayEnsureCurrent(generation)) return false
     } else {
       const message = startupMaintenanceMode === 'deferred'
         ? 'Gateway startup maintenance deferred until after the listener is online'
@@ -1126,7 +1134,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     // no-op section; the TCP ownership check below catches a listener racing
     // with the pending spawn without paying a second HTTP health deadline.
     const healthy = startupMaintenanceMode === 'blocking' ? await isGatewayHealthy() : false
-    if (!isGatewayEnsureCurrent(generation)) return
+    if (!isGatewayEnsureCurrent(generation)) return false
     if (healthy) {
       const repairedRuntimeLabels = [
         repairedClawTalkManifests.length ? 'ClawTalk' : '',
@@ -1143,27 +1151,29 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         options.pushGatewayLog('lifecycle', detail)
         gatewayRestartCount = 0
         gatewayStartupGraceUntilMs = 0
-        return
+        return true
       } else {
         log.log(`[gateway] already healthy on port ${options.gatewayHttpPort}`)
         gatewayRestartCount = 0
         gatewayStartupGraceUntilMs = 0
-        return
+        return true
       }
     }
 
     const portBusy = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
-    if (!isGatewayEnsureCurrent(generation)) return
+    if (!isGatewayEnsureCurrent(generation)) return false
     if (portBusy) {
       const listenerPid = await gatewayListenerPidForPort(options.gatewayHttpPort).catch(() => null)
-      if (!isGatewayEnsureCurrent(generation)) return
-      if (listenerPid && options.isPidAlive(listenerPid) && await waitForExistingGatewayHealth(listenerPid)) {
-        return
+      if (!isGatewayEnsureCurrent(generation)) return false
+      if (listenerPid && options.isPidAlive(listenerPid)) {
+        const existingGatewayHealthy = await waitForExistingGatewayHealth(listenerPid)
+        if (!isGatewayEnsureCurrent(generation)) return false
+        if (existingGatewayHealthy) return true
       }
-      if (!isGatewayEnsureCurrent(generation)) return
+      if (!isGatewayEnsureCurrent(generation)) return false
 
       const stillListening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
-      if (!isGatewayEnsureCurrent(generation)) return
+      if (!isGatewayEnsureCurrent(generation)) return false
       if (stillListening) {
         if (!gatewayListenerUnresponsive) {
           options.pushGatewayLog('lifecycle', `Gateway port ${options.gatewayHttpPort} is occupied and did not answer its health check. Inspect the listener or use Restart Gateway.`, 'warning')
@@ -1172,7 +1182,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         gatewayStartupGraceUntilMs = 0
         if (gatewayLastRestartOutcome === 'started') markGatewayRestartOutcome('skipped')
         options.invalidateRuntimeStatusCache()
-        return
+        return false
       }
     }
 
@@ -1183,7 +1193,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           markGatewayRestartOutcome('failed')
         }
         recordGatewayStartupEvent('config', 'failed', 'OpenClaw config validation blocked Gateway startup')
-        return
+        return false
       }
       // OpenClaw reads its persisted cold registry during normal startup.
       // --refresh is a repair operation: launching a second CLI here repeats
@@ -1191,7 +1201,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       // Manifest repairs above and plugin install/config flows own refreshes.
       recordGatewayStartupEvent('spawned', 'started', 'Spawning Gateway process')
       const { pid } = await spawnGateway()
-      if (!isGatewayEnsureCurrent(generation) || gatewayProcess?.pid !== pid) return
+      if (!isGatewayEnsureCurrent(generation) || gatewayProcess?.pid !== pid) return false
       recordGatewayStartupEvent('spawned', 'completed', `Gateway process spawned with pid ${pid}`, { pid })
       log.log(`[gateway] started with pid ${pid}`)
       options.pushGatewayLog('lifecycle', `started with pid ${pid}`)
@@ -1220,9 +1230,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           markGatewayRestartOutcome('succeeded')
         }
         options.pushGatewayLog('lifecycle', `healthy on http://127.0.0.1:${options.gatewayHttpPort}`)
-        return
+        return true
       }
-      if (!gatewayProcess || gatewayProcess.pid !== pid || !isGatewayEnsureCurrent(generation)) return
+      if (!gatewayProcess || gatewayProcess.pid !== pid || !isGatewayEnsureCurrent(generation)) return false
       gatewayStartupGraceUntilMs = 0
       gatewayListenerUnresponsive = true
       options.invalidateRuntimeStatusCache()
@@ -1230,6 +1240,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       log.warn(`[gateway] ${detail}`)
       options.pushGatewayLog('lifecycle', detail)
       recordGatewayStartupEvent('warning', 'warning', detail, { pid })
+      return false
     } catch (err) {
       log.error('[gateway] failed to start:', err)
       options.pushGatewayLog('lifecycle', `failed to start: ${String(err)}`)
@@ -1247,6 +1258,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
         markGatewayRestartOutcome('failed')
       }
+      return false
     }
   }
 
@@ -1845,6 +1857,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     withGatewayStoppedForPluginMutation,
     waitForGatewayStartupHealthIfStarting,
     ensureGatewayRunning,
+    ensureGatewayReady,
   }
 }
 

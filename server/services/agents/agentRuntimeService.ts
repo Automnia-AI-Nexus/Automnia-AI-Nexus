@@ -70,7 +70,7 @@ export type AgentRuntimeServiceOptions = {
     },
   ) => Promise<AgentRuntimeResult>
   withAgentRuntimeFlags: (args: string[], options?: { mode?: AgentRuntimeFlagMode }) => string[]
-  ensureGatewayRunning: () => Promise<void>
+  ensureGatewayReady: () => Promise<boolean>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
   runControlCenterGatewayChatTurn: (params: {
@@ -152,6 +152,7 @@ export function createAgentRuntimeService(options: AgentRuntimeServiceOptions) {
       trigger,
       detail: options.redactSensitiveText(detail).trim().slice(0, 800),
     })
+    let gatewayReady = false
     try {
       if (usesGatewayChatClient && params.gatewayChat) {
         const gatewayChat = params.gatewayChat
@@ -189,11 +190,12 @@ export function createAgentRuntimeService(options: AgentRuntimeServiceOptions) {
             }
           }
         }
+        gatewayReady = await options.isGatewayHealthy()
       } else {
-        await options.ensureGatewayRunning()
         options.startGatewayHealthMonitor()
+        gatewayReady = await options.ensureGatewayReady()
       }
-      if (await options.isGatewayHealthy()) {
+      if (gatewayReady) {
         const gateway = await run('gateway')
         if (!shouldFallbackGatewayAgentRun(gateway)) {
           return {

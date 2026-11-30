@@ -548,7 +548,7 @@ test('agent runtime service uses the local runtime only when the fallback is exp
       return { stdout: 'local ok', stderr: '', code: 0 }
     },
     withAgentRuntimeFlags: (args, options) => options?.mode === 'local' ? ['agent', '--local', ...args.slice(1)] : args,
-    ensureGatewayRunning: async () => undefined,
+    ensureGatewayReady: async () => true,
     startGatewayHealthMonitor: () => {
       gatewayMonitorStarts += 1
     },
@@ -582,6 +582,93 @@ test('agent runtime service uses the local runtime only when the fallback is exp
   assert.doesNotMatch(JSON.stringify(result.runtimeFallback), /secret-123/)
 })
 
+test('healthy Gateway CLI turns use lifecycle readiness without a second service probe', async () => {
+  let healthChecks = 0
+  let ensureCalls = 0
+  let monitorStarts = 0
+  let gatewayRuns = 0
+  const service = createAgentRuntimeService({
+    controlCenterGatewayAgentSessions: true,
+    forceLocalAgentRuntime: false,
+    allowLocalAgentRuntimeFallback: false,
+    controlCenterGatewayChatClient: false,
+    gatewayHttpPort: 18789,
+    runOpenClawWithGeminiToolWritePolicy: async () => {
+      gatewayRuns += 1
+      return { stdout: 'gateway ok', stderr: '', code: 0 }
+    },
+    withAgentRuntimeFlags: (args) => args,
+    ensureGatewayReady: async () => { ensureCalls += 1; return await (async () => { healthChecks += 1; return true })() },
+    startGatewayHealthMonitor: () => { monitorStarts += 1 },
+    isGatewayHealthy: async () => { healthChecks += 1; return true },
+    runControlCenterGatewayChatTurn: async () => { throw new Error('not used') },
+    classifyFailureKind: () => undefined,
+    redactSensitiveText: (value) => value,
+  })
+
+  const result = await service.runControlCenterAgentRuntimeTurn({
+    agentId: 'agent-alpha',
+    message: 'inspect workspace',
+    context: { executionWorkspace: 'C:/workspace', doctrineWorkspace: 'C:/workspace/.openclaw/agents/agent-alpha' },
+    args: ['agent', '--agent', 'agent-alpha'],
+    timeoutMs: 1000,
+    cwd: 'C:/workspace',
+    signal: createAbortSignal(),
+  })
+
+  assert.equal(healthChecks, 1)
+  assert.equal(ensureCalls, 1)
+  assert.equal(monitorStarts, 1)
+  assert.equal(gatewayRuns, 1)
+  assert.equal(result.runtimeTransport, 'gateway')
+})
+
+test('offline Gateway CLI turns run only after lifecycle confirms startup readiness', async () => {
+  const healthSequence = [false, true]
+  const healthHints: boolean[] = []
+  let healthChecks = 0
+  let gatewayRuns = 0
+  const service = createAgentRuntimeService({
+    controlCenterGatewayAgentSessions: true,
+    forceLocalAgentRuntime: false,
+    allowLocalAgentRuntimeFallback: false,
+    controlCenterGatewayChatClient: false,
+    gatewayHttpPort: 18789,
+    runOpenClawWithGeminiToolWritePolicy: async () => {
+      gatewayRuns += 1
+      return { stdout: 'gateway ok', stderr: '', code: 0 }
+    },
+    withAgentRuntimeFlags: (args) => args,
+    ensureGatewayReady: async () => {
+      const initiallyHealthy = await (async () => { healthChecks += 1; return healthSequence.shift() === true })()
+      healthHints.push(initiallyHealthy)
+      if (initiallyHealthy) return true
+      healthChecks += 1
+      return healthSequence.shift() === true
+    },
+    startGatewayHealthMonitor: () => undefined,
+    isGatewayHealthy: async () => { healthChecks += 1; return healthSequence.shift() === true },
+    runControlCenterGatewayChatTurn: async () => { throw new Error('not used') },
+    classifyFailureKind: () => undefined,
+    redactSensitiveText: (value) => value,
+  })
+
+  const result = await service.runControlCenterAgentRuntimeTurn({
+    agentId: 'agent-alpha',
+    message: 'inspect workspace',
+    context: { executionWorkspace: 'C:/workspace', doctrineWorkspace: 'C:/workspace/.openclaw/agents/agent-alpha' },
+    args: ['agent', '--agent', 'agent-alpha'],
+    timeoutMs: 1000,
+    cwd: 'C:/workspace',
+    signal: createAbortSignal(),
+  })
+
+  assert.deepEqual(healthHints, [false])
+  assert.equal(healthChecks, 2)
+  assert.equal(gatewayRuns, 1)
+  assert.equal(result.runtimeTransport, 'gateway')
+})
+
 test('agent runtime service identifies a safe Gateway chat client to Gateway fallback', async () => {
   let gatewayCliRuns = 0
   const service = createAgentRuntimeService({
@@ -595,7 +682,7 @@ test('agent runtime service identifies a safe Gateway chat client to Gateway fal
       return { stdout: 'gateway agent reply', stderr: '', code: 0 }
     },
     withAgentRuntimeFlags: (args) => args,
-    ensureGatewayRunning: async () => undefined,
+    ensureGatewayReady: async () => true,
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => true,
     runControlCenterGatewayChatTurn: async () => {
@@ -641,8 +728,9 @@ test('agent runtime service keeps a console turn on a ready Gateway chat client'
       return { stdout: 'unexpected CLI turn', stderr: '', code: 0 }
     },
     withAgentRuntimeFlags: (args) => args,
-    ensureGatewayRunning: async () => {
+    ensureGatewayReady: async () => {
       gatewayEnsureCalls += 1
+      return true
     },
     startGatewayHealthMonitor: () => {
       gatewayMonitorStarts += 1
@@ -699,7 +787,7 @@ test('agent runtime service returns a recoverable Gateway error instead of start
       return { stdout: '', stderr: 'Gateway disconnected', code: 1, failureKind: 'gateway_disconnect' }
     },
     withAgentRuntimeFlags: (args, options) => options?.mode === 'local' ? ['agent', '--local', ...args.slice(1)] : args,
-    ensureGatewayRunning: async () => undefined,
+    ensureGatewayReady: async () => true,
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => true,
     runControlCenterGatewayChatTurn: async () => {
@@ -751,7 +839,7 @@ test('agent runtime service aborts before local fallback after Gateway failure',
       throw new Error('local fallback should not run after abort')
     },
     withAgentRuntimeFlags: (args, options) => options?.mode === 'local' ? ['agent', '--local', ...args.slice(1)] : args,
-    ensureGatewayRunning: async () => undefined,
+    ensureGatewayReady: async () => true,
     startGatewayHealthMonitor: () => undefined,
     isGatewayHealthy: async () => true,
     runControlCenterGatewayChatTurn: async () => {
@@ -1349,7 +1437,7 @@ test('an accepted or uncertain Gateway chat turn is never replayed through the C
         return { stdout: '', stderr: '', code: 0 }
       },
       withAgentRuntimeFlags: (args) => args,
-      ensureGatewayRunning: async () => undefined, startGatewayHealthMonitor: () => undefined,
+      ensureGatewayReady: async () => true, startGatewayHealthMonitor: () => undefined,
       isGatewayHealthy: async () => true,
       runControlCenterGatewayChatTurn: async () => {
         toolExecutions += 1
