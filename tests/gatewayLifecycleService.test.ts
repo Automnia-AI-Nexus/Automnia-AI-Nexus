@@ -657,6 +657,23 @@ test('fast startup skips integrity, plugin, lock, and config maintenance before 
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 
+test('fast startup does not repeat the failed health probe before checking the port and spawning', async () => {
+  let healthCalls = 0
+  const healthCallsAtSpawn: number[] = []
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    healthProbe: async () => ({ healthy: ++healthCalls > 1, payload: {} }),
+    onSpawn: () => healthCallsAtSpawn.push(healthCalls),
+  })
+
+  await harness.service.ensureGatewayRunning()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.deepEqual(healthCallsAtSpawn, [1])
+  assert.equal(healthCalls, 2)
+  assert.equal(harness.spawnCalls, 1)
+})
+
 test('ensureGatewayRunning preserves an occupied port even when listener PID lookup fails', async () => {
   const harness = createHarness({
     healthSequence: [false, false],

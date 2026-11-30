@@ -1120,7 +1120,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
     const repairedClawTalkManifests = maintenanceResult?.repairedClawTalkManifests || []
     const repairedTelegramRuntimes = maintenanceResult?.repairedTelegramRuntimes || []
-    const healthy = await isGatewayHealthy()
+    // Blocking maintenance can take long enough for another Gateway listener
+    // to become healthy while it runs, so confirm again only in that mode.
+    // Fast/deferred modes performed the same probe immediately before this
+    // no-op section; the TCP ownership check below catches a listener racing
+    // with the pending spawn without paying a second HTTP health deadline.
+    const healthy = startupMaintenanceMode === 'blocking' ? await isGatewayHealthy() : false
     if (!isGatewayEnsureCurrent(generation)) return
     if (healthy) {
       const repairedRuntimeLabels = [
