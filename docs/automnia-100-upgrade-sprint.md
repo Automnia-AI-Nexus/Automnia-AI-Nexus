@@ -1218,5 +1218,26 @@ than broadening a risky change.
   interactive-controls, and production-shell UI smokes; production client build.
   Read-only Gateway `/healthz` and `/readyz` returned HTTP 200. No live restart
   or provider-backed turn was performed.
-- Candidate 5 is on `codex/gateway-startup-phase-ui-20261130`, pending rebase
-  onto merged `main` at `e95690ca` and PR creation.
+- Candidate 5 merged in PR #188 as `98218e9e` after all current-head hosted
+  Control Plane, cross-platform, architecture, and report checks passed.
+
+## T-042 Current pulse (2026-11-30 09:40 EST)
+
+- A read-only scan of the newest 10,000 Gateway ledger events found a
+  concentrated invalid-config recovery loop in the 07:00–08:00 EST hour:
+  19 Gateway exits with code 78 and invalid-config output, followed by 18
+  automatic restart schedules. The lifecycle code logged that startup repair
+  would retry, but left auto-restart enabled; the health monitor could schedule
+  another start while the child was gone. This is historical evidence. The
+  current Gateway `/healthz` and `/readyz` both return HTTP 200, with readiness
+  true, no failing checks, and a non-degraded event loop.
+- The lifecycle now pauses auto-retry on invalid-config exit, runs the existing
+  config validation/repair path, and schedules one retry only when validation
+  succeeds. A repeated invalid-config exit pauses automatic retries until an
+  explicit start or restart. A sequence guard ignores stale repair results.
+- Verification: Gateway lifecycle suite 38/38; full unit suite 1,193 passed,
+  0 failed, 1 platform-dependent skip; server typecheck; changed-file ESLint;
+  Gateway lifecycle smoke. No live restart or provider-backed turn was run.
+- The fix is committed as `e7f3d7b4` on
+  `codex/gateway-invalid-config-retry-20261130`, based on merged `main` at
+  `98218e9e`; PR creation and hosted checks are next.
