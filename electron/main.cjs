@@ -268,6 +268,7 @@ let serverRestartCleanupChild = null
 let controlCenterLaunchToken = ''
 let lastTrayMenuSnapshot = []
 let serverStartupOutputTail = ''
+let serverStartupGeneration = 0
 let gpuRecoveryRelaunchRequested = false
 let desktopUpdater = null
 const SERVER_RESTART_BASE_DELAY_MS = 1000
@@ -2935,6 +2936,9 @@ function startControlServerProcess(serverEntry) {
   // Always retain server output: in packaged apps it is the only useful
   // explanation when the local API cannot start.
   const pipeLogs = true
+  // A replaced child's stdio can drain after its exit event. Fence those late
+  // chunks as soon as a newer spawn attempt takes ownership of diagnostics.
+  const outputGeneration = ++serverStartupGeneration
   serverStartupOutputTail = ''
   const child = spawn(process.execPath, [serverEntry], {
     cwd: path.dirname(process.execPath),
@@ -2953,8 +2957,12 @@ function startControlServerProcess(serverEntry) {
   })
 
   serverProcess = child
-  child.stdout?.on('data', (chunk) => pipeServerOutput('stdout', chunk))
-  child.stderr?.on('data', (chunk) => pipeServerOutput('stderr', chunk))
+  child.stdout?.on('data', (chunk) => {
+    if (outputGeneration === serverStartupGeneration) pipeServerOutput('stdout', chunk)
+  })
+  child.stderr?.on('data', (chunk) => {
+    if (outputGeneration === serverStartupGeneration) pipeServerOutput('stderr', chunk)
+  })
   child.once('error', (error) => {
     console.error('[automnia] API server process error:', error?.message || error)
     // A failed spawn does not necessarily emit exit. A child with a PID may
