@@ -35,6 +35,8 @@ type HarnessOptions = {
   healthProbe?: () => Promise<{ healthy: boolean; payload: unknown }>
   getActiveAgentRunCount?: () => number | null | Promise<number | null>
   repairGatewayDatabase?: () => Promise<boolean>
+  prepareOpenClawConfigForGatewayStartup?: (reason: string) => Promise<boolean>
+  isInvalidOpenClawConfigText?: (value: string) => boolean
 }
 
 function fakeChildProcess(onSpawn?: (child: ChildProcess) => void, pid = 4242): ChildProcess {
@@ -191,9 +193,9 @@ function createHarness(config: HarnessOptions = {}) {
     ensureGatewayStartupPluginDefaults: async (repairSummary) => {
       startupRepairSummaries.push(repairSummary || null)
     },
-    prepareOpenClawConfigForGatewayStartup: async () => true,
+    prepareOpenClawConfigForGatewayStartup: config.prepareOpenClawConfigForGatewayStartup || (async () => true),
     repairGatewayDatabase: config.repairGatewayDatabase,
-    isInvalidOpenClawConfigText: () => false,
+    isInvalidOpenClawConfigText: config.isInvalidOpenClawConfigText || (() => false),
     scheduleOpenClawSessionLockSweep: () => undefined,
     sweepOpenClawSessionLocks: async () => undefined,
     stopControlCenterGatewayClient: () => undefined,
@@ -938,6 +940,58 @@ test('settings restart keeps the same gateway until active runs finish', async (
   finished.resolve()
   assert.equal((await restart).restarted, true)
   assert.deepEqual(harness.processEvents, ['spawn:4243', 'terminate:4243', 'spawn:4244'])
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('invalid-config exits get one validated recovery retry before automatic retries pause', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let configRecoveryCalls = 0
+  let resolveConfigRecovery!: (configReady: boolean) => void
+  let configRecovery = Promise.resolve(true)
+  const harness = createHarness({
+    healthSequence: [false],
+    startupOutput: false,
+    startupHealthGraceMs: 0,
+    startupHealthConfirmTimeoutMs: 1,
+    isInvalidOpenClawConfigText: (value) => /invalid config/i.test(value),
+    prepareOpenClawConfigForGatewayStartup: async (reason) => {
+      configRecoveryCalls += 1
+      return reason === 'gateway invalid-config exit' ? configRecovery : true
+    },
+  })
+
+  assert.equal(await harness.service.ensureGatewayReady(), false)
+  const firstStartupValidationCalls = configRecoveryCalls
+  configRecovery = new Promise((resolve) => {
+    resolveConfigRecovery = resolve
+  })
+  const firstChild = harness.spawnedChildren[0]
+  firstChild?.stderr?.emit('data', Buffer.from('Invalid config: unsupported setting\n'))
+  firstChild?.emit('exit', 78, null)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(configRecoveryCalls, firstStartupValidationCalls + 1)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  context.mock.timers.tick(15_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false, 'health monitoring must not bypass config recovery')
+
+  resolveConfigRecovery(true)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, true)
+  assert.match(String(harness.service.gatewayStatusSnapshot(false).lastRestartReason), /config validated after invalid-config exit/)
+
+  harness.service.clearRestartTimer()
+  assert.equal(await harness.service.ensureGatewayReady(), false)
+  const secondStartupValidationCalls = configRecoveryCalls
+  const secondChild = harness.spawnedChildren[1]
+  secondChild?.stderr?.emit('data', Buffer.from('Invalid config: unsupported setting\n'))
+  secondChild?.emit('exit', 78, null)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(configRecoveryCalls, secondStartupValidationCalls, 'a repeated invalid-config exit should not trigger another automatic repair loop')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /automatic retries are paused until a manual start or restart/i)
   harness.service.stopGatewayHealthMonitor()
 })
 
