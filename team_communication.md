@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-26 22:32 EST (2026-11-27 03:32 UTC)
+- Current Date/Time: 2026-11-30 01:44 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -101,12 +101,16 @@
 | `server/controlPlane.ts` | Released | 23:34 EST | 23:51 EST | T-041 wire passive health-gated approval requests into the existing route |
 | `server/controlPlane.ts` | Released | 00:20 EST | 00:40 EST | T-041 consolidate default Gateway autostart and standby-client readiness into one path; merged in PR #173 |
 | `scripts/smoke-runtime-actions-control-plane.ts` | Released | 00:20 EST | 00:40 EST | T-041 guard against repeating the Gateway lifecycle readiness path before standby connection; merged in PR #173 |
-| `src/components/monitor/AgentResponseConsole.tsx` | Codex current execution | 00:40 EST | 01:40 EST | T-041 pause the fast Gateway summary poll while the mounted Chat workspace is hidden |
-| `src/components/layout/NexusShell.tsx` | Codex current execution | 00:40 EST | 01:40 EST | T-041 pass Chat tab visibility to the mounted console |
-| `scripts/smoke-runtime-status-control-plane.ts` | Codex current execution | 00:40 EST | 01:40 EST | T-041 guard that hidden Chat does not retain the fast Gateway summary poll |
-| `server/controlPlane.ts` | Codex current execution | 00:40 EST | 01:40 EST | T-041 avoid lifecycle starts from settings/session cleanup and reuse the known-unhealthy billing startup probe |
-| `scripts/smoke-openclaw-command-control-plane.ts` | Codex current execution | 00:40 EST | 01:40 EST | T-041 guard passive settings/session paths and known-unhealthy billing startup probe reuse |
-| `team_communication.md` | Codex current execution | 00:40 EST | 01:40 EST | T-041 record completed PR #173 checks and all PR #174 Gateway lifecycle fixes |
+| `src/components/monitor/AgentResponseConsole.tsx` | Released | 00:40 EST | 01:40 EST | T-041 hidden Chat poll gate merged in PR #174 (`7540b5c5`) |
+| `src/components/layout/NexusShell.tsx` | Released | 00:40 EST | 01:40 EST | T-041 Chat visibility wiring merged in PR #174 (`7540b5c5`) |
+| `scripts/smoke-runtime-status-control-plane.ts` | Released | 00:40 EST | 01:40 EST | T-041 hidden Chat poll regression merged in PR #174 (`7540b5c5`) |
+| `server/controlPlane.ts` | Released | 00:40 EST | 01:40 EST | T-041 passive settings/session paths and billing probe reuse merged in PR #174 (`7540b5c5`) |
+| `scripts/smoke-openclaw-command-control-plane.ts` | Released | 00:40 EST | 01:40 EST | T-041 passive path and billing probe regressions merged in PR #174 (`7540b5c5`) |
+| `team_communication.md` | Released | 00:40 EST | 01:40 EST | T-041 PR #174 coordination entry merged as `7540b5c5` |
+| `server/services/gateway/gatewayLifecycleService.ts` | Codex current execution | 01:46 EST | 02:46 EST | T-041 ignore stdout/stderr/error events from a Gateway child after replacement |
+| `tests/gatewayLifecycleService.test.ts` | Codex current execution | 01:46 EST | 02:46 EST | T-041 reproduce and prevent stale replaced-child output/error from changing current startup state |
+| `team_communication.md` | Codex current execution | 01:46 EST | 02:46 EST | T-041 coordinate stale Gateway child event regression and focused PR |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current execution | 01:46 EST | 02:46 EST | T-041 record completed stale startup-generation candidate and verification |
 | `tests/toolApprovalRoutes.test.ts` | Released | 23:34 EST | 23:51 EST | T-041 verify unavailable polls do not use auto-start and external approval requests remain visible |
 | `scripts/smoke-gateway-chat-service.ts` | Released | 23:34 EST | 23:51 EST | T-041 update the Gateway chat source contract for promoted connection attempts and passive startup guard |
 | `tests/lightweightGatewayClient.test.ts` | Released | 21:35 EST | 22:15 EST | T-041 socket error and stale retry regressions committed and pushed |
@@ -116,7 +120,7 @@
 
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
-- Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) gates Agent Chat's 5-second runtime summary poll on Chat visibility while preserving the 10-second shell status poll and mounted chat state. Telegram, billing-route, and plugin config hot patches use the healthy-only Gateway client path so stale probes cannot start Gateway; session close uses the same path so local cleanup stays local. Billing-route startup recovery now passes its known-unhealthy probe into lifecycle ensure instead of immediately repeating `/healthz`. Verification on the current head: 41 Gateway chat tests, the lifecycle known-unhealthy-probe regression, runtime-status and OpenClaw-command contract smokes, changed-file lint, app/server/Electron typecheck, and server build pass. Hosted checks are running; no live Gateway restart or provider-backed turn was performed.
+- Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
 - `2026-11-29 23:51 EST | Codex current pulse | T-041 passive approval startup fix`:
   - The always-mounted ToolApprovals poll used the explicit `ensureClient()` path; when no client was connected, an unhealthy health probe could start the Gateway without an agent turn. The GET poll now uses a passive connection path that reuses an existing client or connects only after `/healthz` is healthy, and never starts the lifecycle health monitor or Gateway. A concurrent explicit agent turn can promote a shared passive attempt and retry through normal startup if that connection fails.
   - Added service and route regressions for unhealthy passive checks, approval visibility from an externally started Gateway, overlapping explicit turns, and avoiding the auto-start route path. Verification: full unit suite 1,162 passed, 0 failed, 1 platform-dependent skip; unit coverage 86.83% lines, 80.94% functions, and 76.39% branches; app/server/Electron typecheck, changed-file lint, server bundle, Gateway Chat/lifecycle and agent-turn smokes, and the 148-test/20-contract OpenClaw integration matrix passed. No live Gateway restart or provider-backed turn was performed.

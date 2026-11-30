@@ -823,6 +823,33 @@ test('forced restart waits for an active startup before replacing the gateway', 
   assert.deepEqual(harness.processEvents, ['spawn:4243', 'terminate:4243', 'spawn:4244'])
 })
 
+test('output and errors from a replaced Gateway child cannot change current startup state', async () => {
+  const harness = createHarness({ healthFromActiveProcess: true })
+  await harness.service.ensureGatewayRunning()
+  const replacedChild = harness.spawnedChildren[0]
+  await new Promise((resolve) => setImmediate(resolve))
+
+  const restart = await harness.service.tryRestartGatewayService({ force: true, reason: 'unit stale child output' })
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(restart.restarted, true)
+  assert.equal(harness.spawnCalls, 2)
+  const timelineBeforeStaleEvents = harness.service.gatewayStatusSnapshot(true).startup.timeline
+  const logsBeforeStaleEvents = [...harness.logs]
+
+  replacedChild.stdout?.emit('data', Buffer.from('Gateway reported ready\n'))
+  replacedChild.stderr?.emit('data', Buffer.from(
+    'OpenClaw startup migrations are already running for this state directory; retry after 2026-11-30T02:00:00.000Z.\n',
+  ))
+  replacedChild.emit('error', new Error('late error from replaced Gateway process'))
+
+  const snapshot = harness.service.gatewayStatusSnapshot(true)
+  assert.deepEqual(snapshot.startup.timeline, timelineBeforeStaleEvents)
+  assert.equal(snapshot.migration.active, false)
+  assert.deepEqual(harness.logs, logsBeforeStaleEvents)
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('settings restart keeps the same gateway until active runs finish', async () => {
   const waiting = deferred()
   const finished = deferred()
