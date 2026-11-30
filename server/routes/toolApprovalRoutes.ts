@@ -39,10 +39,15 @@ export function registerToolApprovalRoutes(app: Express, options: {
       const catalogAgentId = options.resolveToolCatalogAgentId
         ? await options.resolveToolCatalogAgentId(agentId)
         : agentId
-      const catalog = await options.request('tools.catalog', {
-        agentId: catalogAgentId,
-        includePlugins: true,
-      }, { timeoutMs: TOOL_CATALOG_REQUEST_TIMEOUT_MS, signal: controller.signal })
+      const catalog = options.requestIfGatewayHealthy
+        ? await options.requestIfGatewayHealthy('tools.catalog', {
+            agentId: catalogAgentId,
+            includePlugins: true,
+          }, { timeoutMs: TOOL_CATALOG_REQUEST_TIMEOUT_MS, signal: controller.signal })
+        : null
+      if (catalog === null) {
+        return apiFailure(res, 503, 'runtime_status_failed', 'Tool catalog unavailable until the Gateway is healthy. Start the Gateway explicitly, then retry.')
+      }
       return apiSuccess(res, { catalog })
     } catch {
       if (controller.signal.aborted) return
