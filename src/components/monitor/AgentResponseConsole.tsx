@@ -1078,6 +1078,7 @@ const ResponseMessages = memo(function ResponseMessages({
 interface AgentResponseConsoleProps {
   quickLinksOpen: boolean
   onToggleQuickLinks: () => void
+  isActive: boolean
 }
 
 function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onOpenPermissions: () => void }) {
@@ -1116,7 +1117,7 @@ function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onO
   )
 }
 
-export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: AgentResponseConsoleProps) {
+export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isActive }: AgentResponseConsoleProps) {
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
   const [historySearchOpen, setHistorySearchOpen] = useState(false)
@@ -1280,7 +1281,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks }: Age
   // Keep the authoritative server run projection hot even after the renderer
   // has reloaded or lost an SSE stream. Renderer-local busy state is not a
   // sufficient monitor for Gateway work.
-  const { status: runtimeSummaryStatus, refresh: refreshRuntimeSummary } = useRuntimeSummaryStatus(5000)
+  // The chat workspace stays mounted under hidden tabs to preserve its local
+  // conversation state, so only poll the fast Gateway summary while Chat is visible.
+  const { status: runtimeSummaryStatus, refresh: refreshRuntimeSummary } = useRuntimeSummaryStatus(isActive ? 5_000 : 0)
   const gatewayStability = runtimeSummaryStatus?.gateway.stability ?? null
   const gatewayStartupNotice = useMemo(
     () => buildGatewayStartupNotice(runtimeSummaryStatus),
