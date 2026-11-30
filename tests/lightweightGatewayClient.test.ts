@@ -175,6 +175,26 @@ test('an active WebSocket error retires the failed transport and reconnects prom
   assert.equal(reconnected.closed, false)
 })
 
+test('a WebSocket error cancels a delayed retry from the retired connect socket', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000 })
+  await flush()
+
+  socket.emit('error', { message: 'connection reset' })
+  context.mock.timers.tick(500)
+
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'retiring an errored socket must release its delayed connect retry timer')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  context.mock.timers.tick(10_000)
+  assert.equal(Socket.instances.length, 2, 'the stale retry must not run against a missing socket')
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
 test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)

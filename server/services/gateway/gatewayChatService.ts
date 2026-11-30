@@ -340,10 +340,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
       // A retryable connect response may have scheduled a delayed handshake
       // retry on this socket. It cannot reconnect after the socket closes, and
       // it would block scheduleReconnect() from opening a fresh transport.
-      if (this.connectRetryTimer) {
-        clearTimeout(this.connectRetryTimer)
-        this.connectRetryTimer = null
-      }
+      this.clearConnectRetryTimer()
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))
@@ -361,12 +358,18 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.heartbeatTimer = null
   }
 
+  private clearConnectRetryTimer() {
+    if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
+    this.connectRetryTimer = null
+  }
+
   private reconnectSocket(ws: LightweightWebSocket) {
     if (this.closed || this.ws !== ws) return
     // Retire this socket immediately: a dead transport may never emit close.
     this.ws = null
     this.socketGeneration += 1
     this.clearSocketTimers()
+    this.clearConnectRetryTimer()
     this.rejectAll(new Error('gateway client disconnected: transport recovery'))
     try { ws.close?.() } catch { /* Reconnection does not depend on close. */ }
     this.options.onClose?.(0, 'transport recovery')
@@ -405,10 +408,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.closed = true
     this.clearSocketTimers()
     this.socketGeneration += 1
-    if (this.connectRetryTimer) {
-      clearTimeout(this.connectRetryTimer)
-      this.connectRetryTimer = null
-    }
+    this.clearConnectRetryTimer()
     this.rejectAll(gatewayChatAbortError('gateway client stopped'))
     try {
       this.ws?.close?.()
