@@ -104,11 +104,20 @@ measure or reproduce before modifying behavior.
    RPC and before rendering the returned event slice.
    Proof: oversized and negative-limit regression.
 
-4. [Evidence first, P1] Emit a startup-phase summary from structured logs.
-   Target: server/services/gateway/gatewayLogService.ts and runtime ledger.
-   Work: extract phase name, duration, worker count, RSS, and event-loop
-   stall without copying raw Gateway logs into the renderer.
-   Proof: fixture with redacted structured logs; no Gateway RPC on page load.
+4. [Implemented, P1] Emit a startup-phase summary from structured logs.
+   Target: gatewayStartupTrace.ts, gatewayLifecycleService.ts, and the Gateway
+   log/runtime ledger.
+   Work: parse bounded stdout/stderr trace lines and allowlist phase names,
+   durations, worker counts, RSS/heap, and event-loop delay. Publish only the
+   three longest observed phases; nested phase timings may overlap. Raw log
+   text is not copied into the summary, and parsing makes no Gateway RPC.
+   Proof: parser fixtures cover split records, total-time deltas, top-three
+   ranking, metrics, and secret omission; a lifecycle fixture verifies the
+   redacted summary is emitted on readiness. Focused parser/lifecycle tests
+   passed 39/39; the full unit suite passed 1,176, failed 0, and skipped 1
+   platform-dependent test; app/server/Electron typecheck, changed-file ESLint,
+   server build (4.1 MB), and Gateway lifecycle smoke passed. This is startup
+   attribution, not evidence of a faster cold start.
 
 5. [Evidence first, P1] Surface the top three startup phases, not a wall of
    raw output.
@@ -1124,3 +1133,22 @@ than broadening a risky change.
   restart or provider-backed turn was performed.
 - The follow-up regression is prepared locally for PR #181; the original
   hosted checks do not yet include it.
+
+## T-041 Current pulse (2026-11-30 06:40 EST)
+
+- PR #181 merged to `main` as `c9c612d9`; both current-head Control Plane runs,
+  Cross-Platform Quality, architecture, and report checks passed after merge.
+- Candidate 4 now captures OpenClaw's existing startup phase records from the
+  managed child's stdout/stderr. It keeps bounded, allowlisted metrics and
+  publishes the three longest phase timings to the Gateway log/runtime ledger
+  on health/readiness, timeout, or exit. Raw Gateway output is not copied to
+  the summary, and no Gateway RPC or blocking startup maintenance was added.
+- Verification: focused Gateway lifecycle/parser tests 39/39; full unit suite
+  1,176 passed, 0 failed, 1 platform-dependent skip; app/server/Electron
+  typecheck; changed-file ESLint; server bundle 4.1 MB; Gateway lifecycle smoke.
+  Read-only Gateway and Control Plane health probes both returned HTTP 200.
+  No live Gateway restart or provider-backed agent turn was run. This improves
+  startup attribution and does not claim a measured startup-speed reduction.
+- Candidate 4 follow-up is local on `codex/gateway-reliability-pulse-20261130`,
+  based on merged `origin/main` at `c9c612d9`; focused PR and hosted checks are
+  next.

@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 04:13 EST
+- Current Date/Time: 2026-11-30 06:43 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -146,6 +146,12 @@
 | `team_communication.md` | Released | 05:10 EST | 05:14 EST | T-041 merge and pulse record updated under mutex |
 | `scripts/smoke-openclaw-contracts.mjs` | Released | 05:20 EST | 05:22 EST | T-041 startup timeout contract now matches the 480-second default and 600-second cap |
 | `team_communication.md` | Released | 05:20 EST | 05:22 EST | T-041 CI failure and focused smoke correction recorded |
+| server/services/gateway/gatewayLifecycleService.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 bounded startup phase trace summary |
+| server/services/gateway/gatewayStartupTrace.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 bounded startup phase trace parser |
+| tests/gatewayLifecycleService.test.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 lifecycle summary regression |
+| tests/gatewayStartupTrace.test.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 parser and redaction regressions |
+| docs/automnia-100-upgrade-sprint.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 evidence and pulse record |
+| team_communication.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 implementation and validation handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -393,3 +399,8 @@
 - Candidate 22 was already guarded at runtime: restart admission receives the request signal before Gateway prewarm or attachment conversion, and upload scanning checks cancellation. Added a queued-restart fixture that cancels during the admission pause and verifies zero attachment scans, Gateway starts, or chat requests.
 - Verification: 73 focused Gateway/agent-turn tests; full unit suite 1,173 passed, 0 failed, 1 platform skip; all typechecks and changed-file ESLint passed. Gateway Chat/lifecycle/agent-turn control-plane smokes and the OpenClaw matrix passed. Gateway and Control Plane health both HTTP 200; no live restart or provider-backed turn.
 - The candidate 22 regression fixture and this update are local and not pushed yet; current PR checks do not include the new fixture.
+## T-041 Current pulse (2026-11-30 06:40 EST)
+- PR #181 merged to main as c9c612d9. Both current-head Control Plane runs, Cross-Platform Quality, architecture, and report checks passed after merge.
+- Candidate 4 captures OpenClaw startup phase records from the managed child stdout/stderr. It keeps bounded, allowlisted metrics and publishes the three longest phase timings to the Gateway log/runtime ledger on health/readiness, timeout, or exit. Raw Gateway output is not copied to the summary, and no Gateway RPC or blocking startup maintenance was added.
+- Verification: focused Gateway lifecycle/parser tests 39/39; full unit suite 1,176 passed, 0 failed, 1 platform-dependent skip; app/server/Electron typecheck; changed-file ESLint; server bundle 4.1 MB; Gateway lifecycle smoke. Read-only Gateway and Control Plane health probes both returned HTTP 200. No live Gateway restart or provider-backed agent turn was run. This improves startup attribution and does not claim a measured startup-speed reduction.
+- Candidate 4 follow-up is local on codex/gateway-reliability-pulse-20261130, based on merged origin/main at c9c612d9; focused PR and hosted checks are next.
