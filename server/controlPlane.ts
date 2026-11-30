@@ -2,6 +2,7 @@
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
 import { createIdempotentShiftService, type PreparedShift } from './services/runtime/idempotentShiftService'
+import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
 import { telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
 import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisionConflict } from './services/plugins/telegramSettingsPatchService'
@@ -1972,9 +1973,20 @@ function defaultAgentModelSelection() {
 }
 
 let openclawConfigCache: JsonFileCacheEntry<OpenClawConfigFile> | null = null
+let openclawConfigRevision = 0
 let partyProfilesCache: JsonFileCacheEntry<PartyProfiles> | null = null
 const agentLocalConfigCache = new Map<string, JsonFileCacheEntry<AgentLocalConfig>>()
 const skillRootCache = new Map<string, TimedValueCache<AgentSkillEntry[]>>()
+
+function invalidateOpenclawConfigCache() {
+  openclawConfigCache = null
+  openclawConfigRevision += 1
+}
+
+function updateOpenclawConfigCache(entry: JsonFileCacheEntry<OpenClawConfigFile>) {
+  openclawConfigCache = entry
+  openclawConfigRevision += 1
+}
 
 function thinkingForOpenClawRuntimeModel(modelId: string, thinking: ThinkingLevel): ThinkingLevel {
   if (isOpenAiCodexSubscriptionModel(modelId)) return 'off'
@@ -3899,7 +3911,8 @@ const gatewayChatService = createGatewayChatService({
   startGatewayHealthMonitor,
   isGatewayHealthy,
   getOpenClawAgentRunDefaultsReady: () => openclawAgentRunDefaultsReady,
-  ensureOpenclawAgentRunConfigDefaults,
+  beginAgentTurnExecution,
+  ensureOpenclawAgentRunConfigDefaults: async (agentId) => { await ensureOpenclawAgentRunConfigDefaults(agentId) },
   gatewayChatAttachmentsFromTurnAttachments,
   normalizeFastMode: openClawChatFastMode,
   beginGatewayChatRun: beginGatewayChatOpenClawRun,
@@ -4220,7 +4233,7 @@ async function repairOpenClawConfigForGateway(reason: string) {
     ['doctor', '--fix', '--non-interactive', '--yes', '--no-workspace-suggestions'],
     GATEWAY_CONFIG_DOCTOR_TIMEOUT_MS,
   )
-  openclawConfigCache = null
+  invalidateOpenclawConfigCache()
   modelCatalogService.invalidateAvailableModels()
   const detail = compactOpenClawCommandOutput(result, `openclaw doctor --fix exited ${result.code}`)
   if (result.code === 0) {
@@ -4241,7 +4254,7 @@ async function prepareOpenClawConfigForGatewayStartup(reason: string) {
         pauseGatewayAutoRestartForRuntimeUnavailable(detail)
         return false
       }
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       await cleanupLegacyConfigHealthStateForGateway(reason)
       const config = await readOpenclawConfig()
       await synchronizeOpenClawBillingRoute(config)
@@ -4254,7 +4267,7 @@ async function prepareOpenClawConfigForGatewayStartup(reason: string) {
       }
 
       const repair = await repairOpenClawConfigForGateway(reason)
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       const repairedConfig = await readOpenclawConfig().catch(() => null)
       if (repairedConfig) await synchronizeOpenClawBillingRoute(repairedConfig)
       await cleanupLegacyConfigHealthStateForGateway(`${reason}; after doctor repair`)
@@ -8899,7 +8912,7 @@ async function readOpenclawConfig() {
       OPENCLAW_CONFIG_PATH,
       openclawConfigCache,
       (text) => hydrateOpenClawAgentEntries(JSON.parse(text) as OpenClawConfigFile),
-      (entry) => { openclawConfigCache = entry },
+      (entry) => { updateOpenclawConfigCache(entry) },
     )
     rememberConfigSnapshot(cached)
     if ([
@@ -8938,7 +8951,7 @@ async function readOpenclawConfig() {
       ].some(Boolean)) {
         await writeOpenclawConfig(parsed).catch(() => undefined)
       }
-      await rememberJsonFileCache(OPENCLAW_CONFIG_PATH, parsed, (entry) => { openclawConfigCache = entry })
+      await rememberJsonFileCache(OPENCLAW_CONFIG_PATH, parsed, (entry) => { updateOpenclawConfigCache(entry) })
       return parsed
     } catch (error) {
       lastError = error
@@ -8962,7 +8975,7 @@ async function readOpenclawConfig() {
     ].some(Boolean)) {
       await writeOpenclawConfig(parsed).catch(() => undefined)
     }
-    await rememberJsonFileCache(OPENCLAW_CONFIG_PATH, parsed, (entry) => { openclawConfigCache = entry })
+    await rememberJsonFileCache(OPENCLAW_CONFIG_PATH, parsed, (entry) => { updateOpenclawConfigCache(entry) })
     return parsed
   } catch {
     throw lastError
@@ -9847,24 +9860,46 @@ let openclawAgentRunDefaultsPending: Promise<void> | null = null
 let openclawCodexPluginAutoInstallReady = false
 let openclawCodexPluginAutoInstallPending: Promise<void> | null = null
 
-let activeAgentTurnExecutionCount = 0
+const agentTurnExecutionGuard = createAgentTurnExecutionGuard((deferredWrites) => {
+  for (const runDeferredWrite of deferredWrites) runDeferredWrite()
+})
+
+function deferOpenclawConfigWrite(write: () => Promise<void>, reason: string) {
+  const deferred = agentTurnExecutionGuard.defer(() => {
+    void scheduleOpenclawConfigWrite(write, false).catch((error) => {
+      console.warn(`[config] deferred writeOpenclawConfig failed: ${String(error)}`)
+    })
+  })
+  if (deferred) console.info(`[config] writeOpenclawConfig deferred: ${reason}`)
+  return deferred
+}
+
+function scheduleOpenclawConfigWrite(write: () => Promise<void>, allowDuringAgentTurn: boolean) {
+  if (!allowDuringAgentTurn && deferOpenclawConfigWrite(write, 'agent turn in progress')) {
+    return Promise.resolve()
+  }
+
+  const run = async () => {
+    // A turn can start after this write is queued but before its serialized
+    // callback runs. Recheck at the point where the config file would change.
+    if (!allowDuringAgentTurn && deferOpenclawConfigWrite(write, 'agent turn started before write')) {
+      return
+    }
+    await write()
+  }
+  openclawConfigWriteChain = openclawConfigWriteChain.then(run, run)
+  return openclawConfigWriteChain
+}
 
 export function beginAgentTurnExecution(): () => void {
-  activeAgentTurnExecutionCount += 1
-  return () => {
-    activeAgentTurnExecutionCount = Math.max(0, activeAgentTurnExecutionCount - 1)
-  }
+  return agentTurnExecutionGuard.begin()
 }
 
 export function isAgentTurnExecuting(): boolean {
-  return activeAgentTurnExecutionCount > 0
+  return agentTurnExecutionGuard.isActive()
 }
 
 async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentTurn?: boolean } = {}) {
-  if (isAgentTurnExecuting() && options.allowDuringAgentTurn !== true) {
-    console.info('[config] writeOpenclawConfig suppressed: agent turn in progress')
-    return
-  }
   const desired = cloneJson((config || {}) as OpenClawConfigFile)
   const base = config && typeof config === 'object' ? configSnapshot(config) : undefined
   const write = async () => {
@@ -9947,14 +9982,13 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
       }
       modelCatalogService.invalidateAvailableModels()
       // Do not associate our value with an external editor's newer stat tuple.
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       if (config && typeof config === 'object') rememberConfigSnapshot(config, desired)
       return
     }
     throw new ConfigEditConflict()
   }
-  openclawConfigWriteChain = openclawConfigWriteChain.then(write, write)
-  return openclawConfigWriteChain
+  return scheduleOpenclawConfigWrite(write, options.allowDuringAgentTurn === true)
 }
 
 // OpenClaw owns channel ingress, session routing, tool execution, and reply
@@ -10461,7 +10495,13 @@ async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfig
   pushGatewayLog('lifecycle', 'The hosted Gemini profile is saved. Restart Gateway from the Runtime Monitor if the running gateway still uses the older profile.', 'warning')
 }
 
-async function ensureOpenclawAgentRunConfigDefaults(agentId?: string) {
+type PreparedAgentRunConfigSnapshot = {
+  config: OpenClawConfigFile
+  revision: number
+  preparedAtMs: number
+}
+
+async function ensureOpenclawAgentRunConfigDefaults(agentId?: string): Promise<PreparedAgentRunConfigSnapshot> {
   if (!openclawAgentRunDefaultsReady && !openclawAgentRunDefaultsPending) {
     openclawAgentRunDefaultsPending = (async () => {
       const config = await readOpenclawConfig()
@@ -10480,7 +10520,15 @@ async function ensureOpenclawAgentRunConfigDefaults(agentId?: string) {
   }
   if (openclawAgentRunDefaultsPending) await openclawAgentRunDefaultsPending
   const config = await readOpenclawConfig()
-  await ensureCodexPluginInstalledForOpenAiRuntime(config, agentId)
+  const pluginSetupMayHaveUpdatedConfig = await ensureCodexPluginInstalledForOpenAiRuntime(config, agentId)
+  const preparedConfig = pluginSetupMayHaveUpdatedConfig
+    ? await readOpenclawConfig()
+    : config
+  return {
+    config: preparedConfig,
+    revision: openclawConfigRevision,
+    preparedAtMs: Date.now(),
+  }
 }
 
 async function ensureGatewayStartupPluginDefaults(repairSummary: GatewayStartupPluginRepairSummary = {}) {
@@ -10534,7 +10582,7 @@ async function ensureGatewayStartupPluginDefaults(repairSummary: GatewayStartupP
       break
     } catch (error) {
       if (!(error instanceof ConfigEditConflict) || attempt === 3) throw error
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       console.warn(`[gateway-config] startup defaults raced with another config writer; rebasing (attempt ${attempt + 1}/3)`)
       await delayMs(50 * (attempt + 1))
     }
@@ -12952,12 +13000,12 @@ async function installedCodexPackageVersions() {
   return versions
 }
 
-async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfigFile, agentId?: string) {
-  if (!shouldPrepareCodexPluginForRuntime(config)) return
+async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfigFile, agentId?: string): Promise<boolean> {
+  if (!shouldPrepareCodexPluginForRuntime(config)) return false
   // A damaged Codex install must not hold up agents routed through Gemini or
   // another provider. Only repair Codex in the context of a selected agent.
-  if (!agentId || !agentUsesCodexRuntime(config, agentId)) return
-  if (openclawCodexPluginAutoInstallReady) return
+  if (!agentId || !agentUsesCodexRuntime(config, agentId)) return false
+  if (openclawCodexPluginAutoInstallReady) return false
 
   if (!openclawCodexPluginAutoInstallPending) {
     openclawCodexPluginAutoInstallPending = (async () => {
@@ -13042,6 +13090,7 @@ async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfig
   }
 
   await openclawCodexPluginAutoInstallPending
+  return true
 }
 
 function pluginCommandString(args: string[]) {
@@ -13185,7 +13234,7 @@ async function applyTelegramSettingsViaGateway(
       if (offlineWrite.code !== 0) {
         throw new Error(compactOpenClawCommandOutput(offlineWrite, 'OpenClaw could not save Telegram settings while the Gateway was unavailable.'))
       }
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       invalidateRuntimeStatusCache()
       const restart = schedulePluginGatewayRestart()
       pushGatewayLog('lifecycle', `Telegram settings were saved while the Gateway was unavailable; ${restart.detail}.`)
@@ -13217,7 +13266,7 @@ async function applyTelegramSettingsViaGateway(
       })
     })
 
-    openclawConfigCache = null
+    invalidateOpenclawConfigCache()
     invalidateRuntimeStatusCache()
     const restartPending = isLooseRecord(payload) && payload.restartPending === true
     const detail = restartPending
@@ -13230,7 +13279,7 @@ async function applyTelegramSettingsViaGateway(
     const details = isLooseRecord(record.details) ? record.details : null
     const persistedConfig = details && isLooseRecord(details.persistedConfig)
     if (persistedConfig) {
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
       invalidateRuntimeStatusCache()
       const restart = schedulePluginGatewayRestart()
       const detail = `OpenClaw saved the Telegram settings but could not finish the hot reload. ${restart.detail}; the managed Gateway will apply the committed settings after active work drains.`
@@ -13335,7 +13384,7 @@ async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawCon
           signal: AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS),
         },
       )
-      openclawConfigCache = null
+      invalidateOpenclawConfigCache()
     }
 
     const verifiedPayload = await state.client.request(
@@ -13422,7 +13471,7 @@ async function applyPluginToggleViaGatewayConfigPatch(pluginId: string, enabled:
         signal: AbortSignal.timeout(PLUGIN_TOGGLE_GATEWAY_PATCH_TIMEOUT_MS),
       },
     )
-    openclawConfigCache = null
+    invalidateOpenclawConfigCache()
     return {
       method: 'gateway.config.patch',
       ok: true,
@@ -15758,8 +15807,29 @@ async function syncAgentProjectionToGlobal(agentId: string) {
   return { local, config }
 }
 
-async function ensureAgentSandboxCompatibleWithHost(agentId: string) {
-  const [config, profiles] = await Promise.all([readOpenclawConfig(), readPartyProfiles()])
+async function ensureAgentSandboxCompatibleWithHost(agentId: string, preparedConfig?: unknown) {
+  const snapshot = isLooseRecord(preparedConfig)
+    && isLooseRecord(preparedConfig.config)
+    && typeof preparedConfig.revision === 'number'
+    && typeof preparedConfig.preparedAtMs === 'number'
+    ? preparedConfig as unknown as PreparedAgentRunConfigSnapshot
+    : null
+  const snapshotAgeMs = snapshot ? Date.now() - snapshot.preparedAtMs : -1
+  const configSnapshotReused = Boolean(snapshot
+    && snapshot.revision === openclawConfigRevision
+    && snapshotAgeMs >= 0
+    && snapshotAgeMs < JSON_DISK_CACHE_STAT_MS)
+  let configReadMs = 0
+  const configPromise = configSnapshotReused && snapshot
+    ? Promise.resolve(snapshot.config)
+    : (async () => {
+      const startedAt = performance.now()
+      const config = await readOpenclawConfig()
+      configReadMs = Math.max(0, Math.round(performance.now() - startedAt))
+      return config
+    })()
+  const [config, profiles] = await Promise.all([configPromise, readPartyProfiles()])
+  const projectionStartedAt = performance.now()
   const before = JSON.stringify(config)
   const entry = (config.agents?.list || []).find((item) => item.id === agentId)
   const local = await ensureAgentLocalConfig({
@@ -15773,10 +15843,19 @@ async function ensureAgentSandboxCompatibleWithHost(agentId: string) {
 
   applyLocalConfigToGlobal(agentId, local, config)
   const changed = JSON.stringify(config) !== before
+  const projectionMs = Math.max(0, Math.round(performance.now() - projectionStartedAt))
+  let configWriteMs = 0
   if (changed) {
+    const writeStartedAt = performance.now()
     await writeOpenclawConfig(config, { allowDuringAgentTurn: true })
+    configWriteMs = Math.max(0, Math.round(performance.now() - writeStartedAt))
   }
-  return { changed, local, message: '' }
+  return {
+    changed,
+    local,
+    message: '',
+    timings: { configReadMs, projectionMs, configWriteMs, configSnapshotReused },
+  }
 }
 
 async function syncAllAgentLocalConfigs() {
@@ -18791,7 +18870,7 @@ async function runDoctorRepair(): Promise<DoctorRepairRunRecord> {
   const args = ['doctor', '--fix', '--non-interactive', '--yes', '--no-workspace-suggestions']
   pushGatewayLog('lifecycle', 'operator requested OpenClaw Doctor repair from Runtime Monitor')
   const result = await runOpenClaw(args, GATEWAY_CONFIG_DOCTOR_TIMEOUT_MS)
-  openclawConfigCache = null
+  invalidateOpenclawConfigCache()
   modelCatalogService.invalidateAvailableModels()
   invalidateRuntimeStatusCache()
   const detail = compactOpenClawCommandOutput(result, `openclaw ${args.join(' ')} exited ${result.code}`)

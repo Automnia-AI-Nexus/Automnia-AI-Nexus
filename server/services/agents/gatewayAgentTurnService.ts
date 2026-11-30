@@ -30,10 +30,10 @@ export type GatewayAgentTurnServiceOptions = {
   isValidAgentId: (agentId: string) => boolean
   isRetiredAgentId: (agentId: string) => boolean
   streamObserver: (id?: string) => { emit: AgentTurnStreamEmitter } | null | undefined
-  ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<void>
+  ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<unknown>
   readOpenclawConfig: () => Promise<unknown>
   ensureAgentRuntimeHealthPreflight: (agentId: string, runtimeConfig: unknown) => Promise<unknown>
-  ensureAgentSandboxCompatibleWithHost: (agentId: string) => Promise<unknown>
+  ensureAgentSandboxCompatibleWithHost: (agentId: string, preparedConfig?: unknown) => Promise<unknown>
   startGatewayHealthMonitor: () => void
   ensureGatewayReady: () => Promise<boolean>
   isClawTalkSetupIntentMessage: (message: string) => boolean
@@ -134,6 +134,17 @@ function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
   // A missing answer does not prove commands were not executed. Replay only
   // when the Gateway explicitly reports no tool activity.
   try { return JSON.parse(result.stdout).toolEventCount === 0 } catch { return false }
+}
+
+function boundedElapsedMs(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
+  return Math.min(3_600_000, Math.max(0, Math.round(value)))
+}
+
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
 }
 
 export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOptions) {
@@ -244,14 +255,26 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const isClawTalkRoute = /\bclawtalk\b/i.test(routeOptions.route)
     if (isClawTalkRoute) emitGatewayStage('Checking ClawTalk runtime requirements.', 'runtime-config')
     else emitGatewayStage('Preparing Gateway runtime configuration.', 'runtime-config')
-    await options.ensureOpenclawAgentRunConfigDefaults(agent)
+    const defaultsStartedAt = options.now?.() ?? performance.now()
+    const preparedConfig = await options.ensureOpenclawAgentRunConfigDefaults(agent)
+    const defaultsElapsedMs = boundedElapsedMs((options.now?.() ?? performance.now()) - defaultsStartedAt)
     // Resolve the agent's persisted sandbox policy before the first Gateway
     // dispatch on every route. Without this check, a newly created agent can
     // reach OpenClaw with its default Docker-backed sandbox, fail its first
     // message when Docker is unavailable, and only then be corrected by the
     // retry path. This projection also synchronizes the persisted model choice
     // so one config read/write pass covers both concerns.
-    await options.ensureAgentSandboxCompatibleWithHost(agent)
+    const sandboxPreparation = recordValue(await options.ensureAgentSandboxCompatibleWithHost(agent, preparedConfig))
+    const sandboxTimings = recordValue(sandboxPreparation?.timings)
+    emitGatewayStage('Gateway runtime configuration is ready.', 'runtime-config', {
+      configTimingsMs: {
+        defaults: defaultsElapsedMs,
+        configRead: boundedElapsedMs(sandboxTimings?.configReadMs),
+        projection: boundedElapsedMs(sandboxTimings?.projectionMs),
+        configWrite: boundedElapsedMs(sandboxTimings?.configWriteMs),
+      },
+      configSnapshotReused: sandboxTimings?.configSnapshotReused === true,
+    })
     if (isClawTalkRoute) {
       const runtimeConfig = await options.readOpenclawConfig()
       await options.ensureAgentRuntimeHealthPreflight(agent, runtimeConfig)
