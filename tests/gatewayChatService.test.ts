@@ -273,6 +273,29 @@ test('an explicit turn recovers if its shared passive Gateway connection fails',
   harness.service.stopClient('test complete')
 })
 
+test('cancelling one Gateway connection wait leaves shared startup alive and records the receipt', async () => {
+  const harness = createHarness({ holdFirstHello: true })
+  const controller = new AbortController()
+  const cancelledConnection = harness.service.ensureClient(controller.signal)
+  await waitUntil(() => harness.clientStarts === 1)
+
+  const joinedConnection = harness.service.ensureClient()
+  await delay()
+  controller.abort()
+
+  await assert.rejects(cancelledConnection, { name: 'AbortError' })
+  assert.equal(harness.stopped, false)
+  assert.ok(harness.logs.some((entry) => entry.stream === 'lifecycle'
+    && entry.message === 'Gateway client wait cancelled; the shared connection attempt continues for other callers.'))
+
+  harness.clientOptions?.onHelloOk?.({ ok: true })
+  const state = await joinedConnection
+  assert.ok(state.ready)
+  assert.equal(harness.clientStarts, 1)
+  assert.equal(harness.ensuredGateway, 1)
+  harness.service.stopClient('test complete')
+})
+
 test('compactSession uses the canonical Gateway session key', async () => {
   const harness = createHarness({ compactResult: { ok: true, compacted: true, result: { tokensBefore: 100, tokensAfter: 40 } } })
   const result = await harness.service.compactSession({

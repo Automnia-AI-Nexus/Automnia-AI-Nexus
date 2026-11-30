@@ -1539,6 +1539,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     return new Promise<GatewayClientState>((resolve, reject) => {
       const onAbort = () => {
         cleanup()
+        options.pushGatewayLog('lifecycle', 'Gateway client wait cancelled; the shared connection attempt continues for other callers.')
         reject(Object.assign(new Error('gateway client connection aborted'), { name: 'AbortError' }))
       }
       const cleanup = () => signal.removeEventListener('abort', onAbort)
