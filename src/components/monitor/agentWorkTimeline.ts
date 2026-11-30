@@ -15,7 +15,6 @@ export function statusWithoutAgentName(status: string, agentName: string) {
   if (!/^(?:\s|[:,]|[-–—]\s)/u.test(suffix)) return clean
   return suffix.replace(/^\s*(?:[:,]\s*|[-–—]\s+)?/u, '').trim()
 }
-
 function isWorkEvent(type: string) {
   return WORK_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix))
 }
@@ -30,14 +29,18 @@ function isSetupStatus(value: string) {
     || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat)\b/i.test(value)
 }
 
+function isToolNarration(value: string) {
+  return /\b(?:is using\s+|just finished using\b|working with\s+|is executing:\s*|is executing a command\b|just finished executing\b|just received command output\b|could not complete (?:the command\b|[\w.-]+\b))/i.test(value)
+}
+
 /** Keep transport setup out of the live narration while retaining real tool work. */
 export function statusUpdatesForWork(events: AgentActivityEvent[], progressLines: string[]): string[] {
   const workLabels = new Set(events.filter((event) => isWorkEvent(event.type.toLowerCase())).map((event) => event.label.trim()))
-  const progress = progressLines.map((line) => line.trim()).filter((line) => line && !/\brun_status\b/i.test(line) && !workLabels.has(line))
+  const progress = progressLines.map((line) => line.trim()).filter((line) => line && !/\brun_status\b/i.test(line) && !workLabels.has(line) && !isToolNarration(line))
   const source = progress.length
     ? progress
     : events.filter((event) => isStatusEvent(event.type.toLowerCase())).map((event) => event.label.trim()).filter(Boolean)
-  return [...new Set(source.filter((line) => !isSetupStatus(line)))].slice(-12)
+  return [...new Set(source.filter((line) => !isSetupStatus(line) && !isToolNarration(line)))].slice(-12)
 }
 
 export function latestWorkStatus(events: AgentActivityEvent[], progressLines: string[]): string {

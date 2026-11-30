@@ -1900,7 +1900,7 @@ export const useNexusStore = create<NexusState>()(
               severity: options.severity,
               payload: options.payload,
               refresh: false,
-              dedupeKey: activityDedupeKey(activityType, line, options.payload),
+              dedupeKey: `${activityType}:${line}:${options.payload?.toolId || ''}:${options.payload?.toolInput || ''}:${options.payload?.toolOutput || ''}`,
             },
           )
           if (liveResponseCreated || options.refresh) {
