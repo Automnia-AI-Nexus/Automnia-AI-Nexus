@@ -136,6 +136,16 @@ function withResponseDeadline<T>(promise: Promise<T>, label: string, timeoutMs: 
   })
 }
 
+function withOptionalDiagnosticsDeadline<T>(
+  promise: Promise<T>,
+  label: string,
+  responseTimeoutMs: number,
+  fallback: () => T,
+): Promise<T> {
+  const timeoutMs = Math.max(1, Math.min(1_500, Math.floor(responseTimeoutMs / 2)))
+  return withResponseDeadline(promise, label, timeoutMs).catch(() => fallback())
+}
+
 function isRuntimeResponseTimeout(error: unknown) {
   return error instanceof Error && error.name === 'TimeoutError'
 }
@@ -510,8 +520,18 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
         cliError: String(error),
       })),
       options.readOpenclawConfig().catch(() => options.createInitialOpenclawConfig()),
-      options.readGatewayStabilitySnapshot(18),
-      options.readDoctorDiagnosticsSummary(false, { sqlite: false }),
+      withOptionalDiagnosticsDeadline(
+        options.readGatewayStabilitySnapshot(18),
+        'Gateway stability diagnostics',
+        options.statusResponseTimeoutMs,
+        () => options.gatewayStabilityUnavailable('diagnostics.stability', 'optional runtime diagnostics timed out or were unavailable'),
+      ),
+      withOptionalDiagnosticsDeadline(
+        options.readDoctorDiagnosticsSummary(false, { sqlite: false }),
+        'Doctor diagnostics',
+        options.statusResponseTimeoutMs,
+        () => options.cachedDoctorDiagnosticsSummary(),
+      ),
     ])
     const probesMs = nowMs() - builtStartedAt
     const gateway = options.gatewayStatusSnapshot(gatewayHealth.healthy, null, gatewayLedgerSnapshot.restart, gatewayLedgerSnapshot.recentRestarts, gatewayStability)
@@ -620,8 +640,18 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
       options.fetchGatewayReadinessPayload(),
       options.readRuntimeGatewayLedgerSnapshot(48, { sqlite: false }),
       options.readExternalChannelActivityEntries(48),
-      options.readGatewayStabilitySnapshot(8),
-      options.readDoctorDiagnosticsSummary(false, { sqlite: false }),
+      withOptionalDiagnosticsDeadline(
+        options.readGatewayStabilitySnapshot(8),
+        'Gateway stability diagnostics for summary',
+        options.summaryResponseTimeoutMs,
+        () => options.gatewayStabilityUnavailable('diagnostics.stability', 'optional runtime diagnostics timed out or were unavailable'),
+      ),
+      withOptionalDiagnosticsDeadline(
+        options.readDoctorDiagnosticsSummary(false, { sqlite: false }),
+        'Doctor diagnostics for summary',
+        options.summaryResponseTimeoutMs,
+        () => options.cachedDoctorDiagnosticsSummary(),
+      ),
     ])
     const gateway = options.gatewayStatusSnapshot(gatewayHealth.healthy, null, gatewayLedgerSnapshot.restart, gatewayLedgerSnapshot.recentRestarts, gatewayStability)
     const ledgerGatewayLogs = gatewayLedgerSnapshot.entries.filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp))

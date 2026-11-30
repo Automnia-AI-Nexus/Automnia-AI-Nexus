@@ -10,6 +10,7 @@ type MutableRuntimeStatusState = {
   runtimeMonitorCutoffMs: number
   healthy: boolean
   hangStatus: boolean
+  hangOptionalDiagnostics: boolean
   sessions: unknown[]
   missions: Array<{ id: string; status: string }>
   cronJobs: Array<{ id: string; source?: string }>
@@ -71,6 +72,7 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
     runtimeMonitorCutoffMs: 0,
     healthy: true,
     hangStatus: false,
+    hangOptionalDiagnostics: false,
     sessions: [],
     missions: [{ id: 'mission-1', status: 'active' }],
     cronJobs: [{ id: 'durable-cron', source: 'openclaw' }],
@@ -158,34 +160,40 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
     readOpenclawConfig: async () => ({ session: { dmScope: 'peer' } }),
     createInitialOpenclawConfig: () => ({ session: { dmScope: 'main' } }),
     openClawOptimizationStatus: (config) => ({ config }),
-    readGatewayStabilitySnapshot: async () => ({
-      available: state.healthy,
-      source: state.healthy ? 'diagnostics.stability' : 'gateway-client-not-ready',
-      generatedAt: state.healthy ? new Date(state.now).toISOString() : null,
-      count: 0,
-      dropped: 0,
-      lastSeq: null,
-      summary: {
-        byType: {},
-        active: 0,
-        waiting: 0,
-        queued: 0,
-        maxQueueDepth: 0,
+    readGatewayStabilitySnapshot: async () => {
+      if (state.hangOptionalDiagnostics) await new Promise<never>(() => undefined)
+      return {
+        available: state.healthy,
+        source: state.healthy ? 'diagnostics.stability' : 'gateway-client-not-ready',
+        generatedAt: state.healthy ? new Date(state.now).toISOString() : null,
+        count: 0,
+        dropped: 0,
+        lastSeq: null,
+        summary: {
+          byType: {},
+          active: 0,
+          waiting: 0,
+          queued: 0,
+          maxQueueDepth: 0,
+          warningCount: 0,
+          latestEventType: null,
+          latestEventAt: null,
+          recentWarnings: [],
+        },
+        events: [],
+      }
+    },
+    readDoctorDiagnosticsSummary: async () => {
+      if (state.hangOptionalDiagnostics) await new Promise<never>(() => undefined)
+      return {
+        lastRun: null,
+        recent: [{ id: 'doctor-1' }],
         warningCount: 0,
-        latestEventType: null,
-        latestEventAt: null,
-        recentWarnings: [],
-      },
-      events: [],
-    }),
-    readDoctorDiagnosticsSummary: async () => ({
-      lastRun: null,
-      recent: [{ id: 'doctor-1' }],
-      warningCount: 0,
-      errorCount: 0,
-      lastRunAt: null,
-      cache: { source: 'jsonl-ledger', refreshedAt: state.now, refreshing: false },
-    }),
+        errorCount: 0,
+        lastRunAt: null,
+        cache: { source: 'jsonl-ledger', refreshedAt: state.now, refreshing: false },
+      }
+    },
     gatewayStatusSnapshot: (healthy, _listenerPid, restartSnapshot, recentRestarts) => ({
       healthy,
       processRunning: healthy,
@@ -563,6 +571,28 @@ test('runtime status timeout falls back to the cached payload with redacted evid
   assert.equal(monitor.degraded, true)
   assert.match(String(monitor.fallbackReason), /TimeoutError: runtime status refresh timed out/)
   assert.equal(record(fallback.gateway).healthy, true)
+})
+
+test('optional diagnostics time out independently and preserve live Gateway status', async () => {
+  const { service } = createService({ hangOptionalDiagnostics: true })
+
+  const status = await service.getRuntimeStatusPayload(true)
+  const statusGateway = record(status.gateway)
+  const statusReadiness = record(statusGateway.readiness)
+  const statusStability = record(statusGateway.stability)
+  const statusDoctor = record(record(status.diagnostics).doctor)
+
+  assert.equal(record(status.monitor).fallback, undefined)
+  assert.equal(statusReadiness.ready, true)
+  assert.equal(statusStability.available, false)
+  assert.match(String(statusStability.error), /optional runtime diagnostics timed out/)
+  assert.equal(array(statusDoctor.recent).length, 0)
+
+  const summary = await service.getRuntimeSummaryPayload(true)
+  const summaryGateway = record(summary.gateway)
+  assert.equal(record(summary.monitor).fallback, undefined)
+  assert.equal(record(summaryGateway.readiness).ready, true)
+  assert.equal(record(summaryGateway.stability).available, false)
 })
 
 test('runtime status keeps a timed-out refresh single-flight', async () => {
