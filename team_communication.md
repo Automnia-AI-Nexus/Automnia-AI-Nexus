@@ -77,7 +77,8 @@
 - `T-039`: Completed and released by the current sprint; historical and protected file assignments remain unchanged.
 - `T-040`: Completed and released by the current sprint; stream-boundary verification only.
 - `T-041`: Owned by the current Codex execution; expanded by the user to ongoing Gateway startup, reliability, and agent-turn work. Historical protected assignments remain untouched.
-- `T-048`: Owned by the current Codex execution; deduplicate Automnia plugin toggles against OpenClaw-scheduled Gateway restarts.
+- `T-048`: Completed and released; PR #195 merged to main as `2a4a4e03` after required PR checks passed.
+- `T-049`: Owned by the current Codex execution; cap desktop Control Center restart recovery with exponential backoff.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
@@ -153,11 +154,13 @@
 | tests/gatewayStartupTrace.test.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 parser and redaction regressions |
 | docs/automnia-100-upgrade-sprint.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 evidence and pulse record |
 | team_communication.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 implementation and validation handoff |
-| `server/services/plugins/pluginRestartPolicy.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Prevent duplicate plugin-toggle restart when config.patch already reports restartPending |
-| `tests/pluginRestartPolicy.test.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Regression coverage for OpenClaw-owned versus managed plugin restarts |
-| `server/controlPlane.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Consume the OpenClaw config.patch restart receipt |
-| `docs/automnia-100-upgrade-sprint.md` | Codex T-048 | 15:20 EST | 16:20 EST | Record T-048 evidence and follow-up |
-| `team_communication.md` | Codex T-048 | 15:20 EST | 16:20 EST | T-048 ownership and result record |
+| `server/services/plugins/pluginRestartPolicy.ts` | Released | 15:20 EST | 15:56 EST | PR #195 merged to main as `2a4a4e03` |
+| `tests/pluginRestartPolicy.test.ts` | Released | 15:20 EST | 15:56 EST | PR #195 merged to main as `2a4a4e03` |
+| `server/controlPlane.ts` | Released | 15:20 EST | 15:56 EST | PR #195 merged to main as `2a4a4e03` |
+| `electron/main.cjs` | Codex T-049 | 15:56 EST | 16:31 EST | Cap Control Center child restart recovery with exponential backoff |
+| `tests/desktopShutdown.test.ts` | Codex T-049 | 15:56 EST | 16:31 EST | Reproduce and prevent linear restart retry delays |
+| `docs/automnia-100-upgrade-sprint.md` | Codex T-049 | 15:56 EST | 16:31 EST | Candidate 94 bounded exponential Control Center restart recovery |
+| `team_communication.md` | Codex T-049 | 15:56 EST | 16:31 EST | T-049 restart backoff implementation and merge handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -565,3 +568,11 @@
 - Restart disposition now reports OpenClaw pending work instead of issuing a second lifecycle request; Codex and manual managed restart behavior remains when no OpenClaw restart is pending.
 - Verification: plugin restart policy, plugin route, and plugin inventory tests 33/33; server TypeScript check; changed-file ESLint; plugin control-plane, Gateway lifecycle, and agent-turn control-plane smokes; git diff --check. No live restart or provider-backed turn was run.
 - PR #195 is open on codex/gateway-plugin-restart-dedupe-20261130 at e4c139f3, based on 80f9ba45. Current-head hosted checks are running; merge only after required checks pass. Active file leases through 16:20 EST are recorded above.
+
+
+## T-049 Current pulse (2026-11-30 15:56 EST)
+
+- PR #195 merged to `main` as `2a4a4e03`. All current-head PR checks passed; post-merge Control Plane CI is running and Cross-Platform Quality is queued. No live restart or provider-backed turn was performed.
+- Reproduced candidate 94: the supervisor scheduled linear delays (`1s, 2s, 3s, 4s, 5s, 6s, 7s`), reaching the 10s cap only on attempt 10. It now schedules capped exponential recovery (`1s, 2s, 4s, 8s, 10s`) with a single retry owner. The new regression failed on the old sequence and passes on the fix.
+- Verification: `desktopShutdown.test.ts` passed 9 with 1 Windows-only skip; Electron typecheck and changed-file ESLint passed; client/server builds passed; isolated `smoke:electron-e2e` passed across startup, renderer recovery, and owned-process cleanup cases; `git diff --check` passed. No live Gateway restart or provider-backed agent turn was performed.
+- Current branch: `codex/gateway-restart-backoff-20261130`, based on `origin/main` at `2a4a4e03`. T-049 owns `electron/main.cjs`, `tests/desktopShutdown.test.ts`, the sprint board, and this file. Leases expire at 16:31 EST. The full candidate remains partially open for generation fencing, a visible recovery receipt, and a repeated-crash/maximum-child simulation. A focused PR will be opened after committing the verified batch.

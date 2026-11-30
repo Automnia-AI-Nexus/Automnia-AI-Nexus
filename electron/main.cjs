@@ -2862,9 +2862,14 @@ function scheduleControlServerRestart(reason) {
   if (isQuitting || startupFailed || startingUp || serverRestartTimer || serverRestartInFlight || !controlServerEntry) return
 
   serverRestartAttempts += 1
+  const maxBackoffExponent = Math.max(
+    0,
+    Math.ceil(Math.log2(SERVER_RESTART_MAX_DELAY_MS / SERVER_RESTART_BASE_DELAY_MS)),
+  )
+  const backoffExponent = Math.min(serverRestartAttempts - 1, maxBackoffExponent)
   const delay = Math.min(
     SERVER_RESTART_MAX_DELAY_MS,
-    SERVER_RESTART_BASE_DELAY_MS * Math.max(1, serverRestartAttempts),
+    SERVER_RESTART_BASE_DELAY_MS * (2 ** backoffExponent),
   )
   console.warn(`[automnia] restarting API server in ${delay}ms: ${reason}`)
   serverRestartTimer = setTimeout(async () => {

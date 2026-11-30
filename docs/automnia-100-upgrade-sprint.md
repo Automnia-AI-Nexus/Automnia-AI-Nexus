@@ -835,11 +835,18 @@ measure or reproduce before modifying behavior.
     open to restricted cannot leave a wildcard authorization behind.
     Proof: OpenClaw authorization helper regression.
 
-94. [Evidence first, P1] Bound renderer/server restart recovery loops.
+94. [Partially implemented, P1] Bound renderer/server restart recovery loops.
     Target: electron/main.cjs and control plane supervision.
     Work: one owner, capped exponential delay, generation fencing, and a
     visible recovery receipt; never spawn a competing Gateway.
     Proof: repeated crash simulation with a maximum child count.
+    Progress: the desktop API child supervisor previously used linear retry
+    delays (1s, 2s, 3s, 4s, ...), reaching its 10s cap only on the tenth
+    failure. It now uses capped exponential delays (1s, 2s, 4s, 8s, 10s),
+    with a regression that records the actual scheduled timeout for seven
+    consecutive attempts. The regression failed against the old linear
+    sequence. Generation fencing, the visible recovery receipt, and a full
+    repeated-crash/maximum-child simulation remain open.
 
 95. [Evidence first, P1] Retain window placement safely across display
     changes.
