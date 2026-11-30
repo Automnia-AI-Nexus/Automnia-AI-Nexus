@@ -79,6 +79,7 @@
 - `T-041`: Owned by the current Codex execution; expanded by the user to ongoing Gateway startup, reliability, and agent-turn work. Historical protected assignments remain untouched.
 - `T-048`: Completed and released; PR #195 merged to main as `2a4a4e03` after required PR checks passed.
 - `T-049`: Owned by the current Codex execution; cap desktop Control Center restart recovery with exponential backoff.
+- `T-050`: Closed after source audit; `electron/main.cjs` does not assign a Gateway child, so the suspected force-kill path is unreachable in the current desktop lifecycle. No code change was justified.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
@@ -160,7 +161,10 @@
 | `electron/main.cjs` | Released | 15:56 EST | 16:02 EST | PR #196 head `3d396023` pushed |
 | `tests/desktopShutdown.test.ts` | Released | 15:56 EST | 16:02 EST | PR #196 head `3d396023` pushed |
 | `docs/automnia-100-upgrade-sprint.md` | Released | 15:56 EST | 16:02 EST | PR #196 head `3d396023` pushed |
-| `team_communication.md` | Released | 16:04 EST | 16:04 EST | Refresh PR #196 current-head check handoff |
+| `electron/main.cjs` | Released | 16:21 EST | 16:23 EST | Source audit found no Gateway child assignment from Electron |
+| `tests/desktopShutdown.test.ts` | Released | 16:21 EST | 16:23 EST | Artificial unreachable-path test removed after source audit |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 16:21 EST | 16:23 EST | No candidate change; suspected path is unreachable |
+| `team_communication.md` | Released | 16:21 EST | 16:23 EST | Record source-audit result and release T-050 leases |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -576,3 +580,10 @@
 - Reproduced candidate 94: the supervisor scheduled linear delays (`1s, 2s, 3s, 4s, 5s, 6s, 7s`), reaching the 10s cap only on attempt 10. It now schedules capped exponential recovery (`1s, 2s, 4s, 8s, 10s`) with a single retry owner. The new regression failed on the old sequence and passes on the fix.
 - Verification: `desktopShutdown.test.ts` passed 9 with 1 Windows-only skip; Electron typecheck and changed-file ESLint passed; client/server builds passed; isolated `smoke:electron-e2e` passed across startup, renderer recovery, and owned-process cleanup cases; `git diff --check` passed. No live Gateway restart or provider-backed agent turn was performed.
 - PR #196 is open on `codex/gateway-restart-backoff-20261130`, based on `origin/main` at `2a4a4e03`; it is mergeable, and required Control Plane and cross-platform checks are running on the latest handoff commit. The code/test batch was pushed first, followed by the PR-status handoff record. T-049 file leases are released. Merge only after current-head checks pass. Candidate 94 remains partially open for generation fencing, a visible recovery receipt, and a repeated-crash/maximum-child simulation.
+
+
+## T-050 Current pulse (2026-11-30 16:21 EST)
+
+- PR #196 remains open on `codex/gateway-restart-backoff-20261130`; its latest Control Plane and macOS hosted checks are still pending. No main branch change or newer Gateway commit from the other computer was found during the start-of-pulse fetch.
+- Source audit showed `gatewayProcess` is initialized to `null` and has no assignment in `electron/main.cjs`; the desktop starts and stops OpenClaw through its Control API, where the server lifecycle owns the child. The VM reproduction confirmed the unreachable helper would send only `SIGTERM` before returning, but no production path reaches it. The artificial regression was removed and no runtime change or defect count is claimed.
+- T-050 is closed without a code change; all leases were released at 16:23 EST. PR #196 remains the only active Gateway PR, with required macOS and one Control Plane check pending.
