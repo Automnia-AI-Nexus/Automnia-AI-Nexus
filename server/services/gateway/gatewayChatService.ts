@@ -1977,7 +1977,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     agentRunDefaultsReady?: boolean
     streamObserverId?: string
     signal?: AbortSignal
+    turnElapsedMs?: () => number
   }): Promise<GatewayChatTurnResult> {
+    const localTurnStartedAt = performance.now()
+    let lastTurnElapsedMs = 0
+    const turnElapsedMs = () => {
+      const observed = params.turnElapsedMs?.() ?? (performance.now() - localTurnStartedAt)
+      lastTurnElapsedMs = Math.max(lastTurnElapsedMs, Number.isFinite(observed) ? Math.min(3_600_000, Math.max(0, Math.round(observed))) : 0)
+      return lastTurnElapsedMs
+    }
     params.signal?.throwIfAborted()
     await options.waitForGatewayAdmission?.(params.signal)
     params.signal?.throwIfAborted()
@@ -1988,28 +1996,52 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const runId = randomUUID()
     const agentName = params.agentName?.trim() || params.agentId
     const sessionKey = gatewayChatSessionKey(params.agentId, params.sessionId, params.requestedSessionKey, params.freshSession)
-    const preparation = Promise.all([
-      prewarm('first-message', params.agentRunDefaultsReady === true),
-      options.gatewayChatAttachmentsFromTurnAttachments(params.attachments, params.signal),
-    ])
-    const [, attachments] = await waitForGatewayChatPreparation(preparation, params.signal)
+    const emitTurnPhase = (phase: string, text: string, details: Record<string, unknown> = {}) => {
+      streamObserver(params.streamObserverId)?.emit('progress', {
+        transport: 'gateway-chat',
+        liveTokens: true,
+        text,
+        agentName,
+        agent: params.agentId,
+        sessionKey,
+        runId,
+        phase,
+        elapsedMs: turnElapsedMs(),
+        ...details,
+      })
+    }
+    let prewarmMs = 0
+    let attachmentsMs = 0
+    const prewarmPromise = (async () => {
+      const startedAt = performance.now()
+      try {
+        return await prewarm('first-message', params.agentRunDefaultsReady === true)
+      } finally {
+        prewarmMs = Math.min(3_600_000, Math.max(0, Math.round(performance.now() - startedAt)))
+      }
+    })()
+    const attachmentsPromise = (async () => {
+      const startedAt = performance.now()
+      try {
+        return await options.gatewayChatAttachmentsFromTurnAttachments(params.attachments, params.signal)
+      } finally {
+        attachmentsMs = Math.min(3_600_000, Math.max(0, Math.round(performance.now() - startedAt)))
+      }
+    })()
+    const [, attachments] = await waitForGatewayChatPreparation(Promise.all([prewarmPromise, attachmentsPromise]), params.signal)
     params.signal?.throwIfAborted()
-    streamObserver(params.streamObserverId)?.emit('progress', {
-      transport: 'gateway-chat',
-      liveTokens: true,
-      text: attachments.length
-        ? `${agentName} is sending a message and image attachment through Gateway chat.`
-        : `${agentName} is sending a message through Gateway chat.`,
-      agentName,
-      agent: params.agentId,
-      sessionKey,
-      runId,
+    const preparationTimingsMs = { prewarm: prewarmMs, attachments: attachmentsMs }
+    emitTurnPhase('gateway-admission', 'Waiting for Gateway turn admission before connecting.', {
+      preparationTimingsMs,
     })
     // A restart may have begun while defaults, attachments, or the Gateway
     // client were being prepared. Recheck immediately before recording the
     // run so restarts can drain cleanly without losing a just-submitted turn.
     await options.waitForGatewayAdmission?.(params.signal)
     params.signal?.throwIfAborted()
+    emitTurnPhase('gateway-connection', 'Connecting Gateway chat client.', {
+      preparationTimingsMs,
+    })
     const runRecord = options.beginGatewayChatRun({
       runId,
       agentId: params.agentId,
@@ -2081,6 +2113,13 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     // admission, then hold them through terminal settlement.
     const finishAgentTurnExecution = options.beginAgentTurnExecution?.()
     if (finishAgentTurnExecution) void finalPromise.then(finishAgentTurnExecution, finishAgentTurnExecution)
+    emitTurnPhase(
+      'dispatch',
+      attachments.length
+        ? `${agentName} is sending a message and image attachment through Gateway chat.`
+        : `${agentName} is sending a message through Gateway chat.`,
+      { preparationTimingsMs },
+    )
     async function sendWhenReady(client: GatewayClientLike) {
       const startupDeadline = nowMs() + GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS
       let retryDelayMs = 250
@@ -2096,13 +2135,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
           if (!startupRejected || nowMs() + retryDelayMs >= startupDeadline || !gatewayChatRunWaiters.has(runId)) throw error
           if (retryDelayMs === 250) {
-            streamObserver(params.streamObserverId)?.emit('progress', {
-              transport: 'gateway-chat',
-              text: 'Gateway is starting. Waiting to submit this turn.',
-              agentName,
-              agent: params.agentId,
-              sessionKey,
-              runId,
+            emitTurnPhase('gateway-startup-admission', 'Gateway is starting. Waiting to submit this turn.', {
+              preparationTimingsMs,
             })
           }
           await delay(retryDelayMs, undefined, { signal: params.signal })

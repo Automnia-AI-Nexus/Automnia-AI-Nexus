@@ -236,10 +236,13 @@ measure or reproduce before modifying behavior.
 ## B. Agent-turn dispatch, streaming, and cancellation
 
 21. [Evidence first, P1] Attribute turn preparation time by step.
-    Target: gatewayAgentTurnService.ts.
+    Target: gatewayAgentTurnService.ts and gatewayChatService.ts.
     Work: emit bounded milestones for workspace, config, model projection,
-    attachment preparation, and dispatch.
-    Proof: fixture produces a monotonic, redacted timeline.
+    Gateway prewarm, attachment conversion, restart admission, client
+    connection, and dispatch; include separate prewarm and attachment durations.
+    Proof: a held-attachment fixture verifies preparation precedes connection
+    and dispatch, reports monotonic bounded timings, and exposes no attachment
+    or prompt content.
 
 22. [Evidence first, P1] Ensure a cancelled queued turn never performs an
     expensive attachment scan.
@@ -1078,3 +1081,25 @@ than broadening a risky change.
   No live Gateway restart or provider-backed turn was performed.
 - Work is on `codex/gateway-requester-settlement-20261130`, based on merged
   `origin/main` at `7a9e535d`; PR and hosted checks are next.
+
+## T-041 Current pulse (2026-11-30 05:50 EST)
+
+- PR #180 merged to `main` as `fdaeb06b`; post-merge Cross-Platform Quality and
+  Control Plane CI both passed.
+- Candidate 21 exposed a mislabeled and hidden wait: the agent-turn layer
+  called the full Gateway prewarm and attachment conversion `dispatch`, while
+  the next progress event appeared only after both finished. Gateway turns now
+  report preparation, restart admission, connection, dispatch, and startup-
+  admission wait stages. Connection progress includes separately bounded
+  prewarm and attachment durations. All stage times share the turn's
+  monotonic elapsed clock and omit message and attachment data.
+- Verification passed: focused Gateway/agent-turn tests 72/72; full unit suite
+  1,172 passed, 0 failed, 1 platform skip; app/server/Electron typecheck;
+  changed-file ESLint; standalone build (server bundle 4.1 MB); Gateway Chat,
+  Gateway lifecycle, agent-turn control-plane, and OpenClaw integration-matrix
+  smokes (154/154 tests, 20 adapter contracts). Live Gateway and Control Plane
+  health probes both returned HTTP 200. No live restart or provider-backed turn
+  was performed; this change adds attribution and does not claim a startup-speed
+  reduction.
+- Work is on `codex/gateway-turn-stage-timings-20261130`, based on merged
+  `origin/main` at `fdaeb06b`; PR and hosted checks are next.

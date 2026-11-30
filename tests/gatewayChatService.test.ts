@@ -573,6 +573,55 @@ test('cancellation during attachment preparation prevents Gateway dispatch', asy
   harness.service.stopClient('test complete')
 })
 
+test('Gateway Chat reports preparation, connection, and dispatch stages with bounded timings', async () => {
+  let releaseAttachments!: () => void
+  let attachmentsStarted = false
+  const order: string[] = []
+  const harness = createHarness({
+    prepareAttachments: async () => {
+      attachmentsStarted = true
+      await new Promise<void>((resolve) => { releaseAttachments = resolve })
+      return [{ type: 'image', data: 'private-attachment-marker' }]
+    },
+    onChatSend: () => order.push('chat.send'),
+  })
+  const progress: Array<Record<string, unknown>> = []
+  const stream = harness.service.registerStreamObserver((event, data) => {
+    if (event !== 'progress') return
+    progress.push(data)
+    if (data.phase === 'dispatch') order.push('dispatch-progress')
+  })
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'inspect this image', attachments: [{ name: 'private-attachment-marker' }],
+    sessionId: 'staged-preparation', thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+    streamObserverId: stream.observer.id,
+  })
+
+  await waitUntil(() => attachmentsStarted)
+  assert.equal(progress.some((entry) => entry.phase === 'gateway-admission'), false)
+  assert.equal(progress.some((entry) => entry.phase === 'gateway-connection'), false)
+  assert.equal(progress.some((entry) => entry.phase === 'dispatch'), false)
+
+  releaseAttachments()
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const phases = progress.filter((entry) => typeof entry.phase === 'string').map((entry) => entry.phase)
+  assert.deepEqual(phases, ['gateway-admission', 'gateway-connection', 'dispatch'])
+  const connection = progress.find((entry) => entry.phase === 'gateway-connection')!
+  const timings = connection.preparationTimingsMs as Record<string, unknown>
+  assert.equal(typeof timings.prewarm, 'number')
+  assert.equal(typeof timings.attachments, 'number')
+  assert.equal(Number(timings.prewarm) >= 0 && Number(timings.prewarm) <= 3_600_000, true)
+  assert.equal(Number(timings.attachments) >= 0 && Number(timings.attachments) <= 3_600_000, true)
+  assert.deepEqual(order, ['dispatch-progress', 'chat.send'])
+  assert.equal(JSON.stringify(progress).includes('private-attachment-marker'), false)
+  assert.deepEqual(
+    progress.map((entry) => entry.elapsedMs),
+    [...progress.map((entry) => entry.elapsedMs)].sort((left, right) => Number(left) - Number(right)),
+  )
+  assert.equal((await run).code, 0)
+  harness.service.stopClient('test complete')
+})
+
 test('orphaned exec startup is stopped without replaying the turn', async () => {
   const harness = createHarness({ suppressFinal: true, execStartupTimeoutMs: 15 })
   const run = harness.service.runTurn({ agentId: 'brandon', message: 'list files', sessionId: 'stalled', thinking: 'off', timeoutMs: 1000, cwd: process.cwd() })

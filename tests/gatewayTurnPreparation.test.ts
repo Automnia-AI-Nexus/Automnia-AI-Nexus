@@ -204,7 +204,7 @@ test('turn preparation publishes bounded monotonic phase timing without prompt c
   await runTurn(service, 'timings')
 
   assert.deepEqual(progress.map((entry) => entry.phase), [
-    'runtime-config', 'runtime-config', 'turn-context', 'workspace', 'message', 'dispatch',
+    'runtime-config', 'runtime-config', 'turn-context', 'workspace', 'message', 'gateway-preparation',
   ])
   const elapsed = progress.map((entry) => entry.elapsedMs)
   assert.equal(elapsed.every((value) => typeof value === 'number' && value >= 0), true)

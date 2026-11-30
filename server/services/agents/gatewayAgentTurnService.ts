@@ -100,6 +100,8 @@ export type GatewayAgentTurnServiceOptions = {
     agentRunDefaultsReady?: boolean
     streamObserverId: string
     signal: AbortSignal
+    /** Monotonic elapsed time for progress emitted by the underlying chat service. */
+    turnElapsedMs: () => number
   }) => Promise<GatewayAgentTurnResult>
   compactGatewayChatSession?: (params: {
     agentId: string
@@ -374,7 +376,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     }, signal)
 
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
-    emitGatewayStage('Connecting Gateway chat client.', 'dispatch', { sessionId })
+    emitGatewayStage('Preparing Gateway runtime and message attachments.', 'gateway-preparation', { sessionId })
     let result = await options.runGatewayChatTurn({
       agentId: agent,
       agentName,
@@ -390,6 +392,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       agentRunDefaultsReady: true,
       streamObserverId,
       signal,
+      turnElapsedMs: elapsedMs,
     })
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted after Gateway dispatch')
 
@@ -432,6 +435,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         cwd: runCwd,
         streamObserverId,
         signal,
+        turnElapsedMs: elapsedMs,
       })
     }
 
@@ -488,6 +492,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
           cwd: runCwd,
           streamObserverId,
           signal,
+          turnElapsedMs: elapsedMs,
         })
       }
     }
@@ -525,6 +530,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         cwd: runCwd,
         streamObserverId,
         signal,
+        turnElapsedMs: elapsedMs,
       })
     }
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during recovery')
@@ -558,6 +564,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
             attachments: requestedAttachments, sessionId, requestedSessionKey,
             freshSession: false, thinking: effectiveThinking, fastMode: effectiveFastMode,
             timeoutMs: openClawTimeoutMs, cwd: runCwd, streamObserverId, signal,
+            turnElapsedMs: elapsedMs,
           })
           reply = options.extractAgentReply(result.stdout, result.stderr)
           if (reply) streamObserver?.emit('delta', { text: reply, replace: true, transport: 'gateway-chat' })
@@ -586,6 +593,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
           attachments: requestedAttachments, sessionId, requestedSessionKey,
           freshSession: true, thinking: effectiveThinking, fastMode: effectiveFastMode,
           timeoutMs: openClawTimeoutMs, cwd: runCwd, streamObserverId, signal,
+          turnElapsedMs: elapsedMs,
         })
         reply = options.extractAgentReply(result.stdout, result.stderr)
         if (reply) streamObserver?.emit('delta', { text: reply, replace: true, transport: 'gateway-chat' })

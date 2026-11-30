@@ -3973,6 +3973,7 @@ function runControlCenterGatewayChatTurn(params: {
   agentRunDefaultsReady?: boolean
   streamObserverId?: string
   signal?: AbortSignal
+  turnElapsedMs?: () => number
 }) {
   return gatewayChatService.runTurn(params)
 }

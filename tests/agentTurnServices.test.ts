@@ -110,7 +110,7 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   assert.deepEqual(capturedGatewayTurn?.attachments, [{ id: 'upload-1' }])
   assert.match(String(capturedGatewayTurn?.message), /You are Ada \(agent-alpha\)\./)
   assert.match(String(capturedGatewayTurn?.message), /inspect logs resolved/)
-  assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.text === 'Connecting Gateway chat client.'), true)
+  assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.phase === 'gateway-preparation'), true)
 
   const initialSessionId = sessions.get('agent-alpha:console')
   const runFollowup = (message: string, sessionKey = 'console') => service.runGatewayAgentTurnForStream({
