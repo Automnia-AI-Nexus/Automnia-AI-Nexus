@@ -42,7 +42,7 @@ test('desktop supervision retains live children and catches exits during startup
   const children: Array<EventEmitter & { pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
   const context = vm.createContext({
     isQuitting: false, startupFailed: false, startingUp: false, serverProcess: null,
-    controlServerEntry: '', serverStartupOutputTail: '',
+    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0,
     process: { execPath: 'node', env: {}, resourcesPath: '', platform: 'win32', pid: 1 },
     path: { dirname: () => '.' }, console: { log() {}, error() {} },
     scheduleControlServerRestart: (reason: string) => restarts.push(reason), pipeServerOutput() {},
@@ -66,6 +66,37 @@ test('desktop supervision retains live children and catches exits during startup
   context.startingUp = true
   vm.runInContext('finishDesktopStartup()', context)
   assert.match(restarts[1], /exited during desktop startup/)
+})
+
+test('desktop API startup output ignores late data from replaced children', () => {
+  const output: string[] = []
+  const children: Array<EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; pid?: number; exitCode: number | null; signalCode: string | null; killed: boolean }> = []
+  const context = vm.createContext({
+    isQuitting: false, startupFailed: false, startingUp: true, serverProcess: null,
+    controlServerEntry: '', serverStartupOutputTail: '', serverStartupGeneration: 0,
+    process: { execPath: 'node', env: {}, resourcesPath: '', platform: 'win32', pid: 1 },
+    path: { dirname: () => '.' }, console: { log() {}, error() {} },
+    scheduleControlServerRestart() {},
+    pipeServerOutput: (stream: string, chunk: string) => output.push(`${stream}:${chunk}`),
+    spawn: () => {
+      const child = Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(), stderr: new EventEmitter(),
+        pid: 42 as number | undefined, exitCode: null, signalCode: null, killed: false,
+      })
+      children.push(child)
+      return child
+    },
+  })
+  vm.runInContext(section(main, 'function startControlServerProcess(', 'function waitForSpawnedControlServer('), context)
+
+  vm.runInContext("startControlServerProcess('server')", context)
+  children[0].exitCode = 1
+  children[0].emit('exit', 1, null)
+  vm.runInContext("startControlServerProcess('server')", context)
+  children[1].stdout.emit('data', 'replacement output')
+  children[0].stderr.emit('data', 'late retired output')
+
+  assert.deepEqual(output, ['stdout:replacement output'], 'only the current child may write startup diagnostics')
 })
 
 test('desktop escalates the owned process group even after its leader exits', async () => {

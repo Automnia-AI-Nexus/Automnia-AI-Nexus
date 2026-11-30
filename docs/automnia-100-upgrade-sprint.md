@@ -845,7 +845,10 @@ measure or reproduce before modifying behavior.
     failure. It now uses capped exponential delays (1s, 2s, 4s, 8s, 10s),
     with a regression that records the actual scheduled timeout for seven
     consecutive attempts. The regression failed against the old linear
-    sequence. Generation fencing, the visible recovery receipt, and a full
+    sequence. API child stdout/stderr forwarding is now fenced by spawn
+    generation so buffered output from a retired child cannot contaminate the
+    replacement child's startup diagnostics; a regression first reproduced
+    that late-stream race. The visible recovery receipt and a full
     repeated-crash/maximum-child simulation remain open.
 
 95. [Evidence first, P1] Retain window placement safely across display
@@ -1351,3 +1354,27 @@ than broadening a risky change.
 - Work is on `codex/gateway-plugin-restart-dedupe-20261130`, based on
   `80f9ba45`. PR #195 (`e4c139f3`) is open; merge only after required
   current-head hosted checks pass.
+
+## T-051 API child startup diagnostic generation fencing (2026-11-30 17:01 EST)
+
+- Reproduced a child-output race in the desktop Control Center supervisor:
+  buffered stderr from an exited API child could arrive after a replacement
+  child spawned and contaminate the new child's startup diagnostic tail. The
+  regression failed before the fix and recorded the stale stream as current.
+- Each API spawn attempt now advances a diagnostic generation. Child stdout
+  and stderr listeners forward output only while their generation is current,
+  including the log stream as well as the bounded startup tail. Existing
+  child exit/error ownership checks are unchanged.
+- Verification: desktop shutdown/supervision tests 10 passed, 0 failed, 1
+  Windows-only skip; Electron typecheck passed; changed-file ESLint passed;
+  isolated Electron E2E smoke passed; `git diff --check` passed. The package
+  typecheck script could not resolve TypeScript from this linked worktree's
+  absent local `node_modules`, so the same project check was run successfully
+  through the shared workspace dependency path. No live Gateway restart or
+  provider-backed agent turn was run.
+- Work is on `codex/gateway-startup-output-generation-20261130`, based on
+  merged `origin/main` at `36ec6e99`. PR #197 (`d1a44be0`) is mergeable; its
+  PR-event Control Plane, Ubuntu, and macOS checks passed. The duplicate
+  push-event macOS run was canceled before its first step when the PR event
+  run started; its Control Plane and Ubuntu jobs passed. Revalidate the final
+  PR head after this coordination update.
