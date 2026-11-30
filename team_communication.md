@@ -77,6 +77,7 @@
 - `T-039`: Completed and released by the current sprint; historical and protected file assignments remain unchanged.
 - `T-040`: Completed and released by the current sprint; stream-boundary verification only.
 - `T-041`: Owned by the current Codex execution; expanded by the user to ongoing Gateway startup, reliability, and agent-turn work. Historical protected assignments remain untouched.
+- `T-048`: Owned by the current Codex execution; deduplicate Automnia plugin toggles against OpenClaw-scheduled Gateway restarts.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
@@ -152,6 +153,11 @@
 | tests/gatewayStartupTrace.test.ts | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 parser and redaction regressions |
 | docs/automnia-100-upgrade-sprint.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 evidence and pulse record |
 | team_communication.md | Codex current sprint | 06:40 EST | 07:10 EST | T-041 candidate 4 implementation and validation handoff |
+| `server/services/plugins/pluginRestartPolicy.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Prevent duplicate plugin-toggle restart when config.patch already reports restartPending |
+| `tests/pluginRestartPolicy.test.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Regression coverage for OpenClaw-owned versus managed plugin restarts |
+| `server/controlPlane.ts` | Codex T-048 | 15:20 EST | 16:20 EST | Consume the OpenClaw config.patch restart receipt |
+| `docs/automnia-100-upgrade-sprint.md` | Codex T-048 | 15:20 EST | 16:20 EST | Record T-048 evidence and follow-up |
+| `team_communication.md` | Codex T-048 | 15:20 EST | 16:20 EST | T-048 ownership and result record |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -550,3 +556,12 @@
 - Current branch: codex/gateway-skip-empty-upload-scan-20261130, based on origin/main at 0f566dbe. A focused commit and PR are being prepared; required hosted checks must pass on the final head before merge. No live Gateway restart or provider-backed turn was run.
 - Verification: command-console upload, Gateway Chat, and Gateway turn-preparation suites 72/72; server typecheck; changed-file ESLint; agent-turn and command-console files smokes; git diff --check. The post-merge Control Plane run for PR #193 was still validating its installer artifact. No live Gateway restart or provider-backed turn was run.
 - Active leases through 15:45 EST: server/services/filesystem/commandConsoleUploadService.ts, tests/commandConsoleUploadService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.
+- T-047 leases were released at 15:20 EST after PR #194 merged to main as 80f9ba45; all current-head checks passed. Post-merge CI workflows are running.
+
+## T-048 Current pulse (2026-11-30 15:20 EST)
+
+- PR #194 merged to main as 80f9ba45 after its required current-head Control Plane, cross-platform, architecture, and report checks passed. Post-merge workflows are running.
+- Reproduced the duplicate restart path: OpenClaw config.patch can return restartPending=true, but plugin toggle handling ignored the receipt and also requested a managed restart (always for Codex). The pinned OpenClaw config RPC docs define this receipt as an already scheduled Gateway restart.
+- Restart disposition now reports OpenClaw pending work instead of issuing a second lifecycle request; Codex and manual managed restart behavior remains when no OpenClaw restart is pending.
+- Verification: plugin restart policy, plugin route, and plugin inventory tests 33/33; server TypeScript check; changed-file ESLint; plugin control-plane, Gateway lifecycle, and agent-turn control-plane smokes; git diff --check. No live restart or provider-backed turn was run.
+- PR #195 is open on codex/gateway-plugin-restart-dedupe-20261130 at e4c139f3, based on 80f9ba45. Current-head hosted checks are running; merge only after required checks pass. Active file leases through 16:20 EST are recorded above.
