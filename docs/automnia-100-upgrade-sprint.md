@@ -1373,4 +1373,8 @@ than broadening a risky change.
   through the shared workspace dependency path. No live Gateway restart or
   provider-backed agent turn was run.
 - Work is on `codex/gateway-startup-output-generation-20261130`, based on
-  merged `origin/main` at `36ec6e99`; PR and hosted validation are pending.
+  merged `origin/main` at `36ec6e99`. PR #197 (`d1a44be0`) is mergeable; its
+  PR-event Control Plane, Ubuntu, and macOS checks passed. The duplicate
+  push-event macOS run was canceled before its first step when the PR event
+  run started; its Control Plane and Ubuntu jobs passed. Revalidate the final
+  PR head after this coordination update.
