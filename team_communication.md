@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 18:18 EST
+- Current Date/Time: 2026-11-30 18:19 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -626,4 +626,4 @@
 - Reproduced the retry-reset defect with a simulated successful readiness followed by a short-lived API child exit. The regression fails against the pre-fix supervisor because it has no stability reset window.
 - Restart attempts now remain accumulated until the replacement child has survived 30 seconds. Exits and managed stops cancel the reset timer, and only the still-current live child clears the retry history. Initial startup behavior is unchanged.
 - Verification passed: desktop shutdown/supervision tests 12 passed, 0 failed, 1 Windows-only skip; Electron typecheck; targeted ESLint; Electron E2E smoke; and `git diff --check`. The E2E used disposable state and allocated ports. No live Gateway/desktop restart or provider-backed agent turn was performed.
-- Work is on `codex/gateway-flap-backoff-20261130` based on `b90f5b38`; PR creation and hosted validation are pending. T-053 file leases remain active through 18:40 EST.
+- Work is on `codex/gateway-flap-backoff-20261130` based on `b90f5b38`; PR #199 is open at `77b40a34`, GitHub reports the branch mergeable, and current-head hosted checks are pending. T-053 file leases remain active through 18:40 EST.

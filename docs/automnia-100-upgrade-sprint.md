@@ -1414,4 +1414,5 @@ than broadening a risky change.
   used disposable state and dynamically allocated ports. No live desktop/API
   restart or provider-backed agent turn was performed.
 - Work is on `codex/gateway-flap-backoff-20261130`, based on merged
-  `origin/main` at `b90f5b38`; hosted PR validation is pending.
+  `origin/main` at `b90f5b38`; PR #199 is open at `77b40a34`, mergeable,
+  and awaiting current-head hosted checks.
