@@ -39,7 +39,7 @@ interface AvailableModel {
 
 const isOpenAiCodexSubscriptionModel = (modelId: string) => {
   const [, model = ''] = modelId.trim().split('/')
-  return /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
+  return /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
 }
 
 interface ModelSelectorModalProps {
@@ -99,23 +99,35 @@ function modelBrief(modelId: string): { title: string; description: string; tone
   if (normalized.includes('automnia-cloud/gemini-3.8-flash')) {
     return { title: 'Automnia Swift execution', description: 'Automnia Swift uses Google Gemini 3.8 Flash for fast, efficient hosted tasks.', tone: 'amber' }
   }
-  if (normalized.includes('gpt-6-astra')) {
-    return { title: 'Frontier research and agent work', description: 'OpenAI\'s highest-capability API model for complex research, reasoning, and tool-assisted work. Requires an OpenAI API key.', tone: 'cyan' }
+  if (normalized.includes('gpt-6.2-astra')) {
+    return { title: 'Frontier reasoning and coding', description: 'OpenAI’s most capable GPT-6.2 flagship model for complex reasoning, coding, computer use, and agent projects.', tone: 'cyan' }
+  }
+  if (normalized.includes('gpt-6.2-sol')) {
+    return { title: 'Balanced frontier coding and agents', description: 'OpenAI’s go-to GPT-6.2 model for everyday coding, tool calling, and agent workflows at scale.', tone: 'cyan' }
   }
   if (normalized.includes('gpt-6.1-sol')) {
-    return { title: 'Balanced frontier reasoning', description: 'OpenAI’s near-flagship model for demanding reasoning and coding at a lower cost than Astra.', tone: 'cyan' }
+    return { title: 'Balanced frontier reasoning', description: 'OpenAI’s GPT-6.1 Sol model with near-Astra performance for demanding reasoning and coding at a lower cost.', tone: 'cyan' }
+  }
+  if (normalized.includes('gpt-6.1-terra')) {
+    return { title: 'Fast visual reasoning and computer use', description: 'OpenAI’s fast, efficient GPT-6.1 Terra model for visual reasoning, precise computer use, and natural writing.', tone: 'emerald' }
+  }
+  if (normalized.includes('gpt-6-astra')) {
+    return { title: 'Deep reasoning and complex work', description: 'OpenAI’s GPT-6 Astra reasoning model for complex coding, research, and tool-assisted work.', tone: 'cyan' }
+  }
+  if (normalized.includes('gpt-6-sol')) {
+    return { title: 'Complex coding and agentic workflows', description: 'OpenAI’s GPT-6 Sol model built for complex coding and tool-using agents.', tone: 'cyan' }
   }
   if (normalized.includes('gpt-6-luna')) {
-    return { title: 'High-volume frontier execution', description: 'OpenAI’s efficient model for focused, parallel, and cost-sensitive workloads.', tone: 'amber' }
+    return { title: 'High-volume frontier execution', description: 'OpenAI’s most efficient GPT-6 Luna model for focused, parallel, and cost-sensitive workloads.', tone: 'amber' }
   }
   if (normalized.includes('gpt-5.6-sol')) {
-    return { title: 'Flagship research and coding', description: 'Best fit for complex planning, agentic coding, and difficult research tasks.', tone: 'cyan' }
+    return { title: 'Flagship research and coding', description: 'OpenAI’s GPT-5.6 flagship model for complex planning, agentic coding, and difficult research tasks.', tone: 'cyan' }
   }
   if (normalized.includes('gpt-5.6-terra')) {
-    return { title: 'Balanced reasoning', description: 'Strong general reasoning with a more efficient runtime profile.', tone: 'emerald' }
+    return { title: 'Balanced reasoning', description: 'OpenAI’s GPT-5.6 Terra model balancing general reasoning intelligence and cost.', tone: 'emerald' }
   }
   if (normalized.includes('gpt-5.6-luna')) {
-    return { title: 'High-volume execution', description: 'Optimized for economical, parallel task throughput.', tone: 'amber' }
+    return { title: 'High-volume execution', description: 'OpenAI’s GPT-5.6 Luna model optimized for economical, high-volume task throughput.', tone: 'amber' }
   }
   if (normalized.includes('claude-fable-5-1')) {
     return { title: 'Anthropic frontier reasoning', description: 'Current Fable flagship for difficult reasoning and agent work; check retention requirements before sensitive workloads.', tone: 'violet' }

@@ -14,25 +14,39 @@ import {
 test('GPT-6 Astra is recognized across provider-qualified model IDs', () => {
   assert.equal(isOpenAiAstraModel('gpt-6-astra'), true)
   assert.equal(isOpenAiAstraModel('openai/gpt-6-astra'), true)
+  assert.equal(isOpenAiAstraModel('openai/gpt-6.2-astra'), true)
   assert.equal(isOpenAiAstraModel('gpt-5.6-sol'), false)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-6.2-astra'), true)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-6.2-sol'), true)
   assert.equal(isOpenAiReasoningModel('openai/gpt-6-astra'), true)
   assert.equal(isOpenAiReasoningModel('openai/gpt-6.1-sol'), true)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-6.1-terra'), true)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-6-sol'), true)
   assert.equal(isOpenAiReasoningModel('openai/gpt-6-luna'), true)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-5.6-sol'), true)
+  assert.equal(isOpenAiReasoningModel('openai/gpt-5.6-terra'), true)
 })
 
-test('GPT-6 Astra maps broad app thinking choices to supported reasoning efforts', () => {
-  assert.equal(openAiReasoningEffortForModel('gpt-6-astra', 'off'), 'low')
-  assert.equal(openAiReasoningEffortForModel('gpt-6-astra', 'minimal'), 'low')
-  assert.equal(openAiReasoningEffortForModel('gpt-6-astra', 'medium'), 'medium')
-  assert.equal(openAiReasoningEffortForModel('gpt-6-astra', 'xhigh'), 'xhigh')
-  assert.equal(openAiThinkingForRuntime('openai/gpt-6-astra', 'off'), 'low')
-  assert.equal(openAiThinkingForRuntime('openai/gpt-6-astra', 'minimal'), 'low')
+test('GPT-6 Astra, GPT-6.2, and GPT-6.1 Sol map broad app thinking choices to supported reasoning efforts', () => {
+  for (const modelId of ['gpt-6-astra', 'openai/gpt-6.2-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6.1-sol']) {
+    assert.equal(openAiReasoningEffortForModel(modelId, 'off'), 'low')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'minimal'), 'low')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'medium'), 'medium')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'xhigh'), 'xhigh')
+    assert.equal(openAiThinkingForRuntime(modelId, 'off'), 'low')
+    assert.equal(openAiThinkingForRuntime(modelId, 'minimal'), 'low')
+  }
   assert.deepEqual(openAiResponsesReasoningPatch('openai/gpt-6-astra', 'minimal'), {
     reasoning: { effort: 'low' },
   })
   assert.deepEqual(openAiChatCompletionsReasoningPatch('openai/gpt-6-astra', 'high'), {
     reasoning_effort: 'high',
   })
+  for (const modelId of ['openai/gpt-6.1-terra', 'openai/gpt-6-sol', 'openai/gpt-6-luna', 'openai/gpt-5.6-sol', 'openai/gpt-5.6-terra']) {
+    assert.equal(openAiReasoningEffortForModel(modelId, 'off'), 'none')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'minimal'), 'low')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'high'), 'high')
+  }
 })
 
 test('GPT-5.6 Luna is clamped to its Gateway-supported off-only reasoning mode', () => {

@@ -244,7 +244,7 @@ async function loadRecruitTemplates(force = false) {
 const isOpenAiCodexSubscriptionModel = (modelId: string) => {
   const [provider = '', ...modelParts] = modelId.trim().split('/')
   const model = modelParts.join('/') || modelId.trim()
-  return /^(openai|openai-codex|codex)$/i.test(provider) && /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
+  return /^(openai|openai-codex|codex)$/i.test(provider) && /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
 }
 
 const BEHAVIOR_OPTIONS: Array<{
