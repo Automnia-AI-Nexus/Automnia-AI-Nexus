@@ -766,16 +766,21 @@ measure or reproduce before modifying behavior.
     unsafe kill/restart controls until positively identified.
     Proof: process identity fixtures.
 
-98. [Partially implemented, P1] Prevent scheduled maintenance from fighting active
+98. [Implemented, P1] Prevent scheduled maintenance from fighting active
     turns.
     Target: gateway maintenance scheduler and lifecycle service.
     Work: defer maintenance while active/queued work exceeds a threshold,
     retry within a bounded window, and record the reason.
-    Progress: Gateway Chat turns now drive the existing idle predicate, so
-    scheduled Gateway log maintenance yields during an active turn. Queued
-    work beyond admitted Gateway Chat turns and a deterministic maintenance
-    schedule simulation remain open.
-    Proof: active-turn plus schedule simulation.
+    Progress: Gateway Chat and OpenClaw runs drive the maintenance readiness
+    check. The scheduler checks whether cleanup is due before querying work,
+    records a deferral reason when active or queued turns delay it, retries for
+    up to 30 minutes, then skips that cycle and checks again on a bounded daily
+    cadence. Its deterministic fixture holds cleanup through separate active
+    and queued work, verifies the bounded skip and reason, then proves cleanup
+    resumes when the queue drains without polling readiness while not due.
+    Proof: active and queued turns defer cleanup, the reason is recorded through
+    a bounded retry window, cleanup resumes after idle, and readiness is not
+    polled before the next maintenance cadence.
 
 ## H. Verification, observability, and release guardrails
 
@@ -1029,3 +1034,22 @@ than broadening a risky change.
 - Work is on fresh branch `codex/gateway-config-edit-turn-20261130`, based on
   merged `origin/main` at `8ca344d3`; no other non-Dependabot PR or concurrent
   Gateway branch change was found.
+
+## T-041 Current pulse (2026-11-30 04:02 EST)
+
+- PR #177 merged to `main` as `fd729b88` after every current-head PR check
+  passed. Post-merge cross-platform validation and Control Plane CI passed;
+  the hosted run had only the existing Node.js 20 deprecation annotation.
+- Candidate 98 now checks the maintenance cadence before querying Gateway
+  readiness, so a completed cycle does not poll active work every minute while
+  cleanup is not due. Active or queued Gateway work records a deferral reason;
+  retries stop after 30 minutes and the cycle is rechecked on the next bounded
+  daily timer. When idle, cleanup resumes and its SQLite busy-timeout restore
+  failure is contained so the maintenance timer remains scheduled.
+- Verification passed: full unit suite 1,168 passed, 0 failed, 1
+  platform-dependent skip; runtime-ledger maintenance tests 10/10; server
+  typecheck, changed-file ESLint, Gateway log smoke, server build, and server
+  architecture smoke. No live Gateway restart or provider-backed turn was run.
+- Candidate 98 work is on fresh branch
+  `codex/gateway-maintenance-idle-20261130`, based on `origin/main` at
+  `fd729b88`.

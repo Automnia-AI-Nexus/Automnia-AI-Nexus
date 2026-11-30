@@ -20595,8 +20595,17 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   // Keep historical ledger migration out of the readiness path. It is safe to
   // resume in the background once the local desktop API is available.
   scheduleLegacyRuntimeLedgerImport()
-  scheduleGatewayLogMaintenance(() => !shuttingDown && !isAgentTurnExecuting()
-    && activeOpenClawRuns.size === 0 && gatewayChatRuntimeSnapshot().activeRuns === 0)
+  scheduleGatewayLogMaintenance(() => {
+    const gatewayChat = gatewayChatRuntimeSnapshot()
+    const hasActiveOrQueuedGatewayWork = isAgentTurnExecuting()
+      || activeOpenClawRuns.size > 0
+      || gatewayChat.activeRuns > 0
+    if (!shuttingDown && !hasActiveOrQueuedGatewayWork) return { idle: true }
+    return {
+      idle: false,
+      reason: shuttingDown ? 'Control Center shutdown is in progress' : 'active or queued Gateway turns are still settling',
+    }
+  })
   void (async () => {
     try {
       await hydrateRecentOpenClawRunsFromLedger()
