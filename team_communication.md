@@ -416,3 +416,11 @@
 - Candidate 9 is pushed as `cf72c846` on `codex/gateway-readiness-notice-20261130`; PR #183 is open, mergeable, and hosted Control Plane and cross-platform checks have started.
 - PR #182 post-merge Cross-Platform Quality and Control Plane CI are still running; architecture and report passed.
 - Active leases through 07:40 EST remain on `src/components/monitor/AgentResponseConsole.tsx`, `src/utils/gatewayStartupNotice.ts`, `tests/gatewayStartupNotice.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
+
+## T-041 Current pulse (2026-11-30 07:34 EST)
+- PR #183 merged to main as `bbbba796` after all current-head checks passed, including both Control Plane CI runs and cross-platform validation.
+- Candidate 11 found that opening Agent Editor mounted AgentToolPicker, whose tool-catalog read used the lifecycle-capable Gateway request and could start a stopped Gateway. Catalog reads now use only `requestIfGatewayHealthy` and return unavailable while unhealthy; explicit agent-turn startup remains unaffected.
+- Verification: tool approval/catalog focused suite 14/14; full unit suite 1,178 passed, 0 failed, 1 platform-dependent skip; changed-file ESLint and `git diff --check` passed. No live Gateway restart or provider-backed turn was run.
+- Commit `2511624b` is pushed on `codex/gateway-passive-tool-catalog-20261130`, rebased on merged `origin/main` at `bbbba796`. The sprint board marks candidate 11 implemented; a focused PR is next.
+- PR #183 leases on `src/components/monitor/AgentResponseConsole.tsx`, `src/utils/gatewayStartupNotice.ts`, and `tests/gatewayStartupNotice.test.ts` are released after merge.
+- Active leases through 08:04 EST: `server/routes/toolApprovalRoutes.ts`, `tests/toolApprovalRoutes.test.ts`, `tests/telegramToolAccessE2E.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
