@@ -144,19 +144,23 @@ assertIncludes(gatewayChatService, "this.request('connect'", 'Lightweight Gatewa
 assertIncludes(gatewayChatService, "this.sendFrame({ type: 'req', id, method", 'Lightweight Gateway client sends documented request frames')
 assertIncludes(gatewayChatService, "if (frame.type === 'event')", 'Lightweight Gateway client forwards documented event frames')
 assertNotIncludes(gatewayChatService, 'gateway-runtime.js', 'Command Console hot path avoids heavy Gateway runtime import')
-assertIncludes(gatewayChatService, 'waitForGatewayClientConnect(gatewayClientConnectPromise, signal)', 'Gateway chat client request abort isolation')
+assertIncludes(gatewayChatService, 'waitForGatewayClientConnect(attempt.promise, signal)', 'Gateway chat client request abort isolation')
+assertIncludes(gatewayChatService, 'async function ensureClientIfGatewayHealthy(', 'Gateway approval polls use a passive client connection path')
+assertIncludes(gatewayChatService, 'if (!healthy && !attempt.allowGatewayStart)', 'passive Gateway connection does not start an unhealthy Gateway')
+assertIncludes(server, 'requestIfGatewayHealthy: async (method, params, requestOptions)', 'approval polls are wired to passive Gateway acquisition')
 assertIncludes(gatewayChatService, 'function stopStaleClient', 'Gateway chat client poisoned startup reset')
 assertIncludes(gatewayLifecycleService, 'if (await isGatewayHealthy()) {', 'Gateway startup skips repair work when already healthy')
 const gatewayClientStartup = sectionBetween(
   gatewayChatService,
-  'async function startClient(): Promise<GatewayClientState> {',
-  'async function ensureClient(signal?: AbortSignal): Promise<GatewayClientState> {',
+  'async function startClient(attempt: GatewayClientConnectAttempt, initialHealthCheckResult?: boolean): Promise<GatewayClientState> {',
+  'function beginGatewayClientConnect(',
   'Gateway chat client startup',
 )
 assertOrderedIncludes(gatewayClientStartup, [
-  'startGatewayHealthMonitor()',
-  'const healthy = await options.isGatewayHealthy()',
-  'const ready = await options.ensureGatewayReady(healthy)',
+  'if (attempt.allowGatewayStart) options.startGatewayHealthMonitor()',
+  'const healthy = initialHealthCheckResult ?? await options.isGatewayHealthy()',
+  'if (!healthy && !attempt.allowGatewayStart)',
+  'const ready = attempt.allowGatewayStart ? await options.ensureGatewayReady(healthy) : healthy',
   'if (!ready) {',
   'throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)',
   'stopStaleClient()',
