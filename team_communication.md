@@ -504,3 +504,31 @@
 - Active leases through 11:40 EST: `server/services/gateway/gatewayLifecycleService.ts`,
   `tests/gatewayLifecycleService.test.ts`, `docs/automnia-100-upgrade-sprint.md`,
   and `team_communication.md`.
+## T-045 Current pulse (2026-11-30 11:51 EST)
+
+- PR #191 merged to main as bf9f6e88; this branch is based on that merge.
+  No other non-Dependabot Gateway PR or newer Gateway commit was found.
+  Post-merge Control Plane, Linux, architecture, and report checks passed.
+  The post-merge macOS job was canceled before running steps; PR-head Ubuntu
+  and macOS checks passed.
+- Reproduced the deferred-maintenance race before the fix: when startup
+  maintenance mode was deferred, the repair began after the 1.5-second timer
+  while the Gateway health probe was still pending.
+- Deferred maintenance now shares the startup health promise. It starts only
+  after health succeeds and the lifecycle generation and child still match;
+  this adds no health request and does not gate readiness. A regression test
+  waits past the former timer, proves no repair starts before health, and then
+  proves exactly one repair starts after health.
+- Verification passed: Gateway lifecycle tests 41/41; full unit suite 1,196
+  passed, 0 failed, 1 platform-dependent skip; app, server, and Electron
+  typechecks; changed-file ESLint; Gateway lifecycle and agent-turn control
+  plane smokes; OpenClaw integration matrix 162/162 across 20 contracts; and
+  git diff --check. Read-only Gateway /healthz and /readyz returned HTTP 200;
+  Control Center reports zero active runs and observers. No live restart or
+  provider-backed turn was performed.
+- The change is isolated to lifecycle service and regression coverage. Next:
+  push a focused branch, open a PR, and wait for
+  current-head hosted checks before merge.
+- Active leases through 12:30 EST: server/services/gateway/gatewayLifecycleService.ts,
+  tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md,
+  and team_communication.md.
