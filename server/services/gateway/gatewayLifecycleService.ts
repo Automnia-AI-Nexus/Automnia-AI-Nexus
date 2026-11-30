@@ -770,14 +770,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       let sawReady = false
       let sawAgentRuntimePrewarm = false
       let sawProviderAuthPrewarm = false
-      let readyFallbackTimer: NodeJS.Timeout | null = null
       const settle = (callback: () => void) => {
         if (settled) return
         settled = true
-        if (readyFallbackTimer) {
-          clearTimeout(readyFallbackTimer)
-          readyFallbackTimer = null
-        }
         callback()
       }
       gatewayLastStartedAt = new Date().toISOString()
@@ -831,6 +826,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))
       })
+      // Begin the bounded health confirmation as soon as the OS has spawned
+      // the child. Waiting for a particular stdout phrase (or the old 10s
+      // fallback) adds avoidable startup latency when OpenClaw changes logs.
+      child.once('spawn', () => settle(() => resolve({ pid: child.pid ?? 0 })))
       let exitHandled = false
       const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         if (exitHandled || gatewayProcess !== child) return
@@ -928,10 +927,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       gatewayProcessHasBeenHealthy = false
       gatewayHealthFailureCount = 0
       gatewayHealthRecoveryDeferredLogged = false
-      readyFallbackTimer = setTimeout(() => {
-        settle(() => resolve({ pid: child.pid ?? 0 }))
-      }, 10000)
-      readyFallbackTimer.unref?.()
     })
   }
 

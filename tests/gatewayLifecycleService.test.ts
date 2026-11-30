@@ -23,6 +23,7 @@ type HarnessOptions = {
   repairClawTalkResult?: string[]
   repairTelegramResult?: string[]
   startupMaintenanceMode?: 'off' | 'deferred' | 'blocking'
+  startupOutput?: boolean
   onClawTalkRepair?: () => Promise<void> | void
   onTelegramRepair?: () => Promise<void> | void
   onSpawn?: (child: ChildProcess) => void
@@ -109,9 +110,10 @@ function createHarness(config: HarnessOptions = {}) {
       return fakeChildProcess((child) => {
         spawnedChildren.push(child)
         config.onSpawn?.(child)
-        process.nextTick(() => {
-          child.stdout?.emit('data', Buffer.from('http server listening\n'))
-        })
+        process.nextTick(() => child.emit('spawn'))
+        if (config.startupOutput !== false) {
+          setImmediate(() => child.stdout?.emit('data', Buffer.from('http server listening\n')))
+        }
       }, pid)
     },
     terminateProcessTree: async (pid) => {
@@ -688,6 +690,24 @@ test('client startup reuses its recent failed health probe before checking the p
 
   assert.deepEqual(healthCallsAtSpawn, [0])
   assert.equal(healthCalls, 1, 'the remaining health probe confirms the spawned Gateway')
+  assert.equal(harness.spawnCalls, 1)
+})
+
+test('Gateway health confirmation starts on the child spawn event without waiting for log output', async () => {
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupOutput: false,
+    healthProbe: async () => ({ healthy: ++healthCalls > 1, payload: {} }),
+  })
+  const startedAt = Date.now()
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.equal(healthCalls, 2)
+  assert.ok(Date.now() - startedAt < 1_000, 'startup should not wait for the old fixed log fallback')
   assert.equal(harness.spawnCalls, 1)
 })
 
