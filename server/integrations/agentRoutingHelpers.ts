@@ -132,7 +132,7 @@ function buildClawTalkAgentAliases(config, fallbackAgentId) {
 function normalizeClawTalkModelRef(value) {
     var text = String(value == null ? '' : value).trim();
     if (!text) return '';
-    if (text.indexOf('/') === -1 && /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(text)) return 'openai/' + text;
+    if (text.indexOf('/') === -1 && /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(text)) return 'openai/' + text;
     return text;
 }
 function modelRefFromClawTalkModelSelection(selection) {
@@ -1049,7 +1049,7 @@ function resolveTelegramAgentsCommandResponse(params) {
 function normalizeTelegramAgentModelRef(value) {
     var text = String(value == null ? '' : value).trim();
     if (!text) return '';
-    if (text.indexOf('/') === -1 && /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(text)) return 'openai/' + text;
+    if (text.indexOf('/') === -1 && /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(text)) return 'openai/' + text;
     return text;
 }
 function modelRefFromTelegramAgentModelSelection(selection) {

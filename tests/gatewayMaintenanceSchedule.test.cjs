@@ -1,22 +1,94 @@
 const assert = require('node:assert/strict')
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
+const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
-const { createGatewayMaintenanceSchedule } = require('../scripts/lib/automnia-gateway-maintenance.cjs')
+const { createGatewayMaintenanceSchedule, MONTH_MS } = require('../scripts/lib/gateway-maintenance-schedule.cjs')
+const { patchMonthlyGatewayMaintenance } = require('../scripts/lib/openclaw-monthly-maintenance-patch.cjs')
 
-test('routine OpenClaw retention keeps its next date across launches and advances after a successful pass', (context) => {
-  const root = mkdtempSync(path.join(tmpdir(), 'automnia-gateway-maintenance-'))
-  context.after(() => rmSync(root, { recursive: true, force: true }))
-  let now = Date.parse('2026-11-28T16:00:00Z')
-  const month = 30 * 24 * 60 * 60_000
-  const firstLaunch = createGatewayMaintenanceSchedule(root, () => now)
-  const firstDue = now + month
-  assert.equal(firstLaunch.nextAt(), firstDue)
-  now += 60_000
-  const relaunch = createGatewayMaintenanceSchedule(root, () => now)
-  assert.equal(relaunch.nextAt(), firstDue)
-  now = firstDue + 50_000
-  relaunch.complete()
-  assert.equal(createGatewayMaintenanceSchedule(root, () => now).nextAt(), now + month)
+test('routine retention is monthly across restarts, including a first launch and an overdue date', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-maintenance-'))
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  let now = 100_000
+  const first = createGatewayMaintenanceSchedule(root, () => now)
+  assert.equal(first.nextAt(), now + MONTH_MS)
+  const due = first.nextAt()
+  now += 24 * 60 * 60_000
+  assert.equal(createGatewayMaintenanceSchedule(root, () => now).nextAt(), due)
+  now = due + 24 * 60 * 60_000
+  const overdue = createGatewayMaintenanceSchedule(root, () => now)
+  assert.equal(overdue.nextAt(), due)
+  overdue.complete()
+  assert.equal(createGatewayMaintenanceSchedule(root, () => now).nextAt(), now + MONTH_MS)
+  fs.writeFileSync(path.join(root, 'automnia', 'gateway-maintenance.json'), 'broken')
+  assert.equal(createGatewayMaintenanceSchedule(root, () => now).nextAt(), now + MONTH_MS)
+})
+
+test('unwritable maintenance marker defers routine work without breaking Gateway startup', (context) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-maintenance-'))
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(root, 'automnia'), 'a file blocks the directory')
+  const warnings = []
+  const schedule = createGatewayMaintenanceSchedule(root, () => 10, { warn: (message) => warnings.push(message) })
+  assert.equal(schedule.nextAt(), 10 + MONTH_MS)
+  assert.equal(warnings.length, 1)
+})
+
+test('pinned retention scheduler clamps startup and invalidation to the persisted monthly date', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const dist = path.resolve(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find((name) => /^maintenance-.*\.mjs$/.test(name)
+    && fs.readFileSync(path.join(dist, name), 'utf8').includes('function startCronMaintenance(e, t) {'))
+  assert.ok(bundle)
+  const original = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const patched = patchMonthlyGatewayMaintenance(original)
+  assert.equal(patchMonthlyGatewayMaintenance(patched), patched)
+  assert.throws(() => patchMonthlyGatewayMaintenance('changed upstream'), /anchor changed/)
+  const body = patched.slice(patched.indexOf('const log = createSubsystemLogger("cron/maintenance");'), patched.indexOf('export { startCronMaintenance'))
+  const scheduled = []
+  let sessionChanged
+  let historyChanged
+  let maintenanceRuns = 0
+  let nextDue = Date.now() + MONTH_MS
+  const originalEnv = { ...process.env }
+  context.after(() => {
+    for (const key of ['AUTOMNIA_MANAGED_GATEWAY_STARTUP', 'AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR']) {
+      if (originalEnv[key] === undefined) delete process.env[key]
+      else process.env[key] = originalEnv[key]
+    }
+  })
+  process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP = 'defer'
+  process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR = '/test-only'
+  const stubs = {
+    createSubsystemLogger: () => ({ info() {}, warn() {} }),
+    createGatewayMaintenanceSchedule: () => ({ nextAt: () => nextDue, complete: () => { nextDue = Date.now() + MONTH_MS } }),
+    AsyncLocalStorage: { bind: (fn) => fn },
+    subscribeCronRunHistoryChanges: (fn) => { historyChanged = fn; return () => {} },
+    registerOpenClawStateDatabaseLifecycleListener: () => () => {},
+    sessionChanges: { subscribeFacts: (fn) => { sessionChanged = fn; return () => {} } },
+    sessionChangeScopeAffectsStoredRows: () => true,
+    isCronRunSessionKey: () => true,
+    normalizeDatabasePath: (p) => p,
+    resolveOpenClawStateSqlitePath: () => 'state',
+    isConstrainedProcessLowOnMemory: () => false,
+    runWithGatewayIndependentRootWorkAdmission: async (fn) => fn(),
+    captureOpenClawStateWorkerContext: () => ({ admission: { assertCurrent() {} } }),
+    maintainCronRunHistory: async () => { maintenanceRuns++; return { nextSweepAtMs: null } },
+    runSessionRegistryMaintenance: async () => ({ nextSweepAtMs: null, pruned: 0, skippedStores: 0 }),
+    isGatewayRestartDrainError: () => false,
+    isAgentDatabaseDeletionSnapshotChangedError: () => false,
+  }
+  const api = new Function(...Object.keys(stubs), `${body}\nreturn { startCronMaintenance, stopCronMaintenance };`)(...Object.values(stubs))
+  api.startCronMaintenance({ scope: () => ({ signal: new AbortController().signal, now: Date.now, schedule: (job) => scheduled.push(job), stop: async () => {} }) }, () => 'cron')
+  assert.equal(scheduled.at(-1).atMs, nextDue)
+  sessionChanged({ all: true, scope: 'config' })
+  historyChanged('state')
+  assert.equal(scheduled.at(-1).atMs, nextDue)
+  assert.equal(maintenanceRuns, 0)
+  context.mock.timers.tick(MONTH_MS + 1)
+  await scheduled.at(-1).run()
+  assert.equal(maintenanceRuns, 1)
+  assert.equal(scheduled.at(-1).atMs, nextDue)
+  assert.ok(nextDue > Date.now() + MONTH_MS - 1000)
+  await api.stopCronMaintenance()
 })

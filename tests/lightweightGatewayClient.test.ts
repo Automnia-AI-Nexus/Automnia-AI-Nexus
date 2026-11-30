@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { LightweightGatewayClient, type LightweightGatewayClientOptions } from '../server/services/gateway/gatewayChatService'
+
+class Socket {
+  static instances: Socket[] = []
+  readyState = 0
+  sent: Array<{ id: string; method: string }> = []
+  listeners = new Map<string, Array<(event: Record<string, unknown>) => void>>()
+  closed = false
+  constructor(readonly url: string) { Socket.instances.push(this) }
+  addEventListener(name: string, listener: (event: Record<string, unknown>) => void) {
+    const listeners = this.listeners.get(name) || []
+    listeners.push(listener)
+    this.listeners.set(name, listeners)
+  }
+  emit(name: string, event: Record<string, unknown> = {}) {
+    for (const listener of this.listeners.get(name) || []) listener(event)
+  }
+  open() { this.readyState = 1; this.emit('open') }
+  send(data: string) { this.sent.push(JSON.parse(data)) }
+  close() { this.closed = true; this.readyState = 3 }
+  response(method: string, payload: unknown = {}, error?: unknown) {
+    const request = this.sent.findLast((entry) => entry.method === method)
+    assert.ok(request, `missing request: ${method}`)
+    this.emit('message', { data: JSON.stringify({ type: 'res', id: request.id, ok: !error, payload, error }) })
+  }
+  event(seq: number, event = 'tick') {
+    this.emit('message', { data: JSON.stringify({ type: 'event', seq, event, payload: {} }) })
+  }
+}
+
+function fixture(context: test.TestContext, overrides: Partial<LightweightGatewayClientOptions> = {}) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket')
+  Socket.instances = []
+  Object.defineProperty(globalThis, 'WebSocket', { configurable: true, value: Socket })
+  const errors: Error[] = []
+  const closes: string[] = []
+  const hellos: unknown[] = []
+  const gaps: unknown[] = []
+  const client = new LightweightGatewayClient({
+    url: 'ws://127.0.0.1:18789', clientName: 'gateway-client', clientDisplayName: 'Automnia',
+    clientVersion: 'test', platform: 'win32', mode: 'backend', role: 'operator',
+    scopes: ['operator.admin'], caps: [], instanceId: 'test', minProtocol: 4, maxProtocol: 4,
+    requestTimeoutMs: 5000, preauthHandshakeTimeoutMs: 1000,
+    onHelloOk: (hello) => hellos.push(hello), onConnectError: (error) => errors.push(error),
+    onClose: (_code, reason) => closes.push(reason), onGap: (gap) => gaps.push(gap), ...overrides,
+  })
+  context.after(() => {
+    client.stop()
+    if (original) Object.defineProperty(globalThis, 'WebSocket', original)
+    else Reflect.deleteProperty(globalThis, 'WebSocket')
+  })
+  client.start()
+  return { client, errors, closes, hellos, gaps, socket: Socket.instances[0] }
+}
+
+const flush = async () => { await Promise.resolve(); await Promise.resolve() }
+
+test('standby stays connected for simulated days while server ticks arrive; the next request uses the same socket', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, hellos, closes } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  for (let tick = 1; tick <= 3 * 24 * 120; tick += 1) {
+    context.mock.timers.tick(30_000)
+    socket.event(tick)
+  }
+  const pending = client.request('chat.startup', {})
+  socket.response('chat.startup', { messages: [] })
+  assert.deepEqual(await pending, { messages: [] })
+  assert.equal(Socket.instances.length, 1)
+  assert.equal(hellos.length, 1)
+  assert.equal(closes.length, 0)
+  assert.equal(socket.closed, false)
+})
+
+test('a silent established socket reconnects without restarting the Gateway and ignores retired socket events', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, closes, hellos, gaps } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  socket.event(100)
+  const pending = client.request('chat.startup', {}, { timeoutMs: 300_000 })
+  context.mock.timers.tick(150_000)
+  await assert.rejects(pending, /transport recovery/)
+  assert.equal(socket.closed, true)
+  context.mock.timers.tick(500)
+  const next = Socket.instances[1]
+  assert.ok(next)
+  next.open()
+  next.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  next.event(1)
+  socket.emit('close', { code: 1006 })
+  socket.emit('error')
+  assert.equal(hellos.length, 2)
+  assert.equal(closes.length, 1)
+  assert.deepEqual(gaps, [])
+})
+
+test('no advertised tick policy leaves an idle socket open and request cancellation remains visible', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket } = fixture(context)
+  socket.open()
+  socket.response('connect', {})
+  context.mock.timers.tick(7 * 24 * 60 * 60_000)
+  assert.equal(socket.closed, false)
+  const controller = new AbortController()
+  const pending = client.request('chat.startup', {}, { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(pending, { name: 'AbortError' })
+  await assert.rejects(client.request('chat.startup', {}, { signal: controller.signal }), { name: 'AbortError' })
+})
+
+test('opening and handshake failures retry without leaving a permanently stuck client', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { socket, errors, closes } = fixture(context)
+  context.mock.timers.tick(1000)
+  assert.equal(socket.closed, true)
+  assert.match(errors[0].message, /handshake timed out/)
+  assert.equal(closes.length, 1)
+  context.mock.timers.tick(500)
+  const next = Socket.instances[1]
+  next.open()
+  next.response('connect', {}, { code: 'AUTH', message: 'temporary authentication failure' })
+  await flush()
+  assert.equal(next.closed, true)
+  context.mock.timers.tick(1000)
+  assert.equal(Socket.instances.length, 3)
+})
+
+test('requests handle responses, timeouts, malformed frames, event gaps, and socket closures', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, errors, gaps } = fixture(context)
+  socket.open()
+  socket.response('connect')
+  const failed = client.request('chat.send')
+  socket.response('chat.send', {}, { code: 'UNAVAILABLE', message: 'try again', retryable: true, retryAfterMs: 500 })
+  await assert.rejects(failed, /try again/)
+  const timed = client.request('chat.startup', {}, { timeoutMs: 10 })
+  context.mock.timers.tick(10)
+  await assert.rejects(timed, { name: 'TimeoutError' })
+  socket.emit('message', { data: 'bad json' })
+  socket.emit('message', { data: '  ' })
+  socket.emit('message', { data: '[]' })
+  socket.event(1)
+  socket.event(3)
+  assert.equal(errors.length, 1)
+  assert.deepEqual(gaps, [{ expected: 2, received: 3 }])
+  const interrupted = client.request('chat.startup')
+  socket.emit('close', { code: 1006, reason: 'network lost' })
+  await assert.rejects(interrupted, /network lost/)
+  context.mock.timers.tick(500)
+  assert.equal(Socket.instances.length, 2)
+  client.stop()
+  context.mock.timers.tick(60_000)
+  assert.equal(Socket.instances.length, 2)
+})

@@ -93,7 +93,7 @@ assert(commandConsoleUploadService.includes('isPathUnder(resolvedUploadDir, reso
 assert(commandConsoleUploadService.includes('isPathUnder(resolvedUploadDir, resolvedPath)'), 'upload service should enforce upload-root containment when normalizing attachments')
 assert(commandConsoleUploadService.includes('fs.realpath(resolvedUploadDir)'), 'upload service should realpath-check attachment reads')
 assert(commandConsoleUploadService.includes('stat.size > inlineLimit'), 'upload service should check actual file size before inline content reads')
-assert(commandConsoleUploadService.includes('readBounded(handle, stat.size)'), 'upload service should bound reads even when a file grows after stat')
+assert(commandConsoleUploadService.includes('readBounded(handle, stat.size, signal)'), 'upload service should bound reads and preserve cancellation when a file grows after stat')
 assert(commandConsoleUploadTests.includes('command console upload service persists sanitized supported uploads inside the upload root'), 'commandConsoleUploadService.test.ts should cover upload persistence')
 assert(commandConsoleUploadTests.includes('strips traversal segments from upload source names'), 'commandConsoleUploadService.test.ts should cover traversal source names')
 assert(commandConsoleUploadTests.includes('accepts supported extension and MIME fallback upload types'), 'commandConsoleUploadService.test.ts should cover supported upload allowlist paths')

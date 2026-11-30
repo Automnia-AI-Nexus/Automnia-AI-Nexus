@@ -1886,6 +1886,36 @@ const MODEL_RESILIENCE_FALLBACKS: Record<string, string[]> = {
   'openai/gpt-6.2-sol': [
     'openai/gpt-6.2-astra',
   ],
+  'openai/gpt-6.1-sol': [
+    'openai/gpt-6.1-terra',
+    'openai/gpt-6.2-sol',
+  ],
+  'openai/gpt-6.1-terra': [
+    'openai/gpt-6.1-sol',
+    'openai/gpt-6-luna',
+  ],
+  'openai/gpt-6-astra': [
+    'openai/gpt-6-sol',
+    'openai/gpt-6.1-sol',
+  ],
+  'openai/gpt-6-sol': [
+    'openai/gpt-6-luna',
+    'openai/gpt-6.1-sol',
+  ],
+  'openai/gpt-6-luna': [
+    'openai/gpt-6-sol',
+  ],
+  'openai/gpt-5.6-sol': [
+    'openai/gpt-5.6-terra',
+    'openai/gpt-6.2-sol',
+  ],
+  'openai/gpt-5.6-terra': [
+    'openai/gpt-5.6-luna',
+    'openai/gpt-5.6-sol',
+  ],
+  'openai/gpt-5.6-luna': [
+    'openai/gpt-5.6-terra',
+  ],
   'google/gemini-4-carbon': [
     'google/gemini-4-argon',
     'google/gemini-4-hydrogen',
@@ -20530,22 +20560,24 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   if (AUTO_START_GATEWAY) {
     if (gatewayAutostartTimer) clearTimeout(gatewayAutostartTimer)
     startGatewayHealthMonitor()
-    gatewayAutostartTimer = setTimeout(() => {
-      gatewayAutostartTimer = null
-      if (shuttingDown) return
-      void ensureGatewayRunning().then(() => {
-        if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && !licenseService.getTrafficGate().blocked) {
-          // Warm only the connection after startup. The first actual turn
-          // still owns its agent defaults and settings preparation.
-          return gatewayChatService.prewarm('startup', true)
-        }
-      }).catch((error) => {
-        pushGatewayLog('lifecycle', `Gateway startup deferred: ${redactSensitiveText(String(error))}`, 'warning')
-      })
-    }, 0)
-    gatewayAutostartTimer.unref?.()
-    if (!CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP) {
-      console.log('[gateway] control center chat prewarm skipped at startup; gateway client will connect lazily.')
+    if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP) {
+      // Start the complete Gateway lifecycle immediately. The chat service
+      // joins this in-flight prewarm if a user sends before it finishes.
+      void prewarmControlCenterGatewayAgentRuntime('startup')
+    } else {
+      gatewayAutostartTimer = setTimeout(() => {
+        gatewayAutostartTimer = null
+        if (shuttingDown) return
+        void ensureGatewayRunning().then(async () => {
+          if (!shuttingDown && CONTROL_CENTER_GATEWAY_CHAT_CLIENT && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS) {
+            await ensureControlCenterGatewayClient()
+          }
+        }).catch((error) => {
+          pushGatewayLog('lifecycle', `Gateway standby connection is retrying: ${redactSensitiveText(String(error))}`, 'warning')
+        })
+      }, 0)
+      gatewayAutostartTimer.unref?.()
+      console.log('[gateway] connecting chat transport after Gateway startup for standby readiness.')
     }
   } else {
     console.log('[gateway] auto-start disabled; gateway will start lazily for browser turns.')

@@ -796,6 +796,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         options.invalidateRuntimeStatusCache()
         if (!gatewayRestartInFlight) options.scheduleOpenClawSessionLockSweep('gateway process exit')
         const detail = options.compactGatewayLogMessage(options.redactSensitiveText(options.stripAnsi(`${stderr}\n${stdout}`)).trim(), 1200)
+        if (!options.isShuttingDown() && !gatewayAutoRestartPaused && (code !== 0 || signal)) {
+          options.pushGatewayLog('lifecycle', `Unexpected Gateway exit: pid=${child.pid ?? 'unknown'}, code=${code ?? 'unknown'}, signal=${signal || 'none'}${detail ? `; last output: ${detail}` : ''}`, 'error')
+        }
         settle(() => reject(new Error(`Gateway exited prematurely (${exitDetail})${detail ? `: ${detail}` : ''}`)))
         if (isGatewayEnsureCurrent(gatewayEnsureGeneration) && !expectedRestartExit) {
           const output = `${stderr}\n${stdout}`
@@ -838,7 +841,20 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
             options.pushGatewayLog('lifecycle', 'gateway exited after invalid config; startup repair will handle retry')
             return
           }
-          scheduleGatewayRestart(`gateway process exited unexpectedly (${exitDetail})`)
+          const ensureGeneration = gatewayEnsureGeneration
+          void isGatewayHealthy().then((healthy) => {
+            if (!isGatewayEnsureCurrent(ensureGeneration) || gatewayProcess) return
+            if (healthy) {
+              gatewayRestartCount = 0
+              return
+            }
+            scheduleGatewayRestart(`gateway process exited unexpectedly (${exitDetail})`)
+          }).catch((error) => {
+            if (!isGatewayEnsureCurrent(ensureGeneration) || gatewayProcess) return
+            const healthDetail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
+            options.pushGatewayLog('lifecycle', `Gateway exit health probe failed: ${healthDetail}`, 'warning')
+            scheduleGatewayRestart('gateway process exited and health probe failed')
+          })
         }
       }
       child.once('exit', onExit)

@@ -36,7 +36,7 @@ assert.match(storeSource, /from '..\/api\/missions'/)
 assert.doesNotMatch(storeSource, /apiRequest<BackendMissionsPayload>\('\/api\/missions\/projection'\)/)
 assert.match(storeSource, /const syncMissionProjection = async \(\) => \{/)
 assert.match(storeSource, /await fetchMissionProjection\(\)/)
-assert.match(storeSource, /await syncBackendMissions\(\)/)
+assert.match(storeSource, /await syncBackendMissionsSingleFlight\(\)/, 'mission projection should share the in-flight backend poll')
 assert.match(storeSource, /if \(get\(\)\.activeMission\?\.status === 'running'\) startMissionBackendPolling\(\)/)
 assert.match(storeSource, /syncMissionProjection,\s*\n\s*\n\s*steerMission:/)
 

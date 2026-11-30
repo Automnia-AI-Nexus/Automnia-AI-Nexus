@@ -860,6 +860,8 @@ async function quickAgentClipboardImageFingerprint() {
   if (typeof clipboardApi.readImage === 'function') {
     const image = clipboardApi.readImage()
     if (image && !image.isEmpty()) return createHash('sha256').update(image.toPNG()).digest('hex')
+    // Electron's read(format) is not the browser Clipboard.read() API.
+    return ''
   }
   if (typeof clipboardApi.read !== 'function') return ''
   const items = await clipboardApi.read()

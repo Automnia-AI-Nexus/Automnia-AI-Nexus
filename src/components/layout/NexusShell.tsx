@@ -237,7 +237,9 @@ export function NexusShell() {
   const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
   const gateway = runtimeStatus?.gateway
-  const gatewayOnline = gateway?.healthy === true && !runtimeError
+  const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
+  const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
+  const gatewayWaiting = !gatewayOnline && (gatewayReconnecting || runtimeStatus?.gateway.processRunning)
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
     || 'OpenClaw is applying startup migrations.'
@@ -248,13 +250,16 @@ export function NexusShell() {
       : gatewayOnline ? 'ON'
         : gatewayRecovering ? 'RECOVERING'
           : gatewayStarting ? 'STARTING'
-            : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
-              : gateway ? 'OFF' : '...'
+            : gatewayWaiting ? 'WAIT'
+              : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
+                : gateway ? 'OFF' : '...'
   const gatewayWarning = Boolean(runtimeError || (gateway && !gatewayOnline))
   const gatewayStatusMessage = gatewayMigration ? gatewayMigrationMessage
     : runtimeError ? 'Gateway status is unavailable. Reconnecting to the local runtime.'
       : gatewayRecovering ? 'The gateway went offline. Recovering automatically.'
         : gatewayStarting ? 'The gateway is starting.'
+          : gatewayReconnecting ? 'Chat transport is reconnecting while the Gateway process stays running.'
+            : gatewayWaiting ? 'Gateway is running; waiting for health confirmation.'
           : gateway?.state === 'unresponsive' ? 'The gateway is running but is not responding.'
             : 'The gateway is offline. Open the Runtime Monitor for details.'
   const cronJobs = runtimeStatus?.shifts?.active ?? EMPTY_RUNTIME_CRON_JOBS
@@ -277,7 +282,9 @@ export function NexusShell() {
       .map((agentId) => agentsById.get(agentId))
       .find((agent) => Boolean(agent))
   }, [activeMission, activePartyIds, agents, missionRunning])
-  const workspaceState = gatewayMigration
+  const workspaceState = gatewayWaiting && !gatewayMigration
+    ? gatewayReconnecting ? 'Gateway reconnecting' : 'Gateway starting'
+    : gatewayMigration
     ? 'Gateway migration in progress'
     : tab === 'agents' || tab === 'chat'
       ? gatewayOnline
@@ -295,18 +302,14 @@ export function NexusShell() {
               : 'Connecting to runtime'
         : tab === 'monitor'
           ? gatewayOnline ? null : runtimeStatus ? 'Runtime offline' : 'Connecting to runtime'
-          : tab === 'settings'
-            ? null
-            : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
-  const workspaceStateTone = gatewayMigration
+          : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
+  const workspaceStateTone = gatewayMigration || gatewayWaiting
     ? 'active'
     : tab === 'agents' || tab === 'chat'
       ? gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
       : tab === 'missions'
         ? missionRunning ? 'active' : gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
-        : tab === 'settings'
-          ? 'healthy'
-          : gatewayOnline
+        : gatewayOnline
             ? 'healthy'
             : runtimeStatus
               ? 'offline'
@@ -705,8 +708,8 @@ export function NexusShell() {
                 data-indicator="gateway"
                 data-tone={gatewayWarning ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gateway?.state || 'loading'}
-                tone={gatewayWarning ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
+                tone={gatewayWarning || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
                 value={gatewayStatusLabel}
                 title={gatewayWarning ? gatewayStatusMessage : undefined}
                 live

@@ -221,6 +221,22 @@ test('compactSession uses the canonical Gateway session key', async () => {
   harness.service.stopClient('test complete')
 })
 
+test('idle reconnect failures do not create unhandled readiness rejections and standby uses the existing client', async () => {
+  const harness = createHarness()
+  const original = await harness.service.ensureClient()
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    harness.clientOptions?.onClose?.(1006, 'connection lost while on standby')
+    harness.clientOptions?.onConnectError?.(new Error('gateway websocket error: connection refused'))
+    await delay()
+  }
+  harness.clientOptions?.onHelloOk?.({})
+  assert.equal(await harness.service.ensureClient(), original)
+  assert.equal(harness.ensuredGateway, 0)
+  assert.equal(harness.healthChecks, 1)
+  assert.equal(harness.stopped, false)
+  harness.service.stopClient('test complete')
+  await delay()
+})
 test('a cancelled request does not prepare or dispatch Gateway work', async () => {
   const harness = createHarness()
   const controller = new AbortController()

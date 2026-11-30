@@ -36,7 +36,7 @@ import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { resolveUserProfileIdentity } from '../../utils/userProfileAvatar'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { runOutcomeLabel } from '../../utils/runOutcome'
-import type { FailureRecovery, FailureRecoveryAction } from '../../utils/failureRecovery'
+import { failureRecoveryForKind, type FailureRecovery, type FailureRecoveryAction } from '../../utils/failureRecovery'
 import { createSseFrameParser } from '../../utils/sseStream'
 import { releaseStreamReader } from '../../utils/releaseStreamReader'
 import { automniaRelayModelLabel, resolveLicenseEntitlement } from '../../utils/licenseEntitlement'
@@ -543,6 +543,10 @@ function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null
   }
   if (entry.streaming && (entry.runtimeNoticeActive || isRuntimeNoticeTransport(entry.transport))) return null
   if (entry.streaming) return null
+  if (!entry.ok && entry.failureKind) {
+    const recovery = failureRecoveryForKind(entry.failureKind)
+    if (recovery) return recovery
+  }
   return null
 }
 

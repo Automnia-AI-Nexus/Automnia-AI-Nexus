@@ -99,7 +99,7 @@ const skillsCache = new Map<string, TimedEditorCache<AgentSkillEntry[]>>()
 
 const isOpenAiCodexSubscriptionModel = (modelId: string) => {
   const [, model = ''] = modelId.trim().split('/')
-  return /^gpt-5(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
+  return /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
 }
 
 const isAvailableModel = (value: unknown): value is AvailableModel => {
