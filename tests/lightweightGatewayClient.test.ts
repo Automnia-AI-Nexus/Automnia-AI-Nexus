@@ -217,6 +217,28 @@ test('malformed frames retire a stale transport and reconnect', async (context) 
   client.stop()
 })
 
+test('a timed out chat.send retires its half-open socket before the idempotent retry', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, closes, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect')
+
+  const pending = client.request('chat.send', { idempotencyKey: 'run-1' }, { timeoutMs: 10 })
+  context.mock.timers.tick(10)
+  await assert.rejects(pending, { name: 'TimeoutError' })
+  assert.equal(socket.closed, true)
+  assert.deepEqual(closes, ['transport recovery'])
+
+  context.mock.timers.tick(500)
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected)
+  reconnected.open()
+  reconnected.response('connect')
+  assert.equal(hellos.length, 2)
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
 test('requests handle responses, timeouts, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)

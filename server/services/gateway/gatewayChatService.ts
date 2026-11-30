@@ -425,12 +425,20 @@ export class LightweightGatewayClient implements GatewayClientLike {
   request(method: string, params?: unknown, options: { timeoutMs?: number | null; signal?: AbortSignal } = {}): Promise<unknown> {
     if (options.signal?.aborted) return Promise.reject(gatewayChatAbortError('gateway request aborted'))
     const id = randomUUID()
+    const requestSocket = this.ws
     const timeoutMs = options.timeoutMs === null ? this.options.requestTimeoutMs : options.timeoutMs || this.options.requestTimeoutMs
     const requestPromise = new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         this.clearPendingRequest(pending)
         reject(Object.assign(new Error(`gateway request timed out: ${method}`), { name: 'TimeoutError' }))
+        if (method === 'chat.send' && requestSocket && this.ws === requestSocket) {
+          // chat.send acknowledgement can be lost on a half-open socket. The
+          // caller safely retries with the same idempotency key, but that only
+          // helps if the retry waits for a new transport instead of reusing
+          // this timed-out connection.
+          this.reconnectSocket(requestSocket)
+        }
       }, timeoutMs)
       timer.unref?.()
       const pending: LightweightGatewayPendingRequest = { method, resolve, reject, timer, signal: options.signal }
