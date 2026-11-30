@@ -11,6 +11,8 @@ type MutableRuntimeStatusState = {
   healthy: boolean
   hangStatus: boolean
   hangOptionalDiagnostics: boolean
+  statusResponseTimeoutMs: number
+  summaryResponseTimeoutMs: number
   sessions: unknown[]
   missions: Array<{ id: string; status: string }>
   cronJobs: Array<{ id: string; source?: string }>
@@ -73,6 +75,8 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
     healthy: true,
     hangStatus: false,
     hangOptionalDiagnostics: false,
+    statusResponseTimeoutMs: 10,
+    summaryResponseTimeoutMs: 10,
     sessions: [],
     missions: [{ id: 'mission-1', status: 'active' }],
     cronJobs: [{ id: 'durable-cron', source: 'openclaw' }],
@@ -122,8 +126,8 @@ function createService(overrides: Partial<MutableRuntimeStatusState> = {}) {
     openClawConfigPath: 'C:/state/openclaw.json',
     statusCacheMs: 100,
     summaryCacheMs: 100,
-    statusResponseTimeoutMs: 10,
-    summaryResponseTimeoutMs: 10,
+    statusResponseTimeoutMs: state.statusResponseTimeoutMs,
+    summaryResponseTimeoutMs: state.summaryResponseTimeoutMs,
     now: () => state.now,
     fetchGatewayHealthPayload: async () => ({
       healthy: state.healthy,
@@ -574,7 +578,11 @@ test('runtime status timeout falls back to the cached payload with redacted evid
 })
 
 test('optional diagnostics time out independently and preserve live Gateway status', async () => {
-  const { service } = createService({ hangOptionalDiagnostics: true })
+  const { service } = createService({
+    hangOptionalDiagnostics: true,
+    statusResponseTimeoutMs: 2_000,
+    summaryResponseTimeoutMs: 2_000,
+  })
 
   const status = await service.getRuntimeStatusPayload(true)
   const statusGateway = record(status.gateway)

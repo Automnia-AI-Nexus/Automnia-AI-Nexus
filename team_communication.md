@@ -440,3 +440,5 @@
 - Verification: runtime-status tests 17/17, server typecheck, changed-file ESLint, `git diff --check`, and runtime-status control-plane smoke passed. PR #186 is rebased on main at `1c44a720`; current hosted Control Plane and macOS checks are still running. No live Gateway restart or provider-backed turn was run.
 - Candidate 16 is recorded as implemented in the sprint board. Candidate 12 leases on `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` are released after PR #185 merged.
 - Active leases through 08:41 EST: `server/services/runtime/runtimeStatusService.ts`, `tests/runtimeStatusService.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and `team_communication.md`.
+
+- CI follow-up: both Control Plane runs on the pre-rebase head `14e2f112` found the new hung-diagnostics test's 10 ms outer response deadline could expire before the full summary assembled. The fixture now uses 2,000 ms outer deadlines while preserving the 1,500 ms optional-diagnostics bound. Focused runtime-status tests pass 17/17; server typecheck, changed-file ESLint, and `git diff --check` pass. The updated PR head will rerun hosted checks.
