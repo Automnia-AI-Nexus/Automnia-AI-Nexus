@@ -228,6 +228,51 @@ test('parallel dispatch isolates unexpected runtime rejections, cleans up doctri
   )
 })
 
+test('browser relay disconnect does not restart the Gateway or replay an uncertain assignment', async () => {
+  let runtimeCalls = 0
+  let gatewayChecks = 0
+  await withPartyServer(
+    {
+      shouldRouteBrowserIntentThroughBrowserPlugin: async () => true,
+      hasBrowserRelayDisconnected: (value) => /gateway closed/i.test(value),
+      runOpenClawWithGeminiToolWritePolicy: async () => {
+        runtimeCalls += 1
+        return {
+          stdout: 'The requested page change may have completed.',
+          stderr: 'gateway closed while waiting for the browser result',
+          code: 0,
+        }
+      },
+      tryRestartGatewayService: async () => {
+        gatewayChecks += 1
+        return { restarted: true, detail: 'Gateway is healthy' }
+      },
+    },
+    async (baseUrl, snapshots) => {
+      const response = await fetch(`${baseUrl}/api/party/dispatch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'sequential',
+          assignments: [{ agent: 'hn-architect', message: 'Submit the current page form.' }],
+        }),
+      })
+      assert.equal(response.status, 200)
+      const payload = await response.json()
+      const output = payload.data.outputs[0]
+      assert.equal(payload.data.ok, false)
+      assert.equal(output.ok, false)
+      assert.equal(output.code, 1)
+      assert.match(output.stderr, /did not replay the request/)
+      assert.match(output.stderr, /check the current page before retrying/)
+      assert.equal(snapshots.at(-1)?.assignments[0]?.status, 'failed')
+    },
+  )
+
+  assert.equal(runtimeCalls, 1, 'the task must run once when its browser outcome is ambiguous')
+  assert.equal(gatewayChecks, 0, 'a healthy-Gateway probe cannot repair a disconnected browser relay')
+})
+
 test('agent-to-agent handoff publishes mid-handoff TEAM_SYNC running state before downstream agent executes', async () => {
   let callIndex = 0
   let midRunAssignmentStatuses: string[] = []
