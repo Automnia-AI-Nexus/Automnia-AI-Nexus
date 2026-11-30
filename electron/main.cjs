@@ -263,6 +263,7 @@ let quitCleanupComplete = false
 let controlServerEntry = null
 let serverRestartTimer = null
 let serverRestartAttempts = 0
+let serverRestartScheduledDelayMs = 0
 let serverRestartInFlight = false
 let serverRestartCleanupChild = null
 let controlCenterLaunchToken = ''
@@ -2872,11 +2873,17 @@ function scheduleControlServerRestart(reason) {
     SERVER_RESTART_MAX_DELAY_MS,
     SERVER_RESTART_BASE_DELAY_MS * (2 ** backoffExponent),
   )
+  serverRestartScheduledDelayMs = delay
   console.warn(`[automnia] restarting API server in ${delay}ms: ${reason}`)
   serverRestartTimer = setTimeout(async () => {
     serverRestartTimer = null
-    if (isQuitting || startupFailed || startingUp || !controlServerEntry) return
+    serverRestartScheduledDelayMs = 0
+    if (isQuitting || startupFailed || startingUp || !controlServerEntry) {
+      updateTrayMenu()
+      return
+    }
     serverRestartInFlight = true
+    updateTrayMenu()
     let retryReason = null
     try {
       if (serverRestartCleanupChild) {
@@ -2912,7 +2919,6 @@ function scheduleControlServerRestart(reason) {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.reloadIgnoringCache()
         }
-        updateTrayMenu()
       }
     } catch (error) {
       console.error('[automnia] API server restart failed:', error?.message || error)
@@ -2922,8 +2928,10 @@ function scheduleControlServerRestart(reason) {
     }
 
     if (retryReason) scheduleControlServerRestart(retryReason)
+    else updateTrayMenu()
   }, delay)
   serverRestartTimer.unref?.()
+  updateTrayMenu()
 }
 
 function startControlServerProcess(serverEntry) {
@@ -3780,9 +3788,19 @@ function updateTrayMenu() {
   const gatewayBusy = Boolean(gatewayShutdownInFlight || gatewayResetInFlight)
   const windowVisible = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible())
   const uiLabel = windowVisible ? 'Hide UI' : 'Show UI'
+  const serverRecoveryLabel = serverRestartInFlight
+    ? 'Restarting Control Center API...'
+    : serverRestartTimer
+      ? `Control Center API retry scheduled in ${serverRestartScheduledDelayMs}ms`
+      : ''
   const resetLabel = gatewayResetInFlight ? 'Restarting Gateway...' : 'Restart Gateway'
   const shutdownLabel = gatewayShutdownInFlight && !isQuitting ? 'Shutting Gateway Off...' : 'Shut Gateway Off'
   const exitLabel = isQuitting ? 'Exiting Everything...' : 'Exit Everything'
+  /** @type {import('electron').MenuItemConstructorOptions[]} */
+  const serverRecoveryMenuItems = serverRecoveryLabel ? [
+    { type: 'separator' },
+    { label: serverRecoveryLabel, enabled: false },
+  ] : []
   /** @type {import('electron').MenuItemConstructorOptions[]} */
   const template = [
     {
@@ -3797,6 +3815,7 @@ function updateTrayMenu() {
         void initializeDesktopUpdater().check({ userInitiated: true })
       },
     },
+    ...serverRecoveryMenuItems,
     { type: 'separator' },
     {
       label: resetLabel,

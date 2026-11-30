@@ -848,8 +848,9 @@ measure or reproduce before modifying behavior.
     sequence. API child stdout/stderr forwarding is now fenced by spawn
     generation so buffered output from a retired child cannot contaminate the
     replacement child's startup diagnostics; a regression first reproduced
-    that late-stream race. The visible recovery receipt and a full
-    repeated-crash/maximum-child simulation remain open.
+    that late-stream race. The desktop tray now shows when Control Center API
+    recovery is scheduled or in flight, and is refreshed across those state
+    transitions. A full repeated-crash/maximum-child simulation remains open.
 
 95. [Evidence first, P1] Retain window placement safely across display
     changes.
@@ -1372,9 +1373,25 @@ than broadening a risky change.
   absent local `node_modules`, so the same project check was run successfully
   through the shared workspace dependency path. No live Gateway restart or
   provider-backed agent turn was run.
-- Work is on `codex/gateway-startup-output-generation-20261130`, based on
-  merged `origin/main` at `36ec6e99`. PR #197 (`d1a44be0`) is mergeable; its
-  PR-event Control Plane, Ubuntu, and macOS checks passed. The duplicate
-  push-event macOS run was canceled before its first step when the PR event
-  run started; its Control Plane and Ubuntu jobs passed. Revalidate the final
-  PR head after this coordination update.
+- PR #197 merged to `main` as `90c2d775` after the current-head PR-event
+  Control Plane, Ubuntu, and macOS checks passed and GitHub reported the
+  branch mergeable. A duplicate push-event Ubuntu dependency-install job
+  failed while its same-head PR-event run passed; post-merge workflows were
+  running at the next pulse check.
+
+## T-052 Tray feedback during Control Center API recovery (2026-11-30 17:37 EST)
+
+- Reproduced two missing recovery signals: scheduling a desktop API retry did
+  not refresh the tray menu, and the menu had no indication while the API
+  restart timer or restart attempt was active. Both new regressions failed
+  before the implementation.
+- The tray menu now shows a disabled status item for the scheduled retry delay
+  or active API restart. The supervisor refreshes the menu when it schedules a
+  retry, starts a retry, clears an interrupted retry, and completes or
+  reschedules recovery. Gateway restart and shutdown actions remain unchanged.
+- Verification: desktop shutdown/supervision tests 11 passed, 0 failed, 1
+  Windows-only skip; Electron typecheck, changed-file ESLint,
+  `smoke:electron-e2e`, and `git diff --check` passed. No live Gateway restart
+  or provider-backed agent turn was performed.
+- Work is on `codex/gateway-recovery-visibility-20261130`, based on merged
+  `origin/main` at `90c2d775`; PR and hosted validation are pending.
