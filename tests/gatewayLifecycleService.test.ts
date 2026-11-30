@@ -29,6 +29,8 @@ type HarnessOptions = {
   healthFromActiveProcess?: boolean
   delayMs?: (ms: number) => Promise<void>
   healthProbe?: () => Promise<{ healthy: boolean; payload: unknown }>
+  getActiveAgentRunCount?: () => number | null | Promise<number | null>
+  repairGatewayDatabase?: () => Promise<boolean>
 }
 
 function fakeChildProcess(onSpawn?: (child: ChildProcess) => void, pid = 4242): ChildProcess {
@@ -127,6 +129,7 @@ function createHarness(config: HarnessOptions = {}) {
     },
     isPidAlive: (pid) => pid > 0 && !terminatedPids.has(pid),
     delayMs: config.delayMs || (async () => undefined),
+    getActiveAgentRunCount: config.getActiveAgentRunCount,
     appendBoundedRuntimeOutput: (current, chunk) => `${current}${String(chunk)}`,
     compactGatewayLogMessage: (value, max = 220) => value.slice(0, max),
     redactSensitiveText: (value) => value.replace(/secret/gi, '[redacted]'),
@@ -184,6 +187,7 @@ function createHarness(config: HarnessOptions = {}) {
       startupRepairSummaries.push(repairSummary || null)
     },
     prepareOpenClawConfigForGatewayStartup: async () => true,
+    repairGatewayDatabase: config.repairGatewayDatabase,
     isInvalidOpenClawConfigText: () => false,
     scheduleOpenClawSessionLockSweep: () => undefined,
     sweepOpenClawSessionLocks: async () => undefined,
@@ -318,7 +322,7 @@ test('a probe started before recovery was paused cannot affect the resumed monit
   harness.service.stopGatewayHealthMonitor()
 })
 
-test('a failed health probe after process exit still schedules recovery', async () => {
+test('an unexpected process exit schedules recovery without waiting for health or pipe closure', async () => {
   let spawned = false
   let exited = false
   const harness = createHarness({
@@ -330,11 +334,61 @@ test('a failed health probe after process exit still schedules recovery', async 
   })
   await harness.service.ensureGatewayRunning()
   exited = true
-  harness.spawnedChildren[0]?.emit('close', 1)
+  harness.spawnedChildren[0]?.emit('exit', 3221225477, null)
+  harness.spawnedChildren[0]?.emit('close', 3221225477, null)
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, true)
-  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /exit health probe failed: Error: \[redacted\] probe failure/)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /process exited \(code=0xC0000005, signal=none\)/)
   harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('an agent database schema failure invokes Doctor once and pauses when repair fails', async () => {
+  let repairs = 0
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    repairGatewayDatabase: async () => { repairs += 1; return false },
+  })
+  await harness.service.ensureGatewayRunning()
+  const child = harness.spawnedChildren[0]
+  child.stderr?.emit('data', Buffer.from('OpenClaw agent database C:/agent.sqlite metadata schema version 1 does not match 38; run openclaw doctor --fix before compacting it.'))
+  child.emit('exit', 78, null)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(repairs, 1)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).autoRestartPaused, true)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /Doctor could not repair/)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('a permanent startup failure pauses automatic restart', async () => {
+  const harness = createHarness({ healthFromActiveProcess: true })
+  await harness.service.ensureGatewayRunning()
+  harness.spawnedChildren[0].emit('exit', 78, null)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).autoRestartPaused, true)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, false)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('an agent database error in the replacement process still triggers repair', async () => {
+  let repairs = 0
+  let spawned = 0
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    repairGatewayDatabase: async () => { repairs += 1; return false },
+    onSpawn: (child) => {
+      spawned += 1
+      if (spawned === 2) process.nextTick(() => {
+        child.stderr?.emit('data', Buffer.from('OpenClaw agent database C:/agent.sqlite metadata schema version 1 does not match 38; run openclaw doctor --fix before compacting it.'))
+        child.emit('exit', 78, null)
+      })
+    },
+  })
+  await harness.service.ensureGatewayRunning()
+  await harness.service.tryRestartGatewayService({ force: true, reason: 'unit settings restart' })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(repairs, 1)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).autoRestartPaused, true)
   harness.service.stopGatewayHealthMonitor()
 })
 
@@ -398,20 +452,20 @@ test('migration-lock output remains visible across Gateway startup retries until
   assert.equal(harness.service.gatewayStatusSnapshot(true).migration.active, false)
 })
 
-test('tryRestartGatewayService does not take over an external listener unless allowed', async () => {
-  const harness = createHarness({ healthSequence: [false], listenerPid: 4321 })
+test('automatic recovery leaves an unhealthy external listener alone', async () => {
+  const harness = createHarness({ healthSequence: [false], listenerPid: 4321, portBusy: true })
 
   const result = await harness.service.tryRestartGatewayService({ reason: 'unit external listener' })
   harness.service.stopGatewayHealthMonitor()
 
   assert.equal(result.restarted, false)
-  assert.match(result.detail, /external gateway listener pid=4321 left running/)
+  assert.match(result.detail, /Automatic recovery preserves any existing listener/)
   assert.equal(harness.releaseCalls, 0)
   assert.equal(harness.spawnCalls, 0)
-  assert.equal(harness.service.lifecycleSnapshot().lastRestartOutcome, 'skipped')
+  assert.equal(harness.service.gatewayStatusSnapshot(false, 4321).state, 'unresponsive')
 })
 
-test('ensureGatewayRunning releases an unhealthy stale listener before starting a replacement', async () => {
+test('ensureGatewayRunning starts a replacement after an occupied listener exits on its own', async () => {
   const harness = createHarness({
     healthSequence: [false, false, true],
     portBusySequence: [true],
@@ -420,7 +474,7 @@ test('ensureGatewayRunning releases an unhealthy stale listener before starting 
   await harness.service.ensureGatewayRunning()
   harness.service.stopGatewayHealthMonitor()
 
-  assert.equal(harness.releaseCalls, 1)
+  assert.equal(harness.releaseCalls, 0)
   assert.equal(harness.spawnCalls, 1)
   assert.deepEqual(harness.spawnSpecs[0]?.args, ['gateway', 'run', '--port', '19999', '--allow-unconfigured'])
   assert.equal(harness.service.gatewayStatusSnapshot(true).state, 'healthy')
@@ -448,6 +502,9 @@ test('a manual stop cancels an in-flight startup until an explicit start resumes
   assert.equal(harness.service.gatewayStatusSnapshot(false).autoRestartPaused, true)
 
   await harness.service.ensureGatewayRunning()
+  assert.equal(harness.spawnCalls, 0)
+
+  await harness.service.ensureGatewayRunning(true)
   harness.service.stopGatewayHealthMonitor()
   assert.equal(harness.spawnCalls, 1)
   assert.equal(harness.service.gatewayStatusSnapshot(true).autoRestartPaused, false)
@@ -565,7 +622,7 @@ test('fast startup skips integrity, plugin, lock, and config maintenance before 
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 
-test('ensureGatewayRunning does not spawn over a stale listener that remains busy after release fails', async () => {
+test('ensureGatewayRunning preserves an occupied port even when listener PID lookup fails', async () => {
   const harness = createHarness({
     healthSequence: [false, false],
     portBusySequence: [true, true],
@@ -575,15 +632,15 @@ test('ensureGatewayRunning does not spawn over a stale listener that remains bus
   await harness.service.ensureGatewayRunning()
   harness.service.stopGatewayHealthMonitor()
 
-  assert.equal(harness.releaseCalls, 1)
+  assert.equal(harness.releaseCalls, 0)
   assert.equal(harness.spawnCalls, 0)
-  assert.equal(harness.service.gatewayStatusSnapshot(false).state, 'offline')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).state, 'unresponsive')
 })
 
 test('forced restart releases the port and starts the gateway with Control Center stream URLs', async () => {
   const harness = createHarness({ healthSequence: [false, false, true, true] })
 
-  const result = await harness.service.tryRestartGatewayService({ force: true, reason: 'unit forced restart' })
+  const result = await harness.service.tryRestartGatewayService({ force: true, allowExternalTakeover: true, reason: 'unit forced restart' })
   harness.service.stopGatewayHealthMonitor()
 
   assert.equal(result.restarted, true)
@@ -591,6 +648,7 @@ test('forced restart releases the port and starts the gateway with Control Cente
   assert.equal(harness.spawnCalls, 1)
   assert.deepEqual(harness.spawnSpecs[0]?.args, ['gateway', 'run', '--port', '19999', '--allow-unconfigured'])
   assert.equal(harness.envOverrides[0]?.CONTROL_CENTER_AGENT_TURN_STREAM_URL, 'http://127.0.0.1:13337/api/openclaw/agent-turn/stream')
+  assert.equal(harness.envOverrides[0]?.AUTOMNIA_MANAGED_GATEWAY_RESTART_ON_CONFIG_RELOAD, '0')
   assert.equal(harness.envOverrides[0]?.CLAWTALK_CONTROL_CENTER_AGENT_TURN_STREAM_URL, 'http://127.0.0.1:13337/api/openclaw/agent-turn/stream')
   assert.equal(harness.envOverrides[0]?.CLAWTALK_CONTROL_CENTER_CONSOLE_FINAL_URL, 'http://127.0.0.1:13337/api/openclaw/clawtalk-console/final')
   assert.equal(
@@ -631,6 +689,30 @@ test('forced restart waits for an active startup before replacing the gateway', 
   assert.deepEqual(harness.processEvents, ['spawn:4243', 'terminate:4243', 'spawn:4244'])
 })
 
+test('settings restart keeps the same gateway until active runs finish', async () => {
+  const waiting = deferred()
+  const finished = deferred()
+  let activeRuns = 1
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    getActiveAgentRunCount: () => activeRuns,
+    delayMs: async () => {
+      waiting.resolve()
+      await finished.promise
+    },
+  })
+  await harness.service.ensureGatewayRunning()
+  const restart = harness.service.tryRestartGatewayService({ force: true, reason: 'settings changed' })
+  await waiting.promise
+  assert.deepEqual(harness.processEvents, ['spawn:4243'])
+  assert.equal(harness.service.gatewayStatusSnapshot(true).healthy, true)
+  activeRuns = 0
+  finished.resolve()
+  assert.equal((await restart).restarted, true)
+  assert.deepEqual(harness.processEvents, ['spawn:4243', 'terminate:4243', 'spawn:4244'])
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('gatewayStatusSnapshot exposes Monitor healthy, offline, and restarting states', async () => {
   const offlineHarness = createHarness({ healthSequence: [false] })
   assert.equal(offlineHarness.service.gatewayStatusSnapshot(false).state, 'offline')
@@ -646,7 +728,7 @@ test('gatewayStatusSnapshot exposes Monitor healthy, offline, and restarting sta
   assert.equal(restartingSnapshot.state, 'restarting')
   assert.equal(restartingSnapshot.restartScheduled, true)
   assert.equal(restartingSnapshot.lastRestartOutcome, 'scheduled')
-  assert.match(String(restartingSnapshot.lastRestartReason), /gateway process exited while health probe was unhealthy/)
+  assert.match(String(restartingSnapshot.lastRestartReason), /gateway process exited unexpectedly/)
   restartingHarness.service.clearRestartTimer()
   restartingHarness.service.stopGatewayHealthMonitor()
 })

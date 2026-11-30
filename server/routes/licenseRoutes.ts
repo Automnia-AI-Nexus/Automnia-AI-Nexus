@@ -5,11 +5,11 @@ import { LicenseServiceError, type LicenseService } from '../services/license/li
 
 export function registerLicenseRoutes(app: Express, options: {
   licenseService: LicenseService
-  synchronizeOpenClawBillingRoute?: () => Promise<void>
+  synchronizeOpenClawBillingRoute?: (allowRestart?: boolean) => Promise<void>
   pushGatewayLog?: (stream: 'lifecycle' | 'stderr' | 'stdout' | 'gateway' | 'channel', message: string, level?: string) => void
 }) {
-  const synchronizeOpenClawBillingRoute = async () => {
-    await options.synchronizeOpenClawBillingRoute?.()
+  const synchronizeOpenClawBillingRoute = async (allowRestart = false) => {
+    await options.synchronizeOpenClawBillingRoute?.(allowRestart)
   }
 
   app.get('/api/license/status', (_req, res) => apiSuccess(res, options.licenseService.getStatus()))
@@ -31,7 +31,7 @@ export function registerLicenseRoutes(app: Express, options: {
         email: parsed.data.email.toLowerCase(),
         licenseKey: parsed.data.licenseKey.toUpperCase(),
       })
-      await synchronizeOpenClawBillingRoute()
+      await synchronizeOpenClawBillingRoute(true)
       return apiSuccess(res, status)
     } catch (error) {
       const known = error instanceof LicenseServiceError ? error : null
@@ -98,7 +98,7 @@ export function registerLicenseRoutes(app: Express, options: {
       // Do not acknowledge a route change until OpenClaw has been reconciled.
       // Returning first creates a window where the next turn still uses the
       // old Automnia-first config and can debit hosted credits unexpectedly.
-      await synchronizeOpenClawBillingRoute()
+      await synchronizeOpenClawBillingRoute(true)
       // A second click can coalesce into the same route-sync pass. Return the
       // server's current status so the renderer cannot roll back to an older
       // response when those requests finish out of order.
@@ -115,7 +115,7 @@ export function registerLicenseRoutes(app: Express, options: {
         if (latestStatus.usagePriority === parsed.data.usagePriority && samePreferredProviderModel(latestStatus.preferredProviderModel, desiredPreferredProviderModel)) {
           try {
             options.licenseService.setUsagePriority(currentStatus.usagePriority, currentStatus.preferredProviderModel)
-            await synchronizeOpenClawBillingRoute()
+            await synchronizeOpenClawBillingRoute(true)
           } catch {
             // Keep the original failure as the user-facing error. The route
             // readiness barrier remains rejected until the next retry.
@@ -142,7 +142,7 @@ export function registerLicenseRoutes(app: Express, options: {
   app.post('/api/license/deactivate', async (_req, res) => {
     try {
       const status = options.licenseService.deactivate()
-      await synchronizeOpenClawBillingRoute()
+      await synchronizeOpenClawBillingRoute(true)
       return apiSuccess(res, status)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'The local license record could not be removed.'

@@ -257,20 +257,88 @@ async function readRequestBody(request) {
 
 function startStaticServer() {
   let approvalPending = process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1'
+  const approvalRace = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
+  let approvalPollCount = 0
+  let heldApprovalPoll = null
+  let staleApprovalPollReleased = false
+  let approvalFailureRemaining = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
   const agentTurnStreamStats = { opened: 0, closed: 0 }
+  let activityFixtureStream = null
   const runtimeMonitorClearStats = { calls: 0, failures: 0, failNext: false }
   const gatewayRestartStats = { calls: 0 }
   const server = createServer(async (request, response) => {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-progress') {
+        if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
+          sendJson(response, 503, { ok: false })
+          return
+        }
+        const status = requestUrl.searchParams.get('status')
+        const name = (requestUrl.searchParams.get('name') || 'Agent').slice(0, 100)
+        const text = status === 'second'
+          ? 'is checking the completed changes carefully.'
+          : status === 'prefix'
+            ? `${name}-backed review is running.`
+            : status === 'name-only'
+              ? name
+              : 'is reviewing the requested changes carefully.'
+        activityFixtureStream.write(`event: progress\ndata: ${JSON.stringify({ transport: 'gateway-chat', text, agent: 'hn-commander', runId: 'ui-smoke-run', liveTokens: true })}\n\n`)
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-finish') {
+        if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
+          sendJson(response, 503, { ok: false })
+          return
+        }
+        const stream = activityFixtureStream
+        activityFixtureStream = null
+        stream.end('event: final\ndata: {"ok":true,"reply":"Fixture completed.","code":0,"streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/ui-smoke/approval-reset') {
+        approvalPending = true
+        approvalPollCount = 0
+        heldApprovalPoll = null
+        staleApprovalPollReleased = false
+        approvalFailureRemaining = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
+        sendJson(response, 200, { ok: true })
+        return
+      }
       if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/tool-approvals') {
-        sendJson(response, 200, { pending: approvalPending ? [{ id: 'fixture-approval', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: 'fixture command' } }] : [] })
+        approvalPollCount += 1
+        const pending = approvalPending
+          ? [{ id: 'fixture-approval', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: approvalRace ? 'first fixture command' : 'fixture command' } }]
+          : []
+        if (approvalRace) pending.push({ id: 'fixture-approval-next', expiresAtMs: Date.now() + 60000, request: { agentId: 'smoke-agent-1', command: 'second fixture command' } })
+        if (approvalRace && approvalPollCount === 2 && approvalPending) {
+          heldApprovalPoll = { response, pending }
+          return
+        }
+        sendJson(response, 200, { pending })
+        return
+      }
+      if (approvalRace && requestPath === '/api/ui-smoke/approval-race') {
+        sendJson(response, 200, { held: Boolean(heldApprovalPoll), released: staleApprovalPollReleased })
         return
       }
       if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1' && requestPath === '/api/tool-approvals/fixture-approval/resolve') {
-        approvalPending = false
-        sendJson(response, 200, { ok: true })
+        const fail = approvalFailureRemaining
+        approvalFailureRemaining = false
+        if (!fail) approvalPending = false
+        sendJson(response, fail ? 503 : 200, fail ? { ok: false, error: { message: 'Approval could not be saved.' } } : { ok: true })
+        if (heldApprovalPoll) {
+          const held = heldApprovalPoll
+          heldApprovalPoll = null
+          setTimeout(() => {
+            if (held.response.destroyed || held.response.writableEnded) return
+            sendJson(held.response, 200, { pending: held.pending })
+            staleApprovalPollReleased = true
+          }, 300)
+        }
         return
       }
       if (requestPath === '/api/auth/login') {
@@ -333,6 +401,16 @@ function startStaticServer() {
           'Cache-Control': 'no-store',
           'Content-Type': 'text/event-stream; charset=utf-8',
         })
+        if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') {
+          const common = { source: 'clawtalk', clawTalkRunId: 'ui-smoke-partial-failure', agentId: 'hn-commander', prompt: 'Interrupted ClawTalk response' }
+          const events = [
+            { ...common, id: 'ui-claw-delta', event: 'delta', text: 'A useful partial answer.' },
+            { ...common, id: 'ui-claw-error', event: 'error', message: 'The connection was interrupted.' },
+            { ...common, id: 'ui-claw-final', event: 'final', ok: false, reply: 'The connection was interrupted.' },
+          ]
+          response.end(events.map((event) => `event: ${event.event}\ndata: ${JSON.stringify(event)}\n\n`).join(''))
+          return
+        }
         response.end('event: ui-smoke\ndata: {}\n\n')
         return
       }
@@ -441,7 +519,12 @@ function startStaticServer() {
         })
         response.write(': connected\n\n')
         response.write('event: status\ndata: {"transport":"gateway-chat","mode":"progress","label":"OpenClaw session","message":"UI smoke accepted the live chat run.","agent":"hn-commander","sessionKey":"agent:hn-commander:control-center:ui-smoke","runId":"ui-smoke-run","liveTokens":true}\n\n')
-        response.write('event: progress\ndata: {"transport":"gateway-chat","text":"UI smoke keeps this run active so the stop control can render. api_key=sk-ui-smoke-secret-123456 +15555550123 user@example.com","agent":"hn-commander","runId":"ui-smoke-run","liveTokens":true}\n\n')
+        if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') {
+          response.write('event: delta\ndata: {"text":"Partial answer."}\n\n')
+          response.write('event: final\ndata: {"ok":true,"reply":"Complete answer from final.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+          response.write('event: delta\ndata: {"text":" Late text must be ignored."}\n\n')
+        } else if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1') activityFixtureStream = response
+        else response.write('event: progress\ndata: {"transport":"gateway-chat","text":"UI smoke keeps this run active so the stop control can render. api_key=sk-ui-smoke-secret-123456 +15555550123 user@example.com","agent":"hn-commander","runId":"ui-smoke-run","liveTokens":true}\n\n')
         const keepAlive = setInterval(() => {
           response.write(': keepalive\n\n')
         }, 1000)
@@ -450,6 +533,7 @@ function startStaticServer() {
           if (closed) return
           closed = true
           agentTurnStreamStats.closed += 1
+          if (activityFixtureStream === response) activityFixtureStream = null
           clearInterval(keepAlive)
           response.end()
         })
@@ -629,6 +713,177 @@ async function inspectLayoutOnly(window, viewport) {
   return { label: viewport.label, ok: Boolean(ok), chat, registry, draftPreserved: draft === 'Keep this draft across navigation' }
 }
 
+async function inspectActivityNameBoundary(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Activity name boundary test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  for (let i=0; i<60 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(100)",
+    "  const name = document.querySelector('.dy-work-timeline__agent')?.textContent.trim() || ''",
+    "  if (!name) return { attempted:false, reason:'activity agent missing' }",
+    "  const path = '/api/ui-smoke/activity-progress?name=' + encodeURIComponent(name) + '&status='",
+    "  const prefixResponse = await fetch(path + 'prefix', { method:'POST' }); await wait(200)",
+    "  const expected = name + '-backed review is running.'",
+    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
+    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
+    "  const prefixText = visual?.textContent.trim() || ''",
+    "  const prefixPreserved = prefixText === expected && announcement?.textContent.trim() === name + ' ' + expected",
+    "  const emptyResponse = await fetch(path + 'name-only', { method:'POST' }); await wait(200)",
+    "  const fallbackText = visual?.textContent.trim() || ''",
+    "  const fallbackVisible = fallbackText === 'is working' && announcement?.textContent.trim() === name + ' is working'",
+    '  return { attempted:true, prefixSent:prefixResponse.ok, emptySent:emptyResponse.ok, name, prefixText, prefixPreserved, fallbackText, fallbackVisible }',
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.attempted && result.prefixSent && result.emptySent && result.prefixPreserved && result.fallbackVisible), activityName: result }
+}
+
+async function inspectAgentFinalOnStalledStream(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Final on stalled stream test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  let message; for (let i = 0; i < 70; i++) { message = [...document.querySelectorAll('.dy-command-message')].find(node => node.textContent.includes('Complete answer from final.')); if (message) break; await wait(100) }",
+    "  const body = message?.querySelector('.dy-command-message-body')?.textContent || ''",
+    "  const visibleResponses = [...document.querySelectorAll('.dy-command-message')].map(node => ({ state: node.dataset.messageState || '', body: node.querySelector('.dy-command-message-body')?.textContent || '' }))",
+    "  return { attempted:true, found: Boolean(message), state: message?.dataset.messageState || '', body, stopped: !document.querySelector('.dy-command-stop-run'), visibleResponses }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.attempted && result.found && result.state === 'complete' && result.stopped && !result.body.includes('Late text')), agentFinalOnStalledStream: result }
+}
+
+async function inspectClawTalkFailure(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click()",
+    "  let message; for (let i = 0; i < 80; i++) { message = [...document.querySelectorAll('.dy-command-message')].find(node => node.textContent.includes('The connection was interrupted.')); if (message) break; await wait(100) }",
+    "  const body = message?.querySelector('.dy-command-message-body')?.textContent || ''",
+    "  return { found: Boolean(message), state: message?.dataset.messageState || '', body, errorCount: body.split('The connection was interrupted.').length - 1, partialCount: body.split('A useful partial answer.').length - 1 }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: Boolean(result.found && result.state === 'blocked' && result.errorCount === 1 && result.partialCount === 1), clawTalkFailure: result }
+}
+
+async function inspectActivityAnnouncement(window, viewport) {
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    '  if (' + JSON.stringify(process.env.AUTOMNIA_UI_ACTIVITY_INITIAL_MOTION === 'app') + ") { document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied')) }",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
+    "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
+    "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!textarea || !send) return { attempted:false, reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Activity announcement test')",
+    "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  for (let i=0; i<60 && !document.querySelector('.dy-command-stop-run'); i++) await wait(100)",
+    "  let response = await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' })",
+    "  if (!response.ok) return { attempted:false, reason:'fixture stream missing', status:response.status }",
+    "  for (let i=0; i<30 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(50)",
+    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
+    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
+    "  if (!announcement || !visual) return { attempted:false, reason:'activity heading missing' }",
+    '  await wait(120)',
+    '  if (' + JSON.stringify(Boolean(process.env.AUTOMNIA_UI_ACTIVITY_INITIAL_MOTION)) + ') {',
+    "    const firstFull = visual.textContent.trim() === 'is reviewing the requested changes carefully.' && announcement.textContent.trim().endsWith('is reviewing the requested changes carefully.')",
+    "    const firstText = visual.textContent.trim(); await wait(180); const firstStable = visual.textContent.trim() === firstText",
+    "    const nextResponse = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(120)",
+    "    const secondFull = visual.textContent.trim() === 'is checking the completed changes carefully.' && announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
+    '    return { attempted:true, initialReduced:{ firstFull, firstStable, secondFull, nextSent:nextResponse.ok } }',
+    '  }',
+    "  const initialAnnouncement = announcement.textContent.trim(), initialVisual = visual.textContent.trim()",
+    '  const changes = []',
+    '  const observer = new MutationObserver(() => changes.push(announcement.textContent.trim()))',
+    '  observer.observe(announcement, { subtree:true, childList:true, characterData:true })',
+    '  await wait(400)',
+    "  const firstAnnouncementStable = changes.length === 0 && announcement.textContent.trim() === initialAnnouncement",
+    "  const visualContinued = visual.textContent.trim() !== initialVisual",
+    "  response = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
+    '  for (let i=0; i<30 && changes.length === 0; i++) await wait(50)',
+    '  await wait(400); observer.disconnect()',
+    "  const finalAnnouncement = announcement.textContent.trim()",
+    '  let motion = null',
+    '  if (' + JSON.stringify(process.env.AUTOMNIA_UI_ACTIVITY_MOTION_FIXTURE === '1') + ') {',
+    "    document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    '    await wait(120)',
+    "    const appReducedCurrent = visual.textContent.trim() === 'is checking the completed changes carefully.'",
+    "    await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' }); await wait(120)",
+    "    const appReducedNext = visual.textContent.trim() === 'is reviewing the requested changes carefully.'",
+    "    document.documentElement.dataset.duiMotion = 'standard'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
+    "    await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(180)",
+    "    const resumedText = visual.textContent.trim()",
+    "    const appStandardResumed = resumedText !== 'is checking the completed changes carefully.' && resumedText.length > 0",
+    '    motion = { appReducedCurrent, appReducedNext, appStandardResumed, resumedText }',
+    '  }',
+    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, firstAnnouncementStable, visualContinued, finalAnnouncement, changes, motion }",
+    '})()',
+  ].join('\n'))
+  if (result.initialReduced) {
+    window.destroy()
+    const initial = result.initialReduced
+    return { label: viewport.label, ok: Boolean(initial.firstFull && initial.firstStable && initial.secondFull && initial.nextSent), activityAnnouncement: result }
+  }
+  if (result.motion) {
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    const osReducedText = await window.webContents.executeJavaScript("document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''")
+    result.motion.osReducedCurrent = osReducedText === 'is checking the completed changes carefully.'
+    result.motion.osReducedText = osReducedText
+    result.motion.osReducedNext = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' })",
+      '  await new Promise(resolve => setTimeout(resolve, 120))',
+      "  return document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() === 'is reviewing the requested changes carefully.'",
+      '})()',
+    ].join('\n'))
+    await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    result.motion.osStandardResumed = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
+      '  await new Promise(resolve => setTimeout(resolve, 180))',
+      "  const text = document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''",
+      "  return text.length > 0 && text !== 'is checking the completed changes carefully.'",
+      '})()',
+    ].join('\n'))
+    result.motion.finishedCleanly = await window.webContents.executeJavaScript([
+      '(async () => {',
+      "  const response = await fetch('/api/ui-smoke/activity-finish', { method:'POST' })",
+      "  for (let i=0; i<50 && document.querySelector('.dy-work-timeline__announcement'); i++) await new Promise(resolve => setTimeout(resolve, 50))",
+      "  const current = document.querySelector('.dy-work-timeline__current')",
+      "  const text = current?.textContent.trim() || ''",
+      '  await new Promise(resolve => setTimeout(resolve, 300))',
+      "  return response.ok && !document.querySelector('.dy-work-timeline__announcement') && current?.dataset.streaming === 'false' && current.textContent.trim() === text",
+      '})()',
+    ].join('\n'))
+  }
+  window.destroy()
+  const ok = result.attempted && result.progressSent && result.firstAnnouncementStable && result.visualContinued
+    && result.initialAnnouncement.endsWith('is reviewing the requested changes carefully.')
+    && result.finalAnnouncement.endsWith('is checking the completed changes carefully.')
+    && result.changes.length === 1
+    && (!result.motion || (result.motion.appReducedCurrent && result.motion.appReducedNext && result.motion.appStandardResumed
+      && result.motion.osReducedCurrent && result.motion.osReducedNext && result.motion.osStandardResumed && result.motion.finishedCleanly))
+  return { label: viewport.label, ok: Boolean(ok), activityAnnouncement: result }
+}
+
 async function inspectScrollOnly(window, viewport) {
   const result = await window.webContents.executeJavaScript([
     '(async () => {',
@@ -667,13 +922,47 @@ async function inspectApprovalOnly(window, viewport) {
     "  const panel = document.querySelector('[aria-label=\"Tool approval\"]')",
     "  const deny = [...(panel?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Deny')",
     "  const showedRequest = Boolean(panel && panel.textContent.includes('fixture command') && deny)",
+    "  const race = " + JSON.stringify(process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'),
+    "  const failOnce = " + JSON.stringify(process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'),
+    '  if (race) {',
+    '    let held = false',
+    "    for (let i = 0; i < 60 && !held; i++) { held = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).held; if (!held) await wait(100) }",
+    '    if (!held || !deny) return { showedRequest, held, nextVisible: false, staleRejected: false, released: false }',
+    '    deny.click()',
+    '    if (failOnce) {',
+    '      let errorShown = false',
+    "      for (let i = 0; i < 40 && !errorShown; i++) { errorShown = Boolean(document.querySelector('[aria-label=\"Tool approval\"] [role=\"alert\"]')?.textContent.includes('Approval could not be saved.')); if (!errorShown) await wait(50) }",
+    '      let released = false',
+    "      for (let i = 0; i < 50 && !released; i++) { released = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).released; if (!released) await wait(50) }",
+    '      await wait(200)',
+    "      const current = document.querySelector('[aria-label=\"Tool approval\"]')",
+    "      const failurePreserved = errorShown && Boolean(current?.textContent.includes('first fixture command'))",
+    "      const retry = [...(current?.querySelectorAll('button') || [])].find(button => button.textContent.trim() === 'Deny')",
+    '      retry?.click()',
+    '      let nextVisible = false',
+    "      for (let i = 0; i < 40 && !nextVisible; i++) { nextVisible = Boolean(document.querySelector('[aria-label=\"Tool approval\"]')?.textContent.includes('second fixture command')); if (!nextVisible) await wait(50) }",
+    '      return { showedRequest, held, released, failurePreserved, nextVisible, staleRejected: nextVisible }',
+    '    }',
+    "    let nextVisible = false",
+    "    for (let i = 0; i < 30 && !nextVisible; i++) { nextVisible = Boolean(document.querySelector('[aria-label=\"Tool approval\"]')?.textContent.includes('second fixture command')); if (!nextVisible) await wait(50) }",
+    '    let released = false',
+    "    for (let i = 0; i < 50 && !released; i++) { released = (await fetch('/api/ui-smoke/approval-race').then(res => res.json())).released; if (!released) await wait(50) }",
+    '    await wait(200)',
+    "    const currentText = document.querySelector('[aria-label=\"Tool approval\"]')?.textContent || ''",
+    "    return { showedRequest, held, nextVisible, released, staleRejected: currentText.includes('second fixture command') && !currentText.includes('first fixture command') }",
+    '  }',
     '  deny?.click()',
     "  for (let i = 0; i < 50 && document.querySelector('[aria-label=\"Tool approval\"]'); i++) await wait(100)",
     "  return { showedRequest, dismissed: !document.querySelector('[aria-label=\"Tool approval\"]') }",
     '})()',
   ].join('\n'))
   window.destroy()
-  return { label: viewport.label, ok: result.showedRequest && result.dismissed, approval: result }
+  const race = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
+  const failOnce = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
+  const ok = race
+    ? result.showedRequest && result.held && result.nextVisible && result.released && result.staleRejected && (!failOnce || result.failurePreserved)
+    : result.showedRequest && result.dismissed
+  return { label: viewport.label, ok: Boolean(ok), approval: result }
 }
 
 async function inspectRecruitMarkdownEditor(window) {
@@ -1634,6 +1923,9 @@ async function inspectVoiceSettingsPreview(window, viewport) {
 async function inspectViewport(viewport) {
   const failures = []
   const consoleErrors = []
+  if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') {
+    await fetch(new URL('/api/ui-smoke/approval-reset', targetUrl), { method: 'POST' })
+  }
   const window = new BrowserWindow({
     width: viewport.width,
     height: viewport.height,
@@ -1657,10 +1949,12 @@ async function inspectViewport(viewport) {
   await window.loadURL(targetUrl)
   const reducedMotionEmulated = process.env.AUTOMNIA_UI_SMOKE_REDUCED_MOTION === '1'
   const forcedColorsEmulated = process.env.AUTOMNIA_UI_SMOKE_FORCED_COLORS === '1'
-  if (reducedMotionEmulated || forcedColorsEmulated) {
+  const activityFixture = process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1'
+  if (reducedMotionEmulated || forcedColorsEmulated || activityFixture) {
     window.webContents.debugger.attach('1.3')
     const features = []
     if (reducedMotionEmulated) features.push({ name: 'prefers-reduced-motion', value: 'reduce' })
+    else if (activityFixture) features.push({ name: 'prefers-reduced-motion', value: 'no-preference' })
     if (forcedColorsEmulated) features.push({ name: 'forced-colors', value: 'active' })
     await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
       features,
@@ -1684,6 +1978,10 @@ async function inspectViewport(viewport) {
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') return inspectApprovalOnly(window, viewport)
+  if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') return inspectClawTalkFailure(window, viewport)
+  if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') return inspectAgentFinalOnStalledStream(window, viewport)
+  if (activityFixture && process.env.AUTOMNIA_UI_ACTIVITY_NAME_FIXTURE === '1') return inspectActivityNameBoundary(window, viewport)
+  if (activityFixture) return inspectActivityAnnouncement(window, viewport)
   if (process.env.AUTOMNIA_UI_SCROLL_ONLY === '1') return inspectScrollOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_LAYOUT_ONLY === '1') return inspectLayoutOnly(window, viewport)
   const commandConsoleStopSeed = await seedRunningCommandConsole(window)

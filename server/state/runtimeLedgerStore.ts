@@ -8,6 +8,7 @@ import {
   appendMissionReportLedger,
   appendRuntimeRunLedger,
   closeRuntimeLedger,
+  compactRuntimeLedgerAfterShutdown,
   configureRuntimeLedger,
   deleteControlCenterState,
   readAgencyAgentTemplateCatalog,
@@ -20,6 +21,7 @@ import {
   readMissionReportLedgerTail,
   readRuntimeRunLedgerTail,
   runtimeLedgerStatus,
+  scheduleGatewayLogMaintenance,
   scheduleLegacyRuntimeLedgerImport,
   writeAgencyAgentTemplateCatalog,
   writeControlCenterState,
@@ -63,7 +65,7 @@ export const CONTROL_CENTER_STATE_KEYS = {
 
 const CONTROL_CENTER_STATE_NAMESPACE = 'control-center'
 
-export { scheduleLegacyRuntimeLedgerImport }
+export { compactRuntimeLedgerAfterShutdown, scheduleGatewayLogMaintenance, scheduleLegacyRuntimeLedgerImport }
 
 export function runtimeLedgerPathsForStateRoot(openClawStateRoot: string): Required<RuntimeLedgerStorePaths> {
   const directory = path.join(openClawStateRoot, 'control-center-ledger')

@@ -29,6 +29,121 @@ test('a terminal frame wins over oversized trailing unfinished data', async () =
   assert.equal(fixture.cancelled(), true)
 })
 
+test('oversized completed frame metadata is rejected before a later terminal frame', async () => {
+  for (const suffix of ['', '\ndata: ok']) {
+    const oversized = `: ${'x'.repeat(270)}${suffix}\n\n`
+    const fixture = responseWithChunks([`${oversized}data: [DONE]\n\n`], false)
+    const frames: string[] = []
+    await assert.rejects(readUpstreamSse(fixture.response, ({ data }) => { frames.push(data) }, 8), /frame.*exceeded/i)
+    assert.deepEqual(frames, [])
+    assert.equal(fixture.cancelled(), true)
+    assert.equal(fixture.body.locked, false)
+  }
+})
+
+test('valid metadata and data fit the completed-frame overhead allowance exactly', async () => {
+  const dataLine = 'data: 12345678'
+  const maxRawLength = 8 + 256
+  const comment = ':' + 'x'.repeat(maxRawLength - dataLine.length - 2)
+  const fixture = responseWithChunks([`${comment}\n${dataLine}\n\n`])
+  const frames: string[] = []
+  assert.equal(await readUpstreamSse(fixture.response, ({ data }) => { frames.push(data) }, 8), 'eof')
+  assert.deepEqual(frames, ['12345678'])
+  const overflow = responseWithChunks([`${comment}x\n${dataLine}\n\ndata: [DONE]\n\n`], false)
+  await assert.rejects(readUpstreamSse(overflow.response, () => undefined, 8), /frame.*exceeded/i)
+  assert.equal(overflow.cancelled(), true)
+  assert.equal(overflow.body.locked, false)
+})
+
+test('valid data at the frame limit survives split headers, CRLF, and multiline fields', async () => {
+  for (const chunks of [
+    ['data: 12345678', '\n\n'],
+    ['event: progress\r', '\ndata: 12345678\r', '\n\r\n'],
+    ['data: 123\n', 'data: 4567\n', '\n'],
+  ]) {
+    const fixture = responseWithChunks(chunks)
+    const frames: string[] = []
+    assert.equal(await readUpstreamSse(fixture.response, ({ data }) => { frames.push(data) }, 8), 'eof')
+    assert.equal(frames.length, 1)
+    assert.equal(frames[0], chunks[0].startsWith('data: 123\n') ? '123\n4567' : '12345678')
+    assert.equal(fixture.body.locked, false)
+  }
+})
+
+test('an unfinished data-looking field is not counted until its name is complete', async () => {
+  const fixture = responseWithChunks(['data: A\ndata', 'base: ignored\n\n'])
+  const frames: string[] = []
+  assert.equal(await readUpstreamSse(fixture.response, ({ data }) => { frames.push(data) }, 1), 'eof')
+  assert.deepEqual(frames, ['A'])
+  const actualData = responseWithChunks(['data: A\ndata', '\n\n'], false)
+  await assert.rejects(readUpstreamSse(actualData.response, () => undefined, 1), /frame.*exceeded/i)
+  assert.equal(actualData.cancelled(), true)
+  const terminatedByCr = responseWithChunks(['data: A\ndata\r'], false)
+  await assert.rejects(readUpstreamSse(terminatedByCr.response, () => undefined, 1), /frame.*exceeded/i)
+  assert.equal(terminatedByCr.cancelled(), true)
+})
+
+test('the default one-million-character data limit remains usable across chunks', async () => {
+  const data = 'x'.repeat(1_000_000)
+  const fixture = responseWithChunks([`data: ${data.slice(0, 999_995)}`, `${data.slice(999_995)}\n\n`])
+  let deliveredLength = 0
+  assert.equal(await readUpstreamSse(fixture.response, (frame) => { deliveredLength = frame.data.length }), 'eof')
+  assert.equal(deliveredLength, 1_000_000)
+  assert.equal(fixture.body.locked, false)
+})
+
+test('all byte splits preserve UTF-8 and CRLF in a frame at its data limit', async () => {
+  const bytes = new TextEncoder().encode('event: delta\r\ndata: α\r\ndata: 🌍\r\n\r\n')
+  for (let split = 0; split <= bytes.length; split += 1) {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, split))
+        controller.enqueue(bytes.slice(split))
+        controller.close()
+      },
+    })
+    const frames: Array<{ event?: string; data: string }> = []
+    assert.equal(await readUpstreamSse(new Response(body), frame => { frames.push(frame) }, 4), 'eof')
+    assert.deepEqual(frames, [{ event: 'delta', data: 'α\n🌍' }], `byte split ${split}`)
+    assert.equal(body.locked, false)
+  }
+  const bytewise = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+      controller.close()
+    },
+  })
+  const frames: Array<{ event?: string; data: string }> = []
+  assert.equal(await readUpstreamSse(new Response(bytewise), frame => { frames.push(frame) }, 4), 'eof')
+  assert.deepEqual(frames, [{ event: 'delta', data: 'α\n🌍' }])
+  assert.equal(bytewise.locked, false)
+})
+
+test('oversized incomplete multiline data and fragmented metadata fail without waiting for EOF', async () => {
+  for (const chunks of [
+    ['data: 12345\n', 'data: 6789'],
+    [`: ${'x'.repeat(150)}`, 'x'.repeat(150)],
+    Array.from(`: ${'x'.repeat(300)}`),
+  ]) {
+    const fixture = responseWithChunks(chunks, false)
+    await assert.rejects(readUpstreamSse(fixture.response, () => undefined, 8), /frame.*exceeded/i)
+    assert.equal(fixture.cancelled(), true)
+    assert.equal(fixture.body.locked, false)
+  }
+})
+
+test('DONE and handler termination win over an oversized completed trailing frame', async () => {
+  const oversized = `: ${'x'.repeat(270)}\ndata: ignored\n\n`
+  const done = responseWithChunks([`data: [DONE]\n\n${oversized}`], false)
+  assert.equal(await readUpstreamSse(done.response, () => { throw new Error('terminal must stop delivery') }, 8), 'done')
+  assert.equal(done.cancelled(), true)
+  assert.equal(done.body.locked, false)
+  const handled = responseWithChunks([`data: ok\n\n${oversized}`], false)
+  assert.equal(await readUpstreamSse(handled.response, () => false, 8), 'handler')
+  assert.equal(handled.cancelled(), true)
+  assert.equal(handled.body.locked, false)
+})
+
 test('stalled cancellation cannot hold a completed stream open', async () => {
   const body = new ReadableStream<Uint8Array>({
     start(controller) { controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n')) },

@@ -3,7 +3,9 @@ import path from 'node:path'
 import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { promises as fs } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
+import { Worker } from 'node:worker_threads'
 import { reconcileLedgerRecords } from './services/filesystem/ledgerReconciliation'
+import { isRepeatedNodeFileDescriptorWarning } from './services/gateway/gatewayLogService'
 
 type SqliteStatement = {
   all: (...params: unknown[]) => Array<Record<string, unknown>>
@@ -69,6 +71,8 @@ const optionalRequire = createRequire(typeof __filename === 'string' ? __filenam
 const LEDGER_TAIL_MAX_BYTES = 512 * 1024
 const SQLITE_UNAVAILABLE_RETRY_MS = 1_000
 const SQLITE_MODULE_UNAVAILABLE_REASON = 'node:sqlite is not available in this runtime'
+const GATEWAY_LOG_MAINTENANCE_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000
+const GATEWAY_LOG_MAINTENANCE_KEY = 'gateway-log-noise-maintenance'
 
 let paths: LedgerPaths | null = null
 let database: SqliteDatabase | null = null
@@ -79,6 +83,7 @@ let legacyImportWarning = ''
 let jsonlTailDiagnostic: JsonlTailDiagnostic | null = null
 let legacyImportTimer: NodeJS.Timeout | null = null
 let legacyImportScheduled = false
+let gatewayLogMaintenanceTimer: NodeJS.Timeout | null = null
 const preparedStatements = new WeakMap<SqliteDatabase, Map<string, SqliteStatement>>()
 const appendQueues = new Map<string, Promise<void>>()
 const ensuredJsonlDirs = new Set<string>()
@@ -107,6 +112,8 @@ export function configureRuntimeLedger(input: Omit<LedgerPaths, 'sqlite'> & { sq
   if (legacyImportTimer) clearTimeout(legacyImportTimer)
   legacyImportTimer = null
   legacyImportScheduled = false
+  if (gatewayLogMaintenanceTimer) clearTimeout(gatewayLogMaintenanceTimer)
+  gatewayLogMaintenanceTimer = null
 }
 
 function configuredPaths() {
@@ -721,6 +728,74 @@ export function scheduleLegacyRuntimeLedgerImport(delayMs = 10_000) {
   legacyImportTimer.unref?.()
 }
 
+type GatewayLogMaintenanceProgress = { throughRowId: number; completedAt: number }
+
+export function scheduleGatewayLogMaintenance(isIdle: () => boolean, initialDelayMs = 10 * 60_000) {
+  if (gatewayLogMaintenanceTimer) return
+  let progress: GatewayLogMaintenanceProgress | null = null
+  let checkpointRowId = 0
+  let lastRowId = 0
+
+  const schedule = (delayMs: number) => {
+    gatewayLogMaintenanceTimer = setTimeout(tick, delayMs)
+    gatewayLogMaintenanceTimer.unref?.()
+  }
+
+  const tick = () => {
+    if (!isIdle() || !database) return schedule(60_000)
+    const db = database
+    let retryDelayMs = 60_000
+    try {
+      // Live reads/writes can overlap maintenance from another process. Yield
+      // immediately if SQLite is busy instead of blocking the control API.
+      db.exec('PRAGMA busy_timeout = 0')
+      progress ??= readControlCenterState<GatewayLogMaintenanceProgress>('maintenance', GATEWAY_LOG_MAINTENANCE_KEY)
+        ?? { throughRowId: 0, completedAt: 0 }
+      const remainingMs = progress.completedAt + GATEWAY_LOG_MAINTENANCE_INTERVAL_MS - Date.now()
+      if (remainingMs > 0) {
+        retryDelayMs = Math.min(remainingMs, 24 * 60 * 60 * 1000)
+        return
+      }
+
+      if (lastRowId === 0) {
+        checkpointRowId = progress.throughRowId
+        lastRowId = Number(preparedStatement(db, 'SELECT max(rowid) AS lastRowId FROM gateway_events').get?.()?.lastRowId ?? 0)
+      }
+      const rows = preparedStatement(db, `
+        SELECT rowid, stream, message
+        FROM gateway_events
+        WHERE rowid > ? AND rowid <= ?
+        ORDER BY rowid
+        LIMIT 512
+      `).all(progress.throughRowId, lastRowId)
+      const warningIds = rows.filter((row) => row.stream === 'stderr' && typeof row.message === 'string'
+        && isRepeatedNodeFileDescriptorWarning(row.message)).map((row) => row.rowid)
+      if (warningIds.length) {
+        // The JSON parameter keeps the prepared statement count constant.
+        preparedStatement(db, 'DELETE FROM gateway_events WHERE rowid IN (SELECT value FROM json_each(?))').run(JSON.stringify(warningIds))
+      }
+
+      const completed = rows.length < 512
+      const throughRowId = completed ? Math.max(progress.throughRowId, lastRowId) : Number(rows[rows.length - 1].rowid)
+      const next = { throughRowId, completedAt: completed ? Date.now() : progress.completedAt }
+      if (completed || throughRowId - checkpointRowId >= 16_384) {
+        if (!writeControlCenterState('maintenance', GATEWAY_LOG_MAINTENANCE_KEY, next)) return
+        checkpointRowId = throughRowId
+      }
+      progress = next
+      if (completed) lastRowId = 0
+      retryDelayMs = completed ? 24 * 60 * 60 * 1000 : 150
+    } catch (error) {
+      if (!/busy|locked/i.test(String(error))) console.warn(`[automnia] Gateway log maintenance deferred: ${String(error)}`)
+    } finally {
+      db.exec('PRAGMA busy_timeout = 5000')
+      schedule(retryDelayMs)
+    }
+  }
+
+  schedule(initialDelayMs)
+}
+
 function parsePayloadRows<T>(rows: Array<Record<string, unknown>>) {
   return rows
     .map((row) => {
@@ -1198,6 +1273,8 @@ export function runtimeLedgerStatus(options: LedgerReadOptions = {}) {
 }
 
 export function closeRuntimeLedger() {
+  if (gatewayLogMaintenanceTimer) clearTimeout(gatewayLogMaintenanceTimer)
+  gatewayLogMaintenanceTimer = null
   try {
     if (database) preparedStatements.delete(database)
     database?.close?.()
@@ -1206,4 +1283,53 @@ export function closeRuntimeLedger() {
   } finally {
     database = null
   }
+}
+
+export async function compactRuntimeLedgerAfterShutdown(options: { minimumBytes?: number; minimumFreeBytes?: number; timeoutMs?: number } = {}) {
+  if (database) throw new Error('Runtime ledger must be closed before shutdown compaction')
+  const ledgerPath = configuredPaths().sqlite
+  const worker = new Worker(`
+    const { parentPort, workerData } = require('node:worker_threads')
+    const { existsSync, statSync } = require('node:fs')
+    const { DatabaseSync } = require('node:sqlite')
+    let db
+    let failure
+    try {
+      if (existsSync(workerData.path) && statSync(workerData.path).size > workerData.minimumBytes) {
+        db = new DatabaseSync(workerData.path)
+        db.exec('PRAGMA busy_timeout = 0')
+        const freePages = Number(db.prepare('PRAGMA freelist_count').get().freelist_count)
+        const pageSize = Number(db.prepare('PRAGMA page_size').get().page_size)
+        if (freePages * pageSize >= workerData.minimumFreeBytes) db.exec('VACUUM')
+      }
+    } catch (error) {
+      failure = String(error)
+    } finally {
+      try { db?.close() } catch {}
+    }
+    parentPort.postMessage(failure ? { ok: false, error: failure } : { ok: true })
+  `, { eval: true, workerData: {
+    path: ledgerPath,
+    minimumBytes: options.minimumBytes ?? 500 * 1024 * 1024,
+    minimumFreeBytes: options.minimumFreeBytes ?? 128 * 1024 * 1024,
+  } })
+  await new Promise<void>((resolve, reject) => {
+    let done = false
+    const finish = (error?: Error) => {
+      if (done) return
+      done = true
+      clearTimeout(timeout)
+      if (error) reject(error)
+      else resolve()
+    }
+    const timeout = setTimeout(() => {
+      void worker.terminate()
+      finish(new Error('Runtime ledger compaction timed out'))
+    }, options.timeoutMs ?? 5_000)
+    worker.once('message', (result: { ok: boolean; error?: string }) => {
+      finish(result.ok ? undefined : new Error(`Runtime ledger compaction failed: ${result.error || 'unknown error'}`))
+    })
+    worker.once('error', (error) => finish(error))
+    worker.once('exit', (code) => finish(new Error(`Runtime ledger compaction worker exited before reporting a result (code ${code})`)))
+  })
 }

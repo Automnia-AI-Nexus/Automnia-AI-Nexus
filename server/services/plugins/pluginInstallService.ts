@@ -116,7 +116,6 @@ export type PluginInstallServiceOptions = {
   ) => Promise<{ value: T; restarted: boolean; detail: string }>
   listPluginControls: (options?: { forceRefresh?: boolean }) => Promise<PluginControlsPayload>
   openClawConfigNeedsCodexPlugin: (config: PluginOpenClawConfig) => boolean
-  pauseGatewayForPluginInstallRepair: (actions: string[]) => Promise<void>
   persistTrustedPluginAllowlist: (...extraIds: Array<unknown>) => Promise<void>
   readOpenclawConfig: () => Promise<PluginOpenClawConfig>
   readPluginRuntimeState: () => Promise<PluginRuntimeState>
@@ -131,7 +130,6 @@ export type PluginInstallServiceOptions = {
     bundledSource?: string
   }) => Promise<PluginPostInstallRepairSummary>
   resolveBundledCodexPluginRoot: () => string
-  resumeGatewayAfterPluginInstallRepair: (actions: string[]) => void
   runOpenClaw: (args: string[], timeoutMs: number) => Promise<PluginOpenClawResult>
   schedulePluginGatewayRestart: () => PluginGatewayRestartRequest
   setOpenClawPluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>
@@ -534,33 +532,27 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
   async function repairPluginInstallRenameFailure(
     result: PluginOpenClawResult,
     retryArgs: string[],
-  ): Promise<PluginInstallRepairSummary & { pausedGateway: boolean }> {
+  ) {
     const failure = parsePluginInstallRenameFailure(result, options.pluginExtensionsDir)
-    if (!failure) {
-      return { applied: false, reason: '', actions: [], retryArgs, pausedGateway: false }
-    }
-
+    if (!failure) return null
     const actions: string[] = []
-    await fs.mkdir(options.pluginExtensionsDir, { recursive: true })
-    await options.pauseGatewayForPluginInstallRepair(actions)
-    let pausedGateway = true
-    try {
+    const offline = await options.withGatewayStoppedForPluginMutation(`repair install for ${failure.pluginId}`, async () => {
+      await fs.mkdir(options.pluginExtensionsDir, { recursive: true })
       await quarantinePluginInstallPath(failure.targetPath, `previous-${failure.pluginId}`, options.installRepairDir, renamePath, actions)
       await quarantinePluginInstallPath(failure.sourcePath, `failed-stage-${failure.pluginId}`, options.installRepairDir, renamePath, actions)
       await quarantineStalePluginInstallStages(options.pluginExtensionsDir, options.installRepairDir, renamePath, actions)
-    } catch (error) {
-      options.resumeGatewayAfterPluginInstallRepair(actions)
-      pausedGateway = false
-      actions.push(`repair cleanup failed: ${String(error)}`)
-      throw error
-    }
-
+      await delay(450)
+      return options.runOpenClaw(retryArgs, 240_000)
+    })
+    if (offline.detail) actions.push(offline.detail)
     return {
-      applied: true,
-      reason: `Windows blocked the OpenClaw installer stage rename for ${failure.pluginId}; cleaned stale install folders and retrying with --force.`,
-      actions,
-      retryArgs,
-      pausedGateway,
+      offline,
+      repair: {
+        applied: true,
+        reason: `Windows blocked the installer rename for ${failure.pluginId}. Moved the stale folders and retried with --force.`,
+        actions,
+        retryArgs,
+      } satisfies PluginInstallRepairSummary,
     }
   }
 
@@ -614,25 +606,12 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     let repair: PluginInstallRepairSummary | undefined
     if (install.code !== 0) {
       const retryArgs = buildInstallArgs(true)
-      let repairAttempt: (PluginInstallRepairSummary & { pausedGateway?: boolean }) | undefined
-      try {
-        repairAttempt = await repairPluginInstallRenameFailure(install, retryArgs)
-        if (repairAttempt.applied) {
-          repair = {
-            applied: true,
-            reason: repairAttempt.reason,
-            actions: [...repairAttempt.actions],
-            retryArgs: repairAttempt.retryArgs,
-          }
-          await delay(450)
-          args = retryArgs
-          install = await options.runOpenClaw(args, 240_000)
-        }
-      } finally {
-        if (repairAttempt?.pausedGateway) {
-          options.resumeGatewayAfterPluginInstallRepair(repairAttempt.actions)
-          if (repair) repair.actions = [...repairAttempt.actions]
-        }
+      const attempt = await repairPluginInstallRenameFailure(install, retryArgs)
+      if (attempt) {
+        repair = attempt.repair
+        args = retryArgs
+        install = attempt.offline.value
+        offlineRestart = offlineMutationRestart(attempt.offline) || offlineRestart
       }
     }
     if (install.code !== 0) {

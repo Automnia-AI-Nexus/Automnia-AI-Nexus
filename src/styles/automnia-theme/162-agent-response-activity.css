@@ -314,6 +314,38 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline[open] .dy-work-timeline__body { animation: dy-work-list-open 180ms ease-out both; }
 .dy-work-timeline[open] .dy-work-progress__list li { animation: dy-work-list-item 260ms ease-out both; }
 .dy-work-timeline__empty { margin: 0; color: #9ca7a1; }
+/* Compact agent progress: keep the live line clear and the expandable work log light. */
+.dy-work-timeline { margin: 2px 0 11px; }
+.dy-work-timeline__heading { min-height: 26px; gap: 7px; font-size: 11px; }
+.dy-work-timeline__agent { font-size: 11px; font-weight: 700; }
+.dy-work-timeline__current { max-width: min(76vw, 720px); font-size: 10px; }
+.dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text {
+  background: linear-gradient(100deg, #9ab7a8 0%, #d7f0e2 42%, #9fc8b3 58%, #9ab7a8 100%);
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: dy-work-status-glow 2.4s linear infinite;
+}
+.dy-work-timeline__caret { height: .82em; margin-left: 3px; }
+.dy-work-timeline__chevron { width: 12px; height: 12px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dy-work-timeline__body { max-height: min(36vh, 360px); gap: 6px; overflow: auto; padding: 6px 1px 2px; }
+.dy-work-timeline__commentary { font-size: 12px; }
+.dy-work-group { border-radius: 9px; padding: 7px 9px 6px; }
+.dy-work-group__heading, .dy-work-progress__heading { gap: 6px; font-size: 10px; }
+.dy-work-group__heading svg, .dy-work-step > summary svg, .dy-work-progress__heading svg { width: 14px; height: 14px; }
+.dy-work-group__count { padding: 1px 6px; font-size: 9px; }
+.dy-work-group__list { gap: 1px; margin-top: 5px; padding-left: 9px; }
+.dy-work-step > summary { min-height: 33px; gap: 6px; font-size: 10px; }
+.dy-work-step__label { font-size: 11px; }
+.dy-work-step__command { font-size: 9px; }
+.dy-work-step__content { gap: 6px; padding: 5px 4px 7px 26px; }
+.dy-work-step__description, .dy-work-step__content h4, .dy-work-step__content p { font-size: 10px; }
+.dy-work-step__content pre { padding: 8px; font-size: 10px; }
+.dy-work-progress__list { gap: 4px; margin-top: 5px; padding-left: 12px; }
+.dy-work-progress__list li, .dy-work-timeline__empty { font-size: 10px; line-height: 1.45; }
+.dy-work-timeline__finished { color: #82948a; font-size: 10px; font-weight: 500; }
+@keyframes dy-work-status-glow { to { background-position: 100% 50%; } }
 @keyframes dy-work-status-caret { 50% { opacity: 0; } }
 @keyframes dy-work-list-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes dy-work-list-item { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
@@ -327,6 +359,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 }
 @media (prefers-reduced-motion: reduce) {
   .dy-work-timeline__chevron { transition: none; }
+  .dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text { animation: none !important; background-position: 50% 50%; }
   .dy-work-timeline__caret,
   .dy-work-timeline[open] .dy-work-timeline__body,
   .dy-work-timeline[open] .dy-work-progress__list li { animation: none !important; }

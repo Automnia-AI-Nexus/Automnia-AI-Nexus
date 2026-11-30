@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { acceptActivityEvent, activityTypeForOperationalText, activityTypeFromGatewayFrame } from '../src/store/runtimeActivity'
+import { acceptActivityEvent, activityDedupeKey, activityTypeForOperationalText, activityTypeFromGatewayFrame } from '../src/store/runtimeActivity'
 
 test('gateway tool frame status maps to the correct activity type', () => {
   assert.equal(activityTypeFromGatewayFrame({ toolName: 'browser', status: 'running' }, 'Opening page', 'progress'), 'tool.started')
@@ -27,4 +27,19 @@ test('activity deduplication expires repeats and bounds its history', () => {
   assert.equal(acceptActivityEvent(recent, 'third', 1600, 2), true)
   assert.deepEqual([...recent.keys()], ['first', 'third'])
   assert.equal(acceptActivityEvent(recent, 'third', 100, 2), true)
+})
+
+test('tool activity dedupe keys do not retain verbose inputs or outputs', () => {
+  const largeSecret = 'secret-value-'.repeat(5_000)
+  const first = activityDedupeKey('tool.progress', 'Agent is using exec.', {
+    toolId: 'call-1', toolInput: largeSecret, toolOutput: largeSecret,
+  })
+  const second = activityDedupeKey('tool.progress', 'Agent is using exec.', {
+    toolId: 'call-1', toolInput: 'different', toolOutput: 'different',
+  })
+  assert.equal(first, 'tool.progress:tool:call-1')
+  assert.equal(second, first)
+  assert.equal(first.includes('secret-value'), false)
+  assert.notEqual(activityDedupeKey('tool.finished', 'Agent is using exec.', { toolId: 'call-1' }), first)
+  assert.equal(activityDedupeKey('agent.working', 'A '.repeat(500)).length <= 200, true)
 })

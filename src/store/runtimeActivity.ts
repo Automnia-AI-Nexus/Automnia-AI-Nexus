@@ -14,6 +14,20 @@ export function acceptActivityEvent(recent: Map<string, number>, key: string, no
   return true
 }
 
+/**
+ * Tool payloads can contain up to several KB of redacted input/output. Keep
+ * the activity dedupe map keyed by a stable invocation ID (or a short label
+ * fallback), rather than retaining that diagnostic body a second time.
+ */
+export function activityDedupeKey(type: string, label: string, payload?: Record<string, unknown>): string {
+  const toolId = [payload?.toolId, payload?.toolCallId]
+    .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    ?.trim()
+    .slice(0, 200)
+  if (toolId) return `${type}:tool:${toolId}`
+  return `${type}:label:${compactLine(label, 160)}`
+}
+
 export function progressTextFromFrame(data: Record<string, unknown>, fallback = ''): string {
   const text = typeof data.text === 'string' ? data.text : typeof data.message === 'string' ? data.message : fallback
   return text.trim()

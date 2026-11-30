@@ -1,0 +1,965 @@
+# Automnia 100-item speed, stability, and polish sprint
+
+Started: 2026-11-29
+
+This is an evidence-led engineering board, not a promise to land every item
+unchanged. Each candidate names the owning code, the failure or measurable
+cost it addresses, an acceptance check, and a guardrail. Items marked
+implemented were completed during this sprint; all other items need source
+inspection and a reproducible test or measurement before code changes.
+
+## Final checkpoint: 2026-11-29 08:12 EST
+
+- The board contains 100 distinct, numbered candidates. Seventeen sprint work
+  items (T-024 through T-040) are complete in the source checkout, including
+  a performance measurement and a boundary verification; they do not implement
+  all 100 ideas. Five numbered candidates are marked implemented, four partly
+  implemented, and the other 91 are investigations or checks of existing
+  behavior. Task IDs and board entries measure different things.
+- Changes cover Gateway diagnostics and approval polling, interrupted streams,
+  provider completion handling, Agent Chat status and reduced motion, and
+  ClawTalk recovery. The latest full unit run passed 1,088 tests, failed none,
+  and skipped one platform-dependent test. App/server/Electron typechecks,
+  targeted lint, isolated builds, local Agent Turn SSE smoke, and several
+  desktop/mobile Electron fixtures passed. Repository-wide lint still fails on
+  two pre-existing escapes in the protected Gateway lifecycle file.
+- The running application was not reloaded and these source changes are not
+  live there. The 8,000-line target is not verified. The observed 04:51–07:12
+  gap is unexplained, and no work is claimed during it. No fresh Gateway cold
+  start or live provider test was performed, so startup or provider gains
+  have not been measured.
+- At 08:06 EST the existing Control Center `/healthz` and Gateway `/healthz`
+  and `/readyz` endpoints each returned HTTP 200. This is a point-in-time
+  readiness check, not proof that a real agent turn succeeds.
+- The strongest newly measured follow-up is replay-safe reduction of repeated
+  ClawTalk snapshot payloads (item 71). Also investigate passive approval
+  polling (item 11) without losing external approval visibility or changing
+  explicit lazy-start behavior.
+- The requested six-hour window has ended and its recurring automation was
+  deleted. The unexplained work gap means six hours of continuous work cannot
+  be claimed.
+
+## Operating constraints
+
+- Preserve the existing dirty checkout. It already contains substantial
+  unrelated work, including protected Gateway lifecycle, Gateway chat,
+  OpenClaw-vendor preparation, and theme changes.
+- Do not restart the currently supervised Gateway merely to test a theory.
+  The active process is serving Control Center on port 4050 and OpenClaw on
+  port 18789.
+- Do not add synchronous Gateway-startup work. New diagnostics must be
+  bounded, coalesced, or explicitly operator-triggered.
+- Do not disable plugins, channels, providers, or safety controls to make
+  timing look better. Any resource-profile experiment belongs in an isolated
+  package or copied-state validation environment.
+- The user requested at least 8,000 lines of new or updated work. The existing
+  checkout was already substantially dirty, so its total diff cannot be
+  attributed to this sprint. That target has not been demonstrated; changes
+  should still have a correctness, latency, memory, accessibility, or
+  operability benefit and a proportional regression check.
+
+## Evidence collected before selecting work
+
+- The current checkout unit suite passed 1,040 tests with one
+  platform-dependent skip. The Gateway lifecycle smoke passed.
+- The currently running OpenClaw cold-start trace reached ready after about
+  363 seconds. During that trace it reported roughly 1.16 GB RSS, 12 workers,
+  multi-second main-thread stalls, and slow SQLite work. The biggest visible
+  later phases included model-runtime and sidecar initialization; this is a
+  runtime investigation signal, not proof that any one plugin is faulty.
+- The bundled OpenClaw adoption audit records upstream support for lower
+  startup memory, non-blocking plugin discovery, append-only history,
+  bounded session reads, restart-safe turn settlement, and safe config-write
+  recovery. Automnia must prove its wrappers preserve those contracts.
+- Existing Automnia code already protects several paths (bounded SSE,
+  cancellation-aware turns, session fencing, storage coalescing, and
+  foreground-only approval polling). The backlog avoids reimplementing these
+  protections without a new counterexample.
+
+## Prioritization rules
+
+P0 means a proven data-loss, security, duplicate-turn, stuck-process, or
+unbounded-resource problem. P1 means a measured hot-path, restart-recovery,
+or user-visible reliability improvement. P2 means a polish improvement that
+must not disturb layout, accessibility, or startup. "Evidence first" means
+measure or reproduce before modifying behavior.
+
+## A. Startup, readiness, and Gateway resource pressure
+
+1. [Implemented, P1] Coalesce concurrent health diagnostics.
+   Target: server/services/gateway/gatewayDiagnosticsService.ts.
+   Work: share one in-flight /healthz probe among simultaneous callers, then
+   clear it immediately after settlement so no stale health result is cached.
+   Proof: concurrent regression plus Gateway diagnostics smoke.
+
+2. [Implemented, P1] Coalesce concurrent readiness diagnostics.
+   Target: server/services/gateway/gatewayDiagnosticsService.ts.
+   Work: share one in-flight /readyz request rather than multiplying
+   localhost work while startup and status surfaces overlap.
+   Proof: concurrent regression and server typecheck.
+
+3. [Implemented, P1] Bound Gateway stability snapshot size.
+   Target: server/services/gateway/gatewayDiagnosticsService.ts.
+   Work: normalize a diagnostic request to 1 through 64 events before the
+   RPC and before rendering the returned event slice.
+   Proof: oversized and negative-limit regression.
+
+4. [Evidence first, P1] Emit a startup-phase summary from structured logs.
+   Target: server/services/gateway/gatewayLogService.ts and runtime ledger.
+   Work: extract phase name, duration, worker count, RSS, and event-loop
+   stall without copying raw Gateway logs into the renderer.
+   Proof: fixture with redacted structured logs; no Gateway RPC on page load.
+
+5. [Evidence first, P1] Surface the top three startup phases, not a wall of
+   raw output.
+   Target: runtime status service and Monitor UI.
+   Work: rank phase durations and show one concise diagnosis plus an
+   expandable redacted evidence panel.
+   Proof: deterministic ranking fixture and narrow-screen snapshot.
+
+6. [Evidence first, P1] Correlate slow SQLite warnings with startup phases.
+   Target: runtimeLedgerStore.ts and gateway diagnostics normalization.
+   Work: attach bounded transaction latency buckets to the nearest startup
+   phase so operators can distinguish CPU, I/O, and worker pressure.
+   Proof: synthetic interleaved logs preserve ordering and redact paths.
+
+7. [Evidence first, P1] Record worker-count high-water marks during startup.
+   Target: Gateway log parser and status projection.
+   Work: retain a small numeric series instead of every sample, enabling a
+   before/after resource profile comparison without log growth.
+   Proof: capped-series test and memory-size assertion.
+
+8. [Evidence first, P1] Detect readiness probes that overlap a pending start.
+   Target: gatewayLifecycleService.ts integration boundary.
+   Work: count and report overlapping probes rather than starting additional
+   launch paths; preserve the current start single-flight owner.
+   Proof: fake clock race test with one launch and bounded probes.
+
+9. [Evidence first, P1] Separate "listening" from "ready for tool turns."
+   Target: runtimeStatusService.ts and status type definitions.
+   Work: display the explicit readiness phase and explain that a listener
+   alone is not a usable Gateway.
+   Proof: startup fixture with listening-but-unready state and UI contract.
+
+10. [Evidence first, P1] Add a startup-side-effect budget.
+    Target: smoke-runtime-reproducibility.ts.
+    Work: count child launches, config writes, model catalog reads, and
+    plugin inventory calls during a synthetic cold start.
+    Proof: baseline JSON and regression threshold; never add timing sleeps.
+
+11. [Investigation required, P1] Confirm no UI panel starts the Gateway on mount.
+    Target: Monitor, Settings, and plugin status components.
+    Work: inventory API calls and route each panel through read-only cached
+    status while the Gateway is unavailable.
+    Proof: component/route test with a disabled Gateway and zero starts.
+    Finding on 2026-11-29: the always-mounted ToolApprovals poll reaches
+    ensureClient(), whose unhealthy path can call ensureGatewayRunning().
+    Cancellation of abandoned poll reads is implemented in T-027, but a
+    shared client startup can outlive its caller. A safe change must retain
+    external Telegram approval visibility and explicit lazy-start behavior.
+    T-028 removes the unnecessary second Gateway RPC when the pending list is
+    empty, but does not yet change that startup behavior.
+    Further investigation: `gatewayChatService.getReadyClient()` can reuse an
+    existing ready connection without starting anything, but using only that
+    method would miss approvals when an externally started Gateway is healthy
+    and this Control Center has not yet connected. A future passive-connect
+    path needs to establish a client only against an already-healthy Gateway,
+    while a simultaneous explicit agent turn retains its ability to start the
+    Gateway. Test passive-only, external startup, concurrent explicit startup,
+    reconnect, and Telegram approvals before changing this protected service.
+
+12. [Evidence first, P1] Add a startup cancellation receipt.
+    Target: gatewayLifecycleService.ts and runtime activity projection.
+    Work: when an operator cancels a startup wait, preserve the underlying
+    shared startup owner and show that the caller left without stopping it.
+    Proof: two-waiter cancellation race.
+
+13. [Evidence first, P1] Reject stale startup progress from a previous
+    generation.
+    Target: gatewayLifecycleService.ts.
+    Work: attach generation IDs to async status/progress callbacks so a
+    replaced process cannot repaint current startup status.
+    Proof: old process resolves after a new start and is ignored.
+
+14. [Evidence first, P1] Rate-limit nonessential startup status messages.
+    Target: runtimeActivity.ts and Gateway status adapter.
+    Work: coalesce identical phase updates while retaining phase transitions
+    and final failure details.
+    Proof: burst fixture keeps first, transition, and final messages.
+
+15. [Evidence first, P1] Measure configuration file I/O on the turn path.
+    Target: gatewayAgentTurnService.ts and controlPlane composition.
+    Work: add redacted elapsed milestones around read, projection, and write
+    steps, then only cache an observed repeated read.
+    Proof: timing fixture and unchanged-config write-skip assertion.
+
+16. [Evidence first, P1] Prevent optional diagnostics from consuming the
+    startup deadline.
+    Target: runtimeStatusService.ts.
+    Work: ensure a bounded diagnostics timeout returns a partial status and
+    never blocks start ownership or readiness evaluation.
+    Proof: hung diagnostics promise with timely status fallback.
+
+17. [Evidence first, P1] Establish an isolated resource-profile experiment.
+    Target: package smoke scripts, not the live vendor runtime.
+    Work: compare default versus documented OpenClaw worker/config profiles
+    on copied state with identical plugin/channel settings.
+    Proof: startup time, RSS, worker count, and chat contract report.
+
+18. [Evidence first, P1] Gate automatic resource recommendations on repeated
+    measurements.
+    Target: diagnostics report generation.
+    Work: require at least three comparable cold-start samples before the UI
+    suggests a profile change.
+    Proof: report refuses one-off noisy data.
+
+19. [Evidence first, P1] Expose process-tree ownership before recovery.
+    Target: electron/main.cjs and runtime recovery service.
+    Work: show whether the Electron supervisor owns the Gateway so a user
+    does not launch a conflicting direct process.
+    Proof: supervised, foreign, and absent process fixtures.
+
+20. [Evidence first, P1] Preserve a non-destructive "still starting" state.
+    Target: Gateway health/readiness presentation.
+    Work: distinguish a long startup from failure; retain retry/recovery
+    actions without an automatic kill-and-relaunch loop.
+    Proof: delayed-ready test and no extra child spawn assertion.
+
+## B. Agent-turn dispatch, streaming, and cancellation
+
+21. [Evidence first, P1] Attribute turn preparation time by step.
+    Target: gatewayAgentTurnService.ts.
+    Work: emit bounded milestones for workspace, config, model projection,
+    attachment preparation, and dispatch.
+    Proof: fixture produces a monotonic, redacted timeline.
+
+22. [Evidence first, P1] Ensure a cancelled queued turn never performs an
+    expensive attachment scan.
+    Target: commandConsoleUploadService.ts and gateway agent turn path.
+    Work: propagate AbortSignal before each filesystem boundary.
+    Proof: pre-aborted fixture has zero reads and zero persisted uploads.
+
+23. [Evidence first, P1] Serialize only same-conversation work.
+    Target: agentStreamingService.ts.
+    Work: verify the session key cannot collapse distinct agents or channels
+    onto one queue, while same-session history remains ordered.
+    Proof: mixed-session concurrency matrix.
+
+24. [Partially implemented, P1] Preserve partial text on a terminal stream failure.
+    Target: upstreamSseService.ts and response projection.
+    Work: keep safely received output separate from the actionable failure.
+    Progress: T-032/T-033 detect unconfirmed direct Gemini/Vertex/Anthropic
+    completion and emit partial text before a failed result. T-036 preserves
+    partial text when ClawTalk mirrors a failed turn without a response ID,
+    including a later duplicate final; late failures cannot replace a confirmed
+    successful answer. Other provider paths and the real desktop still need
+    end-to-end verification.
+    Proof: mid-stream disconnect fixture and UI regression.
+
+25. [Evidence first, P1] Suppress unsafe retry after ambiguous dispatch.
+    Target: gatewayAgentTurnService.ts.
+    Work: only retry before admission is known; show "outcome uncertain" when
+    a duplicate could repeat tool effects.
+    Proof: accepted, rejected, timeout, and cancellation cases.
+
+26. [Evidence first, P1] Fence retry results by turn generation.
+    Target: agent turn routes and client dispatch state.
+    Work: an older retry cannot overwrite a new user message or cancel handle.
+    Proof: delayed old retry after a new send.
+
+27. [Evidence first, P1] Bound queued prompt-dump writes under burst traffic.
+    Target: gatewayAgentTurnService.ts.
+    Work: retain a short FIFO or latest-safe diagnostic queue with drop
+    counters, never block dispatch on a slow disk.
+    Proof: slow fs fixture keeps dispatch latency bounded.
+
+28. [Evidence first, P1] Avoid duplicate post-turn cleanup under reconnects.
+    Target: agentStreamingService.ts.
+    Work: use a terminal receipt keyed by run ID for memory/doctrine cleanup.
+    Proof: duplicated final events execute cleanup once.
+
+29. [Evidence first, P1] Classify terminal errors without exposing provider
+    envelopes.
+    Target: api client, upstream SSE service, and Agent Chat.
+    Work: map timeout, cancellation, invalid payload, auth, and transient
+    network failure to concise recovery guidance.
+    Proof: redaction and message-specific tests.
+
+30. [Evidence first, P1] Cap and summarize verbose tool output in activity.
+    Target: agentWorkTimeline.ts and AgentResponseActivityTimeline.tsx.
+    Work: preserve full safe details in an expandable view while capping
+    retained rows and avoiding per-token React churn.
+    Proof: 10,000-event synthetic timeline memory and rendering budget.
+
+31. [Evidence first, P1] Make "waiting for provider" distinct from "waiting
+    for approval."
+    Target: activity presentation helpers.
+    Work: use the actual turn state, never infer approval from elapsed time.
+    Proof: provider-stall and approval fixtures show different labels.
+
+32. [Evidence first, P1] Retain cancellation provenance.
+    Target: agent routes and console receipts.
+    Work: record user cancel, timeout, disconnect, permission mutation, and
+    supervisor shutdown as distinct bounded codes.
+    Proof: receipt persistence and reload test.
+
+33. [Evidence first, P1] Keep conversation history writes off the visible
+    stream path.
+    Target: provider conversation persistence boundary.
+    Work: append asynchronously after safe terminal settlement, with an
+    explicit shutdown flush policy.
+    Proof: delayed history store does not delay first or final visible text.
+
+34. [Partially implemented, P1] Validate streamed tool argument byte budgets before
+    parsing JSON.
+    Target: SSE/parser boundaries.
+    Work: reject oversized or cumulative malformed tool data with an explicit
+    terminal reason and reader cleanup.
+    Progress: T-034 bounds SSE framing metadata and makes the existing data
+    limit independent of chunk boundaries; byte-level tool argument budgets
+    and the OpenClaw-native path remain to be audited separately.
+    Proof: split-frame and cumulative-budget fixtures.
+
+35. [Evidence first, P1] Coalesce concurrent workspace file inventories.
+    Target: gatewayAgentTurnService.ts.
+    Work: share only read-only scans keyed by workspace revision and cancel
+    abandoned callers without cancelling a remaining owner.
+    Proof: two callers, one scan, and one-caller cancellation.
+
+36. [Evidence first, P1] Detect session key migration without losing a draft.
+    Target: agent chat dispatch and persisted drafts.
+    Work: if an agent/provider session changes, keep the draft and explain
+    whether history starts fresh.
+    Proof: key-change UI state test.
+
+37. [Evidence first, P1] Prevent response reveal animation from delaying
+    buffered answers.
+    Target: AgentResponseActivityTimeline.tsx.
+    Work: switch large or catch-up content to a bounded chunk reveal and
+    respect OS/app reduced motion.
+    Proof: 5,000-character response timing test.
+
+38. [Evidence first, P1] Add first-token versus final-token measurements.
+    Target: agent-turn telemetry only.
+    Work: store aggregate redacted timings, not prompt/response contents.
+    Proof: fixture emits numeric metrics and no user text.
+
+39. [Already present; verified, P1] Handle stream reader cancellation that never settles.
+    Target: client SSE reader cleanup.
+    Work: bound cleanup wait and release UI state even when a browser stream
+    implementation stalls.
+    Progress: the existing releaseStreamReader and Agent Chat cleanup request
+    cancellation without awaiting it. T-037 additionally invokes cleanup
+    immediately after the final event instead of waiting for transport EOF.
+    Proof: never-resolving cancel fixtures and isolated Electron stream test.
+
+40. [Partially implemented, P1] Keep terminal result ordering deterministic.
+    Target: agent stream projection.
+    Work: define precedence for final reply, compacted reply, partial reply,
+    and terminal failure.
+    Progress: T-032 requires Gemini/Vertex STOP and distinguishes incomplete
+    finish reasons. T-037 treats the first Agent Chat final as terminal,
+    preserves error-then-final order, and ignores later frames. The broader
+    shuffled final-frame matrix remains open.
+    Proof: shuffled final-frame matrix.
+
+## C. OpenClaw contract adoption and config safety
+
+41. [Evidence first, P1] Verify background turns survive a safe config edit.
+    Target: OpenClaw adapter smoke and config-patch service.
+    Work: run a copied-state contract that edits an unrelated setting during
+    an active background turn.
+    Proof: one completion, no replay, and no lost config revision.
+
+42. [Evidence first, P1] Verify subagent results survive Gateway restart.
+    Target: packaged OpenClaw recovery smoke.
+    Work: exercise a synthetic subagent completion during supervised restart.
+    Proof: result delivered once with a recovery receipt.
+
+43. [Evidence first, P1] Preserve requester settlement separately from
+    delivery success.
+    Target: Gateway chat service and activity receipts.
+    Work: a delivered result must not be consumed twice after a client
+    disconnect; a delivery failure must remain visible.
+    Proof: disconnect-after-complete fixture.
+
+44. [Evidence first, P1] Verify append-only provider history through a long
+    tool turn.
+    Target: agent streaming adapter.
+    Work: check that compaction/retry does not reorder or erase accepted
+    user/tool messages.
+    Proof: history snapshot matrix.
+
+45. [Evidence first, P1] Preserve exact Responses tool argument bytes.
+    Target: upstream SSE parser and provider adapter.
+    Work: do not trim significant indentation, Unicode, or split bytes.
+    Proof: byte-level fixture with non-ASCII and nested JSON.
+
+46. [Evidence first, P1] Verify bounded session-history reads do not block
+    transcript writes.
+    Target: packaged runtime contract and Automnia adapter.
+    Work: hold a synthetic history read while submitting a transcript append.
+    Proof: append completes within a bounded test deadline.
+
+47. [Evidence first, P1] Guard config patch retries with revision reads.
+    Target: telegramSettingsPatchService.ts and config write wrappers.
+    Work: retry only the specific stale-revision response and refetch before
+    reapplying a narrow patch.
+    Proof: two competing revision fixtures.
+
+48. [Evidence first, P1] Preserve malformed config sources and recovery
+    snapshots.
+    Target: config merge/write service.
+    Work: never overwrite an invalid source with an opaque fallback; present
+    a safe repair route.
+    Proof: malformed JSON/TOML fixture with byte-preservation check.
+
+49. [Evidence first, P1] Keep inline credential material redacted in every
+    configuration read.
+    Target: diagnostics, command routes, plugin UI, and error boundary.
+    Work: centralize redaction fixtures for tokens, URLs, paths, and headers.
+    Proof: snapshot suite has zero unredacted secret markers.
+
+50. [Evidence first, P1] Audit plugin inventory calls for startup side
+    effects.
+    Target: plugin inventory/runtime services.
+    Work: distinguish read-only inventory from repair/activation and never
+    invoke the latter for passive UI refresh.
+    Proof: fake CLI log shows no mutation command on refresh.
+
+51. [Evidence first, P1] Avoid redundant model-catalog refreshes.
+    Target: model catalog service and settings selectors.
+    Work: key cache invalidation to auth/config/plugin revisions; coalesce
+    concurrent reads but never hold stale catalog after a revision change.
+    Proof: revision transition test.
+
+52. [Evidence first, P1] Show model readiness as a separate state.
+    Target: model picker and runtime status projection.
+    Work: distinguish unavailable credentials, loading catalog, and a
+    compatible model that is not yet executable.
+    Proof: three-state UI/route fixture.
+
+53. [Evidence first, P1] Prove plugin updates keep existing turns pinned.
+    Target: plugin install service integration smoke.
+    Work: stage a replacement while a fixture turn remains on its known-good
+    generation.
+    Proof: old turn and subsequent turn have intended versions.
+
+54. [Evidence first, P1] Make disabled plugin causes actionable.
+    Target: plugin diagnostics UI.
+    Work: separate disabled-by-user, missing dependency, validation failure,
+    and active-runtime failure with safe next action.
+    Proof: four diagnostic fixtures and no raw stack/path leakage.
+
+55. [Evidence first, P1] Validate OpenClaw upgrades against the exact pinned
+    package shape before packaging.
+    Target: prepare-openclaw-vendor.cjs and upgrade compatibility tests.
+    Work: fail closed if a required patched bundle, capability, or version
+    contract changes.
+    Proof: simulated missing/renamed bundle fixture.
+
+## D. HTTP, files, process, and persistence reliability
+
+56. [Implemented, P1] Cancel an already-open stalled HTTP body on timeout.
+    Target: server/services/http/boundedHttpRequest.ts.
+    Work: pass the owned AbortSignal to the stream reader and cancel it when
+    deadline or caller cancellation fires.
+    Proof: a synthetic body that ignores fetch abort receives cancellation.
+
+57. [Evidence first, P1] Bound response decompression and text decoding costs.
+    Target: boundedHttpRequest.ts.
+    Work: record byte limit before expensive decode and reject invalid
+    Content-Length values safely.
+    Proof: huge, malformed, and chunked response fixtures.
+
+58. [Implemented, P1] Detect cancelled body readers that still retain
+    locks.
+    Target: bounded HTTP test helpers.
+    Work: add a cleanup assertion for reader release after timeout, abort,
+    oversized body, and parser failure.
+    Proof: mocked stream reports no held lock.
+
+59. [Evidence first, P1] Apply per-stream output caps to child-process
+    diagnostics.
+    Target: boundedProcessService.ts.
+    Work: retain a truncation marker and exit metadata rather than unbounded
+    stdout/stderr.
+    Proof: high-volume fake child process fixture.
+
+60. [Evidence first, P1] Make process timeout tree termination observable.
+    Target: boundedProcessService.ts and runtime ledger.
+    Work: record whether child-tree termination was requested, confirmed, or
+    unavailable on the platform.
+    Proof: timeout fixture yields a bounded receipt.
+
+61. [Evidence first, P1] Avoid active file-picker timers after caller exit.
+    Target: pickerSessionService.ts.
+    Work: register timers under one disposal owner and cancel on route,
+    window, or AbortSignal teardown.
+    Proof: teardown test has zero outstanding timers.
+
+62. [Evidence first, P1] Enforce upload capacity before expensive transforms.
+    Target: commandConsoleUploadService.ts and image compression.
+    Work: reserve capacity using metadata, then validate actual bytes before
+    compressing or copying.
+    Proof: exact-boundary and concurrent-upload tests.
+
+63. [Evidence first, P1] Keep failed deletion from resurrecting buffered
+    storage.
+    Target: bufferedJsonStorage.ts consumers.
+    Work: audit every store for a remove/flush race and add tests only where
+    a new store bypasses the shared primitive.
+    Proof: delete then delayed write matrix.
+
+64. [Evidence first, P1] Bound runtime ledger scans.
+    Target: runtimeLedgerStore.ts and log service.
+    Work: use page limits, reverse readers, and explicit "older evidence
+    omitted" metadata for large histories.
+    Proof: multi-megabyte fixture stays within a memory budget.
+
+65. [Evidence first, P1] Avoid file-system probing for nonexistent databases.
+    Target: runtime recovery adapter.
+    Work: preserve current missing-database skip behavior and add a
+    multi-agent fixture where another valid database still recovers.
+    Proof: absent plus valid DB contract.
+
+66. [Evidence first, P1] Add a safe error budget for recurring recovery.
+    Target: runtimeRecoveryService.ts.
+    Work: stop repeated retries after a bounded window, report the reason,
+    and require explicit user action for a new recovery epoch.
+    Proof: recurrent failure fixture avoids timer growth.
+
+67. [Evidence first, P1] Make config-control atomic writes resilient to
+    transient Windows file locks.
+    Target: atomicControlFile.ts.
+    Work: retain copy/rename fallback only under the known permission error
+    and preserve prior bytes on every failure.
+    Proof: simulated EPERM and concurrent writer tests.
+
+68. [Evidence first, P1] Audit path containment at every new upload/preview
+    entry point.
+    Target: filesystem and skill services.
+    Work: use the canonical regular-file and ancestor-symlink checks, not
+    ad-hoc normalization.
+    Proof: traversal, reparse-point, UNC, and device-path fixtures.
+
+69. [Evidence first, P1] Add a bounded cache invalidation receipt.
+    Target: server cache-owning services.
+    Work: report why a cache was invalidated (auth, config, plugin, restart)
+    without storing user content.
+    Proof: revision-driven cache tests.
+
+70. [Evidence first, P1] Ensure background writes do not keep the desktop
+    process alive after clean exit.
+    Target: buffered persistence and Electron shutdown hooks.
+    Work: explicitly flush bounded critical work, cancel optional work, and
+    log a redacted timeout receipt.
+    Proof: shutdown harness with a hung optional writer.
+
+## E. UI responsiveness, visual clarity, and accessibility
+
+71. [Evidence first, P2] Eliminate Agent Chat render work for unseen rows.
+    Target: AgentResponseConsole.tsx and activity selectors.
+    Work: profile before virtualizing; first stabilize selectors and row
+    identity so a token update changes only the active response.
+    Finding: recoverable live ClawTalk turns currently send a complete
+    accumulated snapshot for every text delta. In a deterministic synthetic
+    run of 200 chunks of 1,000 ASCII characters for one observing client,
+    JSON serialization totaled
+    20,142,090 bytes for 200,000 output characters; the same event metadata
+    with raw delta payloads totaled 232,290 bytes. This is payload accounting,
+    not a real-user latency or compressed-network measurement. Reproduce with
+    `npx tsx scripts/measure-clawtalk-snapshots.ts`.
+    Proof: React render-count and serialized-byte harness, including replay,
+    gap recovery, duplicate delivery, and simultaneous observers. Do not switch
+    to raw deltas until those existing idempotency contracts are preserved.
+    Design constraint: the existing client keeps only 500 recently seen event
+    IDs, and the server replays at most 200 retained events. An optimization
+    should fence deltas with a per-run generation and offset or sequence and
+    recover from any mismatch using an absolute snapshot; an ID cache alone is
+    insufficient for arbitrarily delayed duplicate observers.
+
+72. [Evidence first, P2] Add a measured long-history strategy.
+    Target: AgentResponseConsole.tsx.
+    Work: choose pagination or virtualization only when the profile shows DOM
+    cost, while preserving search, keyboard navigation, and scroll anchoring.
+    Proof: 5,000-row scroll and search contract.
+
+73. [Evidence first, P2] Keep the composer height stable during stream state
+    changes.
+    Target: AgentResponseConsole.tsx and chat CSS.
+    Work: reserve status/error region height and prevent activity updates from
+    reflowing the text input.
+    Proof: layout-shift screenshot/dimension test.
+
+74. [Evidence first, P2] Preserve deliberate history scroll during streaming.
+    Target: chat scrolling state.
+    Work: follow only when already near the bottom, show a count-aware jump
+    control otherwise, and respect reduced motion.
+    Proof: mouse wheel, scrollbar drag, keyboard, and mobile test.
+
+75. [Already present; verify, P2] Verify the accessible copy-success signal.
+    Target: CopyResponseButton.tsx.
+    Current source already announces success/failure in a status region.
+    Work: verify keyboard use, failure, repeated attempts, and no layout shift.
+    Proof: keyboard and live-region test.
+
+76. [Evidence first, P2] Limit Markdown layout cost for pathological links
+    and code blocks.
+    Target: ResponseMarkdown.tsx and markdown URL helper.
+    Work: bound display length, preserve full accessible href/title, and keep
+    code horizontally scrollable.
+    Proof: 10,000-character URL/code fixtures at mobile width.
+
+77. [Evidence first, P2] Respect forced colors on every custom switch.
+    Target: settings and control styles.
+    Work: use system Canvas and CanvasText colors for visible indicators, not
+    merely hidden native inputs.
+    Proof: forced-colors plus keyboard focus screenshots.
+
+78. [Partially implemented, P2] Keep motion policy centralized.
+    Target: uiSettings.ts, CSS, and Framer Motion callers.
+    Work: one source combines app preference and OS preference; avoid
+    different transition behavior in independent panels.
+    Progress: T-031 makes the activity heading respond to both preferences
+    during an active turn; T-039 removes its synchronous effect-state update.
+    App-wide centralization is still outstanding.
+    Proof: normal/reduced-motion matrix at five viewports.
+
+79. [Evidence first, P2] Reduce timer-driven status repainting.
+    Target: AgentResponseActivityTimeline.tsx and monitor panels.
+    Work: update elapsed labels on a shared low-frequency ticker and stop
+    when hidden, rather than one interval per row.
+    Proof: 100-row timer-count test.
+
+80. [Evidence first, P2] Give empty monitor panels a useful next step.
+    Target: Monitor and Settings panels.
+    Work: explain the condition in one sentence and point to the existing
+    relevant action without auto-starting a Gateway.
+    Proof: keyboard/navigation smoke at desktop and mobile.
+
+81. [Evidence first, P2] Keep focused controls visible after pane changes.
+    Target: settings navigation and Agent Chat controls.
+    Work: restore or move focus intentionally after a disclosure/tab changes,
+    never leave focus on a removed node.
+    Proof: keyboard-only route changes.
+
+82. [Evidence first, P2] Harden compact layout against unbounded agent names.
+    Target: ActivePartyStrip.tsx, agent cards, and titles.
+    Work: apply safe wrap/ellipsis with an accessible full label rather than
+    clipping controls or widening the rail.
+    Progress: T-035 prevents name-prefix collisions from truncating activity
+    text; layout handling for long names remains unverified.
+    Proof: long Unicode name at five viewports.
+
+83. [Evidence first, P2] Preserve selected state contrast without constant
+    glow.
+    Target: navigation/theme styles.
+    Work: prefer border/surface/text contrast tokens that remain visible in
+    normal and high-contrast mode.
+    Proof: contrast-token and forced-colors smoke.
+
+84. [Evidence first, P2] Stabilize tool-detail expand/collapse heights.
+    Target: activity timeline and tool detail components.
+    Work: defer costly formatted rendering until expanded and reserve a
+    compact summary height.
+    Proof: 100 tool calls with repeated toggle profiling.
+
+85. [Evidence first, P2] Keep image attachment previews off the main thread.
+    Target: attachmentImage.ts and imageCompression worker.
+    Work: decode/resize off-thread when supported, cancel preview on removal,
+    and use a small fallback.
+    Proof: large-image cancel and UI responsiveness fixture.
+
+## F. Voice, attachments, and local resource lifecycle
+
+86. [Evidence first, P1] Audit microphone permission races across components.
+    Target: audioCapture.ts and Agent Chat voice path.
+    Work: one pending permission must be cancelled if Voice is disabled,
+    target changes, track ends, or component unmounts.
+    Proof: four-way cancellation matrix.
+
+87. [Evidence first, P1] Bound local speech worker preparation per model.
+    Target: localSpeechClient.ts.
+    Work: single-flight identical model warmup, abort no-longer-needed work,
+    and release idle workers after a measured grace interval.
+    Proof: concurrent warmup and disable-while-loading test.
+
+88. [Evidence first, P1] Fail silent or oversized audio before provider
+    upload.
+    Target: speech transcription service and audio preparation.
+    Work: validate WAV duration, sample limits, silence threshold, and
+    language/vocabulary hints locally.
+    Proof: malformed, silent, and exact-boundary fixtures.
+
+89. [Evidence first, P1] Separate device loss from transcription failure.
+    Target: microphone settings and voice status.
+    Work: tell users when the selected input disappeared and offer a safe
+    fallback, rather than reporting a generic model error.
+    Proof: synthetic MediaStreamTrack ended event.
+
+90. [Evidence first, P1] Enforce attachment total budget before upload work.
+    Target: command console and Cursor Agent attachment paths.
+    Work: sum safe metadata, reject over-budget selection, then recheck bytes
+    during read to defeat misleading metadata.
+    Proof: concurrent and truncated-file fixtures.
+
+## G. Settings, channels, desktop supervision, and updates
+
+91. [Evidence first, P1] Serialize rapid settings applies by revision.
+    Target: SettingsPanel.tsx, preferences backup, and server patch routes.
+    Work: the newest explicit choice wins; late earlier responses cannot
+    repaint the UI or overwrite persisted state.
+    Proof: delayed request A then immediate request B fixture.
+
+92. [Evidence first, P1] Show restart-required versus hot-reloadable change
+    before saving.
+    Target: Telegram/plugin settings status projection.
+    Work: rely on pinned OpenClaw reload-plan responses, not guesses; retain
+    a clear persisted-but-pending state.
+    Proof: mocked hot, restart, and failed reload outcomes.
+
+93. [Evidence first, P1] Keep Telegram access policy changes atomic.
+    Target: telegram settings patch service.
+    Work: change policy and allow-list in one validated patch so moving from
+    open to restricted cannot leave a wildcard authorization behind.
+    Proof: OpenClaw authorization helper regression.
+
+94. [Evidence first, P1] Bound renderer/server restart recovery loops.
+    Target: electron/main.cjs and control plane supervision.
+    Work: one owner, capped exponential delay, generation fencing, and a
+    visible recovery receipt; never spawn a competing Gateway.
+    Proof: repeated crash simulation with a maximum child count.
+
+95. [Evidence first, P1] Retain window placement safely across display
+    changes.
+    Target: electron/window-placement.cjs.
+    Work: clamp corrupt or unplugged-monitor bounds to a visible work area
+    while retaining maximized state only when meaningful.
+    Proof: portrait, small display, and missing monitor fixtures.
+
+96. [Evidence first, P1] Ensure updater checks never block app interaction.
+    Target: electron/app-updater.cjs.
+    Work: make update fetch timeout/cancellation independent of startup,
+    validate payload size/signature, and defer optional retry while hidden.
+    Proof: hung/oversized/malformed update response tests.
+
+97. [Evidence first, P1] Reveal explicit ownership before any destructive
+    runtime action.
+    Target: runtime action service and UI.
+    Work: show supervised, foreign, or unknown process ownership and disable
+    unsafe kill/restart controls until positively identified.
+    Proof: process identity fixtures.
+
+98. [Evidence first, P1] Prevent scheduled maintenance from fighting active
+    turns.
+    Target: gateway maintenance scheduler and lifecycle service.
+    Work: defer maintenance while active/queued work exceeds a threshold,
+    retry within a bounded window, and record the reason.
+    Proof: active-turn plus schedule simulation.
+
+## H. Verification, observability, and release guardrails
+
+99. [Evidence first, P1] Add a compact end-to-end turn reliability matrix.
+    Target: smoke-agent-turn-stream.ts and Gateway contract smoke.
+    Work: cover normal final, partial error, user cancel, disconnect,
+    duplicate final, config edit, and restart recovery without real billing.
+    Proof: one deterministic local report with per-case evidence.
+
+100. [Evidence first, P1] Publish a performance and stability scorecard
+     against a frozen baseline.
+     Target: docs plus smoke evidence output.
+     Work: track cold start, ready time, RSS, worker count, p50/p95 local
+     control calls, first output, terminal result, queue depth, failed
+     recovery, and UI overflow; compare only like-for-like environments.
+     Proof: generated JSON/Markdown with explicit "not measured" fields
+     instead of invented gains.
+
+## Current implementation ledger
+
+- T-040 verifies T-037 against every byte split of a final SSE frame containing
+  CRLF and a non-ASCII character. Every split delivered the exact final once,
+  ignored trailing output and released the reader. Focused test and lint
+  passed; the full unit suite passed 1,088 with one platform-dependent skip.
+- T-039 removes the activity heading's synchronous state updates inside its
+  animation effect. Reduced-motion and completed headings already render from
+  their current inputs; normal motion schedules and cancels its reset before
+  the typing timer. The final implementation passed isolated Electron tests
+  for desktop/mobile status announcements, live app/OS motion changes, label
+  boundaries, completion, and initial reduced motion, plus app typecheck,
+  changed-file lint, and isolated Vite build. The full unit suite passed 1,087
+  with one platform skip. Repository-wide lint now has two pre-existing escape
+  errors in the protected Gateway lifecycle file; the timeline error is gone.
+- T-038 adds `scripts/measure-clawtalk-snapshots.ts`, a repeatable, local-only
+  measurement of per-delta JSON volume. In its synthetic long-ASCII and
+  long-Unicode scenarios, absolute snapshots serialize 86.71 times as many
+  JSON bytes as the same raw events for one observing client. The script
+  checks that the recovery snapshot retains the expected answer and excludes SSE framing, compression,
+  headers, and real-user timing. It and its changed-file lint passed. Snapshots
+  make replay and simultaneous observers idempotent, so replacing them with
+  raw deltas without a recovery protocol could lose or duplicate text. No
+  runtime change was made from this synthetic result alone.
+- T-037 completes Agent Chat as soon as the server's final SSE event arrives,
+  rather than waiting for a stalled connection to close. The route emits its
+  final as the last route event; the client continues past an error event to
+  receive its final, ignores later frames, and releases the reader without
+  awaiting a stuck cancellation. In the pre-fix isolated Electron fixture,
+  the chat stayed streaming after showing partial and late text. With the fix,
+  desktop and mobile show the confirmed final answer and stop the run even
+  when the synthetic HTTP stream stays open. This does not alter Gateway
+  startup or claim a live-provider timing result.
+- T-037 verification: 10 focused stream/text/store tests passed; full unit
+  suite 1,087 passed, zero failed, one platform-dependent skip; changed-file
+  lint, app typecheck, renderer-store boundary, and isolated Vite build passed.
+  The existing Vite large-chunk warning remains; no live desktop reload,
+  provider request or supervised Gateway restart was performed.
+- T-036 fixes ClawTalk messages without a response ID, which use raw live
+  frames even though server-side recovery snapshots exist. The client now
+  keeps streamed partial output with the failure reason, avoids duplicating
+  the reason when the matching final follows an error, and rejects a late
+  failure after a confirmed success. A later successful final can still replace
+  a failure. Real-store regressions first reproduced all three data-loss cases;
+  an isolated Electron desktop fixture also showed only the error before the
+  change. Afterward the failure and partial answer both appeared once on
+  desktop and mobile. No real provider or supervised Gateway was contacted.
+- T-036 verification: 16 focused store/snapshot/text tests passed; the full
+  unit suite passed 1,085 with one platform-dependent skip; changed-file lint,
+  app typecheck, renderer-store boundary smoke and isolated Vite build passed.
+  Vite retains the existing large-chunk warning. The running desktop was not
+  reloaded, so the live app does not yet include these source changes.
+- T-035 corrects activity labels when an agent name is the beginning of a
+  different word or a hyphenated adjective. For example, an agent named Ann
+  previously turned "Announcing" into "ouncing". Name prefixes are removed
+  only at a separator, and a name-only status falls back to "is working".
+  Unit tests cover punctuation, case, Unicode, and short names; an isolated
+  Electron fixture reproduced a truncated label and empty status before the
+  change and passed on desktop/mobile afterward. The normal activity and motion
+  fixture also passed. Full unit suite: 1,081 passed and one platform skip;
+  helper/test lint, app typecheck, and isolated Vite build passed. The timeline
+  synchronous-effect lint error still present at that checkpoint was later
+  resolved by T-039; the live desktop was not restarted.
+- The 04:42 continuation stopped producing recorded edits after 04:51 and
+  resumed at 07:12. There is no evidence of engineering work in that gap; its
+  cause is unknown. The scheduled sprint was not extended.
+- T-034 fixes two upstream SSE boundary inconsistencies. A completed frame
+  previously bypassed the per-frame bound with oversized comment/event
+  metadata, while a valid data payload could be rejected solely because its
+  header and data were split across reads. The reader now bounds metadata
+  separately, enforces the data limit on partial and completed frames, and
+  honors a terminal frame before later junk. Pre-fix tests reproduced both
+  behaviors. Tests cover exact limits, one-million-character data, every
+  byte split of UTF-8/CRLF, unfinished field names, early abort, and reader
+  cleanup. The existing whole-stream cap remains; this is not an unbounded
+  memory vulnerability or a measured latency improvement.
+- T-034 verification: full unit suite 1,080 passed, 0 failed, 1 platform-
+  dependent skip; provider stream fixtures, targeted lint, server typecheck,
+  isolated server bundle, server-architecture smoke, and isolated Agent Turn
+  SSE smoke passed. The Control Center size warning remains; no real provider
+  or supervised Gateway restart was involved.
+- T-033 fixes the separate direct Anthropic text adapter used by Auto Forge.
+  The old code waited for a connection to close after `message_stop`, ignored
+  stream error events, and treated incomplete output as success. It now
+  requires a documented terminal event and stop reason, preserves previously
+  emitted text on failure, reports output limits and errors without exposing
+  provider details, and leaves visible refusals as responses. It does not
+  alter Anthropic agent turns routed through OpenClaw's native runtime.
+  Documentation: https://platform.claude.com/docs/en/build-with-claude/streaming
+  and https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons.
+- Combined T-032/T-033 verification: full unit suite 1,072 passed, 0 failed,
+  1 platform-dependent skip; focused stream and provider-dispatch tests,
+  changed-file lint, server typecheck, isolated server bundle, server-architecture
+  smoke, and isolated Agent Turn SSE smoke passed. The existing Control Center
+  composition-size warning remains. These are synthetic streams; no live
+  provider, running desktop reload, or supervised Gateway restart was tested.
+- T-032 replaces duplicated direct Gemini/Vertex stream parsing with a shared
+  completion check. Before the fix, fixtures showed that premature EOF,
+  provider errors, output limits, safety stops, and continuation could be
+  reported as success; thought-marked text could also enter the visible reply.
+  The adapter now accepts a normal STOP with visible text, preserves emitted
+  partial output on failure, keeps thought parts out of visible output, and
+  surfaces sanitized errors. It does not automatically spend on a continuation
+  request. Both direct provider dispatch variants were exercised with mocked
+  streams; interrupted turns did not save a successful conversation or retry.
+  Google references: https://aistudio.google.com/api-reference/generate-content
+  and https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference.
+- T-032 verification: full unit suite 1,062 passed, 0 failed, 1 skipped;
+  targeted provider/stream tests, changed-file lint, server typecheck, isolated
+  server bundle, server-architecture smoke, and isolated Agent Turn SSE smoke
+  passed. The existing composition-size warning remains. Live Google/Vertex
+  accounts, the running desktop, and the supervised Gateway were not exercised.
+- T-030 fixes the streaming activity live region: it now exposes the complete
+  current status, while the visible heading retains its typing animation.
+  The pre-fix isolated Electron test observed 30 live-region mutations across
+  two statuses; desktop and mobile now show one mutation for the new status
+  while the visible text continues animating. This verifies DOM behavior,
+  not the output of a particular screen reader.
+- T-031 makes the active activity heading honor the app's reduced-motion
+  setting and OS preference, including changes during a stream. It cancels the
+  typing timer while reduced motion is active, resumes normal typing when the
+  preference returns, and subscribes to changes only for active streams.
+  An isolated Electron fixture first reproduced both app and OS failures;
+  desktop/mobile passed changes in both directions, new statuses, and clean
+  stream completion. Initial app-reduced and OS-reduced cases also passed on
+  desktop. This does not yet centralize motion policy across the whole app.
+- T-030/T-031 verification: isolated Vite build and app typecheck passed;
+  full unit suite passed 1,052 with zero failures and one platform-dependent
+  skip; the previous approval-race desktop regression passed again. The
+  timeline effect lint error remained at that checkpoint; T-039 later resolved
+  it. Tests used local mock streams, not a real Gateway, screen reader, or the
+  currently running desktop. Source changes have not been deployed there.
+- T-024 is complete in source and focused verification: Gateway health,
+  readiness, and same-size stability diagnostics are single-flight only while
+  in flight; stability requests are normalized to 1 through 64 events.
+  Focused diagnostics tests, server typecheck, lint, and the diagnostics smoke
+  passed.
+- T-025 is complete in source and focused verification: bounded HTTP response
+  readers now receive the same abort signal as their request and cancel a
+  stalled body after a deadline. The stalled-body regression passed.
+- T-026 fixes oversized-response cleanup when a stream's cancellation promise
+  never settles. Both declared and streamed oversized bodies now fail with the
+  correct response_too_large error without holding a reader lock. Regression
+  coverage includes timeout, caller abort, read failure, and consumer JSON parse
+  failure; the two oversized-cancellation tests reproduced the old failure first.
+- T-027 propagates approval-poll cancellation through the route and Gateway
+  client acquisition. An abandoned poll stops sequential read work, while an
+  already-dispatched stale-approval denial is allowed to finish. Disconnect
+  tests cover both read stages and the in-flight denial boundary.
+- T-028 reduces an idle two-second approval poll from two Gateway RPCs to one
+  by skipping policy reads only when the pending list is empty. The pre-fix
+  regression returned 503 because the needless second RPC was attempted;
+  the new regression succeeds and existing populated-list tests still pass.
+- T-029 prevents a stale approval poll from reinstating a request after a
+  successful decision. An isolated real Electron fixture reproduced the bug
+  before the fix; desktop and mobile now retain the next pending approval when
+  the delayed old snapshot arrives. A failed decision still displays its
+  request and permits a successful retry. Ordinary single-approval UI passed.
+- Combined T-028/T-029 verification: unit suite 1,052 passed, 0 failed,
+  1 platform-dependent skip; changed-file lint, app and server typechecks,
+  isolated Vite client build, and server-architecture smoke passed. The
+  Electron fixture uses mocked local responses and the running desktop was
+  not reloaded; no live Gateway restart or live approval is claimed.
+- Combined T-026/T-027 verification: full unit suite 1,051 passed, 0 failed,
+  1 platform-dependent skip; changed-file lint and server typecheck passed;
+  Gateway diagnostics, provider-setup, and server-architecture smokes passed.
+  Tests use synthetic requests and local Express fixtures; the running Gateway
+  and live provider flows were not restarted or exercised.
+- Combined verification after both changes: 13 focused tests passed; the full
+  unit suite passed 1,043 tests with one platform-dependent skip; app, server,
+  and Electron typechecks passed; targeted lint and the Gateway diagnostics
+  smoke passed. Repository-wide lint is not green because of three
+  pre-existing findings in dirty files (gatewayLifecycleService.ts and
+  AgentResponseActivityTimeline.tsx). Neither file had been modified by this
+  sprint at that earlier checkpoint; T-030/T-031 later edited the timeline
+  without changing its existing lint error.
+- These fixes do not restart the running Gateway, alter OpenClaw plugins, add
+  a startup phase, or claim an unmeasured reduction in the 363-second cold
+  start.
+
+## Thirty-minute continuation cadence
+
+At each continuation, read the current coordination file and this board, pick
+the smallest unclaimed item with concrete evidence, preserve unrelated work,
+run focused regression checks, record the exact result here and in the
+coordination record, and then choose the next item. A failed test or missing
+evidence is a valid outcome: record it and move to an independent item rather
+than broadening a risky change.

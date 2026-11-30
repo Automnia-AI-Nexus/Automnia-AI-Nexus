@@ -706,7 +706,16 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       </div>
 
-      <AgentResponseActivityTimeline events={entry.activity || []} streaming={entry.streaming === true} durationMs={entry.durationMs} progressLines={entry.progressLines || []} currentStatus={latestRunStatus(entry)} />
+      <AgentResponseActivityTimeline
+        events={entry.activity || []}
+        streaming={entry.streaming === true}
+        durationMs={entry.durationMs}
+        startedAt={entry.startedAt || entry.timestamp}
+        firstTokenAt={entry.firstTokenAt}
+        progressLines={entry.progressLines || []}
+        currentStatus={latestRunStatus(entry)}
+        agentName={displayName}
+      />
 
       {displayText || showInlineThinking ? (
         <div className="dy-command-message-body-wrap relative">

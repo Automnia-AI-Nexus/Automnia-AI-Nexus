@@ -77,7 +77,10 @@ type LightweightGatewayPendingRequest = {
 // A busy Gateway can emit many tool/progress events before its terminal chat
 // event. Keep the live waiter bounded; the durable runtime ledger is the place
 // for archival diagnostics, not this short-lived request object.
-const MAX_GATEWAY_CHAT_TOOL_EVENTS = 256
+// Only the presence/count of tool activity affects completion and replay
+// decisions. Retaining each raw Gateway payload would keep large command/file
+// bodies in a live waiter for no behavioral benefit.
+const MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT = 256
 const MAX_GATEWAY_CHAT_STREAMED_TEXT_CHARS = 256_000
 const GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS = 5 * 60_000
 
@@ -119,7 +122,7 @@ type GatewayChatRunWaiter = {
   sessionId: string
   sessionKey: string
   startedAt: number
-  toolEvents: unknown[]
+  toolEventCount: number
   execStartupTimers: Map<string, NodeJS.Timeout>
   streamObserverId?: string
   streamedText: string
@@ -891,7 +894,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const phase = typeof payload.phase === 'string' ? payload.phase.trim() : ''
     const status = typeof payload.status === 'string' ? payload.status.trim() : ''
     const stream = typeof payload.stream === 'string' ? payload.stream.trim() : ''
-    const toolName = typeof payload.toolName === 'string'
+    const rawToolName = typeof payload.toolName === 'string'
       ? payload.toolName.trim()
       : typeof payload.tool === 'string'
         ? payload.tool.trim()
@@ -914,7 +917,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         truncated: clean.length > max,
       }
     }
-    const toolAction = pick('action', 'operation', 'verb')
+    const boundedText = (value: string, max: number) => {
+      const redacted = redactedGatewayDiagnosticValue(value)
+      return typeof redacted === 'string' ? trimText(redacted, max) : ''
+    }
+    const toolName = boundedText(rawToolName, 160)
+    const toolAction = boundedText(pick('action', 'operation', 'verb'), 120)
     const args = payload.args ?? payload.arguments ?? payload.input ?? payload.params
     const argsRecord = isLooseRecord(args) ? args : {}
     const command = pick('command', 'cmd', 'commandLine', 'shellCommand') ||
@@ -994,10 +1002,14 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       }
       return ''
     }
-    const displayName = agentName.trim() || 'Agent'
+    const boundedText = (value: string, max: number) => {
+      const redacted = redactedGatewayDiagnosticValue(value)
+      return typeof redacted === 'string' ? trimText(redacted, max) : ''
+    }
+    const displayName = boundedText(agentName.trim(), 100) || 'Agent'
     const state = pick('state', 'phase', 'status')
     const normalizedState = state.toLowerCase()
-    const toolAction = pick('action', 'operation', 'verb')
+    const toolAction = boundedText(pick('action', 'operation', 'verb'), 120)
     const normalizedToolAction = toolAction.toLowerCase()
     const isStarting = /\b(start|started|begin|running|pending|call)\b/.test(normalizedState)
     const isFinished = /\b(done|complete|completed|finished|success|successful|succeeded|ok|result|end)\b/.test(normalizedState)
@@ -1005,7 +1017,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const hasStateLikeToolAction = /\b(start|started|begin|running|pending|call|done|complete|completed|finished|success|successful|succeeded|ok|result|end|error|failed|failure|blocked|denied)\b/.test(normalizedToolAction)
     const actionSuffix = toolAction && !hasStateLikeToolAction ? ` to ${toolAction}` : ''
     if (eventName === 'session.tool') {
-      const toolName = pick('toolName', 'tool', 'name', 'displayName')
+      const toolName = boundedText(pick('toolName', 'tool', 'name', 'displayName'), 160)
       const isCommandTool = /(?:^|[._-])(?:exec|shell|command)(?:$|[._-])/i.test(toolName)
       const subject = toolName ? (isCommandTool ? 'a command' : toolName) : 'a tool'
       if (isFailed) return `${displayName} could not complete ${subject}.`
@@ -1017,8 +1029,14 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const stream = pick('stream', 'phase', 'type')
       const normalizedStream = stream.toLowerCase()
       if (['run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(normalizedStream)) return ''
-      const message = pick('message', 'summary', 'title', 'text', 'output', 'command')
-      const toolName = pick('toolName', 'tool', 'name', 'displayName')
+      // Gateway event text can contain tool output and provider diagnostics.
+      // The structured activity payload is redacted below; use the same path
+      // for the short live label so the UI never reintroduces a secret through
+      // an otherwise harmless command/tool status.
+      const rawMessage = pick('message', 'summary', 'title', 'text', 'output', 'command')
+      const redactedMessage = redactedGatewayDiagnosticValue(rawMessage)
+      const message = typeof redactedMessage === 'string' ? redactedMessage.trim() : ''
+      const toolName = boundedText(pick('toolName', 'tool', 'name', 'displayName'), 160)
       const isCommandStream = /command|exec|shell/.test(normalizedStream)
       const isToolStream = /tool/.test(normalizedStream) || Boolean(toolName)
       if (isCommandStream) {
@@ -1121,7 +1139,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       sessionKey: waiter.sessionKey,
       label: 'Gateway chat',
       mode: 'progress',
-      message: 'Gateway accepted the live chat run.',
+      message: 'Gateway accepted the live chat run. OpenClaw is preparing the session.',
     })
   }
 
@@ -1264,10 +1282,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           waiter.execStartupTimers.set(toolId, setTimeout(() => void check(), options.execStartupTimeoutMs ?? 180_000))
         }
       }
-      waiter.toolEvents.push(payload)
-      if (waiter.toolEvents.length > MAX_GATEWAY_CHAT_TOOL_EVENTS) {
-        waiter.toolEvents.splice(0, waiter.toolEvents.length - MAX_GATEWAY_CHAT_TOOL_EVENTS)
-      }
+      waiter.toolEventCount = Math.min(MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT, waiter.toolEventCount + 1)
       emitGatewayProgress(waiter, eventName, payload)
       return
     }
@@ -1729,7 +1744,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     streamObserverId?: string
     message: string
     signal?: AbortSignal
-  }): Promise<{ payload: Record<string, unknown>; toolEvents: unknown[]; streamedText: string }> {
+  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string }> {
     if (params.signal?.aborted) {
       return Promise.reject(Object.assign(new Error('gateway chat run aborted'), { name: 'AbortError' }))
     }
@@ -1747,7 +1762,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         sessionId: params.sessionId,
         sessionKey: params.sessionKey,
         startedAt: nowMs(),
-        toolEvents: [],
+        toolEventCount: 0,
         execStartupTimers: new Map(),
         streamObserverId: params.streamObserverId,
         streamedText: '',
@@ -1759,7 +1774,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         timer,
         resolve: (payload) => {
           cleanup()
-          resolve({ payload, toolEvents: waiter.toolEvents, streamedText: waiter.streamedText })
+          resolve({ payload, toolEventCount: waiter.toolEventCount, streamedText: waiter.streamedText })
         },
         reject: (error) => {
           cleanup()
@@ -2052,7 +2067,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           sessionId: params.sessionId,
           ack: redactedGatewayDiagnosticValue(ack),
           final: redactedGatewayDiagnosticValue(finalPayload),
-          toolEventCount: final.toolEvents.length,
+          toolEventCount: final.toolEventCount,
           toolsEffective: { status: options.toolsEffectiveDiagnostic ? 'deferred' : 'skipped' },
         }),
         stderr,

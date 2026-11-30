@@ -189,20 +189,19 @@ const staleListenerContext = createLifecycleContext({
   portBusySequence: [true],
 })
 await staleListenerContext.service.ensureGatewayRunning()
-assert.equal(staleListenerContext.releaseCalls(), 1, 'stale unhealthy listener should be released before replacement spawn')
-assert.equal(staleListenerContext.spawnCalls.length, 1, 'released stale listener should allow a replacement Gateway spawn')
+assert.equal(staleListenerContext.releaseCalls(), 0, 'startup must not terminate the listener')
+assert.equal(staleListenerContext.spawnCalls.length, 1, 'startup can spawn once the listener exits on its own')
 assert.equal(staleListenerContext.service.gatewayStatusSnapshot(true).state, 'healthy')
 staleListenerContext.service.stopGatewayHealthMonitor()
 
 const blockedStaleListenerContext = createLifecycleContext({
   healthSequence: [false, false],
   portBusySequence: [true, true],
-  releaseResult: { released: false, detail: 'STILL_BUSY' },
 })
 await blockedStaleListenerContext.service.ensureGatewayRunning()
-assert.equal(blockedStaleListenerContext.releaseCalls(), 1, 'stale listener release should be attempted once')
-assert.equal(blockedStaleListenerContext.spawnCalls.length, 0, 'busy listener after failed release should block replacement spawn')
-assert.equal(blockedStaleListenerContext.service.gatewayStatusSnapshot(false).state, 'offline')
+assert.equal(blockedStaleListenerContext.releaseCalls(), 0, 'startup must preserve a listener it cannot identify')
+assert.equal(blockedStaleListenerContext.spawnCalls.length, 0, 'an occupied gateway port blocks a duplicate spawn')
+assert.equal(blockedStaleListenerContext.service.gatewayStatusSnapshot(false).state, 'unresponsive')
 blockedStaleListenerContext.service.stopGatewayHealthMonitor()
 
 const restartingContext = createLifecycleContext({ healthSequence: [false, false, true, false] })

@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import { createAgentRuntimeService } from '../server/services/agents/agentRuntimeService'
 import { createAgentStreamingService } from '../server/services/agents/agentStreamingService'
+import { readGeminiSseCompletion } from '../server/services/agents/geminiSseService'
 import { createBufferedAgentTurnService } from '../server/services/agents/agentTurnService'
 import { createGatewayAgentTurnService } from '../server/services/agents/gatewayAgentTurnService'
 import type { ProviderRequestAuth } from '../server/services/providers/providerSetupService'
@@ -1049,6 +1050,8 @@ test('agent streaming service dispatches Gemini 3.7 and 3.6 Flash through both n
   for (const providerCase of providerCases) {
     const events: Array<{ event: string; data: Record<string, unknown> }> = []
     const nativeCalls: string[] = []
+    let interruptStream = false
+    let savedTurns = 0
     const service = createAgentStreamingService({
       streamingProviderConfig: {
         google: {
@@ -1120,13 +1123,15 @@ test('agent streaming service dispatches Gemini 3.7 and 3.6 Flash through both n
         nativeCalls.push('vertex')
         assert.match(params.model, /^gemini-3\.[67]-flash$/)
         assert.equal(params.auth.type, 'oauth')
-        return { content: 'OK' }
+        const candidate = { content: { parts: [{ text: interruptStream ? 'Partial answer' : 'OK' }] }, ...(interruptStream ? {} : { finishReason: 'STOP' }) }
+        return readGeminiSseCompletion(new Response(`data: ${JSON.stringify({ candidates: [candidate] })}\n\n`), (text) => params.emit('delta', { text }))
       },
       streamGeminiContent: async (params) => {
         nativeCalls.push('google')
         assert.match(params.model, /^gemini-3\.[67]-flash$/)
         assert.equal(params.auth.type, 'apiKey')
-        return { content: 'OK' }
+        const candidate = { content: { parts: [{ text: interruptStream ? 'Partial answer' : 'OK' }] }, ...(interruptStream ? {} : { finishReason: 'STOP' }) }
+        return readGeminiSseCompletion(new Response(`data: ${JSON.stringify({ candidates: [candidate] })}\n\n`), (text) => params.emit('delta', { text }))
       },
       classifyFailureKind: () => undefined,
       redactHiddenReasoningAndSecrets: (value) => value,
@@ -1134,7 +1139,7 @@ test('agent streaming service dispatches Gemini 3.7 and 3.6 Flash through both n
       trimTask: (value, maxChars) => value.slice(0, maxChars),
       cleanupDoctrineMirrorsAfterRun: async () => undefined,
       sanitizeUserVisibleRuntimeText: (value) => value,
-      saveProviderConversationTurn: () => undefined,
+      saveProviderConversationTurn: () => { savedTurns += 1 },
       buildDoctrineSyncReport: async () => ({ ok: true }),
       agentRuntimeContextPayload: (_agentId, context) => ({ workspace: context.executionWorkspace }),
       providerConversationMessageCount: () => 0,
@@ -1151,6 +1156,20 @@ test('agent streaming service dispatches Gemini 3.7 and 3.6 Flash through both n
     assert.equal(result.reply, 'OK')
     assert.deepEqual(nativeCalls, [providerCase.provider === 'google' ? 'google' : 'vertex'])
     assert.equal(events.some((entry) => entry.event === 'start' && entry.data.transport === providerCase.kind), true)
+    assert.equal(savedTurns, 1)
+
+    interruptStream = true
+    const interrupted = await service.streamProviderAgentTurn({
+      agent: 'agent-alpha',
+      message: 'Continue the answer.',
+      thinking: 'minimal',
+      sessionKey: 'gemini-3-6-smoke',
+    }, (event, data) => events.push({ event, data }), createAbortSignal())
+    assert.equal(interrupted.ok, false)
+    assert.match(String(interrupted.reply), /before confirming completion/i)
+    assert.equal(events.some((entry) => entry.event === 'delta' && entry.data.text === 'Partial answer'), true)
+    assert.equal(savedTurns, 1)
+    assert.equal(nativeCalls.length, 2)
   }
 })
 

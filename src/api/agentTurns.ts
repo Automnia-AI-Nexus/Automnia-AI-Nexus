@@ -116,6 +116,15 @@ async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStre
   const decoder = new TextDecoder()
   const sseParser = createSseFrameParser()
   let completed = false
+  const deliver = (frames: SseFrame[]) => {
+    for (const frame of frames) {
+      onFrame(frame)
+      // The route emits one final as its last event. Do not wait on a stalled
+      // connection or let late frames change the result after that receipt.
+      if (frame.event === 'final') return true
+    }
+    return false
+  }
   try {
     while (true) {
       const { done, value } = await reader.read()
@@ -123,10 +132,10 @@ async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStre
         completed = true
         break
       }
-      for (const frame of sseParser.push(decoder.decode(value, { stream: true }))) onFrame(frame)
+      if (deliver(sseParser.push(decoder.decode(value, { stream: true })))) return
     }
-    for (const frame of sseParser.push(decoder.decode())) onFrame(frame)
-    for (const frame of sseParser.flush()) onFrame(frame)
+    if (deliver(sseParser.push(decoder.decode()))) return
+    deliver(sseParser.flush())
   } finally {
     // Abort/error paths can otherwise leave the body locked until the fetch
     // implementation decides to collect it. Release it deterministically.

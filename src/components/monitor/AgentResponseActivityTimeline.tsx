@@ -1,8 +1,40 @@
 import '../../styles/automnia-theme/162-agent-response-activity.css'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
-import { buildWorkParts, statusUpdatesForWork, workDuration, type WorkGroup } from './agentWorkTimeline'
+import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
+import { buildWorkParts, firstResponseDuration, statusUpdatesForWork, statusWithoutAgentName, workDuration, type WorkGroup } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
+
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
+let reducedMotionMedia: MediaQueryList | undefined
+
+function motionMedia() {
+  reducedMotionMedia ??= window.matchMedia(reducedMotionQuery)
+  return reducedMotionMedia
+}
+
+function subscribeToMotionChanges(onChange: () => void) {
+  const media = motionMedia()
+  window.addEventListener(UI_SETTINGS_APPLIED_EVENT, onChange)
+  media.addEventListener('change', onChange)
+  return () => {
+    window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, onChange)
+    media.removeEventListener('change', onChange)
+  }
+}
+
+function subscribeToNothing() {
+  return () => {}
+}
+
+function reducedMotionSnapshot() {
+  return typeof window !== 'undefined'
+    && (document.documentElement.dataset.duiMotion === 'reduced' || motionMedia().matches)
+}
+
+function serverMotionSnapshot() {
+  return false
+}
 
 function pretty(value: string) {
   try { return JSON.stringify(JSON.parse(value), null, 2) } catch { return value }
@@ -27,10 +59,20 @@ function commandPreview(command: string) {
   const clean = command.replace(/\s+/g, ' ').trim()
   return clean.length > 92 ? `${clean.slice(0, 91).trimEnd()}…` : clean
 }
-
 function workClock(timestamp: string) {
   const date = new Date(timestamp)
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
+function latestToolStatus(parts: ReturnType<typeof buildWorkParts>) {
+  const lastGroup = [...parts].reverse().find((part) => part.kind === 'group')
+  if (!lastGroup || lastGroup.kind !== 'group') return ''
+  const item = lastGroup.group.items.at(-1)
+  if (!item) return ''
+  if (item.failed) return 'could not complete ' + (item.label || 'the last step') + '.'
+  if (item.finished) return ''
+  if (lastGroup.group.kind === 'approvals') return 'is waiting for approval for ' + (item.label || 'a command') + '.'
+  return 'is using ' + (item.label || 'a tool') + (item.command ? ': ' + commandPreview(item.command) : '') + '.'
 }
 
 function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
@@ -41,15 +83,19 @@ function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
   return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6v4l2.5 2"/></svg>
 }
 
-export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, streaming, durationMs, progressLines, currentStatus }: {
+export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, streaming, durationMs, startedAt, firstTokenAt, progressLines, currentStatus, agentName }: {
   events: AgentActivityEvent[]
   streaming: boolean
   durationMs: number
+  startedAt?: string
+  firstTokenAt?: string
   progressLines: string[]
   currentStatus: string
+  agentName: string
 }) {
   const parts = useMemo(() => buildWorkParts(events), [events])
   const duration = workDuration(durationMs)
+  const firstResponse = firstResponseDuration(startedAt, firstTokenAt)
   const progress = useMemo(() => statusUpdatesForWork(events, progressLines), [events, progressLines])
   const statusHistory = useMemo(() => {
     const latest = currentStatus.trim()
@@ -57,6 +103,13 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       && statusUpdatesForWork(events, [latest]).includes(latest) ? [latest] : []
     return [...new Set([...progress, ...fallback])].slice(-12)
   }, [currentStatus, events, progress])
+  const activeToolStatus = streaming ? latestToolStatus(parts) : ''
+  const nextStatus = statusWithoutAgentName(activeToolStatus || statusHistory.at(-1) || 'is working', agentName) || 'is working'
+  const statusNarration = useMemo(() => {
+    const values = [...statusHistory, ...(activeToolStatus ? [activeToolStatus] : [])]
+    return [...new Set(values.map((status) => statusWithoutAgentName(status, agentName)).filter(Boolean))].slice(-12)
+  }, [activeToolStatus, agentName, statusHistory])
+  const reducedMotion = useSyncExternalStore(streaming ? subscribeToMotionChanges : subscribeToNothing, reducedMotionSnapshot, serverMotionSnapshot)
   const queuedStatuses = useRef<string[]>([])
   const seenStatuses = useRef(new Set<string>())
   const hasSeededStatusQueue = useRef(false)
@@ -74,7 +127,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       if (!streaming || timer.current !== undefined) return
       const next = queuedStatuses.current.shift()
       if (!next) return
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (reducedMotion) {
         setTypedStatus(next)
         schedule(typeNextStatus, 700)
         return
@@ -92,10 +145,11 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       schedule(revealNextCharacter, 250)
     }
     typeNextStatus()
-  }, [streaming])
+  }, [reducedMotion, streaming])
 
   useEffect(() => {
-    const unseen = statusHistory.filter((status) => !seenStatuses.current.has(status))
+    if (!streaming) return
+    const unseen = statusNarration.filter((status) => !seenStatuses.current.has(status))
     for (const status of unseen) seenStatuses.current.add(status)
     const startingStatuses = hasSeededStatusQueue.current ? unseen : unseen.slice(-3)
     hasSeededStatusQueue.current = true
@@ -107,13 +161,14 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       seenStatuses.current.delete(oldest)
     }
     pumpStatusQueue()
-  }, [pumpStatusQueue, statusHistory])
+  }, [pumpStatusQueue, statusNarration, streaming])
 
   useEffect(() => {
     if (!streaming) {
       if (timer.current !== undefined) window.clearTimeout(timer.current)
       timer.current = undefined
       queuedStatuses.current = []
+      setTypedStatus('')
       return
     }
     pumpStatusQueue()
@@ -123,17 +178,21 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     }
   }, [pumpStatusQueue, streaming])
 
-  const visibleStatus = streaming ? typedStatus || 'Starting the request.' : currentStatus.trim() || 'Preparing the request.'
-  if (!parts.length && !progress.length && !streaming) return duration ? <div className="dy-work-timeline dy-work-timeline__heading">Worked for {duration}</div> : null
+  const completedStatus = [
+    firstResponse ? `First response in ${firstResponse}` : '',
+    duration ? `Worked for ${duration}` : '',
+  ].filter(Boolean).join(' · ')
+  const visibleStatus = streaming ? typedStatus || nextStatus : completedStatus || statusWithoutAgentName(currentStatus, agentName) || 'Finished'
+  if (!parts.length && !progress.length && !streaming) return completedStatus ? <div className="dy-work-timeline dy-work-timeline__heading"><span className="dy-work-timeline__agent">{agentName}</span><span className="dy-work-timeline__finished">{completedStatus}</span></div> : null
   return (
     <details className="dy-work-timeline">
       <summary className="dy-work-timeline__heading">
-        <span className="dy-work-timeline__agent">Agent</span>
-        <span className="dy-work-timeline__current" title={visibleStatus} aria-hidden="true">
-          <span className="dy-work-timeline__current-text" aria-hidden="true">{streaming ? visibleStatus : duration ? `Worked for ${duration}` : visibleStatus}</span>
+        <span className="dy-work-timeline__agent">{agentName}</span>
+        <span className="dy-work-timeline__current" data-streaming={streaming ? 'true' : 'false'} title={agentName + ' ' + visibleStatus} aria-hidden="true">
+          <span className="dy-work-timeline__current-text" aria-hidden="true">{visibleStatus}</span>
           {streaming && <i className="dy-work-timeline__caret" aria-hidden="true" />}
         </span>
-        {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{currentStatus}</span>}
+        {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {nextStatus}</span>}
         <span className="dy-work-timeline__chevron" aria-hidden="true">⌄</span>
       </summary>
       <div className="dy-work-timeline__body">

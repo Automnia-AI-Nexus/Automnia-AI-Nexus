@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { startForegroundPolling } from '../../utils/foregroundPolling'
 import { apiRequest, apiErrorMessage } from '../../api/client'
 import { useNexusStore } from '../../store/nexusStore'
@@ -10,8 +10,10 @@ export function ToolApprovals({ onAvailabilityChange }: { onAvailabilityChange?:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [pollError, setPollError] = useState('')
+  const approvalRevision = useRef(0)
   const agents = useNexusStore((s) => s.agents)
   useEffect(() => startForegroundPolling(async (signal) => {
+    const pollRevision = approvalRevision.current
     const result = await apiRequest<{ pending: Approval[] }>('/api/tool-approvals', { timeoutMs: 5000, signal })
     if (signal.aborted) return
     if (!result.ok) {
@@ -21,6 +23,9 @@ export function ToolApprovals({ onAvailabilityChange }: { onAvailabilityChange?:
     }
     setPollError('')
     onAvailabilityChange?.(true)
+    // A snapshot begun before a successful decision can still contain the
+    // resolved request. Wait for the next poll instead of showing it again.
+    if (pollRevision !== approvalRevision.current) return
     const next = result.data.pending.filter((item) => item.expiresAtMs > Date.now())
     setPending((previous) => {
       const unchanged = previous.length === next.length && previous.every((item, index) => {
@@ -46,6 +51,7 @@ export function ToolApprovals({ onAvailabilityChange }: { onAvailabilityChange?:
         const result = await apiRequest(`/api/tool-approvals/${encodeURIComponent(current.id)}/resolve`, { method: 'POST', body: { decision } })
         if (!result.ok) throw new Error(apiErrorMessage(result.error))
       }
+      approvalRevision.current += 1
       setPending((items) => items.filter((item) => item.id !== current.id))
     } catch (e) { setError(e instanceof Error ? e.message : 'Try request again.') }
     finally { setBusy(false) }

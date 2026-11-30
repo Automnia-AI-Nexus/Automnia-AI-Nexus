@@ -355,9 +355,10 @@ assertOrderedIncludes(agentTurnsApi, [
   "import { createSseFrameParser, type SseFrame } from '../utils/sseStream'",
   'async function readAgentTurnSseFrames',
   'const sseParser = createSseFrameParser()',
-  'for (const frame of sseParser.push(decoder.decode(value, { stream: true }))) onFrame(frame)',
-  'for (const frame of sseParser.push(decoder.decode())) onFrame(frame)',
-  'for (const frame of sseParser.flush()) onFrame(frame)',
+  'const deliver = (frames: SseFrame[]) =>',
+  'if (deliver(sseParser.push(decoder.decode(value, { stream: true })))) return',
+  'if (deliver(sseParser.push(decoder.decode()))) return',
+  'deliver(sseParser.flush())',
 ], 'Command Console renderer API SSE parser')
 
 assertOrderedIncludes(nexusStore, [
@@ -370,8 +371,8 @@ assertOrderedIncludes(nexusStore, [
   'accumulated += text.slice(0, MAX_LIVE_RESPONSE_TEXT_CHARS - accumulated.length)',
   "if (event === 'error')",
   "if (event === 'final')",
-  'onStreamComplete: streamProjector.complete',
 ], 'Command Console frontend SSE projection')
+assertIncludes(nexusStore, 'onStreamComplete: projector.complete', 'Command Console frontend SSE completion callback')
 
 assertIncludes(gatewaySessionControlDocs, '`chat.send.idempotencyKey` identifies one submission in the current session.', 'Gateway protocol per-method chat.send idempotency contract')
 assertRegex(gatewayProtocolDocs, /Chat execution (?:still )?uses `chat\.history`, `chat\.send`, `chat\.abort`, and `chat\.inject`/u, 'Gateway protocol chat execution methods')

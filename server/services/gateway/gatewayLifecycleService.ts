@@ -1,4 +1,6 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import type { BoundedProcessResult } from '../process/boundedProcessService'
 
 export const DEFAULT_TELEGRAM_SPOOLED_HANDLER_TIMEOUT_MS = 5 * 60 * 1000
@@ -148,6 +150,7 @@ export type GatewayLifecycleServiceOptions = {
    */
   startupMaintenanceMode?: GatewayStartupMaintenanceMode
   isShuttingDown: () => boolean
+  isGatewayStartAllowed?: () => boolean
   isOpenClawRuntimeAvailable: () => boolean
   openClawRuntimeUnavailableMessage: () => string
   openClawSpawnSpec: (args: string[]) => GatewaySpawnSpec
@@ -180,6 +183,7 @@ export type GatewayLifecycleServiceOptions = {
   refreshOpenClawPluginRegistry: (reason: string) => Promise<PluginRegistryRefreshResult>
   ensureGatewayStartupPluginDefaults: (repairSummary?: GatewayStartupPluginRepairSummary) => Promise<void>
   prepareOpenClawConfigForGatewayStartup: (reason: string) => Promise<boolean>
+  repairGatewayDatabase?: () => Promise<boolean>
   isInvalidOpenClawConfigText: (value: string) => boolean
   scheduleOpenClawSessionLockSweep: (reason: string) => void
   sweepOpenClawSessionLocks: (reason: string, options: { minIntervalMs?: number; minAgeMs?: number; quiet?: boolean }) => Promise<unknown>
@@ -206,18 +210,21 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayProcess: ChildProcess | null = null
   let gatewayRestartTimer: NodeJS.Timeout | null = null
   let gatewayRestartCount = 0
+  let gatewayDatabaseRepairAttempted = false
   let gatewayEnsureInFlight: Promise<void> | null = null
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
   let gatewayEnsureStartedAtMs = 0
   let gatewayRestartInFlight: Promise<{ restarted: boolean; detail: string }> | null = null
+  let expectedRestartChild: ChildProcess | null = null
   let pluginOfflineMutationQueue: Promise<void> = Promise.resolve()
   let pluginOfflineMutationPending = 0
   const gatewayRestartAdmissionPauses = new Set<symbol>()
   const gatewayAdmissionWaiters = new Set<() => void>()
   let gatewayProcessOwnedByControlCenter = false
-  let lastGatewayPortReleaseAt = 0
   let gatewayAutoRestartPaused = false
+  let gatewayManuallyStopped = false
+  let gatewayListenerUnresponsive = false
   let gatewayLastStartedAt: string | null = null
   let gatewayLastHealthyAt: string | null = null
   let gatewayLastExitAt: string | null = null
@@ -236,7 +243,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayMigrationLastSeenAt: string | null = null
   let gatewayMigrationRetryAfterAt: string | null = null
 
-  const gatewayMigrationMessage = 'OpenClaw is applying startup migrations. The Gateway may restart several times while this completes.'
+  const gatewayMigrationMessage = 'OpenClaw is applying startup migrations. The Gateway will connect when the migrations finish.'
 
   function pauseGatewayRestartAdmission(reason: string): () => void {
     const token = Symbol(reason)
@@ -381,6 +388,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function markGatewayHealthy(): void {
+    if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
+    gatewayListenerUnresponsive = false
     gatewayLastHealthyAt = new Date().toISOString()
   }
 
@@ -526,9 +535,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   async function waitForGatewayStartupHealth(timeoutMs = options.startupHealthConfirmTimeoutMs): Promise<boolean> {
     const deadline = Date.now() + timeoutMs
+    const startingChild = gatewayProcess
     while (Date.now() <= deadline) {
       if (await isGatewayHealthy()) return true
-      if (gatewayProcess?.pid && !options.isPidAlive(gatewayProcess.pid)) return false
+      if (startingChild && (gatewayProcess !== startingChild || (startingChild.pid && !options.isPidAlive(startingChild.pid)))) return false
       await options.delayMs(options.startupHealthPollMs)
     }
     return false
@@ -595,9 +605,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (gatewayHealthCheckInterval) return
     const generation = ++gatewayHealthMonitorGeneration
     gatewayHealthCheckInterval = setInterval(() => {
-      if (options.isShuttingDown()) return
-      if (gatewayAutoRestartPaused) return
-      if (gatewayEnsureInFlight || gatewayStartupGraceRemainingMs() > 0) return
+      if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
+      if (gatewayEnsureInFlight || gatewayRestartInFlight || pluginOfflineMutationPending > 0 || gatewayStartupGraceRemainingMs() > 0) return
       if (gatewayHealthCheckInFlight) return
       const probe = Symbol('gateway health probe')
       const ensureGeneration = gatewayEnsureGeneration
@@ -607,15 +616,24 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           const healthy = await isGatewayHealthy()
           // A probe may finish after the monitor is stopped or the operator
           // pauses recovery. Its result must not start a new Gateway then.
-          if (generation !== gatewayHealthMonitorGeneration || ensureGeneration !== gatewayEnsureGeneration || options.isShuttingDown() || gatewayAutoRestartPaused) return
+          if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight) return
           if (!healthy && !gatewayProcess) {
-            log.log('[gateway] health check failed - attempting restart')
-            scheduleGatewayRestart('health monitor detected an unhealthy gateway')
+            const listening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
+            if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight || gatewayEnsureInFlight) return
+            if (!listening) {
+              scheduleGatewayRestart('health monitor found the gateway listener offline')
+              return
+            }
+          }
+          if (!healthy && !gatewayListenerUnresponsive) {
+            gatewayListenerUnresponsive = true
+            options.invalidateRuntimeStatusCache()
+            options.pushGatewayLog('lifecycle', 'Gateway is running but did not answer its health check.', 'warning')
           } else if (healthy && gatewayRestartCount > 0) {
             gatewayRestartCount = 0
           }
         } catch (error) {
-          if (generation !== gatewayHealthMonitorGeneration || ensureGeneration !== gatewayEnsureGeneration || options.isShuttingDown() || gatewayAutoRestartPaused) return
+          if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration)) return
           const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
           log.warn(`[gateway] health monitor probe failed: ${detail}`)
           options.pushGatewayLog('lifecycle', `Gateway health monitor probe failed: ${detail}`, 'warning')
@@ -624,6 +642,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         }
       })()
     }, 15000)
+    gatewayHealthCheckInterval.unref?.()
   }
 
   function stopGatewayHealthMonitor(): void {
@@ -642,6 +661,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         return
       }
       const spec = options.openClawSpawnSpec(buildGatewayRunArgs(options.gatewayHttpPort))
+      const cwd = options.openClawRuntimeCwd()
+      const preload = path.join(cwd, 'dist', 'automnia-gateway-node-preload.cjs')
+      const nodeOptions = process.platform === 'win32' && existsSync(preload)
+        ? [process.env.NODE_OPTIONS, `--require "${preload.replaceAll('\\', '/')}"`].filter(Boolean).join(' ')
+        : process.env.NODE_OPTIONS
       const env = options.openClawProcessEnv({
         // Telegram's watchdog only covers claim→handler adoption. Once adopted,
         // long model work is governed by the agent turn timeout. Keep the
@@ -658,6 +682,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         // asynchronously after the listener is available.
         AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer',
         AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR: options.openClawStateRoot,
+        AUTOMNIA_MANAGED_GATEWAY_RESTART_ON_CONFIG_RELOAD: '0',
+        NODE_OPTIONS: nodeOptions,
         // The injected ClawTalk and Telegram helpers prefer this alias when
         // both names exist. Refresh it as well so a stale parent-process
         // value cannot make the local traffic gate appear unauthorized.
@@ -668,7 +694,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         CLAWTALK_CONTROL_CENTER_CONSOLE_FINAL_URL: `http://127.0.0.1:${options.controlCenterPort}/api/openclaw/clawtalk-console/final`,
       })
       const child = spawnProcess(spec.command, spec.args, {
-        cwd: options.openClawRuntimeCwd(),
+        cwd,
         env,
         shell: spec.shell,
         stdio: 'pipe',
@@ -703,7 +729,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       child.stdout?.on('data', (chunk) => {
         const text = chunk.toString()
         stdout = options.appendBoundedRuntimeOutput(stdout, text)
-        markGatewayMigrationInProgress(stdout)
+        markGatewayMigrationInProgress(text)
         if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
         const visibleOutput = options.formatGatewayProcessOutput('[gateway]', text)
         if (visibleOutput) process.stdout.write(visibleOutput)
@@ -713,7 +739,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           sawHttpListening = true
           recordGatewayStartupEvent('http', 'completed', 'Gateway HTTP server is listening', { pid: child.pid ?? null })
         }
-        if (!sawReady && lowerText.includes('ready')) {
+        const reportedReady = /\bready\b/.test(lowerText) && !/\bnot ready\b/.test(lowerText)
+        if (!sawReady && reportedReady) {
           sawReady = true
           recordGatewayStartupEvent('ready', 'completed', 'Gateway reported ready', { pid: child.pid ?? null })
         }
@@ -725,14 +752,14 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           sawProviderAuthPrewarm = true
           recordGatewayStartupEvent('prewarm', 'completed', 'Provider auth state pre-warmed', { pid: child.pid ?? null })
         }
-        if (lowerText.includes('ready') || lowerText.includes('http server listening')) {
+        if (reportedReady || lowerText.includes('http server listening')) {
           settle(() => resolve({ pid: child.pid ?? 0 }))
         }
       })
       child.stderr?.on('data', (chunk) => {
         const text = chunk.toString()
         stderr = options.appendBoundedRuntimeOutput(stderr, text)
-        markGatewayMigrationInProgress(stderr)
+        markGatewayMigrationInProgress(text)
         if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
         const visibleOutput = options.formatGatewayProcessOutput('[gateway-err]', text)
         if (visibleOutput) process.stderr.write(visibleOutput)
@@ -743,49 +770,95 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayStartupEvent('failed', 'failed', `Gateway process error: ${err.message}`, { pid: child.pid ?? null })
         settle(() => reject(err))
       })
-      child.on('close', (code, signal) => {
-        log.log(`[gateway] process exited (code=${code}, signal=${signal || 'none'})`)
+      let exitHandled = false
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        if (exitHandled || gatewayProcess !== child) return
+        exitHandled = true
+        const expectedRestartExit = expectedRestartChild === child
+        if (expectedRestartExit) expectedRestartChild = null
+        const exitCode = code === null ? 'unknown' : `${code < 0 || code > 255 ? `0x${(code >>> 0).toString(16).toUpperCase()}` : code}`
+        const exitDetail = `code=${exitCode}, signal=${signal || 'none'}`
+        log.log(`[gateway] process exited (${exitDetail})`)
         gatewayLastExitAt = new Date().toISOString()
-        gatewayLastExitCode = code ?? null
-        options.pushGatewayLog('lifecycle', `process exited (code=${code ?? 'unknown'})`)
+        gatewayLastExitCode = code
+        options.pushGatewayLog('lifecycle', `process exited (${exitDetail})`)
         recordGatewayStartupEvent(
           'exit',
           code === 0 || options.isShuttingDown() ? 'completed' : 'failed',
-          `Gateway process exited with code ${code ?? 'unknown'}`,
+          `Gateway process exited (${exitDetail})`,
           { pid: child.pid ?? null },
         )
-        if (gatewayProcess === child) {
-          gatewayProcess = null
-          gatewayProcessOwnedByControlCenter = false
-          gatewayStartupGraceUntilMs = 0
-        }
-        options.scheduleOpenClawSessionLockSweep('gateway process exit')
+        gatewayProcess = null
+        gatewayProcessOwnedByControlCenter = false
+        gatewayStartupGraceUntilMs = 0
+        gatewayListenerUnresponsive = false
+        clearListenerPidCache()
+        options.invalidateRuntimeStatusCache()
+        if (!gatewayRestartInFlight) options.scheduleOpenClawSessionLockSweep('gateway process exit')
         const detail = options.compactGatewayLogMessage(options.redactSensitiveText(options.stripAnsi(`${stderr}\n${stdout}`)).trim(), 1200)
         if (!options.isShuttingDown() && !gatewayAutoRestartPaused && (code !== 0 || signal)) {
           options.pushGatewayLog('lifecycle', `Unexpected Gateway exit: pid=${child.pid ?? 'unknown'}, code=${code ?? 'unknown'}, signal=${signal || 'none'}${detail ? `; last output: ${detail}` : ''}`, 'error')
         }
-        settle(() => reject(new Error(`Gateway exited prematurely with code ${code}${detail ? `: ${detail}` : ''}`)))
-        if (!options.isShuttingDown() && !gatewayAutoRestartPaused) {
+        settle(() => reject(new Error(`Gateway exited prematurely (${exitDetail})${detail ? `: ${detail}` : ''}`)))
+        if (isGatewayEnsureCurrent(gatewayEnsureGeneration) && !expectedRestartExit) {
+          const output = `${stderr}\n${stdout}`
+          const databaseRepairNeeded = /agent database[\s\S]{0,600}(?:metadata schema version|uses schema version|schema ownership metadata)[\s\S]{0,300}doctor --fix/i.test(output)
+          if (code === 78 && databaseRepairNeeded) {
+            pauseAutoRestart()
+            if (gatewayDatabaseRepairAttempted || !options.repairGatewayDatabase) {
+              options.pushGatewayLog('lifecycle', 'Gateway database repair did not resolve the startup problem. Automatic retries are paused. Open Doctor for details.', 'warning')
+              return
+            }
+            gatewayDatabaseRepairAttempted = true
+            const repairGeneration = gatewayEnsureGeneration
+            options.pushGatewayLog('lifecycle', 'Agent database needs repair. Checking for active work before running OpenClaw Doctor.', 'warning')
+            void (async () => {
+              const active = await waitForGatewayAgentRunsToDrain('database repair', undefined, () => gatewayEnsureGeneration === repairGeneration)
+              if (!active.drained || gatewayEnsureGeneration !== repairGeneration || options.isShuttingDown()) {
+                options.pushGatewayLog('lifecycle', 'Gateway database repair is waiting for active agent work to finish. Automatic retries are paused.', 'warning')
+                return
+              }
+              const repaired = await options.repairGatewayDatabase!()
+              if (gatewayEnsureGeneration !== repairGeneration || options.isShuttingDown()) return
+              if (!repaired) {
+                options.pushGatewayLog('lifecycle', 'OpenClaw Doctor could not repair the agent database. Automatic retries are paused. Open Doctor for details.', 'warning')
+                return
+              }
+              resumeAutoRestart()
+              gatewayRestartCount = 0
+              scheduleGatewayRestart('agent database repaired')
+            })().catch((error) => {
+              options.pushGatewayLog('lifecycle', `Gateway database repair failed: ${options.redactSensitiveText(String(error))}`, 'warning')
+            })
+            return
+          }
+          if (code === 78 && !sawInvalidConfig) {
+            pauseAutoRestart()
+            options.pushGatewayLog('lifecycle', 'Gateway startup requires attention. Automatic retries are paused. Open Doctor for details.', 'warning')
+            return
+          }
           if (sawInvalidConfig) {
             options.pushGatewayLog('lifecycle', 'gateway exited after invalid config; startup repair will handle retry')
             return
           }
           const ensureGeneration = gatewayEnsureGeneration
           void isGatewayHealthy().then((healthy) => {
-            if (ensureGeneration !== gatewayEnsureGeneration || gatewayProcess || options.isShuttingDown() || gatewayAutoRestartPaused) return
+            if (!isGatewayEnsureCurrent(ensureGeneration) || gatewayProcess) return
             if (healthy) {
               gatewayRestartCount = 0
               return
             }
-            scheduleGatewayRestart('gateway process exited while health probe was unhealthy')
+            scheduleGatewayRestart(`gateway process exited unexpectedly (${exitDetail})`)
           }).catch((error) => {
-            if (ensureGeneration !== gatewayEnsureGeneration || gatewayProcess || options.isShuttingDown() || gatewayAutoRestartPaused) return
-            const detail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
-            options.pushGatewayLog('lifecycle', `Gateway exit health probe failed: ${detail}`, 'warning')
+            if (!isGatewayEnsureCurrent(ensureGeneration) || gatewayProcess) return
+            const healthDetail = options.sanitizeGatewayStartupMessage(options.redactSensitiveText(String(error)), 180)
+            options.pushGatewayLog('lifecycle', `Gateway exit health probe failed: ${healthDetail}`, 'warning')
             scheduleGatewayRestart('gateway process exited and health probe failed')
           })
         }
-      })
+      }
+      child.once('exit', onExit)
+      child.once('close', (code, signal) => onExit(code, signal ?? null))
       gatewayProcess = child
       gatewayProcessOwnedByControlCenter = true
       readyFallbackTimer = setTimeout(() => {
@@ -796,8 +869,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function scheduleGatewayRestart(reason = 'gateway health recovery'): void {
-    if (options.isShuttingDown() || gatewayAutoRestartPaused) return
-    if (gatewayRestartTimer || gatewayEnsureInFlight) return
+    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
+    if (gatewayRestartTimer || gatewayRestartInFlight || pluginOfflineMutationPending > 0) return
     const backoffMs = Math.min(1000 * Math.pow(2, gatewayRestartCount), 30000)
     gatewayRestartCount += 1
     log.log(`[gateway] scheduling restart in ${backoffMs}ms (attempt #${gatewayRestartCount})`)
@@ -811,21 +884,37 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         return
       }
       markGatewayRestartOutcome('started')
-      void ensureGatewayRunningIfAllowed()
+      void ensureGatewayRunningIfAllowed().catch((error) => {
+        markGatewayRestartOutcome('failed')
+        options.pushGatewayLog('lifecycle', `Gateway recovery failed: ${String(error)}`, 'warning')
+      })
     }, backoffMs)
+    gatewayRestartTimer.unref?.()
+    options.invalidateRuntimeStatusCache()
   }
 
-  async function ensureGatewayRunning(): Promise<void> {
+  async function ensureGatewayRunning(explicit = false): Promise<void> {
     if (pluginOfflineMutationPending > 0) {
       await pluginOfflineMutationQueue
-      return ensureGatewayRunning()
+      return ensureGatewayRunning(explicit)
     }
-    resumeAutoRestart()
+    if (explicit) {
+      gatewayManuallyStopped = false
+      gatewayDatabaseRepairAttempted = false
+      resumeAutoRestart()
+    }
+    if (gatewayRestartInFlight) {
+      await gatewayRestartInFlight
+      return
+    }
+    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
+    startGatewayHealthMonitor()
     return ensureGatewayRunningIfAllowed()
   }
 
   function isGatewayEnsureCurrent(generation: number): boolean {
-    return generation === gatewayEnsureGeneration && !gatewayAutoRestartPaused && !options.isShuttingDown()
+    return generation === gatewayEnsureGeneration && !gatewayAutoRestartPaused && !gatewayManuallyStopped
+      && !options.isShuttingDown() && options.isGatewayStartAllowed?.() !== false
   }
 
   type GatewayStartupMaintenanceResult = {
@@ -892,7 +981,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function ensureGatewayRunningIfAllowed(): Promise<void> {
-    if (gatewayAutoRestartPaused || options.isShuttingDown()) return
+    if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return
     const generation = gatewayEnsureGeneration
     if (gatewayEnsureInFlight) {
       const pending = gatewayEnsureInFlight
@@ -1001,29 +1090,16 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       if (!isGatewayEnsureCurrent(generation)) return
 
-      const now = Date.now()
-      if (now - lastGatewayPortReleaseAt < 5000) {
-        log.warn(`[gateway] port ${options.gatewayHttpPort} is busy but unhealthy; waiting before another recovery attempt`)
-        gatewayStartupGraceUntilMs = 0
-        return
-      }
-      const activeWork = await waitForGatewayAgentRunsToDrain('unhealthy Gateway listener recovery', 0)
-      if (!activeWork.drained) {
-        const detail = activeWork.activeRuns === null
-          ? 'Gateway listener recovery deferred because active agent session state could not be confirmed.'
-          : `Gateway listener recovery deferred because ${activeWork.activeRuns} agent run(s) are still active.`
-        options.pushGatewayLog('lifecycle', detail, 'warning')
-        gatewayStartupGraceUntilMs = 0
-        return
-      }
-      lastGatewayPortReleaseAt = now
-      log.warn(`[gateway] port ${options.gatewayHttpPort} accepts TCP but did not answer /healthz; releasing stale listener`)
-      const released = await options.tryReleaseGatewayPort()
+      const stillListening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
       if (!isGatewayEnsureCurrent(generation)) return
-      log.warn(`[gateway] stale listener release ${released.released ? 'ok' : 'failed'}: ${released.detail}`)
-      clearListenerPidCache()
-      if (!released.released && (await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700))) {
+      if (stillListening) {
+        if (!gatewayListenerUnresponsive) {
+          options.pushGatewayLog('lifecycle', `Gateway port ${options.gatewayHttpPort} is occupied and did not answer its health check. Inspect the listener or use Restart Gateway.`, 'warning')
+        }
+        gatewayListenerUnresponsive = true
         gatewayStartupGraceUntilMs = 0
+        if (gatewayLastRestartOutcome === 'started') markGatewayRestartOutcome('skipped')
+        options.invalidateRuntimeStatusCache()
         return
       }
     }
@@ -1043,6 +1119,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       // Manifest repairs above and plugin install/config flows own refreshes.
       recordGatewayStartupEvent('spawned', 'started', 'Spawning Gateway process')
       const { pid } = await spawnGateway()
+      if (!isGatewayEnsureCurrent(generation) || gatewayProcess?.pid !== pid) return
       recordGatewayStartupEvent('spawned', 'completed', `Gateway process spawned with pid ${pid}`, { pid })
       log.log(`[gateway] started with pid ${pid}`)
       options.pushGatewayLog('lifecycle', `started with pid ${pid}`)
@@ -1073,6 +1150,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         options.pushGatewayLog('lifecycle', `healthy on http://127.0.0.1:${options.gatewayHttpPort}`)
         return
       }
+      if (!gatewayProcess || gatewayProcess.pid !== pid || !isGatewayEnsureCurrent(generation)) return
+      gatewayStartupGraceUntilMs = 0
+      gatewayListenerUnresponsive = true
+      options.invalidateRuntimeStatusCache()
       const detail = `health check did not confirm within ${options.startupHealthConfirmTimeoutMs}ms, but process is running`
       log.warn(`[gateway] ${detail}`)
       options.pushGatewayLog('lifecycle', detail)
@@ -1125,15 +1206,23 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     })
   }
 
-  async function stopGatewayRuntime(reason = 'manual stop'): Promise<{ stopped: boolean; detail: string; port: number; pid: number | null }> {
+  async function stopGatewayRuntime(reason = 'manual stop', manual = true): Promise<{ stopped: boolean; detail: string; port: number; pid: number | null }> {
     if (pluginOfflineMutationPending > 0) {
       await pluginOfflineMutationQueue
-      return stopGatewayRuntime(reason)
+      return stopGatewayRuntime(reason, manual)
     }
+    if (manual) gatewayManuallyStopped = true
     pauseAutoRestart()
+    gatewayListenerUnresponsive = false
     completeGatewayMigration()
     gatewayStartupGraceUntilMs = 0
     stopGatewayHealthMonitor()
+    if (!manual) {
+      const drained = await waitForGatewayAgentRunsToDrain(reason, undefined, () => options.isGatewayStartAllowed?.() === false)
+      if (!drained.drained || options.isGatewayStartAllowed?.() !== false) {
+        return { stopped: false, detail: 'Gateway left running while traffic is reconciled.', port: options.gatewayHttpPort, pid: gatewayProcess?.pid ?? null }
+      }
+    }
     options.stopControlCenterGatewayClient(`${reason}: gateway runtime stop`)
 
     const pid = gatewayProcess?.pid || await gatewayListenerPidForPort(options.gatewayHttpPort)
@@ -1268,15 +1357,16 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const lastRestartReason = gatewayLastRestartReason || lastRestart?.reason || null
     const lastRestartOutcome = gatewayLastRestartOutcome || lastRestart?.outcome || null
     const diagnostics = restartDiagnostics(healthy, recentRestarts, stability)
+    const stillStarting = processRunning || startupGraceRemainingMs > 0
     const state = healthy
       ? 'healthy'
       : gatewayRestartTimer
         ? 'restarting'
         : gatewayEnsureInFlight
           ? 'starting'
-          : processRunning
-            ? 'starting'
-            : startupGraceRemainingMs > 0
+          : gatewayListenerUnresponsive
+            ? 'unresponsive'
+            : stillStarting
               ? 'starting'
               : 'offline'
     return {
@@ -1298,6 +1388,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         timeline: startupTimeline,
       },
       autoRestartPaused: gatewayAutoRestartPaused,
+      manuallyStopped: gatewayManuallyStopped,
       lastStartedAt: gatewayLastStartedAt,
       lastHealthyAt: gatewayLastHealthyAt,
       lastExitAt: gatewayLastExitAt,
@@ -1314,6 +1405,16 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function tryRestartGatewayService(optionsArg: { force?: boolean; allowExternalTakeover?: boolean; reason?: string } = {}): Promise<{ restarted: boolean; detail: string }> {
+    if (!optionsArg.force) {
+      return (async () => {
+        await ensureGatewayRunning()
+        const healthy = await isGatewayHealthy()
+        return { restarted: healthy, detail: healthy ? 'Gateway is healthy' : 'Gateway is unavailable. Automatic recovery preserves any existing listener.' }
+      })()
+    }
+    if (gatewayManuallyStopped && !optionsArg.allowExternalTakeover) {
+      return Promise.resolve({ restarted: false, detail: 'Gateway was stopped manually. Start it from the Runtime Monitor.' })
+    }
     if (pluginOfflineMutationPending > 0) {
       return pluginOfflineMutationQueue.then(() => tryRestartGatewayService(optionsArg))
     }
@@ -1331,6 +1432,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   async function waitForGatewayAgentRunsToDrain(
     reason: string,
     requestedTimeoutMs = options.gatewayRestartDrainTimeoutMs ?? DEFAULT_GATEWAY_RESTART_DRAIN_TIMEOUT_MS,
+    shouldWait = () => !options.isShuttingDown(),
   ): Promise<{ drained: boolean; activeRuns: number | null }> {
     const timeoutMs = Math.max(0, requestedTimeoutMs)
     const startedAt = Date.now()
@@ -1347,7 +1449,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
     let activeRuns = await readActiveRuns()
 
-    while (activeRuns !== 0 && Date.now() < deadline && !options.isShuttingDown()) {
+    while (activeRuns !== 0 && Date.now() < deadline && !options.isShuttingDown() && shouldWait()) {
       if (!lastLogAt || Date.now() - lastLogAt >= 30_000) {
         const waitedMs = Date.now() - startedAt
         const activity = activeRuns === null ? 'active agent session state is unavailable' : `${activeRuns} active agent run(s)`
@@ -1357,7 +1459,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       // Recheck promptly after the last agent turn completes so a queued
       // settings restart starts without an extra one-second pause.
-      await options.delayMs(Math.min(250, Math.max(1, deadline - Date.now())))
+      await options.delayMs(Math.min(activeRuns === null ? 1000 : 250, Math.max(1, deadline - Date.now())))
       activeRuns = await readActiveRuns()
     }
 
@@ -1366,30 +1468,23 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   async function tryRestartGatewayServiceInner(optionsArg: { force?: boolean; allowExternalTakeover?: boolean; reason?: string } = {}): Promise<{ restarted: boolean; detail: string }> {
     try {
-      if (optionsArg.force) resumeAutoRestart()
+      if (optionsArg.allowExternalTakeover) gatewayManuallyStopped = false
+      if (!gatewayManuallyStopped) resumeAutoRestart()
       const logs: string[] = []
       const restartReason = optionsArg.reason || (optionsArg.force ? 'forced gateway restart' : 'gateway restart recovery')
-      const startup = await waitForGatewayStartupHealthIfStarting()
-      if (!optionsArg.force && await isGatewayHealthy()) {
-        startGatewayHealthMonitor()
-        recordGatewayRestartRequest(restartReason, 'skipped')
-        return { restarted: true, detail: 'gateway already healthy' }
-      }
-      if (!optionsArg.force && startup.waited && startup.healthy) {
-        startGatewayHealthMonitor()
-        recordGatewayRestartRequest(restartReason, 'skipped')
-        return { restarted: true, detail: 'gateway startup completed and health was confirmed' }
-      }
       // A forced restart may arrive while the initial start is still running.
       // Join that attempt before stopping anything so a second OpenClaw process
       // cannot enter the same state directory during startup migrations.
+      const generation = gatewayEnsureGeneration
       const activeStartup = gatewayEnsureInFlight
       if (activeStartup) await activeStartup.catch(() => undefined)
+      if (!isGatewayEnsureCurrent(generation)) return { restarted: false, detail: 'Gateway restart was cancelled.' }
       if (gatewayRestartTimer) clearRestartTimer()
 
       if (gatewayProcess) {
         const pid = gatewayProcess.pid
-        const drain = await waitForGatewayAgentRunsToDrain(restartReason)
+        const drain = await waitForGatewayAgentRunsToDrain(restartReason, undefined, () => isGatewayEnsureCurrent(generation))
+        if (!isGatewayEnsureCurrent(generation)) return { restarted: false, detail: 'Gateway restart was cancelled.' }
         if (!drain.drained) {
           const detail = drain.activeRuns === null
             ? 'Gateway restart was deferred because active agent session state could not be confirmed; let current work finish, then retry the restart.'
@@ -1400,6 +1495,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           return { restarted: false, detail }
         }
         recordGatewayRestartRequest(restartReason, 'started')
+        expectedRestartChild = gatewayProcess
         try {
           await options.terminateProcessTree(pid, 'gateway restart')
         } catch {
@@ -1418,6 +1514,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
                 : `Owned Gateway pid=${pid} did not exit gracefully; ${finalDrain.activeRuns} agent run(s) remain active, so it remains running.`
               options.pushGatewayLog('lifecycle', detail, 'warning')
               markGatewayRestartOutcome('skipped')
+              expectedRestartChild = null
               return { restarted: false, detail }
             }
 
@@ -1430,24 +1527,27 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
               const detail = `Owned Gateway pid=${pid} did not exit after graceful and forced shutdown.`
               options.pushGatewayLog('lifecycle', detail, 'warning')
               markGatewayRestartOutcome('failed')
+              expectedRestartChild = null
               return { restarted: false, detail }
             }
             options.pushGatewayLog('lifecycle', `Gateway pid=${pid} required forced shutdown after agent work drained; restart is continuing.`)
           }
         }
         gatewayProcess = null
+        expectedRestartChild = null
         gatewayProcessOwnedByControlCenter = false
       } else {
+        const listening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
         const listenerPid = await gatewayListenerPidForPort(options.gatewayHttpPort).catch(() => null)
-        if (listenerPid && !optionsArg.allowExternalTakeover) {
-          const externalDetail = `external gateway listener pid=${listenerPid} left running; manual restart can take over if needed`
+        if ((listening || listenerPid) && !optionsArg.allowExternalTakeover) {
+          const externalDetail = `external gateway listener${listenerPid ? ` pid=${listenerPid}` : ''} left running; manual restart can take over if needed`
           logs.push(`[gateway-external] ${externalDetail}`)
           startGatewayHealthMonitor()
           recordGatewayRestartRequest(restartReason, 'skipped')
           markGatewayRestartOutcome('skipped')
           return { restarted: false, detail: logs.join('\n') }
         }
-        const drain = await waitForGatewayAgentRunsToDrain(restartReason)
+        const drain = await waitForGatewayAgentRunsToDrain(restartReason, undefined, () => isGatewayEnsureCurrent(generation))
         if (!drain.drained) {
           const detail = drain.activeRuns === null
             ? 'Gateway takeover was deferred because active agent session state could not be confirmed; let current work finish, then retry.'
@@ -1460,8 +1560,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayRestartRequest(restartReason, 'started')
       }
 
-      const released = await options.tryReleaseGatewayPort()
-      logs.push(`[gateway-port-release] ${released.released ? 'ok' : 'failed'} | ${released.detail}`)
+      if (!isGatewayEnsureCurrent(generation)) return { restarted: false, detail: 'Gateway restart was cancelled.' }
+      if (optionsArg.allowExternalTakeover) {
+        const released = await options.tryReleaseGatewayPort()
+        logs.push(`[gateway-port-release] ${released.released ? 'ok' : 'failed'} | ${released.detail}`)
+      }
       gatewayRestartCount = 0
       await ensureGatewayRunningIfAllowed()
       let restarted = await isGatewayHealthy()
@@ -1469,7 +1572,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         const startupAfterRestart = await waitForGatewayStartupHealthIfStarting()
         restarted = startupAfterRestart.waited && startupAfterRestart.healthy
       }
-      if (restarted) startGatewayHealthMonitor()
+      if (isGatewayEnsureCurrent(generation)) startGatewayHealthMonitor()
       markGatewayRestartOutcome(restarted ? 'succeeded' : 'failed')
       logs.push(`[gateway-health-after-restart] ${restarted ? 'ok' : 'failed'}`)
       return {
@@ -1480,27 +1583,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       markGatewayRestartOutcome('failed')
       return { restarted: false, detail: String(error) }
     }
-  }
-
-  async function pauseForPluginInstallRepair(actions: string[]) {
-    pauseAutoRestart()
-    stopGatewayHealthMonitor()
-    const pid = gatewayProcess?.pid || await gatewayListenerPidForPort(options.gatewayHttpPort).catch(() => null)
-    if (gatewayProcess?.pid) {
-      await options.terminateProcessTree(gatewayProcess.pid, 'plugin install repair', true).catch((error) => {
-        actions.push(`gateway process stop warning: ${String(error)}`)
-      })
-    }
-    const released = await options.tryReleaseGatewayPort().catch((error) => ({ released: false, detail: String(error) }))
-    gatewayProcess = null
-    gatewayRestartCount = 0
-    gatewayListenerPidCache = null
-    actions.push(`paused gateway during plugin install repair${pid ? ` pid=${pid}` : ''}; ${released.detail}`)
-  }
-
-  function resumeAfterPluginInstallRepair(actions: string[]) {
-    resumeAutoRestart()
-    actions.push('resumed gateway auto-start after plugin install repair')
   }
 
   async function withGatewayStoppedForPluginMutation<T>(
@@ -1576,7 +1658,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           'lifecycle',
           `${reason}: requested graceful Gateway shutdown${gracefulStop.detail ? `; ${gracefulStop.detail}` : ''}`,
         )
-        let deadline = Date.now() + PLUGIN_MUTATION_DRAIN_TIMEOUT_MS
+        let deadline = Date.now() + GATEWAY_RESTART_GRACEFUL_STOP_TIMEOUT_MS
         while (Date.now() <= deadline && options.isPidAlive(managedPid)) {
           await options.delayMs(Math.min(options.startupHealthPollMs, Math.max(1, deadline - Date.now())))
         }
@@ -1677,11 +1759,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     pauseAutoRestart,
     pauseAutoRestartForInvalidConfig,
     pauseAutoRestartForRuntimeUnavailable,
-    pauseForPluginInstallRepair,
     restartDiagnostics,
     restartLifecycleTimelineWithMemory,
-    resumeAfterPluginInstallRepair,
     resumeAutoRestartAfterConfigRepair,
+    resumeAfterTrafficGate: resumeAutoRestart,
     startGatewayHealthMonitor,
     stopGateway,
     stopGatewayHealthMonitor,

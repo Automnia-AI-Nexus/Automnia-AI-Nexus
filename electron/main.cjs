@@ -2605,9 +2605,7 @@ async function prepareManagedPortsForStartup() {
   let lastError = null
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      await cleanupAppOwnedHelpers(`startup cleanup attempt ${attempt}`)
       await ensurePortAvailable(APP_PORT, 'Control Center API', `startup repair attempt ${attempt}`)
-      await ensurePortAvailable(GATEWAY_PORT, 'OpenClaw Gateway', `startup repair attempt ${attempt}`)
       return
     } catch (err) {
       lastError = err
@@ -4604,6 +4602,7 @@ app.whenReady().then(async () => {
     process.env.OPENCLAW_CONFIG_PATH = path.join(openclawStateDir, 'openclaw.json')
     process.env.OPENCLAW_GATEWAY_LOG_PATH = path.join(openclawStateDir, 'gateway.log')
     process.env.CONTROL_CENTER_AUTOSTART_GATEWAY = process.env.CONTROL_CENTER_AUTOSTART_GATEWAY || '1'
+    process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP = process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP || '1'
     if (openclawRuntime) process.env.OPENCLAW_BIN = openclawRuntime
 
     const bundledNode = preferBundledNodeRuntime()

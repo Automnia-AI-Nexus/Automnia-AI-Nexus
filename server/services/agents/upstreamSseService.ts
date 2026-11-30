@@ -1,16 +1,62 @@
 export type UpstreamSseFrame = { event?: string; data: string }
 
-function parseFrames(buffer: string, flush = false): { frames: UpstreamSseFrame[]; rest: string } {
+// Permit framing fields in addition to the data budget, but never parse an
+// arbitrarily large completed frame just because its data field is short.
+const FRAME_METADATA_ALLOWANCE_CHARS = 65_536
+type ParsedFrame = UpstreamSseFrame | null
+
+function frameMetadataAllowance(maxFrameChars: number) {
+  // Keep small caller-supplied limits small while allowing normal SSE fields.
+  return Math.min(FRAME_METADATA_ALLOWANCE_CHARS, Math.max(256, maxFrameChars))
+}
+
+function partialFrameExceedsDataLimit(buffer: string, maxFrameChars: number) {
+  // A trailing CR may become a CRLF when the next chunk arrives.
+  const trailingCr = buffer.endsWith('\r')
+  const length = trailingCr ? buffer.length - 1 : buffer.length
+  let start = 0
+  let dataLength = 0
+  let hasData = false
+  while (start <= length) {
+    const newline = buffer.indexOf('\n', start)
+    const end = newline < 0 || newline >= length ? length : newline
+    let contentStart = -1
+    if (buffer.startsWith('data:', start)) {
+      contentStart = start + 5
+      if (buffer.charCodeAt(contentStart) === 32) contentStart += 1
+    } else if (end - start === 4 && buffer.startsWith('data', start) && (end < length || trailingCr)) {
+      contentStart = end
+    }
+    if (contentStart !== -1) {
+      if (hasData) dataLength += 1
+      dataLength += Math.max(0, end - contentStart)
+      if (dataLength > maxFrameChars) return true
+      hasData = true
+    }
+    if (end === length) break
+    start = end + 1
+  }
+  return false
+}
+
+function parseFrames(buffer: string, maxFrameChars: number, flush = false): { frames: ParsedFrame[]; rest: string } {
   const hasTrailingCr = !flush && buffer.endsWith('\r')
   const slice = hasTrailingCr ? buffer.slice(0, -1) : buffer
   const normalized = slice.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
-  const frames: UpstreamSseFrame[] = []
+  const rawFrameLimit = maxFrameChars + frameMetadataAllowance(maxFrameChars)
+  const frames: ParsedFrame[] = []
   let cursor = 0
   while (true) {
     const boundary = normalized.indexOf('\n\n', cursor)
     if (boundary === -1) break
-    const rawFrame = normalized.slice(cursor, boundary)
+    const frameStart = cursor
     cursor = boundary + 2
+    if (boundary - frameStart > rawFrameLimit) {
+      // Defer the error until delivery, so an earlier terminal frame wins.
+      frames.push(null)
+      continue
+    }
+    const rawFrame = normalized.slice(frameStart, boundary)
     const dataLines: string[] = []
     let event: string | undefined
     for (const line of rawFrame.split('\n')) {
@@ -35,8 +81,9 @@ export async function readUpstreamSse(
   let buffer = ''
   let reachedEof = false
   let receivedChars = 0
-  const deliver = (frames: UpstreamSseFrame[]) => {
+  const deliver = (frames: ParsedFrame[]) => {
     for (const frame of frames) {
+      if (frame === null) throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars plus its metadata allowance.`)
       if (frame.data.length > maxFrameChars) throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars.`)
       if (frame.data.trim() === '[DONE]') return 'done' as const
       if (onFrame(frame) === false) return 'handler' as const
@@ -54,14 +101,18 @@ export async function readUpstreamSse(
       receivedChars += decoded.length
       if (receivedChars > maxStreamChars) throw new Error(`Streaming response exceeded the ${maxStreamChars}-character safety limit.`)
       buffer += decoded
-      const parsed = parseFrames(buffer)
+      const parsed = parseFrames(buffer, maxFrameChars)
       buffer = parsed.rest
       const terminal = deliver(parsed.frames)
       if (terminal !== true) return terminal
-      if (buffer.length > maxFrameChars) throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars without an SSE boundary.`)
+      const partialLength = buffer.endsWith('\r') ? buffer.length - 1 : buffer.length
+      if (partialLength > maxFrameChars + frameMetadataAllowance(maxFrameChars)
+        || (partialLength > maxFrameChars && partialFrameExceedsDataLimit(buffer, maxFrameChars))) {
+        throw new Error(`Streaming response frame exceeded ${maxFrameChars} chars without an SSE boundary.`)
+      }
     }
     buffer += decoder.decode()
-    const terminal = deliver(parseFrames(`${buffer}\n\n`, true).frames)
+    const terminal = deliver(parseFrames(`${buffer}\n\n`, maxFrameChars, true).frames)
     return terminal === true ? 'eof' as const : terminal
   } finally {
     try {

@@ -234,14 +234,34 @@ export function NexusShell() {
   // Runtime status is useful context, not a frame-by-frame feed. Keep the
   // Monitor responsive without repeatedly waking the Gateway and renderer on
   // lower-powered PCs; polling also pauses when the window is not focused.
-  const runtimeSummaryPollInterval = tab === 'monitor' ? 15000 : 30000
+  const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
+  const gateway = runtimeStatus?.gateway
   const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
-  const gatewayOnline = Boolean(runtimeStatus?.gateway.healthy && !gatewayReconnecting)
+  const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
   const gatewayWaiting = !gatewayOnline && (gatewayReconnecting || runtimeStatus?.gateway.processRunning)
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
-    || 'OpenClaw is applying startup migrations. The Gateway may restart several times while this completes.'
+    || 'OpenClaw is applying startup migrations.'
+  const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
+  const gatewayStarting = !gatewayOnline && !gatewayRecovering && gateway?.state === 'starting'
+  const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
+    : runtimeError ? 'UNKNOWN'
+      : gatewayOnline ? 'ON'
+        : gatewayRecovering ? 'RECOVERING'
+          : gatewayStarting ? 'STARTING'
+            : gatewayWaiting ? 'WAIT'
+              : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
+                : gateway ? 'OFF' : '...'
+  const gatewayWarning = Boolean(runtimeError || (gateway && !gatewayOnline))
+  const gatewayStatusMessage = gatewayMigration ? gatewayMigrationMessage
+    : runtimeError ? 'Gateway status is unavailable. Reconnecting to the local runtime.'
+      : gatewayRecovering ? 'The gateway went offline. Recovering automatically.'
+        : gatewayStarting ? 'The gateway is starting.'
+          : gatewayReconnecting ? 'Chat transport is reconnecting while the Gateway process stays running.'
+            : gatewayWaiting ? 'Gateway is running; waiting for health confirmation.'
+          : gateway?.state === 'unresponsive' ? 'The gateway is running but is not responding.'
+            : 'The gateway is offline. Open the Runtime Monitor for details.'
   const cronJobs = runtimeStatus?.shifts?.active ?? EMPTY_RUNTIME_CRON_JOBS
   const cronStatusUnavailable = Boolean(runtimeStatus?.shifts?.error)
   const activeCronCount = runtimeStatus?.shifts?.activeCount ?? cronJobs.length
@@ -632,6 +652,11 @@ export function NexusShell() {
       </aside>
 
       <main id="automnia-main" tabIndex={-1} data-workspace={tab} className="dy-app-main mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8">
+        {tab === 'chat' && gatewayWarning && (
+          <div className="dy-workspace-context__state" data-state={gatewayStarting || gatewayRecovering ? 'active' : 'offline'} role="status">
+            {gatewayStatusMessage}
+          </div>
+        )}
         {/* Workspace header */}
         {tab !== 'chat' && <section className="dy-workspace-context" data-workspace={tab} aria-labelledby="automnia-workspace-title">
           <div className="dy-workspace-context__copy">
@@ -679,14 +704,14 @@ export function NexusShell() {
                 showDot={false}
               />
               <StatusChip
-                className={gatewayMigration ? 'badge badge--warn dy-status-chip' : gatewayOnline ? 'badge badge--success dy-status-chip' : 'badge dy-status-chip'}
+                className={gatewayWarning ? 'badge badge--warn dy-status-chip' : gatewayOnline ? 'badge badge--success dy-status-chip' : 'badge dy-status-chip'}
                 data-indicator="gateway"
-                data-tone={gatewayMigration ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
+                data-tone={gatewayWarning ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : runtimeStatus ? 'offline' : 'loading'}
-                tone={gatewayMigration || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
-                value={gatewayMigration ? 'MIGRATING' : gatewayOnline ? 'ON' : gatewayWaiting ? 'WAIT' : runtimeStatus ? 'OFF' : '...'}
-                title={gatewayMigration ? gatewayMigrationMessage : gatewayReconnecting ? 'Chat transport is reconnecting. The Gateway process is kept running.' : gatewayWaiting ? 'Gateway is running; waiting for health confirmation.' : undefined}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
+                tone={gatewayWarning || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
+                value={gatewayStatusLabel}
+                title={gatewayWarning ? gatewayStatusMessage : undefined}
                 live
                 showDot={false}
               />

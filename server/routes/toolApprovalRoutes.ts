@@ -51,24 +51,42 @@ export function registerToolApprovalRoutes(app: Express, options: {
     }
   })
   app.get('/api/tool-approvals', async (_req, res) => {
+    const controller = new AbortController()
+    const abortOnClientDisconnect = () => {
+      if (!res.writableEnded) controller.abort()
+    }
+    res.once('close', abortOnClientDisconnect)
     try {
-      const pending = await options.request('exec.approval.list', {})
-      const snapshot = await options.request('exec.approvals.get', {}) as { file?: { agents?: Record<string, { security?: string; ask?: string }> } }
+      if (res.destroyed) controller.abort()
+      if (controller.signal.aborted) return
+      const readOptions = { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS, signal: controller.signal }
+      const pending = await options.request('exec.approval.list', {}, readOptions)
+      if (controller.signal.aborted) return
+      // The policy snapshot is only needed to classify existing approvals.
+      if (Array.isArray(pending) && pending.length === 0) return apiSuccess(res, { pending: [] })
+      const snapshot = await options.request('exec.approvals.get', {}, readOptions) as { file?: { agents?: Record<string, { security?: string; ask?: string }> } }
+      if (controller.signal.aborted) return
       const agents = snapshot.file?.agents || {}
       const visible = []
       for (const item of (Array.isArray(pending) ? pending : [])) {
+        if (controller.signal.aborted) return
         const agentId = (item as { request?: { agentId?: unknown } })?.request?.agentId
         const policy = typeof agentId === 'string' ? agents[agentId] : undefined
         if (policy?.security === 'full' && policy.ask === 'off') {
           // An old turn can retain Ask policy after Full access is saved. Do
           // not hide a live waiter: cancel its stale authorization explicitly.
           // Never replay the command or bypass the runtime's policy snapshot.
-          await options.request('exec.approval.resolve', { id: item.id, decision: 'deny' })
+          // Once dispatched, let this mutation settle even if the UI leaves.
+          await options.request('exec.approval.resolve', { id: item.id, decision: 'deny' }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
         } else visible.push(item)
       }
+      if (controller.signal.aborted) return
       return apiSuccess(res, { pending: visible })
     } catch {
+      if (controller.signal.aborted) return
       return apiFailure(res, 503, 'approval_service_unavailable', 'Tool approvals are unavailable while the Gateway is starting. Retry when it is ready.')
+    } finally {
+      res.off('close', abortOnClientDisconnect)
     }
   })
   app.post('/api/tool-approvals/:id/resolve', async (req, res) => {

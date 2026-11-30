@@ -111,8 +111,9 @@ import {
   type NexusPersistedPayload,
 } from './nexusPersistence'
 import { redactDiagnosticText, safeDiagnosticPayload } from '../utils/diagnosticRedaction'
+import { createLatestValueScheduler } from '../utils/latestValueScheduler'
 import { isGatewayRunStatusTelemetry } from '../utils/gatewayEventTelemetry'
-import { acceptActivityEvent, activityTypeForOperationalText, activityTypeFromGatewayFrame, compactLine, progressTextFromFrame, redactActivityText, safeActivityPayload, severityForActivity, surfaceForActivity } from './runtimeActivity'
+import { acceptActivityEvent, activityDedupeKey, activityTypeForOperationalText, activityTypeFromGatewayFrame, compactLine, progressTextFromFrame, redactActivityText, safeActivityPayload, severityForActivity, surfaceForActivity } from './runtimeActivity'
 import type {
   AgentMessage,
   AgentMessageKind,
@@ -1988,6 +1989,12 @@ export const useNexusStore = create<NexusState>()(
           let finalPayload: AT | null = null
           let lastStreamError = ''
           let liveStarted = false
+          // Token deltas can arrive much faster than the renderer can usefully
+          // paint them. Keep the latest text, but make terminal/error state
+          // synchronous so a final answer or partial failure is never delayed.
+          const streamResponseScheduler = createLatestValueScheduler<string>((response) => {
+            upsertLiveResponse(response, true, Date.now() - start, true)
+          })
           const ensureLiveStarted = (placeholder = '') => {
             if (liveStarted) return
             liveStarted = true
@@ -2026,7 +2033,8 @@ export const useNexusStore = create<NexusState>()(
             if (event === 'start') {
               captureStreamMeta(data)
               ensureLiveStarted('')
-              addLiveActivity('run.started', 'Agent started working.', 'control-center.sse.start', {
+              const startMessage = liveTransport === 'gateway-chat' ? 'Agent session is preparing.' : 'Agent started working.'
+              addLiveActivity('run.started', startMessage, 'control-center.sse.start', {
                 payload: streamPayload(data),
                 refresh: true,
               })
@@ -2113,10 +2121,14 @@ export const useNexusStore = create<NexusState>()(
               } else if (accumulated.length < MAX_LIVE_RESPONSE_TEXT_CHARS) {
                 accumulated += text.slice(0, MAX_LIVE_RESPONSE_TEXT_CHARS - accumulated.length)
               }
-              upsertLiveResponse(accumulated, true, Date.now() - start, true)
+              // Preserve partial output for immediate error recovery even when
+              // its render update is coalesced into the next short frame.
+              liveResponseText = accumulated
+              streamResponseScheduler.push(accumulated)
               return
             }
             if (event === 'error') {
+              streamResponseScheduler.cancel()
               captureStreamMeta(data)
               const displayMessage = typeof data.message === 'string' && data.message.trim()
                 ? data.message.trim()
@@ -2163,6 +2175,7 @@ export const useNexusStore = create<NexusState>()(
             }
           }
           const complete = (res: Response): { payload: AT; responseOk: boolean; streamed: boolean } => {
+            streamResponseScheduler.cancel()
             const payload: AT = finalPayload || {
               ok: false,
               reply: lastStreamError || 'Streaming response ended without a final payload. Check Agent Activity before retrying.',
@@ -2188,6 +2201,7 @@ export const useNexusStore = create<NexusState>()(
           return {
             onFrame: consumeFrame,
             complete,
+            dispose: () => streamResponseScheduler.cancel(),
           }
         }
         const postJson = async (msg: string, forceOpenClawRuntime = false): Promise<{ payload: AT; responseOk: boolean; streamed: boolean }> => {
@@ -2244,10 +2258,12 @@ export const useNexusStore = create<NexusState>()(
           const releaseController = trackActiveAgentTurnController(aid, controller)
           const requestTimeoutMs = 6 * 60 * 60 * 1000
           const timer = window.setTimeout(() => controller.abort(), requestTimeoutMs)
+          let streamProjector: ReturnType<typeof createControlStreamProjector> | null = null
           try {
             locallyObservedResponseIds.add(liveResponseId)
             localResponseAgents.set(liveResponseId, aid)
-            const streamProjector = createControlStreamProjector()
+            const projector = createControlStreamProjector()
+            streamProjector = projector
             return await sendStreamingAgentTurn(
               {
                 responseId: liveResponseId,
@@ -2265,12 +2281,13 @@ export const useNexusStore = create<NexusState>()(
               },
               {
                signal: controller.signal,
-                onFrame: (frame) => streamProjector.onFrame(frame.event, frame.data),
-                onStreamComplete: streamProjector.complete,
+                onFrame: (frame) => projector.onFrame(frame.event, frame.data),
+                onStreamComplete: projector.complete,
                 fallbackPayload: fallback,
               },
             )
           } catch (streamError) {
+            streamProjector?.dispose()
             // A Gateway stream can close after the server has accepted and
             // started the run. Retrying the same prompt through the buffered
             // endpoint here would create a second background task while the
@@ -2291,6 +2308,7 @@ export const useNexusStore = create<NexusState>()(
               ].join('\n'))
             }
           } finally {
+            streamProjector?.dispose()
             locallyObservedResponseIds.delete(liveResponseId)
             localResponseAgents.delete(liveResponseId)
             releaseController()
@@ -2756,13 +2774,20 @@ export const useNexusStore = create<NexusState>()(
             }
 
             const ok = eventName === 'error' ? false : isTerminal ? frame.ok !== false : existing?.ok ?? true
+            // A late transport error must not replace a confirmed successful answer.
+            if (existing?.streaming === false && existing.ok && isTerminal && !ok) return s
             const response = frame.snapshot ? (!ok && isTerminal ? streamFailureText(frame.text || '', frame.failureDetail || frame.message || frame.error || frame.detail || frame.reply || '') : frame.text || '') : eventName === 'delta'
               ? frame.replace
                 ? text
                 : `${existing?.response || ''}${text}`
-              : isTerminal && text
-                ? text
-                : existing?.response || ''
+              : isTerminal && !ok
+                ? streamFailureText(
+                    existing?.response || ((frame.failureDetail || frame.error || frame.message || frame.detail) ? frame.text || frame.reply || '' : ''),
+                    frame.failureDetail || frame.error || frame.message || frame.detail || frame.reply || text,
+                  )
+                : isTerminal && text
+                  ? text
+                  : existing?.response || ''
             if (existing?.streaming === false && eventName === 'final' && (!text || response === existing.response)) return s
             const failureKind = frame.failureKind || (!ok && isTerminal ? inferFailureKind(response || text) : isTerminal && ok ? undefined : existing?.failureKind)
             const responseModelId = modelId || existing?.modelId || s.agents.find((entry) => entry.id === agentId)?.model?.primary?.trim() || undefined

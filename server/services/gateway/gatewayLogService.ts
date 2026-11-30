@@ -39,6 +39,10 @@ export type GatewayActivitySummary = {
 
 const MAX_CHANNEL_ACTIVITY_HISTORY = 100
 
+export function isRepeatedNodeFileDescriptorWarning(message: string) {
+  return /^\(node:\d+\) Warning: File descriptor \d+ closed but not opened in unmanaged mode$/u.test(message.trim())
+}
+
 // These are Gateway-internal chat surfaces, not external messaging channels.
 // WebChat/Control UI activity is already represented by the agent response
 // stream and must not leak into the Channel Traffic operational feed.
@@ -501,6 +505,8 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   function isGatewayMonitorNoise(value: string) {
     const message = normalizeGatewayLogDisplayMessage(gatewayLogPayloadMessage(value)).message.replace(/\s+/g, ' ').trim()
     if (!message) return true
+    if (/^(?:\[gateway(?:-err)?\]\s*)?startup phase:/iu.test(message)) return true
+    if (isRepeatedNodeFileDescriptorWarning(message)) return true
     if (isNodeDeprecationWarningLine(message)) return true
     if (isGatewayInternalDiagnosticMessage(message)) return true
     if (/^\[clawtalk\]\s+\[MissionObserver\]\s+(?:No running missions found\.?|Started\b.*|Stopped\.?)$/iu.test(message)) return true

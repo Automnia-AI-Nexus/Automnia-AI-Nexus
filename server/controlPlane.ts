@@ -8,8 +8,10 @@ import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisi
 import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot } from './services/filesystem/configMerge'
 import { writeBoundedSseEvent } from './services/agents/downstreamSse'
 import { boundConversationMessages } from './services/agents/conversationBudgetService'
-import { readCompatibleSseCompletion, readUpstreamSse } from './services/agents/upstreamSseService'
+import { readCompatibleSseCompletion } from './services/agents/upstreamSseService'
 import { readResponsesSseCompletion } from './services/agents/responsesSseService'
+import { readGeminiSseCompletion } from './services/agents/geminiSseService'
+import { readAnthropicSseCompletion } from './services/agents/anthropicSseService'
 import {
   appendBoundedProcessOutput,
   DEFAULT_PROCESS_OUTPUT_LIMIT_CHARS,
@@ -26,9 +28,11 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   CONTROL_CENTER_STATE_KEYS,
+  compactRuntimeLedgerAfterShutdown,
   createRuntimeLedgerStore,
   runtimeLedgerPathsForStateRoot,
   runtimeMonitorClearMarkerPath,
+  scheduleGatewayLogMaintenance,
   scheduleLegacyRuntimeLedgerImport,
 } from './state/runtimeLedgerStore'
 import { apiFailure, installControlPlaneErrorHandler, installControlPlaneHttp } from './controlPlaneHttp'
@@ -4330,11 +4334,14 @@ async function readLiveGatewaySessionLockCount(): Promise<number | null> {
 }
 
 async function activeGatewayAgentRunCount(): Promise<number | null> {
-  const trackedRuns = Math.max(activeOpenClawRuns.size, gatewayChatService.runtimeSnapshot().activeRuns)
+  const activeRuns = () => Math.max(activeOpenClawRuns.size, gatewayChatService.runtimeSnapshot().activeRuns)
+  const trackedBeforeScan = activeRuns()
+  if (trackedBeforeScan > 0) return trackedBeforeScan
   const restartAdmissionPaused = gatewayLifecycleRef.current?.isGatewayRestartAdmissionPaused() === true
   const sessionLocks = restartAdmissionPaused
     ? await readLiveGatewaySessionLockCount()
     : await readActiveGatewaySessionLockCount()
+  const trackedRuns = activeRuns()
   return sessionLocks === null ? (trackedRuns > 0 ? trackedRuns : null) : Math.max(trackedRuns, sessionLocks)
 }
 
@@ -4348,6 +4355,7 @@ const gatewayLifecycle = createGatewayLifecycleService({
   startupHealthConfirmTimeoutMs: GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS,
   startupHealthPollMs: GATEWAY_STARTUP_HEALTH_POLL_MS,
   startupMaintenanceMode: CONTROL_CENTER_GATEWAY_STARTUP_MAINTENANCE,
+  isGatewayStartAllowed: () => !licenseService.getTrafficGate().blocked,
   isShuttingDown: () => shuttingDown,
   isOpenClawRuntimeAvailable,
   openClawRuntimeUnavailableMessage,
@@ -4381,6 +4389,13 @@ const gatewayLifecycle = createGatewayLifecycleService({
   refreshOpenClawPluginRegistry,
   ensureGatewayStartupPluginDefaults,
   prepareOpenClawConfigForGatewayStartup,
+  repairGatewayDatabase: async () => {
+    pushGatewayLog('lifecycle', 'Running OpenClaw Doctor to repair agent database startup.')
+    const result = await runOpenClaw(['doctor', '--fix', '--non-interactive', '--yes', '--no-workspace-suggestions'], 10 * 60_000)
+    const detail = compactOpenClawCommandOutput(result, `OpenClaw Doctor exited ${result.code}`)
+    pushGatewayLog('lifecycle', result.code === 0 ? 'OpenClaw Doctor completed agent database repair.' : `OpenClaw Doctor could not repair the database: ${detail}`, result.code === 0 ? undefined : 'warning')
+    return result.code === 0
+  },
   isInvalidOpenClawConfigText,
   scheduleOpenClawSessionLockSweep,
   sweepOpenClawSessionLocks,
@@ -4405,21 +4420,21 @@ function stopGatewayHealthMonitor(): void {
   gatewayLifecycle.stopGatewayHealthMonitor()
 }
 
-async function ensureGatewayRunning(): Promise<void> {
+async function ensureGatewayRunning(explicit = false): Promise<void> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway start blocked by the Automnia traffic gate.', 'warning')
     return
   }
-  return gatewayLifecycle.ensureGatewayRunning()
+  return gatewayLifecycle.ensureGatewayRunning(explicit)
 }
 
 function stopGateway(): void {
   gatewayLifecycle.stopGateway()
 }
 
-async function stopGatewayRuntime(reason = 'manual stop') {
-  return gatewayLifecycle.stopGatewayRuntime(reason)
+async function stopGatewayRuntime(reason = 'manual stop', manual = true) {
+  return gatewayLifecycle.stopGatewayRuntime(reason, manual)
 }
 
 function gatewayStatusSnapshot(
@@ -6859,23 +6874,9 @@ async function streamAnthropicMessage(params: {
     signal: directProviderRequestSignal(params.signal),
   })
   await assertUpstreamOk(upstream, 'anthropic')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        type?: string
-        delta?: { type?: string; text?: string; thinking?: string }
-      }
-      if (payload.type !== 'content_block_delta' || payload.delta?.type !== 'text_delta') return
-      const text = payload.delta.text || ''
-      if (!text) return
-      reply += text
-      params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-    } catch {
-      // Ignore ping and unknown event frames.
-    }
+  return readAnthropicSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 async function streamGeminiContent(params: {
@@ -6914,27 +6915,9 @@ async function streamGeminiContent(params: {
     },
   )
   await assertUpstreamOk(upstream, 'google')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>
-      }
-      const finishReason = payload.candidates?.[0]?.finishReason
-      const text = (payload.candidates?.[0]?.content?.parts || [])
-        .map((part) => part.text || '')
-        .filter(Boolean)
-        .join('')
-      if (text) {
-        reply += text
-        params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      }
-      if (finishReason) return false
-    } catch {
-      // Ignore malformed upstream frames.
-    }
+  return readGeminiSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 function googleVertexBaseUrl(location: string) {
@@ -7171,27 +7154,9 @@ async function streamGoogleVertexContent(params: {
     signal: directProviderRequestSignal(params.signal),
   })
   await assertUpstreamOk(upstream, 'google-vertex')
-  let reply = ''
-  await readUpstreamSse(upstream, (frame) => {
-    try {
-      const payload = JSON.parse(frame.data) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>
-      }
-      const finishReason = payload.candidates?.[0]?.finishReason
-      const text = (payload.candidates?.[0]?.content?.parts || [])
-        .map((part) => part.text || '')
-        .filter(Boolean)
-        .join('')
-      if (text) {
-        reply += text
-        params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
-      }
-      if (finishReason) return false
-    } catch {
-      // Ignore malformed upstream frames.
-    }
+  return readGeminiSseCompletion(upstream, (text) => {
+    params.emit('delta', { text: redactHiddenReasoningAndSecrets(text) })
   })
-  return { content: reply }
 }
 
 type BufferedRuntimeReason = {
@@ -10469,9 +10434,8 @@ function automniaBillingRouteSnapshot(config: OpenClawConfigFile | null | undefi
  *
  * Older installs registered Gemini 3.6 Flash with `reasoning: false`, which
  * makes OpenClaw reject every enabled thinking level locally. If that legacy
- * definition is still loaded by a healthy Gateway, hot-reload the corrected
- * profile first and restart only if the Gateway does not confirm it, so the
- * user never receives that configuration error.
+ * definition is still loaded by a healthy Gateway, apply the corrected profile
+ * through config.patch and leave a diagnostic when the live refresh fails.
  */
 async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfigFile) {
   const beforeRoute = automniaBillingRouteSnapshot(config)
@@ -10483,12 +10447,7 @@ async function synchronizeOpenClawBillingRouteForAgentRun(config: OpenClawConfig
   const hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || config)
   if (hotReload.ok) return
 
-  await tryRestartGatewayService({
-    force: true,
-    reason: 'hosted Gemini thinking profile synchronization',
-  }).catch((error) => {
-    console.warn('[hosted-gemini-thinking] failed to restart gateway after profile synchronization:', error)
-  })
+  pushGatewayLog('lifecycle', 'The hosted Gemini profile is saved. Restart Gateway from the Runtime Monitor if the running gateway still uses the older profile.', 'warning')
 }
 
 async function ensureOpenclawAgentRunConfigDefaults(agentId?: string) {
@@ -10695,7 +10654,6 @@ pluginInstallService = createPluginInstallService({
     gatewayLifecycle.withGatewayStoppedForPluginMutation(reason, operation),
   listPluginControls,
   openClawConfigNeedsCodexPlugin,
-  pauseGatewayForPluginInstallRepair: (actions) => gatewayLifecycle.pauseForPluginInstallRepair(actions),
   persistTrustedPluginAllowlist,
   readOpenclawConfig,
   readPluginRuntimeState,
@@ -10706,7 +10664,6 @@ pluginInstallService = createPluginInstallService({
   repairClawTalkPluginManifestContracts,
   repairCodexPluginPostInstallState,
   resolveBundledCodexPluginRoot,
-  resumeGatewayAfterPluginInstallRepair: (actions) => gatewayLifecycle.resumeAfterPluginInstallRepair(actions),
   runOpenClaw,
   schedulePluginGatewayRestart,
   setOpenClawPluginEnabled,
@@ -18915,6 +18872,7 @@ const runtimeRecoveryService = createRuntimeRecoveryService({
   closeOAuthCallbackServersForProcessExit,
   closeOAuthCallbackServersForShutdown,
   closeRuntimeLedger: runtimeLedgerStore.close,
+  compactRuntimeLedgerAfterShutdown,
   getActiveOpenClawRunCount: () => activeOpenClawRuns.size,
   getRecentOpenClawRunCount: () => recentOpenClawRuns.length,
   invalidateGatewayLedgerSnapshotCache,
@@ -18950,7 +18908,7 @@ const runtimeActionService = createRuntimeActionService({
   abortStaleGatewayChatWaiters,
   cleanupOpenClawSessionLocks,
   closeRuntimeSessions,
-  ensureGatewayRunning,
+  ensureGatewayRunning: () => ensureGatewayRunning(true),
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   gatewayListenerPidForPort,
   gatewayStatusSnapshot,
@@ -19779,14 +19737,17 @@ const streamProviderAgentTurn = agentStreamingService.streamProviderAgentTurn
 let billingRouteSyncPromise: Promise<void> = Promise.resolve()
 let billingRouteSyncLoop: Promise<void> | null = null
 let billingRouteSyncVersion = 0
+let billingRouteRestartRequested = false
+let billingRouteGatewayConfirmationPending = false
 let gatewayPausedForTrafficGate = false
 
-async function synchronizeBillingRoutePass(version: number) {
+async function synchronizeBillingRoutePass(version: number, allowRestart: boolean) {
   const beforeConfig = await readOpenclawConfig().catch(() => null)
   const beforeRoute = automniaBillingRouteSnapshot(beforeConfig)
   await synchronizeOpenClawBillingRoute()
   const afterConfig = await readOpenclawConfig().catch(() => null)
   const afterRoute = automniaBillingRouteSnapshot(afterConfig)
+  billingRouteGatewayConfirmationPending ||= beforeRoute !== afterRoute || allowRestart
 
   // A newer request owns the desired state. Do not restart the Gateway for a
   // superseded route; the loop will apply only the latest policy next.
@@ -19795,7 +19756,7 @@ async function synchronizeBillingRoutePass(version: number) {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     gatewayPausedForTrafficGate = true
-    await stopGatewayRuntime('Automnia traffic gate blocked Gateway and channel traffic').catch((error) => {
+    await stopGatewayRuntime('Automnia traffic gate blocked Gateway and channel traffic', false).catch((error) => {
       pushGatewayLog('stderr', `Gateway stop for the Automnia traffic gate failed: ${String(error)}`, 'warning')
     })
     pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway and channel traffic paused by the Automnia traffic gate.', 'warning')
@@ -19803,6 +19764,7 @@ async function synchronizeBillingRoutePass(version: number) {
   }
   if (gatewayPausedForTrafficGate) {
     gatewayPausedForTrafficGate = false
+    gatewayLifecycle.resumeAfterTrafficGate()
     await ensureGatewayRunning()
     startGatewayHealthMonitor()
   }
@@ -19811,7 +19773,7 @@ async function synchronizeBillingRoutePass(version: number) {
   // through the authenticated config.patch RPC, which OpenClaw hot-reloads
   // for models and agents. A full restart is reserved for a failed patch or a
   // Gateway that cannot confirm the exact route.
-  if (beforeRoute !== afterRoute) {
+  if (billingRouteGatewayConfirmationPending) {
     let hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || await readOpenclawConfig())
     if (version !== billingRouteSyncVersion) return
     if (!hotReload.ok) {
@@ -19834,6 +19796,10 @@ async function synchronizeBillingRoutePass(version: number) {
       }
     }
     if (!hotReload.ok) {
+      if (!allowRestart) {
+        pushGatewayLog('lifecycle', `Gateway could not confirm the billing route update. ${trimTask(hotReload.detail, 240)}`, 'warning')
+        throw new Error('OpenClaw could not confirm the current billing route. Retry the setting or restart Gateway from the Runtime Monitor.')
+      }
       pushGatewayLog(
         'lifecycle',
         `Usage priority changed; Gateway hot reload was unavailable, so Automnia is restarting the Gateway automatically. ${trimTask(hotReload.detail, 240)}`,
@@ -19850,27 +19816,31 @@ async function synchronizeBillingRoutePass(version: number) {
       pushGatewayLog('lifecycle', `Usage priority route active before the next agent call (${hotReload.elapsedMs}ms).`)
       console.log(`[license-restart] ${hotReload.detail} in ${hotReload.elapsedMs}ms`)
     }
+    if (version === billingRouteSyncVersion) billingRouteGatewayConfirmationPending = false
   } else {
     console.log('[license-restart] OpenClaw configuration did not change, skipping gateway restart')
   }
 }
 
-const synchronizeBillingRouteWithGateway = () => {
+const synchronizeBillingRouteWithGateway = (allowRestart = false) => {
   billingRouteSyncVersion += 1
+  billingRouteRestartRequested ||= allowRestart
   if (!billingRouteSyncLoop) {
     const loop = (async () => {
       while (true) {
         const version = billingRouteSyncVersion
         try {
-          await synchronizeBillingRoutePass(version)
+          await synchronizeBillingRoutePass(version, billingRouteRestartRequested)
         } catch (error) {
           // If another switch arrived while this pass failed, its desired
           // state is still actionable; retry the latest version instead of
           // surfacing a stale failure to the settings request.
           if (version !== billingRouteSyncVersion) continue
+          billingRouteRestartRequested = false
           throw error
         }
         if (version === billingRouteSyncVersion) {
+          billingRouteRestartRequested = false
           // A successful pass clears the barrier. If the loop rejects, the
           // rejected promise intentionally remains visible to agent turns so
           // they cannot run against an unconfirmed route.
@@ -19893,7 +19863,7 @@ const synchronizeBillingRouteWithGateway = () => {
 registerToolApprovalRoutes(app, {
   interruptAgent: (agentId) => gatewayChatService.interruptAgent(agentId),
   waitForAgentRunsToFinish: (agentId, timeoutMs) => gatewayChatService.waitForAgentRunsToFinish(agentId, timeoutMs),
-  request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient()).client.request(method, params, requestOptions),
+  request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient(requestOptions?.signal)).client.request(method, params, requestOptions),
   validAgent: async (id) => isValidAgentId(id) && !isRetiredAgentId(id) && (
     isImplicitMainAgentId(id) || Boolean((await readOpenclawConfig()).agents?.list?.some((entry) => entry.id === id))
   ),
@@ -20030,7 +20000,14 @@ registerAgentTurnRoutes(app, {
     }
     return 'Automnia credits are exhausted for the selected Automnia-only route. Automnia Relay agent runtime is paused. Open Settings → Account & License to refill credits, or switch Usage Priority to a provider route with fallback enabled.'
   },
-  awaitBillingRouteReady: () => billingRouteSyncPromise,
+  awaitBillingRouteReady: async () => {
+    try {
+      await billingRouteSyncPromise
+    } catch (error) {
+      if (!billingRouteGatewayConfirmationPending) throw error
+      await synchronizeBillingRouteWithGateway()
+    }
+  },
   billingRoutePresentation: () => {
     const status = licenseService.getStatus()
     const usagePriority = effectiveHostedUsagePriority()
@@ -20534,6 +20511,8 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   // Keep historical ledger migration out of the readiness path. It is safe to
   // resume in the background once the local desktop API is available.
   scheduleLegacyRuntimeLedgerImport()
+  scheduleGatewayLogMaintenance(() => !shuttingDown && !isAgentTurnExecuting()
+    && activeOpenClawRuns.size === 0 && gatewayChatRuntimeSnapshot().activeRuns === 0)
   void (async () => {
     try {
       await hydrateRecentOpenClawRunsFromLedger()
@@ -20547,9 +20526,6 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       }
     }
   })()
-  void sweepOpenClawSessionLocks('app startup', { minIntervalMs: 0, minAgeMs: 0 }).catch((error) => {
-    console.warn('[session-lock] startup cleanup skipped:', error)
-  })
   void ensureLocalAuthStoreLoaded()
     .then(async (store) => {
       if (!STARTUP_AUTH_PROFILE_SYNC) {

@@ -43,6 +43,7 @@ export type RuntimeRecoveryServiceOptions = {
   closeOAuthCallbackServersForProcessExit: (reason: string) => void
   closeOAuthCallbackServersForShutdown: (reason: string) => Promise<unknown>
   closeRuntimeLedger: () => void
+  compactRuntimeLedgerAfterShutdown?: () => Promise<void>
   getActiveOpenClawRunCount: () => number
   getRecentOpenClawRunCount: () => number
   invalidateGatewayLedgerSnapshotCache: () => void
@@ -145,6 +146,9 @@ export function createRuntimeRecoveryService(options: RuntimeRecoveryServiceOpti
         await attempt('mission lifecycle persistence flush', () => options.flushMissionPersistence!(), undefined)
       }
       await attempt('ledger close', () => options.closeRuntimeLedger(), undefined)
+      if (options.compactRuntimeLedgerAfterShutdown) {
+        await attempt('ledger space reclamation', () => options.compactRuntimeLedgerAfterShutdown!(), undefined)
+      }
       return {
         sessions,
         terminatedRuns,

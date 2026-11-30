@@ -13,6 +13,14 @@ test('diagnostics redact credentials and personal identifiers', () => {
   assert.deepEqual(safeDiagnosticPayload({ agentId: 'agent-a', password: 'bad', ok: true }), { agentId: 'agent-a', ok: true })
 })
 
+test('activity diagnostics retain finite stage timings but reject non-finite values', () => {
+  assert.deepEqual(
+    safeDiagnosticPayload({ phase: 'dispatch', elapsedMs: 145, elapsedSeconds: 0.145, detail: 'not on the allowlist' }),
+    { phase: 'dispatch', elapsedMs: 145, elapsedSeconds: 0.145 },
+  )
+  assert.deepEqual(safeDiagnosticPayload({ phase: 'dispatch', elapsedMs: Number.POSITIVE_INFINITY }), { phase: 'dispatch' })
+})
+
 test('diagnostics preserve ISO timestamps while redacting phone-like values', () => {
   const timestamp = '2026-08-22T16:35:41.000Z'
   const redacted = applyDiagnosticRedactions(`tool returned ${timestamp}; contact +1 (404) 555-1212`)

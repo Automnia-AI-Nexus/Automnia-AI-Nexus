@@ -237,7 +237,6 @@ test('idle reconnect failures do not create unhandled readiness rejections and s
   harness.service.stopClient('test complete')
   await delay()
 })
-
 test('a cancelled request does not prepare or dispatch Gateway work', async () => {
   const harness = createHarness()
   const controller = new AbortController()
@@ -531,6 +530,71 @@ test('tool stream forwards command input and output with its call identity', asy
   assert.equal(steps[1].data.toolOutput, 'hello')
   assert.equal(steps[0].data.activityType, 'tool.started')
   assert.equal(steps[1].data.activityType, 'tool.finished')
+  assert.equal(harness.service.abortRun(runId, 'test complete'), true)
+  await assert.rejects(turn, /stopped by operator/)
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('tool-heavy Gateway runs retain a bounded count instead of raw tool-event bodies', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const turn = harness.service.runTurn({
+    agentId: 'agent-tool-burst', message: 'inspect', sessionId: 'tool-burst', thinking: 'off', timeoutMs: 1_000, cwd: process.cwd(),
+  })
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = isRecord(send.params) && typeof send.params.idempotencyKey === 'string' ? send.params.idempotencyKey : ''
+  const rawOutput = 'diagnostic-output-'.repeat(4_000)
+  for (let index = 0; index < 300; index += 1) {
+    harness.clientOptions?.onEvent?.({ event: 'session.tool', payload: {
+      runId, toolName: 'files.search', toolCallId: `call-${index}`, state: 'running', output: rawOutput,
+    } })
+  }
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'finished' } } })
+
+  const result = await turn
+  assert.equal(JSON.parse(result.stdout).toolEventCount, 256)
+  harness.service.stopClient('test complete')
+})
+
+test('Gateway command activity redacts diagnostic text before it becomes a visible progress label', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const events: Array<{ event: string; data: Record<string, unknown> }> = []
+  const stream = harness.service.registerStreamObserver((event, data) => events.push({ event, data }))
+  const turn = harness.service.runTurn({
+    agentId: 'agent-redaction', agentName: 'Agent', message: 'inspect', sessionId: 'tool-redaction',
+    timeoutMs: 1_000, cwd: process.cwd(), streamObserverId: stream.observer.id,
+  })
+  await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+  const send = harness.requests.find((request) => request.method === 'chat.send')
+  const runId = isRecord(send?.params) && typeof send.params.idempotencyKey === 'string' ? send.params.idempotencyKey : ''
+
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'command', data: {
+    phase: 'failed', name: 'exec', toolCallId: 'call-redaction',
+    message: 'Remote command failed: secret-123 must not reach the activity timeline.',
+    result: 'token=secret-123',
+  } } })
+
+  const progress = events.find((entry) => entry.event === 'progress' && entry.data.toolId === 'call-redaction')
+  assert.ok(progress)
+  assert.doesNotMatch(String(progress.data.text), /secret-123/)
+  assert.doesNotMatch(String(progress.data.toolOutput), /secret-123/)
+  assert.match(String(progress.data.text), /\[redacted\]/)
+  assert.equal(progress.data.toolOutputTruncated, undefined)
+
+  harness.clientOptions?.onEvent?.({ event: 'session.tool', payload: {
+    runId,
+    state: 'running',
+    toolName: `secret-123-${'x'.repeat(500)}`,
+    toolCallId: 'call-long-name',
+  } })
+  const longNameProgress = events.find((entry) => entry.event === 'progress' && entry.data.toolId === 'call-long-name')
+  assert.ok(longNameProgress)
+  assert.doesNotMatch(String(longNameProgress.data.text), /secret-123/)
+  assert.doesNotMatch(String(longNameProgress.data.toolName), /secret-123/)
+  assert.equal(String(longNameProgress.data.toolName).length <= 160, true)
+  assert.equal(String(longNameProgress.data.text).length <= 220, true)
+
   assert.equal(harness.service.abortRun(runId, 'test complete'), true)
   await assert.rejects(turn, /stopped by operator/)
   stream.dispose()
