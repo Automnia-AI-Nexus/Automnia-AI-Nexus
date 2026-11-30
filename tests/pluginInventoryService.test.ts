@@ -45,6 +45,7 @@ function createHarness(options: HarnessOptions = {}) {
     writes: [] as Array<{ key: string; value: unknown; sourcePath?: string }>,
     warnings: [] as string[],
     runCount: 0,
+    runArgs: [] as string[][],
   }
   const workspaceRoot = options.workspaceRoot || process.cwd()
   const service = createPluginInventoryService({
@@ -58,8 +59,9 @@ function createHarness(options: HarnessOptions = {}) {
     readOpenclawConfig: async () => state.config,
     readPluginRuntimeState: async () => state.runtimeState,
     redactSensitiveText: redact,
-    runOpenClaw: async () => {
+    runOpenClaw: async (args) => {
       state.runCount += 1
+      state.runArgs.push([...args])
       return options.runResult || { code: 0, stdout: JSON.stringify({ plugins: [] }), stderr: '' }
     },
     warn: (message) => state.warnings.push(message),
@@ -156,6 +158,50 @@ test('plugin inventory lists configured, missing-auth, unavailable, failed, mana
   assert.equal(managedOff?.origin, 'managed')
   assert.equal(managedOff?.managed, true)
   assert.equal(managedOff?.status, 'disabled')
+})
+
+test('plugin inventory coalesces concurrent cold cache initialization', async () => {
+  const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'automnia-plugin-cold-cache-'))
+  try {
+    const pluginRoot = path.join(workspaceRoot, 'vendor', 'openclaw', 'dist', 'extensions', 'fixture')
+    await mkdir(pluginRoot, { recursive: true })
+    await writeFile(path.join(pluginRoot, 'openclaw.plugin.json'), JSON.stringify({ id: 'fixture' }), 'utf-8')
+    await writeFile(path.join(pluginRoot, 'package.json'), JSON.stringify({ name: '@automnia/fixture', version: '1.0.0' }), 'utf-8')
+
+    const { service, state } = createHarness({ workspaceRoot })
+    const [first, second] = await Promise.all([
+      service.listPluginControls(),
+      service.listPluginControls(),
+    ])
+    assert.equal(first.plugins.some((plugin) => plugin.id === 'fixture'), true)
+    assert.equal(second.plugins.some((plugin) => plugin.id === 'fixture'), true)
+    await service.refreshPluginListCache()
+
+    const cacheWrites = state.writes.filter((write) => write.key === 'pluginListCache')
+    assert.equal(state.runCount, 1)
+    assert.deepEqual(state.runArgs, [['plugins', 'list', '--json']], 'passive refresh must remain read-only')
+    assert.equal(cacheWrites.length, 2, 'one bootstrap write plus one coalesced OpenClaw refresh')
+  } finally {
+    await rm(workspaceRoot, { recursive: true, force: true })
+  }
+})
+
+test('plugin inventory does not refresh a fresh disk cache on a passive read', async () => {
+  const { service, state } = createHarness()
+  state.records.set('pluginListCache', {
+    version: 1,
+    source: 'openclaw',
+    refreshedAt: Date.now(),
+    rawPlugins: [{ id: 'cached-plugin', name: 'cached-plugin' }],
+    scanDurationMs: 5,
+    scanComplete: true,
+  })
+
+  const controls = await service.listPluginControls()
+
+  assert.equal(controls.plugins.some((plugin) => plugin.id === 'cached-plugin'), true)
+  assert.equal(controls.cache.refreshing, false)
+  assert.equal(state.runCount, 0)
 })
 
 test('plugin inventory falls back to bundled manifests and redacts CLI warnings', async () => {

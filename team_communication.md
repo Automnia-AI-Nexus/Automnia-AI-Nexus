@@ -532,3 +532,12 @@
 - Active leases through 12:30 EST: server/services/gateway/gatewayLifecycleService.ts,
   tests/gatewayLifecycleService.test.ts, docs/automnia-100-upgrade-sprint.md,
   and team_communication.md.
+
+## T-046 Current pulse (2026-11-30 14:10 EST)
+
+- Closed T-045: PR #192 merged to main as 84bb938e; all four required PR checks and all four post-merge workflows passed. No live Gateway restart was performed.
+- Reproduced a cold plugin-inventory race (candidate 50): two concurrent first-time listPluginControls reads each scanned bundled manifests and wrote their own fallback cache before the OpenClaw list refresh. The new regression failed before the fix with three cache writes instead of the expected two.
+- Added a shared cold-bootstrap promise so concurrent callers share one disk-cache lookup and bundled-manifest scan. The refresh remains coalesced and read-only; the fake CLI log confirms the only command is plugins list --json. A separate regression preserves fresh disk-cache behavior without starting a refresh.
+- Verification: plugin inventory and plugin route tests 29/29; server TypeScript check; changed-file ESLint; plugin inventory smoke; runtime-status control-plane smoke; git diff --check. No live Gateway restart or provider-backed turn was run.
+- Current work is on codex/gateway-inventory-bootstrap-coalesce-20261130, based on 84bb938e. The focused commit and PR are next; hosted checks have not started.
+- Active leases through 15:30 EST: server/services/plugins/pluginInventoryService.ts, tests/pluginInventoryService.test.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md.

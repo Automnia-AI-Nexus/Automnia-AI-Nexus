@@ -525,12 +525,14 @@ measure or reproduce before modifying behavior.
     Work: centralize redaction fixtures for tokens, URLs, paths, and headers.
     Proof: snapshot suite has zero unredacted secret markers.
 
-50. [Evidence first, P1] Audit plugin inventory calls for startup side
-    effects.
+50. [Implemented, P1] Keep passive plugin inventory reads non-mutating and
+    coalesce cold cache initialization.
     Target: plugin inventory/runtime services.
-    Work: distinguish read-only inventory from repair/activation and never
-    invoke the latter for passive UI refresh.
-    Proof: fake CLI log shows no mutation command on refresh.
+    Work: simultaneous first-time inventory reads now share one disk-cache
+    lookup and bundled-manifest scan before publishing the process cache. The
+    background CLI refresh remains a read-only `plugins list --json` call.
+    Proof: a two-caller cold-cache regression verifies one bootstrap cache
+    write, one OpenClaw list refresh, and no mutation command.
 
 51. [Evidence first, P1] Avoid redundant model-catalog refreshes.
     Target: model catalog service and settings selectors.
