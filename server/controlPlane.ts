@@ -13299,15 +13299,112 @@ async function applyTelegramSettingsViaGateway(
   }
 }
 
-function billingRouteModelSnapshot(config: OpenClawConfigFile | null | undefined) {
+function billingRouteModelSnapshot(config: OpenClawConfigFile | null | undefined, agentIds?: Set<string>) {
+  const provider = config?.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]
+  const hostedModelIds = Array.isArray(provider?.models)
+    ? provider.models.map((entry) => rawProviderModelId(entry)).filter(Boolean).sort()
+    : []
+  const allowedHostedModelIds = Object.keys(config?.agents?.defaults?.models || {})
+    .filter((modelId) => isAutomniaOpenClawModel(modelId))
+    .sort()
   return JSON.stringify({
-    providerConfigured: Boolean(config?.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]),
+    hostedModelIds,
+    allowedHostedModelIds,
     defaults: config?.agents?.defaults?.model || null,
     telegramDefault: telegramBillingDefaultModel(config),
-    agents: (config?.agents?.list || [])
+    agents: agentEntriesFromLooseConfig(config || null)
+      .filter((agent) => !agentIds || agentIds.has(agent.id))
       .map((agent) => ({ id: agent.id, model: agent.model || null }))
       .sort((left, right) => left.id.localeCompare(right.id)),
   })
+}
+
+function buildBillingRouteGatewayPatch(
+  gatewayConfig: OpenClawConfigFile,
+  desiredConfig: OpenClawConfigFile,
+) {
+  const desiredDefaults = desiredConfig.agents?.defaults
+  const desiredAutomniaModel = desiredDefaults?.models?.[AUTOMNIA_OPENCLAW_MODEL]
+  const desiredTelegramDefault = telegramBillingDefaultModel(desiredConfig)
+  const desiredAgentIds = new Set((desiredConfig.agents?.list || []).map((agent) => agent.id))
+  const gatewayUsesAgentEntries = isLooseRecord(gatewayConfig.agents?.entries)
+  const replacePaths = gatewayUsesAgentEntries ? [] : [...BILLING_ROUTE_ARRAY_REPLACE_PATHS]
+  const addFallbackArrayReplacement = (
+    path: string,
+    before: OpenClawModelSelection | undefined,
+    after: OpenClawModelSelection | undefined,
+  ) => {
+    if (JSON.stringify(before?.fallbacks ?? null) !== JSON.stringify(after?.fallbacks ?? null)
+      && (Array.isArray(before?.fallbacks) || Array.isArray(after?.fallbacks))) {
+      replacePaths.push(`${path}.fallbacks`)
+    }
+  }
+  addFallbackArrayReplacement(
+    'agents.defaults.model',
+    gatewayConfig.agents?.defaults?.model,
+    desiredDefaults?.model,
+  )
+
+  const currentProviderModels = gatewayConfig.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]?.models
+  const desiredProviderModels = desiredConfig.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]?.models
+  if (JSON.stringify(currentProviderModels ?? null) !== JSON.stringify(desiredProviderModels ?? null)
+    && (Array.isArray(currentProviderModels) || Array.isArray(desiredProviderModels))) {
+    replacePaths.push(`models.providers.${AUTOMNIA_OPENCLAW_PROVIDER_ID}.models`)
+  }
+
+  const currentAgentEntries = isLooseRecord(gatewayConfig.agents?.entries) ? gatewayConfig.agents.entries : {}
+  const desiredAgentRoutePatch = gatewayUsesAgentEntries
+    ? Object.fromEntries((desiredConfig.agents?.list || []).map((agent) => {
+        const currentAgent = isLooseRecord(currentAgentEntries[agent.id])
+          ? currentAgentEntries[agent.id] as AgentConfigEntry
+          : undefined
+        addFallbackArrayReplacement(`agents.entries.${agent.id}.model`, currentAgent?.model, agent.model)
+        return [agent.id, {
+          model: agent.model ? cloneJsonValue(agent.model) : null,
+          modelOverride: null,
+        }]
+      }))
+    : cloneJsonValue(desiredConfig.agents?.list || [])
+  const patch: Record<string, unknown> = {
+    models: {
+      providers: {
+        [AUTOMNIA_OPENCLAW_PROVIDER_ID]: desiredConfig.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]
+          ? cloneJsonValue(desiredConfig.models.providers[AUTOMNIA_OPENCLAW_PROVIDER_ID])
+          : null,
+      },
+    },
+    agents: {
+      defaults: {
+        model: desiredDefaults?.model ? cloneJsonValue(desiredDefaults.model) : null,
+        modelOverride: null,
+        models: {
+          [AUTOMNIA_OPENCLAW_MODEL]: desiredAutomniaModel ? cloneJsonValue(desiredAutomniaModel) : null,
+        },
+      },
+      // Legacy OpenClaw uses an array roster. Current releases use keyed
+      // entries, so update only billing-owned model fields and preserve
+      // every other agent setting.
+      ...(gatewayUsesAgentEntries
+        ? { entries: desiredAgentRoutePatch }
+        : { list: desiredAgentRoutePatch }),
+    },
+    channels: {
+      modelByChannel: {
+        // Keep explicit Telegram chat/DM mappings intact. Only the
+        // wildcard/default entry is owned by the billing route.
+        telegram: {
+          '*': desiredTelegramDefault,
+        },
+      },
+    },
+  }
+
+  return {
+    changed: billingRouteModelSnapshot(gatewayConfig, desiredAgentIds) !== billingRouteModelSnapshot(desiredConfig, desiredAgentIds),
+    desiredAgentIds,
+    patch,
+    replacePaths,
+  }
 }
 
 type BillingRouteConfigApplyResult = {
@@ -13339,44 +13436,11 @@ async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawCon
     const { config: gatewayConfig, hash } = gatewayConfigGetPayload(getPayload)
     if (!gatewayConfig) throw new Error('Gateway config.get returned no config')
 
-    const desiredDefaults = desiredConfig.agents?.defaults
-    const desiredAutomniaModel = desiredDefaults?.models?.[AUTOMNIA_OPENCLAW_MODEL]
-    const desiredTelegramDefault = telegramBillingDefaultModel(desiredConfig)
-    const patch: Record<string, unknown> = {
-      models: {
-        providers: {
-          [AUTOMNIA_OPENCLAW_PROVIDER_ID]: desiredConfig.models?.providers?.[AUTOMNIA_OPENCLAW_PROVIDER_ID]
-            ? cloneJsonValue(desiredConfig.models.providers[AUTOMNIA_OPENCLAW_PROVIDER_ID])
-            : null,
-        },
-      },
-      agents: {
-        defaults: {
-          model: desiredDefaults?.model ? cloneJsonValue(desiredDefaults.model) : null,
-          modelOverride: null,
-          models: {
-            [AUTOMNIA_OPENCLAW_MODEL]: desiredAutomniaModel ? cloneJsonValue(desiredAutomniaModel) : null,
-          },
-        },
-        // JSON merge patch replaces arrays; sending the complete sanitized
-        // list prevents one agent from retaining its previous model chain.
-        list: cloneJsonValue(desiredConfig.agents?.list || []),
-      },
-      channels: {
-        modelByChannel: {
-          // Keep explicit Telegram chat/DM mappings intact. Only the
-          // wildcard/default entry is owned by the billing route.
-          telegram: {
-            '*': desiredTelegramDefault,
-          },
-        },
-      },
-    }
-
-    if (billingRouteModelSnapshot(gatewayConfig) !== billingRouteModelSnapshot(desiredConfig)) {
+    const routePatch = buildBillingRouteGatewayPatch(gatewayConfig, desiredConfig)
+    if (routePatch.changed) {
       const params: Record<string, unknown> = {
-        raw: JSON.stringify(patch),
-        replacePaths: BILLING_ROUTE_ARRAY_REPLACE_PATHS,
+        raw: JSON.stringify(routePatch.patch),
+        replacePaths: routePatch.replacePaths,
         note: 'Control Center usage priority route switch',
       }
       if (hash) params.baseHash = hash
@@ -13400,7 +13464,7 @@ async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawCon
       },
     )
     const { config: verifiedConfig } = gatewayConfigGetPayload(verifiedPayload)
-    if (!verifiedConfig || billingRouteModelSnapshot(verifiedConfig) !== billingRouteModelSnapshot(desiredConfig)) {
+    if (!verifiedConfig || billingRouteModelSnapshot(verifiedConfig, routePatch.desiredAgentIds) !== billingRouteModelSnapshot(desiredConfig, routePatch.desiredAgentIds)) {
       throw new Error('Gateway did not confirm the selected usage priority route')
     }
     return {

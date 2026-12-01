@@ -12,6 +12,79 @@ function load(name, context = {}) {
   const end = start + closing.index + closing[0].indexOf('}') + 1
   return vm.runInNewContext(ts.transpile(source.slice(start, end)) + `\n${name}`, context)
 }
+test('billing route handles keyed and legacy agent rosters without replacing user-owned settings', () => {
+  const context = {
+    AUTOMNIA_OPENCLAW_PROVIDER_ID: 'automnia-cloud',
+    AUTOMNIA_OPENCLAW_MODEL: 'automnia-cloud/gemini-4-hydrogen',
+    BILLING_ROUTE_ARRAY_REPLACE_PATHS: ['agents.list'],
+    isLooseRecord: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    isAutomniaOpenClawModel: modelId => typeof modelId === 'string' && modelId.startsWith('automnia-cloud/'),
+    cloneJsonValue: value => JSON.parse(JSON.stringify(value)),
+  }
+  context.rawProviderModelId = load('rawProviderModelId', context)
+  context.agentEntriesFromLooseConfig = load('agentEntriesFromLooseConfig', context)
+  context.telegramBillingDefaultModel = load('telegramBillingDefaultModel', context)
+  context.billingRouteModelSnapshot = load('billingRouteModelSnapshot', context)
+  const buildPatch = load('buildBillingRouteGatewayPatch', context)
+  const gatewayConfig = {
+    models: { providers: { 'automnia-cloud': { models: [{ id: 'gemini-4-hydrogen' }] } } },
+    agents: {
+      defaults: {
+        model: { primary: 'automnia-cloud/gemini-4-hydrogen', fallbacks: ['automnia-cloud/gemini-4-neon'] },
+        models: { 'automnia-cloud/gemini-4-hydrogen': { alias: 'Automnia credits' } },
+      },
+      entries: {
+        main: {
+          model: { primary: 'automnia-cloud/gemini-4-hydrogen', fallbacks: ['automnia-cloud/gemini-4-neon'] },
+          modelOverride: 'legacy-override',
+          tools: { allow: ['exec'] },
+        },
+      },
+    },
+    channels: { modelByChannel: { telegram: { '*': 'automnia-cloud/gemini-4-hydrogen' } } },
+  }
+  const desiredConfig = {
+    models: { providers: { 'automnia-cloud': { models: [{ id: 'gemini-4-hydrogen' }] } } },
+    agents: {
+      defaults: {
+        model: { primary: 'openai/gpt-6.2-sol', fallbacks: ['automnia-cloud/gemini-4-hydrogen'] },
+        models: { 'automnia-cloud/gemini-4-hydrogen': { alias: 'Automnia credits' } },
+      },
+      list: [{
+        id: 'main',
+        model: { primary: 'openai/gpt-6.2-sol', fallbacks: ['automnia-cloud/gemini-4-hydrogen'] },
+      }],
+    },
+    channels: { modelByChannel: { telegram: { '*': 'openai/gpt-6.2-sol' } } },
+  }
+
+  const result = buildPatch(gatewayConfig, desiredConfig)
+  const patch = JSON.parse(JSON.stringify(result.patch))
+  assert.equal(result.changed, true)
+  assert.equal(result.desiredAgentIds.has('main'), true)
+  assert.equal(Object.hasOwn(patch.agents, 'list'), false)
+  assert.deepEqual(patch.agents.entries.main, {
+    model: { primary: 'openai/gpt-6.2-sol', fallbacks: ['automnia-cloud/gemini-4-hydrogen'] },
+    modelOverride: null,
+  })
+  assert.equal(Object.hasOwn(patch.agents.entries.main, 'tools'), false)
+  assert.deepEqual(gatewayConfig.agents.entries.main.tools, { allow: ['exec'] })
+  assert.ok(result.replacePaths.includes('agents.defaults.model.fallbacks'))
+  assert.ok(result.replacePaths.includes('agents.entries.main.model.fallbacks'))
+
+  const legacyGatewayConfig = JSON.parse(JSON.stringify(gatewayConfig))
+  delete legacyGatewayConfig.agents.entries
+  legacyGatewayConfig.agents.list = [{
+    id: 'main',
+    model: { primary: 'automnia-cloud/gemini-4-hydrogen', fallbacks: ['automnia-cloud/gemini-4-neon'] },
+  }]
+  const legacyResult = buildPatch(legacyGatewayConfig, desiredConfig)
+  const legacyPatch = JSON.parse(JSON.stringify(legacyResult.patch))
+  assert.equal(legacyResult.changed, true)
+  assert.deepEqual(legacyPatch.agents.list, desiredConfig.agents.list)
+  assert.equal(Object.hasOwn(legacyPatch.agents, 'entries'), false)
+  assert.ok(legacyResult.replacePaths.includes('agents.list'))
+})
 test('projection removes retired per-agent limits on repeated saves without losing supported limits', () => {
   const project = load('projectConfigForOpenClaw2026_11_6', {
     RECOMMENDED_OPENCLAW_VERSION: '2026.11.6',
