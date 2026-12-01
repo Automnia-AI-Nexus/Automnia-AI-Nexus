@@ -81,13 +81,16 @@ export type LicenseServiceOptions = {
 
 export class LicenseServiceError extends Error {
   public readonly code: 'license_activation_failed' | 'license_service_unavailable'
+  public readonly statusCode?: number
 
   constructor(
     code: 'license_activation_failed' | 'license_service_unavailable',
     message: string,
+    statusCode?: number,
   ) {
     super(message)
     this.code = code
+    this.statusCode = statusCode
   }
 }
 
@@ -680,6 +683,54 @@ export function createLicenseService(options: LicenseServiceOptions) {
           : 'Unable to reach the Automnia knowledge assistant. Check your connection and try again.')
       } finally {
         clearTimeout(timer)
+      }
+    },
+    transcribeGoogleSpeech: async (input: {
+      bytes: Uint8Array
+      language?: string
+      vocabulary?: string
+      location?: 'us' | 'eu'
+      signal?: AbortSignal
+    }): Promise<{ text: string; model: string; provider: 'google' }> => {
+      const record = current()
+      if (!record?.active || !record.email || !record.licenseKey) {
+        throw new LicenseServiceError('license_activation_failed', 'Activate an Automnia account before using cloud voice transcription.', 409)
+      }
+      try {
+        const response = await request(`${apiBaseUrl}/api/speech/transcribe`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'audio/wav',
+            Accept: 'application/json',
+            'X-Automnia-Email': record.email,
+            'X-Automnia-License-Key': record.licenseKey,
+            'X-Speech-Language': input.language || '',
+            'X-Speech-Vocabulary': encodeURIComponent((input.vocabulary || '').slice(0, 1000)),
+            'X-Speech-Location': input.location === 'eu' ? 'eu' : 'us',
+          },
+          body: new Uint8Array(input.bytes),
+          signal: input.signal,
+        })
+        const payload = await response.json().catch(() => null) as Record<string, unknown> | null
+        if (!response.ok || payload?.ok !== true) {
+          const detail = typeof payload?.error === 'string' ? payload.error : 'Automnia Cloud did not accept the voice recording.'
+          const statusCode = response.status === 401 || response.status === 403
+            ? 409
+            : response.status >= 400 && response.status < 500
+              ? response.status
+              : 502
+          throw new LicenseServiceError('license_service_unavailable', detail, statusCode)
+        }
+        return {
+          text: typeof payload.text === 'string' ? payload.text : '',
+          model: typeof payload.model === 'string' ? payload.model : 'chirp_3',
+          provider: 'google',
+        }
+      } catch (error) {
+        if (error instanceof LicenseServiceError) throw error
+        throw new LicenseServiceError('license_service_unavailable', error instanceof Error && error.name === 'AbortError'
+          ? 'Automnia Cloud voice transcription timed out.'
+          : 'Unable to reach Automnia Cloud voice transcription. Check your connection and retry.')
       }
     },
     getSubscriptionCheckout: checkoutFromProvisioner,

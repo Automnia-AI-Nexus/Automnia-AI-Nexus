@@ -2,7 +2,7 @@ import '../../styles/automnia-theme/162-agent-response-activity.css'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
-import { buildWorkParts, firstResponseDuration, statusUpdatesForWork, statusWithoutAgentName, workDuration, type WorkGroup } from './agentWorkTimeline'
+import { buildWorkParts, firstResponseDuration, statusWithoutAgentName, workDuration, type WorkGroup } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
@@ -83,32 +83,20 @@ function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
   return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6v4l2.5 2"/></svg>
 }
 
-export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, streaming, durationMs, startedAt, firstTokenAt, progressLines, currentStatus, agentName }: {
+export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, streaming, durationMs, startedAt, firstTokenAt, agentName }: {
   events: AgentActivityEvent[]
   streaming: boolean
   durationMs: number
   startedAt?: string
   firstTokenAt?: string
-  progressLines: string[]
-  currentStatus: string
   agentName: string
 }) {
   const parts = useMemo(() => buildWorkParts(events), [events])
   const duration = workDuration(durationMs)
   const firstResponse = firstResponseDuration(startedAt, firstTokenAt)
-  const progress = useMemo(() => statusUpdatesForWork(events, progressLines), [events, progressLines])
-  const statusHistory = useMemo(() => {
-    const latest = currentStatus.trim()
-    const fallback = !progress.length && latest && latest !== 'The agent is working on your request.'
-      && statusUpdatesForWork(events, [latest]).includes(latest) ? [latest] : []
-    return [...new Set([...progress, ...fallback])].slice(-12)
-  }, [currentStatus, events, progress])
   const activeToolStatus = streaming ? latestToolStatus(parts) : ''
-  const nextStatus = statusWithoutAgentName(activeToolStatus || statusHistory.at(-1) || 'is working', agentName) || 'is working'
-  const statusNarration = useMemo(() => {
-    const values = [...statusHistory, ...(activeToolStatus ? [activeToolStatus] : [])]
-    return [...new Set(values.map((status) => statusWithoutAgentName(status, agentName)).filter(Boolean))].slice(-12)
-  }, [activeToolStatus, agentName, statusHistory])
+  const nextStatus = statusWithoutAgentName(activeToolStatus || 'is working', agentName) || 'is working'
+  const statusNarration = useMemo(() => activeToolStatus ? [nextStatus] : [], [activeToolStatus, nextStatus])
   const reducedMotion = useSyncExternalStore(streaming ? subscribeToMotionChanges : subscribeToNothing, reducedMotionSnapshot, serverMotionSnapshot)
   const queuedStatuses = useRef<string[]>([])
   const seenStatuses = useRef(new Set<string>())
@@ -181,8 +169,8 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     firstResponse ? `First response in ${firstResponse}` : '',
     duration ? `Worked for ${duration}` : '',
   ].filter(Boolean).join(' · ')
-  const visibleStatus = streaming ? typedStatus || nextStatus : completedStatus || statusWithoutAgentName(currentStatus, agentName) || 'Finished'
-  if (!parts.length && !progress.length && !streaming) return completedStatus ? <div className="dy-work-timeline dy-work-timeline__heading"><span className="dy-work-timeline__agent">{agentName}</span><span className="dy-work-timeline__finished">{completedStatus}</span></div> : null
+  const visibleStatus = streaming ? typedStatus || nextStatus : completedStatus || 'Finished'
+  if (!parts.length && !streaming) return completedStatus ? <div className="dy-work-timeline dy-work-timeline__heading"><span className="dy-work-timeline__agent">{agentName}</span><span className="dy-work-timeline__finished">{completedStatus}</span></div> : null
   return (
     <details className="dy-work-timeline">
       <summary className="dy-work-timeline__heading">
@@ -228,13 +216,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
             </ol>
           </section>
         ))}
-        {progress.length > 0 && (
-          <section className="dy-work-group dy-work-progress" aria-label="Progress updates">
-            <h3 className="dy-work-progress__heading"><WorkIcon kind="tools" /><span>Progress updates</span></h3>
-            <ol className="dy-work-progress__list">{progress.map((line, index) => <li key={`${index}:${line}`} style={{ animationDelay: `${Math.min(index, 12) * 140}ms` }}>{line}</li>)}</ol>
-          </section>
-        )}
-        {!parts.length && !progress.length && <p className="dy-work-timeline__empty">Waiting for activity.</p>}
+        {!parts.length && <p className="dy-work-timeline__empty">Waiting for activity.</p>}
       </div>
     </details>
   )

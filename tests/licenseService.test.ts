@@ -50,6 +50,35 @@ function createHarness(options: {
   return { service, values, requests }
 }
 
+test('hosted speech requires an account and sends audio with account proof to the provisioner', async () => {
+  const values = new Map<string, unknown>()
+  let captured: { url: string; init?: RequestInit } | undefined
+  const service = createLicenseService({
+    read: <T>(key: string) => (values.get(key) as T | undefined) || null,
+    write: (key, value) => { values.set(key, value); return true },
+    remove: (key) => values.delete(key),
+    apiUrl: 'https://provisioner.example.test/',
+    fetch: async (input, init) => {
+      captured = { url: String(input), init }
+      return Response.json({ ok: true, text: 'Bonjour.', model: 'chirp_3' })
+    },
+  })
+  const bytes = new Uint8Array([1, 2, 3])
+  await assert.rejects(service.transcribeGoogleSpeech({ bytes }), { statusCode: 409 })
+  assert.equal(captured, undefined)
+
+  service.adoptRemoteAccount({ email: 'customer@example.test', tier: 'pro', mode: 'hosted_credits' }, 'AUT-TEST-SPEECH')
+  const result = await service.transcribeGoogleSpeech({ bytes, language: 'fr', vocabulary: 'Jean, Automnia', location: 'eu' })
+  assert.deepEqual(result, { text: 'Bonjour.', model: 'chirp_3', provider: 'google' })
+  assert.equal(captured?.url, 'https://provisioner.example.test/api/speech/transcribe')
+  assert.deepEqual(captured?.init?.body, bytes)
+  const headers = new Headers(captured?.init?.headers)
+  assert.equal(headers.get('X-Automnia-Email'), 'customer@example.test')
+  assert.equal(headers.get('X-Automnia-License-Key'), 'AUT-TEST-SPEECH')
+  assert.equal(headers.get('X-Speech-Location'), 'eu')
+  assert.equal(headers.get('X-Speech-Vocabulary'), encodeURIComponent('Jean, Automnia'))
+})
+
 test('persists the provisioner-confirmed hosted-credit balance on activation and successful relay usage', async () => {
   const harness = createHarness({
     responses: [{

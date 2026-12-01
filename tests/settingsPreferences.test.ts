@@ -102,7 +102,7 @@ test('console preferences preserve defaults and clamp unsafe widths', () => {
 
 test('speech settings migrate old records and normalize every functional control', () => {
   storage.clear()
-  storage.setItem(SPEECH_SETTINGS_STORAGE_KEY, JSON.stringify({ mode: 'online' }))
+  storage.setItem(SPEECH_SETTINGS_STORAGE_KEY, JSON.stringify({ mode: 'online', googleProjectId: 'legacy-project' }))
   assert.deepEqual(readSpeechSettings(), { ...DEFAULT_SPEECH_SETTINGS, mode: 'online' })
 
   saveSpeechSettings({
@@ -120,7 +120,6 @@ test('speech settings migrate old records and normalize every functional control
     vocabulary: '',
     microphoneDeviceId: '',
     microphoneEnabled: false,
-    googleProjectId: '',
     googleLocation: 'us',
     mode: 'local',
     autoStop: false,

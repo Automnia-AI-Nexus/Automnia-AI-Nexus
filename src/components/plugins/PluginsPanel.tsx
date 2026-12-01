@@ -267,6 +267,7 @@ function updatePluginsPanelCache(plugins: PluginEntry[], payload?: PluginsRespon
 function restartNotice(restart?: PluginRestartResponse) {
   const detail = restart?.detail?.toLowerCase() || ''
   if (detail.includes('hot reload') || detail.includes('not required')) return 'gateway hot reload requested'
+  if (restart?.scheduled && detail.includes('recovery')) return 'gateway recovery retry queued'
   if (restart?.scheduled) return 'gateway restart queued'
   if (restart?.restarted) return 'gateway checked'
   return 'gateway restart skipped'

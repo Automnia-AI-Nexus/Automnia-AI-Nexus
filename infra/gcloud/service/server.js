@@ -69,6 +69,9 @@ const vertexAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/cl
 const knowledgeServingConfig = String(process.env.AUTOMNIA_KNOWLEDGE_SERVING_CONFIG || '').trim();
 const knowledgeModelVersion = String(process.env.AUTOMNIA_KNOWLEDGE_MODEL_VERSION || 'gemini-3.1-pro-preview/answer_gen/v1').trim();
 const knowledgeFallbackModelVersion = String(process.env.AUTOMNIA_KNOWLEDGE_FALLBACK_MODEL_VERSION || 'gemini-2.5-flash/answer_gen/v1').trim();
+const speechUploadLimitBytes = 25 * 1024 * 1024;
+const speechChunkBytes = 55 * 16_000 * 2;
+const speechLanguageCodes = Object.freeze({ en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', pt: 'pt-BR', it: 'it-IT', ht: 'ht-HT', ja: 'ja-JP', ko: 'ko-KR', zh: 'cmn-Hans-CN', ar: 'ar-XA', hi: 'hi-IN', ru: 'ru-RU', uk: 'uk-UA' });
 const vertexRetryAttempts = Math.max(1, Math.min(3, Number(process.env.VERTEX_RETRY_ATTEMPTS || 2) || 2));
 const vertexMaxOutputTokens = Math.max(512, Math.min(4096, Number(process.env.VERTEX_MAX_OUTPUT_TOKENS || 4096) || 4096));
 const checkoutUrl = configuredHttpsUrl(process.env.SHOPIFY_CHECKOUT_URL);
@@ -2518,6 +2521,28 @@ function vertexCandidateResult(payload) {
   return { text, toolCalls, promptTokens, completionTokens, totalTokens };
 }
 
+function hasVisibleVertexText(text) {
+  return typeof text === 'string' && text.replace(/[\s\u200B-\u200D\uFEFF]/gu, '').length > 0;
+}
+
+function emptyVertexCandidateError(payload) {
+  const candidate = payload?.candidates?.[0] || {};
+  const finishReason = String(candidate.finishReason || '').toUpperCase();
+  const blockReason = String(payload?.promptFeedback?.blockReason || '').toUpperCase();
+  const policyBlocked = /SAFETY|BLOCKLIST|PROHIBITED|RECITATION|SPII/.test(`${finishReason} ${blockReason}`);
+  const error = new Error(policyBlocked
+    ? 'Vertex AI blocked the request without returning an assistant answer.'
+    : 'Vertex AI completed the request without returning visible text or a tool call.');
+  error.status = policyBlocked ? 422 : 502;
+  error.retryable = !policyBlocked;
+  error.publicType = policyBlocked ? 'content_policy_error' : 'api_error';
+  error.publicCode = policyBlocked ? 'content_filtered' : 'empty_assistant_candidate';
+  error.publicMessage = policyBlocked
+    ? 'The hosted model could not answer this request because it was blocked by a safety policy.'
+    : 'The hosted model returned an empty answer. Retry shortly or choose another hosted model.';
+  return error;
+}
+
 async function generateVertexContent(input, targetModel = automniaRelayModel) {
   const client = await vertexAuth.getClient();
   const accessToken = await client.getAccessToken();
@@ -2617,6 +2642,7 @@ async function generateVertexContentWithHostedFallback(input, startingModel = au
   let streamedOutput = false;
   for (const targetModel of relayModels) {
     try {
+      let pendingPrefix = '';
       const candidateInput = thinkingRequest
         ? {
             ...input,
@@ -2635,11 +2661,28 @@ async function generateVertexContentWithHostedFallback(input, startingModel = au
         ? await generateVertexContentStream(candidateInput, targetModel, {
             signal: options.signal,
             onTextDelta: async (delta) => {
+              if (streamedOutput) {
+                await options.onTextDelta(delta, targetModel);
+                return;
+              }
+              // Buffer leading whitespace so an empty/whitespace-only model
+              // completion can still fall through without leaking a blank
+              // partial response to OpenClaw.
+              const firstVisibleChunk = `${pendingPrefix}${delta}`;
+              if (!hasVisibleVertexText(firstVisibleChunk)) {
+                pendingPrefix = firstVisibleChunk.slice(-256);
+                return;
+              }
+              pendingPrefix = '';
               streamedOutput = true;
-              await options.onTextDelta(delta, targetModel);
+              await options.onTextDelta(firstVisibleChunk, targetModel);
             },
           })
         : await generateVertexContent(candidateInput, targetModel);
+      const result = vertexCandidateResult(payload);
+      if (!result.toolCalls.length && !hasVisibleVertexText(result.text) && !streamedOutput) {
+        throw emptyVertexCandidateError(payload);
+      }
       return { payload, model: targetModel };
     } catch (error) {
       lastError = error;
@@ -2687,6 +2730,122 @@ function knowledgeEngineResource() {
 function knowledgeSessionEndpoint() {
   const engineResource = knowledgeEngineResource();
   return engineResource ? `https://discoveryengine.googleapis.com/v1/${engineResource}/sessions` : null;
+}
+
+function validSpeechWav(bytes) {
+  return bytes.length >= 46
+    && bytes.toString('ascii', 0, 4) === 'RIFF'
+    && bytes.toString('ascii', 8, 12) === 'WAVE'
+    && bytes.toString('ascii', 36, 40) === 'data'
+    && bytes.readUInt16LE(20) === 1
+    && bytes.readUInt16LE(22) === 1
+    && bytes.readUInt32LE(24) === 16_000
+    && bytes.readUInt16LE(34) === 16
+    && bytes.readUInt32LE(40) === bytes.length - 44
+    && (bytes.length - 44) % 2 === 0;
+}
+
+function speechVocabulary(value) {
+  return [...new Set(String(value || '').slice(0, 1000).split(/[\n,]/)
+    .map((term) => term.replace(/[<>\r]/g, '').trim())
+    .filter(Boolean))].slice(0, 50);
+}
+
+async function googleSpeechError(response) {
+  const text = await response.text().catch(() => '');
+  try {
+    const payload = JSON.parse(text);
+    const message = payload?.error?.message || payload?.message;
+    if (typeof message === 'string' && message.trim()) return message.trim();
+  } catch {
+    // Return a stable status when the upstream response is not JSON.
+  }
+  return `Google Cloud Speech-to-Text returned HTTP ${response.status}.`;
+}
+
+async function transcribeGoogleSpeech({ bytes, language, vocabulary, location, signal }) {
+  if (!bytes.length) {
+    const error = new Error('The voice recording was empty.');
+    error.status = 400;
+    throw error;
+  }
+  if (bytes.length > speechUploadLimitBytes) {
+    const error = new Error('The voice recording is too large.');
+    error.status = 413;
+    throw error;
+  }
+  if (!validSpeechWav(bytes)) {
+    const error = new Error('Google Cloud voice input requires a mono 16 kHz WAV recording.');
+    error.status = 400;
+    throw error;
+  }
+
+  const projectId = String(process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT || '').trim();
+  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
+    const error = new Error('Automnia Cloud speech transcription is not configured with a Google Cloud project.');
+    error.status = 503;
+    throw error;
+  }
+  const region = location === 'eu' ? 'eu' : 'us';
+  const client = await vertexAuth.getClient();
+  const accessToken = await client.getAccessToken();
+  if (!accessToken?.token) {
+    const error = new Error('Automnia Cloud could not authenticate with Google Cloud Speech-to-Text.');
+    error.status = 503;
+    throw error;
+  }
+
+  const phrases = speechVocabulary(vocabulary);
+  const config = {
+    autoDecodingConfig: {},
+    languageCodes: [speechLanguageCodes[language] || 'auto'],
+    model: 'chirp_3',
+    ...(phrases.length ? { adaptation: { phraseSets: [{ inlinePhraseSet: { phrases: phrases.map((value) => ({ value })) } }] } } : {}),
+  };
+  const transcripts = [];
+  for (let offset = 44; offset < bytes.length; offset += speechChunkBytes) {
+    signal?.throwIfAborted();
+    const audio = bytes.subarray(offset, Math.min(offset + speechChunkBytes, bytes.length));
+    const header = Buffer.from(bytes.subarray(0, 44));
+    header.writeUInt32LE(36 + audio.length, 4);
+    header.writeUInt32LE(audio.length, 40);
+    const response = await fetch(`https://${region}-speech.googleapis.com/v2/projects/${projectId}/locations/${region}/recognizers/_:recognize`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ config, content: Buffer.concat([header, audio]).toString('base64') }),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) {
+      const detail = await googleSpeechError(response);
+      const error = new Error(`Google Cloud Speech-to-Text: ${detail}`);
+      error.status = response.status === 401 || response.status === 403 || response.status === 429
+        ? 503
+        : response.status >= 400 && response.status < 500
+          ? response.status
+          : 502;
+      throw error;
+    }
+    const payload = await response.json().catch(() => null);
+    if (!payload || typeof payload !== 'object') {
+      const error = new Error('Google Cloud returned an invalid transcription response.');
+      error.status = 502;
+      throw error;
+    }
+    for (const result of Array.isArray(payload.results) ? payload.results : []) {
+      const transcript = result.alternatives?.[0]?.transcript;
+      if (typeof transcript === 'string' && transcript.trim()) transcripts.push(transcript.trim());
+    }
+  }
+  const text = transcripts.join(' ');
+  if (!text) {
+    const error = new Error('Google Cloud processed the recording but did not recognize speech.');
+    error.status = 422;
+    throw error;
+  }
+  return { text, model: 'chirp_3', provider: 'google' };
 }
 
 const KNOWLEDGE_DETAIL_INSTRUCTION = 'For a setup, UI inventory, retirement procedure, troubleshooting guide, or operations question, prefer a complete source-grounded answer: state the exact surface and control, prerequisites, ordered agent-first and manual paths, expected evidence, safety boundaries, and recovery branch. Enumerate every requested tab, folder, or control. Be detailed when the user asks for detail, but never invent live state or claim an action happened without evidence.';
@@ -2805,6 +2964,51 @@ async function answerAutomniaKnowledge(query, userPseudoId, sessionName) {
     return await requestModel(knowledgeFallbackModelVersion);
   }
 }
+
+// Authenticated Cloud Speech-to-Text proxy. The desktop sends WAV bytes and
+// its existing Automnia account proof; Google credentials stay on Cloud Run.
+app.post('/api/speech/transcribe', express.raw({
+  type: ['audio/*', 'application/octet-stream'],
+  limit: speechUploadLimitBytes,
+}), async (req, res) => {
+  const email = normalizeEmail(req.get('X-Automnia-Email'));
+  const licenseKey = normalizeKey(req.get('X-Automnia-License-Key'));
+  if (!email || !licenseKey) return res.status(401).json({ ok: false, error: 'Automnia account credentials are required.' });
+
+  let vocabulary = '';
+  try {
+    vocabulary = decodeURIComponent(req.get('X-Speech-Vocabulary') || '').slice(0, 1000);
+  } catch {
+    return res.status(400).json({ ok: false, error: 'Invalid dictation vocabulary encoding.' });
+  }
+  const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const controller = new AbortController();
+  const cancel = () => { if (!res.writableEnded) controller.abort(); };
+  res.on('close', cancel);
+  try {
+    const record = await findLicense(email, licenseKey);
+    if (!record) return res.status(401).json({ ok: false, error: 'No active Automnia license found matching this account.' });
+    const result = await transcribeGoogleSpeech({
+      bytes,
+      language: req.get('X-Speech-Language'),
+      vocabulary,
+      location: req.get('X-Speech-Location'),
+      signal: controller.signal,
+    });
+    return res.status(200).json({ ok: true, ...result });
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    const status = Number(error?.status);
+    const safeStatus = Number.isInteger(status) && status >= 400 && status <= 599 ? status : 502;
+    return res.status(safeStatus).json({
+      ok: false,
+      retryable: safeStatus === 429 || safeStatus >= 500,
+      error: error instanceof Error ? error.message : 'Google Cloud voice transcription is temporarily unavailable.',
+    });
+  } finally {
+    res.off('close', cancel);
+  }
+});
 
 // Authenticated, read-only product help. This route is deliberately separate
 // from /api/ai/generate so a normal hosted-credit turn never triggers Agent

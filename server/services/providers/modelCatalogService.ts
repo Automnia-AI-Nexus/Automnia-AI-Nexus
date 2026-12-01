@@ -526,6 +526,34 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
     ensureModelAllowlistEntry(config, OPENROUTER_PROVIDER_WILDCARD_MODEL_ID, options, 'OpenRouter catalog')
   }
 
+  async function loadAvailableModelsFromConfig(): Promise<{ models: AvailableModelOutput[]; source: AvailableModelCatalogCache['source'] }> {
+    try {
+      const config = await options.readOpenclawConfig()
+      const models = config.agents?.defaults?.models || {}
+      const available = Object.entries(models).map(([id, data]) => ({
+        id,
+        alias: data && typeof data === 'object' && !Array.isArray(data) && typeof (data as { alias?: unknown }).alias === 'string'
+          ? (data as { alias: string }).alias
+          : id.split('/').pop(),
+        provider: id.split('/')[0],
+        name: id.split('/').pop(),
+      }))
+      if (available.length) {
+        return {
+          models: await options.filterGoogleVertexCatalogModels(mergeAvailableModels(available, options.streamingCapabilityForModel)),
+          source: 'config',
+        }
+      }
+    } catch (error) {
+      warn('OpenClaw config unavailable; using local model catalog fallback:', error)
+    }
+
+    return {
+      models: await options.filterGoogleVertexCatalogModels(fallbackAvailableModels(options.streamingCapabilityForModel)),
+      source: 'fallback',
+    }
+  }
+
   async function loadAvailableModelsFromOpenClaw(): Promise<{ models: AvailableModelOutput[]; source: AvailableModelCatalogCache['source'] }> {
     try {
       const config = await options.readOpenclawConfig()
@@ -568,38 +596,15 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
       warn('OpenClaw model listing unavailable; using local model catalog fallback:', error)
     }
 
-    try {
-      const config = await options.readOpenclawConfig()
-      const models = config.agents?.defaults?.models || {}
-      const available = Object.entries(models).map(([id, data]) => ({
-        id,
-        alias: data && typeof data === 'object' && !Array.isArray(data) && typeof (data as { alias?: unknown }).alias === 'string'
-          ? (data as { alias: string }).alias
-          : id.split('/').pop(),
-        provider: id.split('/')[0],
-        name: id.split('/').pop(),
-      }))
-      if (available.length) {
-        return {
-          models: await options.filterGoogleVertexCatalogModels(mergeAvailableModels(available, options.streamingCapabilityForModel)),
-          source: 'config',
-        }
-      }
-    } catch (error) {
-      warn('OpenClaw config unavailable; using local model catalog fallback:', error)
-    }
-
-    return {
-      models: await options.filterGoogleVertexCatalogModels(fallbackAvailableModels(options.streamingCapabilityForModel)),
-      source: 'fallback',
-    }
+    return loadAvailableModelsFromConfig()
   }
 
   async function refreshAvailableModelsCache() {
     if (availableModelsRefreshPromise) return availableModelsRefreshPromise
 
     availableModelsRefreshPromise = (async () => {
-      while (true) {
+      const maxAttempts = 2
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
         const revision = availableModelsRevision
         const loaded = await loadAvailableModelsFromOpenClaw()
         if (revision !== availableModelsRevision) continue
@@ -613,6 +618,26 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
         availableModelsCache = cache
         return cache
       }
+
+      // Config writes can invalidate a model listing while OpenClaw is still
+      // preparing the response. Bound retries and return the local configured
+      // catalog so startup and agent setup cannot sit in an endless models
+      // list loop while the config is changing.
+      warn('Model catalog changed repeatedly during refresh; using configured models until the next refresh.', undefined)
+      const fallbackRevision = availableModelsRevision
+      const loaded = await loadAvailableModelsFromConfig()
+      const fallbackStillCurrent = fallbackRevision === availableModelsRevision
+      const refreshedAt = nowMs()
+      const cache: AvailableModelCatalogCache = {
+        ...(fallbackStillCurrent ? loaded : {
+          models: fallbackAvailableModels(options.streamingCapabilityForModel),
+          source: 'fallback' as const,
+        }),
+        refreshedAt,
+        expiresAt: refreshedAt + Math.min(cacheMs, 5_000),
+      }
+      if (fallbackStillCurrent) availableModelsCache = cache
+      return cache
     })().finally(() => {
       availableModelsRefreshPromise = null
     })

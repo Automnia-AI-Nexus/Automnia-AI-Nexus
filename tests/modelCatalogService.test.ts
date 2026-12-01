@@ -14,6 +14,7 @@ type HarnessOptions = {
   configuredProviders?: string[]
   openClawModels?: unknown
   openClawUnavailable?: boolean
+  readOpenclawConfig?: () => Promise<ModelCatalogOpenClawConfig>
   runOpenClaw?: (args: string[], timeoutMs: number) => Promise<{ code: number; stdout: string; stderr: string }>
 }
 
@@ -43,7 +44,7 @@ function createHarness(options: HarnessOptions = {}) {
     filterGoogleVertexCatalogModels: async (models) => models,
     isProviderConfigured: (provider) => state.configuredProviders.has(provider),
     now: () => state.now,
-    readOpenclawConfig: async () => state.config,
+    readOpenclawConfig: options.readOpenclawConfig || (async () => state.config),
     runOpenClaw: options.runOpenClaw || (async () => {
       if (options.openClawUnavailable) return { code: 1, stdout: '', stderr: 'unavailable' }
       return { code: 0, stdout: JSON.stringify(options.openClawModels ?? { models: [] }) }
@@ -310,6 +311,50 @@ test('refresh reloads the catalog when invalidated while an older refresh is in 
   assert.ok(cache.models.some((model) => model.id === 'anthropic/current'))
   assert.equal(cache.models.some((model) => model.id === 'anthropic/stale'), false)
   assert.equal(service.getFastAvailableModelsCatalog().models.some((model) => model.id === 'anthropic/current'), true)
+})
+
+test('repeated catalog invalidation falls back after two attempts instead of looping', async () => {
+  let calls = 0
+  const serviceRef: { current?: ReturnType<typeof createModelCatalogService> } = {}
+  const harness = createHarness({
+    config: { agents: { defaults: { models: { 'openai/gpt-5.4-mini': { alias: 'configured' } } } } },
+    runOpenClaw: async () => {
+      calls += 1
+      serviceRef.current!.invalidateAvailableModels()
+      return { code: 0, stdout: JSON.stringify({ models: [{ id: 'anthropic/stale' }] }), stderr: '' }
+    },
+  })
+  const service = harness.service
+  serviceRef.current = service
+  const cache = await service.refreshAvailableModelsCache()
+
+  assert.equal(calls, 2)
+  assert.equal(cache.source, 'config')
+  assert.ok(cache.models.some((model) => model.id === 'openai/gpt-5.4-mini' && model.alias === 'configured'))
+  assert.equal(cache.models.some((model) => model.id === 'anthropic/stale'), false)
+  assert.match(harness.state.warnings.at(-1) || '', /changed repeatedly/)
+})
+
+test('a fallback invalidated while reading config is not returned or cached as current', async () => {
+  let reads = 0
+  const serviceRef: { current?: ReturnType<typeof createModelCatalogService> } = {}
+  const oldConfig = { agents: { defaults: { models: { 'anthropic/stale-private': {} } } } }
+  const { service } = createHarness({
+    readOpenclawConfig: async () => {
+      reads += 1
+      if (reads === 3) serviceRef.current!.invalidateAvailableModels()
+      return oldConfig
+    },
+    runOpenClaw: async () => {
+      serviceRef.current!.invalidateAvailableModels()
+      return { code: 0, stdout: JSON.stringify({ models: [{ id: 'anthropic/stale-private' }] }), stderr: '' }
+    },
+  })
+  serviceRef.current = service
+  const cache = await service.refreshAvailableModelsCache()
+  assert.equal(cache.source, 'fallback')
+  assert.equal(cache.models.some((model) => model.id === 'anthropic/stale-private'), false)
+  assert.equal(service.getFastAvailableModelsCatalog({ refreshStale: false }).stale, true)
 })
 
 test('configured model allowlist normalizes provider entries and skips unsafe models', () => {

@@ -270,7 +270,7 @@ Use **Workspace** to adjust the agent list and chat panel:
 
 Use **Voice** for microphone dictation:
 
-- **Dictation service:** Local (on-device after a one-time model download) or Cloud (configured OpenAI provider).
+- **Dictation service:** Local (on-device after a one-time model download) or Cloud (Google Speech-to-Text through Automnia Cloud).
 - **Recording:** Stop after a pause, Pause sensitivity, and a maximum recording length of 30 seconds, 1 minute, 2 minutes, or 5 minutes.
 - **Sound quality:** Noise suppression, Echo cancellation, and Automatic gain.
 - **Restore voice defaults** restores this category.

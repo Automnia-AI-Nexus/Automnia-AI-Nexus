@@ -430,23 +430,6 @@ function isRuntimeNoticeTransport(value?: string) {
     clean === 'local'
 }
 
-function latestRunStatus(entry?: AgentResponse) {
-  if (!entry) return ''
-  const latestActivity = [...(entry.activity || [])].reverse().find((event) => {
-    const label = event.label.trim()
-    return label && !isInternalRunStatusText(label) && event.type !== 'message.final' && event.type !== 'run.finished' && !/final response received/i.test(label)
-  })
-  const latestProgress = [...(entry.progressLines || [])].reverse().find((line) => line.trim() && !isInternalRunStatusText(line))
-  const status = latestActivity?.label.trim() || latestProgress?.trim() || entry.progressLabel?.trim() || ''
-  return /^(?:working|working on the current request\.?|agent started working\.?)$/i.test(status)
-    ? 'Preparing the request.'
-    : status || 'Preparing the request.'
-}
-
-function isInternalRunStatusText(value: string) {
-  return /\b(?:working in )?run_status\b/i.test(value.trim())
-}
-
 type ResponseCta = Omit<FailureRecovery, 'action'> & { action?: FailureRecoveryAction | 'cancel-queued' }
 
 function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null): ResponseCta | null {
@@ -634,8 +617,6 @@ const ResponseMessage = memo(function ResponseMessage({
         durationMs={entry.durationMs}
         startedAt={entry.startedAt || entry.timestamp}
         firstTokenAt={entry.firstTokenAt}
-        progressLines={entry.progressLines || []}
-        currentStatus={latestRunStatus(entry)}
         agentName={displayName}
       />
 
@@ -2052,7 +2033,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         const audio = await decodeAudioToMono16Khz(blob)
         if (controller.signal.aborted) return
         const upload = encodeSpeechWav(prepareAudioForSpeechRecognition(audio).audio)
-        setVoiceStatus('Transcribing with Google Cloud Speech-to-Text')
+        setVoiceStatus('Transcribing through Automnia Cloud with Google Speech-to-Text')
         const result = await apiRequest<OnlineSpeechTranscriptionPayload>(
           `/api/speech/transcribe?filename=${encodeURIComponent(voiceRecordingFileName(upload.type))}`,
           {
@@ -2064,7 +2045,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               'X-Speech-Language': speechSettings.language || '',
               'X-Speech-Vocabulary': encodeURIComponent(speechSettings.vocabulary || ''),
               'X-Speech-Provider': 'google',
-              'X-Speech-Project': speechSettings.googleProjectId || '',
               'X-Speech-Location': speechSettings.googleLocation || 'us',
             },
             body: upload,
@@ -2074,7 +2054,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         if (!voiceMountedRef.current || controller.signal.aborted) return
         deliverVoiceTranscript(result.data.text, target)
         setRetryRecording(null)
-        settleVoiceStatus(target.kind !== 'draft' ? target.kind === 'party' ? 'Voice message sent to active party' : 'Voice message sent to agent' : 'Transcript added · online accuracy')
+        settleVoiceStatus(target.kind !== 'draft' ? target.kind === 'party' ? 'Voice message sent to active party' : 'Voice message sent to agent' : 'Transcript added · Google Cloud')
       }
     } catch (error) {
       if (!voiceMountedRef.current || controller.signal.aborted) return
@@ -2092,7 +2072,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         setProfileVoiceTarget(null)
       }
     }
-  }, [deliverVoiceTranscript, localSpeechProgress, settleVoiceStatus, speechSettings.language, speechSettings.vocabulary, speechSettings.googleProjectId, speechSettings.googleLocation, setVoicePhase])
+  }, [deliverVoiceTranscript, localSpeechProgress, settleVoiceStatus, speechSettings.language, speechSettings.vocabulary, speechSettings.googleLocation, setVoicePhase])
 
   const stopVoiceRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current

@@ -13,6 +13,7 @@ export type GatewayChatFailureKind =
   | 'disk_low'
   | 'provider_unsupported'
   | 'provider_forbidden'
+  | 'provider_error'
   | 'insufficient_credits'
   | 'sandbox_unavailable'
   | 'network_error'
@@ -2044,33 +2045,39 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       preparationTimingsMs,
     })
     // A restart may have begun while defaults, attachments, or the Gateway
-    // client were being prepared. Recheck immediately before recording the
-    // run so restarts can drain cleanly without losing a just-submitted turn.
+    // client were being prepared. Recheck before connecting and after the
+    // connection is ready. A queued turn must not count as active work while
+    // it is waiting for an unhealthy Gateway, or health recovery can wait on
+    // the very turn that needs the recovery.
     await options.waitForGatewayAdmission?.(params.signal)
     params.signal?.throwIfAborted()
     emitTurnPhase('gateway-connection', 'Connecting Gateway chat client.', {
       preparationTimingsMs,
     })
-    const runRecord = options.beginGatewayChatRun({
-      runId,
-      agentId: params.agentId,
-      sessionId: params.sessionId,
-      sessionKey,
-      cwd: params.cwd,
-      timeoutMs: params.timeoutMs,
-    })
     let state: GatewayClientState
     try {
-      // The run is tracked before connecting so a restart requested during
-      // connection setup sees this admitted turn and waits for it to finish.
-      state = await ensureClient(params.signal)
-      params.signal?.throwIfAborted()
+      do {
+        state = await ensureClient(params.signal)
+        params.signal?.throwIfAborted()
+        await options.waitForGatewayAdmission?.(params.signal)
+        params.signal?.throwIfAborted()
+        // A restart during connection can replace the client. Reconnect and
+        // pass admission again before recording or dispatching the turn.
+      } while (state !== gatewayClientState || !state.ready)
     } catch (error) {
       const aborted = params.signal?.aborted === true
       const shapedError = aborted
         ? gatewayChatAbortError(redactedGatewayErrorText(error, 'gateway chat run aborted'))
         : redactedGatewayError(error, 'gateway chat connection failed')
-      options.finishGatewayChatRun(runRecord, aborted ? 'aborted' : 'failed', {
+      const failedRunRecord = options.beginGatewayChatRun({
+        runId,
+        agentId: params.agentId,
+        sessionId: params.sessionId,
+        sessionKey,
+        cwd: params.cwd,
+        timeoutMs: params.timeoutMs,
+      })
+      options.finishGatewayChatRun(failedRunRecord, aborted ? 'aborted' : 'failed', {
         stderr: shapedError.message,
         code: 1,
         failureKind: aborted ? 'aborted' : options.classifyFailureKind(shapedError.message, 'failed'),
@@ -2081,6 +2088,14 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         gatewaySessionKey: sessionKey,
       })
     }
+    const runRecord = options.beginGatewayChatRun({
+      runId,
+      agentId: params.agentId,
+      sessionId: params.sessionId,
+      sessionKey,
+      cwd: params.cwd,
+      timeoutMs: params.timeoutMs,
+    })
     const finalPromise = waitForGatewayChatRun({
       client: state.client,
       runId,

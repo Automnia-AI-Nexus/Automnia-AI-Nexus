@@ -113,8 +113,20 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
             disabled={!activePartyIds.length || missionRunning}
             data-party-action="confirm"
             className="active-party-action"
+            aria-label={missionRunning ? 'Party locked during active mission' : 'Confirm party'}
+            title={missionRunning ? 'Party locked during active mission' : 'Confirm party'}
           >
-            {missionRunning ? 'Locked' : 'Confirm'}
+            {missionRunning ? (
+              <svg className="active-party-confirm-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="10" width="14" height="11" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+              </svg>
+            ) : (
+              <svg className="active-party-confirm-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8 12 2.5 2.5L16.5 9" />
+              </svg>
+            )}
           </Button>
         </div>
       </div>

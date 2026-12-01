@@ -257,11 +257,6 @@ html.dui-pro-overhaul .app-bg :is(
   text-transform: none;
 }
 
-html.dui-pro-overhaul .app-bg .dy-work-progress__heading {
-  font-size: var(--dui-readable-caption) !important;
-  line-height: 1.4 !important;
-}
-
 html.dui-pro-overhaul .app-bg :is(
   .dy-response-activity__label,
   .dy-code-changes-popover__header strong,
@@ -307,5 +302,21 @@ html.dui-pro-overhaul .app-bg .dy-code-changes-file > header {
   html.dui-pro-overhaul .app-bg .dy-response-activity__step > summary {
     grid-template-columns: 24px minmax(46px, auto) minmax(0, 1fr) auto 10px;
   }
+}
+
+/* Keep the response runtime, route, and billing badges compact. */
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg .dy-command-message-meta .dy-command-message-chip {
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg .dy-command-message-meta .dy-command-message-chip .dy-command-message-chip-label {
+  font-size: 8px !important;
+  line-height: 1 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg .dy-command-message-meta .dy-command-message-chip .dy-command-message-chip-value {
+  font-size: 10px !important;
+  line-height: 1.1 !important;
 }
 

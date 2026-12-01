@@ -16,7 +16,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-pa
   color: #d5d9dc !important;
   box-shadow: none !important;
   font-family: inherit !important;
-  font-size: 10px !important;
+  font-size: 9px !important;
   font-weight: 700 !important;
   letter-spacing: 0 !important;
   line-height: 1 !important;
@@ -25,6 +25,17 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-pa
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-actions .active-party-action .dui-button__label {
   font-size: inherit !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-actions .active-party-action .active-party-confirm-icon {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  flex: 0 0 16px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-quick-links-trigger {
+  font-size: 11px !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-actions .active-party-action:hover:not(:disabled) {

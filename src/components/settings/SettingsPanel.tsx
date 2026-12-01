@@ -890,10 +890,10 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderVoice = () => (
     <div className="dui-settings-section" id="settings-section-voice">
       <SectionHeader section="voice" />
-      <SettingsCard title="Dictation service" description="Choose private on-device dictation or connected cloud dictation.">
+      <SettingsCard title="Dictation service" description="Choose private on-device dictation or Google Cloud dictation through Automnia Cloud.">
         <SettingGroup label="Dictation mode" hint="Your choice is used the next time you select the microphone.">
           <div className="dui-settings-voice-mode" role="group" aria-label="Voice transcription provider" data-mode={speechSettings.mode}>
-            {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'Google Cloud Speech-to-Text · internet required' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
+            {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'Automnia Cloud · Google Speech-to-Text' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
               <button key={option.id} type="button" aria-pressed={speechSettings.mode === option.id} onClick={() => updateSpeechSettings({ mode: option.id }, 'Voice provider')}>
                 <span><strong>{option.label}</strong><small>{option.detail}</small></span>
               </button>
@@ -901,10 +901,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </div>
         </SettingGroup>
       </SettingsCard>
-      {speechSettings.mode === 'online' && <SettingsCard title="Google Cloud transcription" description="Uses Google Speech-to-Text Chirp 3. Audio is sent to Google Cloud and usage is billed to the selected project.">
-        <Field label="Google Cloud project ID" hint="Leave blank to use your Google Cloud sign-in or the automnia-speech gcloud configuration.">
-          <input value={speechSettings.googleProjectId || ''} maxLength={30} onChange={(event) => updateSpeechSettings({ googleProjectId: event.target.value }, 'Google Cloud project')} placeholder="Use configured project" />
-        </Field>
+      {speechSettings.mode === 'online' && <SettingsCard title="Google Cloud transcription" description="Uses Google Speech-to-Text Chirp 3 through Automnia Cloud. Audio is sent to Automnia Cloud; usage is billed to its configured Google Cloud project.">
         <Field label="Processing region" hint="Choose where Google processes your voice recording.">
           <select value={speechSettings.googleLocation || 'us'} onChange={(event) => updateSpeechSettings({ googleLocation: event.target.value === 'eu' ? 'eu' : 'us' }, 'Speech processing region')}><option value="us">United States</option><option value="eu">European Union</option></select>
         </Field>

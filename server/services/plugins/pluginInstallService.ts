@@ -115,7 +115,7 @@ export type PluginInstallServiceOptions = {
   withGatewayStoppedForPluginMutation: <T>(
     reason: string,
     operation: () => Promise<T>,
-  ) => Promise<{ value: T; restarted: boolean; detail: string }>
+  ) => Promise<{ value: T; restarted: boolean; detail: string; recoveryScheduled?: boolean }>
   listPluginControls: (options?: { forceRefresh?: boolean }) => Promise<PluginControlsPayload>
   openClawConfigNeedsCodexPlugin: (config: PluginOpenClawConfig) => boolean
   persistTrustedPluginAllowlist: (...extraIds: Array<unknown>) => Promise<void>
@@ -187,8 +187,8 @@ function isSqliteMaintenancePending(result: PluginOpenClawResult) {
   return /undergoing offline maintenance by [^\r\n]{1,160}\bprocess\s+\d+\s+\(ownerKind=(?:process|schema)\);\s*retry when it finishes\./i.test(output)
 }
 
-function offlineMutationRestart(result: { restarted: boolean; detail: string }): PluginGatewayRestartRequest {
-  return { restarted: result.restarted, scheduled: false, detail: result.detail }
+function offlineMutationRestart(result: { restarted: boolean; detail: string; recoveryScheduled?: boolean }): PluginGatewayRestartRequest {
+  return { restarted: result.restarted, scheduled: result.recoveryScheduled === true, detail: result.detail }
 }
 
 export function pluginCommandResult(
@@ -700,7 +700,21 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
         }
       : undefined
     if (params.enable && activationId && !activationBlocked) {
-      activation = await runOpenClawWithMaintenanceRetry(['plugins', 'enable', activationId], 120_000)
+      const activationArgs = ['plugins', 'enable', activationId]
+      activation = await runOpenClawWithMaintenanceRetry(activationArgs, 120_000)
+      if (isOfflinePluginMutationRefusal(activation)) {
+        try {
+          const offline = await options.withGatewayStoppedForPluginMutation(
+            `activate plugin ${activationId}`,
+            () => runOpenClawWithMaintenanceRetry(activationArgs, 120_000),
+          )
+          activation = offline.value
+          restart = offlineMutationRestart(offline)
+        } catch (error) {
+          const cliDetail = options.redactSensitiveText(stripAnsi(`${activation.stdout}\n${activation.stderr}`).trim())
+          throw new Error(`${cliDetail}\n\nAutomnia could not safely acquire offline plugin ownership: ${String(error)}`)
+        }
+      }
       if (activation.code !== 0) {
         const detail = options.redactSensitiveText(stripAnsi(`${activation.stdout}\n${activation.stderr}`).trim() || `openclaw plugins enable exited ${activation.code}`)
         const error = new Error(`Plugin installed, but activation failed for ${activationId}: ${detail}`)

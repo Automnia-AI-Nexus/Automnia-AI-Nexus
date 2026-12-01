@@ -8,6 +8,7 @@ import {
 
 type SpeechRoutesOptions = {
   speechTranscription: SpeechTranscriptionService
+  automniaCloudSpeechAllowed?: () => boolean
   localAiAllowed?: () => boolean
 }
 
@@ -23,7 +24,12 @@ export function registerSpeechRoutes(app: Express, options: SpeechRoutesOptions)
     type: SPEECH_CONTENT_TYPES,
     limit: ONLINE_SPEECH_UPLOAD_LIMIT_BYTES,
   }), async (req, res) => {
-    if (options.localAiAllowed?.() === false) {
+    const usesAutomniaCloudSpeech = req.get('x-speech-provider') === 'google'
+    if (usesAutomniaCloudSpeech && options.automniaCloudSpeechAllowed) {
+      if (!options.automniaCloudSpeechAllowed()) {
+        return apiFailure(res, 409, 'model_auth_required', 'Activate an Automnia account before using Automnia Cloud speech transcription.')
+      }
+    } else if (options.localAiAllowed?.() === false) {
       return apiFailure(res, 403, 'byok_not_allowed', 'Starter Subscription and credit-refill access cannot use local or external AI provider features.')
     }
     const controller = new AbortController()
@@ -42,8 +48,8 @@ export function registerSpeechRoutes(app: Express, options: SpeechRoutesOptions)
         mimeType: req.get('content-type') || 'audio/webm',
         fileName: typeof req.query.filename === 'string' ? req.query.filename : undefined,
       }
-      const result = req.get('x-speech-provider') === 'google'
-        ? await options.speechTranscription.transcribeGoogle({ ...input, projectId: req.get('x-speech-project'), location: req.get('x-speech-location') })
+      const result = usesAutomniaCloudSpeech
+        ? await options.speechTranscription.transcribeGoogle({ ...input, location: req.get('x-speech-location') })
         : await options.speechTranscription.transcribeOnline(input)
       return apiSuccess(res, result)
     } catch (error) {
