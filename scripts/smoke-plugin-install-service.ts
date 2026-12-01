@@ -9,6 +9,7 @@ const controlPlane = read('server/controlPlane.ts')
 const pluginRoutes = read('server/routes/pluginRoutes.ts')
 const pluginInstallService = read('server/services/plugins/pluginInstallService.ts')
 const pluginInstallTests = read('tests/pluginInstallService.test.ts')
+const gatewayLifecycleTests = read('tests/gatewayLifecycleService.test.ts')
 const pluginRouteTests = read('tests/pluginRoutes.test.ts')
 const architectureSmoke = read('scripts/smoke-server-entrypoint-boundary.ts')
 const packageJson = JSON.parse(read('package.json')) as { scripts?: Record<string, string> }
@@ -41,6 +42,9 @@ assert.ok(
   !controlPlane.includes('Run "openclaw plugins install codex --pin"'),
   'Codex recovery guidance must not suggest an unpinned package alias',
 )
+const codexPostInstallRepair = controlPlane.match(/async function repairCodexPluginPostInstallState\([\s\S]*?\n}\n\nfunction isRealInstalledPluginEntry/)?.[0] || ''
+assert.match(codexPostInstallRepair, /schedulePluginGatewayRestart\(\{[\s\S]*?gateNewTurns: true[\s\S]*?quietDuringAgentRunDrain: true/)
+assert.doesNotMatch(codexPostInstallRepair, /await\s+tryRestartGatewayService\(/, 'Codex activation must not await a restart that drains agent turns')
 
 for (const marker of [
   "from './services/plugins/pluginInstallService'",
@@ -99,6 +103,7 @@ for (const coverage of [
   'plugin install service installs, enables, refreshes controls, schedules restart, and records runtime state',
   'Codex plugin update waits for offline SQLite maintenance to finish and retries the exact command',
   'Codex bundle install retries after the Gateway is stopped while SQLite maintenance owns state',
+  'plugin install retries activation offline after an ownership refusal and reports queued Gateway recovery',
   'plugin install service repairs Windows stage rename failure and retries with force',
   'plugin install service updates, update-all touches, and uninstall forgets managed runtime state',
   'plugin install service redacts plugin command failures',
@@ -107,6 +112,10 @@ for (const coverage of [
 ]) {
   assert.ok(pluginInstallTests.includes(coverage), `pluginInstallService.test.ts is missing coverage: ${coverage}`)
 }
+assert.ok(
+  gatewayLifecycleTests.includes('Codex harness refresh holds new turns quietly while the current Gateway run drains'),
+  'gatewayLifecycleService.test.ts must cover quiet Codex Gateway restart admission',
+)
 
 assert.ok(
   pluginRouteTests.includes('plugin routes return redacted canonical envelope for plugin install failure'),

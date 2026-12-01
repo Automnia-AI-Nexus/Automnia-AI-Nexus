@@ -57,6 +57,7 @@ function createHarness(options: {
   prepareDefaults?: (agentId?: string) => Promise<void>
   beginAgentTurnExecution?: () => () => void
   onChatSend?: () => void
+  onBeginRun?: () => void
   defaultsReady?: boolean
   healthCheck?: () => Promise<boolean>
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
@@ -112,7 +113,7 @@ function createHarness(options: {
     },
     gatewayChatAttachmentsFromTurnAttachments: async (_attachments, signal) => options.prepareAttachments ? options.prepareAttachments(signal) : options.attachments || [],
     normalizeFastMode: (value) => value === 'auto' ? 'auto' : value === 'on' ? true : null,
-    beginGatewayChatRun: (params) => ({ ...params }),
+    beginGatewayChatRun: (params) => { options.onBeginRun?.(); return { ...params } },
     finishGatewayChatRun: (record, status, output) => {
       finishes.push({ record, status, output })
     },
@@ -371,6 +372,36 @@ test('cancelling during restart admission skips Gateway startup and attachment s
   assert.equal(attachmentScans, 0)
   assert.equal(harness.ensuredGateway, 0)
   assert.equal(harness.requests.length, 0)
+  harness.service.stopClient('test complete')
+})
+
+test('a turn waits for a replacement Gateway client before it is counted or dispatched', async () => {
+  let admissionCalls = 0
+  let startedRuns = 0
+  let releaseAdmission!: () => void
+  const blocked = new Promise<void>((resolve) => { releaseAdmission = resolve })
+  const harness = createHarness({
+    onBeginRun: () => { startedRuns += 1 },
+    waitForGatewayAdmission: async () => {
+      admissionCalls += 1
+      if (admissionCalls === 3) harness.service.stopClient('Gateway restarted during connection')
+      if (admissionCalls === 4) await blocked
+    },
+  })
+  const run = harness.service.runTurn({
+    agentId: 'agent-alpha', message: 'hello', sessionId: 'restart-race',
+    thinking: 'off', timeoutMs: 1000, cwd: process.cwd(),
+  })
+
+  await waitUntil(() => admissionCalls === 4)
+  assert.equal(startedRuns, 0)
+  assert.equal(harness.requests.some((request) => request.method === 'chat.send'), false)
+  releaseAdmission()
+  const result = await run
+  assert.equal(result.code, 0)
+  assert.equal(startedRuns, 1)
+  assert.equal(harness.clientStarts, 2)
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 1)
   harness.service.stopClient('test complete')
 })
 

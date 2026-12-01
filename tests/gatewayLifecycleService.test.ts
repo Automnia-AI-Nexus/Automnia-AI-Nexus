@@ -505,6 +505,64 @@ test('Gateway admission wakes promptly after plugin maintenance and cancellation
   assert.equal(harness.service.isGatewayRestartAdmissionPaused(), false)
 })
 
+test('Codex harness refresh holds new turns quietly while the current Gateway run drains', async () => {
+  let activeRuns = 0
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    getActiveAgentRunCount: () => activeRuns,
+    delayMs: async () => new Promise((resolve) => setImmediate(resolve)),
+  })
+
+  await harness.service.ensureGatewayRunning()
+  activeRuns = 1
+  const releaseAdmission = harness.service.holdGatewayAdmission('Codex plugin activation', true)
+  const admitted = harness.service.waitForGatewayAdmission().then(() => true)
+  const restart = harness.service.tryRestartGatewayService({
+    force: true,
+    reason: 'Codex plugin activation requires a fresh Gateway harness',
+    quietDuringAgentRunDrain: true,
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), true)
+  assert.doesNotMatch(harness.logs.map((entry) => entry.message).join('\n'), /Gateway turn admission paused|waiting for 1 active agent run/)
+  activeRuns = 0
+
+  const result = await restart
+  assert.equal(result.restarted, true)
+  assert.equal(harness.spawnCalls, 2)
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), true, 'the Codex activation hold stays until its owner releases it')
+
+  releaseAdmission()
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), false)
+  assert.equal(await admitted, true)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('plugin maintenance keeps a successful mutation and queues Gateway recovery after an unhealthy restart', async () => {
+  const harness = createHarness({
+    healthSequence: [false, false, true],
+    startupHealthGraceMs: 1,
+    startupHealthConfirmTimeoutMs: 1,
+    startupHealthPollMs: 0,
+  })
+
+  await harness.service.ensureGatewayRunning()
+  harness.setNextHealth(false)
+  const result = await harness.service.withGatewayStoppedForPluginMutation('install plugin codex', async () => 'installed')
+
+  assert.equal(result.value, 'installed')
+  assert.equal(result.restarted, false)
+  assert.equal(result.recoveryScheduled, true)
+  assert.match(result.detail, /Gateway recovery is pending an automatic retry/)
+  assert.equal(harness.service.lifecycleSnapshot().lastRestartOutcome, 'scheduled')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).autoRestartPaused, false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /will retry automatically/)
+
+  harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('ensureGatewayRunning records unavailable runtime without spawning', async () => {
   const harness = createHarness({ runtimeAvailable: false, healthSequence: [false, false] })
 

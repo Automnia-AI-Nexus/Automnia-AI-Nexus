@@ -282,7 +282,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline__caret { width: 1px; height: .9em; flex: 0 0 auto; margin-left: 2px; background: #b9d7c8; animation: dy-work-status-caret 780ms steps(2, end) infinite; }
 .dy-work-group { min-width: 0; border: 1px solid rgba(219, 231, 224, .085); border-radius: 11px; padding: 9px 11px 8px; background: rgba(255, 255, 255, .022); }
 .dy-work-group__heading { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; color: #d3ddd7; font-size: var(--dui-readable-caption, 12px); font-weight: 700; line-height: 1.4; }
-.dy-work-group__heading svg, .dy-work-step > summary svg, .dy-work-progress__heading svg { width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+.dy-work-group__heading svg, .dy-work-step > summary svg { width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
 .dy-work-group__count { margin-left: auto; border: 1px solid rgba(212, 227, 218, .10); border-radius: 999px; padding: 2px 7px; color: #9daf9f; font-size: 10px; font-weight: 600; white-space: nowrap; }
 .dy-work-group__list { display: grid; gap: 2px; margin: 7px 0 0 7px; border-left: 1px solid rgba(222, 230, 226, .12); padding: 0 0 0 12px; list-style: none; }
 .dy-work-group__list li, .dy-work-step { min-width: 0; }
@@ -307,14 +307,10 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-step__content h4 { margin: 0; border-bottom: 1px solid rgba(224, 231, 228, .08); padding: 7px 10px; color: #c6d0ca; font-size: 11px; font-weight: 650; letter-spacing: .02em; }
 .dy-work-step__content pre { max-height: min(42vh, 320px); margin: 0; overflow: auto; padding: 10px; background: #191e1f; color: #e0e8e3; font-family: var(--dy-font-mono, ui-monospace, monospace); font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dy-work-step__content p { margin: 0; color: #a0aaa4; font-size: 11px; line-height: 1.45; }
-.dy-work-progress { border-color: rgba(160, 204, 180, .13); background: rgba(110, 164, 133, .035); }
-.dy-work-progress__heading { display: flex; align-items: center; gap: 8px; margin: 0; color: #b9c8bf; font-size: var(--dui-readable-caption, 12px); font-weight: 700; }
-.dy-work-progress__list { display: grid; gap: 6px; margin: 7px 0 3px 8px; border-left: 1px solid rgba(162, 211, 183, .19); padding: 0 0 0 16px; list-style: none; color: #bec9c2; }
-.dy-work-progress__list li, .dy-work-timeline__empty { font-size: var(--dui-readable-caption, 12px); line-height: 1.5; overflow-wrap: anywhere; }
+.dy-work-timeline__empty { font-size: var(--dui-readable-caption, 12px); line-height: 1.5; overflow-wrap: anywhere; }
 .dy-work-timeline[open] .dy-work-timeline__body { animation: dy-work-list-open 180ms ease-out both; }
-.dy-work-timeline[open] .dy-work-progress__list li { animation: dy-work-list-item 260ms ease-out both; }
 .dy-work-timeline__empty { margin: 0; color: #9ca7a1; }
-/* Compact agent progress: keep the live line clear and the expandable work log light. */
+/* Keep the live status line clear and the expandable work log light. */
 .dy-work-timeline { margin: 2px 0 11px; }
 .dy-work-timeline__heading { min-height: 26px; gap: 7px; font-size: 11px; }
 .dy-work-timeline__agent { font-size: 11px; font-weight: 700; }
@@ -332,8 +328,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline__body { max-height: min(36vh, 360px); gap: 6px; overflow: auto; padding: 6px 1px 2px; }
 .dy-work-timeline__commentary { font-size: 12px; }
 .dy-work-group { border-radius: 9px; padding: 7px 9px 6px; }
-.dy-work-group__heading, .dy-work-progress__heading { gap: 6px; font-size: 10px; }
-.dy-work-group__heading svg, .dy-work-step > summary svg, .dy-work-progress__heading svg { width: 14px; height: 14px; }
+.dy-work-group__heading { gap: 6px; font-size: 10px; }
+.dy-work-group__heading svg, .dy-work-step > summary svg { width: 14px; height: 14px; }
 .dy-work-group__count { padding: 1px 6px; font-size: 9px; }
 .dy-work-group__list { gap: 1px; margin-top: 5px; padding-left: 9px; }
 .dy-work-step > summary { min-height: 33px; gap: 6px; font-size: 10px; }
@@ -342,13 +338,11 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-step__content { gap: 6px; padding: 5px 4px 7px 26px; }
 .dy-work-step__description, .dy-work-step__content h4, .dy-work-step__content p { font-size: 10px; }
 .dy-work-step__content pre { padding: 8px; font-size: 10px; }
-.dy-work-progress__list { gap: 4px; margin-top: 5px; padding-left: 12px; }
-.dy-work-progress__list li, .dy-work-timeline__empty { font-size: 10px; line-height: 1.45; }
+.dy-work-timeline__empty { font-size: 10px; line-height: 1.45; }
 .dy-work-timeline__finished { color: #82948a; font-size: 10px; font-weight: 500; }
 @keyframes dy-work-status-glow { to { background-position: 100% 50%; } }
 @keyframes dy-work-status-caret { 50% { opacity: 0; } }
 @keyframes dy-work-list-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes dy-work-list-item { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 520px) {
   .dy-work-timeline__current { max-width: calc(100vw - 122px); }
   .dy-work-group { padding-inline: 8px; }
@@ -361,6 +355,5 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
   .dy-work-timeline__chevron { transition: none; }
   .dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text { animation: none !important; background-position: 50% 50%; }
   .dy-work-timeline__caret,
-  .dy-work-timeline[open] .dy-work-timeline__body,
-  .dy-work-timeline[open] .dy-work-progress__list li { animation: none !important; }
+  .dy-work-timeline[open] .dy-work-timeline__body { animation: none !important; }
 }

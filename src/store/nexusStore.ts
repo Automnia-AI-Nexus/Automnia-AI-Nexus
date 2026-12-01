@@ -1261,6 +1261,7 @@ export const useNexusStore = create<NexusState>()(
         if (/\b(stale lock|jsonl\.lock|file lock)\b/.test(value)) return 'stale_lock'
         if (/\b(no space left|disk full|enospc|low disk)\b/.test(value)) return 'disk_low'
         if (/\b(unsupported provider|provider unsupported|not configured for .*streaming|unsupported model|model unsupported|unknown model|model not found|model .*not (?:available|supported)|does not exist)\b/.test(value)) return 'provider_unsupported'
+        if (/\b(no answer was returned|empty (?:assistant )?(?:response|answer)|without a visible assistant transcript)\b/.test(value)) return 'provider_error'
         if (hasDockerFail(value)) return 'sandbox_unavailable'
         if (/\b(failed to fetch|network|etimedout|econnreset|enotfound)\b/.test(value)) return 'network_error'
         return value.trim() ? 'unknown' : undefined

@@ -38,6 +38,7 @@ type HarnessOptions = {
   runResults?: PluginOpenClawResult[]
   resolveBundledCodexPluginRoot?: () => string
   tempRoot?: string
+  recoveryScheduled?: boolean
 }
 
 function clone<T>(value: T): T {
@@ -163,7 +164,12 @@ function createHarness(options: HarnessOptions = {}) {
     warn: (message) => state.warnings.push(message),
     withGatewayStoppedForPluginMutation: async (reason, operation) => {
       state.offlineMutations.push(reason)
-      return { value: await operation(), restarted: false, detail: 'Gateway was already offline' }
+      return {
+        value: await operation(),
+        restarted: false,
+        detail: options.recoveryScheduled ? 'Gateway recovery is queued for automatic retry.' : 'Gateway was already offline',
+        ...(options.recoveryScheduled ? { recoveryScheduled: true } : {}),
+      }
     },
     writePluginRuntimeState: async (runtimeState) => {
       state.runtimeState = clone(runtimeState)
@@ -280,6 +286,48 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
   assert.equal(result.install.code, 0)
   assert.equal(result.plugin?.id, 'codex')
   assert.equal(state.warnings.length, 1)
+})
+
+test('plugin install retries activation offline after an ownership refusal and reports queued Gateway recovery', async () => {
+  const codexPlugin = pluginEntry('codex')
+  const { service, state } = createHarness({
+    controls: [
+      controlsPayload([]),
+      controlsPayload([codexPlugin]),
+      controlsPayload([codexPlugin]),
+      controlsPayload([codexPlugin]),
+      controlsPayload([codexPlugin]),
+    ],
+    recoveryScheduled: true,
+    runResults: [
+      { code: 0, stdout: 'installed codex', stderr: '' },
+      {
+        code: 1,
+        stdout: '',
+        stderr: 'Cannot admit plugins.enable hook fallback: This operation requires exclusive offline state ownership. No local mutation was attempted.',
+      },
+      { code: 0, stdout: 'enabled codex', stderr: '' },
+    ],
+  })
+
+  const result = await service.installOpenClawPlugin({
+    spec: 'npm:@openclaw/codex@2026.11.6',
+    pluginId: 'codex',
+    pin: true,
+    enable: true,
+    force: false,
+    restart: false,
+  })
+
+  assert.deepEqual(state.runs.map((run) => run.args), [
+    ['plugins', 'install', 'npm:@openclaw/codex@2026.11.6', '--pin'],
+    ['plugins', 'enable', 'codex'],
+    ['plugins', 'enable', 'codex'],
+  ])
+  assert.deepEqual(state.offlineMutations, ['activate plugin codex'])
+  assert.equal(result.activation?.code, 0)
+  assert.equal(result.restart.scheduled, true)
+  assert.match(result.restart.detail, /automatic retry/)
 })
 
 test('plugin install leaves a plugin disabled when required secret configuration is missing', async () => {

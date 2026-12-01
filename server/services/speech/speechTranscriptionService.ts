@@ -7,6 +7,13 @@ type SpeechTranscriptionServiceOptions = {
   fetch?: typeof fetch
   resolveOpenAiApiKey: () => Promise<string>
   resolveGoogleSpeechAuth?: (signal?: AbortSignal) => Promise<{ projectId: string; accessToken: string } | null>
+  transcribeGoogleHosted?: (input: {
+    bytes: Buffer
+    language?: string
+    vocabulary?: string
+    location?: 'us' | 'eu'
+    signal?: AbortSignal
+  }) => Promise<{ text: string; model: string; provider: 'google' }>
 }
 
 export class SpeechTranscriptionError extends Error {
@@ -47,6 +54,23 @@ export function createSpeechTranscriptionService(options: SpeechTranscriptionSer
   const fetchImpl = options.fetch ?? fetch
 
   async function transcribeGoogle(input: { bytes: Buffer; language?: string; vocabulary?: string; projectId?: string; location?: string; signal?: AbortSignal }) {
+    if (options.transcribeGoogleHosted) {
+      try {
+        return await options.transcribeGoogleHosted({
+          bytes: input.bytes,
+          language: input.language,
+          vocabulary: input.vocabulary,
+          location: input.location === 'eu' ? 'eu' : 'us',
+          signal: input.signal,
+        })
+      } catch (error) {
+        if (error instanceof SpeechTranscriptionError) throw error
+        const statusCode = error && typeof error === 'object' && 'statusCode' in error
+          ? Number(error.statusCode)
+          : 502
+        throw new SpeechTranscriptionError(error instanceof Error ? error.message : 'Automnia Cloud voice transcription could not finish.', Number.isInteger(statusCode) && statusCode >= 400 && statusCode <= 599 ? statusCode : 502)
+      }
+    }
     const { bytes } = input
     if (!bytes.length) throw new SpeechTranscriptionError('The voice recording was empty.', 400)
     if (bytes.length > ONLINE_SPEECH_UPLOAD_LIMIT_BYTES) throw new SpeechTranscriptionError('The voice recording is too large.', 413)

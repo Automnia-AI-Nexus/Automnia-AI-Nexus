@@ -181,6 +181,18 @@ export function codexProjectsNeedUpdate(versions: string[], targetVersion: strin
   return versions.length > 0 && versions.every((version) => compareCodexVersions(version, targetVersion) === -1)
 }
 
+/** Reuse a complete installed package when only its runtime load is pending. */
+export function codexPluginCanReuseInstalledPackage(
+  plugin: PluginControlEntry | undefined,
+  completeVersions: string[],
+  targetVersion: string,
+) {
+  return Boolean(plugin
+    && plugin.missingDependencies.length === 0
+    && completeVersions.includes(targetVersion)
+    && (!plugin.version || plugin.version === targetVersion))
+}
+
 export function newerInstalledCodexVersion(versions: string[], targetVersion: string): string | undefined {
   return versions.find((version) => {
     const comparison = compareCodexVersions(version, targetVersion)

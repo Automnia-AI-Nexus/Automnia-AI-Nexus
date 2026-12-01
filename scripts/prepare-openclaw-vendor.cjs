@@ -11,8 +11,6 @@ const { ensureRestartResumeCustodyRetry } = require('./lib/restart-resume-custod
 const { applyManagedGatewayReloadPolicy } = require('./lib/openclaw-managed-gateway-reload.cjs')
 const { applyManagedGatewayPerformance } = require('./lib/openclaw-managed-gateway-performance.cjs')
 const { applyAgentSchemaRepair } = require('./lib/openclaw-agent-schema-repair-patch.cjs')
-const { ensureAutomniaAgentDatabaseFastStart } = require('./lib/openclaw-agent-db-fast-start-patch.cjs')
-const { ensureMonthlyGatewayMaintenance } = require('./lib/openclaw-monthly-maintenance-patch.cjs')
 const { patchGoogleGeminiOnboardingDefault } = require('./lib/google-gemini-onboarding-default.cjs')
 const { patchAutomniaCloud424FailoverDist } = require('./lib/openclaw-automnia-cloud-failover-patch.cjs')
 const {
@@ -1238,8 +1236,6 @@ async function main() {
   applyManagedGatewayReloadPolicy(path.join(vendorRoot, 'dist'))
   applyManagedGatewayPerformance(path.join(vendorRoot, 'dist'))
   applyAgentSchemaRepair(path.join(vendorRoot, 'dist'))
-  ensureAutomniaAgentDatabaseFastStart(vendorRoot)
-  ensureMonthlyGatewayMaintenance(vendorRoot)
   patchAutomniaCloud424FailoverDist(path.join(vendorRoot, 'dist'))
   ensureGoogleGemini4Models()
 

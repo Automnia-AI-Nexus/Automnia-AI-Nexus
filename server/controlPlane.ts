@@ -267,6 +267,7 @@ import {
 } from './services/plugins/pluginRuntimeService'
 import {
   codexPluginAvailableForRuntime,
+  codexPluginCanReuseInstalledPackage,
   codexPluginNeedsRepair,
   codexPluginVersionNeedsUpdate,
   codexProjectsNeedUpdate,
@@ -658,6 +659,7 @@ type FailureKind =
   | 'disk_low'
   | 'provider_unsupported'
   | 'provider_forbidden'
+  | 'provider_error'
   | 'insufficient_credits'
   | 'sandbox_unavailable'
   | 'network_error'
@@ -794,6 +796,7 @@ function classifyFailureKind(text: string, status?: OpenClawRunStatus | null): F
   if (/\b(no space left|disk full|enospc|low disk)\b/.test(clean)) return 'disk_low'
   if (/\b(unsupported provider|provider unsupported|not configured for .*streaming|unsupported model|model unsupported|unknown model|model not found|model .*not (?:available|supported)|does not exist)\b/.test(clean)) return 'provider_unsupported'
   if (/\b(spawn docker enoent|docker.*enoent|sandbox image not found|openclaw-sandbox|no such image.*sandbox)\b/.test(clean)) return 'sandbox_unavailable'
+  if (/\b(incomplete turn detected|model turn ended without a final assistant reply|no answer was returned|empty (?:assistant )?(?:response|answer)|without a visible assistant transcript)\b/.test(clean)) return 'provider_error'
   if (/\b(network error|fetch failed|etimedout|enotfound|eai_again|tls|certificate)\b/.test(clean)) return 'network_error'
   if (clean.trim()) return 'unknown'
   return undefined
@@ -8324,7 +8327,12 @@ async function tryReleaseTcpPortUnix(port: number): Promise<{ released: boolean;
   }
 }
 
-async function tryRestartGatewayService(options: { force?: boolean; allowExternalTakeover?: boolean; reason?: string } = {}): Promise<{ restarted: boolean; detail: string }> {
+async function tryRestartGatewayService(options: {
+  force?: boolean
+  allowExternalTakeover?: boolean
+  reason?: string
+  quietDuringAgentRunDrain?: boolean
+} = {}): Promise<{ restarted: boolean; detail: string }> {
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
     return { restarted: false, detail: gate.blockMessage || 'Gateway restart blocked by the Automnia traffic gate.' }
@@ -12950,19 +12958,19 @@ async function repairCodexPluginPostInstallState(options: {
   }
 
   // Unlike ordinary settings, the Codex harness is registered while the
-  // Gateway process starts. A successful config hot reload is therefore not
-  // sufficient. Restart an owned, already-running Gateway before reporting
-  // that Codex activation is complete, so the next turn cannot select an
-  // enabled-but-unregistered harness.
+  // Gateway process starts. Queue a restart and hold new turn admission until
+  // it completes. Never await the restart here: this repair can run during an
+  // agent turn, and the restart must drain that turn before stopping Gateway.
   if (await isGatewayHealthy().catch(() => false)) {
-    const restart = await tryRestartGatewayService({
-      force: true,
+    const restart = schedulePluginGatewayRestart({
       reason: 'Codex plugin activation requires a fresh Gateway harness',
+      gateNewTurns: true,
+      quietDuringAgentRunDrain: true,
     })
-    if (restart.restarted) {
-      actions.push('restarted the Gateway so the Codex harness is registered')
+    if (restart.scheduled) {
+      actions.push('queued a Gateway restart to register the Codex harness before the next turn')
     } else {
-      warnings.push(`Codex is configured, but the current Gateway was not restarted: ${restart.detail || 'restart was declined'}`)
+      warnings.push(`Codex is configured, but the Gateway restart was not queued: ${restart.detail || 'restart was declined'}`)
     }
   }
 
@@ -12985,14 +12993,16 @@ function isCodexPluginAvailableForRuntime(plugin: PluginControlEntry | undefined
   return codexPluginAvailableForRuntime(plugin, bundledCodexSource)
 }
 
-async function installedCodexPackageVersions() {
+async function installedCodexPackageVersions(options: { completeOnly?: boolean } = {}) {
   const projectsRoot = path.join(OPENCLAW_STATE_ROOT, 'npm', 'projects')
   const projects = await fs.readdir(projectsRoot, { withFileTypes: true }).catch(() => [])
   const versions: string[] = []
   for (const project of projects) {
     if (!project.isDirectory()) continue
     try {
-      const packageJson = JSON.parse(await fs.readFile(path.join(projectsRoot, project.name, 'node_modules', '@openclaw', 'codex', 'package.json'), 'utf8')) as { name?: unknown; version?: unknown }
+      const pluginRoot = path.join(projectsRoot, project.name, 'node_modules', '@openclaw', 'codex')
+      if (options.completeOnly && !isCodexPluginRoot(pluginRoot)) continue
+      const packageJson = JSON.parse(await fs.readFile(path.join(pluginRoot, 'package.json'), 'utf8')) as { name?: unknown; version?: unknown }
       if (packageJson.name === '@openclaw/codex' && typeof packageJson.version === 'string') {
         versions.push(packageJson.version)
       }
@@ -13024,6 +13034,7 @@ async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfig
       const existing = controls?.plugins.find((plugin) => plugin.id === 'codex')
       const bundledCodexSource = resolveBundledCodexPluginRoot()
       const packageVersions = await installedCodexPackageVersions()
+      const completePackageVersions = await installedCodexPackageVersions({ completeOnly: true })
       let repairVersion = OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.slice(OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.lastIndexOf('@') + 1)
       if (bundledCodexSource) {
         const bundledPackage = JSON.parse(await fs.readFile(path.join(bundledCodexSource, 'package.json'), 'utf8')) as { version?: unknown }
@@ -13032,7 +13043,13 @@ async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfig
       }
       const needsVersionUpgrade = codexProjectsNeedUpdate(packageVersions, repairVersion)
       const needsRepair = codexPluginNeedsRepair(existing) || needsVersionUpgrade
-      if (isCodexPluginAvailableForRuntime(existing, bundledCodexSource) && !needsVersionUpgrade) {
+      const installedCurrentPackage = codexPluginCanReuseInstalledPackage(existing, completePackageVersions, repairVersion)
+      // Runtime load can temporarily fail while OpenClaw is still preparing
+      // agent databases. If the exact package is already installed, repair
+      // activation/routes and restart the Gateway; reinstalling the same
+      // managed project only produces "plugin already exists" and starts a
+      // second reload against the same incomplete runtime state.
+      if ((isCodexPluginAvailableForRuntime(existing, bundledCodexSource) || installedCurrentPackage) && !needsVersionUpgrade) {
         await repairCodexPluginPostInstallState({
           runCliEnable: Boolean(existing && existing.enabled !== true),
           verifyRoutes: agentId ? agentUsesCodexRuntime(config, agentId) : openClawConfigNeedsCodexPlugin(config),
@@ -13724,6 +13741,15 @@ const PLUGIN_GATEWAY_RESTART_DEBOUNCE_MS = 750
 let pluginGatewayRestartTimer: NodeJS.Timeout | null = null
 let pluginGatewayRestartInFlight: Promise<void> | null = null
 let pluginGatewayRestartRunAgain = false
+let pluginGatewayRestartReason = 'plugin change queued gateway restart'
+let pluginGatewayRestartQuietDuringAgentRunDrain = false
+let pluginGatewayRestartAdmissionRelease: (() => void) | null = null
+
+function releasePluginGatewayRestartAdmission() {
+  const release = pluginGatewayRestartAdmissionRelease
+  pluginGatewayRestartAdmissionRelease = null
+  release?.()
+}
 
 async function runQueuedPluginGatewayRestart(): Promise<void> {
   if (pluginGatewayRestartInFlight) {
@@ -13735,7 +13761,11 @@ async function runQueuedPluginGatewayRestart(): Promise<void> {
   pluginGatewayRestartInFlight = (async () => {
     do {
       pluginGatewayRestartRunAgain = false
-      const result = await tryRestartGatewayService({ force: true, reason: 'plugin change queued gateway restart' })
+      const result = await tryRestartGatewayService({
+        force: true,
+        reason: pluginGatewayRestartReason,
+        quietDuringAgentRunDrain: pluginGatewayRestartQuietDuringAgentRunDrain,
+      })
       const detail = result.detail ? `\n${result.detail}` : ''
       if (result.restarted) {
         console.log(`[plugins] gateway restart completed after plugin change${detail}`)
@@ -13745,12 +13775,29 @@ async function runQueuedPluginGatewayRestart(): Promise<void> {
     } while (pluginGatewayRestartRunAgain)
   })().finally(() => {
     pluginGatewayRestartInFlight = null
+    if (!pluginGatewayRestartTimer) {
+      releasePluginGatewayRestartAdmission()
+      pluginGatewayRestartReason = 'plugin change queued gateway restart'
+      pluginGatewayRestartQuietDuringAgentRunDrain = false
+    }
   })
 
   await pluginGatewayRestartInFlight
 }
 
-function schedulePluginGatewayRestart(): GatewayRestartRequest {
+function schedulePluginGatewayRestart(options: {
+  reason?: string
+  gateNewTurns?: boolean
+  quietDuringAgentRunDrain?: boolean
+} = {}): GatewayRestartRequest {
+  if (options.reason) pluginGatewayRestartReason = options.reason
+  if (options.quietDuringAgentRunDrain === true) pluginGatewayRestartQuietDuringAgentRunDrain = true
+  if (options.gateNewTurns && !pluginGatewayRestartAdmissionRelease) {
+    pluginGatewayRestartAdmissionRelease = gatewayLifecycle.holdGatewayAdmission(
+      options.reason || 'plugin change queued gateway restart',
+      options.quietDuringAgentRunDrain === true,
+    )
+  }
   if (pluginGatewayRestartTimer) clearTimeout(pluginGatewayRestartTimer)
   pluginGatewayRestartTimer = setTimeout(() => {
     pluginGatewayRestartTimer = null
@@ -20496,10 +20543,7 @@ registerProviderAuthRoutes(app, {
 })
 
 const speechTranscriptionService = createSpeechTranscriptionService({
-  resolveGoogleSpeechAuth: async (signal) => {
-    await ensureLocalAuthStoreLoaded().catch(() => undefined)
-    return providerSetupService.resolveGoogleSpeechAuth(signal)
-  },
+  transcribeGoogleHosted: (input) => licenseService.transcribeGoogleSpeech(input),
   resolveOpenAiApiKey: async () => {
     await ensureLocalAuthStoreLoaded().catch(() => undefined)
     const processEnvironment = Object.fromEntries(
@@ -20515,6 +20559,7 @@ const speechTranscriptionService = createSpeechTranscriptionService({
 
 registerSpeechRoutes(app, {
   speechTranscription: speechTranscriptionService,
+  automniaCloudSpeechAllowed: () => licenseService.isActive(),
   localAiAllowed: () => licenseService.getTrafficGate().localAiAllowed,
 })
 

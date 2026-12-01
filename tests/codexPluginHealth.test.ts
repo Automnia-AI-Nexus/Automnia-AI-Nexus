@@ -3,6 +3,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   codexPluginAvailableForRuntime,
+  codexPluginCanReuseInstalledPackage,
   codexPluginNeedsRepair,
   codexPluginVersionNeedsUpdate,
   codexProjectsNeedUpdate,
@@ -87,6 +88,15 @@ test('does not treat a degraded installed entry as runtime-ready', () => {
   assert.equal(codexPluginAvailableForRuntime(plugin({ status: 'error', runtimeLoaded: false }), 'C:\\bundled\\codex'), false)
   assert.equal(codexPluginAvailableForRuntime(plugin({ status: 'loaded' }), ''), true)
   assert.equal(codexPluginAvailableForRuntime(undefined, 'C:\\bundled\\codex'), true)
+})
+
+test('reuses an installed Codex package only when its files and dependencies are complete', () => {
+  const target = '2026.11.6'
+  const unloaded = plugin({ version: target, status: 'error', runtimeLoaded: false })
+  assert.equal(codexPluginCanReuseInstalledPackage(unloaded, [target], target), true)
+  assert.equal(codexPluginCanReuseInstalledPackage(plugin({ ...unloaded, missingDependencies: ['ws'] }), [target], target), false)
+  assert.equal(codexPluginCanReuseInstalledPackage(unloaded, [], target), false)
+  assert.equal(codexPluginCanReuseInstalledPackage(plugin({ ...unloaded, version: '2026.11.4' }), [target], target), false)
 })
 
 test('requires enabled state before declaring Codex available', () => {

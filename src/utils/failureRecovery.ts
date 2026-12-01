@@ -113,8 +113,5 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
 export function failureRecoveryForKind(failureKind?: string): FailureRecovery | null {
   const kind = failureKind?.trim().toLowerCase()
   if (!kind) return null
-  return FAILURE_RECOVERY[kind] || {
-    label: 'Review the error details',
-    detail: 'Check the response and recent activity. Confirm whether any actions completed before submitting the request again.',
-  }
+  return FAILURE_RECOVERY[kind] || null
 }

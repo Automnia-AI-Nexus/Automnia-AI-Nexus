@@ -19,8 +19,8 @@ Local-first does not mean every enabled workflow is offline. External providers,
 
 - Voice input defaults to **Local**. The recording is held in memory, transcribed on the operator device, and is not sent to a speech provider. Automnia prepares the compact Whisper model when Local mode becomes available, downloads it from Hugging Face once, and caches it for later offline use.
 - Local voice input never falls back to an online provider automatically. If local transcription cannot run, the app reports the failure and leaves the operator in control.
-- Choosing **Cloud** under Settings → Voice transcription explicitly sends that voice recording to OpenAI's transcription API using the OpenAI API key configured in Provider Auth. The key remains in the local control plane and is not exposed to the renderer.
-- The temporary recording is released after transcription. The resulting text becomes a normal Command Console draft and follows the same storage and provider behavior as typed text.
+- Choosing **Cloud** under Settings → Voice explicitly sends the recording from the local control plane to the authenticated Automnia Cloud speech endpoint, which forwards it to Google Cloud Speech-to-Text (Chirp 3) using Automnia Cloud's configured Google Cloud project. Usage is billed to that project. Cloud mode requires an active Automnia account and internet access; it does not use a local Google sign-in or OpenAI API key.
+- The temporary recording is released after transcription. The resulting text is added to the current draft or sent to the selected agent/party, depending on the voice action, and then follows that workflow's storage and provider behavior.
 
 ## Operator controls
 

@@ -6,7 +6,6 @@ export type SpeechSettings = {
   vocabulary?: string
   microphoneDeviceId?: string
   microphoneEnabled?: boolean
-  googleProjectId?: string
   googleLocation?: 'us' | 'eu'
   mode: SpeechTranscriptionMode
   autoStop: boolean
@@ -25,7 +24,6 @@ export const DEFAULT_SPEECH_SETTINGS: SpeechSettings = {
   vocabulary: '',
   microphoneDeviceId: '',
   microphoneEnabled: true,
-  googleProjectId: '',
   googleLocation: 'us',
   mode: 'local',
   autoStop: true,
@@ -54,7 +52,6 @@ export function readSpeechSettings(): SpeechSettings {
       vocabulary: typeof parsed.vocabulary === 'string' ? parsed.vocabulary.slice(0, 1000) : '',
       microphoneDeviceId: typeof parsed.microphoneDeviceId === 'string' ? parsed.microphoneDeviceId.slice(0, 512) : '',
       microphoneEnabled: booleanSetting(parsed.microphoneEnabled, true),
-      googleProjectId: typeof parsed.googleProjectId === 'string' ? parsed.googleProjectId.trim().slice(0, 30) : '',
       googleLocation: parsed.googleLocation === 'eu' ? 'eu' : 'us',
       mode: parsed.mode === 'online' ? 'online' : 'local',
       autoStop: booleanSetting(parsed.autoStop, DEFAULT_SPEECH_SETTINGS.autoStop),
@@ -76,7 +73,6 @@ export function saveSpeechSettings(settings: SpeechSettings): void {
     vocabulary: typeof settings.vocabulary === 'string' ? settings.vocabulary.slice(0, 1000) : '',
     microphoneDeviceId: typeof settings.microphoneDeviceId === 'string' ? settings.microphoneDeviceId.slice(0, 512) : '',
     microphoneEnabled: booleanSetting(settings.microphoneEnabled, true),
-    googleProjectId: typeof settings.googleProjectId === 'string' ? settings.googleProjectId.trim().slice(0, 30) : '',
     googleLocation: settings.googleLocation === 'eu' ? 'eu' : 'us',
     mode: settings.mode === 'online' ? 'online' : 'local',
     autoStop: Boolean(settings.autoStop),

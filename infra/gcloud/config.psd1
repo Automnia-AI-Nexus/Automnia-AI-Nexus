@@ -79,6 +79,7 @@
     'run.googleapis.com'
     'secretmanager.googleapis.com'
     'serviceusage.googleapis.com'
+    'speech.googleapis.com'
     'storage.googleapis.com'
   )
   RuntimeRoles = @(
@@ -87,6 +88,7 @@
     # The Help console calls Discovery Engine's Answer method on the private
     # Automnia knowledge serving config.
     'roles/discoveryengine.viewer'
+    'roles/speech.client'
     'roles/logging.logWriter'
     'roles/secretmanager.secretAccessor'
   )

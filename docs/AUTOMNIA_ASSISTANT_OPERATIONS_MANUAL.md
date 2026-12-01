@@ -446,7 +446,8 @@ Agent chat panel:
 **Voice** controls dictation next to the Command Console Send button:
 
 - **Dictation mode**: **Local** keeps speech on-device after the one-time model
-  download; **Cloud** uses the configured OpenAI provider.
+  download; **Cloud** sends the recording through Automnia Cloud to Google
+  Speech-to-Text (Chirp 3) using the Automnia Cloud Google project.
 - **Stop after a pause** enables automatic end-of-speech transcription.
 - **Pause sensitivity** ranges from 0.60s to 3.00s and is disabled when auto
   stop is off.

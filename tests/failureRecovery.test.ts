@@ -28,7 +28,6 @@ test('failure kinds receive readable recovery guidance', () => {
     'aborted',
     'cancelled',
     'interrupted',
-    'unknown',
   ]
 
   for (const kind of kinds) {
@@ -51,10 +50,7 @@ test('only existing safe recovery buttons are exposed', () => {
   assert.equal(failureRecoveryForKind('timeout')?.action, undefined)
 })
 
-test('unknown future failure kinds stay visible without promising an unsafe retry', () => {
-  assert.deepEqual(failureRecoveryForKind('future_failure_kind'), {
-    label: 'Review the error details',
-    detail: 'Check the response and recent activity. Confirm whether any actions completed before submitting the request again.',
-  })
+test('unknown future failure kinds do not show generic recovery guidance', () => {
+  assert.equal(failureRecoveryForKind('future_failure_kind'), null)
   assert.equal(failureRecoveryForKind('  '), null)
 })

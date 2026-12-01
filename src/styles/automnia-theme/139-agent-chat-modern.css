@@ -564,8 +564,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-message-avatar {
-  width:28px !important;
-  height:28px !important;
+  width:40px !important;
+  height:40px !important;
   border-radius:8px !important;
   box-shadow:none !important;
 }

@@ -23,7 +23,7 @@ included in the sanitized corpus by `npm run publish:knowledge`.
 | `shopify-plan-mappings.json` | The authoritative product mappings. Product grants are stored as raw `initialTokens`; the app displays them as compact credits at 1,000 tokens per credit. Google Cloud merges purchases by account email into one highest-tier entitlement and canonical license key. |
 | `firestore.indexes.json` | The authoritative composite-index contract. It is empty because the current query plan needs no composite index. |
 | `shopify.app.toml.template` | One-time Shopify webhook migration from a project URL to the permanent Automnia URL. |
-| `service/` | Deployable Node 22 Cloud Run service for account activation/sign-in, Google linking, license activation, Shopify webhooks, credits, Vertex AI relay, and authenticated Agent Search answers. |
+| `service/` | Deployable Node 22 Cloud Run service for account activation/sign-in, Google linking, license activation, Shopify webhooks, credits, Vertex AI relay, authenticated Agent Search answers, and authenticated Google Cloud Speech-to-Text requests. |
 | `knowledge/` | Sanitized, non-secret source used by the private Automnia Agent Search data store. Never add customer data, passwords, tokens, API keys, or license keys. |
 
 Installer distribution is documented in
@@ -33,6 +33,12 @@ and rollback procedure are documented in
 [`../../docs/DESKTOP_AUTO_UPDATES.md`](../../docs/DESKTOP_AUTO_UPDATES.md).
 The destination monthly Starter and Pro selling-plan setup is documented in
 [`../../docs/SHOPIFY_TRIAL_SETUP.md`](../../docs/SHOPIFY_TRIAL_SETUP.md).
+
+Cloud dictation sends WAV audio from the desktop control plane to the
+authenticated `/api/speech/transcribe` endpoint, then to Google Speech-to-Text
+Chirp 3 using the Cloud Run service identity and project. Deployment enables
+`speech.googleapis.com` and grants the runtime `roles/speech.client`. A local
+`gcloud` sign-in or speech API key is not required on customer devices.
 
 ## Hosted-credit token efficiency
 

@@ -215,7 +215,7 @@ The Command Console is a Gateway client. It sends the operator message into the 
 - Plugins extend providers, browser tools, memory, skills, channels, media, and external services. Configure, save, refresh, and verify runtime status in Monitor.
 - Channels are communication routes managed by compatible plugins. Test with a short `status` message and keep approval gates on for outbound actions.
 - Missions are structured work; schedules repeat work. Use cadence or watch mode for recurring checks and keep approvals before sending, publishing, changing orders, discounts, or important files.
-- Voice transcription defaults to Local and stays on-device. Choosing Cloud explicitly sends audio to OpenAI transcription through the configured provider key. Local transcription does not silently fall back to Cloud.
+- Voice transcription defaults to Local and stays on-device. Choosing Cloud explicitly sends audio through the authenticated Automnia Cloud speech endpoint to Google Speech-to-Text Chirp 3, using Automnia Cloud's configured Google Cloud project. Local transcription does not silently fall back to Cloud.
 
 ## Local diagnostics and privacy
 
