@@ -314,16 +314,17 @@ test('refresh reloads the catalog when invalidated while an older refresh is in 
 
 test('repeated catalog invalidation falls back after two attempts instead of looping', async () => {
   let calls = 0
-  let service!: ReturnType<typeof createModelCatalogService>
+  const serviceRef: { current?: ReturnType<typeof createModelCatalogService> } = {}
   const harness = createHarness({
     config: { agents: { defaults: { models: { 'openai/gpt-5.4-mini': { alias: 'configured' } } } } },
     runOpenClaw: async () => {
       calls += 1
-      service.invalidateAvailableModels()
+      serviceRef.current!.invalidateAvailableModels()
       return { code: 0, stdout: JSON.stringify({ models: [{ id: 'anthropic/stale' }] }), stderr: '' }
     },
   })
-  service = harness.service
+  const service = harness.service
+  serviceRef.current = service
   const cache = await service.refreshAvailableModelsCache()
 
   assert.equal(calls, 2)
