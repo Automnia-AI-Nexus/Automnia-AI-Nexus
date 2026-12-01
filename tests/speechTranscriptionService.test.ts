@@ -145,3 +145,30 @@ test('Google speech rejects malformed audio and missing credentials', async () =
   await assert.rejects(service.transcribeGoogle({ bytes: Buffer.from('bad') }), { statusCode: 400 })
   await assert.rejects(service.transcribeGoogle({ bytes: pcmWav(1) }), { statusCode: 409 })
 })
+
+test('hosted Google speech forwards the recording and maps service errors', async () => {
+  const bytes = pcmWav(1)
+  const controller = new AbortController()
+  let captured: { bytes: Buffer; language?: string; vocabulary?: string; location?: 'us' | 'eu'; signal?: AbortSignal } | undefined
+  const service = createSpeechTranscriptionService({
+    resolveOpenAiApiKey: async () => '',
+    transcribeGoogleHosted: async (input) => {
+      captured = input
+      return { text: 'Bonjour.', model: 'chirp_3', provider: 'google' }
+    },
+  })
+  assert.deepEqual(await service.transcribeGoogle({ bytes, language: 'fr', vocabulary: 'Automnia', location: 'eu', signal: controller.signal }), {
+    text: 'Bonjour.', model: 'chirp_3', provider: 'google',
+  })
+  assert.equal(captured?.bytes, bytes)
+  assert.equal(captured?.location, 'eu')
+  assert.equal(captured?.language, 'fr')
+  assert.equal(captured?.vocabulary, 'Automnia')
+  assert.equal(captured?.signal, controller.signal)
+
+  const failing = createSpeechTranscriptionService({
+    resolveOpenAiApiKey: async () => '',
+    transcribeGoogleHosted: async () => { throw Object.assign(new Error('License required'), { statusCode: 409 }) },
+  })
+  await assert.rejects(failing.transcribeGoogle({ bytes }), { message: 'License required', statusCode: 409 })
+})
