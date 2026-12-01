@@ -242,13 +242,9 @@ html.dui-pro-overhaul .app-bg :is(
   .dy-response-activity__value h4,
   .dy-response-activity__limit,
   .dy-response-activity__empty,
-  .dy-code-changes__title small,
-  .dy-code-changes__counts,
-  .dy-code-changes__view,
-  .dy-code-changes-popover__header span,
-  .dy-code-changes-file > header code,
-  .dy-code-changes-file > header span,
-  .dy-code-changes-file__empty,
+  .dy-code-changes__summary,
+  .dy-code-changes__files code,
+  .dy-code-changes__action,
   .dui-user-profile-picture__content > small
 ) {
   font-size: var(--dui-readable-caption) !important;
@@ -259,7 +255,6 @@ html.dui-pro-overhaul .app-bg :is(
 
 html.dui-pro-overhaul .app-bg :is(
   .dy-response-activity__label,
-  .dy-code-changes-popover__header strong,
   .dui-user-profile-picture__content > strong
 ) {
   font-size: var(--dui-readable-body) !important;
@@ -268,17 +263,13 @@ html.dui-pro-overhaul .app-bg :is(
 
 html.dui-pro-overhaul .app-bg :is(
   .dy-response-activity__value pre,
-  .dy-code-changes-file pre,
   .dy-code-block-header
 ) {
   font-size: var(--dui-readable-caption) !important;
   line-height: 1.5;
 }
 
-html.dui-pro-overhaul .app-bg :is(
-  .dy-code-changes__title strong,
-  .dy-code-block-header .dy-copy-btn
-) {
+html.dui-pro-overhaul .app-bg .dy-code-block-header .dy-copy-btn {
   font-size: var(--dui-readable-control) !important;
 }
 
@@ -292,10 +283,6 @@ html.dui-pro-overhaul .app-bg .dy-response-activity__marker {
 html.dui-pro-overhaul .app-bg :is(.dy-response-activity__title, .dy-response-activity__count, .dy-response-activity__live) {
   font-size: var(--dui-readable-caption) !important;
   line-height: 1.4;
-}
-
-html.dui-pro-overhaul .app-bg .dy-code-changes-file > header {
-  min-height: 36px;
 }
 
 @media (max-width: 620px) {

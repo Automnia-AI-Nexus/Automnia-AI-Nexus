@@ -44,7 +44,7 @@ export function AgentToolPicker({ agentId, allow, deny, onChange }: {
     <h3 className="text-sm font-bold">Tools available to this agent</h3>
     <p className="text-xs text-slate-400">Disable tools you do not need to reduce tool-definition tokens. Changes save automatically and apply to the next message, not an already-running request. Command approvals are separate. Plugins may still require setup.</p>
     <div className="flex gap-3 text-xs">
-      <button type="button" disabled={toolsLoading || !tools.length} onClick={() => onChange('', '')}>Enable all available tools</button>
+      <button type="button" disabled={toolsLoading || !tools.length} onClick={() => onChange('*', '')}>Enable all available tools</button>
       <button type="button" disabled={toolsLoading || !tools.length} onClick={() => select([])}>Disable all tools</button>
       <span role="status">{toolsLoading ? 'Loading tools…' : status ? 'Tool catalog unavailable' : tools.length ? advanced ? 'Advanced rules active' : `${tools.filter(t => selected(t.id)).length} / ${tools.length} selected` : 'No tools available'}</span>
     </div>

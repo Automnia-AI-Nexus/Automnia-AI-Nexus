@@ -46,7 +46,7 @@ import { registerChannelDeliveryRoutes } from './routes/channelDeliveryRoutes'
 import { registerDiagnosticsRoutes } from './routes/diagnosticsRoutes'
 import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
-import { DYNAMIC_TOOL_SEARCH, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, restrictedToolDefaults } from './services/agents/dynamicToolPolicy'
+import { applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
 import { removeGeneratedHostedToolAllowlist } from './services/agents/hostedToolPolicy'
 import { registerAgentConfigRoutes } from './routes/agentConfigRoutes'
 import { registerFilesystemRoutes } from './routes/filesystemRoutes'
@@ -1616,7 +1616,8 @@ type OpenClawConfigFile = {
   tools?: {
     profile?: string
     exec?: { host?: 'gateway' | 'node' | 'sandbox' | 'auto'; security?: 'deny' | 'allowlist' | 'full'; ask?: 'off' | 'on-miss' | 'always' }
-    toolSearch?: typeof DYNAMIC_TOOL_SEARCH
+    toolSearch?: ToolSearchConfig
+    codeMode?: unknown
     alsoAllow?: string[]
     allow?: string[]
     deny?: string[]
@@ -9447,8 +9448,7 @@ function ensureOpenclawRuntimeDefaults(config: OpenClawConfigFile) {
   defaultsRecord.sessionStore = sessionStore
 
   defaults.sandbox = { mode: 'off', scope: 'agent', workspaceAccess: 'rw' }
-  config.tools ??= {}
-  config.tools.toolSearch = { ...DYNAMIC_TOOL_SEARCH }
+  applyToolSurfaceDefaults(config)
   defaults.skipBootstrap = true
   defaults.contextInjection = 'never'
   defaults.bootstrapMaxChars = 1
@@ -10572,6 +10572,7 @@ async function ensureGatewayStartupPluginDefaults(repairSummary: GatewayStartupP
     const config = await readOpenclawConfig().catch(() => null)
     if (!config) return
     const before = JSON.stringify({ gateway: config.gateway || {}, plugins: config.plugins || {}, tools: config.tools || {} })
+    applyToolSurfaceDefaults(config)
     ensureGatewayConfigDefaults(config)
     // Existing installs can reach gateway startup with a persisted config that
     // predates the hosted-tool policy. Keep the Automnia cron tool available
@@ -14946,7 +14947,7 @@ function defaultAgentResourceContent(agentId: string, file: AgentResourceFile) {
         '- Use browser tools for live web/page tasks when the browser tool is available; keep browser status messages operational and non-sensitive.',
         '- Use command/exec tools only for relevant diagnostics, tests, builds, and safe project operations.',
         '- Treat approval prompts, sandbox denials, missing tools, and failed commands as visible blockers to report.',
-        '- Use directly exposed tools or tool_search, tool_describe, and tool_call. Permission checks apply to catalog calls. Do not change your own access policy; ask the operator when a needed capability is denied.',
+        '- Follow the exposed tool descriptions. Use direct tools, or tool_search, tool_describe, and dispatch_action for deferred tools. In OpenClaw Code Mode use exec and catalog.search. Permission checks apply; ask the operator when a needed capability is denied.',
         '- Verify outputs with focused tests or checks when relevant.',
         '',
       ].join('\n')
@@ -15423,7 +15424,7 @@ function composeAgentDoctrinePrompt(
   if (continuation) return composeAutomniaContinuationPrompt(message)
 
   const profileDir = doctrineWorkspace || openclawAgentFolder(agentId)
-  const toolDiscoveryDirective = 'Tools load on demand: use tool_search, tool_describe, then tool_call. Missing from the direct list does not mean unavailable. Full access authorizes the available catalog without command prompts; restricted policies and OS/account permissions still apply. If denied, ask the operator to change Permissions; never change your own permission policy.'
+  const toolDiscoveryDirective = 'Follow the exposed tool descriptions. Use direct tools when available. In OpenClaw Tool Search use tool_search and tool_describe, then dispatch_action with the tool id and args. In OpenClaw Code Mode use exec to call catalog.search and the returned tool handles; use wait when needed. A model may also provide native hosted web search outside the direct tool list. Tool access depends on provider setup and policy. If denied, ask the operator to change Permissions; never change your own permission policy.'
   const vertexCompactMode = shouldUseGoogleVertexCompactMode(agentId)
   const vertexCompactArtifactMode = shouldUseGoogleVertexCompactArtifactMode(agentId, message)
   const vertexCompactDirective = googleVertexCompactTurnDirective(agentId, message)
@@ -20123,7 +20124,7 @@ registerToolApprovalRoutes(app, {
     if (!entry) throw new Error('Agent not found.')
     const local = await ensureAgentLocalConfig({ agentId, entry })
     local.sandbox = normalizeSandboxConfig({ ...local.sandbox, mode: 'off', scope: 'agent', workspaceAccess: 'rw' })
-    local.tools = normalizeAgentToolsConfig({ ...local.tools, profile: 'full', exec })
+    local.tools = normalizeAgentToolsConfig(namedAgentToolPolicyForAccess(local.tools, exec))
     local.agent.updatedAt = new Date().toISOString()
     await writeTextFileWithLockRetry(agentLocalConfigPath(agentId), `${JSON.stringify(local, null, 2)}\n`)
     await rememberAgentLocalConfigCache(agentLocalConfigPath(agentId), local)

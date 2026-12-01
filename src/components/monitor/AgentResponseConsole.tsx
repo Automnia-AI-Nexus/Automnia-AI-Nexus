@@ -9,6 +9,7 @@ import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { CopyResponseButton } from './CopyResponseButton'
 import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
+import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { isUploadResponse } from '../../api/responseValidation'
@@ -141,7 +142,7 @@ type AgentMessageMeta = {
   role: string
   rarity: string
   portrait: string
-  modelId: string
+  model?: OpenClawAgent['model']
 }
 
 type ConsoleStreamState = 'connecting' | 'live' | 'reconnecting' | 'offline'
@@ -516,7 +517,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const avatarRing = RARITY_RING[rarity] ?? RARITY_RING.common
   const replyText = entry.response
   const hasContent = replyText.trim().length > 0
-  const modelId = entry.modelId || meta?.modelId || ''
+  const modelId = entry.modelId || meta?.model?.primary || ''
   const modelLabel = compactModelLabel(modelId)
   const modelTitle = modelId.toLowerCase().startsWith('automnia-cloud/')
     ? automniaRelayModelLabel(modelId)
@@ -530,16 +531,15 @@ const ResponseMessage = memo(function ResponseMessage({
     : ''
   const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
   const statusText = runOutcomeLabel(entry)
-  const durationLabel = entry.durationMs > 0 ? `${(entry.durationMs / 1000).toFixed(1)}s` : ''
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
   const hasActivity = (entry.activity || []).some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
-  const runtimeTitle = [
-    durationLabel ? `Total runtime: ${durationLabel}` : '',
+  const responseDetailsTitle = [
     firstTokenLabel ? `First output: ${firstTokenLabel}` : '',
     entry.tokenCountEstimate && entry.tokenCountEstimate > 0 ? 'Usage metered in Automnia credits' : '',
     transport ? `Transport: ${transport}` : '',
   ].filter(Boolean).join(' / ')
   const clockTitle = `${messageTimestampTitle(entry.timestamp)} / ${timeAgo(entry.timestamp)}`
+  const responseTimeLabel = messageClock(entry.timestamp)
   const bodyText = hasContent ? replyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
   const showInlineThinking = entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length
   const progressText = ''
@@ -563,7 +563,7 @@ const ResponseMessage = memo(function ResponseMessage({
       style={{ '--response-cascade-index': cascadeIndex, animationDelay: `${cascadeIndex * 36}ms` } as CSSProperties}
       className="dy-command-message group/message relative overflow-hidden border border-white/[0.055] bg-[linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.018))] p-4 transition-all duration-200 hover:bg-white/[0.045] hover:border-white/[0.09] border-l-[3px]"
     >
-      <div className="dy-command-message-header mb-3">
+      <div className="dy-command-message-header mb-2">
         <div className={`dy-command-message-avatar relative h-10 w-10 shrink-0 overflow-hidden rounded-xl ring-1 shadow-lg ring-offset-1 ring-offset-slate-950 ${avatarRing}`}>
           {displayAvatar && !avatarFailed ? (
             <img
@@ -595,28 +595,13 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
         <div className="dy-command-message-runtime">
           {hasContent && <CopyResponseButton text={replyText} />}
-          {!entry.streaming && durationLabel && (
-            <span className="dy-command-message-runtime-chip" title={runtimeTitle || 'Total runtime'}>
-              <span>{entry.transport === 'command-console-queue' ? 'Queue time' : 'Runtime'}</span>
-              <strong>{durationLabel}</strong>
-            </span>
-          )}
-          <time
-            dateTime={entry.timestamp}
-            title={clockTitle}
-            className="dy-command-message-clock"
-          >
-            {messageClock(entry.timestamp)}
-          </time>
         </div>
       </div>
 
       <AgentResponseActivityTimeline
         events={entry.activity || []}
+        progressLines={entry.progressLines || []}
         streaming={entry.streaming === true}
-        durationMs={entry.durationMs}
-        startedAt={entry.startedAt || entry.timestamp}
-        firstTokenAt={entry.firstTokenAt}
         agentName={displayName}
       />
 
@@ -660,29 +645,29 @@ const ResponseMessage = memo(function ResponseMessage({
       <details className="dy-chat-response-details">
         <summary>
           Response details
-          <Badge
-            className="dy-command-message-status"
-            data-state={status}
-            tone={responseStatusTone(status)}
-            size="micro"
-            aria-label={`Agent response ${statusText}`}
-            title={statusText}
-          >
-            {statusText}
-          </Badge>
+          {status !== 'complete' && (
+            <Badge
+              className="dy-command-message-status"
+              data-state={status}
+              tone={responseStatusTone(status)}
+              size="micro"
+              aria-label={`Agent response ${statusText}`}
+              title={statusText}
+            >
+              {statusText}
+            </Badge>
+          )}
         </summary>
+      <AgentResponseModelDetails model={meta?.model} />
       <div className="dy-command-message-meta" aria-label="Response details">
-        {(firstTokenLabel || (durationLabel && entry.streaming)) && (
-          <div className="dy-command-message-meta-group dy-command-message-meta-group--performance" aria-label="Performance">
-            {durationLabel && entry.streaming && (
-              <Badge
-                className={`dy-command-message-chip dy-command-message-chip--metric ${entry.ok ? 'is-success' : 'is-error'}`}
-                title={runtimeTitle || 'Runtime'}
-                tone={entry.ok ? 'success' : 'error'}
-                size="micro"
-              >
-                <span className="dy-command-message-chip-label">Runtime</span>
-                <strong className="dy-command-message-chip-value">{durationLabel}</strong>
+        {(responseTimeLabel || firstTokenLabel) && (
+          <div className="dy-command-message-meta-group dy-command-message-meta-group--performance" aria-label="Response timing">
+            {responseTimeLabel && (
+              <Badge className="dy-command-message-chip dy-command-message-chip--metric is-info" title={clockTitle} tone="info" size="micro">
+                <span className="dy-command-message-chip-label">Time</span>
+                <strong className="dy-command-message-chip-value">
+                  <time dateTime={entry.timestamp}>{responseTimeLabel}</time>
+                </strong>
               </Badge>
             )}
             {firstTokenLabel && (
@@ -697,7 +682,7 @@ const ResponseMessage = memo(function ResponseMessage({
         {(transport || billingRoute) && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--routing" aria-label="Routing">
             {transport && (
-              <Badge className="dy-command-message-chip dy-command-message-chip--route is-transport" title={runtimeTitle || `Transport: ${transport}`} tone="info" size="micro">
+              <Badge className="dy-command-message-chip dy-command-message-chip--route is-transport" title={responseDetailsTitle || `Transport: ${transport}`} tone="info" size="micro">
                 <span className="dy-command-message-chip-label">Route</span>
                 <strong className="dy-command-message-chip-value">{transport}</strong>
               </Badge>
@@ -1215,7 +1200,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     role: agent.role,
     rarity: agent.rarity ?? 'common',
     portrait: portraitSrcForAgent(agent),
-    modelId: agent.model?.primary ?? '',
+    model: agent.model,
   } satisfies AgentMessageMeta])), [agents])
 
   const selectedTargets = useMemo(
@@ -1514,9 +1499,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       followToLatest()
     }, 900)
   }, [followToLatest])
-  const targetMode = selectedTargets.length
-    ? selectedTargets.length === 1 ? 'Direct chat' : 'Multi-agent chat'
-    : 'Party chat'
   const chatAgentSelectionValue = selectedTargets.length === 1
     ? selectedTargets[0].id
     : selectedTargets.length > 1 ? '__multiple__' : '__party__'
@@ -1524,7 +1506,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     ? selectedTargets[0]
     : armedTargets.length === 1 ? armedTargets[0] : null
   const targetCount = armedTargets.length
-  const thinkingCount = armedTargets.filter((agent) => agent.runtimePolicy?.thinkingDefault && agent.runtimePolicy.thinkingDefault !== 'off').length
   const runnableArmedTargets = useMemo(
     () => armedTargets.filter((agent) => !busyTargetIds.has(agent.id)),
     [armedTargets, busyTargetIds],
@@ -2317,6 +2298,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       setVoiceError('Add an agent to the active party before recording a voice message.')
       return
     }
+    // Keep the press active if the pointer is dragged away from the profile.
+    // Without capture, leaving the button ends push-to-talk before pointerup.
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // The pointer may already have been canceled by the browser.
+    }
     const hold: ProfileVoiceHold = {
       pointerId: event.pointerId,
       held: true,
@@ -2674,9 +2662,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               <h2 className="dy-command-console__title">
                 Workspace
               </h2>
-              <p className="dy-command-console__subtitle">
-                {targetMode} · {targetCount} recipient{targetCount === 1 ? '' : 's'}{thinkingCount ? ` · ${thinkingCount} reasoning` : ''}
-              </p>
               <div className="dy-chat-connection">
               <StatusChip
                 label="Live"
@@ -2836,8 +2821,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           data-voice-phase={profileVoiceTarget?.kind === 'party' ? voicePhase : 'idle'}
           onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'party', agentIds: [...partyTargetIds] })}
           onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
-          onPointerLeave={(event) => cancelProfileVoiceHold(event.pointerId)}
           onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
+          onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
+          onDragStart={(event) => event.preventDefault()}
           onClick={() => { clearSelectedAgents(); setChatRemovedPartyIds([]) }}
         >
           <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
@@ -2862,13 +2848,14 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               data-voice-phase={profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) ? voicePhase : 'idle'}
               onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'agent', agentIds: [agent.id] })}
               onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
-              onPointerLeave={(event) => cancelProfileVoiceHold(event.pointerId)}
               onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
+              onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
+              onDragStart={(event) => event.preventDefault()}
               onClick={() => selectAgent(agent.id)}
             >
               <span className="dy-chat-profile__avatar" aria-hidden="true">
                 {portraitSrc && !portraitFailed
-                  ? <img src={portraitSrc} alt="" onError={() => markPortraitFailed(agent.id, portraitSrc)} />
+                  ? <img src={portraitSrc} alt="" draggable={false} onError={() => markPortraitFailed(agent.id, portraitSrc)} />
                   : <AvatarFallback name={agent.name} />}
                 {busy && <i className="dy-chat-profile__busy" />}
                 {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}

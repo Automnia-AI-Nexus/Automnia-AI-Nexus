@@ -10,6 +10,12 @@ type GatewayRequestOptions = { timeoutMs?: number; signal?: AbortSignal }
 
 const TOOL_CATALOG_REQUEST_TIMEOUT_MS = 10_000
 const APPROVALS_REQUEST_TIMEOUT_MS = 10_000
+type ApprovalSnapshot = { hash: string; file: { version: number; agents?: Record<string, Record<string, unknown>> } }
+
+function approvalRevisionConflict(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error)
+  return /(?:hash|revision|conflict|stale|changed since|changed while)/i.test(message)
+}
 
 export function execAccessForMode(mode: 'ask' | 'full'): ExecAccess {
   return { host: 'gateway', security: mode === 'full' ? 'full' : 'allowlist', ask: mode === 'full' ? 'off' : 'on-miss' }
@@ -25,6 +31,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
   validAgent: (agentId: string) => boolean | Promise<boolean>
   resolveToolCatalogAgentId?: (agentId: string) => string | Promise<string>
 }) {
+  const permissionUpdates = new Map<string, Promise<void>>()
   app.get('/api/party/agent/:agentId/tool-catalog', async (req, res) => {
     const agentId = String(req.params.agentId)
     if (!await options.validAgent(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent not found.')
@@ -52,6 +59,34 @@ export function registerToolApprovalRoutes(app: Express, options: {
     } catch {
       if (controller.signal.aborted) return
       return apiFailure(res, 503, 'runtime_status_failed', 'Tool catalog unavailable. Retry when the gateway is ready.')
+    } finally {
+      res.off('close', abortOnClientDisconnect)
+    }
+  })
+  app.get('/api/party/agent/:agentId/web-search-status', async (req, res) => {
+    const agentId = String(req.params.agentId)
+    if (!await options.validAgent(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent not found.')
+    const controller = new AbortController()
+    const abortOnClientDisconnect = () => { if (!res.writableEnded) controller.abort() }
+    res.once('close', abortOnClientDisconnect)
+    try {
+      const status = options.requestIfGatewayHealthy
+        ? await options.requestIfGatewayHealthy('webSearch.status', { agentId }, { timeoutMs: TOOL_CATALOG_REQUEST_TIMEOUT_MS, signal: controller.signal })
+        : null
+      if (controller.signal.aborted) return
+      if (!status || typeof status !== 'object') throw new Error('Search status unavailable')
+      const record = status as { enabled?: unknown; route?: { kind?: unknown; label?: unknown; reason?: unknown } }
+      if (!record.route || typeof record.route.kind !== 'string' || typeof record.route.label !== 'string') throw new Error('Incomplete search status')
+      // The Gateway response also contains provider metadata. Send the UI only
+      // the route details it needs, never configuration or credential fields.
+      return apiSuccess(res, { enabled: record.enabled === true, route: {
+        kind: record.route.kind,
+        label: record.route.label,
+        ...(typeof record.route.reason === 'string' ? { reason: record.route.reason } : {}),
+      } })
+    } catch {
+      if (controller.signal.aborted) return
+      return apiFailure(res, 503, 'runtime_status_failed', 'Web search status is unavailable. Retry when the Gateway is ready.')
     } finally {
       res.off('close', abortOnClientDisconnect)
     }
@@ -117,6 +152,15 @@ export function registerToolApprovalRoutes(app: Express, options: {
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Choose a valid access mode.')
     if (!isImplicitMainAgentId(agentId) && !await options.validAgent(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent not found. Refresh the agent list and try again.')
     const access = execAccessForMode(parsed.data.mode)
+    // A later request for the same agent must not interleave its config and
+    // approval writes with this one. Other agents may update concurrently.
+    const previousUpdate = permissionUpdates.get(agentId)
+    let releaseUpdate!: () => void
+    const currentUpdate = new Promise<void>((resolve) => { releaseUpdate = resolve })
+    permissionUpdates.set(agentId, currentUpdate)
+    if (previousUpdate) await previousUpdate
+    let policyMayHaveChanged = false
+    let approvalsSynchronized = false
     try {
       let interrupted: unknown
       let waitedMs = 0
@@ -143,18 +187,28 @@ export function registerToolApprovalRoutes(app: Express, options: {
       }
       // Keep the host approval policy and agent policy in agreement. The hash
       // prevents overwriting a concurrent approval/allowlist update.
-      const snapshot = await options.request('exec.approvals.get', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as {
-        hash: string; file: { version: number; agents?: Record<string, Record<string, unknown>> }
-      }
+      let snapshot = await options.request('exec.approvals.get', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as ApprovalSnapshot
       // Apply the tool policy first. If the config rejects a shared-policy
       // change, the exec approval snapshot stays restrictive.
+      policyMayHaveChanged = true
       await options.configure(agentId, access)
-      await options.request('exec.approvals.set', {
-        baseHash: snapshot.hash,
-        file: { ...snapshot.file, agents: { ...snapshot.file.agents, [agentId]: {
-          ...snapshot.file.agents?.[agentId], security: access.security, ask: access.ask, askFallback: 'deny',
-        } } },
-      }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await options.request('exec.approvals.set', {
+            baseHash: snapshot.hash,
+            file: { ...snapshot.file, agents: { ...snapshot.file.agents, [agentId]: {
+              ...snapshot.file.agents?.[agentId], security: access.security, ask: access.ask, askFallback: 'deny',
+            } } },
+          }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+          approvalsSynchronized = true
+          break
+        } catch (error) {
+          if (attempt >= 2 || !approvalRevisionConflict(error)) throw error
+          // Another approval update won the race. Re-read and preserve it
+          // rather than overwriting the latest allowlists or other agents.
+          snapshot = await options.request('exec.approvals.get', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as ApprovalSnapshot
+        }
+      }
       // Tool availability is part of the agent turn context. Invalidate the
       // cached session after changing access so the very next turn observes the
       // new command policy instead of inheriting the previous tool set.
@@ -164,6 +218,14 @@ export function registerToolApprovalRoutes(app: Express, options: {
       if (error instanceof ToolAccessPolicyConflictError) {
         return apiFailure(res, 409, 'shared_tool_policy_conflict', error.message)
       }
+      if (policyMayHaveChanged) {
+        // A failed config/approval write can still have changed one side. Do
+        // not let the next turn reuse a session prepared with the old policy.
+        await Promise.resolve().then(() => options.resetAgentContext(agentId)).catch(() => undefined)
+        return apiFailure(res, 503, 'tool_access_update_failed', approvalsSynchronized
+          ? 'Permissions were saved, but the agent session could not be refreshed. Retry before starting more work.'
+          : 'Agent settings may have changed, but command approvals could not be synchronized. Retry saving permissions when the Gateway is ready.')
+      }
       const detail = error instanceof Error ? error.message.trim() : ''
       const gatewayUnavailable = /gateway|connect|socket|timeout|econnrefused|not running/i.test(detail)
       return apiFailure(
@@ -172,8 +234,11 @@ export function registerToolApprovalRoutes(app: Express, options: {
         'tool_access_update_failed',
         gatewayUnavailable
           ? 'Tool permissions could not be saved because the Gateway is unavailable. Restart it in Runtime Monitor, wait for Runtime connected, then retry.'
-          : `Tool permissions could not be saved: ${detail || 'the Gateway rejected the update.'}`,
+          : 'Tool permissions could not be saved. Check that the Gateway is ready, then retry.',
       )
+    } finally {
+      releaseUpdate()
+      if (permissionUpdates.get(agentId) === currentUpdate) permissionUpdates.delete(agentId)
     }
   })
 }

@@ -1,0 +1,378 @@
+/* Keep the Plugins workspace readable without oversized controls or stacked
+   metadata columns. This stylesheet follows the shared readability rules. */
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel {
+  --plugin-ui-caption: clamp(10px, calc(var(--dui-readable-caption, 12px) - 1px), 11px);
+  --plugin-ui-control: clamp(12px, calc(var(--dui-readable-control, 13px) - 1px), 12px);
+  --plugin-ui-body: clamp(12px, calc(var(--dui-readable-body, 14px) - 1px), 13px);
+  font-family: var(--font-sans, "Geist", sans-serif);
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-header {
+  padding: 16px 18px 14px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-eyebrow {
+  gap: 7px !important;
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: .08em !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-title-row {
+  gap: 10px !important;
+  margin-top: 6px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-title-row h2 {
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: 21px !important;
+  font-weight: 680 !important;
+  letter-spacing: -.025em !important;
+  line-height: 1.2 !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugins-title-row > span,
+  .dy-plugins-registry-label,
+  .dy-plugins-header-description
+) {
+  font-size: var(--plugin-ui-caption) !important;
+  letter-spacing: normal !important;
+  line-height: 1.45 !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-header-description {
+  margin-top: 6px !important;
+  font-size: var(--plugin-ui-body) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-header-actions {
+  gap: 7px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugin-summary-chip,
+  .dy-plugins-update-all
+) {
+  min-height: 30px !important;
+  padding-inline: 10px !important;
+  border-radius: 7px !important;
+  font-size: var(--plugin-ui-control) !important;
+  font-weight: 580 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: 12px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview-cell {
+  display: grid !important;
+  min-height: 58px !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-rows: auto auto !important;
+  align-items: center !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview-cell > span {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: var(--plugin-ui-caption) !important;
+  font-weight: 620 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview-cell > strong {
+  grid-column: 2 !important;
+  grid-row: 1 / span 2 !important;
+  margin: 0 0 0 8px !important;
+  font-size: 18px !important;
+  font-weight: 650 !important;
+  letter-spacing: -.02em !important;
+  line-height: 1 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview-cell > small {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  margin-top: 3px !important;
+  font-size: var(--plugin-ui-caption) !important;
+  line-height: 1.35 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-discovery-wrap {
+  margin-top: 10px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-discovery {
+  padding: 10px !important;
+  border-radius: 9px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-discovery > [role="group"] {
+  gap: 6px !important;
+  margin-bottom: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-discovery-search {
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugin-search-field,
+  .dy-plugin-search-button
+) {
+  min-height: 34px !important;
+  border-radius: 7px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-search-input {
+  height: 32px !important;
+  font-size: var(--plugin-ui-control) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugin-discovery > [role="group"] button,
+  .dy-plugin-search-button,
+  .dy-plugin-pin-toggle,
+  .dy-plugin-filter-button
+) {
+  min-height: 29px !important;
+  padding-inline: 9px !important;
+  border-radius: 6px !important;
+  font-size: var(--plugin-ui-control) !important;
+  font-weight: 570 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-discovery-controls {
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-pin-checkbox {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-results-count {
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: var(--plugin-ui-caption) !important;
+  font-weight: 560 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-list {
+  padding: 12px 16px 18px !important;
+}
+
+/* The markup uses .dy-plugins-card-grid. Keep the registry as a clean list
+   and let each full-width row share space between its identity, details, and actions. */
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-card-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 9px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-row {
+  grid-template-columns: minmax(240px, 1.05fr) minmax(340px, 1.15fr) minmax(185px, auto) !important;
+  grid-template-areas:
+    "main stats actions"
+    "detail detail detail" !important;
+  align-items: center !important;
+  gap: 12px 18px !important;
+  padding: 13px 15px !important;
+  border-radius: 9px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-main {
+  grid-template-columns: 40px minmax(0, 1fr) !important;
+  gap: 11px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-icon {
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-title-line h3 {
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: clamp(15px, 1.05vw, 17px) !important;
+  font-weight: 650 !important;
+  letter-spacing: -.015em !important;
+  line-height: 1.25 !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugin-card-meta,
+  .dy-plugin-card-meta code,
+  .dy-plugin-state-badge
+) {
+  font-size: var(--plugin-ui-caption) !important;
+  font-weight: 520 !important;
+  letter-spacing: normal !important;
+  line-height: 1.4 !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-meta {
+  gap: 4px 7px !important;
+  margin-top: 4px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-description {
+  margin-top: 6px !important;
+  font-size: var(--plugin-ui-body) !important;
+  line-height: 1.45 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-signal {
+  margin-top: 7px !important;
+  padding: 6px 8px !important;
+  border-radius: 6px !important;
+  font-size: var(--plugin-ui-caption) !important;
+  line-height: 1.4 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-content: center !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stat {
+  min-width: 0 !important;
+  gap: 3px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-left: 1px solid #343a40 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stat:first-child {
+  padding-left: 0 !important;
+  border-left: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stat > span {
+  color: #aeb6be !important;
+  font-family: var(--font-sans, "Geist", sans-serif) !important;
+  font-size: var(--plugin-ui-caption) !important;
+  font-weight: 600 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stat > strong {
+  color: #e3e6e8 !important;
+  font-size: var(--plugin-ui-control) !important;
+  font-weight: 560 !important;
+  line-height: 1.35 !important;
+  overflow-wrap: anywhere !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-row-actions {
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
+  .dy-plugin-row-action,
+  .dy-plugin-card-detail-actions button
+) {
+  min-height: 30px !important;
+  padding-inline: 9px !important;
+  border-radius: 6px !important;
+  font-size: var(--plugin-ui-control) !important;
+  font-weight: 560 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+
+@media (max-width: 900px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      "main"
+      "stats"
+      "actions"
+      "detail" !important;
+    gap: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stats {
+    padding-top: 9px !important;
+    border-top: 1px solid #343a40 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-row-actions {
+    justify-content: flex-start !important;
+  }
+}
+
+@media (max-width: 760px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-header {
+    padding: 12px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-discovery-search {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-search-button {
+    width: 100% !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-list {
+    padding: 10px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-header-top {
+    gap: 8px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-title-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugin-card-stat:last-child {
+    grid-column: 1 / -1 !important;
+  }
+}

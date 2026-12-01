@@ -40,7 +40,8 @@ export function statusUpdatesForWork(events: AgentActivityEvent[], progressLines
   const source = progress.length
     ? progress
     : events.filter((event) => isStatusEvent(event.type.toLowerCase())).map((event) => event.label.trim()).filter(Boolean)
-  return [...new Set(source.filter((line) => !isSetupStatus(line) && !isToolNarration(line)))].slice(-12)
+  const updates = source.filter((line) => !isSetupStatus(line) && !isToolNarration(line))
+  return updates.filter((line, index) => index === 0 || line !== updates[index - 1]).slice(-12)
 }
 
 export function latestWorkStatus(events: AgentActivityEvent[], progressLines: string[]): string {
@@ -111,16 +112,4 @@ export function workDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
   return `${minutes}m${remainder ? ` ${remainder}s` : ''}`
-}
-
-/** Format the time from an admitted turn to its first visible assistant bytes. */
-export function firstResponseDuration(startedAt?: string, firstTokenAt?: string): string {
-  if (!startedAt || !firstTokenAt) return ''
-  const startedMs = new Date(startedAt).getTime()
-  const firstMs = new Date(firstTokenAt).getTime()
-  if (!Number.isFinite(startedMs) || !Number.isFinite(firstMs) || firstMs < startedMs) return ''
-  const elapsedMs = firstMs - startedMs
-  if (elapsedMs < 1_000) return `${Math.max(1, Math.round(elapsedMs))}ms`
-  if (elapsedMs < 60_000) return `${Math.round(elapsedMs / 100) / 10}s`
-  return workDuration(elapsedMs)
 }

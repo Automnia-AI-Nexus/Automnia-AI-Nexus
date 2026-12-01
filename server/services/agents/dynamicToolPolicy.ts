@@ -1,6 +1,42 @@
 // Tool authorization and model-visible schemas are separate. Full permission
 // grants the catalog; Tool Search exposes schemas only when they are needed.
-export const DYNAMIC_TOOL_SEARCH = { enabled: true, mode: 'tools' as const, searchDefaultLimit: 3, maxSearchLimit: 8 }
+export type ToolSearchConfig = boolean | {
+  enabled?: boolean
+  mode?: 'tools' | 'directory'
+  searchDefaultLimit?: number
+  maxSearchLimit?: number
+  include?: Array<{ source?: 'openclaw' | 'mcp' | 'client'; name?: string }>
+  exclude?: Array<{ source?: 'openclaw' | 'mcp' | 'client'; name?: string }>
+}
+
+// Keep common web tools directly callable when the runtime provides them.
+// This is presentation only: provider setup and the agent's policy still apply.
+export const DYNAMIC_TOOL_SEARCH: Exclude<ToolSearchConfig, boolean> = {
+  enabled: true,
+  mode: 'tools',
+  searchDefaultLimit: 3,
+  maxSearchLimit: 8,
+  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }],
+}
+
+export function resolveAutomniaToolSearch(existing?: ToolSearchConfig): ToolSearchConfig {
+  const legacyDefault = existing && typeof existing === 'object'
+    && Object.keys(existing).length === 4
+    && existing.enabled === true && existing.mode === 'tools'
+    && existing.searchDefaultLimit === 3 && existing.maxSearchLimit === 8
+  if (existing === undefined || legacyDefault) {
+    return { ...DYNAMIC_TOOL_SEARCH, exclude: DYNAMIC_TOOL_SEARCH.exclude?.map((selector) => ({ ...selector })) }
+  }
+  return existing
+}
+
+export function applyToolSurfaceDefaults(config: { tools?: { toolSearch?: ToolSearchConfig; codeMode?: unknown } }) {
+  config.tools ??= {}
+  // OpenClaw's implicit automatic Code Mode takes precedence over Tool Search
+  // and hides direct schemas. Preserve any explicit operator choice.
+  config.tools.codeMode ??= false
+  config.tools.toolSearch = resolveAutomniaToolSearch(config.tools.toolSearch)
+}
 
 // The safe starting surface for a newly recruited or restricted agent. The
 // operator can replace this list in Permissions; it is never re-applied once
@@ -25,6 +61,22 @@ export function fullAccessToolPolicy<T extends { exec?: { security?: string; ask
   delete next.byProvider
   delete next.sandbox
   return next
+}
+
+export function namedAgentToolPolicyForAccess<T extends { exec?: { security?: string; ask?: string }; allow?: string[]; deny?: string[] }>(
+  policy: T,
+  access: { host: 'gateway'; security: 'allowlist' | 'full'; ask: 'on-miss' | 'always' | 'off' },
+): T {
+  // Switching command approvals back to Ask must not silently remove all
+  // non-command capabilities granted by the prior Full setting.
+  const wasFull = policy.exec?.security === 'full' && policy.exec.ask === 'off'
+  const isFull = access.security === 'full' && access.ask === 'off'
+  return {
+    ...policy,
+    ...(!isFull && wasFull && !policy.allow?.length && !policy.deny?.length ? { allow: ['*'] } : {}),
+    profile: 'full',
+    exec: access,
+  }
 }
 
 type MainAgentToolPolicy = {

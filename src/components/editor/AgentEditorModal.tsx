@@ -1,5 +1,6 @@
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { AgentToolPicker } from './AgentToolPicker'
+import { AgentWebSearchStatus } from './AgentWebSearchStatus'
 import { createSerialSaveQueue } from '../monitor/serialSaveQueue'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -1945,7 +1946,7 @@ export function AgentEditorModal() {
                         setToolAccess(mode)
                         setPsStatus('Checking briefly for active turns before saving permissions…')
                         try {
-                          const result = await apiRequest<{ mode?: string; interrupted?: number }>(`/api/party/agent/${encodeURIComponent(agent.id)}/tool-access`, { method: 'POST', body: { mode }, timeoutMs: 15_000 })
+                          const result = await apiRequest<{ mode?: string; interrupted?: number }>(`/api/party/agent/${encodeURIComponent(agent.id)}/tool-access`, { method: 'POST', body: { mode }, timeoutMs: 60_000 })
                           if (result.ok) {
                             agentConfigCache.delete(agent.id)
                             setPendingToolAccessSave(null)
@@ -1962,6 +1963,8 @@ export function AgentEditorModal() {
                               setPendingToolAccessSave(null)
                               setToolAccess(previousMode)
                               setPsStatus(`Save failed: ${apiErrorMessage(result.error)}`)
+                              agentConfigCache.delete(agent.id)
+                              void LdP(true).catch(() => undefined)
                             }
                           }
                         } catch (error) {
@@ -1978,6 +1981,7 @@ export function AgentEditorModal() {
                       </select>
                     </label>
                     <p className="text-xs text-slate-400">Tools load on demand. Full access grants the available catalog and host commands without approval prompts. OS permissions and service logins still apply.</p>
+                    <AgentWebSearchStatus agentId={agent.id} revision={psStatus} />
                     {pendingToolAccessSave && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                       <p className="flex-1 text-xs text-amber-100">The agent is still working. You can leave it running and save again later, or stop its active work to apply these permissions now.</p>
                       <button type="button" disabled={ps} onClick={async () => {
@@ -1996,6 +2000,8 @@ export function AgentEditorModal() {
                             setToolAccess(previousMode)
                             setPendingToolAccessSave(null)
                             setPsStatus(`Save failed: ${apiErrorMessage(result.error)}`)
+                            agentConfigCache.delete(agent.id)
+                            void LdP(true).catch(() => undefined)
                           }
                         } catch (error) {
                           setToolAccess(previousMode)

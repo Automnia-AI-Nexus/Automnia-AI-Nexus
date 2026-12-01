@@ -8,12 +8,13 @@ test('projection uses the canonical permission normalizer', () => {
   const routes = read('server/routes/agentConfigRoutes.ts')
   assert.doesNotMatch(control, /unrestrictedAgentToolsConfig/)
   assert.match(control, /target\.tools = normalizeAgentToolsConfig\(local\.tools\)/)
-  assert.match(control, /normalizeAgentToolsConfig\(\{ \.\.\.local\.tools, profile: 'full', exec \}\)/)
+  assert.match(control, /normalizeAgentToolsConfig\(namedAgentToolPolicyForAccess\(local\.tools, exec\)\)/)
   assert.match(routes, /normalizeAgentToolsConfig\(\{ profile: 'full', \.\.\.local\.tools \}\)/)
   assert.match(routes, /patch\.tools \|\|\s+patch\.sandbox/)
   assert.match(control, /input = fullAccessToolPolicy\(input\)/)
 })
 test('tool selections persist independently of sandbox, serialize, and flush before closing', () => {
+  const control = read('server/controlPlane.ts')
   const editor = read('src/components/editor/AgentEditorModal.tsx')
   const picker = read('src/components/editor/AgentToolPicker.tsx')
   assert.doesNotMatch(editor, /SANDBOX_MODE_OPTIONS|>Sandbox</)
@@ -24,4 +25,7 @@ test('tool selections persist independently of sandbox, serialize, and flush bef
   assert.match(editor, /flushPolicySave\(\)\.then\(\(\) => setTab\(next\)\)/)
   // Empty allowlists mean unrestricted in OpenClaw: explicitly deny all instead.
   assert.match(picker, /onChange\(ids\.join\(', '\), ids\.length \? '' : '\*'\)/)
+  assert.match(picker, /onClick=\{\(\) => onChange\('\*', ''\)\}>Enable all available tools/)
+  assert.match(control, /tool_search, tool_describe, and dispatch_action/)
+  assert.doesNotMatch(control, /tool_search, tool_describe, (?:and |then )tool_call/)
 })

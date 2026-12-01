@@ -68,6 +68,48 @@ test('tool catalog reads use the existing Gateway without requesting a lifecycle
   }
 })
 
+test('agent web search status identifies native search without exposing provider secrets', async () => {
+  const app = express()
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: (id) => id === 'brandon', configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async () => { throw new Error('status must not auto-start the Gateway') },
+    requestIfGatewayHealthy: async (method, params) => {
+      calls.push(method)
+      assert.deepEqual(params, { agentId: 'brandon' })
+      return { enabled: true, route: { kind: 'native', label: 'Native web search' }, providers: [{ apiKey: 'should-not-leak' }] }
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    assert.equal((await fetch(`${base}/api/party/agent/missing/web-search-status`)).status, 404)
+    const response = await fetch(`${base}/api/party/agent/brandon/web-search-status`)
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.deepEqual(body.data, { enabled: true, route: { kind: 'native', label: 'Native web search' } })
+    assert.doesNotMatch(JSON.stringify(body), /should-not-leak/)
+    assert.deepEqual(calls, ['webSearch.status'])
+  } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
+test('agent web search status reports an offline Gateway without starting it', async () => {
+  const app = express()
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
+    request: async () => { throw new Error('status must not auto-start the Gateway') },
+    requestIfGatewayHealthy: async () => null,
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/web-search-status`)
+    assert.equal(response.status, 503)
+    assert.match((await response.json()).error.message, /unavailable/i)
+  } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
 test('approval polls still read requests from an externally started Gateway', async () => {
   const app = express()
   const calls: string[] = []
@@ -375,4 +417,110 @@ test('tool-access waits briefly for active turns and returns 409 unless stopActi
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
+})
+
+test('approval revision conflicts are retried with the latest other-agent settings', async () => {
+  const app = express()
+  app.use(express.json())
+  const writes: Array<Record<string, unknown>> = []
+  let reads = 0
+  let resets = 0
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true,
+    interruptAgent: async () => 0,
+    configure: async () => {},
+    resetAgentContext: () => { resets++ },
+    request: async (method, params) => {
+      if (method === 'exec.approvals.get') {
+        reads++
+        return { hash: `revision-${reads}`, file: { version: 1, agents: { other: { allowlist: [reads === 1 ? 'old' : 'new'] } } } }
+      }
+      if (method === 'exec.approvals.set') {
+        writes.push(params)
+        if (writes.length === 1) throw new Error('approval hash conflict')
+      }
+      return {}
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-access`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'full' }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(writes.length, 2)
+    assert.equal(writes[1].baseHash, 'revision-2')
+    const file = writes[1].file as { agents: Record<string, Record<string, unknown>> }
+    assert.deepEqual(file.agents.other.allowlist, ['new'])
+    assert.equal(file.agents.brandon.ask, 'off')
+    assert.equal(resets, 1)
+  } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
+test('partial permission failures invalidate stale sessions and report the unsynchronized state', async () => {
+  const app = express()
+  app.use(express.json())
+  const calls: string[] = []
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true,
+    interruptAgent: async () => 0,
+    configure: async () => { calls.push('configure') },
+    resetAgentContext: () => { calls.push('reset') },
+    request: async (method) => {
+      calls.push(method)
+      if (method === 'exec.approvals.get') return { hash: 'revision-1', file: { version: 1, agents: {} } }
+      throw new Error('Gateway unavailable')
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-access`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'ask' }),
+    })
+    assert.equal(response.status, 503)
+    assert.match((await response.json()).error.message, /may have changed.*could not be synchronized/i)
+    assert.deepEqual(calls, ['exec.approvals.get', 'configure', 'exec.approvals.set', 'reset'])
+  } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
+test('same-agent permission saves do not interleave config and approval updates', async () => {
+  const app = express()
+  app.use(express.json())
+  const calls: string[] = []
+  let release!: () => void
+  let started!: () => void
+  const blocked = new Promise<void>((resolve) => { release = resolve })
+  const configured = new Promise<void>((resolve) => { started = resolve })
+  let count = 0
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true,
+    interruptAgent: async () => 0,
+    configure: async (_agentId, access) => {
+      calls.push(`config:${access.ask}`)
+      if (++count === 1) { started(); await blocked }
+    },
+    resetAgentContext: () => { calls.push('reset') },
+    request: async (method, params) => {
+      if (method === 'exec.approvals.get') return { hash: 'rev', file: { version: 1, agents: {} } }
+      const file = params.file as { agents: Record<string, { ask: string }> }
+      calls.push(`approval:${file.agents.brandon.ask}`)
+      return {}
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-access`
+  const save = (mode: string) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) })
+  try {
+    const first = save('full')
+    await configured
+    const second = save('ask')
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    assert.deepEqual(calls, ['config:off'])
+    release()
+    assert.deepEqual((await Promise.all([first, second])).map((response) => response.status), [200, 200])
+    assert.deepEqual(calls, ['config:off', 'approval:off', 'reset', 'config:on-miss', 'approval:on-miss', 'reset'])
+  } finally { release(); await new Promise<void>((resolve) => server.close(() => resolve())) }
 })

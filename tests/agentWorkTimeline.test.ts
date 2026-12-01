@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildWorkParts, firstResponseDuration, statusWithoutAgentName, workDuration } from '../src/components/monitor/agentWorkTimeline'
+import { buildWorkParts, statusWithoutAgentName, workDuration } from '../src/components/monitor/agentWorkTimeline'
 import type { AgentActivityEvent } from '../src/types/nexus'
 
 function event(id: string, type: string, payload: Record<string, unknown> = {}): AgentActivityEvent {
@@ -56,11 +56,6 @@ test('does not merge unrelated events without a tool identifier and formats elap
   assert.equal(parts[0].kind === 'group' && parts[0].group.items.length, 2)
   assert.equal(workDuration(138_000), '2m 18s')
   assert.equal(workDuration(0), '')
-  assert.equal(firstResponseDuration('2026-11-29T10:00:00.000Z', '2026-11-29T10:00:00.612Z'), '612ms')
-  assert.equal(firstResponseDuration('2026-11-29T10:00:00.000Z', '2026-11-29T10:00:01.260Z'), '1.3s')
-  assert.equal(firstResponseDuration('2026-11-29T10:00:00.000Z', '2026-11-29T10:02:18.000Z'), '2m 18s')
-  assert.equal(firstResponseDuration('bad-date', '2026-11-29T10:00:01.000Z'), '')
-  assert.equal(firstResponseDuration('2026-11-29T10:00:02.000Z', '2026-11-29T10:00:01.000Z'), '')
 })
 
 

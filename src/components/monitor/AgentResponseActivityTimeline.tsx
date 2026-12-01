@@ -2,7 +2,7 @@ import '../../styles/automnia-theme/162-agent-response-activity.css'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
-import { buildWorkParts, firstResponseDuration, statusWithoutAgentName, workDuration, type WorkGroup } from './agentWorkTimeline'
+import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, type WorkGroup } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
@@ -75,6 +75,17 @@ function latestToolStatus(parts: ReturnType<typeof buildWorkParts>) {
   return 'is using ' + (item.label || 'a tool') + (item.command ? ': ' + commandPreview(item.command) : '') + '.'
 }
 
+function newlyAddedStatuses(previous: string[], current: string[]) {
+  if (!previous.length) return current
+  const limit = Math.min(previous.length, current.length)
+  for (let overlap = limit; overlap > 0; overlap -= 1) {
+    const matches = previous.slice(-overlap).every((status, index) => status === current[index])
+    if (matches) return current.slice(overlap)
+  }
+  const latest = current.at(-1)
+  return latest && latest !== previous.at(-1) ? [latest] : []
+}
+
 function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
   if (kind === 'commands') return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/><path d="m6 7 2.5 2.5L6 12m4 1h3"/></svg>
   if (kind === 'files') return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 3h8l4 4v10H4zM12 3v4h4"/></svg>
@@ -83,23 +94,30 @@ function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
   return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6v4l2.5 2"/></svg>
 }
 
-export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, streaming, durationMs, startedAt, firstTokenAt, agentName }: {
+export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events, progressLines, streaming, agentName }: {
   events: AgentActivityEvent[]
+  progressLines: string[]
   streaming: boolean
-  durationMs: number
-  startedAt?: string
-  firstTokenAt?: string
   agentName: string
 }) {
   const parts = useMemo(() => buildWorkParts(events), [events])
-  const duration = workDuration(durationMs)
-  const firstResponse = firstResponseDuration(startedAt, firstTokenAt)
   const activeToolStatus = streaming ? latestToolStatus(parts) : ''
-  const nextStatus = statusWithoutAgentName(activeToolStatus || 'is working', agentName) || 'is working'
-  const statusNarration = useMemo(() => activeToolStatus ? [nextStatus] : [], [activeToolStatus, nextStatus])
+  const progressUpdates = useMemo(() => statusUpdatesForWork(events, progressLines), [events, progressLines])
+  const normalizedProgressStatuses = useMemo(
+    () => progressUpdates.map((status) => statusWithoutAgentName(status, agentName)),
+    [agentName, progressUpdates],
+  )
+  const progressWasCleared = Boolean(progressUpdates.length && !normalizedProgressStatuses.at(-1))
+  const progressStatuses = useMemo(() => normalizedProgressStatuses.filter(Boolean), [normalizedProgressStatuses])
+  const toolNarration = statusWithoutAgentName(activeToolStatus, agentName)
+  const statusNarration = useMemo(
+    () => progressWasCleared ? [] : progressStatuses.length ? progressStatuses : toolNarration ? [toolNarration] : [],
+    [progressStatuses, progressWasCleared, toolNarration],
+  )
+  const nextStatus = progressWasCleared ? 'is working' : progressStatuses.at(-1) || toolNarration || 'is working'
   const reducedMotion = useSyncExternalStore(streaming ? subscribeToMotionChanges : subscribeToNothing, reducedMotionSnapshot, serverMotionSnapshot)
   const queuedStatuses = useRef<string[]>([])
-  const seenStatuses = useRef(new Set<string>())
+  const previousStatuses = useRef<string[]>([])
   const hasSeededStatusQueue = useRef(false)
   const timer = useRef<number | undefined>(undefined)
   const [typedStatus, setTypedStatus] = useState('')
@@ -137,25 +155,36 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
 
   useEffect(() => {
     if (!streaming) return
-    const unseen = statusNarration.filter((status) => !seenStatuses.current.has(status))
-    for (const status of unseen) seenStatuses.current.add(status)
+    const unseen = newlyAddedStatuses(previousStatuses.current, statusNarration)
+    if (!progressWasCleared) previousStatuses.current = [...statusNarration]
+    if (reducedMotion) {
+      if (timer.current !== undefined) window.clearTimeout(timer.current)
+      timer.current = undefined
+      queuedStatuses.current = []
+      setTypedStatus(statusNarration.at(-1) || '')
+      return
+    }
+    if (!statusNarration.length) {
+      if (timer.current !== undefined) window.clearTimeout(timer.current)
+      timer.current = undefined
+      queuedStatuses.current = []
+      if (!progressWasCleared) previousStatuses.current = []
+      setTypedStatus('')
+      return
+    }
     const startingStatuses = hasSeededStatusQueue.current ? unseen : unseen.slice(-3)
     hasSeededStatusQueue.current = true
     queuedStatuses.current.push(...startingStatuses)
     if (queuedStatuses.current.length > 8) queuedStatuses.current.splice(0, queuedStatuses.current.length - 8)
-    while (seenStatuses.current.size > 32) {
-      const oldest = seenStatuses.current.values().next().value
-      if (oldest === undefined) break
-      seenStatuses.current.delete(oldest)
-    }
     pumpStatusQueue()
-  }, [pumpStatusQueue, statusNarration, streaming])
+  }, [progressWasCleared, pumpStatusQueue, reducedMotion, statusNarration, streaming])
 
   useEffect(() => {
     if (!streaming) {
       if (timer.current !== undefined) window.clearTimeout(timer.current)
       timer.current = undefined
       queuedStatuses.current = []
+      previousStatuses.current = []
       return
     }
     pumpStatusQueue()
@@ -165,12 +194,8 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     }
   }, [pumpStatusQueue, streaming])
 
-  const completedStatus = [
-    firstResponse ? `First response in ${firstResponse}` : '',
-    duration ? `Worked for ${duration}` : '',
-  ].filter(Boolean).join(' · ')
-  const visibleStatus = streaming ? typedStatus || nextStatus : completedStatus || 'Finished'
-  if (!parts.length && !streaming) return completedStatus ? <div className="dy-work-timeline dy-work-timeline__heading"><span className="dy-work-timeline__agent">{agentName}</span><span className="dy-work-timeline__finished">{completedStatus}</span></div> : null
+  const visibleStatus = streaming ? typedStatus || nextStatus : 'Finished'
+  if (!parts.length && !streaming) return null
   return (
     <details className="dy-work-timeline">
       <summary className="dy-work-timeline__heading">

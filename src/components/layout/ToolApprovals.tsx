@@ -44,7 +44,7 @@ export function ToolApprovals({ onAvailabilityChange }: { onAvailabilityChange?:
     setError('')
     try {
       if (full && current.request.agentId) {
-        const access = await apiRequest(`/api/party/agent/${encodeURIComponent(current.request.agentId)}/tool-access`, { method: 'POST', body: { mode: 'full' } })
+        const access = await apiRequest(`/api/party/agent/${encodeURIComponent(current.request.agentId)}/tool-access`, { method: 'POST', body: { mode: 'full' }, timeoutMs: 60_000 })
         if (!access.ok) throw new Error(apiErrorMessage(access.error))
       }
       if (!full) {

@@ -34,3 +34,28 @@ test('bundled runtime defers schemas, discovers and executes an authorized tool,
   await assert.rejects(() => call.execute('denied', { id: 'not_authorized', args: {} }))
   assert.equal(calls, 1)
 })
+
+test('web tools stay directly callable while other authorized tools remain discoverable', async () => {
+  const root = new URL('../vendor/openclaw/dist/', import.meta.url)
+  const name = readdirSync(root).find((entry) => /^tool-search-(?!index-).*\.mjs$/.test(entry))
+  assert.ok(name)
+  const runtime = await import(new URL(name, root).href)
+  const find = (functionName) => Object.values(runtime).find((value) => typeof value === 'function' && value.name === functionName)
+  const config = { tools: { toolSearch: { enabled: true, mode: 'tools', exclude: [
+    { source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' },
+  ] } } }
+  const ref = find('createToolSearchCatalogRef')()
+  const controls = find('createToolSearchTools')({ config, catalogRef: ref })
+  const tool = (name) => ({ name, label: name, description: name, parameters: { type: 'object', properties: {} }, execute: async () => ({ content: [] }) })
+  const result = find('applyToolSearchCatalog')({ config, catalogRef: ref, tools: [...controls, tool('web_search'), tool('web_fetch'), tool('other_tool')] })
+  assert.ok(result.tools.some((entry) => entry.name === 'web_search'))
+  assert.ok(result.tools.some((entry) => entry.name === 'web_fetch'))
+  assert.ok(!result.tools.some((entry) => entry.name === 'other_tool'))
+  const found = await controls.find((entry) => entry.name === 'tool_search').execute('search', { query: 'other_tool' })
+  assert.match(JSON.stringify(found), /other_tool/)
+  // Selection never invents a tool that provider setup or policy omitted.
+  const deniedRef = find('createToolSearchCatalogRef')()
+  const deniedControls = find('createToolSearchTools')({ config, catalogRef: deniedRef })
+  const denied = find('applyToolSearchCatalog')({ config, catalogRef: deniedRef, tools: [...deniedControls, tool('web_fetch')] })
+  assert.ok(!denied.tools.some((entry) => entry.name === 'web_search'))
+})
