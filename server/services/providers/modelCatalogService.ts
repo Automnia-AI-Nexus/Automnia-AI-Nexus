@@ -626,13 +626,17 @@ export function createModelCatalogService(options: ModelCatalogServiceOptions) {
       warn('Model catalog changed repeatedly during refresh; using configured models until the next refresh.', undefined)
       const fallbackRevision = availableModelsRevision
       const loaded = await loadAvailableModelsFromConfig()
+      const fallbackStillCurrent = fallbackRevision === availableModelsRevision
       const refreshedAt = nowMs()
       const cache: AvailableModelCatalogCache = {
-        ...loaded,
+        ...(fallbackStillCurrent ? loaded : {
+          models: fallbackAvailableModels(options.streamingCapabilityForModel),
+          source: 'fallback' as const,
+        }),
         refreshedAt,
         expiresAt: refreshedAt + Math.min(cacheMs, 5_000),
       }
-      if (fallbackRevision === availableModelsRevision) availableModelsCache = cache
+      if (fallbackStillCurrent) availableModelsCache = cache
       return cache
     })().finally(() => {
       availableModelsRefreshPromise = null
