@@ -846,6 +846,39 @@ test('runTurn waits through Gateway startup and retries with the same run identi
   assert.equal(reports.filter((text) => text.includes('Gateway accepted the live chat run')).length, 1)
 })
 
+test('runTurn retries an uncertain chat.send through startup admission after reconnect', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => {
+      attempts += 1
+      if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
+      if (attempts === 2) return new Error('chat.send unavailable during gateway startup')
+      return undefined
+    },
+    finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Recovered after startup' } }),
+  })
+
+  const result = await harness.service.runTurn({
+    agentId: 'agent-reconnect',
+    message: 'survive a reconnect during startup',
+    sessionId: 'reconnect-startup',
+    thinking: 'off',
+    timeoutMs: 1000,
+    cwd: process.cwd(),
+  })
+  const sends = harness.requests.filter((request) => request.method === 'chat.send')
+  const parsed = JSON.parse(result.stdout) as Record<string, unknown>
+
+  assert.equal(attempts, 3)
+  assert.equal(sends.length, 3)
+  assert.deepEqual(sends[0].params, sends[1].params)
+  assert.deepEqual(sends[1].params, sends[2].params)
+  assert.equal(parsed.status, 'ok')
+  assert.equal(parsed.text, 'Recovered after startup')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn sends Gateway chat payloads and uses a visible terminal reply without a history round trip', async () => {
   const harness = createHarness({
     attachments: [{ type: 'image', content: 'abc', mimeType: 'image/png' }],

@@ -2239,10 +2239,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         options.pushGatewayLog('gateway', `chat.send acknowledgement was uncertain for run ${runId}; reconnecting and retrying with its original idempotency key.`, 'warning')
         try {
           const retryState = await ensureClient(params.signal)
-          ack = await retryState.client.request('chat.send', chatSendParams, {
-            timeoutMs: requestTimeoutMs,
-            signal: params.signal,
-          })
+          ack = await sendWhenReady(retryState.client)
         } catch (retryError) {
           const retryErrorMessage = retryError instanceof Error ? retryError.message : String(retryError)
           const retryStillUncertain = !params.signal?.aborted && (

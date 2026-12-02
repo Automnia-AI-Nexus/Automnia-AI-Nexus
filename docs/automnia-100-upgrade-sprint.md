@@ -1609,3 +1609,22 @@ than broadening a risky change.
 - Status: local source, regression, and verification are ready on current
   `main`. Direct push waits for the other computer's current-main Control
   Plane run to finish and a final origin/main sync; no new PR was created.
+
+## T-061 Expose startup auth timings and preserve reconnect admission
+
+- Exposed nine fixed OpenClaw auth startup subphases without logging secret
+  values, and aligned Gateway connection admission with OpenClaw's structured
+  five-minute sidecar-startup retry window.
+- Reproduced a separate message-loss case: after an uncertain `chat.send`
+  acknowledgement, reconnect resend bypassed startup admission. Route the
+  resend through the bounded admission loop while retaining the original
+  idempotency payload.
+- Verification: Gateway Chat and WebSocket tests 64/64; server typecheck;
+  changed-file ESLint; Gateway Chat and agent-turn Control Plane smokes; diff
+  check. The prior-head hardened Control Plane run passed. The new local patch
+  is not part of hosted CI until pushed.
+- Read-only Gateway health is live and ready with one listener. Runtime status
+  remains unauthenticated, so active-run count is unknown and no restart or
+  provider-backed turn was attempted. No startup-time reduction is claimed;
+  the safe isolated probe identified pre-auth bootstrap as the longest phase,
+  but it used the host Node 24.18.1 instead of the live bundled Node 24.22.1.

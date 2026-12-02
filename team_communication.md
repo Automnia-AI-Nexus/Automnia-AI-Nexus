@@ -767,6 +767,17 @@
   unknown; no restart or provider-backed turn was attempted. No startup
   performance reduction is claimed yet; the next safe cold start can identify
   the dominant auth subphase.
+- Follow-up reproduction found a lost-turn path after an uncertain
+  `chat.send`: its reconnect resend bypassed the bounded startup-admission
+  retry, so a retryable sidecar-starting rejection failed the turn. The resend
+  now uses the same admission loop and idempotency payload; the regression test
+  failed before the fix and passes after it.
+- Follow-up validation: Gateway Chat and lightweight WebSocket tests 64/64,
+  server typecheck, changed-file ESLint, Gateway Chat contract smoke, agent-turn
+  Control Plane smoke, and `git diff --check` pass. The prior-head hardened
+  Control Plane CI run completed successfully. Runtime status remains
+  unauthenticated, so no live restart or provider-backed turn was attempted.
+  This reliability fix does not claim a startup performance reduction.
 - T-061 owns `scripts/prepare-openclaw-vendor.cjs`,
   `scripts/lib/openclaw-startup-trace-auth-phases-patch.cjs`,
   `tests/openclawStartupTraceAuthPhasesPatch.test.cjs`,
