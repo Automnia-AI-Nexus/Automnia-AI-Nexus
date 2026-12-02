@@ -11,6 +11,9 @@ const BILLING_ELIGIBILITY_BODY = `\t// ${BILLING_ELIGIBILITY_MARKER}: a shared h
 const LEGACY_BILLING_ELIGIBILITY_LINE = 'if (i === "automnia-cloud" && typeof t === "string" && t.toLowerCase().includes("hosted_billing_eligibility")) return toReasonClassification("auth_permanent");'
 const LEGACY_BILLING_ELIGIBILITY_REGEX_LINE = 'if (i === "automnia-cloud" && typeof t === "string" && /hosted_billing_eligibility|eligible paid billing account in a supported region/i.test(t)) return toReasonClassification("auth_permanent");'
 const BILLING_ELIGIBILITY_LINE = 'if (i === "automnia-cloud" && typeof t === "string" && /hosted_model_access_denied|hosted_billing_eligibility|eligible paid billing account in a supported region/i.test(t)) return toReasonClassification("auth_permanent");'
+const TELEGRAM_RETRY_MARKER = 'AUTOMNIA_TELEGRAM_HOSTED_RETRY_PATCH'
+const RETRY_CONTROLLER_SIGNATURE = 'function createEmbeddedRunFailoverRetryController('
+const RETRY_DISABLED_GUARD = 'if (r.retryTransientErrors === false && t.reason !== "output_limit") {'
 
 function patchAutomniaCloud424FailoverSource(source) {
   if (typeof source !== 'string' || !source.includes(CLASSIFIER_SIGNATURE)) {
@@ -76,7 +79,42 @@ function patchAutomniaCloud424FailoverDist(distRoot) {
   return { filePath, changed: patched !== source }
 }
 
+function patchAutomniaTelegramHostedRetrySource(source) {
+  if (source.includes(TELEGRAM_RETRY_MARKER)) return source
+  const controller = source.indexOf(RETRY_CONTROLLER_SIGNATURE)
+  const guard = source.indexOf(RETRY_DISABLED_GUARD, controller)
+  if (controller < 0 || guard < 0 || !source.slice(controller, guard).includes('maybeRetryTransient: async (t) => {')) {
+    throw new Error('[openclaw-vendor] OpenClaw same-model retry controller changed; cannot apply Telegram hosted retry policy')
+  }
+  const skipHostedRetry = [
+    '// ' + TELEGRAM_RETRY_MARKER + ': Relay already retries upstream. Let the configured fallback handle these failures.',
+    'if (c === "automnia-cloud" && normalizeMessageChannel(r.messageChannel ?? r.messageProvider) === "telegram" &&',
+    '\t(t.reason === "server_error" || t.reason === "overloaded" || t.reason === "rate_limit")) {',
+    '\trecordDecision("rejected", "automnia_telegram_hosted_relay");',
+    '\treturn false;',
+    '}',
+  ].join('\n\t\t\t')
+  return source.slice(0, guard) + skipHostedRetry + '\n\t\t\t' + source.slice(guard)
+}
+
+function patchAutomniaTelegramHostedRetryDist(distRoot) {
+  const matches = fs.readdirSync(distRoot)
+    .filter(name => /^embedded-agent-.+\.mjs$/.test(name))
+    .map(name => path.join(distRoot, name))
+    .map(filePath => ({ filePath, source: fs.readFileSync(filePath, 'utf8') }))
+    .filter(({ source }) => source.includes(RETRY_CONTROLLER_SIGNATURE))
+  if (matches.length !== 1) {
+    throw new Error('[openclaw-vendor] Expected one OpenClaw embedded agent retry controller, found ' + matches.length)
+  }
+  const { filePath, source } = matches[0]
+  const patched = patchAutomniaTelegramHostedRetrySource(source)
+  if (patched !== source) fs.writeFileSync(filePath, patched)
+  return { filePath, changed: patched !== source }
+}
+
 module.exports = {
   patchAutomniaCloud424FailoverSource,
   patchAutomniaCloud424FailoverDist,
+  patchAutomniaTelegramHostedRetrySource,
+  patchAutomniaTelegramHostedRetryDist,
 }

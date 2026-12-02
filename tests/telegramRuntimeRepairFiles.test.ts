@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { telegramRuntimeRepairFiles } from '../server/services/plugins/telegramRuntimeRepairFiles'
 
-test('finds both Telegram bundle shapes only in the active managed runtime', async (t) => {
+test('finds Telegram message and native command bundles only in the active managed runtime', async (t) => {
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'automnia-telegram-repair-'))
   t.after(() => fs.rm(temporaryRoot, { recursive: true, force: true }))
   const managed = path.join(temporaryRoot, 'managed')
@@ -14,12 +14,14 @@ test('finds both Telegram bundle shapes only in the active managed runtime', asy
   await Promise.all([
     fs.writeFile(path.join(managed, 'dist', 'bot-message-active.mjs'), 'active'),
     fs.writeFile(path.join(managed, 'dist', 'telegram-ingress.mjs'), 'active'),
+    fs.writeFile(path.join(managed, 'dist', 'transport-status-active.mjs'), 'active'),
+    fs.writeFile(path.join(managed, 'dist', 'transport-status-active.mjs.map'), 'ignore'),
     fs.writeFile(path.join(managed, 'dist', 'unrelated.mjs'), 'ignore'),
     fs.writeFile(path.join(bundled, 'dist', 'bot-message-protected.mjs'), 'protected'),
   ])
 
   assert.deepEqual((await telegramRuntimeRepairFiles(managed)).map((file) => path.basename(file)).sort(), [
-    'bot-message-active.mjs', 'telegram-ingress.mjs',
+    'bot-message-active.mjs', 'telegram-ingress.mjs', 'transport-status-active.mjs',
   ])
   assert.deepEqual(await telegramRuntimeRepairFiles(''), [])
   assert.equal(await fs.readFile(path.join(bundled, 'dist', 'bot-message-protected.mjs'), 'utf8'), 'protected')

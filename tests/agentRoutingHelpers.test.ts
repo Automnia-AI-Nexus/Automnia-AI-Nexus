@@ -10,6 +10,10 @@ type AliasBuilder = (config: unknown, fallbackAgentId: string) => { aliases: unk
 type TelegramRouteResolver = (params: Record<string, unknown>) => {
   changed: boolean
   reason?: string
+  confirmation?: string
+  commitSelection?: () => void
+  rewriteBody?: boolean
+  rawBody?: string
   route: { agentId?: string; sessionKey?: string }
 }
 
@@ -230,6 +234,39 @@ test('Telegram slash and at-routing both select the sticky agent for the chat', 
   } finally {
     delete routeState.__openclawTelegramAgentRoutes
   }
+})
+
+test('a Telegram switch commits only after admission and keeps named accounts separate', () => {
+  const resolve = new Function(
+    'globalThis',
+    'process',
+    'normalizeAccountId',
+    `${TELEGRAM_AGENT_ROUTING_HELPER}\nreturn resolveTelegramAgentRouteForMessage;`,
+  )({}, { env: {} }, String) as TelegramRouteResolver
+  const cfg = { agents: { entries: { 'hn-architect': { name: 'Elena Vasquez' }, 'hn-crypto-lead': { name: 'Marcus Chen' } } } }
+  const base = { cfg, route: { agentId: 'hn-architect' }, chatId: '123', isGroup: false, deferPersistence: true }
+  const message = (accountId: string, rawBody: string) => resolve({ ...base, accountId, rawBody, bodyText: rawBody })
+
+  const pending = message('default', '/Marcus')
+  assert.equal(pending.confirmation, 'Telegram agent selected: Marcus Chen (hn-crypto-lead).')
+  assert.equal(message('default', 'next question').route.agentId, 'hn-architect')
+  assert.ok(pending.commitSelection)
+  pending.commitSelection()
+  const followUp = message('default', 'next question')
+  assert.equal(followUp.route.agentId, 'hn-crypto-lead')
+  assert.equal(followUp.rewriteBody, undefined)
+  assert.equal(message('marcus', 'next question').route.agentId, 'hn-architect')
+
+  const withPrompt = message('marcus', '/Marcus status report')
+  assert.equal(withPrompt.confirmation, '')
+  assert.equal(withPrompt.rewriteBody, true)
+  assert.equal(withPrompt.rawBody, 'status report')
+
+  const reset = message('default', '/default')
+  assert.equal(reset.confirmation, 'Telegram agent reset to Elena Vasquez (hn-architect).')
+  assert.ok(reset.commitSelection)
+  reset.commitSelection()
+  assert.equal(message('default', 'next question').route.agentId, 'hn-architect')
 })
 
 test('Telegram sticky agent selections survive a Gateway restart through the state file', () => {

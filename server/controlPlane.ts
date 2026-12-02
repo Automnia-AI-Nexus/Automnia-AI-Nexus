@@ -11224,7 +11224,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v16'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v17'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11428,10 +11428,10 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
-    next = next.replace(routingHelperPattern, TELEGRAM_AGENT_ROUTING_HELPER)
+    next = next.replace(routingHelperPattern, () => TELEGRAM_AGENT_ROUTING_HELPER)
   } else if (!next.includes(routingPatchVersion)) {
     const helperMarkers = [
       '//#region extensions/telegram/src/group-config-helpers.ts',
@@ -11441,7 +11441,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const helperMarker = helperMarkers.find((marker) => next.includes(marker))
       || next.match(/^\/\/#region[^\r\n]*$/m)?.[0]
     if (helperMarker) {
-      next = next.replace(helperMarker, `${TELEGRAM_AGENT_ROUTING_HELPER}\n${helperMarker}`)
+      next = next.replace(helperMarker, () => `${TELEGRAM_AGENT_ROUTING_HELPER}\n${helperMarker}`)
     } else {
       console.warn('[plugins/telegram] agent route helper insertion skipped: no stable Telegram bundle marker found')
     }
@@ -11483,27 +11483,23 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const textPartsMatch = /\bconst\s+([\w$]+)\s*=\s*getTelegramTextParts\(([\w$]+)\);/u.exec(inboundBodySource)
     const configAlias = /\bcfg:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
     const routeAgentAlias = /\brouteAgentId:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
-    if (textPartsMatch && configAlias && routeAgentAlias) {
-      const routeCommandLine = `const automniaAgentRouteCommand = isTelegramAgentRouteCommand(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
-      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
-      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)resolveTelegramNativeCommandBody\(\{/u
-      const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.commandSource\s*\?\?)/u
-      const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
-      const alreadyPatched = inboundBodySource.includes(routeCommandLine)
-        && /const\s+[\w$]+\s*=\s*!automniaAgentRouteCommand\s*&&\s*hasControlCommand\(/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*resolveTelegramNativeCommandBody\(\{/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*[\w$]+\?\.commandSource\s*\?\?/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\|\|\s*[\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|/u.test(inboundBodySource)
-      if (!alreadyPatched) {
+    const inboundParamsAlias = /^function resolveTelegramInboundBody\(([\w$]+)\)/u.exec(inboundBodySource)?.[1]
+    if (textPartsMatch && configAlias && routeAgentAlias && inboundParamsAlias) {
+      const intentLine = `const automniaAgentRouteIntent = ${inboundParamsAlias}.automniaRouteIntent ?? resolveTelegramAgentRouteIntent(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
+      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
+      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?resolveTelegramNativeCommandBody\(\{/u
+      const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?([\w$]+\?\.commandSource\s*\?\?)/u
+      const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \|\| )?([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
+      if (!inboundBodySource.includes(intentLine)) {
         const patchable = hasControlCommandPattern.test(inboundBodySource)
           && nativeCommandPattern.test(inboundBodySource)
           && commandSourcePattern.test(inboundBodySource)
           && forceWasMentionedPattern.test(inboundBodySource)
         if (patchable) {
-          let patchedInboundBody = inboundBodySource
+          let patchedInboundBody = inboundBodySource.replace(/\n\tconst automniaAgentRouteCommand = isTelegramAgentRouteCommand\([^\n]+\);/u, '')
           const textPartsMarker = textPartsMatch[0]
-          patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${routeCommandLine}`)
-          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1!automniaAgentRouteCommand && hasControlCommand(')
+          patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${intentLine}\n\tconst automniaAgentRouteCommand = automniaAgentRouteIntent.kind !== "none";`)
+          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1isTelegramExplicitAgentRoute(automniaAgentRouteIntent) || hasControlCommand(')
           patchedInboundBody = patchedInboundBody.replace(nativeCommandPattern, '$1automniaAgentRouteCommand ? void 0 : resolveTelegramNativeCommandBody({')
           patchedInboundBody = patchedInboundBody.replace(commandSourcePattern, '$1automniaAgentRouteCommand ? void 0 : $2')
           patchedInboundBody = patchedInboundBody.replace(forceWasMentionedPattern, '$1automniaAgentRouteCommand || $2')
@@ -11586,7 +11582,11 @@ function patchedTelegramBotRuntimeSource(source: string) {
     ].join('\n\t')
     if (next.includes(bodyResultMarker)) {
       next = next.replace(bodyResultMarker, `${bodyResultMarker}\n\t${routeApplicationBlock}`)
-    } else {
+    } else if (!next.includes('const automniaTelegramRouteIntent = resolveTelegramAgentRouteIntent(')) {
+      // Replace the v24 hooks in place when repairing an already patched bundle.
+      next = next
+        .replace(/\n\tconst automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage\(\{[\s\S]*?\n\t\}\);\n\tif \(automniaTelegramAgentRoute\.changed\) [\w$]+ = automniaTelegramAgentRoute\.route;/u, '')
+        .replace(/(?:\n\tif \(automniaTelegramAgentRoute\.changed\) \{\n\t[\w$]+\.rawBody = automniaTelegramAgentRoute\.rawBody;\n\t[\w$]+\.bodyText = automniaTelegramAgentRoute\.bodyText;\n\t\}\n\t[\w$]+\.bodyText = withTelegramAgentRouteContext\(\{ config: [^\n]+)+/u, '')
       const messageContextStart = next.indexOf('const buildTelegramMessageContext = async (')
       const messageContextEnd = messageContextStart >= 0 ? next.indexOf('//#endregion', messageContextStart) : -1
       const messageContext = messageContextEnd > messageContextStart
@@ -11608,18 +11608,22 @@ function patchedTelegramBotRuntimeSource(source: string) {
       const currentBodyAlias = inboundBodyMatch?.[1]
       const currentConfigAlias = parameterAlias('cfg')
       const currentAccountAlias = parameterAlias('account')
-      const currentPrimaryContextAlias = parameterAlias('primaryCtx')
+      const currentAllMediaAlias = parameterAlias('allMedia')
+      const currentBotAlias = parameterAlias('bot')
+      const currentRuntimeAlias = parameterAlias('runtime')
       const currentChatAlias = baseAlias('chatId')
       const currentGroupAlias = baseAlias('isGroup')
       const currentThreadAlias = baseAlias('threadSpec')
       const currentResolvedThreadAlias = baseAlias('resolvedThreadId')
       const currentSenderAlias = baseAlias('senderId')
       const currentMessageAlias = baseAlias('msg')
+      const currentNativeAdmissionMatch = /(const\s+[\w$]+\s*=\s*)await resolveTelegramNativeCommandAdmission\(/u.exec(messageContext)
       const currentApplyTargetSessionMatch = /([\w$]+)\s*=\s*applyTelegramTargetSession\(\{\s*cfg:\s*([\w$]+),\s*route:\s*([\w$]+),\s*chatId:\s*([\w$]+),\s*isGroup:\s*([\w$]+),\s*senderId:\s*([\w$]+),\s*dmThreadId:\s*([\w$]+),\s*botHasTopicsEnabled:/u.exec(messageContext)
+      const currentProcessorResult = /if \(!([\w$]+)\) return \{ kind: "skipped" \};(?=\n\t\tif \(isTelegramForumTopicTitleUpdate)/u.exec(next)
       if (inboundBodyMatch && currentRouteAlias && currentConfigAlias && currentAccountAlias
-        && currentPrimaryContextAlias && currentChatAlias && currentGroupAlias
+        && currentAllMediaAlias && currentBotAlias && currentRuntimeAlias && currentChatAlias && currentGroupAlias
         && currentThreadAlias && currentResolvedThreadAlias && currentSenderAlias && currentMessageAlias
-        && dmThreadAlias && currentApplyTargetSessionMatch) {
+        && dmThreadAlias && currentApplyTargetSessionMatch && currentNativeAdmissionMatch && currentProcessorResult) {
         const [, , applyConfigAlias, applyRouteAlias, applyChatAlias, applyGroupAlias, applySenderAlias, applyDmThreadAlias] = currentApplyTargetSessionMatch
         if (applyRouteAlias !== currentRouteAlias) {
           console.warn('[plugins/telegram] agent route patch skipped: current route/session aliases diverged')
@@ -11634,31 +11638,40 @@ function patchedTelegramBotRuntimeSource(source: string) {
             `resolvedThreadId: ${currentResolvedThreadAlias},`,
             `dmThreadId: ${applyDmThreadAlias},`,
             `senderId: ${applySenderAlias},`,
-            `botHasTopicsEnabled: ${currentThreadAlias}.scope === "dm" && (${currentMessageAlias}.is_topic_message === true || isTelegramForumTopicTitleUpdate(${currentMessageAlias})) || resolveTelegramBotHasTopicsEnabled(${currentPrimaryContextAlias}.me),`,
-            `rawBody: getTelegramTextParts(${currentMessageAlias}).text,`,
-            `bodyText: getTelegramTextParts(${currentMessageAlias}).text`,
+            'intent: automniaTelegramRouteIntent,',
+            'deferPersistence: true,',
+            'rawBody: automniaTelegramRouteText,',
+            'bodyText: automniaTelegramRouteText',
             '});',
             `if (automniaTelegramAgentRoute.changed) ${currentRouteAlias} = automniaTelegramAgentRoute.route;`,
           ].join('\n\t')
           const currentApplyTargetSessionMarker = currentApplyTargetSessionMatch[0]
-          if (!next.includes('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')) {
-            next = next.replace(currentApplyTargetSessionMarker, `${currentInboundRoutePrelude}\n\t${currentApplyTargetSessionMarker}`)
-          }
           const currentInboundRouteBlock = [
-            'if (automniaTelegramAgentRoute.changed) {',
-            `${currentBodyAlias}.rawBody = automniaTelegramAgentRoute.rawBody;`,
-            `${currentBodyAlias}.bodyText = automniaTelegramAgentRoute.bodyText;`,
+            `if (isTelegramExplicitAgentRoute(automniaTelegramRouteIntent) && !${currentBodyAlias}.commandAuthorized) return null;`,
+            'automniaTelegramAgentRoute.commitSelection?.();',
+            'const automniaTelegramRouteConfirmation = automniaTelegramRouteIntent.kind === "agents"',
+            `? resolveTelegramAgentsCommandResponse({ cfg: ${currentConfigAlias}, accountId: ${currentAccountAlias}.accountId, chatId: ${currentChatAlias}, isGroup: ${currentGroupAlias}, resolvedThreadId: ${currentResolvedThreadAlias}, dmThreadId: ${dmThreadAlias}, routeAgentId: ${currentRouteAlias}.agentId, rawText: automniaTelegramRouteIntent.prompt })`,
+            `: !${currentAllMediaAlias}.length && !resolveTelegramPrimaryMedia(${currentMessageAlias}) ? automniaTelegramAgentRoute.confirmation : void 0;`,
+            'if (automniaTelegramRouteConfirmation) {',
+            `const sent = await sendTelegramRecoveryMessage({ bot: ${currentBotAlias}, runtime: ${currentRuntimeAlias}, chatId: ${currentChatAlias}, messageId: ${currentMessageAlias}.message_id, threadParams: buildTelegramThreadParams(${currentThreadAlias}), text: automniaTelegramRouteConfirmation });`,
+            'return sent ? { automniaRouteCommandHandled: true } : null;',
+            '}',
+            'if (automniaTelegramAgentRoute.rewriteBody) {',
+            `${currentBodyAlias}.bodyText = applyTelegramAgentRoutedText(${currentBodyAlias}.bodyText, automniaTelegramRouteText, automniaTelegramAgentRoute.rawBody);`,
+            `${currentBodyAlias}.rawBody = applyTelegramAgentRoutedText(${currentBodyAlias}.rawBody, automniaTelegramRouteText, automniaTelegramAgentRoute.rawBody);`,
             '}',
             `${currentBodyAlias}.bodyText = withTelegramAgentRouteContext({ config: ${applyConfigAlias}, agentId: ${currentRouteAlias}.agentId, sessionKey: ${currentRouteAlias}.sessionKey, prompt: ${currentBodyAlias}.bodyText });`,
           ].join('\n\t')
-          const currentInboundBodyGuard = inboundBodyMatch[0].slice(inboundBodyMatch[0].lastIndexOf('if (!'))
-          if (!next.includes(currentInboundRouteBlock)) {
-            next = next.replace(currentInboundBodyGuard, `${currentInboundBodyGuard}\n\t${currentInboundRouteBlock}`)
-          }
-          const duplicateInboundRouteBlock = `${currentInboundRouteBlock}\n\t${currentInboundRouteBlock}`
-          while (next.includes(duplicateInboundRouteBlock)) {
-            next = next.replace(duplicateInboundRouteBlock, currentInboundRouteBlock)
-          }
+          const patchedContext = messageContext
+            .replace(currentNativeAdmissionMatch[0], () => [
+              `const automniaTelegramRouteText = getTelegramTextParts(${currentMessageAlias}).text;`,
+              `const automniaTelegramRouteIntent = resolveTelegramAgentRouteIntent(automniaTelegramRouteText, ${currentConfigAlias}, ${currentRouteAlias}.agentId);`,
+              `${currentNativeAdmissionMatch[1]}!isTelegramExplicitAgentRoute(automniaTelegramRouteIntent) && await resolveTelegramNativeCommandAdmission(`,
+            ].join('\n\t'))
+            .replace(currentApplyTargetSessionMarker, () => `${currentInboundRoutePrelude}\n\t${currentApplyTargetSessionMarker}`)
+            .replace(inboundBodyMatch[0], () => `${inboundBodyMatch[0].replace('...', 'automniaRouteIntent: automniaTelegramRouteIntent,\n\t\t...')}\n\t${currentInboundRouteBlock}`)
+          next = next.replace(messageContext, () => patchedContext)
+          next = next.replace(currentProcessorResult[0], () => `${currentProcessorResult[0]}\n\t\tif (${currentProcessorResult[1]}.automniaRouteCommandHandled) return { kind: "completed" };`)
         }
       } else {
         console.warn('[plugins/telegram] agent route patch skipped: inbound body marker not found')
@@ -11973,77 +11986,40 @@ function patchedTelegramBotRuntimeSource(source: string) {
   const currentNativeCommandRegionEnd = currentNativeCommandRegionStart >= 0
     ? next.indexOf('//#endregion', currentNativeCommandRegionStart)
     : -1
-  const currentNativeCommandRegion = currentNativeCommandRegionEnd > currentNativeCommandRegionStart
+  const originalNativeCommandRegion = currentNativeCommandRegionEnd > currentNativeCommandRegionStart
     ? next.slice(currentNativeCommandRegionStart, currentNativeCommandRegionEnd)
     : ''
+  const currentNativeRoutingMarker = 'const shouldDispatchAutomniaTelegramRoute ='
+  const currentNativeCommandRegion = originalNativeCommandRegion
+    .replace(/\n\tvar AUTOMNIA_TELEGRAM_AGENTS_COMMAND_PATCH = true;\n\tconst runAutomniaTelegramAgentsCommand = [\s\S]*?\n\t\};(?=\n\tconst handleNativeCommand)/u, '')
+    .replace(/\n\t\t\tif \(normalizeTelegramCommandName\([\w$]+\.name\) === "agents"\) \{\n\t\t\tawait runAutomniaTelegramAgentsCommand\([\w$]+\);\n\t\t\treturn;\n\t\t\t\}/u, '')
+    .replace(/\n\tif \([^\n]+\.command\("agents", runAutomniaTelegramAgentsCommand\);/u, '')
   const currentNativeLoopPattern = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\)\s+([\w$]+)\.command\(normalizeTelegramCommandName\(\1\.name\),\s*async\s*\(([\w$]+),\s*([\w$]+)\)\s*=>\s*\{/u
   const currentNativeLoopMatch = currentNativeLoopPattern.exec(currentNativeCommandRegion)
+  const selectedPluginCommandLoopMatch = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\.selectedCommands\)\s+([\w$]+)\.command\(\1\.command,\s*async\s*\(([\w$]+)\)\s*=>\s*\{/u.exec(currentNativeCommandRegion)
   const currentNativeFunctionHeader = currentNativeCommandRegion.slice(0, currentNativeCommandRegion.indexOf('=> {'))
   const nativeParameterAlias = (property: string) => new RegExp(`\\b${property}:\\s*([\\w$]+)\\b`, 'u').exec(currentNativeFunctionHeader)?.[1]
-  const nativeLocalAlias = (property: string) => new RegExp(`\\b${property}:\\s*([\\w$]+)\\b`, 'u').exec(currentNativeCommandRegion)?.[1]
-  if (currentNativeLoopMatch && !next.includes(currentNativeAgentsPatchMarker)) {
-    const [loopMarker, nativeCommandAlias, , , commandContextAlias] = currentNativeLoopMatch
+  if (currentNativeLoopMatch && !next.includes(currentNativeRoutingMarker)) {
+    const [loopMarker, , , , commandContextAlias, commandNextAlias] = currentNativeLoopMatch
     const currentCfgAlias = nativeParameterAlias('cfg')
-    const currentAccountAlias = nativeLocalAlias('accountId')
-    const currentBotAlias = nativeLocalAlias('bot')
-    const currentRuntimeAlias = nativeLocalAlias('runtime')
-    const currentSkipAlias = nativeParameterAlias('shouldSkipUpdate')
-    const agentsCommandHandlerName = 'runAutomniaTelegramAgentsCommand'
-    if (currentCfgAlias && currentAccountAlias && currentBotAlias && currentRuntimeAlias && currentSkipAlias) {
-      const nativeAgentsCommandHelper = [
-        currentNativeAgentsPatchMarker,
-        `const ${agentsCommandHandlerName} = async (${commandContextAlias}) => {`,
-        `if (${currentSkipAlias}(${commandContextAlias}) || !${commandContextAlias}.message) return;`,
-        `const msg = ${commandContextAlias}.message;`,
-        'const chatId = msg.chat?.id;',
-        'if (chatId == null) return;',
-        'const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";',
-        'const threadSpec = resolveTelegramMessageThreadSpec(msg);',
-        'const resolvedThreadId = threadSpec.scope === "forum" || threadSpec.scope === "direct-messages" ? threadSpec.id : void 0;',
-        'const dmThreadId = threadSpec.scope === "dm" ? threadSpec.id : void 0;',
-        `const routeAgentId = resolveAgentRoute({ cfg: ${currentCfgAlias}, channel: "telegram", accountId: ${currentAccountAlias} })?.agentId || "main";`,
-        'const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({',
-        `cfg: ${currentCfgAlias},`,
-        `accountId: ${currentAccountAlias},`,
-        'chatId,',
-        'isGroup,',
-        'resolvedThreadId,',
-        'dmThreadId,',
-        'routeAgentId,',
-        `rawText: typeof ${commandContextAlias}.match === "string" ? ${commandContextAlias}.match.trim() : ""`,
-        '});',
-        `await withTelegramApiErrorLogging({ operation: "sendMessage", runtime: ${currentRuntimeAlias}, fn: () => ${currentBotAlias}.api.sendMessage(chatId, telegramAgentsCommandText, { ...buildTelegramThreadParams(threadSpec), reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } }) });`,
-        '};',
-      ].join('\n\t')
-      const nativeLoopAgentsGuard = [
-        `if (normalizeTelegramCommandName(${nativeCommandAlias}.name) === "agents") {`,
-        `await ${agentsCommandHandlerName}(${commandContextAlias});`,
-        'return;',
-        '}',
-      ].join('\n\t\t\t')
-      const helperInsertionMarker = 'const handleNativeCommand = async ('
-      const updatedNativeLoop = `${loopMarker}\n\t\t\t${nativeLoopAgentsGuard}`
-      if (next.includes(helperInsertionMarker)) {
-        next = next.replace(helperInsertionMarker, `${nativeAgentsCommandHelper}\n\t${helperInsertionMarker}`)
-        next = next.replace(loopMarker, updatedNativeLoop)
-        const nativeSpecsAlias = /const\s+([\w$]+)\s*=\s*[\w$]+\s*\?\s*listNativeCommandSpecsForConfig\(/u.exec(currentNativeCommandRegion)?.[1]
-        const nativeEnabledAlias = nativeParameterAlias('nativeEnabled')
-        const selectedPluginCommandLoopPattern = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\.selectedCommands\)\s+([\w$]+)\.command\(\1\.command,\s*async\s*\(([\w$]+)\)\s*=>\s*\{/u
-        const selectedPluginCommandLoopMatch = selectedPluginCommandLoopPattern.exec(currentNativeCommandRegion)
-        if (selectedPluginCommandLoopMatch && nativeSpecsAlias && nativeEnabledAlias) {
-          const [selectedPluginCommandLoop] = selectedPluginCommandLoopMatch
-          const nativeAgentsFallbackRegistration = `if (${nativeEnabledAlias} && !${nativeSpecsAlias}.some((command) => normalizeTelegramCommandName(command.name) === "agents")) ${currentBotAlias}.command("agents", ${agentsCommandHandlerName});`
-          next = next.replace(selectedPluginCommandLoop, `${nativeAgentsFallbackRegistration}\n\t${selectedPluginCommandLoop}`)
-        }
-      } else {
-        console.warn('[plugins/telegram] agents command patch skipped: native command helper marker not found')
-      }
+    if (currentCfgAlias && selectedPluginCommandLoopMatch) {
+      // Let the normal message path apply pairing, command authorization, and
+      // forum scope when an alias overlaps with a registered Telegram command.
+      const routePredicate = `${currentNativeRoutingMarker} (ctx) => ctx.message && isTelegramAgentRouteCommand(getTelegramTextParts(ctx.message).text, ${currentCfgAlias}, "");`
+      const fallThrough = (context: string, nextHandler: string) => `if (shouldDispatchAutomniaTelegramRoute(${context})) return await ${nextHandler}();`
+      const [pluginLoop, , , , pluginContext] = selectedPluginCommandLoopMatch
+      const patchedPluginLoop = pluginLoop.replace(`async (${pluginContext})`, `async (${pluginContext}, automniaNext)`)
+      const patchedNativeCommandRegion = currentNativeCommandRegion
+        .replace(loopMarker, () => `${routePredicate}\n\t${loopMarker}\n\t\t${fallThrough(commandContextAlias, commandNextAlias)}`)
+        .replace(pluginLoop, () => `${patchedPluginLoop}\n\t\t${fallThrough(pluginContext, 'automniaNext')}`)
+      next = next.replace(originalNativeCommandRegion, () => patchedNativeCommandRegion)
     } else {
       console.warn('[plugins/telegram] agents command patch skipped: current native-command aliases not found')
     }
   }
-  const routePatchInserted = next.includes(routeApplicationMarker)
-  const nativeAgentsPatchInserted = next.includes(currentNativeAgentsPatchMarker) || next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')
+  const routePatchInserted = next.includes(routeApplicationMarker) || next.includes('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')
+  const nativeAgentsPatchInserted = next.includes(currentNativeAgentsPatchMarker) || next.includes(currentNativeRoutingMarker)
+    || next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')
   const modelSelectionCallbackPatchInserted = next.includes('onModelSelected: telegramModelSelected')
     || next.includes('\n\t\t\t\t\t\ttelegramModelSelected\n')
   if (next !== source && !routePatchInserted && !nativeAgentsPatchInserted && !modelSelectionCallbackPatchInserted) {
@@ -12140,7 +12116,8 @@ async function repairTelegramAgentRoutingRuntime() {
     }
     const source = await fs.readFile(entryPath, 'utf-8').catch(() => '')
     const hasMessageRoutingShape = source.includes('const buildTelegramMessageContext = async') && source.includes('function resolveTelegramInboundBody')
-    const hasNativeCommandShape = source.includes('const registerTelegramNativeCommands =') && source.includes('const nativeCommandsToHandle =')
+    const hasNativeCommandShape = source.includes('const registerTelegramNativeCommands =')
+      && (source.includes('buildPluginTelegramMenuCommands') || source.includes('const nativeCommandsToHandle ='))
     if (!hasMessageRoutingShape && !hasNativeCommandShape) {
       telegramRepairSignatureCache.set(entryPath, beforeSignature)
       continue

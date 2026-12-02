@@ -3,8 +3,9 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 
 const require = createRequire(import.meta.url)
-const { patchAutomniaCloud424FailoverSource } = require('../scripts/lib/openclaw-automnia-cloud-failover-patch.cjs') as {
+const { patchAutomniaCloud424FailoverSource, patchAutomniaTelegramHostedRetrySource } = require('../scripts/lib/openclaw-automnia-cloud-failover-patch.cjs') as {
   patchAutomniaCloud424FailoverSource: (source: string) => string
+  patchAutomniaTelegramHostedRetrySource: (source: string) => string
 }
 
 const classifierFixture = `function classifyFailoverClassificationFromHttpStatus(e, t, n, r, i, a) {
@@ -61,4 +62,35 @@ test('Automnia Cloud 424 failover patch is idempotent and rejects changed classi
   const migratedRegexPatch = patchAutomniaCloud424FailoverSource(previousRegexPatch)
   assert.match(migratedRegexPatch, /hosted_model_access_denied\|hosted_billing_eligibility\|eligible paid billing account in a supported region/)
   assert.equal(patchAutomniaCloud424FailoverSource(migratedRegexPatch), migratedRegexPatch)
+})
+
+test('Telegram hosted errors reach the existing fallback after the first failure', async () => {
+  const fixture = 'function createEmbeddedRunFailoverRetryController(r, c, recordDecision) {\n'
+    + 'return { maybeRetryTransient: async (t) => {\n'
+    + 'if (r.retryTransientErrors === false && t.reason !== "output_limit") { return false; }\n'
+    + 'return true;\n'
+    + '} };\n'
+    + '}'
+  const patched = patchAutomniaTelegramHostedRetrySource(fixture)
+  assert.equal(patchAutomniaTelegramHostedRetrySource(patched), patched)
+  const createRetryController = new Function(
+    'normalizeMessageChannel',
+    patched + '\nreturn createEmbeddedRunFailoverRetryController;',
+  )(String) as (
+    run: { messageChannel?: string; messageProvider?: string },
+    provider: string,
+    decision: (outcome: string, reason: string) => void,
+  ) => { maybeRetryTransient(error: { reason: string }): Promise<boolean> }
+  const decisions: string[] = []
+  const recordDecision = (_outcome: string, reason: string) => decisions.push(reason)
+  const telegram = createRetryController({ messageProvider: 'telegram' }, 'automnia-cloud', recordDecision)
+  for (const reason of ['server_error', 'overloaded', 'rate_limit']) {
+    assert.equal(await telegram.maybeRetryTransient({ reason }), false)
+  }
+  assert.equal(decisions.length, 3)
+  assert.equal(await telegram.maybeRetryTransient({ reason: 'output_limit' }), true)
+  const byok = createRetryController({ messageChannel: 'telegram' }, 'openai', recordDecision)
+  const desktop = createRetryController({ messageChannel: 'webchat' }, 'automnia-cloud', recordDecision)
+  assert.equal(await byok.maybeRetryTransient({ reason: 'server_error' }), true)
+  assert.equal(await desktop.maybeRetryTransient({ reason: 'rate_limit' }), true)
 })

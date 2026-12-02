@@ -618,7 +618,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -696,7 +696,7 @@ async function sendTelegramRecoveryMessage(params) {
             await withTelegramApiErrorLogging({
                 operation: 'sendMessage',
                 runtime: params.runtime,
-                fn: function() { return params.bot.api.sendMessage(params.chatId, text, { reply_parameters: {
+                fn: function() { return params.bot.api.sendMessage(params.chatId, text, { ...params.threadParams, reply_parameters: {
                     message_id: params.messageId,
                     allow_sending_without_reply: true
                 } }); }
@@ -1132,6 +1132,8 @@ function parseTelegramAgentRouteAutoStart(prompt, aliases) {
     return null;
 }
 function resolveTelegramAgentRouteIntent(prompt, config, fallbackAgentId) {
+    var agents = /^\/agents(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i.exec(String(prompt || '').trim());
+    if (agents) return { kind: 'agents', prompt: agents[1] || '' };
     var built = buildTelegramAgentAliases(config, fallbackAgentId);
     var reset = parseTelegramAgentRouteReset(prompt);
     if (reset) return {
@@ -1154,7 +1156,10 @@ function resolveTelegramAgentRouteIntent(prompt, config, fallbackAgentId) {
 }
 function isTelegramAgentRouteCommand(prompt, config, fallbackAgentId) {
     var intent = resolveTelegramAgentRouteIntent(prompt, config, fallbackAgentId);
-    return intent.kind === 'reset' || intent.kind === 'route';
+    return intent.kind !== 'none';
+}
+function isTelegramExplicitAgentRoute(intent) {
+    return intent.kind === 'agents' || intent.kind === 'reset' || (intent.kind === 'route' && intent.parsed.mode !== 'auto');
 }
 function buildTelegramAgentRouteStateKey(params) {
     var accountId = normalizeAccountId(params.accountId || 'default');
@@ -1422,35 +1427,49 @@ function buildTelegramRouteForAgent(params, agentId, options) {
         lastRoutePolicy: sessionKey === mainSessionKey ? 'main' : 'session'
     };
 }
+function commitTelegramAgentSelection(state, routeKey, entry, deferPersistence) {
+    var commit = function() {
+        if (entry) state.routes[routeKey] = entry;
+        else if (Object.prototype.hasOwnProperty.call(state.routes, routeKey)) delete state.routes[routeKey];
+        else return;
+        persistTelegramAgentRouteMemory(state);
+    };
+    if (deferPersistence) return commit;
+    commit();
+}
+function telegramAgentSwitchConfirmation(config, agentId, reset) {
+    var agent = resolveTelegramAgentConfig(config || {}, agentId);
+    var name = normalizeTelegramAgentCommandText(agent.identity && agent.identity.name || agent.name || agentId) || agentId;
+    return (reset ? 'Telegram agent reset to ' : 'Telegram agent selected: ') + name + ' (' + agentId + ').';
+}
 function resolveTelegramAgentRouteForMessage(params) {
     var rawPrompt = String(params.rawBody == null ? '' : params.rawBody);
     var state = resolveTelegramAgentRouteMemory();
     var routes = state.routes;
     var routeKey = buildTelegramAgentRouteStateKey(params);
-    var intent = resolveTelegramAgentRouteIntent(rawPrompt, params.cfg, params.route.agentId);
+    var intent = params.intent || resolveTelegramAgentRouteIntent(rawPrompt, params.cfg, params.route.agentId);
+    if (intent.kind === 'agents') return { changed: false, route: params.route };
     if (intent.kind === 'reset') {
-        if (Object.prototype.hasOwnProperty.call(routes, routeKey)) delete routes[routeKey];
-        persistTelegramAgentRouteMemory(state);
         var resetPrompt = intent.prompt || 'Use the default Telegram agent for this chat. Reply briefly confirming the switch.';
         return {
             changed: true,
             reason: 'reset',
             route: params.route,
+            commitSelection: commitTelegramAgentSelection(state, routeKey, null, params.deferPersistence),
+            confirmation: !intent.prompt.trim() ? telegramAgentSwitchConfirmation(params.cfg, params.route.agentId, true) : '',
+            rewriteBody: true,
             rawBody: resetPrompt,
             bodyText: applyTelegramAgentRoutedText(params.bodyText, rawPrompt, resetPrompt)
         };
     }
     if (intent.kind === 'route') {
         var parsed = intent.parsed;
-        // Both explicit route forms select the chat's active agent. In
-        // particular, an @ mention must replace an earlier / selection
-        // instead of only handling one message and leaving the old route sticky.
-        if (parsed.mode === '/' || parsed.mode === '@') routes[routeKey] = {
+        var explicit = isTelegramExplicitAgentRoute(intent);
+        var commitSelection = explicit ? commitTelegramAgentSelection(state, routeKey, {
             agentId: parsed.agentId,
             alias: parsed.alias,
             updatedAt: new Date().toISOString()
-        };
-        if (parsed.mode === '/' || parsed.mode === '@') persistTelegramAgentRouteMemory(state);
+        }, params.deferPersistence) : undefined;
         var prompt = buildTelegramAgentRoutingPrompt(parsed);
         return {
             changed: true,
@@ -1458,6 +1477,9 @@ function resolveTelegramAgentRouteForMessage(params) {
             route: buildTelegramRouteForAgent(params, parsed.agentId, {
                 freshSession: parsed.mode === 'auto'
             }),
+            commitSelection: commitSelection,
+            confirmation: explicit && !parsed.prompt.trim() ? telegramAgentSwitchConfirmation(params.cfg, parsed.agentId, false) : '',
+            rewriteBody: true,
             rawBody: prompt,
             bodyText: applyTelegramAgentRoutedText(params.bodyText, rawPrompt, prompt)
         };
@@ -1472,11 +1494,10 @@ function resolveTelegramAgentRouteForMessage(params) {
             rawBody: params.rawBody,
             bodyText: params.bodyText
         };
-        delete routes[routeKey];
-        persistTelegramAgentRouteMemory(state);
     }
     return {
         changed: false,
+        commitSelection: sticky ? commitTelegramAgentSelection(state, routeKey, null, params.deferPersistence) : undefined,
         route: params.route,
         rawBody: params.rawBody,
         bodyText: params.bodyText
