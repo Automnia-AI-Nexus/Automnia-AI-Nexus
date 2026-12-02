@@ -899,6 +899,36 @@ test('runTurn retries retryable per-agent database admission using the Gateway d
   harness.service.stopClient('test complete')
 })
 
+test('runTurn retries an explicit Gateway admission abort with the original idempotency key', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => attempts++ === 0
+      ? Object.assign(new Error('AbortError: This operation was aborted: code=20'), {
+          gatewayCode: 'UNAVAILABLE',
+          gatewayResponseRejected: true,
+        })
+      : undefined,
+    finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Admitted after abort' } }),
+  })
+
+  const result = await harness.service.runTurn({
+    agentId: 'agent-aborted-admission',
+    message: 'retry this admission abort safely',
+    sessionId: 'aborted-admission',
+    thinking: 'off',
+    timeoutMs: 2_000,
+    cwd: process.cwd(),
+  })
+  const sends = harness.requests.filter((request) => request.method === 'chat.send')
+
+  assert.equal(attempts, 2)
+  assert.equal(sends.length, 2)
+  assert.deepEqual(sends[0].params, sends[1].params, 'the admission retry must keep the original idempotency key and payload')
+  assert.equal(JSON.parse(result.stdout).text, 'Admitted after abort')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn retries an uncertain chat.send through startup admission after reconnect', async () => {
   let attempts = 0
   const harness = createHarness({
@@ -939,20 +969,22 @@ test('runTurn retries an uncertain chat.send through startup admission after rec
 
 test('an uncertain chat.send stays active when its resend exhausts startup admission', async () => {
   let attempts = 0
+  let sends = 0
   let now = 0
   let startupAdmissionExpired = false
   const harness = createHarness({
     suppressFinal: true,
     now: () => startupAdmissionExpired ? (now += 5 * 60_000) : now,
-    onChatSend: () => { startupAdmissionExpired = true },
+    onChatSend: () => {
+      sends += 1
+      if (sends === 2) startupAdmissionExpired = true
+    },
     sendError: () => {
       attempts += 1
       if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
-      if (attempts === 2) return Object.assign(new Error('agent database inspection is still pending'), {
+      if (attempts === 2) return Object.assign(new Error('AbortError: This operation was aborted: code=20'), {
         gatewayCode: 'UNAVAILABLE',
-        retryable: true,
-        retryAfterMs: 250,
-        details: { reason: 'agent-database-inspection-pending' },
+        gatewayResponseRejected: true,
       })
       return undefined
     },
