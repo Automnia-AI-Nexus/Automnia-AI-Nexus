@@ -2245,6 +2245,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           const retryStillUncertain = !params.signal?.aborted && (
             retryError instanceof Error && retryError.name === 'TimeoutError'
             || /gateway client disconnected|gateway websocket|websocket is not open|gateway client connection timed out/iu.test(retryErrorMessage)
+            || retryError instanceof Error && /^chat\.send unavailable during gateway startup\b/iu.test(retryError.message)
           )
           if (!retryStillUncertain) throw retryError
           options.pushGatewayLog('gateway', `chat.send remains unacknowledged for run ${runId}; keeping its waiter active for a terminal event or saved-history recovery.`, 'warning')

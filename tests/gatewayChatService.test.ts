@@ -879,6 +879,54 @@ test('runTurn retries an uncertain chat.send through startup admission after rec
   harness.service.stopClient('test complete')
 })
 
+test('an uncertain chat.send stays active when its resend exhausts startup admission', async () => {
+  let attempts = 0
+  let now = 0
+  let startupAdmissionExpired = false
+  const harness = createHarness({
+    suppressFinal: true,
+    now: () => startupAdmissionExpired ? (now += 5 * 60_000) : now,
+    onChatSend: () => { startupAdmissionExpired = true },
+    sendError: () => {
+      attempts += 1
+      if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
+      if (attempts === 2) return new Error('chat.send unavailable during gateway startup')
+      return undefined
+    },
+  })
+
+  const pending = harness.service.runTurn({
+    agentId: 'agent-reconnect-startup-expiry',
+    message: 'keep the original uncertain run recoverable',
+    sessionId: 'reconnect-startup-expiry',
+    thinking: 'off',
+    timeoutMs: 1000,
+    cwd: process.cwd(),
+  })
+  const outcome = pending.then(
+    (value) => ({ status: 'resolved' as const, value }),
+    (error: unknown) => ({ status: 'rejected' as const, error }),
+  )
+
+  await waitUntil(() => attempts === 2)
+  await delay(0)
+  assert.equal(harness.finishes.length, 0, 'startup rejection of the resend must not settle the possibly accepted original run')
+  const firstSend = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = String((firstSend.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({
+    event: 'chat',
+    payload: { runId, state: 'final', message: { text: 'Original send completed' } },
+  })
+
+  const settled = await outcome
+  assert.equal(settled.status, 'resolved')
+  if (settled.status === 'rejected') throw settled.error
+  assert.equal(JSON.parse(settled.value.stdout).text, 'Original send completed')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 2)
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn sends Gateway chat payloads and uses a visible terminal reply without a history round trip', async () => {
   const harness = createHarness({
     attachments: [{ type: 'image', content: 'abc', mimeType: 'image/png' }],

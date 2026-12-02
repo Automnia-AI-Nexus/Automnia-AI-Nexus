@@ -798,4 +798,16 @@
 - Current-main source audit found a duplicate-restart path: a Codex plugin toggle called `tryRestartGatewayService` directly even when a debounced plugin restart was queued, leaving the timer to restart the Gateway again shortly afterward.
 - Scheduled and immediate plugin restarts now share one coordinator. Immediate requests consume pending timers; changes arriving during an in-flight restart receive one follow-up. Shutdown cancellation clears a pending timer and releases any admission hold.
 - Verification: coordinator and restart-policy tests 7/7; server typecheck; targeted ESLint; plugin Control Plane and plugin install service smokes; server architecture smoke; diff check. Live Control Center `/api/ready` and Gateway `/healthz` plus `/readyz` remain healthy; Gateway uptime is about 9.2 hours. Runtime active-run status remains unauthenticated, so no restart or provider-backed agent turn was attempted. No startup-time reduction is claimed.
-- T-062 owns `server/controlPlane.ts`, `server/services/plugins/pluginGatewayRestartCoordinator.ts`, `tests/pluginGatewayRestartCoordinator.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and this entry through 09:45 EST. Commit and direct push to `origin/main` are in progress.
+- T-062 commit `5c2139e6` is pushed to `origin/main`; `git ls-remote` confirmed the remote head matches. Local live health remained ready, but active-run status was unauthenticated, so no restart or agent turn was attempted.
+
+## T-063 Preserve uncertain agent turns after startup admission exhaustion (2026-12-02 09:05 EST)
+
+- Reconnect audit found that when the original `chat.send` acknowledgement is uncertain and the idempotent resend gets `chat.send unavailable during gateway startup` until its bounded admission window expires, the resend error was not classified as uncertain. The run could be marked failed even though the original send may have been accepted and could still produce a terminal event/history result.
+- Reproduced before the fix: the run was marked failed before an original-send terminal event arrived. The resend now keeps the same run identity and waiter active for terminal or saved-history recovery when startup admission expires.
+- Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live Gateway readiness remains healthy; active-run status is unauthenticated, so no restart or provider-backed turn was attempted.
+- T-063 owns `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` through 10:00 EST. Commit and direct push to `origin/main` are next.
+
+## T-063 Preserve uncertain agent turns after startup admission exhaustion (2026-12-02 09:05 EST)
+
+- Reconnect audit found that when the original `chat.send` acknowledgement is uncertain and the idempotent resend gets `chat.send unavailable during gateway startup` until its bounded admission window expires, the resend error is not classified as uncertain. The run can be marked failed even though the original send may have been accepted and can still produce a terminal event/history result.
+- T-063 owns `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` through 10:00 EST. Reproduce the failure in the existing run-turn harness, then preserve the waiter for terminal/history recovery without replaying under a new idempotency key.

@@ -1640,3 +1640,10 @@ than broadening a risky change.
 - Source audit found Codex toggles bypassed the debounced plugin restart coordinator, allowing a pending timer to cause a second restart after an immediate restart.
 - Scheduled and immediate requests now share a coordinator. An immediate request consumes the pending timer, while config changes during an in-flight restart still get one follow-up. Shutdown cancellation clears the timer and releases any admission hold.
 - Verification: focused coordinator and restart-policy tests 7/7; server typecheck; targeted ESLint; plugin Control Plane and install service smokes; server architecture smoke; diff check. Live Control Center `/api/ready` and Gateway `/healthz` and `/readyz` remain healthy. Runtime active-run status is unauthenticated, so no live restart or agent turn was attempted. No startup-time reduction is claimed.
+- Commit `5c2139e6` is pushed to `origin/main`; the remote ref was independently verified.
+
+## T-063 Preserve uncertain agent turns after startup admission exhaustion (2026-12-02 09:05 EST)
+
+- Reconnect audit found that an uncertain first `chat.send`, followed by a resend rejected through the startup-admission deadline, can be recorded as failed even though the first request may already be running.
+- Reproduced before the fix in the existing run-turn harness. The retry now preserves the original idempotency identity and waiter for terminal-event or saved-history recovery after startup-admission exhaustion.
+- Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live active-run count is unauthenticated, so no restart or provider-backed agent turn was attempted.
