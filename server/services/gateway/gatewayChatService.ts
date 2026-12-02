@@ -224,14 +224,27 @@ function gatewayFrameText(data: unknown): string {
   return String(data || '')
 }
 
-function gatewayRequestError(error: unknown): Error & { gatewayCode?: string; details?: unknown; retryable?: boolean; retryAfterMs?: number } {
+function gatewayRequestError(error: unknown): Error & {
+  gatewayCode?: string
+  details?: unknown
+  retryable?: boolean
+  retryAfterMs?: number
+  gatewayResponseRejected: true
+} {
   const record = isLooseRecord(error) ? error : {}
   const message = typeof record.message === 'string' && record.message.trim()
     ? record.message.trim()
     : typeof error === 'string'
       ? error
       : 'Gateway request failed'
-  const next = new Error(message) as Error & { gatewayCode?: string; details?: unknown; retryable?: boolean; retryAfterMs?: number }
+  const next = new Error(message) as Error & {
+    gatewayCode?: string
+    details?: unknown
+    retryable?: boolean
+    retryAfterMs?: number
+    gatewayResponseRejected: true
+  }
+  next.gatewayResponseRejected = true
   if (typeof record.code === 'string') next.gatewayCode = record.code
   if (record.details !== undefined) next.details = record.details
   if (typeof record.retryable === 'boolean') next.retryable = record.retryable
@@ -638,6 +651,10 @@ function isRetryableGatewayAdmissionError(error: unknown) {
   if (!isLooseRecord(error)) return false
   const code = typeof error.gatewayCode === 'string' ? error.gatewayCode : error.code
   return code === 'UNAVAILABLE' && error.retryable === true
+}
+
+function isGatewayResponseRejection(error: unknown): boolean {
+  return isLooseRecord(error) && error.gatewayResponseRejected === true
 }
 
 function gatewayAdmissionRetryDelayMs(error: unknown, fallbackMs: number) {
@@ -2274,6 +2291,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         }
       }
     }
+    let chatSendMayHaveBeenAccepted = false
     try {
       try {
         ack = await sendWhenReady(state.client)
@@ -2285,6 +2303,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         )
         if (!retryableUncertainSend) throw sendError
 
+        chatSendMayHaveBeenAccepted = true
         // chat.send is safe to reconcile with the same idempotency key: the
         // Gateway returns the existing admission instead of starting a second
         // run. This closes the lost-ack gap after a socket drop or slow queue.
@@ -2300,8 +2319,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             || retryError instanceof Error && /^chat\.send unavailable during gateway startup\b/iu.test(retryError.message)
             || isRetryableGatewayAdmissionError(retryError)
           )
-          if (!retryStillUncertain) throw retryError
-          options.pushGatewayLog('gateway', `chat.send remains unacknowledged for run ${runId}; keeping its waiter active for a terminal event or saved-history recovery.`, 'warning')
+          if (retryStillUncertain) {
+            options.pushGatewayLog('gateway', `chat.send remains unacknowledged for run ${runId}; keeping its waiter active for a terminal event or saved-history recovery.`, 'warning')
+          } else {
+            // The first send may have been accepted before its acknowledgement
+            // was lost. A rejection of the idempotent resend cannot prove that
+            // the original run stopped, so keep its waiter alive to recover the
+            // original terminal event or transcript instead of marking it failed.
+            options.pushGatewayLog('gateway', `chat.send resend failed for run ${runId}; the original dispatch remains uncertain, so its waiter stays active for recovery.`, 'warning')
+          }
           ack = { accepted: 'uncertain', idempotencyKey: runId }
         }
       }
@@ -2318,10 +2344,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         code: 1,
         failureKind: params.signal?.aborted ? 'aborted' : options.classifyFailureKind(stderr, 'failed'),
       })
-      // Sending may have reached the Gateway even when its acknowledgement
-      // was lost. Preserve the dispatch identity so callers cannot replay the
-      // same tool-running message through a different transport.
-      throw Object.assign(shapedError, { gatewayDispatchState: 'uncertain', gatewayRunId: runId, gatewaySessionKey: sessionKey })
+      // A structured Gateway error response proves that chat.send rejected
+      // this request. Transport failures and timeouts remain uncertain because
+      // the Gateway may have accepted the run before its acknowledgement was
+      // lost. Preserve that distinction so callers can safely recover a
+      // rejected turn without replaying a run that may already be executing.
+      const gatewayDispatchState = !chatSendMayHaveBeenAccepted && isGatewayResponseRejection(error)
+        ? 'not-dispatched'
+        : 'uncertain'
+      throw Object.assign(shapedError, { gatewayDispatchState, gatewayRunId: runId, gatewaySessionKey: sessionKey })
     }
 
     if (options.toolsEffectiveDiagnostic) {

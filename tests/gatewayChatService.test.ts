@@ -990,6 +990,53 @@ test('an uncertain chat.send stays active when its resend exhausts startup admis
   harness.service.stopClient('test complete')
 })
 
+test('an uncertain chat.send remains recoverable when the idempotent resend is rejected', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    sendError: () => {
+      attempts += 1
+      if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
+      if (attempts === 2) return Object.assign(new Error('request rejected during idempotent recovery'), {
+        gatewayResponseRejected: true,
+        gatewayCode: 'INVALID_REQUEST',
+      })
+      return undefined
+    },
+  })
+
+  const pending = harness.service.runTurn({
+    agentId: 'agent-reconnect-rejected-resend',
+    message: 'recover the original accepted run',
+    sessionId: 'reconnect-rejected-resend',
+    thinking: 'off',
+    timeoutMs: 1_000,
+    cwd: process.cwd(),
+  })
+  const outcome = pending.then(
+    (value) => ({ status: 'resolved' as const, value }),
+    (error: unknown) => ({ status: 'rejected' as const, error }),
+  )
+
+  await waitUntil(() => attempts === 2)
+  await delay(0)
+  assert.equal(harness.finishes.length, 0, 'a resend rejection must not settle a possibly accepted original run')
+  const firstSend = harness.requests.find((request) => request.method === 'chat.send')!
+  const runId = String((firstSend.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onEvent?.({
+    event: 'chat',
+    payload: { runId, state: 'final', message: { text: 'Recovered original result' } },
+  })
+
+  const settled = await outcome
+  assert.equal(settled.status, 'resolved')
+  if (settled.status === 'rejected') throw settled.error
+  assert.equal(JSON.parse(settled.value.stdout).text, 'Recovered original result')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  assert.equal(harness.requests.filter((request) => request.method === 'chat.send').length, 2)
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn sends Gateway chat payloads and uses a visible terminal reply without a history round trip', async () => {
   const harness = createHarness({
     attachments: [{ type: 'image', content: 'abc', mimeType: 'image/png' }],
@@ -1374,6 +1421,34 @@ test('runTurn redacts Gateway send failures before recording or throwing them', 
   assert.equal(finish?.status, 'failed')
   assert.equal(finish?.output.stderr?.includes('secret-send-token'), false)
   assert.equal(finish?.output.stderr?.includes('[redacted]'), true)
+})
+
+test('an explicit Gateway chat.send rejection is classified as not dispatched', async () => {
+  const harness = createHarness({
+    sendError: Object.assign(new Error('Gateway rejected the request before dispatch'), {
+      gatewayResponseRejected: true,
+      gatewayCode: 'INVALID_REQUEST',
+    }),
+  })
+
+  await assert.rejects(
+    harness.service.runTurn({
+      agentId: 'agent-delta',
+      message: 'recover a rejected turn safely',
+      sessionId: 'session-explicit-rejection',
+      thinking: 'low',
+      timeoutMs: 100,
+      cwd: process.cwd(),
+    }),
+    (error: unknown) => {
+      assert.equal((error as { gatewayDispatchState?: string }).gatewayDispatchState, 'not-dispatched')
+      assert.equal(typeof (error as { gatewayRunId?: string }).gatewayRunId, 'string')
+      return true
+    },
+  )
+
+  assert.equal(harness.finishes.at(-1)?.status, 'failed')
+  harness.service.stopClient('test complete')
 })
 
 test('runTurn redacts terminal Gateway error payloads returned to callers', async () => {
