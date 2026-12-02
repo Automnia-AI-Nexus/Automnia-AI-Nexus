@@ -1572,3 +1572,13 @@ than broadening a risky change.
 - Smoke corrections were committed and pushed as `d9872aa9` to PR #203. Current-head architecture and report checks pass; Control Plane and cross-platform checks are still running. GitHub reports the open PR mergeable. No merge has been performed while required checks remain pending.
 
 - The matching push-event Control Plane run failed only at `Upload Windows installer candidate` after the installer build, packaged launch smoke, SBOM, and release validation passed; GitHub Actions storage quota was exhausted. Added a pre-upload summary that requires the generated installer and reports its size, while treating only the convenience download upload as best-effort. `smoke:ci-workflow`, targeted ESLint, workflow YAML parsing, PowerShell parser validation, and diff check pass locally. Push and fresh hosted checks are next; no live Gateway restart or provider-backed turn was performed.
+
+
+## T-059 Packaged OpenClaw first-launch staging (2026-12-02)
+
+- Evidence: the duplicate push-event Control Plane run for PR #203 exceeded the packaged desktop launch smoke deadline while OpenClaw runtime resolution was still in progress; its log contained the start marker but no completion marker. The matching pull-request run passed, showing a timing-sensitive first launch rather than a deterministic invalid package.
+- Cause: writable-runtime staging recursively materialized all bundled extension trees, including immutable plugin directories outside the known runtime-repair targets.
+- Change: recurse only through directories with a known writable descendant. Leave other bundled extensions as junctions, while still staging Telegram, Codex, and ClawTalk repair files into user data.
+- Regression: the existing staging functions run against a temp fixture with 150 immutable plugin files and writable Codex, ClawTalk, and Telegram targets. The untouched plugin remains linked, repairs stay isolated from the bundled files, and the targets remain writable.
+- Verification: focused Electron desktop suite 13/13 passed with one platform-dependent skip; Electron typecheck, targeted ESLint, and diff check passed. A generated packaged runtime staged 12 mutable files, linked 76/77 extension directories, and completed runtime staging in 17.1s locally. The local full packaged-launch smoke was blocked after afterPack by dependency-closure validation in the linked worktree; fresh CI remains required. No live Gateway restart or provider turn was run.
+- Status: implementation ready for the current PR #203 branch; wait for current-head hosted checks before merge.

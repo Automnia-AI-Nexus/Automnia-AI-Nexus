@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-12-02 00:10 EST
+- Current Date/Time: 2026-12-02 02:48 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -87,10 +87,15 @@
 - `T-054`: Owned by the current Codex execution; fix the reproduced Gateway reconnect readiness replacement race and land it on current main.
 - `T-055`: Owned by the current Codex execution; repair the main-branch lint regression from the latest activity timeline update so hosted verification can pass.
 - `T-050`: Closed after source audit; `electron/main.cjs` does not assign a Gateway child, so the suspected force-kill path is unreachable in the current desktop lifecycle. No code change was justified.
+- `T-059`: Owned by the current Codex execution; reduce packaged first-launch OpenClaw runtime staging so startup does not recursively copy immutable plugin trees.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
 |-----------|-------|----------------|---------------|---------|
+| `electron/main.cjs` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 replace eager immutable OpenClaw extension-tree traversal with targeted writable overlay staging |
+| `tests/desktopShutdown.test.ts` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 regression coverage for writable plugin overlays and immutable directory links |
+| `docs/automnia-100-upgrade-sprint.md` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 evidence and measured package-startup result |
+| `team_communication.md` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 ownership, CI failure evidence, commit and handoff |
 | `server/routes/skillRoutes.ts` | `engineering-senior-developer` | 22:32 EST | 23:32 EST | T-023 CLI flag-injection guards, `agentId`/version containment, preview+review confirmation fix & diagnostic redaction |
 | `tests/skillRoutes.test.ts` | `engineering-senior-developer` | 22:32 EST | 23:32 EST | T-023 security, validation & confirmation regression tests |
 | `server/routes/partyManagementRoutes.ts` | `hn-coordinator` | 19:08 EST | 20:08 EST | T-020 security, LFI/symlink containment, CLI flag & retired-agent hardening |
@@ -683,3 +688,12 @@
 - Smoke corrections committed and pushed to PR #203 as `d9872aa9` on base `0d75c65f`; the PR remains open and mergeable. Fresh current-head architecture and report checks pass. Control Plane plus Ubuntu/macOS checks are still running; do not merge before all required checks pass.
 
 - The push-triggered Control Plane run `46829218362` completed every validation, including the unsigned installer build and release validation, then failed only at optional step 26 (`Upload Windows installer candidate`) because Actions artifact storage quota was exhausted. The matching PR-event Control Plane run `46829228382` passed; the duplicate push failure left GitHub merge state `UNSTABLE`. Added an installer file/size job-summary step that fails if the candidate is missing and made only the download upload best-effort. The CI contract now checks that policy.
+
+
+## T-059 Current pulse (2026-12-02 02:48 EST)
+
+- PR #203 head e7242626 passed the pull-request Control Plane run and all architecture/report and Linux/macOS checks. The duplicate push-triggered Control Plane run failed only at packaged desktop launch: the startup log reached [automnia-e2e] openclaw-runtime-resolution-start but not resolution-complete or later checks before the smoke's 60-second deadline. This is concrete first-launch latency evidence, so merge remains held.
+- The Windows writable-runtime overlay forced recursive materialization of every bundled extension directory even though its writable-file inventory is limited to Telegram bundles, Codex repair targets, and a few ClawTalk files. Removed the blanket extension-tree condition; only ancestors of listed mutable files are copied, and other plugin directories remain junctions to immutable packaged resources.
+- Added a behavioral regression to tests/desktopShutdown.test.ts using the actual staging functions extracted from electron/main.cjs. It proves a 150-file untouched extension stays linked and Codex/ClawTalk/Telegram repair targets are independently writable. Focused desktop shutdown/staging suite: 13 passed, 0 failed, 1 platform skip; Electron typecheck, changed-file ESLint, and diff check passed.
+- Built the unsigned Windows package locally through afterPack resource preparation. The afterPack validator then rejected this linked worktree's shared node_modules junction because electron-updater dependency files were not resolved into the package, so a full local packaged-launch check could not run. Against the generated packaged OpenClaw runtime, the new staging path processed 12 mutable files, kept 76 of 77 extension directories linked, and completed in 17.1 seconds on this machine. This timing is local-only; no exact before/after benchmark is claimed.
+- T-059 changes are ready for a focused commit and fresh hosted checks. No live Gateway restart or provider-backed turn was run; root checkout user edits remain untouched.

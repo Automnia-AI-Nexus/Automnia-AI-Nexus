@@ -1632,9 +1632,10 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
         const sourcePath = path.join(sourceRoot, relativePath)
         const targetPath = path.join(targetRoot, relativePath)
         if (entry.isDirectory()) {
-          const isBundledExtensionTree = relativePath.toLowerCase() === 'extensions'
-            || relativePath.toLowerCase().startsWith(`extensions${path.sep}`)
-          if (hasWritableDescendant(relativePath) || isBundledExtensionTree) {
+          // Materialize only directories above files the runtime repairs can
+          // change. Linking the other bundled plugins avoids copying the full
+          // extension catalog into user data during the first desktop launch.
+          if (hasWritableDescendant(relativePath)) {
             await fs.promises.mkdir(targetPath, { recursive: true })
             await mirrorMutableAncestors(sourceRoot, targetRoot, relativePath)
           } else {
