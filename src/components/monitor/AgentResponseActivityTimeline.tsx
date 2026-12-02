@@ -1,40 +1,8 @@
 import '../../styles/automnia-theme/162-agent-response-activity.css'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useMemo } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
-import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
 import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, type WorkGroup } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
-
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
-let reducedMotionMedia: MediaQueryList | undefined
-
-function motionMedia() {
-  reducedMotionMedia ??= window.matchMedia(reducedMotionQuery)
-  return reducedMotionMedia
-}
-
-function subscribeToMotionChanges(onChange: () => void) {
-  const media = motionMedia()
-  window.addEventListener(UI_SETTINGS_APPLIED_EVENT, onChange)
-  media.addEventListener('change', onChange)
-  return () => {
-    window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, onChange)
-    media.removeEventListener('change', onChange)
-  }
-}
-
-function subscribeToNothing() {
-  return () => {}
-}
-
-function reducedMotionSnapshot() {
-  return typeof window !== 'undefined'
-    && (document.documentElement.dataset.duiMotion === 'reduced' || motionMedia().matches)
-}
-
-function serverMotionSnapshot() {
-  return false
-}
 
 function pretty(value: string) {
   try { return JSON.stringify(JSON.parse(value), null, 2) } catch { return value }
@@ -75,17 +43,6 @@ function latestToolStatus(parts: ReturnType<typeof buildWorkParts>) {
   return 'is using ' + (item.label || 'a tool') + (item.command ? ': ' + commandPreview(item.command) : '') + '.'
 }
 
-function newlyAddedStatuses(previous: string[], current: string[]) {
-  if (!previous.length) return current
-  const limit = Math.min(previous.length, current.length)
-  for (let overlap = limit; overlap > 0; overlap -= 1) {
-    const matches = previous.slice(-overlap).every((status, index) => status === current[index])
-    if (matches) return current.slice(overlap)
-  }
-  const latest = current.at(-1)
-  return latest && latest !== previous.at(-1) ? [latest] : []
-}
-
 function WorkIcon({ kind }: { kind: WorkGroup['kind'] }) {
   if (kind === 'commands') return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2.5"/><path d="m6 7 2.5 2.5L6 12m4 1h3"/></svg>
   if (kind === 'files') return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 3h8l4 4v10H4zM12 3v4h4"/></svg>
@@ -110,94 +67,12 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const progressWasCleared = Boolean(progressUpdates.length && !normalizedProgressStatuses.at(-1))
   const progressStatuses = useMemo(() => normalizedProgressStatuses.filter(Boolean), [normalizedProgressStatuses])
   const toolNarration = statusWithoutAgentName(activeToolStatus, agentName)
-  const statusNarration = useMemo(
-    () => progressWasCleared ? [] : progressStatuses.length ? progressStatuses : toolNarration ? [toolNarration] : [],
-    [progressStatuses, progressWasCleared, toolNarration],
-  )
   const nextStatus = progressWasCleared ? 'is working' : progressStatuses.at(-1) || toolNarration || 'is working'
-  const reducedMotion = useSyncExternalStore(streaming ? subscribeToMotionChanges : subscribeToNothing, reducedMotionSnapshot, serverMotionSnapshot)
-  const queuedStatuses = useRef<string[]>([])
-  const previousStatuses = useRef<string[]>([])
-  const hasSeededStatusQueue = useRef(false)
-  const timer = useRef<number | undefined>(undefined)
-  const [typedStatus, setTypedStatus] = useState('')
-
-  const pumpStatusQueue = useCallback(() => {
-    const schedule = (callback: () => void, delay: number) => {
-      timer.current = window.setTimeout(() => {
-        timer.current = undefined
-        callback()
-      }, delay)
-    }
-    const typeNextStatus = () => {
-      if (!streaming || timer.current !== undefined) return
-      const next = queuedStatuses.current.shift()
-      if (!next) return
-      if (reducedMotion) {
-        setTypedStatus(next)
-        schedule(typeNextStatus, 700)
-        return
-      }
-
-      let visibleCharacters = 0
-      setTypedStatus('')
-      const revealNextCharacter = () => {
-        if (!streaming) return
-        visibleCharacters += 1
-        setTypedStatus(next.slice(0, visibleCharacters))
-        if (visibleCharacters < next.length) schedule(revealNextCharacter, 30)
-        else schedule(typeNextStatus, 700)
-      }
-      schedule(revealNextCharacter, 250)
-    }
-    typeNextStatus()
-  }, [reducedMotion, streaming])
-
-  useEffect(() => {
-    if (!streaming) return
-    const unseen = newlyAddedStatuses(previousStatuses.current, statusNarration)
-    if (!progressWasCleared) previousStatuses.current = [...statusNarration]
-    if (reducedMotion) {
-      if (timer.current !== undefined) window.clearTimeout(timer.current)
-      timer.current = undefined
-      queuedStatuses.current = []
-      setTypedStatus(statusNarration.at(-1) || '')
-      return
-    }
-    if (!statusNarration.length) {
-      if (timer.current !== undefined) window.clearTimeout(timer.current)
-      timer.current = undefined
-      queuedStatuses.current = []
-      if (!progressWasCleared) previousStatuses.current = []
-      setTypedStatus('')
-      return
-    }
-    const startingStatuses = hasSeededStatusQueue.current ? unseen : unseen.slice(-3)
-    hasSeededStatusQueue.current = true
-    queuedStatuses.current.push(...startingStatuses)
-    if (queuedStatuses.current.length > 8) queuedStatuses.current.splice(0, queuedStatuses.current.length - 8)
-    pumpStatusQueue()
-  }, [progressWasCleared, pumpStatusQueue, reducedMotion, statusNarration, streaming])
-
-  useEffect(() => {
-    if (!streaming) {
-      if (timer.current !== undefined) window.clearTimeout(timer.current)
-      timer.current = undefined
-      queuedStatuses.current = []
-      previousStatuses.current = []
-      return
-    }
-    pumpStatusQueue()
-    return () => {
-      if (timer.current !== undefined) window.clearTimeout(timer.current)
-      timer.current = undefined
-    }
-  }, [pumpStatusQueue, streaming])
 
   if (!parts.length && !streaming) return null
   return (
     <div className="dy-work-timeline">
-      {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {typedStatus || nextStatus}</span>}
+      {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {nextStatus}</span>}
       <div className="dy-work-timeline__body">
         {parts.map((part) => part.kind === 'commentary' ? (
           <div className="dy-work-timeline__commentary" key={part.id}><StreamedResponseMarkdown text={part.text} animate={false} streaming={false} /></div>

@@ -1435,14 +1435,51 @@ than broadening a risky change.
   repeated failed sockets no longer reject it. Initial non-transport handshake
   errors retain their existing fail-fast behavior, and callers still replace
   a client after the bounded reconnect wait expires.
-- Verification: Gateway Chat and lightweight client tests 59/59; full unit
-  coverage suite 1,207 passed, 0 failed, 1 platform-dependent skip; server
-  typecheck, targeted ESLint, Gateway Chat smoke, agent-turn control-plane
-  smoke, and `git diff --check` passed. The linked worktree has no local
-  `node_modules`, so the server typecheck used the shared workspace TypeScript
-  executable after the package-script path failed to resolve it.
+- Verification on the original `e2f611c1` base: Gateway Chat and lightweight
+  client tests 59/59; full unit coverage suite 1,207 passed, 0 failed, 1
+  platform-dependent skip; server typecheck, targeted ESLint, Gateway Chat
+  smoke, agent-turn control-plane smoke, and `git diff --check` passed. On
+  current `origin/main` at `ddd05604`, the two focused suites pass 60/60.
 - No live Gateway restart or provider-backed agent turn was performed. No
   startup-time reduction is claimed; the fix avoids premature client
   replacement and preserves the existing reconnect backoff.
-- Work is on `codex/gateway-reconnect-ready-gate-20261130`, based on merged
-  `origin/main` at `e2f611c1`; push and hosted PR checks are next.
+- Commit `1f7438ca` was cherry-picked onto fresh branch
+  `codex/gateway-reconnect-ready-gate-20261202`, based on current
+  `origin/main` at `ddd05604`, without rewriting the prior branch. The current
+  base passed the focused Gateway Chat/WebSocket suites and full unit coverage
+  (1,228 passed, 0 failed, 1 platform-dependent skip); T-055 below records
+  remaining current-base validation. T-054 leases were released when T-055
+  took over.
+
+## T-055 Remove hidden status typewriter work and restore activity UI smoke (2026-12-02 00:10 EST)
+
+- Both latest `main` CI runs (Control Plane `46807484719` and Cross-Platform
+  Quality `46807484757`) failed at lint on
+  `AgentResponseActivityTimeline.tsx:164`: a reduced-motion effect
+  synchronously set React state. Source inspection confirmed the typed status
+  only feeds the visually hidden `aria-live` region; the visible empty-stream
+  state already says “Thinking”. The 30 ms character queue therefore
+  generated repeated React renders and screen-reader announcements without
+  animating visible content.
+- Removed the hidden status typewriter, timer queue, motion subscriptions,
+  and synchronous state update. The live region now receives one complete
+  current status per source update. The visible Thinking indicator and actual
+  activity groups are unchanged. Updated the isolated UI smoke to assert
+  complete stable announcements, one mutation per status update, clear
+  fallback, and app/OS reduced-motion behavior without relying on removed
+  visual selectors. Its agent-name fixture now reads the selected profile
+  instead of parsing the first status sentence.
+- Verification on current main plus T-054: full unit coverage passed 1,228
+  tests with 0 failures and 1 platform-dependent skip; client build passed;
+  app, server, and Electron typechecks passed; repository-wide ESLint passed;
+  activity announcement and name-boundary UI smokes passed; Gateway Chat and
+  agent-turn control-plane smokes passed; `git diff --check` passed. The UI
+  smoke used the built client and desktop Electron fixture. No live Gateway
+  restart or provider-backed turn was run.
+- Current branch `codex/gateway-reconnect-ready-gate-20261202` is based on
+  `origin/main` at `ddd05604` and includes T-054 reconnect readiness plus
+  T-055 activity UI fixes. No PR has been created yet; push and hosted checks
+  are next. The root checkout's unrelated edits remain untouched. Active
+  T-055 file leases through 00:40 EST cover only
+  `src/components/monitor/AgentResponseActivityTimeline.tsx`,
+  `scripts/smoke-ui-render.mjs`, this sprint board, and `team_communication.md`.
