@@ -792,3 +792,10 @@
   `server/services/gateway/gatewayChatService.ts`,
   `tests/gatewayChatService.test.ts`, and this record through 08:30 EST. Direct
   push follows a fresh origin/main sync; no PR is planned.
+
+## T-062 Plugin restart coalescing (2026-12-02 08:50 EST)
+
+- Current-main source audit found a duplicate-restart path: a Codex plugin toggle called `tryRestartGatewayService` directly even when a debounced plugin restart was queued, leaving the timer to restart the Gateway again shortly afterward.
+- Scheduled and immediate plugin restarts now share one coordinator. Immediate requests consume pending timers; changes arriving during an in-flight restart receive one follow-up. Shutdown cancellation clears a pending timer and releases any admission hold.
+- Verification: coordinator and restart-policy tests 7/7; server typecheck; targeted ESLint; plugin Control Plane and plugin install service smokes; server architecture smoke; diff check. Live Control Center `/api/ready` and Gateway `/healthz` plus `/readyz` remain healthy; Gateway uptime is about 9.2 hours. Runtime active-run status remains unauthenticated, so no restart or provider-backed agent turn was attempted. No startup-time reduction is claimed.
+- T-062 owns `server/controlPlane.ts`, `server/services/plugins/pluginGatewayRestartCoordinator.ts`, `tests/pluginGatewayRestartCoordinator.test.ts`, `docs/automnia-100-upgrade-sprint.md`, and this entry through 09:45 EST. Commit and direct push to `origin/main` are in progress.

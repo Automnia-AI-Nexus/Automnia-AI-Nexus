@@ -202,6 +202,7 @@ import {
 } from './services/gateway/gatewayLifecycleService'
 import { applyTelegramPluginConfigValues } from './services/plugins/telegramConfigMapping'
 import { repairInvalidTelegramDmPolicy } from './services/plugins/telegramPolicy'
+import { createPluginGatewayRestartCoordinator } from './services/plugins/pluginGatewayRestartCoordinator'
 import { archiveCoveredLegacyConfigHealthState } from './services/gateway/legacyStateCleanupService'
 import {
   createGatewayDiagnosticsService,
@@ -4782,10 +4783,7 @@ function clearShutdownPinnedTimers(): void {
     gatewayAutostartTimer = null
   }
   gatewayLifecycle.clearRestartTimer()
-  if (pluginGatewayRestartTimer) {
-    clearTimeout(pluginGatewayRestartTimer)
-    pluginGatewayRestartTimer = null
-  }
+  pluginGatewayRestartCoordinator.cancelPending()
   if (pluginRegistryRefreshTimer) {
     clearTimeout(pluginRegistryRefreshTimer)
     pluginRegistryRefreshTimer = null
@@ -13665,7 +13663,7 @@ async function setOpenClawPluginEnabledForControlCenter(pluginId: string, enable
     ? { restarted: false, scheduled: true, detail: 'OpenClaw already scheduled the Gateway restart required to apply the plugin change.' }
     : restartDisposition === 'immediate'
       ? {
-          ...(await tryRestartGatewayService({ force: true, reason: `plugin ${enabled ? 'enable' : 'disable'} immediate gateway restart: ${id}` })),
+          ...(await restartPluginGatewayNow({ reason: `plugin ${enabled ? 'enable' : 'disable'} immediate gateway restart: ${id}` })),
           scheduled: false,
         }
       : restartDisposition === 'scheduled'
@@ -13783,79 +13781,38 @@ type GatewayRestartRequest = {
 }
 
 const PLUGIN_GATEWAY_RESTART_DEBOUNCE_MS = 750
-let pluginGatewayRestartTimer: NodeJS.Timeout | null = null
-let pluginGatewayRestartInFlight: Promise<void> | null = null
-let pluginGatewayRestartRunAgain = false
-let pluginGatewayRestartReason = 'plugin change queued gateway restart'
-let pluginGatewayRestartQuietDuringAgentRunDrain = false
-let pluginGatewayRestartAdmissionRelease: (() => void) | null = null
-
-function releasePluginGatewayRestartAdmission() {
-  const release = pluginGatewayRestartAdmissionRelease
-  pluginGatewayRestartAdmissionRelease = null
-  release?.()
-}
-
-async function runQueuedPluginGatewayRestart(): Promise<void> {
-  if (pluginGatewayRestartInFlight) {
-    pluginGatewayRestartRunAgain = true
-    await pluginGatewayRestartInFlight
-    return
-  }
-
-  pluginGatewayRestartInFlight = (async () => {
-    do {
-      pluginGatewayRestartRunAgain = false
-      const result = await tryRestartGatewayService({
-        force: true,
-        reason: pluginGatewayRestartReason,
-        quietDuringAgentRunDrain: pluginGatewayRestartQuietDuringAgentRunDrain,
-      })
-      const detail = result.detail ? `\n${result.detail}` : ''
-      if (result.restarted) {
-        console.log(`[plugins] gateway restart completed after plugin change${detail}`)
-      } else {
-        console.warn(`[plugins] gateway restart failed after plugin change${detail}`)
-      }
-    } while (pluginGatewayRestartRunAgain)
-  })().finally(() => {
-    pluginGatewayRestartInFlight = null
-    if (!pluginGatewayRestartTimer) {
-      releasePluginGatewayRestartAdmission()
-      pluginGatewayRestartReason = 'plugin change queued gateway restart'
-      pluginGatewayRestartQuietDuringAgentRunDrain = false
+const pluginGatewayRestartCoordinator = createPluginGatewayRestartCoordinator({
+  debounceMs: PLUGIN_GATEWAY_RESTART_DEBOUNCE_MS,
+  restart: (options) => tryRestartGatewayService(options),
+  holdGatewayAdmission: (reason, quiet) => gatewayLifecycle.holdGatewayAdmission(reason, quiet),
+  unrefTimeout: (timer) => timer.unref?.(),
+  onResult: (result) => {
+    const detail = result.detail ? `\n${result.detail}` : ''
+    if (result.restarted) {
+      console.log(`[plugins] gateway restart completed after plugin change${detail}`)
+    } else {
+      console.warn(`[plugins] gateway restart failed after plugin change${detail}`)
     }
-  })
-
-  await pluginGatewayRestartInFlight
-}
+  },
+  onError: (error) => console.warn('[plugins] queued gateway restart failed:', error),
+})
 
 function schedulePluginGatewayRestart(options: {
   reason?: string
   gateNewTurns?: boolean
   quietDuringAgentRunDrain?: boolean
 } = {}): GatewayRestartRequest {
-  if (options.reason) pluginGatewayRestartReason = options.reason
-  if (options.quietDuringAgentRunDrain === true) pluginGatewayRestartQuietDuringAgentRunDrain = true
-  if (options.gateNewTurns && !pluginGatewayRestartAdmissionRelease) {
-    pluginGatewayRestartAdmissionRelease = gatewayLifecycle.holdGatewayAdmission(
-      options.reason || 'plugin change queued gateway restart',
-      options.quietDuringAgentRunDrain === true,
-    )
-  }
-  if (pluginGatewayRestartTimer) clearTimeout(pluginGatewayRestartTimer)
-  pluginGatewayRestartTimer = setTimeout(() => {
-    pluginGatewayRestartTimer = null
-    void runQueuedPluginGatewayRestart().catch((error) => {
-      console.warn('[plugins] queued gateway restart failed:', error)
-    })
-  }, PLUGIN_GATEWAY_RESTART_DEBOUNCE_MS)
-  pluginGatewayRestartTimer.unref?.()
+  return pluginGatewayRestartCoordinator.schedule(options)
+}
 
+async function restartPluginGatewayNow(options: {
+  reason?: string
+  gateNewTurns?: boolean
+  quietDuringAgentRunDrain?: boolean
+} = {}): Promise<GatewayRestartRequest> {
   return {
-    restarted: false,
-    scheduled: true,
-    detail: `gateway restart queued in ${PLUGIN_GATEWAY_RESTART_DEBOUNCE_MS}ms`,
+    ...(await pluginGatewayRestartCoordinator.restartNow(options)),
+    scheduled: false,
   }
 }
 

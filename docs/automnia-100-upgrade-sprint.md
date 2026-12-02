@@ -1634,3 +1634,9 @@ than broadening a risky change.
   provider-backed turn was attempted. No startup-time reduction is claimed;
   the safe isolated probe identified pre-auth bootstrap as the longest phase,
   but it used the host Node 24.18.1 instead of the live bundled Node 24.22.1.
+
+## T-062 Plugin restart coalescing (2026-12-02 08:50 EST)
+
+- Source audit found Codex toggles bypassed the debounced plugin restart coordinator, allowing a pending timer to cause a second restart after an immediate restart.
+- Scheduled and immediate requests now share a coordinator. An immediate request consumes the pending timer, while config changes during an in-flight restart still get one follow-up. Shutdown cancellation clears the timer and releases any admission hold.
+- Verification: focused coordinator and restart-policy tests 7/7; server typecheck; targeted ESLint; plugin Control Plane and install service smokes; server architecture smoke; diff check. Live Control Center `/api/ready` and Gateway `/healthz` and `/readyz` remain healthy. Runtime active-run status is unauthenticated, so no live restart or agent turn was attempted. No startup-time reduction is claimed.
