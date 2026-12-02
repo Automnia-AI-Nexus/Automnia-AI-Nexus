@@ -75,7 +75,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
   assert.match(controlPlane, /hasNativeCommandShape/)
-  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 22/)
+  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 23/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
   assert.match(controlPlane, /resolveTelegramInboundBody/)
