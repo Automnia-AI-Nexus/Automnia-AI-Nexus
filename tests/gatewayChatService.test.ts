@@ -869,13 +869,48 @@ test('runTurn waits through Gateway startup and retries with the same run identi
   assert.equal(reports.filter((text) => text.includes('Gateway accepted the live chat run')).length, 1)
 })
 
+test('runTurn retries retryable per-agent database admission using the Gateway delay hint', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => attempts++ === 0
+      ? Object.assign(new Error('Agent database inspection is still pending'), {
+          gatewayCode: 'UNAVAILABLE',
+          retryable: true,
+          retryAfterMs: 250,
+          details: { reason: 'agent-database-inspection-pending' },
+        })
+      : undefined,
+    finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Agent admitted' } }),
+  })
+
+  const result = await harness.service.runTurn({
+    agentId: 'agent-pending-database',
+    message: 'wait for my agent database',
+    sessionId: 'agent-database-admission',
+    timeoutMs: 2_000,
+    cwd: process.cwd(),
+  })
+
+  const sends = harness.requests.filter((request) => request.method === 'chat.send')
+  assert.equal(sends.length, 2)
+  assert.deepEqual(sends[0].params, sends[1].params, 'the bounded admission retry must keep the original run id and payload')
+  assert.equal(JSON.parse(result.stdout).text, 'Agent admitted')
+  assert.equal(harness.finishes.at(-1)?.status, 'completed')
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn retries an uncertain chat.send through startup admission after reconnect', async () => {
   let attempts = 0
   const harness = createHarness({
     sendError: () => {
       attempts += 1
       if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
-      if (attempts === 2) return new Error('chat.send unavailable during gateway startup')
+      if (attempts === 2) return Object.assign(new Error('agent database inspection is still pending'), {
+        gatewayCode: 'UNAVAILABLE',
+        retryable: true,
+        retryAfterMs: 250,
+        details: { reason: 'agent-database-inspection-pending' },
+      })
       return undefined
     },
     finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Recovered after startup' } }),
@@ -913,7 +948,12 @@ test('an uncertain chat.send stays active when its resend exhausts startup admis
     sendError: () => {
       attempts += 1
       if (attempts === 1) return new Error('gateway client disconnected: transport recovery')
-      if (attempts === 2) return new Error('chat.send unavailable during gateway startup')
+      if (attempts === 2) return Object.assign(new Error('agent database inspection is still pending'), {
+        gatewayCode: 'UNAVAILABLE',
+        retryable: true,
+        retryAfterMs: 250,
+        details: { reason: 'agent-database-inspection-pending' },
+      })
       return undefined
     },
   })

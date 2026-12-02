@@ -634,6 +634,19 @@ function isRetryableGatewayStartupUnavailableError(error: unknown) {
   return code === 'UNAVAILABLE' && error.retryable === true && details?.reason === 'startup-sidecars'
 }
 
+function isRetryableGatewayAdmissionError(error: unknown) {
+  if (!isLooseRecord(error)) return false
+  const code = typeof error.gatewayCode === 'string' ? error.gatewayCode : error.code
+  return code === 'UNAVAILABLE' && error.retryable === true
+}
+
+function gatewayAdmissionRetryDelayMs(error: unknown, fallbackMs: number) {
+  if (!isLooseRecord(error) || typeof error.retryAfterMs !== 'number' || !Number.isFinite(error.retryAfterMs)) {
+    return fallbackMs
+  }
+  return Math.max(250, Math.min(10_000, Math.round(error.retryAfterMs)))
+}
+
 export function gatewayPayloadChatState(payload: Record<string, unknown>): 'delta' | 'final' | 'error' | 'aborted' | '' {
   const candidates = [
     payload.state,
@@ -2238,13 +2251,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         } catch (error) {
           const startupRejected = error instanceof Error
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
-          if (!startupRejected || nowMs() + retryDelayMs >= startupDeadline || !gatewayChatRunWaiters.has(runId)) throw error
+          const retryableAdmission = isRetryableGatewayAdmissionError(error)
+          const nextRetryDelayMs = retryableAdmission
+            ? gatewayAdmissionRetryDelayMs(error, retryDelayMs)
+            : retryDelayMs
+          if ((!startupRejected && !retryableAdmission)
+            || nowMs() + nextRetryDelayMs >= startupDeadline
+            || !gatewayChatRunWaiters.has(runId)) throw error
           if (retryDelayMs === 250) {
             emitTurnPhase('gateway-startup-admission', 'Gateway is starting. Waiting to submit this turn.', {
               preparationTimingsMs,
             })
           }
-          await delay(retryDelayMs, undefined, { signal: params.signal })
+          await delay(nextRetryDelayMs, undefined, { signal: params.signal })
           retryDelayMs = Math.min(retryDelayMs * 2, 5_000)
           if (!gatewayChatRunWaiters.has(runId)) throw error
         }
@@ -2274,6 +2293,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             retryError instanceof Error && retryError.name === 'TimeoutError'
             || /gateway client disconnected|gateway websocket|websocket is not open|gateway client connection timed out/iu.test(retryErrorMessage)
             || retryError instanceof Error && /^chat\.send unavailable during gateway startup\b/iu.test(retryError.message)
+            || isRetryableGatewayAdmissionError(retryError)
           )
           if (!retryStillUncertain) throw retryError
           options.pushGatewayLog('gateway', `chat.send remains unacknowledged for run ${runId}; keeping its waiter active for a terminal event or saved-history recovery.`, 'warning')

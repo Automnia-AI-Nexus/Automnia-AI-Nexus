@@ -832,4 +832,11 @@
 - OpenClaw returns retryable `UNAVAILABLE` with `details.reason: "startup-sidecars"` and `retryAfterMs`, then closes the socket. The lightweight client handled that response internally without notifying the readiness waiter, so the normal 45-second timeout could still expire instead of extending to the five-minute startup-admission window. The close handler also discarded the server delay and fell back to local exponential backoff.
 - The client now forwards the structured startup signal to readiness tracking and carries the server retry delay to the replacement socket. An active request can still wake the shared reconnect immediately.
 - Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. Fake timers cover the structured refusal and retry delay; no live restart or provider-backed agent run was attempted.
-- T-067 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `tests/lightweightGatewayClient.test.ts`, and these notes through 10:00 EST. Commit and direct push follow origin/main sync.
+- T-067 commit `20e24bf2` is pushed to `origin/main`; `git ls-remote` matches the local commit.
+
+## T-068 Retry per-agent Gateway admission responses (2026-12-02 09:40 EST)
+
+- OpenClaw can keep a pending optional-agent database isolated from global readiness while refusing that agent's writes with retryable `UNAVAILABLE` and `retryAfterMs`. Gateway Chat only retried a specific plain-text startup error, so the structured refusal failed immediately. The same refusal after an uncertain first send could mark the original turn failed when its reconnect retry reached the admission deadline.
+- `chat.send` now retries retryable `UNAVAILABLE` responses within the existing bounded admission window, honoring the server delay and retaining the original idempotency payload. When an uncertain retry remains unadmitted, the original waiter stays available for terminal/history recovery.
+- Verification: Gateway Chat tests 57/57; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. No live restart or provider-backed agent turn was attempted.
+- T-068 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, and these notes through 10:00 EST. Commit and direct push follow origin/main sync.

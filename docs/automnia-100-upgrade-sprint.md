@@ -1674,3 +1674,10 @@ than broadening a risky change.
 - OpenClaw returns a retryable `UNAVAILABLE` with `details.reason: "startup-sidecars"` and a bounded `retryAfterMs`, then closes the socket. The lightweight client handled that error internally without notifying the Gateway readiness wait, so the wait could still expire at its ordinary 45-second limit instead of extending to the five-minute startup admission window. The close handler also discarded the server retry hint and used only local backoff.
 - The client now forwards this structured startup signal to the readiness owner and carries the server retry delay to the replacement socket. An active request can still wake the shared reconnect immediately.
 - Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. The structured refusal and 5-second fake retry are covered; no live restart or agent run was attempted.
+- Commit `20e24bf2` is pushed to `origin/main`; `git ls-remote` matched the local commit.
+
+## T-068 Retry per-agent Gateway admission responses (2026-12-02 09:40 EST)
+
+- OpenClaw keeps pending optional-agent database inspection isolated from global readiness, but refuses writes for that agent with retryable `UNAVAILABLE` and `retryAfterMs`. Gateway Chat only retried a specific plain-text startup message, so the structured per-agent refusal failed immediately. An uncertain resend could also mark the run failed when that structured response exhausted its window.
+- `chat.send` now retries retryable `UNAVAILABLE` responses within the existing bounded admission window, using the server delay hint and original idempotency payload. If an uncertain send's retry still cannot be admitted, its original waiter remains available for terminal/history recovery.
+- Verification: Gateway Chat tests 57/57; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. No live restart or provider-backed agent turn was attempted.
