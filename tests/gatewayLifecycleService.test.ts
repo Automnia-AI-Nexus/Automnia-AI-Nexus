@@ -1138,6 +1138,51 @@ test('Gateway readiness fails closed when core agent admission is not ready', as
   assert.equal(harness.spawnCalls, 0)
 })
 
+test('pending default agent database inspection keeps startup pending and defers recovery', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setInterval'] })
+  const delays: number[] = []
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupHealthGraceMs: 0,
+    startupHealthConfirmTimeoutMs: 1,
+    startupHealthPollMs: 1,
+    healthProbe: async () => ({ healthy: true, payload: {} }),
+    readinessProbe: async () => ({
+      reachable: true,
+      ready: false,
+      coreReady: false,
+      degraded: true,
+      checkedAt: new Date().toISOString(),
+      failing: ['agent-database:hn-architect'],
+      pendingAgentDatabaseIds: ['hn-architect'],
+      uptimeMs: 1_000,
+      eventLoop: null,
+    }),
+    delayMs: async (ms) => {
+      delays.push(ms)
+      context.mock.timers.tick(ms)
+    },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+
+  assert.equal(ready, false, 'pending database inspection must not be reported as ready')
+  assert.equal(harness.spawnCalls, 1)
+  assert.ok(delays.includes(5_000), 'startup readiness probes should back off while database admission is pending')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).state, 'starting')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).healthy, false)
+
+  for (let probe = 0; probe < 12; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  assert.equal(harness.spawnCalls, 1, 'a pending required database must not trigger recovery during its bounded admission grace')
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /agent database inspection.*keeping the listener running/i)
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('a channel readiness failure does not block ready agent routes', async () => {
   const harness = createHarness({
     healthSequence: [true],

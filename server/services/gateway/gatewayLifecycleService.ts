@@ -118,6 +118,8 @@ export type SpawnTextResult = BoundedProcessResult
 const GATEWAY_HEALTH_CHECK_INTERVAL_MS = 15_000
 const GATEWAY_HEALTH_FAILURES_BEFORE_RECOVERY = 3
 const GATEWAY_STARTUP_STALL_RECOVERY_GRACE_MS = 120_000
+const GATEWAY_PENDING_AGENT_DATABASE_READY_POLL_MS = 5_000
+const GATEWAY_PENDING_AGENT_DATABASE_RECOVERY_GRACE_MS = 5 * 60_000
 const GATEWAY_RESTART_BACKOFF_RESET_STABILITY_MS = 30_000
 
 type GatewayHealthResult = {
@@ -263,6 +265,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayHealthCheckInFlight: symbol | null = null
   let gatewayHealthFailureCount = 0
   let gatewayHealthRecoveryDeferredLogged = false
+  let gatewayPendingAgentDatabaseIds: string[] = []
+  let gatewayPendingAgentDatabaseRecoveryUntilMs = 0
+  let gatewayPendingAgentDatabaseRecoveryLogged = false
   let gatewayProcessHasBeenHealthy = false
   let gatewayProcessHealthySinceMs: number | null = null
   let gatewayHealthMonitorGeneration = 0
@@ -424,6 +429,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   function markGatewayHealthy(): void {
     const firstManagedHealth = Boolean(gatewayProcess && gatewayProcessOwnedByControlCenter && !gatewayProcessHasBeenHealthy)
+    clearPendingAgentDatabaseAdmission()
     resetGatewayInvalidConfigRecovery()
     if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
     gatewayListenerUnresponsive = false
@@ -632,16 +638,64 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     return isGatewayReady()
   }
 
+  function clearPendingAgentDatabaseAdmission(): void {
+    gatewayPendingAgentDatabaseIds = []
+    gatewayPendingAgentDatabaseRecoveryUntilMs = 0
+    gatewayPendingAgentDatabaseRecoveryLogged = false
+  }
+
+  function rememberPendingAgentDatabaseAdmission(readiness: GatewayReadinessSummary): void {
+    const ids = readiness.pendingAgentDatabaseIds || []
+    const pendingFailures = new Set(ids.map((id) => `agent-database:${id}`))
+    const isPendingAdmission = readiness.reachable
+      && !readiness.coreReady
+      && ids.length > 0
+      && readiness.failing.length > 0
+      && readiness.failing.some((failure) => pendingFailures.has(failure))
+      && readiness.failing.every((failure) => pendingFailures.has(failure))
+    if (!isPendingAdmission) {
+      clearPendingAgentDatabaseAdmission()
+      return
+    }
+    gatewayPendingAgentDatabaseIds = ids.slice(0, 8)
+  }
+
+  function deferGatewayRecoveryForPendingAgentDatabase(): boolean {
+    if (!gatewayPendingAgentDatabaseIds.length) return false
+    if (!gatewayPendingAgentDatabaseRecoveryUntilMs) {
+      gatewayPendingAgentDatabaseRecoveryUntilMs = Date.now() + GATEWAY_PENDING_AGENT_DATABASE_RECOVERY_GRACE_MS
+    }
+    if (Date.now() >= gatewayPendingAgentDatabaseRecoveryUntilMs) return false
+
+    gatewayListenerUnresponsive = false
+    if (!gatewayPendingAgentDatabaseRecoveryLogged) {
+      const remainingMs = gatewayPendingAgentDatabaseRecoveryUntilMs - Date.now()
+      options.pushGatewayLog(
+        'lifecycle',
+        `Gateway core readiness is waiting for agent database inspection (${gatewayPendingAgentDatabaseIds.join(', ')}); keeping the listener running for up to ${Math.ceil(remainingMs / 1000)}s.`,
+        'warning',
+      )
+      gatewayPendingAgentDatabaseRecoveryLogged = true
+    }
+    return true
+  }
+
   async function isGatewayReady(initialLivenessCheckResult?: boolean): Promise<boolean> {
     const ensureGeneration = gatewayEnsureGeneration
     const child = gatewayProcess
     const live = initialLivenessCheckResult === undefined
       ? await isGatewayLivenessHealthy()
       : initialLivenessCheckResult
-    if (!live) return false
+    if (!live) {
+      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) clearPendingAgentDatabaseAdmission()
+      return false
+    }
     try {
       const readiness = await options.fetchGatewayReadinessPayload()
       const ready = readiness.reachable && readiness.coreReady
+      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
+        rememberPendingAgentDatabaseAdmission(readiness)
+      }
       // A readiness probe can finish after a forced restart has replaced its
       // child. Stale results must not mark the replacement as ready.
       if (ready && ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
@@ -650,6 +704,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       return ready
     } catch {
+      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) clearPendingAgentDatabaseAdmission()
       return false
     }
   }
@@ -692,7 +747,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     while (Date.now() <= deadline) {
       if (await isGatewayStartupHealthy()) return true
       if (startingChild && (gatewayProcess !== startingChild || (startingChild.pid && !options.isPidAlive(startingChild.pid)))) return false
-      await options.delayMs(options.startupHealthPollMs)
+      const pollMs = gatewayPendingAgentDatabaseIds.length
+        ? Math.max(options.startupHealthPollMs, GATEWAY_PENDING_AGENT_DATABASE_READY_POLL_MS)
+        : options.startupHealthPollMs
+      await options.delayMs(pollMs)
     }
     return false
   }
@@ -777,6 +835,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           } else {
             gatewayHealthFailureCount += 1
           }
+          if (!healthy && deferGatewayRecoveryForPendingAgentDatabase()) return
           if (!healthy && !gatewayProcess) {
             const listening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
             if (generation !== gatewayHealthMonitorGeneration || !isGatewayEnsureCurrent(ensureGeneration) || gatewayRestartInFlight || gatewayEnsureInFlight) return
@@ -1246,6 +1305,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (await waitForGatewayStartupHealth()) return isGatewayEnsureCurrent(generation)
       if (!isGatewayEnsureCurrent(generation)) return false
       if (gatewayProcess?.pid === existingGatewayPid && options.isPidAlive(existingGatewayPid)) {
+        if (deferGatewayRecoveryForPendingAgentDatabase()) return false
         const detail = `managed Gateway pid=${existingGatewayPid} is still running without confirmed health; refusing to spawn a duplicate`
         log.warn(`[gateway] ${detail}`)
         options.pushGatewayLog('lifecycle', detail)
@@ -1329,6 +1389,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       const stillListening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
       if (!isGatewayEnsureCurrent(generation)) return false
       if (stillListening) {
+        if (deferGatewayRecoveryForPendingAgentDatabase()) {
+          options.invalidateRuntimeStatusCache()
+          return false
+        }
         if (!gatewayListenerUnresponsive) {
           options.pushGatewayLog('lifecycle', `Gateway port ${options.gatewayHttpPort} is occupied but agent readiness is not confirmed. Inspect the listener or use Restart Gateway.`, 'warning')
         }
@@ -1392,6 +1456,15 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       if (!gatewayProcess || gatewayProcess.pid !== pid || !isGatewayEnsureCurrent(generation)) return false
       gatewayStartupGraceUntilMs = 0
+      if (deferGatewayRecoveryForPendingAgentDatabase()) {
+        options.invalidateRuntimeStatusCache()
+        const detail = 'Gateway agent database inspection is still pending; the listener remains running while core readiness stays false.'
+        publishGatewayStartupTrace('still-starting')
+        log.warn(`[gateway] ${detail}`)
+        options.pushGatewayLog('lifecycle', detail, 'warning')
+        recordGatewayStartupEvent('warning', 'warning', detail, { pid })
+        return false
+      }
       gatewayListenerUnresponsive = true
       options.invalidateRuntimeStatusCache()
       const detail = `health check did not confirm within ${options.startupHealthConfirmTimeoutMs}ms, but process is running`

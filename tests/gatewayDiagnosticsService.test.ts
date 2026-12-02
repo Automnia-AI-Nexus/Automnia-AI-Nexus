@@ -60,6 +60,10 @@ test('fetchGatewayReadinessPayload normalizes degraded readiness details', async
       status: 'starting',
       uptimeMs: 1234,
       failing: ['provider secret-alpha failed'],
+      agentDatabases: [
+        { agentId: 'hn-architect', code: 'agent-database-inspection-pending' },
+        { agentId: 'optional-agent', code: 'agent-database-inspection-failed' },
+      ],
       eventLoop: {
         degraded: true,
         reasons: ['queue secret-beta pressure'],
@@ -77,6 +81,7 @@ test('fetchGatewayReadinessPayload normalizes degraded readiness details', async
   assert.equal(result.degraded, true)
   assert.equal(result.httpStatus, 503)
   assert.deepEqual(result.failing, ['provider [redacted] failed'])
+  assert.deepEqual(result.pendingAgentDatabaseIds, ['hn-architect'])
   assert.equal(result.eventLoop?.degraded, true)
   assert.deepEqual(result.eventLoop?.reasons, ['queue [redacted] pressure'])
   assert.equal(result.eventLoop?.delayP99Ms, 42)

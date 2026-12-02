@@ -26,6 +26,7 @@ export type GatewayReadinessPayload = {
   ok?: boolean
   status?: string
   failing?: unknown[]
+  agentDatabases?: unknown[]
   uptimeMs?: unknown
   eventLoop?: unknown
   [key: string]: unknown
@@ -40,6 +41,7 @@ export type GatewayReadinessSummary = {
   httpStatus?: number
   status?: string
   failing: string[]
+  pendingAgentDatabaseIds?: string[]
   uptimeMs: number | null
   eventLoop: GatewayReadinessEventLoop | null
   error?: string
@@ -186,6 +188,17 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
       typeof entry === 'string' ? entry : JSON.stringify(entry),
       160,
     )).filter(Boolean).slice(0, 8)
+  }
+
+  function gatewayPendingAgentDatabaseIds(payload: GatewayReadinessPayload | null): string[] {
+    const databases = Array.isArray(payload?.agentDatabases) ? payload.agentDatabases : []
+    const ids = new Set<string>()
+    for (const database of databases) {
+      if (!isLooseRecord(database) || database.code !== 'agent-database-inspection-pending') continue
+      const id = typeof database.agentId === 'string' ? sanitize(database.agentId.trim(), 120) : ''
+      if (id) ids.add(id)
+    }
+    return Array.from(ids).slice(0, 8)
   }
 
   function gatewayReadinessUnavailable(error?: string): GatewayReadinessSummary {
@@ -403,6 +416,7 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
       const status = typeof payload?.status === 'string' ? payload.status : undefined
       const eventLoop = gatewayReadinessEventLoop(payload)
       const failing = gatewayReadinessFailures(payload)
+      const pendingAgentDatabaseIds = gatewayPendingAgentDatabaseIds(payload)
       const uptimeMs = typeof payload?.uptimeMs === 'number' && Number.isFinite(payload.uptimeMs) ? payload.uptimeMs : null
       const bodyReady = typeof payload?.ready === 'boolean'
         ? payload.ready
@@ -420,6 +434,7 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
         httpStatus: res.status,
         ...(status ? { status } : {}),
         failing,
+        ...(pendingAgentDatabaseIds.length ? { pendingAgentDatabaseIds } : {}),
         uptimeMs,
         eventLoop,
       }
