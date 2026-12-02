@@ -42,7 +42,12 @@ assert.ok(
   !controlPlane.includes('Run "openclaw plugins install codex --pin"'),
   'Codex recovery guidance must not suggest an unpinned package alias',
 )
-const codexPostInstallRepair = controlPlane.match(/async function repairCodexPluginPostInstallState\([\s\S]*?\n}\n\nfunction isRealInstalledPluginEntry/)?.[0] || ''
+const codexRepairStart = controlPlane.indexOf('async function repairCodexPluginPostInstallState(')
+const codexRepairEnd = controlPlane.indexOf('\nfunction isRealInstalledPluginEntry(', codexRepairStart)
+const codexPostInstallRepair = codexRepairStart >= 0 && codexRepairEnd > codexRepairStart
+  ? controlPlane.slice(codexRepairStart, codexRepairEnd)
+  : ''
+assert.ok(codexPostInstallRepair, 'controlPlane.ts is missing the Codex post-install repair function')
 assert.match(codexPostInstallRepair, /schedulePluginGatewayRestart\(\{[\s\S]*?gateNewTurns: true[\s\S]*?quietDuringAgentRunDrain: true/)
 assert.doesNotMatch(codexPostInstallRepair, /await\s+tryRestartGatewayService\(/, 'Codex activation must not await a restart that drains agent turns')
 
