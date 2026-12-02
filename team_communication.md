@@ -839,4 +839,4 @@
 - OpenClaw can keep a pending optional-agent database isolated from global readiness while refusing that agent's writes with retryable `UNAVAILABLE` and `retryAfterMs`. Gateway Chat only retried a specific plain-text startup error, so the structured refusal failed immediately. The same refusal after an uncertain first send could mark the original turn failed when its reconnect retry reached the admission deadline.
 - `chat.send` now retries retryable `UNAVAILABLE` responses within the existing bounded admission window, honoring the server delay and retaining the original idempotency payload. When an uncertain retry remains unadmitted, the original waiter stays available for terminal/history recovery.
 - Verification: Gateway Chat tests 57/57; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. No live restart or provider-backed agent turn was attempted.
-- T-068 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, and these notes through 10:00 EST. Commit and direct push follow origin/main sync.
+- T-068 commit `cf882acd` is pushed to `origin/main`; `git ls-remote` matches the local commit.
