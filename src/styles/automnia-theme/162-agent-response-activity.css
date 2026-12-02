@@ -254,12 +254,12 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline__current { display: inline-flex; min-width: 0; max-width: min(76vw, 720px); align-items: baseline; overflow: hidden; color: #aabeb3; font-size: inherit; font-weight: 400; white-space: nowrap; }
 .dy-work-timeline__current-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text {
-  background: linear-gradient(100deg, #9ab7a8 0%, #d7f0e2 42%, #9fc8b3 58%, #9ab7a8 100%);
-  background-size: 220% 100%;
+  background: linear-gradient(90deg, #aabeb3 0%, #aabeb3 34%, #bfd7c9 43%, #e8f7ed 50%, #bfd7c9 57%, #aabeb3 66%, #aabeb3 100%);
+  background-size: 200% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: dy-work-status-glow 2.4s linear infinite;
+  animation: dy-work-status-glow 3.8s cubic-bezier(.45, 0, .55, 1) infinite alternate;
 }
 .dy-work-timeline__caret { width: 1px; height: .85em; flex: 0 0 auto; margin-left: 3px; background: #b9d7c8; animation: dy-work-status-caret 780ms steps(2, end) infinite; }
 .dy-work-timeline__thinking-dots { display: inline-flex; align-items: center; gap: 3px; padding-left: 1px; }
@@ -356,7 +356,7 @@ html.dui-pro-overhaul .dy-command-console .dy-work-step__content h4 {
 .dy-work-step__content section[data-detail-kind="input"] pre { background: transparent !important; }
 .dy-work-step__content code { overflow-wrap: anywhere; }
 .dy-work-timeline[open] .dy-work-timeline__body { animation: dy-work-list-open 180ms ease-out both; }
-@keyframes dy-work-status-glow { to { background-position: 100% 50%; } }
+@keyframes dy-work-status-glow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 @keyframes dy-work-status-caret { 50% { opacity: 0; } }
 @keyframes dy-work-dot-wave { 0%, 60%, 100% { opacity: .42; transform: translateY(0) scale(.82); } 30% { opacity: 1; transform: translateY(-3px) scale(1); } }
 @keyframes dy-work-list-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
