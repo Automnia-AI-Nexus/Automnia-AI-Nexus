@@ -1453,3 +1453,59 @@ test('an accepted or uncertain Gateway chat turn is never replayed through the C
     assert.equal(result.controlCenterRunId, 'original-run')
   }
 })
+
+test('a recovered no-reply Gateway run is not replayed when transport history is incomplete', async () => {
+  const sessions = new Map<string, string>()
+  const dispatches: Array<{ sessionId: string; freshSession: boolean }> = []
+  const service = createGatewayAgentTurnService({
+    gatewayHttpPort: 18789,
+    openClawAgentTurnTimeoutFloorSeconds: 60,
+    isValidAgentId: (agentId) => agentId === 'agent-alpha',
+    isRetiredAgentId: () => false,
+    streamObserver: () => ({ emit: () => undefined }),
+    ensureOpenclawAgentRunConfigDefaults: async () => undefined,
+    readOpenclawConfig: async () => ({}),
+    ensureAgentRuntimeHealthPreflight: async () => undefined,
+    ensureAgentSandboxCompatibleWithHost: async () => undefined,
+    startGatewayHealthMonitor: () => undefined,
+    ensureGatewayReady: async () => true,
+    isClawTalkSetupIntentMessage: () => false,
+    isClawTalkIntentMessage: () => false,
+    buildClawTalkRuntimeInstruction: (message) => message,
+    readAgentPrimaryModelIdSync: () => 'openai:gpt-test',
+    isGoogleGeminiModelId: () => false,
+    thinkingForOpenClawRuntimeModel: (_modelId, thinking) => thinking,
+    resolveEffectiveAgentFastMode: async () => 'auto',
+    resolveEffectiveAgentWorkTimeoutSeconds: async () => 15,
+    resolveAgentRunContext: async () => ({ executionWorkspace: 'C:/workspace', doctrineWorkspace: 'C:/workspace/.openclaw/agents/agent-alpha' }),
+    agentTurnSessionScope: (agentId, key) => `${agentId}:${key || 'default'}`,
+    agentTurnSessions: sessions,
+    deleteProviderConversationHistory: () => undefined,
+    resolveFilenameHintsForMessage: async (message) => ({ message }),
+    getPartyMembers: async () => [],
+    composeAgentDoctrinePrompt: (_agentId, message) => message,
+    runCwdForContext: (context) => context.executionWorkspace,
+    agentWorkTimeoutWrapperMs: (seconds) => seconds * 1000,
+    appendAgentPromptDump: async () => undefined,
+    runGatewayChatTurn: async ({ sessionId, freshSession }) => {
+      dispatches.push({ sessionId, freshSession })
+      return {
+        stdout: JSON.stringify({ text: '', toolEventCount: 0, eventStreamMayBeIncomplete: true }),
+        stderr: 'Gateway completed run without a visible assistant transcript.',
+        code: 1,
+      }
+    },
+    extractAgentReply: (_stdout, stderr) => stderr,
+  })
+
+  const result = await service.runGatewayAgentTurnForStream({
+    agent: 'agent-alpha',
+    message: 'perform one action',
+    thinking: 'low',
+    sessionKey: 'console',
+  }, 'observer-1', createAbortSignal(), { route: '/test', note: 'reconnect replay guard' })
+
+  assert.equal(dispatches.length, 1, 'the accepted run is never repeated with a new session after incomplete event delivery')
+  assert.equal(dispatches[0]?.freshSession, true)
+  assert.equal(result.ok, false)
+})

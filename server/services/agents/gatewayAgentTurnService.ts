@@ -134,8 +134,16 @@ function isHostedBillingOrAuthFailure(result: GatewayAgentTurnResult, modelId: s
 function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
   if (result.code === 0 || !/without a visible assistant transcript/i.test(`${result.stdout}\n${result.stderr}`)) return false
   // A missing answer does not prove commands were not executed. Replay only
-  // when the Gateway explicitly reports no tool activity.
-  try { return JSON.parse(result.stdout).toolEventCount === 0 } catch { return false }
+  // when the Gateway explicitly reports no tool activity and the event stream
+  // stayed complete. After a disconnect or sequence gap, a zero observed count
+  // cannot establish that no tools ran; retrying in a fresh session could
+  // repeat side effects from an already accepted run.
+  try {
+    const payload = JSON.parse(result.stdout) as Record<string, unknown>
+    return payload.toolEventCount === 0 && payload.eventStreamMayBeIncomplete !== true
+  } catch {
+    return false
+  }
 }
 
 function boundedElapsedMs(value: unknown) {

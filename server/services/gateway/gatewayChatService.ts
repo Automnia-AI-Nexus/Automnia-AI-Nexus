@@ -137,6 +137,7 @@ type GatewayChatRunWaiter = {
   message: string
   recoveryPending: boolean
   recoveredFromTranscript: boolean
+  eventStreamMayBeIncomplete: boolean
   recoveryVersion: number
   recoveryInFlight: boolean
   recoveryAttempts: number
@@ -1214,6 +1215,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   function markGatewayChatWaitersForRecovery(notify = true) {
     for (const waiter of gatewayChatRunWaiters.values()) {
       waiter.recoveryPending = true
+      // A disconnect or sequence gap can hide tool events even when the final
+      // event is later recovered from history. Callers must not infer that a
+      // zero observed-event count proves the accepted run had no side effects.
+      waiter.eventStreamMayBeIncomplete = true
       waiter.recoveryVersion += 1
       if (!notify) continue
       const observer = streamObserver(waiter.streamObserverId)
@@ -1913,7 +1918,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     streamObserverId?: string
     message: string
     signal?: AbortSignal
-  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string; recoveredFromTranscript: boolean }> {
+  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string; recoveredFromTranscript: boolean; eventStreamMayBeIncomplete: boolean }> {
     if (params.signal?.aborted) {
       return Promise.reject(Object.assign(new Error('gateway chat run aborted'), { name: 'AbortError' }))
     }
@@ -1938,6 +1943,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         message: params.message,
         recoveryPending: false,
         recoveredFromTranscript: false,
+        eventStreamMayBeIncomplete: false,
         recoveryVersion: 0,
         recoveryInFlight: false,
         recoveryAttempts: 0,
@@ -1951,6 +1957,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             toolEventCount: waiter.toolEventCount,
             streamedText: waiter.streamedText,
             recoveredFromTranscript: waiter.recoveredFromTranscript,
+            eventStreamMayBeIncomplete: waiter.eventStreamMayBeIncomplete,
           })
         },
         reject: (error) => {
@@ -2310,6 +2317,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           ack: redactedGatewayDiagnosticValue(ack),
           final: redactedGatewayDiagnosticValue(finalPayload),
           toolEventCount: final.toolEventCount,
+          eventStreamMayBeIncomplete: final.eventStreamMayBeIncomplete,
           toolsEffective: { status: options.toolsEffectiveDiagnostic ? 'deferred' : 'skipped' },
         }),
         stderr,

@@ -1313,6 +1313,48 @@ test('Gateway reconnect recovers a completed run from saved history', async () =
   assert.equal(events.some((entry) => entry.event === 'status' && entry.data.type === 'reconnecting'), true)
 })
 
+test('Gateway reconnect records that tool-event history may be incomplete before settling a recovered no-reply run', async () => {
+  for (const recoveryTrigger of ['disconnect', 'event-gap'] as const) {
+    let acceptedRunId = ''
+    const harness = createHarness({
+      suppressFinal: true,
+      history: { messages: [] },
+      startup: () => ({
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'perform one action' },
+          { role: 'assistant', __openclaw: { runId: acceptedRunId }, content: [] },
+        ],
+        sessionInfo: { hasActiveRun: false, activeRunIds: [] },
+      }),
+    })
+    const pending = harness.service.runTurn({
+      agentId: 'agent-disconnect',
+      message: 'perform one action',
+      sessionId: `session-disconnect-no-reply-${recoveryTrigger}`,
+      thinking: 'low',
+      timeoutMs: 500,
+      cwd: process.cwd(),
+    })
+
+    await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+    const send = harness.requests.find((request) => request.method === 'chat.send')!
+    acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+    if (recoveryTrigger === 'disconnect') {
+      harness.clientOptions?.onClose?.(1006, 'gateway reconnect during tool activity')
+      await delay(0)
+      harness.clientOptions?.onHelloOk?.({ ok: true })
+    } else {
+      harness.clientOptions?.onGap?.({ expected: 5, received: 7 })
+    }
+
+    const result = await pending
+    const payload = JSON.parse(result.stdout) as Record<string, unknown>
+    assert.equal(result.code, 1)
+    assert.equal(payload.toolEventCount, 0, 'the tool event was not observed on the interrupted stream')
+    assert.equal(payload.eventStreamMayBeIncomplete, true, `${recoveryTrigger} must mark the event stream as incomplete`)
+  }
+})
+
 test('Gateway reconnect waits for the parent turn after a subagent result and records one recovery receipt', async () => {
   let acceptedRunId = ''
   let startupCalls = 0
