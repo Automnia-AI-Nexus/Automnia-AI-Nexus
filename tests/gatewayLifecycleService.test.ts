@@ -1141,23 +1141,40 @@ test('Gateway readiness fails closed when core agent admission is not ready', as
 test('pending default agent database inspection keeps startup pending and defers recovery', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setInterval'] })
   const delays: number[] = []
+  let readinessCalls = 0
+  let healthCalls = 0
   const harness = createHarness({
     startupMaintenanceMode: 'off',
     startupHealthGraceMs: 0,
     startupHealthConfirmTimeoutMs: 1,
     startupHealthPollMs: 1,
-    healthProbe: async () => ({ healthy: true, payload: {} }),
-    readinessProbe: async () => ({
-      reachable: true,
-      ready: false,
-      coreReady: false,
-      degraded: true,
-      checkedAt: new Date().toISOString(),
-      failing: ['agent-database:hn-architect'],
-      pendingAgentDatabaseIds: ['hn-architect'],
-      uptimeMs: 1_000,
-      eventLoop: null,
-    }),
+    healthProbe: async () => ({ healthy: healthCalls++ > 0, payload: {} }),
+    readinessProbe: async () => {
+      readinessCalls += 1
+      if (readinessCalls > 1) {
+        return {
+          reachable: false,
+          ready: false,
+          coreReady: false,
+          degraded: true,
+          checkedAt: new Date().toISOString(),
+          failing: [],
+          uptimeMs: null,
+          eventLoop: null,
+        }
+      }
+      return {
+        reachable: true,
+        ready: false,
+        coreReady: false,
+        degraded: true,
+        checkedAt: new Date().toISOString(),
+        failing: ['agent-database:hn-architect'],
+        pendingAgentDatabaseIds: ['hn-architect'],
+        uptimeMs: 1_000,
+        eventLoop: null,
+      }
+    },
     delayMs: async (ms) => {
       delays.push(ms)
       context.mock.timers.tick(ms)
@@ -1177,9 +1194,58 @@ test('pending default agent database inspection keeps startup pending and defers
     await new Promise((resolve) => setImmediate(resolve))
   }
 
+  assert.ok(readinessCalls >= 2, 'the monitor should experience an unreachable readiness response')
   assert.equal(harness.spawnCalls, 1, 'a pending required database must not trigger recovery during its bounded admission grace')
   assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /agent database inspection.*keeping the listener running/i)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('pending default agent database inspection survives transient liveness timeouts', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setInterval'] })
+  const delays: number[] = []
+  let healthCalls = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupHealthGraceMs: 0,
+    startupHealthConfirmTimeoutMs: 1,
+    startupHealthPollMs: 1,
+    healthProbe: async () => {
+      healthCalls += 1
+      return { healthy: healthCalls === 2, payload: {} }
+    },
+    readinessProbe: async () => {
+      return {
+        reachable: true,
+        ready: false,
+        coreReady: false,
+        degraded: true,
+        checkedAt: new Date().toISOString(),
+        failing: ['agent-database:hn-architect'],
+        pendingAgentDatabaseIds: ['hn-architect'],
+        uptimeMs: 1_000,
+        eventLoop: null,
+      }
+    },
+    delayMs: async (ms) => {
+      delays.push(ms)
+      context.mock.timers.tick(ms)
+    },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+
+  assert.equal(ready, false, 'pending database inspection must not be reported as ready')
+  assert.ok(delays.includes(5_000))
+
+  for (let probe = 0; probe < 12; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  assert.equal(harness.spawnCalls, 1, 'transient liveness timeouts must not clear the bounded pending-admission grace')
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.ok(healthCalls > 1, 'the health monitor should observe liveness failures after pending admission is known')
   harness.service.stopGatewayHealthMonitor()
 })
 

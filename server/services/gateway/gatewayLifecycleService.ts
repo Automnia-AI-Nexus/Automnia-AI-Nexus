@@ -645,6 +645,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function rememberPendingAgentDatabaseAdmission(readiness: GatewayReadinessSummary): void {
+    // A database-preparation write can briefly stall the Gateway HTTP thread.
+    // Keep a previously confirmed pending admission through that probe gap;
+    // the grace remains bounded and resets when the managed child changes.
+    if (!readiness.reachable && gatewayPendingAgentDatabaseIds.length > 0) return
+
     const ids = readiness.pendingAgentDatabaseIds || []
     const pendingFailures = new Set(ids.map((id) => `agent-database:${id}`))
     const isPendingAdmission = readiness.reachable
@@ -687,7 +692,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       ? await isGatewayLivenessHealthy()
       : initialLivenessCheckResult
     if (!live) {
-      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) clearPendingAgentDatabaseAdmission()
+      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess && !child) clearPendingAgentDatabaseAdmission()
       return false
     }
     try {
@@ -704,7 +709,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       return ready
     } catch {
-      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) clearPendingAgentDatabaseAdmission()
+      if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess && !child) clearPendingAgentDatabaseAdmission()
       return false
     }
   }
@@ -1065,6 +1070,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           { pid: child.pid ?? null },
         )
         gatewayProcess = null
+        clearPendingAgentDatabaseAdmission()
         gatewayProcessOwnedByControlCenter = false
         gatewayProcessHasBeenHealthy = false
         gatewayProcessHealthySinceMs = null
@@ -1139,6 +1145,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
       child.once('exit', onExit)
       child.once('close', (code, signal) => onExit(code, signal ?? null))
+      clearPendingAgentDatabaseAdmission()
       gatewayProcess = child
       gatewayProcessOwnedByControlCenter = true
       gatewayProcessHasBeenHealthy = false
@@ -1509,6 +1516,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       log.log('[gateway] stopped')
       options.pushGatewayLog('lifecycle', 'gateway stopped')
       gatewayProcess = null
+      clearPendingAgentDatabaseAdmission()
       gatewayProcessOwnedByControlCenter = false
       gatewayProcessHasBeenHealthy = false
       gatewayProcessHealthySinceMs = null
@@ -1546,6 +1554,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     await new Promise((resolve) => setTimeout(resolve, 500))
     const release = await options.tryReleaseGatewayPort()
     gatewayProcess = null
+    clearPendingAgentDatabaseAdmission()
     gatewayProcessOwnedByControlCenter = false
     gatewayProcessHasBeenHealthy = false
     gatewayProcessHealthySinceMs = null
@@ -1879,6 +1888,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           }
         }
         gatewayProcess = null
+        clearPendingAgentDatabaseAdmission()
         expectedRestartChild = null
         gatewayProcessOwnedByControlCenter = false
         gatewayProcessHasBeenHealthy = false
@@ -2057,6 +2067,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         }
         if (gatewayProcess?.pid === managedPid) {
           gatewayProcess = null
+          clearPendingAgentDatabaseAdmission()
           gatewayProcessOwnedByControlCenter = false
           gatewayProcessHasBeenHealthy = false
           gatewayProcessHealthySinceMs = null
