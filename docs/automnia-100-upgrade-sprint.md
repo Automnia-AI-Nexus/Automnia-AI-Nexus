@@ -1476,10 +1476,8 @@ than broadening a risky change.
   agent-turn control-plane smokes passed; `git diff --check` passed. The UI
   smoke used the built client and desktop Electron fixture. No live Gateway
   restart or provider-backed turn was run.
-- Current branch `codex/gateway-reconnect-ready-gate-20261202` is based on
-  `origin/main` at `ddd05604` and includes T-054 reconnect readiness plus
-  T-055 activity UI fixes. No PR has been created yet; push and hosted checks
-  are next. The root checkout's unrelated edits remain untouched. Active
-  T-055 file leases through 00:40 EST cover only
-  `src/components/monitor/AgentResponseActivityTimeline.tsx`,
-  `scripts/smoke-ui-render.mjs`, this sprint board, and `team_communication.md`.
+- PR #203 is open from `codex/gateway-reconnect-ready-gate-20261202`, based
+  on `origin/main` at `ddd05604`; GitHub reports it mergeable. Control Plane,
+  Ubuntu/macOS, architecture, and report checks are running. The root
+  checkout's unrelated edits remain untouched. T-055 file leases were
+  released at 00:34 EST after the code was pushed and the PR opened.
