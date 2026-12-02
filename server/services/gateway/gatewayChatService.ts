@@ -1430,12 +1430,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     waiter.recoveryRetryTimer = null
     const recoveryVersion = waiter.recoveryVersion
     waiter.recoveryInFlight = true
-    const scheduleRetry = () => {
+    const scheduleRetry = (retryError?: unknown) => {
       if (!waiter.recoveryPending || waiter.recoveryRetryTimer || gatewayChatRunWaiters.get(waiter.runId) !== waiter) return
-      const delayMs = Math.min(
+      const backoffMs = Math.min(
         GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS * (2 ** Math.min(waiter.recoveryAttempts, 4)),
         GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS,
       )
+      const delayMs = isRetryableGatewayAdmissionError(retryError)
+        ? Math.max(backoffMs, gatewayAdmissionRetryDelayMs(retryError, backoffMs))
+        : backoffMs
       waiter.recoveryAttempts += 1
       waiter.recoveryRetryTimer = setTimeout(() => {
         waiter.recoveryRetryTimer = null
@@ -1496,7 +1499,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       scheduleRetry()
     } catch (error) {
       options.pushGatewayLog('gateway', `could not reconcile accepted run ${waiter.runId} after reconnect: ${options.redactSensitiveText(String(error))}`, 'warning')
-      scheduleRetry()
+      scheduleRetry(error)
     } finally {
       waiter.recoveryInFlight = false
       if (waiter.recoveryPending && waiter.recoveryVersion !== recoveryVersion

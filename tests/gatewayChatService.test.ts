@@ -1823,6 +1823,58 @@ test('Gateway reconnect retries a transient terminal-history read failure', asyn
   assert.equal(harness.logs.some((entry) => entry.message.includes('temporary startup snapshot failure')), true)
 })
 
+test('Gateway reconnect honors the server retry delay for unavailable history snapshots', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
+  let acceptedRunId = ''
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      if (startupCalls === 1) {
+        throw Object.assign(new Error('agent database inspection is still pending'), {
+          gatewayCode: 'UNAVAILABLE',
+          retryable: true,
+          retryAfterMs: 5_000,
+        })
+      }
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: acceptedRunId, text: 'recover after the database is ready' },
+          { role: 'assistant', __openclaw: { runId: acceptedRunId }, text: 'Recovered after admission' },
+        ],
+      }
+    },
+  })
+  const pending = harness.service.runTurn({
+    agentId: 'agent-reconnect-admission-delay',
+    message: 'recover after the database is ready',
+    sessionId: 'session-reconnect-admission-delay',
+    thinking: 'low',
+    timeoutMs: 500,
+    cwd: process.cwd(),
+  })
+
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  const send = harness.requests.find((request) => request.method === 'chat.send')
+  assert.ok(send)
+  acceptedRunId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+  harness.clientOptions?.onGap?.({ expected: 12, received: 14 })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(startupCalls, 1)
+
+  context.mock.timers.tick(4_999)
+  assert.equal(startupCalls, 1, 'a retryable admission response must not be polled before the Gateway hint')
+  context.mock.timers.tick(1)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(startupCalls, 2)
+
+  const result = await pending
+  assert.equal(result.code, 0)
+  assert.match(String(result.stdout), /Recovered after admission/)
+  assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+})
+
 test('Gateway event gaps reconcile saved terminal history without waiting for a disconnect', async () => {
   let acceptedRunId = ''
   const harness = createHarness({
