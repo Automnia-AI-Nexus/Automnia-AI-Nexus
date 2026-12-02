@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = process.cwd()
-const read = (relativePath: string) => readFileSync(path.join(root, relativePath), 'utf8')
+const read = (relativePath: string) => readFileSync(path.join(root, relativePath), 'utf8').replace(/\r\n?/g, '\n')
 
 const controlPlane = read('server/controlPlane.ts')
 const pluginRoutes = read('server/routes/pluginRoutes.ts')

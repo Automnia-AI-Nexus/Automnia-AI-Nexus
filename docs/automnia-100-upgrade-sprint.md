@@ -1494,10 +1494,27 @@ than broadening a risky change.
   failed before the fix and passed after it. `npm run build:client` passed and
   emitted the stylesheet in the `PluginsPanel` CSS chunk (12.33 KB, 1.62 KB
   gzip); app typecheck, repository lint, and diff check passed.
-- Latest hosted failures on prior head `d3659347` were the now-fixed theme
-  smoke plus architecture/report artifact uploads rejected by GitHub's Actions
-  storage quota. A read-only artifact query found 842 active artifacts totaling
-  about 220 GB, including multi-gigabyte public-release candidates retained for
-  90 days. No workflow was weakened and no artifact was deleted. Push the
-  T-056 fix and rerun the required checks; merge remains blocked until GitHub
-  can store the required architecture evidence artifacts.
+- PR #203 head `8b804f47` passes Linux and macOS source/build validation. The
+  Windows Control Plane suite exposed a separate CRLF-sensitive smoke, fixed
+  under T-057 below. Architecture/report uploads still fail because GitHub
+  Actions storage quota is full. A read-only query found 842 active artifacts
+  totaling about 220 GB, including multi-gigabyte public-release candidates
+  retained for 90 days. No workflow was weakened and no artifact was deleted.
+
+## T-057 Make the plugin install source smoke line-ending independent (2026-12-02 00:53 EST)
+
+- The current PR #203 Control Plane run passed lint, all three TypeScript
+  project checks, and earlier hardening smokes, then failed at
+  `smoke:plugin-install-service`. Its regex could not extract
+  `repairCodexPluginPostInstallState` from Windows-checked-out
+  `controlPlane.ts` because it expected LF-only blank lines. The source
+  function does call `schedulePluginGatewayRestart` with both
+  `gateNewTurns: true` and `quietDuringAgentRunDrain: true`; this was a smoke
+  portability bug rather than a Gateway regression.
+- Reproduced the same failure locally. Normalize CRLF input in the smoke's
+  shared source reader. The smoke now passes on the Windows worktree without
+  weakening its source assertion; targeted ESLint and diff check pass.
+- T-057 changes are ready for PR #203. The hosted Windows run failed on this
+  test-only defect; Ubuntu and macOS source/build checks pass. Architecture
+  and report artifact uploads remain blocked by Actions storage quota. No live
+  Gateway restart or provider-backed turn was run.
