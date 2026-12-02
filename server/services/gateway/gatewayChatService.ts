@@ -1469,10 +1469,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         return
       }
 
-      const acceptedInputStillPresent = messages.some((message) => isLooseRecord(message)
+      const activeRunInputId = activeRun ? gatewayHistoryInputRunId(activeRun) : ''
+      const acceptedInputMatchesActiveRun = activeRunInputId === waiter.runId || messages.some((message) => isLooseRecord(message)
         && String(message.role || '').toLowerCase() === 'user'
-        && gatewayHistoryInputRunId(message) === waiter.runId)
-      if (activeRunId && acceptedInputStillPresent) {
+        && gatewayHistoryInputRunId(message) === waiter.runId
+        && gatewayHistoryRunId(message) === activeRunId)
+      if (activeRunId && acceptedInputMatchesActiveRun) {
         addGatewayChatRunAlias(waiter, activeRunId)
         if (waiter.recoveryVersion === recoveryVersion) {
           waiter.recoveryPending = false

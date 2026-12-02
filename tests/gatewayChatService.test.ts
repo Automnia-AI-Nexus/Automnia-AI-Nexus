@@ -1611,6 +1611,88 @@ test('Gateway reconnect waits for the parent turn after a subagent result and re
   assert.equal(harness.logs.filter((entry) => /recovered the terminal result for chat run/iu.test(entry.message)).length, 1)
 })
 
+test('Gateway reconnect does not alias an active run to a queued input from the same session', async () => {
+  let firstRunId = ''
+  let secondRunId = ''
+  let startupCalls = 0
+  const harness = createHarness({
+    suppressFinal: true,
+    startup: () => {
+      startupCalls += 1
+      return {
+        messages: [
+          { role: 'user', idempotencyKey: firstRunId, text: 'first accepted input' },
+          { role: 'user', idempotencyKey: secondRunId, text: 'queued second input' },
+        ],
+        inFlightRun: { runId: firstRunId },
+      }
+    },
+  })
+
+  const firstTurn = harness.service.runTurn({
+    agentId: 'agent-queued-reconnect',
+    message: 'first accepted input',
+    sessionId: 'session-queued-reconnect',
+    thinking: 'low',
+    timeoutMs: 5_000,
+    cwd: process.cwd(),
+  })
+  let firstSettled = false
+  const firstResult = firstTurn.then((result) => {
+    firstSettled = true
+    return result
+  })
+  let secondSettled = false
+  let secondResult: Awaited<typeof firstTurn> | undefined
+  const secondTurn = harness.service.runTurn({
+    agentId: 'agent-queued-reconnect',
+    message: 'queued second input',
+    sessionId: 'session-queued-reconnect',
+    thinking: 'low',
+    timeoutMs: 5_000,
+    cwd: process.cwd(),
+  }).then((result) => {
+    secondSettled = true
+    secondResult = result
+    return result
+  })
+
+  try {
+    await waitUntil(() => harness.requests.filter((request) => request.method === 'chat.send').length >= 1)
+    firstRunId = String((harness.requests.find((request) => request.method === 'chat.send')!.params as { idempotencyKey: string }).idempotencyKey)
+    await waitUntil(() => harness.requests.filter((request) => request.method === 'chat.send').length >= 2)
+    secondRunId = String((harness.requests.filter((request) => request.method === 'chat.send')[1]!.params as { idempotencyKey: string }).idempotencyKey)
+
+    harness.clientOptions?.onClose?.(1006, 'gateway restarted with one queued input')
+    await delay(0)
+    harness.clientOptions?.onHelloOk?.({ ok: true })
+    await waitUntil(() => startupCalls === 2)
+    await delay(0)
+
+    harness.clientOptions?.onEvent?.({
+      event: 'chat',
+      payload: { runId: firstRunId, state: 'final', message: { text: 'First run response' } },
+    })
+    await waitUntil(() => firstSettled || secondSettled)
+    assert.equal(firstSettled, true, 'the first run event must settle only the first turn')
+    assert.match(String((await firstResult).stdout), /First run response/)
+    assert.equal(secondSettled, false, 'the queued input remains pending until its own run event')
+
+    harness.clientOptions?.onEvent?.({
+      event: 'chat',
+      payload: { runId: secondRunId, state: 'final', message: { text: 'Second run response' } },
+    })
+    await secondTurn
+    assert.match(String(secondResult?.stdout), /Second run response/)
+    assert.equal(harness.service.runtimeSnapshot().activeRuns, 0)
+  } finally {
+    harness.service.abortRun(firstRunId, 'test cleanup')
+    harness.service.abortRun(secondRunId, 'test cleanup')
+    harness.service.stopClient('test cleanup')
+    await Promise.allSettled([firstResult, secondTurn])
+  }
+})
+
 test('a requester disconnect after Gateway completion does not erase the settled result', async () => {
   const controller = new AbortController()
   let resolveHistory!: (value: unknown) => void
