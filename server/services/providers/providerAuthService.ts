@@ -231,17 +231,8 @@ async function readLegacyJsonState<T>(filePath: string, normalize: (value: unkno
   }
 }
 
-function inferOpenClawAgentIdFromAgentDir(agentDir: string) {
-  const normalized = path.normalize(agentDir)
-  if (path.basename(normalized).toLowerCase() === 'agent') {
-    const parent = path.basename(path.dirname(normalized))
-    if (parent) return parent
-  }
-  return 'main'
-}
-
 function authProfileSqlitePath(agentDir: string) {
-  return path.join(agentDir, 'openclaw-agent.sqlite')
+  return path.join(agentDir, 'automnia-auth-profiles.sqlite')
 }
 
 function normalizeAuthProfileStore(value: Partial<AuthProfileStore> | null | undefined): AuthProfileStore | null {
@@ -318,12 +309,11 @@ function mergeAuthProfileStates(...states: Array<AuthProfileStateStore | null | 
   return merged
 }
 
-function readAuthProfileSqliteJson(agentDir: string, table: 'auth_profile_store' | 'auth_profile_state', keyColumn: 'store_key' | 'state_key', jsonColumn: 'store_json' | 'state_json') {
+function readAuthProfileSqliteJsonFromPath(sqlitePath: string, table: 'auth_profile_store' | 'auth_profile_state', keyColumn: 'store_key' | 'state_key', jsonColumn: 'store_json' | 'state_json') {
   let db: SqliteDatabase | null = null
   try {
     const sqlite = optionalRequire('node:sqlite') as SqliteModule
     if (!sqlite?.DatabaseSync) return null
-    const sqlitePath = authProfileSqlitePath(agentDir)
     if (!existsSync(sqlitePath)) return null
     db = new sqlite.DatabaseSync(sqlitePath, { readOnly: true })
     const row = db.prepare(`SELECT ${jsonColumn} AS json FROM ${table} WHERE ${keyColumn} = ?`).get?.('primary') as { json?: unknown } | undefined
@@ -334,6 +324,14 @@ function readAuthProfileSqliteJson(agentDir: string, table: 'auth_profile_store'
   } finally {
     db?.close?.()
   }
+}
+
+function readAuthProfileSqliteJson(agentDir: string, table: 'auth_profile_store' | 'auth_profile_state', keyColumn: 'store_key' | 'state_key', jsonColumn: 'store_json' | 'state_json') {
+  // Older Automnia versions wrote these tables into OpenClaw's agent database.
+  // Read that legacy location without ever mutating it; new writes use the
+  // dedicated Automnia sidecar so they cannot change OpenClaw schema metadata.
+  return readAuthProfileSqliteJsonFromPath(authProfileSqlitePath(agentDir), table, keyColumn, jsonColumn)
+    ?? readAuthProfileSqliteJsonFromPath(path.join(agentDir, 'openclaw-agent.sqlite'), table, keyColumn, jsonColumn)
 }
 
 function readAuthProfileSqliteStore(agentDir: string): AuthProfileStore | null {
@@ -360,15 +358,6 @@ async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore,
     db = new sqlite.DatabaseSync(authProfileSqlitePath(agentDir))
     db.exec?.('PRAGMA busy_timeout = 5000;')
     db.exec?.(`
-      CREATE TABLE IF NOT EXISTS schema_meta (
-        meta_key TEXT NOT NULL PRIMARY KEY,
-        role TEXT NOT NULL,
-        schema_version INTEGER NOT NULL,
-        agent_id TEXT,
-        app_version TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      );
       CREATE TABLE IF NOT EXISTS auth_profile_store (
         store_key TEXT NOT NULL PRIMARY KEY,
         store_json TEXT NOT NULL,
@@ -381,18 +370,8 @@ async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore,
       );
     `)
     const now = Date.now()
-    const agentId = inferOpenClawAgentIdFromAgentDir(agentDir)
     db.exec?.('BEGIN IMMEDIATE;')
     try {
-      db.prepare(`
-        INSERT INTO schema_meta (meta_key, role, schema_version, agent_id, app_version, created_at, updated_at)
-        VALUES ('primary', 'agent', 1, ?, NULL, ?, ?)
-        ON CONFLICT(meta_key) DO UPDATE SET
-          role = 'agent',
-          schema_version = 1,
-          agent_id = excluded.agent_id,
-          updated_at = excluded.updated_at
-      `).run?.(agentId, now, now)
       db.prepare(`
         INSERT INTO auth_profile_store (store_key, store_json, updated_at)
         VALUES ('primary', ?, ?)
@@ -417,7 +396,7 @@ async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore,
       throw error
     }
   } catch (error) {
-    console.warn(`[auth] failed to write OpenClaw SQLite auth profile store for ${agentDir}:`, error)
+    console.warn(`[auth] failed to write Automnia SQLite auth profile store for ${agentDir}:`, error)
   } finally {
     db?.close?.()
   }
