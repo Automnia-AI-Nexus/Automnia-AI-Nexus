@@ -10,6 +10,7 @@ const { ensureMissingSessionStoreRecovery } = require('./lib/session-store-missi
 const { ensureRestartResumeCustodyRetry } = require('./lib/restart-resume-custody-retry-patch.cjs')
 const { applyManagedGatewayReloadPolicy } = require('./lib/openclaw-managed-gateway-reload.cjs')
 const { applyManagedGatewayPerformance } = require('./lib/openclaw-managed-gateway-performance.cjs')
+const { ensureOpenClawStartupTraceAuthPhases } = require('./lib/openclaw-startup-trace-auth-phases-patch.cjs')
 const { applyAgentSchemaRepair } = require('./lib/openclaw-agent-schema-repair-patch.cjs')
 const { patchGoogleGeminiOnboardingDefault } = require('./lib/google-gemini-onboarding-default.cjs')
 const { patchAutomniaCloud424FailoverDist } = require('./lib/openclaw-automnia-cloud-failover-patch.cjs')
@@ -1224,6 +1225,7 @@ async function main() {
   }
   ensureGatewayLifecycleStartupImportIsDeferred()
   ensureGatewayManagedSidecarStartupGrace()
+  ensureOpenClawStartupTraceAuthPhases(vendorRoot)
   ensureAutomniaRelayThoughtSignatureSupport()
   ensureAutomniaRelayRetrySafetySupport()
   ensureAutomniaRelayCompactContextSupport()

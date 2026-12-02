@@ -736,3 +736,28 @@
   `docs/automnia-100-upgrade-sprint.md` through 06:15 EST. The direct push is
   pending the current-head main Control Plane result and a final origin/main
   sync.
+
+## T-061 Expose Gateway auth startup subphase timings (2026-12-02 07:25 EST)
+
+- Start-of-pulse origin/main was `2ede6056`; the T-060 lease had expired. The
+  separate root checkout still has unrelated edits and the live Gateway is
+  owned by that checkout, so it remains untouched.
+- Historical startup traces show `config.auth` taking roughly 22–77 seconds,
+  but the bundled Gateway filtered its already-measured auth subphases from
+  startup progress. Added a strict, idempotent vendor patch that exposes nine
+  fixed subphase names and durations. It does not emit auth values or resolver
+  output and fails closed if the bundle shape changes.
+- Validation: focused patch tests 2/2; generated OpenClaw startup trace
+  contains all nine auth subphases; OpenClaw vendor preparation; integration
+  matrix 177/177 with 20 adapter contracts; agent-turn Control Plane smoke;
+  OpenClaw smoke suite including post-upgrade readiness; changed-file lint,
+  syntax checks, and `git diff --check` pass.
+- Read-only Control Center and Gateway probes were healthy earlier in the
+  pulse. Runtime status authentication returned 401, so active run count is
+  unknown; no restart or provider-backed turn was attempted. No startup
+  performance reduction is claimed yet; the next safe cold start can identify
+  the dominant auth subphase.
+- T-061 owns `scripts/prepare-openclaw-vendor.cjs`,
+  `scripts/lib/openclaw-startup-trace-auth-phases-patch.cjs`,
+  `tests/openclawStartupTraceAuthPhasesPatch.test.cjs`, and this record through
+  08:30 EST. Direct push follows a fresh origin/main sync; no PR is planned.
