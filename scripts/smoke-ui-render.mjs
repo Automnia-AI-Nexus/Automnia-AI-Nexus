@@ -726,17 +726,16 @@ async function inspectActivityNameBoundary(window, viewport) {
     "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Activity name boundary test')",
     "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
     "  for (let i=0; i<60 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(100)",
-    "  const name = document.querySelector('.dy-work-timeline__agent')?.textContent.trim() || ''",
+    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
+    "  const name = document.querySelector('.dy-chat-profile[aria-pressed=\"true\"] .dy-chat-profile__name')?.textContent.trim() || ''",
     "  if (!name) return { attempted:false, reason:'activity agent missing' }",
     "  const path = '/api/ui-smoke/activity-progress?name=' + encodeURIComponent(name) + '&status='",
     "  const prefixResponse = await fetch(path + 'prefix', { method:'POST' }); await wait(200)",
     "  const expected = name + '-backed review is running.'",
-    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
-    "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
-    "  const prefixText = visual?.textContent.trim() || ''",
+    "  const prefixText = announcement?.textContent.trim().slice(name.length).trim() || ''",
     "  const prefixPreserved = prefixText === expected && announcement?.textContent.trim() === name + ' ' + expected",
     "  const emptyResponse = await fetch(path + 'name-only', { method:'POST' }); await wait(200)",
-    "  const fallbackText = visual?.textContent.trim() || ''",
+    "  const fallbackText = announcement?.textContent.trim().slice(name.length).trim() || ''",
     "  const fallbackVisible = fallbackText === 'is working' && announcement?.textContent.trim() === name + ' is working'",
     '  return { attempted:true, prefixSent:prefixResponse.ok, emptySent:emptyResponse.ok, name, prefixText, prefixPreserved, fallbackText, fallbackVisible }',
     '})()',
@@ -798,59 +797,55 @@ async function inspectActivityAnnouncement(window, viewport) {
     "  if (!response.ok) return { attempted:false, reason:'fixture stream missing', status:response.status }",
     "  for (let i=0; i<30 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(50)",
     "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
-    "  const visual = document.querySelector('.dy-work-timeline__current-text')",
-    "  if (!announcement || !visual) return { attempted:false, reason:'activity heading missing' }",
+    "  const thinking = document.querySelector('.dy-work-timeline__thinking')",
+    "  if (!announcement) return { attempted:false, reason:'activity announcement missing' }",
     '  await wait(120)',
+    "  const initialAnnouncement = announcement.textContent.trim()",
+    "  const initialFull = initialAnnouncement.endsWith('is reviewing the requested changes carefully.')",
     '  if (' + JSON.stringify(Boolean(process.env.AUTOMNIA_UI_ACTIVITY_INITIAL_MOTION)) + ') {',
-    "    const firstFull = visual.textContent.trim() === 'is reviewing the requested changes carefully.' && announcement.textContent.trim().endsWith('is reviewing the requested changes carefully.')",
-    "    const firstText = visual.textContent.trim(); await wait(180); const firstStable = visual.textContent.trim() === firstText",
+    '    const firstText = announcement.textContent.trim(); await wait(180); const firstStable = announcement.textContent.trim() === firstText',
     "    const nextResponse = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(120)",
-    "    const secondFull = visual.textContent.trim() === 'is checking the completed changes carefully.' && announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
-    '    return { attempted:true, initialReduced:{ firstFull, firstStable, secondFull, nextSent:nextResponse.ok } }',
+    "    const secondFull = announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
+    '    return { attempted:true, initialReduced:{ initialFull, firstStable, secondFull, nextSent:nextResponse.ok } }',
     '  }',
-    "  const initialAnnouncement = announcement.textContent.trim(), initialVisual = visual.textContent.trim()",
     '  const changes = []',
     '  const observer = new MutationObserver(() => changes.push(announcement.textContent.trim()))',
     '  observer.observe(announcement, { subtree:true, childList:true, characterData:true })',
     '  await wait(400)',
     "  const firstAnnouncementStable = changes.length === 0 && announcement.textContent.trim() === initialAnnouncement",
-    "  const visualContinued = visual.textContent.trim() !== initialVisual",
     "  response = await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
-    '  for (let i=0; i<30 && changes.length === 0; i++) await wait(50)',
+    "  for (let i=0; i<30 && !announcement.textContent.trim().endsWith('is checking the completed changes carefully.'); i++) await wait(50)",
     '  await wait(400); observer.disconnect()',
     "  const finalAnnouncement = announcement.textContent.trim()",
     '  let motion = null',
     '  if (' + JSON.stringify(process.env.AUTOMNIA_UI_ACTIVITY_MOTION_FIXTURE === '1') + ') {',
     "    document.documentElement.dataset.duiMotion = 'reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
     '    await wait(120)',
-    "    const appReducedCurrent = visual.textContent.trim() === 'is checking the completed changes carefully.'",
+    "    const appReducedCurrent = announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
     "    await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' }); await wait(120)",
-    "    const appReducedNext = visual.textContent.trim() === 'is reviewing the requested changes carefully.'",
+    "    const appReducedNext = announcement.textContent.trim().endsWith('is reviewing the requested changes carefully.')",
     "    document.documentElement.dataset.duiMotion = 'standard'; window.dispatchEvent(new Event('automnia:ui-settings-applied'))",
     "    await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' }); await wait(180)",
-    "    const resumedText = visual.textContent.trim()",
-    "    const appStandardResumed = resumedText !== 'is checking the completed changes carefully.' && resumedText.length > 0",
-    '    motion = { appReducedCurrent, appReducedNext, appStandardResumed, resumedText }',
+    "    const appStandardResumed = announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
+    '    motion = { appReducedCurrent, appReducedNext, appStandardResumed }',
     '  }',
-    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, firstAnnouncementStable, visualContinued, finalAnnouncement, changes, motion }",
+    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, initialFull, thinkingVisible:Boolean(thinking && thinking.textContent.includes('Thinking')), firstAnnouncementStable, finalAnnouncement, changes, motion }",
     '})()',
   ].join('\n'))
   if (result.initialReduced) {
     window.destroy()
     const initial = result.initialReduced
-    return { label: viewport.label, ok: Boolean(initial.firstFull && initial.firstStable && initial.secondFull && initial.nextSent), activityAnnouncement: result }
+    return { label: viewport.label, ok: Boolean(initial.initialFull && initial.firstStable && initial.secondFull && initial.nextSent), activityAnnouncement: result }
   }
   if (result.motion) {
     await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
     await new Promise((resolve) => setTimeout(resolve, 120))
-    const osReducedText = await window.webContents.executeJavaScript("document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''")
-    result.motion.osReducedCurrent = osReducedText === 'is checking the completed changes carefully.'
-    result.motion.osReducedText = osReducedText
+    result.motion.osReducedCurrent = await window.webContents.executeJavaScript("document.querySelector('.dy-work-timeline__announcement')?.textContent.trim().endsWith('is checking the completed changes carefully.') || false")
     result.motion.osReducedNext = await window.webContents.executeJavaScript([
       '(async () => {',
       "  await fetch('/api/ui-smoke/activity-progress?status=first', { method:'POST' })",
       '  await new Promise(resolve => setTimeout(resolve, 120))',
-      "  return document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() === 'is reviewing the requested changes carefully.'",
+      "  return document.querySelector('.dy-work-timeline__announcement')?.textContent.trim().endsWith('is reviewing the requested changes carefully.') || false",
       '})()',
     ].join('\n'))
     await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
@@ -859,23 +854,19 @@ async function inspectActivityAnnouncement(window, viewport) {
       '(async () => {',
       "  await fetch('/api/ui-smoke/activity-progress?status=second', { method:'POST' })",
       '  await new Promise(resolve => setTimeout(resolve, 180))',
-      "  const text = document.querySelector('.dy-work-timeline__current-text')?.textContent.trim() || ''",
-      "  return text.length > 0 && text !== 'is checking the completed changes carefully.'",
+      "  return document.querySelector('.dy-work-timeline__announcement')?.textContent.trim().endsWith('is checking the completed changes carefully.') || false",
       '})()',
     ].join('\n'))
     result.motion.finishedCleanly = await window.webContents.executeJavaScript([
       '(async () => {',
       "  const response = await fetch('/api/ui-smoke/activity-finish', { method:'POST' })",
       "  for (let i=0; i<50 && document.querySelector('.dy-work-timeline__announcement'); i++) await new Promise(resolve => setTimeout(resolve, 50))",
-      "  const current = document.querySelector('.dy-work-timeline__current')",
-      "  const text = current?.textContent.trim() || ''",
-      '  await new Promise(resolve => setTimeout(resolve, 300))',
-      "  return response.ok && !document.querySelector('.dy-work-timeline__announcement') && current?.dataset.streaming === 'false' && current.textContent.trim() === text",
+      "  return response.ok && !document.querySelector('.dy-work-timeline__announcement')",
       '})()',
     ].join('\n'))
   }
   window.destroy()
-  const ok = result.attempted && result.progressSent && result.firstAnnouncementStable && result.visualContinued
+  const ok = result.attempted && result.progressSent && result.initialFull && result.thinkingVisible && result.firstAnnouncementStable
     && result.initialAnnouncement.endsWith('is reviewing the requested changes carefully.')
     && result.finalAnnouncement.endsWith('is checking the completed changes carefully.')
     && result.changes.length === 1
@@ -1158,11 +1149,9 @@ async function inspectWorkspaceNavigation(window) {
     "    const busyStatus = commandConsole ? commandConsole.querySelector('.dy-command-busy-status') : null",
     "    const traceChip = commandConsole ? commandConsole.querySelector('button.dy-command-message-chip.is-trace') : null",
     "    const evidencePreview = commandConsole ? commandConsole.querySelector('.dy-command-evidence-preview') : null",
-    "    const thinkingBody = commandConsole ? commandConsole.querySelector('.dy-command-message-body[data-body-state=\"thinking\"]') : null",
-    "    const thinkingDots = thinkingBody ? thinkingBody.querySelector('.dy-command-thinking-dots') : null",
-    "    const progressBody = commandConsole ? commandConsole.querySelector('.dy-command-message-body[data-body-state=\"progress\"]') : null",
-    "    const activityPanel = commandConsole ? commandConsole.querySelector('.dy-command-activity-panel') : null",
-    "    const thinkingCta = commandConsole ? commandConsole.querySelector('.dy-command-response-cta[data-state=\"thinking\"]') : null",
+    "    const activityTimeline = commandConsole ? commandConsole.querySelector('.dy-work-timeline--live') : null",
+    "    const activityTimelineStatus = activityTimeline ? activityTimeline.querySelector('.dy-work-timeline__announcement') : null",
+    "    const thinkingDots = activityTimeline ? activityTimeline.querySelector('.dy-work-timeline__thinking-dots') : null",
     "    const conversationSearchButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Search conversation\"]') : null",
     "    const conversationSearchPanel = commandConsole ? commandConsole.querySelector('#agent-chat-history-search') : null",
     "    const visibleText = commandConsole ? commandConsole.innerText.replace(/\\s+/g, ' ').trim() : ''",
@@ -1198,15 +1187,12 @@ async function inspectWorkspaceNavigation(window) {
     "      evidencePreviewOpen: evidencePreview ? Boolean(evidencePreview.open) : false,",
     "      evidencePreviewAriaLabel: evidencePreview ? evidencePreview.getAttribute('aria-label') || '' : '',",
     "      evidenceSummaryText: evidencePreview ? evidencePreview.querySelector('summary')?.textContent.replace(/\\s+/g, ' ').trim() || '' : '',",
-    "      thinkingBodyPresent: Boolean(thinkingBody),",
-    "      thinkingBodyText: thinkingBody ? thinkingBody.textContent.replace(/\\s+/g, ' ').trim() : '',",
+    "      activityTimelinePresent: Boolean(activityTimeline),",
+    "      activityTimelineStatusRole: activityTimelineStatus ? activityTimelineStatus.getAttribute('role') || '' : '',",
+    "      activityTimelineAriaLive: activityTimelineStatus ? activityTimelineStatus.getAttribute('aria-live') || '' : '',",
+    "      activityTimelineStatusText: activityTimelineStatus ? activityTimelineStatus.textContent.replace(/\\s+/g, ' ').trim() : '',",
     "      thinkingDotsPresent: Boolean(thinkingDots),",
-    "      thinkingDotsCount: thinkingDots ? thinkingDots.querySelectorAll('span').length : 0,",
-    "      progressBodyPresent: Boolean(progressBody),",
-    "      progressBodyText: progressBody ? progressBody.textContent.replace(/\\s+/g, ' ').trim() : '',",
-    "      activityPanelPresent: Boolean(activityPanel),",
-    "      activityPanelText: activityPanel ? activityPanel.textContent.replace(/\\s+/g, ' ').trim() : '',",
-    "      thinkingCtaPresent: Boolean(thinkingCta),",
+    "      thinkingDotsCount: thinkingDots ? thinkingDots.querySelectorAll('i').length : 0,",
     "      gatewayAcceptedVisible: /Gateway accepted the live chat run\\./.test(visibleText),",
     "      runTraceVisible: /\\brun\\s+ui-smoke-run\\b/i.test(visibleText),",
       "      messagesRole: messages ? messages.getAttribute('role') || '' : '',",
@@ -1354,8 +1340,8 @@ async function inspectAgentChatMode(window) {
     "      else agentPicker.value = agentOption.value",
     "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
     "    }",
-    "    await waitFor(() => commandConsole?.querySelector('.dy-command-console__subtitle')?.textContent.includes('Direct chat'))",
-    "    const directTargetSelected = Boolean(agentOption && agentPicker?.value === agentOption.value && commandConsole?.querySelector('.dy-command-console__subtitle')?.textContent.includes('Direct chat'))",
+    "    const selectedProfile = () => Array.from(commandConsole?.querySelectorAll('.dy-chat-profile:not(.dy-chat-profile--party)') || []).find((button) => button.querySelector('.dy-chat-profile__name')?.textContent?.trim() === agentOption?.textContent?.trim())",
+    "    const directTargetSelected = Boolean(agentOption && await waitFor(() => agentPicker?.value === agentOption.value && selectedProfile()?.getAttribute('aria-pressed') === 'true'))",
     "    const previousOverflow = document.body.style.overflow",
     "    const openButton = commandConsole?.querySelector('button[aria-label=\"Open full-screen chat\"]')",
     "    openButton?.focus()",
@@ -1392,6 +1378,8 @@ async function inspectAgentChatMode(window) {
     "    const result = {",
     "      attempted: Boolean(commandConsole && agentPicker && openButton),",
     "      directTargetSelected,",
+    "      agentPickerValue: agentPicker?.value || '',",
+    "      selectedProfilePressed: selectedProfile()?.getAttribute('aria-pressed') || '',",
     "      fullScreenOpened: Boolean(fullScreenPanel),",
     "      fullScreenRect: fullScreenRect ? { left: fullScreenRect.left, top: fullScreenRect.top, width: fullScreenRect.width, height: fullScreenRect.height } : null,",
     "      viewportRect: { width: window.innerWidth, height: window.innerHeight },",
@@ -2105,11 +2093,19 @@ async function inspectViewport(viewport) {
   ))
   const agentsNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-agents')
   const agentLayout = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')?.agentLayout
+  const chatTitleRect = agentLayout?.chatTitleRect
+  const chatConnectionRect = agentLayout?.chatConnectionRect
+  const chatHeaderLabelsDoNotOverlap = Boolean(chatTitleRect && chatConnectionRect && (
+    chatTitleRect.right <= chatConnectionRect.left + 1
+      || chatConnectionRect.right <= chatTitleRect.left + 1
+      || chatTitleRect.bottom <= chatConnectionRect.top + 1
+      || chatConnectionRect.bottom <= chatTitleRect.top + 1
+  ))
   const chatNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')
   const agentLayoutOk = Boolean(agentsNavItem?.registryOnly && chatNavItem?.commandConsole?.present)
   const commandConsoleOk = Boolean(chatNavItem?.commandConsole?.present)
     && chatNavItem.commandConsole.hasTextarea
-    && agentLayout?.chatTitleRect?.right <= agentLayout?.chatConnectionRect?.left + 1
+    && chatHeaderLabelsDoNotOverlap
     && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.left >= agentLayout?.chatTitleRect?.right - 1)
     && chatNavItem.commandConsole.textareaAriaLabel === 'Command console message'
     && chatNavItem.commandConsole.sendButtonPresent
@@ -2136,8 +2132,10 @@ async function inspectViewport(viewport) {
     && !chatNavItem.commandConsole.evidencePreviewOpen
     && chatNavItem.commandConsole.evidencePreviewAriaLabel === ''
     && chatNavItem.commandConsole.evidenceSummaryText === ''
-    && !chatNavItem.commandConsole.activityPanelPresent
-    && !chatNavItem.commandConsole.thinkingCtaPresent
+    && chatNavItem.commandConsole.activityTimelinePresent
+    && chatNavItem.commandConsole.activityTimelineStatusRole === 'status'
+    && chatNavItem.commandConsole.activityTimelineAriaLive === 'polite'
+    && chatNavItem.commandConsole.activityTimelineStatusText.length > 0
     && !chatNavItem.commandConsole.gatewayAcceptedVisible
     && !chatNavItem.commandConsole.runTraceVisible
     && chatNavItem.commandConsole.messagesRole === 'log'

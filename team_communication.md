@@ -5,7 +5,7 @@
 - Planned Shift Duration: 8-hour authorized shift window (60m working intervals, staggered 30m breaks)
 - Shared Workspace: `C:\Users\hotbo\Downloads\new`
 - Master Directive: `C:\Users\hotbo\Downloads\new\AUTOMNIA_TEAM_DIRECTIVE.md`
-- Current Date/Time: 2026-11-30 18:25 EST
+- Current Date/Time: 2026-12-02 02:48 EST
 
 ## 2. Agent Status
 | Agent | Agent ID | Role | Execution State | Last Heartbeat | Current Task |
@@ -58,6 +58,8 @@
 | T-039 | Codex current sprint | P2 | COMPLETED | Removed the activity heading's synchronous effect state updates while preserving streaming, reduced motion and completion behavior; isolated Electron fixtures and lint passed. | `src/components/monitor/AgentResponseActivityTimeline.tsx` |
 | T-040 | Codex current sprint | P1 | COMPLETED | Verified Agent Chat final-event completion across every UTF-8/CRLF split, ignoring trailing output and releasing the reader. | `tests/agentTurnStreamCleanup.test.ts` |
 | T-041 | Codex current sprint | P1 | RUNNING | User continued the Gateway speed and agent-functionality sprint into an ongoing 30-minute reliability pulse. Preserve prior turn-preparation work; prioritize measured startup delays, avoid unnecessary restarts on hot settings, keep passive approval polling from starting an unhealthy Gateway, recover errored WebSockets promptly without replaying accepted work, verify startup and agent-turn paths, and push focused commits on the shared branch. Open follow-up PRs after merged batches, then continue finding roughly 10 evidence-backed defects per pulse toward the user's roughly 40-item target, keeping only independently verified fixes. | Gateway lifecycle/chat services and tests, hot-settings routes and tests, `scripts/smoke-openclaw-integration-matrix.mjs`, related files |
+| T-054 | Codex current pulse | P1 | RUNNING | Keep an established Gateway client alive across transient WebSocket reconnect failures until the bounded readiness wait expires; preserve initial handshake behavior. | server/services/gateway/gatewayChatService.ts, tests/gatewayChatService.test.ts |
+| T-055 | Codex current pulse | P1 | RUNNING | Resolve the current-main CI lint regression in the agent activity timeline by removing synchronous effect state updates while preserving reduced-motion announcements; keep the isolated renderer smoke aligned with the latest markup. | src/components/monitor/AgentResponseActivityTimeline.tsx, scripts/smoke-ui-render.mjs |
 
 ## 4. Active Task Ownership
 - `T-014`, `T-018`, `T-022`: Completed & verified by `engineering-senior-developer` (Marcus Vance); file locks released; queued for peer review (`H-003`, `H-004`).
@@ -81,12 +83,19 @@
 - `T-049`: Completed; PR #196 merged to main as `36ec6e99` after current-head checks passed.
 - `T-051`: Completed; PR #197 merged to main as `90c2d775` after current-head PR checks passed.
 - `T-052`: Completed and released; PR #198 merged to `main` as `b90f5b38` after current-head PR checks passed and post-merge Cross-Platform Quality and Control Plane CI passed.
-- `T-053`: Owned by the current Codex execution; preserve capped exponential recovery backoff when the desktop API child repeatedly becomes ready and then exits before a stability window.
+- `T-053`: Completed and released; PR #199 merged to main as e2f611c1 after all current-head PR checks passed. Post-merge Control Plane CI is still running.
+- `T-054`: Owned by the current Codex execution; fix the reproduced Gateway reconnect readiness replacement race and land it on current main.
+- `T-055`: Owned by the current Codex execution; repair the main-branch lint regression from the latest activity timeline update so hosted verification can pass.
 - `T-050`: Closed after source audit; `electron/main.cjs` does not assign a Gateway child, so the suspected force-kill path is unreachable in the current desktop lifecycle. No code change was justified.
+- `T-059`: Owned by the current Codex execution; reduce packaged first-launch OpenClaw runtime staging so startup does not recursively copy immutable plugin trees.
 
 ## 5. Active File Ownership (Renewable Leases)
 | File Path | Owner | Lease Acquired | Lease Expires | Purpose |
 |-----------|-------|----------------|---------------|---------|
+| `electron/main.cjs` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 replace eager immutable OpenClaw extension-tree traversal with targeted writable overlay staging |
+| `tests/desktopShutdown.test.ts` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 regression coverage for writable plugin overlays and immutable directory links |
+| `docs/automnia-100-upgrade-sprint.md` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 evidence and measured package-startup result |
+| `team_communication.md` | `Codex current execution` | 02:34 EST | 03:45 EST | T-059 ownership, CI failure evidence, commit and handoff |
 | `server/routes/skillRoutes.ts` | `engineering-senior-developer` | 22:32 EST | 23:32 EST | T-023 CLI flag-injection guards, `agentId`/version containment, preview+review confirmation fix & diagnostic redaction |
 | `tests/skillRoutes.test.ts` | `engineering-senior-developer` | 22:32 EST | 23:32 EST | T-023 security, validation & confirmation regression tests |
 | `server/routes/partyManagementRoutes.ts` | `hn-coordinator` | 19:08 EST | 20:08 EST | T-020 security, LFI/symlink containment, CLI flag & retired-agent hardening |
@@ -176,10 +185,20 @@
 | `tests/desktopShutdown.test.ts` | Released | 17:37 EST | 18:04 EST | T-052 tray recovery regression merged in PR #198 (`b90f5b38`) |
 | `docs/automnia-100-upgrade-sprint.md` | Released | 17:37 EST | 18:04 EST | T-052 candidate 94 evidence merged in PR #198 (`b90f5b38`) |
 | `team_communication.md` | Released | 17:37 EST | 18:04 EST | T-052 merged status and T-053 handoff recorded under shared file lock |
-| `electron/main.cjs` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 retain retry backoff across short-lived ready API children |
-| `tests/desktopShutdown.test.ts` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 repeated-ready-flap regression coverage |
-| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 candidate 94 evidence |
-| `team_communication.md` | Codex current pulse | 18:04 EST | 18:40 EST | T-053 ownership, evidence and validation handoff |
+| `electron/main.cjs` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 retain retry backoff across short-lived ready API children |
+| `tests/desktopShutdown.test.ts` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 repeated-ready-flap regression coverage |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 candidate 94 evidence |
+| `team_communication.md` | Released | 18:04 EST | 18:40 EST | T-053; PR #199 merged as e2f611c1 ownership, evidence and validation handoff |
+| `server/services/gateway/gatewayChatService.ts` | Released | 18:40 EST | 19:10 EST (expired) | T-054 initial patch committed and pushed idempotent readiness transition across transient WebSocket reconnect failures |
+| `tests/gatewayChatService.test.ts` | Released | 18:40 EST | 19:10 EST (expired) | T-054 initial patch committed and pushed bounded reconnect wait regression coverage |
+| `docs/automnia-100-upgrade-sprint.md` | Released | 18:40 EST | 19:10 EST (expired) | T-054 initial patch committed and pushed candidate evidence and verification |
+| `team_communication.md` | Released | 18:40 EST | 19:10 EST (expired) | T-054 initial patch committed and pushed ownership and pulse handoff |
+| `server/services/gateway/gatewayChatService.ts` | Codex current pulse | 00:10 EST | 00:40 EST | T-054 cherry-pick against current origin/main and PR verification |
+| `tests/gatewayChatService.test.ts` | Codex current pulse | 00:10 EST | 00:40 EST | T-054 current-main reconnect regression validation |
+| `src/components/monitor/AgentResponseActivityTimeline.tsx` | Codex current pulse | 00:10 EST | 00:40 EST | T-055 remove lint-failing synchronous effect state changes while preserving announcements |
+| `scripts/smoke-ui-render.mjs` | Codex current pulse | 00:10 EST | 00:40 EST | T-055 align isolated activity renderer smoke with the current timeline markup |
+| `docs/automnia-100-upgrade-sprint.md` | Codex current pulse | 00:10 EST | 00:40 EST | T-054/T-055 evidence and verification |
+| `team_communication.md` | Codex current pulse | 00:10 EST | 00:40 EST | T-054/T-055 ownership, CI evidence, and handoff |
 ## 6. Agent Communication
 - Latest T-041 pulse: PR #173 merged to `main` as `ec09c080`. On default chat-enabled startup, the standby Gateway client owns the health/lifecycle ensure, removing the duplicate readiness path; process-only autostart remains when chat is disabled. Focused runtime-action smoke, 41 Gateway chat service tests, app/server/Electron typecheck, the OpenClaw smoke suite, changed-file lint, and server build passed locally. All current hosted checks passed. No live Gateway restart or provider-backed turn was run.
 - Current T-041 follow-up: PR #174 (`codex/gateway-polling-tab-gate-20261130`) merged to `main` as `7540b5c5`. It pauses the mounted Agent Chat runtime summary poll while Chat is hidden, routes passive settings/session cleanup through healthy-only client acquisition, and reuses the known-unhealthy billing startup probe. A deterministic stale-child regression first reproduced the issue: delayed output and errors from replaced PID 4243 added false `ready` and `failed` phases to PID 4244 startup. The lifecycle callbacks now ignore replaced children. Focused lifecycle tests passed 35/35, server typecheck, changed-file lint, lifecycle smoke, and server build passed. No live Gateway restart or provider-backed turn was performed.
@@ -628,3 +647,53 @@
 - The first hosted PR checks found one cross-platform fixture omission: the real-worker cleanup test runs on Unix (Windows skips it), and its isolated supervisor context lacked the new stability-timer state. Added that state to the fixture. Local full coverage now passes 1,206, fails 0, skips 1; Electron typecheck, targeted ESLint, and the isolated Electron E2E smoke also pass. The 913cfffc hosted attempt failed at this fixture; rerun current-head checks after this correction.
 - No live Gateway/desktop restart or provider-backed agent turn was performed.
 - Work is on `codex/gateway-flap-backoff-20261130` based on `b90f5b38`; PR #199 remains open and mergeable, with current-head hosted checks pending after the fixture correction. T-053 file leases remain active through 18:40 EST.
+
+## T-054 Current pulse (2026-11-30 18:40 EST)
+
+- PR #199 merged to main as e2f611c1. The reconnect readiness regression was reproduced: after a healthy Gateway Chat client disconnected, the first failed reconnect handshake rejected the readiness promise, causing ensureClient() to replace a client that was still within its retry window. The regression failed before the fix.
+- Reconnect errors now preserve the pending readiness promise; it is reset only on the first ready-to-reconnecting transition. Initial non-transport handshake failures still fail fast, and the caller retains its bounded wait before replacement.
+- On the original e2f611c1 base, Gateway Chat and lightweight client tests passed 59/59; full coverage passed 1,207 with one platform skip; server typecheck, targeted lint, Gateway Chat and agent-turn smokes, and diff check passed. After main advanced, 1f7438ca was cherry-picked as 92ab6a8d onto fresh branch codex/gateway-reconnect-ready-gate-20261202 at ddd05604. Focused current-base suites passed 60/60; T-055 records current full validation.
+- No live Gateway restart or provider-backed turn was run. T-054 leases were released at T-055 handoff. The old source branch was not rewritten.
+## T-055 Current pulse (2026-12-02 00:10 EST)
+
+- Start-of-pulse origin/main was ddd05604 with no open Gateway PR. The two latest main CI runs, Control Plane 46807484719 and Cross-Platform Quality 46807484757, both failed at lint on AgentResponseActivityTimeline.tsx:164 (react-hooks/set-state-in-effect). Source inspection showed the typewriter only fed a visually hidden aria-live element; the visible empty-stream state already displays Thinking.
+- Removed hidden per-character status timers, state, and reduced-motion subscriptions. This prevents redundant React renders and repeated partial screen-reader announcements, and resolves the synchronous effect state update. The live region now receives one complete status per source update. Visible Thinking and activity groups remain intact. Updated the UI smoke to validate complete stable announcements, one mutation per status update, fallback behavior, and app/OS reduced-motion settings against the actual hidden live region. The name-boundary fixture now reads the selected profile.
+- Verification on current main plus T-054: full unit coverage 1,228 passed, 0 failed, 1 platform-dependent skip; client build; app/server/Electron typechecks; repository-wide ESLint; UI activity announcement and name-boundary smokes; Gateway Chat and agent-turn control-plane smokes; and git diff --check all passed. UI smokes used the newly built client and desktop Electron fixture. No live Gateway restart or provider-backed turn was run.
+- PR #203 is open from codex/gateway-reconnect-ready-gate-20261202 based on origin/main ddd05604. GitHub initially reported the PR mergeable; Control Plane, Ubuntu/macOS, architecture, and report checks are running. T-055 code and documentation changes are pushed. The root checkout's unrelated edits remain untouched. T-055 file leases were released at 00:34 EST after push and PR creation.## T-056 Defer Plugins-only CSS to the lazy workspace (2026-12-02 00:39 EST)
+
+- PR #203 checks on previous head d3659347 failed source validation on Linux/macOS because smoke:shell-production-ui found 166-plugin-professional-layout.css in the global cascade after the expected final layer. The same failure reproduced locally before the fix. PluginsPanel is React.lazy-loaded, but this 14 KB Plugins-only stylesheet was imported by src/automnia-app-theme.css, putting it in the eager application theme.
+- Moved the stylesheet import to the lazy PluginsPanel module and strengthened the production-shell smoke to require that location while forbidding the import from the global theme. The smoke now passes. Client build and app typecheck pass, repository-wide ESLint and diff check pass; Vite emits the stylesheet in PluginsPanel CSS (12.33 KB, 1.62 KB gzip).
+- Architecture and report jobs on d3659347 failed at artifact upload with GitHub Actions storage quota exceeded. A read-only API query counted 842 active artifacts totaling about 220 GB; the largest include 6.4 GB macOS public-release candidates retained for 90 days. No artifact has been deleted and no upload failure is being suppressed. Those required checks remain blocked until the repository's Actions artifact quota has capacity.
+- T-056 source fix was pushed to PR #203 as 8b804f47. Its Linux and macOS source/build checks passed; architecture/report uploads still fail at the exhausted Actions storage quota. T-056 code and board leases are released at 00:53 EST. Root checkout user changes remain untouched.
+## T-057 Make the plugin install source smoke line-ending independent (2026-12-02 00:53 EST)
+
+- The current PR #203 Control Plane run 46819363797 passed lint, all three TypeScript project checks, and multiple hardening smokes, then failed at smoke:plugin-install-service. Its regex could not extract repairCodexPluginPostInstallState from Windows-checked-out controlPlane.ts because it expected LF-only blank lines. The source function contains schedulePluginGatewayRestart with gateNewTurns and quietDuringAgentRunDrain as required; this is a smoke portability defect, not a production behavior regression.
+- Reproduced the same failure locally on the Windows worktree. Normalize CRLF input in the smoke's shared source reader so its source contracts work on Windows and Unix without weakening assertions.
+- T-057 leases only scripts/smoke-plugin-install-service.ts, docs/automnia-100-upgrade-sprint.md, and team_communication.md through 01:22 EST. No server source or T-056 files are claimed. The PR's architecture/report upload blocker remains separate.
+
+## T-058 Preserve architecture CI evidence without artifact storage (2026-12-02 01:05 EST)
+
+- PR #203 architecture and report jobs completed the boundary and route-inventory checks and generated the same Markdown report, then failed only on final artifact upload because repository Actions storage is over quota. Repository search found no consumers of the named architecture artifact; both workflows only upload it.
+- Kept both architecture verification commands and report generation; each workflow now appends its generated Markdown to the Actions job summary instead of uploading the same unused artifact. The latest Control Plane run also finished every validation and packaged smoke, then failed only while uploading release evidence under the same quota outage. It now publishes a file/size inventory in the summary and attempts the downloadable evidence artifact as best-effort, so missing generated evidence still fails before upload while storage outages do not turn successful validation into a red check.
+- Local verification: architecture and route-inventory smokes pass; all three workflow files parse as YAML; report generation produces 22,571 bytes; plugin-install and production-shell smokes, full app/server/Electron typechecks, repository lint, client build, and focused activity/name-boundary desktop fixtures pass. The broad all-viewports `smoke:ui` returned `ok:false` in its standalone app fixture, which showed a reconnecting Gateway and unavailable plugin registry. The separate read-only local API health, Gateway `/healthz`, and `/readyz` checks returned 200, with readiness true; no live restart or provider-backed turn was run, and the broad fixture result is not treated as live Gateway health evidence.
+- While T-058 was active, `origin/main` advanced from ddd05604 to 0d75c65f, including merged PR #204 and two Telegram routing commits. The current PR branch includes that head through a no-rewrite merge. Conflict resolution retains main's visible activity status treatment and full screen-reader announcement, while the production-shell smoke continues to enforce lazy Plugins CSS.
+- T-057 line-ending fix is committed and pushed as a68b0d76. T-058 owns .github/workflows/control-plane-ci.yml, both architecture workflows, docs/automnia-100-upgrade-sprint.md, team_communication.md, scripts/smoke-shell-production-ui.ts, scripts/smoke-openclaw-contracts.mjs, scripts/smoke-ui-render.mjs, scripts/smoke-ci-workflow.ts, and the activity timeline integration through 03:00 EST. Root checkout code edits remain untouched.
+
+- The current merged-head Windows Control Plane run 46825533968 reached the production hardening suite and then failed at `smoke:openclaw`. Local reproduction found stale contracts from merged UI/Telegram changes: thinking dots now belong to the activity timeline, Telegram patch version is now 23, explicit slash/@ selections are sticky, and Agent Chat uses selected profile state plus stacked header labels instead of the removed subtitle. Updated the smokes to verify the current timeline, route persistence/version parity, selected profile, and non-overlapping header geometry.
+
+- Verification after correction: `npm run smoke:openclaw`, targeted ESLint for both changed smoke scripts, `git diff --check`, desktop `smoke:ui`, and full five-viewport `smoke:ui` all pass. The UI fixture verified target selection, full-screen focus/Escape cleanup, active-run stop, failure CTA/redaction, mocked Gateway restart, and monitor cleanup. Its static server intentionally reports a reconnecting Gateway because it does not run Control Plane; the separate earlier live health check was 200. No live Gateway restart or provider-backed turn was run.
+
+- Current-head PR checks before this smoke correction: architecture, report, Ubuntu, and macOS passed; the Control Plane check failed only at the stale `smoke:openclaw` assertions. The smoke correction is ready to push for fresh required checks. Lease extended through 02:45 EST.
+
+- Smoke corrections committed and pushed to PR #203 as `d9872aa9` on base `0d75c65f`; the PR remains open and mergeable. Fresh current-head architecture and report checks pass. Control Plane plus Ubuntu/macOS checks are still running; do not merge before all required checks pass.
+
+- The push-triggered Control Plane run `46829218362` completed every validation, including the unsigned installer build and release validation, then failed only at optional step 26 (`Upload Windows installer candidate`) because Actions artifact storage quota was exhausted. The matching PR-event Control Plane run `46829228382` passed; the duplicate push failure left GitHub merge state `UNSTABLE`. Added an installer file/size job-summary step that fails if the candidate is missing and made only the download upload best-effort. The CI contract now checks that policy.
+
+
+## T-059 Current pulse (2026-12-02 02:48 EST)
+
+- PR #203 head e7242626 passed the pull-request Control Plane run and all architecture/report and Linux/macOS checks. The duplicate push-triggered Control Plane run failed only at packaged desktop launch: the startup log reached [automnia-e2e] openclaw-runtime-resolution-start but not resolution-complete or later checks before the smoke's 60-second deadline. This is concrete first-launch latency evidence, so merge remains held.
+- The Windows writable-runtime overlay forced recursive materialization of every bundled extension directory even though its writable-file inventory is limited to Telegram bundles, Codex repair targets, and a few ClawTalk files. Removed the blanket extension-tree condition; only ancestors of listed mutable files are copied, and other plugin directories remain junctions to immutable packaged resources.
+- Added a behavioral regression to tests/desktopShutdown.test.ts using the actual staging functions extracted from electron/main.cjs. It proves a 150-file untouched extension stays linked and Codex/ClawTalk/Telegram repair targets are independently writable. Focused desktop shutdown/staging suite: 13 passed, 0 failed, 1 platform skip; Electron typecheck, changed-file ESLint, and diff check passed.
+- Built the unsigned Windows package locally through afterPack resource preparation. The afterPack validator then rejected this linked worktree's shared node_modules junction because electron-updater dependency files were not resolved into the package, so a full local packaged-launch check could not run. Against the generated packaged OpenClaw runtime, the new staging path processed 12 mutable files, kept 76 of 77 extension directories linked, and completed in 17.1 seconds on this machine. This timing is local-only; no exact before/after benchmark is claimed.
+- T-059 changes are ready for a focused commit and fresh hosted checks. No live Gateway restart or provider-backed turn was run; root checkout user edits remain untouched.

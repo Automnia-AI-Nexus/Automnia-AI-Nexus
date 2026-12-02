@@ -207,7 +207,6 @@ assert.deepEqual(layersAfterTypography, [
   { order: 159, name: 'plugin-loading-state' },
   { order: 161, name: 'agent-registry-zoom-fit' },
   { order: 164, name: 'readable-ui' },
-  { order: 166, name: 'plugin-professional-layout' },
 ], 'global automnia theme layers should remain in the reviewed cascade order')
 assert.doesNotMatch(theme, /99-mission-quiet-redesign/, 'mission quiet redesign should no longer be a global late layer')
 assert.ok(
@@ -228,9 +227,10 @@ assert.ok(theme.indexOf(agentCardThemesImport) < theme.indexOf(settingsSystemImp
 assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImport), 'Settings System must load before the scoped Cron Jobs System')
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
-assert.ok(theme.trimEnd().endsWith("@import './styles/automnia-theme/166-plugin-professional-layout.css';"), 'Plugin professional layout must remain the final scoped theme layer')
-assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, and Recruit styles should stay out of the critical global theme bundle')
+assert.ok(theme.trimEnd().endsWith("@import './styles/automnia-theme/164-readable-ui.css';"), 'Readable UI must remain the final shared theme layer')
+assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
 assert.match(responseActivityTimeline, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/162-agent-response-activity\.css['"]/, 'agent activity styles should load with the deferred chat timeline')
+assert.match(pluginsPanel, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/166-plugin-professional-layout\.css['"]/, 'professional Plugins styles should load with the lazy Plugins workspace')
 assert.match(settingsPanel, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/165-settings-graphite\.css['"]/, 'settings graphite styles should load with the lazy settings workspace')
 assert.match(read('src/components/settings/UserProfilePictureSettings.tsx'), /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/163-user-profile-picture\.css['"]/, 'profile picture styles should load with its settings control')
 assert.match(recruitModal, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/166-recruit-graphite\.css['"]/, 'Recruit modal styles should load with the lazy Recruit workflow')

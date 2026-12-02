@@ -552,6 +552,33 @@ test('a disconnected Gateway client is replaced after its bounded reconnect wait
   harness.service.stopClient('test complete')
 })
 
+test('transient reconnect handshake failures keep the client through the bounded readiness wait', async () => {
+  const harness = createHarness()
+  const original = await harness.service.ensureClient()
+  const reconnectOptions = harness.clientOptions
+  reconnectOptions?.onClose?.(1006, 'connection lost while on standby')
+
+  const reconnecting = harness.service.ensureClient()
+  reconnectOptions?.onConnectError?.(new Error('gateway websocket error: connection refused'))
+  reconnectOptions?.onClose?.(1006, 'reconnect attempt failed')
+
+  try {
+    const earlyOutcome = await Promise.race([
+      reconnecting.then(() => 'settled', () => 'rejected'),
+      delay(25).then(() => 'pending'),
+    ])
+    assert.equal(earlyOutcome, 'pending')
+    assert.equal(harness.clientStarts, 1)
+
+    reconnectOptions?.onHelloOk?.({ ok: true })
+    assert.equal(await reconnecting, original)
+    assert.equal(harness.clientStarts, 1)
+    assert.equal(harness.service.runtimeSnapshot().connection, 'connected')
+  } finally {
+    harness.service.stopClient('test complete')
+  }
+})
+
 test('a cancelled compaction is not sent even when the Gateway is warm', async () => {
   const harness = createHarness()
   await harness.service.prewarm('test')

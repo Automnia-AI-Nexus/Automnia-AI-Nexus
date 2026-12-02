@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 
 const main = readFileSync('electron/main.cjs', 'utf8')
@@ -10,6 +12,70 @@ const server = readFileSync('server/controlPlane.ts', 'utf8')
 function section(source: string, start: string, end: string) {
   return source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
 }
+
+test('packaged OpenClaw staging links immutable plugin trees and copies repair targets', async () => {
+  const stagingSource = section(main, 'const collectWritableDistFiles = async', 'const copyBundledDist = async')
+  assert.ok(stagingSource, 'desktop startup must retain its writable runtime staging functions')
+  const createStager = vm.runInContext(
+    `(async () => { ${stagingSource}; return stageWritableDistOverlay })()`,
+    vm.createContext({ fs: await import('node:fs'), path, process, console: { log() {} } }),
+  ) as Promise<(source: string, target: string) => Promise<void>>
+  const stageWritableDistOverlay = await createStager
+  const root = mkdtempSync(path.join(tmpdir(), 'automnia-openclaw-overlay-'))
+  const source = path.join(root, 'bundled-dist')
+  const target = path.join(root, 'writable-dist')
+  const writeFixture = (relativePath: string, contents = 'bundled') => {
+    const filePath = path.join(source, relativePath)
+    mkdirSync(path.dirname(filePath), { recursive: true })
+    writeFileSync(filePath, contents)
+    return filePath
+  }
+
+  try {
+    const bundledCodexCli = writeFixture(path.join('extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'))
+    const bundledCodexClient = writeFixture(path.join('extensions', 'codex', 'dist', 'client-win.js'))
+    const bundledClawTalk = writeFixture(path.join('extensions', 'clawtalk', 'build', 'services', 'CoreBridge.js'))
+    const bundledTelegram = writeFixture('telegram-client.js')
+    writeFixture(path.join('extensions', 'unmodified-plugin', 'dist', 'index.js'))
+    for (let index = 0; index < 150; index += 1) {
+      writeFixture(path.join('extensions', 'unmodified-plugin', 'assets', `catalog-${index}.js`))
+    }
+
+    await stageWritableDistOverlay(source, target)
+
+    const immutablePlugin = path.join(target, 'extensions', 'unmodified-plugin')
+    assert.ok(lstatSync(immutablePlugin).isSymbolicLink(), 'unchanged bundled extensions should remain a directory link')
+    assert.equal(
+      readFileSync(path.join(immutablePlugin, 'assets', 'catalog-149.js'), 'utf8'),
+      'bundled',
+      'linked plugin contents must remain available to runtime discovery',
+    )
+    assert.equal(
+      lstatSync(path.join(target, 'extensions', 'codex')).isSymbolicLink(),
+      false,
+      'the Codex extension must be materialized so post-install repairs can write into it',
+    )
+    assert.equal(
+      lstatSync(path.join(target, 'extensions', 'clawtalk')).isSymbolicLink(),
+      false,
+      'the ClawTalk extension must be materialized so its runtime repairs remain writable',
+    )
+    assert.equal(readFileSync(path.join(target, 'extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'), 'utf8'), 'bundled')
+    assert.equal(readFileSync(path.join(target, 'extensions', 'codex', 'dist', 'client-win.js'), 'utf8'), 'bundled')
+    assert.equal(readFileSync(path.join(target, 'extensions', 'clawtalk', 'build', 'services', 'CoreBridge.js'), 'utf8'), 'bundled')
+    assert.equal(readFileSync(path.join(target, 'telegram-client.js'), 'utf8'), 'bundled')
+
+    writeFileSync(path.join(target, 'extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'), 'repaired')
+    writeFileSync(path.join(target, 'extensions', 'clawtalk', 'build', 'services', 'CoreBridge.js'), 'repaired')
+    writeFileSync(path.join(target, 'telegram-client.js'), 'repaired')
+    assert.equal(readFileSync(bundledCodexCli, 'utf8'), 'bundled', 'Codex repairs must not alter packaged resources')
+    assert.equal(readFileSync(bundledCodexClient, 'utf8'), 'bundled', 'Codex bundle repairs must not alter packaged resources')
+    assert.equal(readFileSync(bundledClawTalk, 'utf8'), 'bundled', 'ClawTalk repairs must not alter packaged resources')
+    assert.equal(readFileSync(bundledTelegram, 'utf8'), 'bundled', 'Telegram repairs must not alter packaged resources')
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
 
 test('desktop API restart retries use capped exponential backoff', () => {
   const delays: number[] = []

@@ -1418,6 +1418,167 @@ than broadening a risky change.
   context did not include the new timer state. The fixture now supplies it;
   rerun current-head checks after this correction. No live desktop/API restart
   or provider-backed agent turn was performed.
-- Work is on `codex/gateway-flap-backoff-20261130`, based on merged
-  `origin/main` at `b90f5b38`; PR #199 is open and awaiting current-head
-  hosted checks after the fixture correction.
+- PR #199 merged to `main` as `e2f611c1` after all current-head hosted checks
+  passed. Post-merge Control Plane CI is in progress at the T-054 pulse start.
+
+## T-054 Keep Gateway reconnect readiness pending across failed handshakes (2026-11-30 18:40 EST)
+
+- Reproduced a premature replacement race in Gateway Chat. After a healthy
+  client disconnected, `onClose` created the pending readiness promise. A
+  failed reconnect handshake then called `onConnectError`, which rejected that
+  promise; `ensureClient()` treated it as a completed reconnect failure and
+  immediately stopped the still-retrying client instead of honoring the
+  configured readiness wait. The new regression failed before the fix because
+  the wait settled within 8 ms instead of remaining pending.
+- Reconnect errors now leave the current readiness promise intact. The promise
+  is reset only when a ready connection first transitions to reconnecting;
+  repeated failed sockets no longer reject it. Initial non-transport handshake
+  errors retain their existing fail-fast behavior, and callers still replace
+  a client after the bounded reconnect wait expires.
+- Verification on the original `e2f611c1` base: Gateway Chat and lightweight
+  client tests 59/59; full unit coverage suite 1,207 passed, 0 failed, 1
+  platform-dependent skip; server typecheck, targeted ESLint, Gateway Chat
+  smoke, agent-turn control-plane smoke, and `git diff --check` passed. On
+  current `origin/main` at `ddd05604`, the two focused suites pass 60/60.
+- No live Gateway restart or provider-backed agent turn was performed. No
+  startup-time reduction is claimed; the fix avoids premature client
+  replacement and preserves the existing reconnect backoff.
+- Commit `1f7438ca` was cherry-picked onto fresh branch
+  `codex/gateway-reconnect-ready-gate-20261202`, based on current
+  `origin/main` at `ddd05604`, without rewriting the prior branch. The current
+  base passed the focused Gateway Chat/WebSocket suites and full unit coverage
+  (1,228 passed, 0 failed, 1 platform-dependent skip); T-055 below records
+  remaining current-base validation. T-054 leases were released when T-055
+  took over.
+
+## T-055 Remove hidden status typewriter work and restore activity UI smoke (2026-12-02 00:10 EST)
+
+- Both latest `main` CI runs (Control Plane `46807484719` and Cross-Platform
+  Quality `46807484757`) failed at lint on
+  `AgentResponseActivityTimeline.tsx:164`: a reduced-motion effect
+  synchronously set React state. Source inspection confirmed the typed status
+  only feeds the visually hidden `aria-live` region; the visible empty-stream
+  state already says “Thinking”. The 30 ms character queue therefore
+  generated repeated React renders and screen-reader announcements without
+  animating visible content.
+- Removed the hidden status typewriter, timer queue, motion subscriptions,
+  and synchronous state update. The live region now receives one complete
+  current status per source update. The visible Thinking indicator and actual
+  activity groups are unchanged. Updated the isolated UI smoke to assert
+  complete stable announcements, one mutation per status update, clear
+  fallback, and app/OS reduced-motion behavior without relying on removed
+  visual selectors. Its agent-name fixture now reads the selected profile
+  instead of parsing the first status sentence.
+- Verification on current main plus T-054: full unit coverage passed 1,228
+  tests with 0 failures and 1 platform-dependent skip; client build passed;
+  app, server, and Electron typechecks passed; repository-wide ESLint passed;
+  activity announcement and name-boundary UI smokes passed; Gateway Chat and
+  agent-turn control-plane smokes passed; `git diff --check` passed. The UI
+  smoke used the built client and desktop Electron fixture. No live Gateway
+  restart or provider-backed turn was run.
+- PR #203 is open from `codex/gateway-reconnect-ready-gate-20261202`, based
+  on `origin/main` at `ddd05604`; GitHub reports it mergeable. Control Plane,
+  Ubuntu/macOS, architecture, and report checks are running. The root
+  checkout's unrelated edits remain untouched. T-055 file leases were
+  released at 00:34 EST after the code was pushed and the PR opened.
+
+## T-056 Defer Plugins-only CSS to the lazy workspace (2026-12-02 00:39 EST)
+
+- PR #203 checks exposed a stale production-shell UI contract: the global
+  theme imported `166-plugin-professional-layout.css` after the asserted final
+  layer, and the source smoke failed on both Linux and macOS. The Plugins
+  workspace is already React.lazy-loaded, but its 14 KB feature stylesheet was
+  part of the eager global theme.
+- Moved the import into `PluginsPanel.tsx` and extended the smoke to require
+  that lazy-module import while rejecting it from the global theme. The smoke
+  failed before the fix and passed after it. `npm run build:client` passed and
+  emitted the stylesheet in the `PluginsPanel` CSS chunk (12.33 KB, 1.62 KB
+  gzip); app typecheck, repository lint, and diff check passed.
+- PR #203 head `8b804f47` passes Linux and macOS source/build validation. The
+  Windows Control Plane suite exposed a separate CRLF-sensitive smoke, fixed
+  under T-057 below. Architecture/report uploads still fail because GitHub
+  Actions storage quota is full. A read-only query found 842 active artifacts
+  totaling about 220 GB, including multi-gigabyte public-release candidates
+  retained for 90 days. No workflow was weakened and no artifact was deleted.
+
+## T-057 Make the plugin install source smoke line-ending independent (2026-12-02 00:53 EST)
+
+- The current PR #203 Control Plane run passed lint, all three TypeScript
+  project checks, and earlier hardening smokes, then failed at
+  `smoke:plugin-install-service`. Its regex could not extract
+  `repairCodexPluginPostInstallState` from Windows-checked-out
+  `controlPlane.ts` because it expected LF-only blank lines. The source
+  function does call `schedulePluginGatewayRestart` with both
+  `gateNewTurns: true` and `quietDuringAgentRunDrain: true`; this was a smoke
+  portability bug rather than a Gateway regression.
+- Reproduced the same failure locally. Normalize CRLF input in the smoke's
+  shared source reader. The smoke now passes on the Windows worktree without
+  weakening its source assertion; targeted ESLint and diff check pass.
+- T-057 changes are ready for PR #203. The hosted Windows run failed on this
+  test-only defect; Ubuntu and macOS source/build checks pass. Architecture
+  and report artifact uploads remain blocked by Actions storage quota. No live
+  Gateway restart or provider-backed turn was run.
+
+## T-058 Preserve architecture CI evidence without artifact storage (2026-12-02 01:05 EST)
+
+- PR #203 architecture and report jobs completed the boundary and route-inventory
+  checks and generated the same Markdown report, then failed only on final
+  artifact upload because repository Actions storage is over quota. Repository
+  search found no consumers of the named artifact; both workflows only upload
+  it.
+- Replaced those redundant artifact uploads with the same generated Markdown
+  appended to each GitHub Actions job summary. Both verification commands and
+  report generation still run; the 22.5 KB report remains reviewable from the
+  run page without consuming artifact storage. The hardened Control Plane job
+  also completed all validation and the packaged desktop smoke before failing
+  on the same quota at its supplementary release-evidence upload. It now
+  publishes an evidence file/size inventory and treats only that final
+  downloadable artifact as best-effort; missing evidence still fails the
+  summary step.
+- Verification: all three workflow files parse as YAML; `smoke:server-architecture`
+  and `smoke:route-inventory` pass; architecture report generation passes and
+  emits 22,571 bytes; `git diff --check` passes. Fresh PR-head CI will start
+  after the synced branch is pushed. No Gateway restart or provider-backed
+  agent turn was run.
+- `origin/main` advanced from `ddd05604` to `0d75c65f` while T-058 was active,
+  including merged PR #204 and two Telegram routing commits. The PR branch now
+  includes that head through a no-rewrite merge. Conflict resolution kept the
+  newer visible activity status treatment while retaining the full, stable
+  screen-reader announcement, and kept Plugins CSS out of the eager theme.
+- Combined validation after syncing main: app/server/Electron typechecks,
+  repository lint, client production build, production-shell and plugin-install
+  smokes, server architecture and route-inventory smokes, and focused activity
+  announcement/name-boundary desktop fixtures pass. Vite still places the
+  12.33 KB Plugins stylesheet in the lazy PluginsPanel CSS chunk. The broad
+  all-viewports `smoke:ui` returned `ok:false` in its standalone app fixture
+  (which reported a reconnecting Gateway and unavailable plugin registry);
+  the focused activity fixtures pass, and read-only local API health,
+  Gateway `/healthz`, and `/readyz` returned 200 with `ready: true`. No live
+  restart or provider-backed turn was run; the broad fixture failure is not
+  treated as live Gateway health evidence.
+- Current PR checks on the prior head showed Ubuntu and macOS passing; Control
+  Plane, architecture, and report failed only at exhausted artifact uploads.
+  The branch update triggers fresh hosted checks. T-058 owns `control-plane-ci.yml`,
+  both architecture workflow files, this sprint board, `team_communication.md`,
+  `scripts/smoke-shell-production-ui.ts`, and the activity timeline integration
+  through 02:45 EST. Root checkout code edits remain untouched.
+
+- Fresh main integration exposed outdated `smoke:openclaw` assertions after the Agent Chat timeline and Telegram sticky-routing commits landed. The CI failure reproduced locally: the smoke expected thinking dots in the removed inline body, hard-coded Telegram patch version 22, and encoded one-shot @ mentions. Agent Chat UI smoke also queried a removed subtitle and rejected the new stacked header layout.
+
+- Updated the contracts to check the active timeline announcement/dot animation, match embedded and helper Telegram patch versions, enforce sticky explicit selections and fresh automatic routes, and exercise the current selected-profile and non-overlapping header UI. `npm run smoke:openclaw`, targeted ESLint, desktop UI smoke, and all five UI viewports pass. No live Gateway restart or provider-backed turn was run.
+
+- On PR #203 head 65851d2b (base 0d75c65f), architecture, report, Ubuntu, and macOS checks passed; Windows Control Plane failed at the stale OpenClaw smoke before installer packaging. The smoke correction is locally verified and is ready for push; fresh hosted checks are pending.
+
+- Smoke corrections were committed and pushed as `d9872aa9` to PR #203. Current-head architecture and report checks pass; Control Plane and cross-platform checks are still running. GitHub reports the open PR mergeable. No merge has been performed while required checks remain pending.
+
+- The matching push-event Control Plane run failed only at `Upload Windows installer candidate` after the installer build, packaged launch smoke, SBOM, and release validation passed; GitHub Actions storage quota was exhausted. Added a pre-upload summary that requires the generated installer and reports its size, while treating only the convenience download upload as best-effort. `smoke:ci-workflow`, targeted ESLint, workflow YAML parsing, PowerShell parser validation, and diff check pass locally. Push and fresh hosted checks are next; no live Gateway restart or provider-backed turn was performed.
+
+
+## T-059 Packaged OpenClaw first-launch staging (2026-12-02)
+
+- Evidence: the duplicate push-event Control Plane run for PR #203 exceeded the packaged desktop launch smoke deadline while OpenClaw runtime resolution was still in progress; its log contained the start marker but no completion marker. The matching pull-request run passed, showing a timing-sensitive first launch rather than a deterministic invalid package.
+- Cause: writable-runtime staging recursively materialized all bundled extension trees, including immutable plugin directories outside the known runtime-repair targets.
+- Change: recurse only through directories with a known writable descendant. Leave other bundled extensions as junctions, while still staging Telegram, Codex, and ClawTalk repair files into user data.
+- Regression: the existing staging functions run against a temp fixture with 150 immutable plugin files and writable Codex, ClawTalk, and Telegram targets. The untouched plugin remains linked, repairs stay isolated from the bundled files, and the targets remain writable.
+- Verification: focused Electron desktop suite 13/13 passed with one platform-dependent skip; Electron typecheck, targeted ESLint, and diff check passed. A generated packaged runtime staged 12 mutable files, linked 76/77 extension directories, and completed runtime staging in 17.1s locally. The local full packaged-launch smoke was blocked after afterPack by dependency-closure validation in the linked worktree; fresh CI remains required. No live Gateway restart or provider turn was run.
+- Status: implementation ready for the current PR #203 branch; wait for current-head hosted checks before merge.
