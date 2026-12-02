@@ -1218,24 +1218,38 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     clawTalkRegistryRefreshed: boolean
   }
 
+  async function repairTelegramRuntimeForStartup(): Promise<string[] | undefined> {
+    try {
+      const repaired = await options.repairTelegramAgentRoutingRuntime()
+      if (repaired.length) {
+        const detail = 'Prepared Telegram routing before starting the Gateway'
+        log.info('[plugins/telegram] ' + detail)
+        options.pushGatewayLog('lifecycle', detail)
+      }
+      return repaired
+    } catch (error) {
+      log.warn('[plugins/telegram] startup agent-routing repair failed:', error)
+      options.pushGatewayLog('lifecycle', 'Telegram routing preparation failed; see Gateway startup logs', 'warning')
+      return undefined
+    }
+  }
+
   async function runGatewayStartupMaintenance(
     generation: number,
     reason: string,
+    telegramRepair = repairTelegramRuntimeForStartup(),
   ): Promise<GatewayStartupMaintenanceResult | null> {
     const [clawTalkRepairResult, telegramRepairResult] = await Promise.all([
       options.repairClawTalkPluginManifestContracts().then((repaired) => ({ ok: true as const, repaired })).catch((error) => {
         log.warn('[plugins/clawtalk] startup repair failed:', error)
         return { ok: false as const, repaired: [] as string[] }
       }),
-      options.repairTelegramAgentRoutingRuntime().then((repaired) => ({ ok: true as const, repaired })).catch((error) => {
-        log.warn('[plugins/telegram] startup agent-routing repair failed:', error)
-        return { ok: false as const, repaired: [] as string[] }
-      }),
+      telegramRepair,
     ])
     if (!isGatewayEnsureCurrent(generation)) return null
 
     const repairedClawTalkManifests = clawTalkRepairResult.repaired
-    const repairedTelegramRuntimes = telegramRepairResult.repaired
+    const repairedTelegramRuntimes = telegramRepairResult ?? []
     let clawTalkRegistryRefreshed = false
     if (repairedClawTalkManifests.length) {
       log.info(`[plugins/clawtalk] repaired package contracts/runtime in ${repairedClawTalkManifests.length} install(s)`)
@@ -1245,16 +1259,13 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       })
       clawTalkRegistryRefreshed = registryResult?.code === 0
     }
-    if (repairedTelegramRuntimes.length) {
-      log.info(`[plugins/telegram] repaired agent-routing runtime in ${repairedTelegramRuntimes.length} install(s)`)
-    }
     if (!isGatewayEnsureCurrent(generation)) return null
 
     await options.sweepOpenClawSessionLocks(reason, { minIntervalMs: 0, minAgeMs: 0 })
     if (!isGatewayEnsureCurrent(generation)) return null
     await options.ensureGatewayStartupPluginDefaults({
       ...(clawTalkRepairResult.ok ? { repairedClawTalkManifests } : {}),
-      ...(telegramRepairResult.ok ? { repairedTelegramRuntimes } : {}),
+      ...(telegramRepairResult ? { repairedTelegramRuntimes } : {}),
       clawTalkRegistryRefreshed,
     })
     if (!isGatewayEnsureCurrent(generation)) return null
@@ -1420,6 +1431,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         recordGatewayStartupEvent('config', 'failed', 'OpenClaw config validation blocked Gateway startup')
         return false
       }
+      // Telegram loads these modules into the Gateway at startup. Repairing
+      // them after the listener is live leaves the in-memory copy unpatched.
+      const startupTelegramRepair = startupMaintenanceMode === 'blocking'
+        ? maintenanceResult?.repairedTelegramRuntimes
+        : await repairTelegramRuntimeForStartup()
+      if (!isGatewayEnsureCurrent(generation)) return false
       // OpenClaw reads its persisted cold registry during normal startup.
       // --refresh is a repair operation: launching a second CLI here repeats
       // runtime initialization and delays the Gateway (up to the CLI timeout).
@@ -1438,7 +1455,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         // Gateway's cold start or add another health request.
         void startupHealth.then((healthy) => {
           if (!healthy || !isGatewayEnsureCurrent(generation) || gatewayProcess !== startupChild) return null
-          return runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance').catch((error) => {
+          return runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance', Promise.resolve(startupTelegramRepair)).catch((error) => {
             log.warn('[gateway] deferred startup maintenance failed:', error)
             options.pushGatewayLog('lifecycle', `deferred startup maintenance failed: ${String(error)}`, 'warning')
             return null
