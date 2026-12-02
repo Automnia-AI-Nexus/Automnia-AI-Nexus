@@ -290,6 +290,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
   private heartbeatTimer: NodeJS.Timeout | null = null
   private lastFrameAt = 0
   private lastReconnectWakeAt: number | null = null
+  private retryAfterOnCloseMs = 0
   private readonly options: LightweightGatewayClientOptions
 
   constructor(options: LightweightGatewayClientOptions) {
@@ -357,13 +358,16 @@ export class LightweightGatewayClient implements GatewayClientLike {
       // A retryable connect response may have scheduled a delayed handshake
       // retry on this socket. It cannot reconnect after the socket closes, and
       // it would block scheduleReconnect() from opening a fresh transport.
+      // Carry its server-provided delay over to the replacement socket.
+      const retryAfterMs = this.retryAfterOnCloseMs
+      this.retryAfterOnCloseMs = 0
       this.clearConnectRetryTimer()
       const code = typeof event.code === 'number' ? event.code : 0
       const reason = typeof event.reason === 'string' ? event.reason : ''
       this.rejectAll(new Error(`gateway client disconnected: ${reason || `code ${code}`}`))
       if (!this.closed) {
         this.options.onClose?.(code, reason)
-        this.scheduleReconnect()
+        this.scheduleReconnect(retryAfterMs)
       }
     })
   }
@@ -387,6 +391,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.socketGeneration += 1
     this.clearSocketTimers()
     this.clearConnectRetryTimer()
+    this.retryAfterOnCloseMs = 0
     this.rejectAll(new Error('gateway client disconnected: transport recovery'))
     try { ws.close?.() } catch { /* Reconnection does not depend on close. */ }
     this.options.onClose?.(0, 'transport recovery')
@@ -410,9 +415,10 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.heartbeatTimer.unref?.()
   }
 
-  private scheduleReconnect() {
+  private scheduleReconnect(minimumDelayMs = 0) {
     if (this.closed || this.connectRetryTimer) return
-    const delayMs = Math.min(500 * 2 ** Math.min(this.reconnectAttempt, 6), 30_000)
+    const exponentialDelayMs = Math.min(500 * 2 ** Math.min(this.reconnectAttempt, 6), 30_000)
+    const delayMs = Math.max(exponentialDelayMs, Math.max(0, minimumDelayMs))
     this.reconnectAttempt += 1
     this.connectRetryTimer = setTimeout(() => {
       this.connectRetryTimer = null
@@ -519,9 +525,12 @@ export class LightweightGatewayClient implements GatewayClientLike {
         : 0
       if (this.closed || this.ws !== ws) return
       if ((error as Error & { retryable?: boolean }).retryable && retryAfterMs > 0) {
+        if (isRetryableGatewayStartupUnavailableError(error)) this.options.onConnectError?.(error as Error)
         if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
+        this.retryAfterOnCloseMs = retryAfterMs
         this.connectRetryTimer = setTimeout(() => {
           this.connectRetryTimer = null
+          this.retryAfterOnCloseMs = 0
           this.sendConnect()
         }, retryAfterMs)
         this.connectRetryTimer.unref?.()

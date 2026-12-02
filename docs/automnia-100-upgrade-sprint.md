@@ -1667,3 +1667,10 @@ than broadening a risky change.
 - After a WebSocket disconnect, active `ensureClient()` callers previously waited for the shared client's exponential retry timer, which can back off to 30 seconds before opening its next socket.
 - Active callers now wake that same client immediately, clear the pending retry, and rely on its socket guard plus a short wakeup throttle to prevent duplicate transports. Passive health-only callers keep the existing reconnect schedule.
 - Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. The fake-timer test confirms the scheduled retry does not create a duplicate socket. No live reconnect or provider-backed turn was attempted; no production timing benchmark was taken.
+- Commit `a372e96f` is pushed to `origin/main`; `git ls-remote` matches the local commit.
+
+## T-067 Preserve startup-sidecar retry signaling (2026-12-02 09:35 EST)
+
+- OpenClaw returns a retryable `UNAVAILABLE` with `details.reason: "startup-sidecars"` and a bounded `retryAfterMs`, then closes the socket. The lightweight client handled that error internally without notifying the Gateway readiness wait, so the wait could still expire at its ordinary 45-second limit instead of extending to the five-minute startup admission window. The close handler also discarded the server retry hint and used only local backoff.
+- The client now forwards this structured startup signal to the readiness owner and carries the server retry delay to the replacement socket. An active request can still wake the shared reconnect immediately.
+- Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. The structured refusal and 5-second fake retry are covered; no live restart or agent run was attempted.

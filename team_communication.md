@@ -825,4 +825,11 @@
 - After a WebSocket disconnect, an active `ensureClient()` caller waited on the shared client's exponential reconnect timer, which grows to 30 seconds. An explicit turn could therefore wait for an idle backoff even when it could safely trigger an immediate reconnect attempt.
 - `LightweightGatewayClient.reconnectImmediately()` now clears the pending delay and opens one socket when disconnected. `ensureClient()` invokes it for explicit client acquisition, while a 250 ms wakeup guard and the existing socket presence check deduplicate concurrent requests. Passive health-only connections keep their current behavior.
 - Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. Fake-timer coverage confirms the pending retry does not create a duplicate socket. The live Gateway remains ready, but no live reconnect or provider-backed agent turn was attempted.
-- T-066 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `tests/lightweightGatewayClient.test.ts`, and these notes through 10:00 EST. Commit and direct push follow focused revalidation.
+- T-066 commit `a372e96f` is pushed to `origin/main`; `git ls-remote` matches the local commit.
+
+## T-067 Preserve startup-sidecar retry signaling (2026-12-02 09:35 EST)
+
+- OpenClaw returns retryable `UNAVAILABLE` with `details.reason: "startup-sidecars"` and `retryAfterMs`, then closes the socket. The lightweight client handled that response internally without notifying the readiness waiter, so the normal 45-second timeout could still expire instead of extending to the five-minute startup-admission window. The close handler also discarded the server delay and fell back to local exponential backoff.
+- The client now forwards the structured startup signal to readiness tracking and carries the server retry delay to the replacement socket. An active request can still wake the shared reconnect immediately.
+- Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. Fake timers cover the structured refusal and retry delay; no live restart or provider-backed agent run was attempted.
+- T-067 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `tests/lightweightGatewayClient.test.ts`, and these notes through 10:00 EST. Commit and direct push follow origin/main sync.

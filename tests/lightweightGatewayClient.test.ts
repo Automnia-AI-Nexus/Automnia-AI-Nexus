@@ -148,15 +148,22 @@ test('opening and handshake failures retry without leaving a permanently stuck c
   assert.equal(Socket.instances.length, 3)
 })
 
-test('socket closure replaces a retryable connect response timer with a fresh socket reconnect', async (context) => {
+test('startup-sidecar refusal extends readiness and carries its retry delay to the replacement socket', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
-  const { client, socket, hellos, closes } = fixture(context)
+  const { client, socket, hellos, closes, errors } = fixture(context)
   socket.open()
-  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000 })
+  socket.response('connect', {}, {
+    code: 'UNAVAILABLE', message: 'retry shortly', retryable: true, retryAfterMs: 5000,
+    details: { reason: 'startup-sidecars' },
+  })
   await flush()
+  assert.equal(errors.length, 1, 'the readiness owner must learn that startup admission is temporarily blocked')
+  assert.equal((errors[0] as Error & { details?: { reason?: string } }).details?.reason, 'startup-sidecars')
 
   socket.emit('close', { code: 1006, reason: 'gateway restarted' })
-  context.mock.timers.tick(500)
+  context.mock.timers.tick(4_999)
+  assert.equal(Socket.instances.length, 1, 'the client should honor the Gateway retry hint after the socket closes')
+  context.mock.timers.tick(1)
 
   const reconnected = Socket.instances[1]
   assert.ok(reconnected, 'a fresh WebSocket should open after the old socket closes')
