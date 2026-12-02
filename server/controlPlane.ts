@@ -267,14 +267,7 @@ import {
   type PluginRuntimeService,
 } from './services/plugins/pluginRuntimeService'
 import {
-  codexPluginAvailableForRuntime,
-  codexPluginCanReuseInstalledPackage,
-  codexPluginNeedsRepair,
-  codexPluginVersionNeedsUpdate,
-  codexProjectsNeedUpdate,
   evaluateCodexDoctorRouteCheck,
-  newerInstalledCodexVersion,
-  requireGatewayForCodexPreflight,
   selectedModelsNeedCodexRuntime,
   OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
 } from './services/plugins/codexPluginHealth'
@@ -2148,10 +2141,6 @@ function isCodexPluginExplicitlyEnabled(config: OpenClawConfigFile) {
   return codexPluginForceEnableRequested() || config.plugins?.entries?.codex?.enabled === true
 }
 
-function shouldPrepareCodexPluginForRuntime(config: OpenClawConfigFile) {
-  return openClawConfigNeedsCodexPlugin(config) || isCodexPluginExplicitlyEnabled(config)
-}
-
 function ensureCodexPluginExplicitEnablement(config: OpenClawConfigFile) {
   const forceEnable = codexPluginForceEnableRequested()
   const existingEntry = config.plugins?.entries?.codex
@@ -3917,7 +3906,7 @@ const gatewayChatService = createGatewayChatService({
   isGatewayHealthy,
   getOpenClawAgentRunDefaultsReady: () => openclawAgentRunDefaultsReady,
   beginAgentTurnExecution,
-  ensureOpenclawAgentRunConfigDefaults: async (agentId) => { await ensureOpenclawAgentRunConfigDefaults(agentId) },
+  ensureOpenclawAgentRunConfigDefaults: async () => { await ensureOpenclawAgentRunConfigDefaults() },
   gatewayChatAttachmentsFromTurnAttachments,
   normalizeFastMode: openClawChatFastMode,
   beginGatewayChatRun: beginGatewayChatOpenClawRun,
@@ -5778,44 +5767,20 @@ function selectedModelsUseProvider(config: OpenClawConfigFile, agentId: string, 
   )
 }
 
-async function pluginRuntimeCheck(pluginId: string, label: string): Promise<AgentRuntimePreflightCheck> {
-  const controls = await listPluginControls({ forceRefresh: true }).catch((error) => {
-    throw new Error(`Plugin list failed: ${String(error)}`)
-  })
-  const plugin = controls.plugins.find((entry) => entry.id === pluginId)
-  if (pluginId === 'codex' && isCodexPluginAvailableForRuntime(plugin)) {
-    return {
-      id: `plugin:${pluginId}`,
-      label,
-      ok: true,
-      severity: 'info',
-      message: `${label} available.`,
-    }
-  }
-  if (plugin && (plugin.enabled || plugin.runtimeLoaded || plugin.status.toLowerCase() === 'loaded')) {
-    return {
-      id: `plugin:${pluginId}`,
-      label,
-      ok: true,
-      severity: 'info',
-      message: `${label} available.`,
-    }
-  }
-  return {
-    id: `plugin:${pluginId}`,
-    label,
-    ok: false,
-    severity: 'error',
-    message: `${label} is required but is not installed or enabled.`,
-    detail: plugin ? JSON.stringify({ status: plugin.status, enabled: plugin.enabled, origin: plugin.origin }) : 'Plugin not listed.',
-  }
-}
+let cachedAgentToolchainChecks: AgentRuntimePreflightCheck[] | undefined
 
-async function buildAgentRuntimePreflightChecks(agentId: string, config: OpenClawConfigFile): Promise<AgentRuntimePreflightCheck[]> {
-  const checks: AgentRuntimePreflightCheck[] = [
+function agentToolchainChecks() {
+  if (cachedAgentToolchainChecks) return cachedAgentToolchainChecks
+  const checks = [
     commandCheck(resolveNodeRuntimeExecutable(), ['--version'], 'Node.js'),
     commandCheck(resolveNpmRuntimeExecutable(), ['--version'], 'npm'),
   ]
+  if (checks.every((check) => check.ok)) cachedAgentToolchainChecks = checks
+  return checks
+}
+
+function buildAgentRuntimePreflightChecks(agentId: string, config: OpenClawConfigFile): AgentRuntimePreflightCheck[] {
+  const checks = [...agentToolchainChecks()]
 
   if (selectedModelsUseProvider(config, agentId, 'deepseek')) {
     const status = providerAuthStatus('deepseek')
@@ -5832,18 +5797,18 @@ async function buildAgentRuntimePreflightChecks(agentId: string, config: OpenCla
   }
 
   const codexRuntimeRequired = agentUsesCodexRuntime(config, agentId)
-  const codexPluginEnabled = isCodexPluginExplicitlyEnabled(config)
-  if (codexRuntimeRequired && !codexPluginEnabled) {
+  const codexDisabled = config.plugins?.enabled === false || deniedOrDisabledPluginIds(config).has('codex')
+  // The Gateway resolves the live harness and any model fallback at dispatch.
+  // Report explicit config blockers without probing or changing plugin state.
+  if (codexRuntimeRequired && codexDisabled) {
     checks.push({
       id: 'plugin:codex',
       label: 'Codex plugin',
       ok: false,
-      severity: 'error',
+      severity: 'warning',
       message: 'Codex runtime is selected, but the Codex plugin is disabled.',
-      detail: 'Enable the Codex plugin explicitly or switch the OpenAI provider/model runtime to OpenClaw.',
+      detail: `Enable Codex in Plugins. Install the pinned package with "openclaw plugins install ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} --pin" if Codex is missing.`,
     })
-  } else if (codexRuntimeRequired && codexPluginEnabled) {
-    checks.push(await pluginRuntimeCheck('codex', 'Codex plugin'))
   }
 
   return checks
@@ -5860,7 +5825,7 @@ function runtimePreflightFailureMessage(agentId: string, checks: AgentRuntimePre
 
 async function ensureAgentRuntimeHealthPreflight(agentId: string, config?: OpenClawConfigFile) {
   const activeConfig = config || await readOpenclawConfig()
-  const checks = await buildAgentRuntimePreflightChecks(agentId, activeConfig)
+  const checks = buildAgentRuntimePreflightChecks(agentId, activeConfig)
   const failure = runtimePreflightFailureMessage(agentId, checks)
   if (failure) {
     const error = new Error(failure)
@@ -5893,7 +5858,7 @@ async function runOpenClaw(
   }
 
   if (args[0] === 'agent') {
-    await ensureOpenclawAgentRunConfigDefaults(argValue(args, '--agent') || undefined)
+    await ensureOpenclawAgentRunConfigDefaults()
     await clearDisallowedAutoModelOverridesForAgentArgs(args)
     await cleanupStaleOpenClawSessionLocksForArgs(args)
   }
@@ -9870,8 +9835,6 @@ async function appendAgentDailyMemory(agentId: string, entry: string) {
 let openclawConfigWriteChain: Promise<void> = Promise.resolve()
 let openclawAgentRunDefaultsReady = false
 let openclawAgentRunDefaultsPending: Promise<void> | null = null
-let openclawCodexPluginAutoInstallReady = false
-let openclawCodexPluginAutoInstallPending: Promise<void> | null = null
 
 const agentTurnExecutionGuard = createAgentTurnExecutionGuard((deferredWrites) => {
   for (const runDeferredWrite of deferredWrites) runDeferredWrite()
@@ -10514,17 +10477,13 @@ type PreparedAgentRunConfigSnapshot = {
   preparedAtMs: number
 }
 
-async function ensureOpenclawAgentRunConfigDefaults(agentId?: string): Promise<PreparedAgentRunConfigSnapshot> {
+async function ensureOpenclawAgentRunConfigDefaults(): Promise<PreparedAgentRunConfigSnapshot> {
   if (!openclawAgentRunDefaultsReady && !openclawAgentRunDefaultsPending) {
     openclawAgentRunDefaultsPending = (async () => {
       const config = await readOpenclawConfig()
       ensureConfiguredModelAllowlist(config, agentRuntimeModelIdsForConfig(config))
       await synchronizeOpenClawBillingRouteForAgentRun(config)
-      const toolchainChecks = [
-        commandCheck(resolveNodeRuntimeExecutable(), ['--version'], 'Node.js'),
-        commandCheck(resolveNpmRuntimeExecutable(), ['--version'], 'npm'),
-      ]
-      const toolchainFailure = runtimePreflightFailureMessage('toolchain', toolchainChecks)
+      const toolchainFailure = runtimePreflightFailureMessage('toolchain', agentToolchainChecks())
       if (toolchainFailure) throw new Error(toolchainFailure)
       openclawAgentRunDefaultsReady = true
     })().finally(() => {
@@ -10532,13 +10491,8 @@ async function ensureOpenclawAgentRunConfigDefaults(agentId?: string): Promise<P
     })
   }
   if (openclawAgentRunDefaultsPending) await openclawAgentRunDefaultsPending
-  const config = await readOpenclawConfig()
-  const pluginSetupMayHaveUpdatedConfig = await ensureCodexPluginInstalledForOpenAiRuntime(config, agentId)
-  const preparedConfig = pluginSetupMayHaveUpdatedConfig
-    ? await readOpenclawConfig()
-    : config
   return {
-    config: preparedConfig,
+    config: await readOpenclawConfig(),
     revision: openclawConfigRevision,
     preparedAtMs: Date.now(),
   }
@@ -13008,9 +12962,8 @@ async function repairCodexPluginPostInstallState(options: {
   }
 
   // Unlike ordinary settings, the Codex harness is registered while the
-  // Gateway process starts. Queue a restart and hold new turn admission until
-  // it completes. Never await the restart here: this repair can run during an
-  // agent turn, and the restart must drain that turn before stopping Gateway.
+  // Gateway process starts. An explicit install queues a restart and holds
+  // new turn admission while any current work drains.
   if (await isGatewayHealthy().catch(() => false)) {
     const restart = schedulePluginGatewayRestart({
       reason: 'Codex plugin activation requires a fresh Gateway harness',
@@ -13037,131 +12990,6 @@ async function repairCodexPluginPostInstallState(options: {
 function isRealInstalledPluginEntry(plugin: PluginControlEntry | undefined) {
   if (!plugin) return false
   return !['config', 'managed'].includes(plugin.origin.trim().toLowerCase())
-}
-
-function isCodexPluginAvailableForRuntime(plugin: PluginControlEntry | undefined, bundledCodexSource = resolveBundledCodexPluginRoot()) {
-  return codexPluginAvailableForRuntime(plugin, bundledCodexSource)
-}
-
-async function installedCodexPackageVersions(options: { completeOnly?: boolean } = {}) {
-  const projectsRoot = path.join(OPENCLAW_STATE_ROOT, 'npm', 'projects')
-  const projects = await fs.readdir(projectsRoot, { withFileTypes: true }).catch(() => [])
-  const versions: string[] = []
-  for (const project of projects) {
-    if (!project.isDirectory()) continue
-    try {
-      const pluginRoot = path.join(projectsRoot, project.name, 'node_modules', '@openclaw', 'codex')
-      if (options.completeOnly && !isCodexPluginRoot(pluginRoot)) continue
-      const packageJson = JSON.parse(await fs.readFile(path.join(pluginRoot, 'package.json'), 'utf8')) as { name?: unknown; version?: unknown }
-      if (packageJson.name === '@openclaw/codex' && typeof packageJson.version === 'string') {
-        versions.push(packageJson.version)
-      }
-    } catch { /* An incomplete or unrelated project has no readable Codex package. */ }
-  }
-  return versions
-}
-
-async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfigFile, agentId?: string): Promise<boolean> {
-  if (!shouldPrepareCodexPluginForRuntime(config)) return false
-  // A damaged Codex install must not hold up agents routed through Gemini or
-  // another provider. Only repair Codex in the context of a selected agent.
-  if (!agentId || !agentUsesCodexRuntime(config, agentId)) return false
-  if (openclawCodexPluginAutoInstallReady) return false
-
-  if (!openclawCodexPluginAutoInstallPending) {
-    openclawCodexPluginAutoInstallPending = (async () => {
-      // A plugin cannot report runtime-loaded while the Gateway is still
-      // starting. Wait for the existing managed startup instead of treating
-      // that transient state as a damaged package and force-reinstalling it.
-      await requireGatewayForCodexPreflight({
-        isHealthy: () => isGatewayHealthy().catch(() => false),
-        waitForStartup: () => gatewayLifecycle.waitForGatewayStartupHealthIfStarting(),
-      })
-      const controls = await listPluginControls({ forceRefresh: true }).catch((error) => {
-        console.warn('[plugins/codex] failed to inspect plugin state before auto-install:', error)
-        return null
-      })
-      const existing = controls?.plugins.find((plugin) => plugin.id === 'codex')
-      const bundledCodexSource = resolveBundledCodexPluginRoot()
-      const packageVersions = await installedCodexPackageVersions()
-      const completePackageVersions = await installedCodexPackageVersions({ completeOnly: true })
-      let repairVersion = OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.slice(OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.lastIndexOf('@') + 1)
-      if (bundledCodexSource) {
-        const bundledPackage = JSON.parse(await fs.readFile(path.join(bundledCodexSource, 'package.json'), 'utf8')) as { version?: unknown }
-        const bundledVersion = typeof bundledPackage.version === 'string' ? bundledPackage.version : ''
-        if (bundledVersion && codexPluginVersionNeedsUpdate(repairVersion, bundledVersion)) repairVersion = bundledVersion
-      }
-      const needsVersionUpgrade = codexProjectsNeedUpdate(packageVersions, repairVersion)
-      const needsRepair = codexPluginNeedsRepair(existing) || needsVersionUpgrade
-      const installedCurrentPackage = codexPluginCanReuseInstalledPackage(existing, completePackageVersions, repairVersion)
-      // Runtime load can temporarily fail while OpenClaw is still preparing
-      // agent databases. If the exact package is already installed, repair
-      // activation/routes and restart the Gateway; reinstalling the same
-      // managed project only produces "plugin already exists" and starts a
-      // second reload against the same incomplete runtime state.
-      if ((isCodexPluginAvailableForRuntime(existing, bundledCodexSource) || installedCurrentPackage) && !needsVersionUpgrade) {
-        await repairCodexPluginPostInstallState({
-          runCliEnable: Boolean(existing && existing.enabled !== true),
-          verifyRoutes: agentId ? agentUsesCodexRuntime(config, agentId) : openClawConfigNeedsCodexPlugin(config),
-          ...(bundledCodexSource ? { bundledSource: bundledCodexSource } : {}),
-        })
-        openclawCodexPluginAutoInstallReady = true
-        return
-      }
-
-      console.log(
-        needsRepair
-          ? `[plugins/codex] Codex plugin is degraded; repairing from ${bundledCodexSource || 'the pinned official package'}.`
-          : bundledCodexSource
-            ? `[plugins/codex] Codex plugin is enabled; installing bundled codex plugin from ${bundledCodexSource}.`
-          : `[plugins/codex] Codex plugin is enabled; installing ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} with --pin.`,
-      )
-      try {
-        // A damaged or temporarily unloaded newer installation must never be
-        // silently replaced by the older package bundled with this checkout.
-        // Include incomplete projects: a missing dependency is one reason a
-        // package can need repair in the first place.
-        const newerVersion = newerInstalledCodexVersion(packageVersions, repairVersion)
-        if (newerVersion) {
-          throw new Error(`Codex ${newerVersion} is installed; automatic repair will not replace it with ${repairVersion || 'an unknown version'}. Repair or select the installed version in Plugins.`)
-        }
-        const result = await installOpenClawPlugin({
-          spec: bundledCodexSource || OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
-          pluginId: 'codex',
-          pin: !bundledCodexSource,
-          enable: true,
-          // A degraded entry can point at an older managed project whose
-          // manifest/dependency tree is still present. Force the replacement
-          // so startup cannot report a repaired plugin while leaving the stale
-          // 2026.7.x Codex package selected.
-          force: Boolean(existing && needsRepair),
-          restart: false,
-        })
-        const installed = result.controls.plugins.find((plugin) => plugin.id === 'codex')
-        if (!isCodexPluginAvailableForRuntime(installed, bundledCodexSource)) {
-          throw new Error('Codex plugin install completed, but the plugin is still not available in OpenClaw.')
-        }
-        const installedVersions = await installedCodexPackageVersions()
-        if (!installedVersions.includes(repairVersion)) {
-          throw new Error(`Codex plugin install completed, but the managed npm projects do not contain the pinned ${repairVersion} package.`)
-        }
-        openclawCodexPluginAutoInstallReady = true
-      } catch (error) {
-        const repairGuidance = bundledCodexSource
-          ? 'Retry from Automnia after Gateway recovery; Automnia will use its bundled Codex package.'
-          : `Install the pinned package with "openclaw plugins install ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} --pin" or use the Plugins panel.`
-        throw new Error(
-          `Codex plugin is enabled, but automatic repair did not complete. ` +
-            `${repairGuidance} ${String(error)}`,
-        )
-      }
-    })().finally(() => {
-      openclawCodexPluginAutoInstallPending = null
-    })
-  }
-
-  await openclawCodexPluginAutoInstallPending
-  return true
 }
 
 function pluginCommandString(args: string[]) {
@@ -20771,20 +20599,11 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
     .catch((error) => {
       console.error('[agent-config-sync] startup sync failed:', error)
     })
-  // Keep licensing and usage-priority routing authoritative without putting
-  // the config/doctor/plugin work back on the desktop readiness path. The
-  // lifecycle now spawns the Gateway first; this reconciliation joins that
-  // startup in the background and still blocks a turn if the route cannot be
-  // confirmed before use.
-  void synchronizeBillingRouteWithGateway().catch((error) => {
-    console.warn('[license-route] startup reconciliation deferred:', error)
-  })
   if (AUTO_START_GATEWAY) {
     if (gatewayAutostartTimer) clearTimeout(gatewayAutostartTimer)
     startGatewayHealthMonitor()
-    if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP) {
-      // Start the complete Gateway lifecycle immediately. The chat service
-      // joins this in-flight prewarm if a user sends before it finishes.
+    if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && CONTROL_CENTER_GATEWAY_CHAT_CLIENT
+      && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS && !FORCE_LOCAL_AGENT_RUNTIME) {
       void prewarmControlCenterGatewayAgentRuntime('startup')
     } else {
       gatewayAutostartTimer = setTimeout(() => {
@@ -20814,6 +20633,11 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   } else {
     console.log('[gateway] auto-start disabled; gateway will start lazily for browser turns.')
   }
+  // Reconcile the saved billing route in parallel with Gateway startup.
+  // Agent turns still wait for the route to be confirmed before use.
+  void synchronizeBillingRouteWithGateway().catch((error) => {
+    console.warn('[license-route] startup reconciliation deferred:', error)
+  })
 })
 controlServer.on('error', (error: NodeJS.ErrnoException) => {
   const code = error.code || 'UNKNOWN'

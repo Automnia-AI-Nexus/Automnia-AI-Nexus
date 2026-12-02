@@ -1909,6 +1909,13 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       return Promise.resolve()
     }
     if (gatewayClientState?.ready && options.getOpenClawAgentRunDefaultsReady()) return Promise.resolve()
+    // Startup only opens the transport. Agent defaults are prepared for the
+    // first turn, which can share the transport connection independently.
+    if (reason === 'startup') {
+      return ensureClient().then(() => undefined).catch((error) => {
+        log.warn(`[gateway] control center chat standby failed: ${options.redactSensitiveText(String(error))}`)
+      })
+    }
     if (prewarmPromise) return prewarmPromise
 
     const epoch = gatewayClientEpoch
@@ -2124,10 +2131,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     params.signal?.throwIfAborted()
     await options.waitForGatewayAdmission?.(params.signal)
     params.signal?.throwIfAborted()
-    // Startup prewarming is also a turn barrier. The UI can become
-    // interactive before the background startup task finishes; the first
-    // message must join that same promise instead of triggering lifecycle
-    // work for the first time after the user has already sent a message.
+    // Keep agent defaults and the shared Gateway connection ready before
+    // sending. The desktop can already be connecting the transport.
     const runId = randomUUID()
     const agentName = params.agentName?.trim() || params.agentId
     const sessionKey = gatewayChatSessionKey(params.agentId, params.sessionId, params.requestedSessionKey, params.freshSession)

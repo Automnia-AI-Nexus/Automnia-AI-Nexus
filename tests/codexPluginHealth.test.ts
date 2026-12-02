@@ -171,28 +171,26 @@ test('requires the Codex plugin for selected OpenAI Codex routes and fallbacks',
   ), true)
 })
 
-test('scopes Codex repair and health failures to agents routed through Codex', () => {
+test('keeps Codex package maintenance out of agent turn preparation', () => {
   const controlPlaneSource = readFileSync(new URL('../server/controlPlane.ts', import.meta.url), 'utf8')
   const agentTurnRoutesSource = readFileSync(new URL('../server/routes/agentTurnRoutes.ts', import.meta.url), 'utf8')
+  const pluginInstallSource = readFileSync(new URL('../server/services/plugins/pluginInstallService.ts', import.meta.url), 'utf8')
 
   assert.match(controlPlaneSource, /const codexRuntimeRequired = agentUsesCodexRuntime\(config, agentId\)/)
+  assert.match(controlPlaneSource, /if \(codexRuntimeRequired && codexDisabled\) \{[\s\S]*?severity: 'warning'/)
   assert.match(controlPlaneSource, /const routeCheck = evaluateCodexDoctorRouteCheck\(doctor\)/)
-  assert.match(controlPlaneSource, /await ensureCodexPluginInstalledForOpenAiRuntime\(config, agentId\)/)
-  assert.match(controlPlaneSource, /if \(!agentId \|\| !agentUsesCodexRuntime\(config, agentId\)\) return/)
-  assert.match(controlPlaneSource, /function ensureOpenclawAgentRunConfigDefaults\(agentId\?: string\)[\s\S]*ensureCodexPluginInstalledForOpenAiRuntime\(config, agentId\)/)
+  assert.doesNotMatch(controlPlaneSource, /\b(?:ensureCodexPluginInstalledForOpenAiRuntime|pluginRuntimeCheck)\(/)
+  assert.match(pluginInstallSource, /if \(params.enable\) \{\s*postInstallRepair = await options\.repairCodexPluginPostInstallState\(/)
   assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(streamAgent\)/)
   assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(agent\)/)
 })
 
-test('automatic Codex installation uses the exact official package supported by this OpenClaw runtime', () => {
+test('manual Codex setup guidance uses the exact official package supported by this OpenClaw runtime', () => {
   const readinessSource = readFileSync(new URL('../scripts/post-upgrade-openclaw-readiness.mjs', import.meta.url), 'utf8')
   const releaseVersion = /export const CODEX_PLUGIN_VERSION = '([^']+)'/.exec(readinessSource)?.[1]
   const controlPlaneSource = readFileSync(new URL('../server/controlPlane.ts', import.meta.url), 'utf8')
 
   assert.ok(releaseVersion, 'post-upgrade readiness must pin the Codex plugin release')
   assert.equal(OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC, `npm:@openclaw/codex@${releaseVersion}`)
-  assert.match(controlPlaneSource, /spec:\s*bundledCodexSource\s*\|\|\s*OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC/)
-  assert.match(controlPlaneSource, /codexProjectsNeedUpdate\(packageVersions, repairVersion\)/)
-  assert.match(controlPlaneSource, /installedVersions\.includes\(repairVersion\)/)
-  assert.doesNotMatch(controlPlaneSource, /spec:\s*bundledCodexSource\s*\|\|\s*'codex'/)
+  assert.match(controlPlaneSource, /openclaw plugins install \$\{OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC\} --pin/)
 })
