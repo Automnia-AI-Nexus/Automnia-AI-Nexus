@@ -98,6 +98,25 @@ test('a silent established socket reconnects without restarting the Gateway and 
   assert.deepEqual(gaps, [])
 })
 
+test('an explicit request wakes the client from reconnect backoff without creating a duplicate socket', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  socket.emit('close', { code: 1006, reason: 'Gateway restarted' })
+
+  client.reconnectImmediately()
+  client.reconnectImmediately()
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'an active request should wake the scheduled exponential backoff')
+  reconnected.open()
+  reconnected.response('connect', { policy: { tickIntervalMs: 30_000 } })
+  context.mock.timers.tick(500)
+
+  assert.equal(Socket.instances.length, 2, 'the cancelled backoff timer must not open a duplicate socket')
+  assert.equal(hellos.length, 2)
+})
+
 test('no advertised tick policy leaves an idle socket open and request cancellation remains visible', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket } = fixture(context)

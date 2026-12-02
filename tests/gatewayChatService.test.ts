@@ -69,6 +69,7 @@ function createHarness(options: {
   pendingApprovals?: unknown[]
   compactResult?: unknown
   connectErrorOnStart?: () => Error | undefined
+  onReconnectImmediately?: () => void
 } = {}) {
   const requests: RequestLog[] = []
   const finishes: FinishLog[] = []
@@ -77,6 +78,7 @@ function createHarness(options: {
   let gatewayClient: GatewayClientLike | null = null
   let stopped = false
   let clientStarts = 0
+  let reconnectWakeups = 0
   let ensuredGateway = 0
   let healthMonitorStarts = 0
   const ensureHealthHints: boolean[] = []
@@ -148,6 +150,10 @@ function createHarness(options: {
         },
         stop: () => {
           stopped = true
+        },
+        reconnectImmediately: () => {
+          reconnectWakeups += 1
+          options.onReconnectImmediately?.()
         },
         request: async (method, params, requestOptions) => {
           requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs, signal: requestOptions?.signal })
@@ -225,6 +231,9 @@ function createHarness(options: {
     },
     get clientStarts() {
       return clientStarts
+    },
+    get reconnectWakeups() {
+      return reconnectWakeups
     },
     get ensuredGateway() {
       return ensuredGateway
@@ -552,6 +561,20 @@ test('a disconnected Gateway client is replaced after its bounded reconnect wait
   assert.equal(recovered.ready, true)
   assert.equal(harness.clientStarts, 2)
   assert.equal(harness.service.runtimeSnapshot().connection, 'connected')
+  harness.service.stopClient('test complete')
+})
+
+test('an explicit Gateway request wakes the shared client from reconnect backoff', async () => {
+  const harness = createHarness()
+  const original = await harness.service.ensureClient()
+  harness.clientOptions?.onClose?.(1006, 'Gateway restarted')
+
+  const reconnecting = harness.service.ensureClient()
+  await waitUntil(() => harness.reconnectWakeups === 1)
+  harness.clientOptions?.onHelloOk?.({ ok: true })
+
+  assert.equal(await reconnecting, original)
+  assert.equal(harness.clientStarts, 1, 'the existing client reconnects without creating a duplicate transport owner')
   harness.service.stopClient('test complete')
 })
 

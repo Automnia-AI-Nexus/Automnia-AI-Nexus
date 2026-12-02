@@ -1660,3 +1660,10 @@ than broadening a risky change.
 - An offline plugin install/update can restart the Gateway itself. A queued plugin restart that fires during this mutation waits behind the lifecycle queue, then restarts the already-healthy Gateway again.
 - The coordinator now tracks restart generations across external lifecycle restarts. Earlier queued requests are satisfied by a successful offline mutation; config changes made after it starts still get one follow-up. A mutation that does not restart the Gateway leaves the queued request active.
 - Verification: coordinator and plugin install tests 21/21; server typecheck; targeted ESLint; plugin install service and plugin Control Plane smokes. No live restart or agent turn was attempted; startup performance is unchanged and unmeasured.
+- Commit `65b18317` is pushed to `origin/main`; `git ls-remote` matches the local commit.
+
+## T-066 Wake Gateway reconnects on active demand (2026-12-02 09:30 EST)
+
+- After a WebSocket disconnect, active `ensureClient()` callers previously waited for the shared client's exponential retry timer, which can back off to 30 seconds before opening its next socket.
+- Active callers now wake that same client immediately, clear the pending retry, and rely on its socket guard plus a short wakeup throttle to prevent duplicate transports. Passive health-only callers keep the existing reconnect schedule.
+- Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. The fake-timer test confirms the scheduled retry does not create a duplicate socket. No live reconnect or provider-backed turn was attempted; no production timing benchmark was taken.

@@ -37,6 +37,7 @@ export type GatewayChatTurnResult = {
 export type GatewayClientLike = {
   start: () => void
   stop: () => void
+  reconnectImmediately?: () => void
   request: (method: string, params?: unknown, options?: { timeoutMs?: number | null; signal?: AbortSignal }) => Promise<unknown>
 }
 
@@ -288,6 +289,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
   private handshakeTimer: NodeJS.Timeout | null = null
   private heartbeatTimer: NodeJS.Timeout | null = null
   private lastFrameAt = 0
+  private lastReconnectWakeAt: number | null = null
   private readonly options: LightweightGatewayClientOptions
 
   constructor(options: LightweightGatewayClientOptions) {
@@ -431,6 +433,15 @@ export class LightweightGatewayClient implements GatewayClientLike {
       // Best-effort shutdown.
     }
     this.ws = null
+  }
+
+  reconnectImmediately(): void {
+    if (this.closed || this.ws) return
+    const now = Date.now()
+    if (this.lastReconnectWakeAt !== null && now - this.lastReconnectWakeAt < 250) return
+    this.lastReconnectWakeAt = now
+    this.clearConnectRetryTimer()
+    this.connect()
   }
 
   request(method: string, params?: unknown, options: { timeoutMs?: number | null; signal?: AbortSignal } = {}): Promise<unknown> {
@@ -1743,6 +1754,14 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (gatewayClientState?.ready) return gatewayClientState
     if (gatewayClientState?.connectedOnce) {
       const reconnectingState = gatewayClientState
+      // A real user request should wake the shared client from its capped
+      // exponential reconnect delay. This keeps one transport attempt in
+      // flight while avoiding a wait of up to 30 seconds for the next retry.
+      try {
+        reconnectingState.client.reconnectImmediately?.()
+      } catch (error) {
+        options.pushGatewayLog('gateway', `could not expedite the active Gateway reconnect: ${options.redactSensitiveText(String(error))}`, 'warning')
+      }
       try {
         await waitForGatewayReady(reconnectingState, readyTimeoutMs, signal)
       } catch (error) {

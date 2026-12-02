@@ -818,4 +818,11 @@
 - The lifecycle restart path waits for `pluginOfflineMutationQueue` while an offline install/update is in progress. If a plugin restart timer fires then, it waits behind the mutation's own stop/drain/start cycle and restarts again after that cycle already returned the Gateway to healthy state.
 - The coordinator now tracks restart generations across offline mutations. A successful lifecycle restart satisfies requests already queued when the mutation began; later config changes still schedule one follow-up. If the mutation does not restart the Gateway, the queued request proceeds normally.
 - Verification: coordinator and plugin install tests 21/21; server typecheck; targeted ESLint; plugin install service and plugin Control Plane smokes; diff check. No live restart or agent turn was attempted; startup performance is unchanged and unmeasured.
-- T-065 owns `server/controlPlane.ts`, `server/services/plugins/pluginGatewayRestartCoordinator.ts`, `tests/pluginGatewayRestartCoordinator.test.ts`, `scripts/smoke-plugin-install-service.ts`, and these coordination notes through 10:30 EST. Commit and direct push to `origin/main` are next.
+- T-065 commit `65b18317` is pushed to `origin/main`; `git ls-remote` matches the local commit.
+
+## T-066 Wake Gateway reconnects on active demand (2026-12-02 09:30 EST)
+
+- After a WebSocket disconnect, an active `ensureClient()` caller waited on the shared client's exponential reconnect timer, which grows to 30 seconds. An explicit turn could therefore wait for an idle backoff even when it could safely trigger an immediate reconnect attempt.
+- `LightweightGatewayClient.reconnectImmediately()` now clears the pending delay and opens one socket when disconnected. `ensureClient()` invokes it for explicit client acquisition, while a 250 ms wakeup guard and the existing socket presence check deduplicate concurrent requests. Passive health-only connections keep their current behavior.
+- Verification: Gateway Chat and lightweight client tests 67/67; server typecheck; targeted ESLint; Gateway Chat smoke; diff check. Fake-timer coverage confirms the pending retry does not create a duplicate socket. The live Gateway remains ready, but no live reconnect or provider-backed agent turn was attempted.
+- T-066 owns `server/services/gateway/gatewayChatService.ts`, `tests/gatewayChatService.test.ts`, `tests/lightweightGatewayClient.test.ts`, and these notes through 10:00 EST. Commit and direct push follow focused revalidation.
