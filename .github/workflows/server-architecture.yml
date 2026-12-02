@@ -57,10 +57,6 @@ jobs:
       - name: Generate architecture report
         run: node scripts/report-server-index-architecture.mjs
 
-      - name: Upload architecture evidence
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: server-composition-architecture
-          path: docs/generated/server-index-architecture.md
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish architecture evidence
+        shell: bash
+        run: cat docs/generated/server-index-architecture.md >> "$GITHUB_STEP_SUMMARY"

@@ -126,7 +126,27 @@ jobs:
           npm run release:validate 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/release-validate.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Summarize release evidence
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path release/evidence -File -Recurse | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'Release evidence was not generated.' }
+          $summary = @(
+            '## Release evidence',
+            '',
+            '| File | Size |',
+            '| --- | ---: |'
+          )
+          foreach ($file in $files) {
+            $relativePath = [System.IO.Path]::GetRelativePath((Get-Location).Path, $file.FullName).Replace('\', '/')
+            $summary += "| ``$relativePath`` | $($file.Length) bytes |"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summary -join [Environment]::NewLine)
+
+      # The validation steps above are authoritative. Keep the download artifact
+      # when storage is available, but do not fail code validation on quota outages.
       - name: Upload release evidence
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: automnia-release-evidence

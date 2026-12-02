@@ -1518,3 +1518,27 @@ than broadening a risky change.
   test-only defect; Ubuntu and macOS source/build checks pass. Architecture
   and report artifact uploads remain blocked by Actions storage quota. No live
   Gateway restart or provider-backed turn was run.
+
+## T-058 Preserve architecture CI evidence without artifact storage (2026-12-02 01:05 EST)
+
+- PR #203 architecture and report jobs completed the boundary and route-inventory
+  checks and generated the same Markdown report, then failed only on final
+  artifact upload because repository Actions storage is over quota. Repository
+  search found no consumers of the named artifact; both workflows only upload
+  it.
+- Replaced those redundant artifact uploads with the same generated Markdown
+  appended to each GitHub Actions job summary. Both verification commands and
+  report generation still run; the 22.5 KB report remains reviewable from the
+  run page without consuming artifact storage. The hardened Control Plane job
+  also completed all validation and the packaged desktop smoke before failing
+  on the same quota at its supplementary release-evidence upload. It now
+  publishes an evidence file/size inventory and treats only that final
+  downloadable artifact as best-effort; missing evidence still fails the
+  summary step.
+- Verification: both workflow files parse as YAML; `smoke:server-architecture`
+  and `smoke:route-inventory` pass; architecture report generation passes and
+  emits 22,571 bytes; `git diff --check` passes. PR-head CI is rerunning. No
+  Gateway restart or provider-backed agent turn was run.
+- T-058 owns only the two architecture workflow files, this sprint board, and
+  `team_communication.md` through 01:30 EST. Root checkout code edits remain
+  untouched.
