@@ -265,6 +265,28 @@ test('a timed out chat.send retires its half-open socket before the idempotent r
   client.stop()
 })
 
+test('a timed out recovery snapshot retires its half-open socket', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { client, socket, closes } = fixture(context)
+  socket.open()
+  socket.response('connect')
+
+  const pending = client.request('chat.startup', {}, { timeoutMs: 10 })
+  context.mock.timers.tick(10)
+  await assert.rejects(pending, { name: 'TimeoutError' })
+
+  assert.equal(socket.closed, true, 'a missing recovery snapshot must not keep a half-open socket marked ready')
+  assert.deepEqual(closes, ['transport recovery'])
+  context.mock.timers.tick(500)
+
+  const reconnected = Socket.instances[1]
+  assert.ok(reconnected, 'the accepted run should be reconciled over a replacement socket')
+  reconnected.open()
+  reconnected.response('connect')
+  assert.equal(reconnected.closed, false)
+  client.stop()
+})
+
 test('requests handle responses, timeouts, event gaps, and socket closures', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, errors, gaps } = fixture(context)
@@ -273,7 +295,7 @@ test('requests handle responses, timeouts, event gaps, and socket closures', asy
   const failed = client.request('chat.send')
   socket.response('chat.send', {}, { code: 'UNAVAILABLE', message: 'try again', retryable: true, retryAfterMs: 500 })
   await assert.rejects(failed, /try again/)
-  const timed = client.request('chat.startup', {}, { timeoutMs: 10 })
+  const timed = client.request('tools.effective', {}, { timeoutMs: 10 })
   context.mock.timers.tick(10)
   await assert.rejects(timed, { name: 'TimeoutError' })
   socket.emit('message', { data: '  ' })

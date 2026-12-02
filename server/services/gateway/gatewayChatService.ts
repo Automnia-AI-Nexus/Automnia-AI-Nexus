@@ -460,11 +460,11 @@ export class LightweightGatewayClient implements GatewayClientLike {
         this.pending.delete(id)
         this.clearPendingRequest(pending)
         reject(Object.assign(new Error(`gateway request timed out: ${method}`), { name: 'TimeoutError' }))
-        if (method === 'chat.send' && requestSocket && this.ws === requestSocket) {
-          // chat.send acknowledgement can be lost on a half-open socket. The
-          // caller safely retries with the same idempotency key, but that only
-          // helps if the retry waits for a new transport instead of reusing
-          // this timed-out connection.
+        if ((method === 'chat.send' || method === 'chat.startup') && requestSocket && this.ws === requestSocket) {
+          // A chat.send acknowledgement can be lost on a half-open socket,
+          // and a timed-out chat.startup recovery snapshot cannot reconcile
+          // an accepted run on that same transport. Retire it so the normal
+          // reconnect path can safely retry with the original run identity.
           this.reconnectSocket(requestSocket)
         }
       }, timeoutMs)
