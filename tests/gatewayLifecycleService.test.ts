@@ -1144,6 +1144,64 @@ test('forced restart rechecks agent activity immediately before stopping the Gat
   harness.service.stopGatewayHealthMonitor()
 })
 
+test('invalid-config recovery recognizes a diagnostic split across stderr chunks', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let configRecoveryCalls = 0
+  const configRecoveryReasons: string[] = []
+  const invalidConfigInputs: string[] = []
+  const harness = createHarness({
+    healthSequence: [false],
+    startupOutput: false,
+    startupHealthGraceMs: 0,
+    startupHealthConfirmTimeoutMs: 1,
+    isInvalidOpenClawConfigText: (value) => {
+      invalidConfigInputs.push(value)
+      return /invalid config/i.test(value)
+    },
+    prepareOpenClawConfigForGatewayStartup: async (reason) => {
+      configRecoveryCalls += 1
+      configRecoveryReasons.push(reason)
+      return true
+    },
+  })
+  assert.equal(await harness.service.ensureGatewayReady(), false)
+  const startupValidationCalls = configRecoveryCalls
+
+  const child = harness.spawnedChildren[0]
+  child?.stderr?.emit('data', Buffer.from('Invalid confi'))
+  child?.stderr?.emit('data', Buffer.from('g: unsupported setting\n'))
+  child?.emit('exit', 78, null)
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.ok(invalidConfigInputs.some((value) => /invalid config/i.test(value)), JSON.stringify(invalidConfigInputs))
+  assert.equal(configRecoveryCalls, startupValidationCalls + 1)
+  assert.equal(configRecoveryReasons.at(-1), 'gateway invalid-config exit')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartScheduled, true)
+  harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('migration lock status recognizes a message split across stdout chunks', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  const harness = createHarness({
+    healthSequence: [false],
+    startupOutput: false,
+    startupHealthGraceMs: 0,
+    startupHealthConfirmTimeoutMs: 1,
+  })
+  assert.equal(await harness.service.ensureGatewayReady(), false)
+
+  const child = harness.spawnedChildren[0]
+  child?.stdout?.emit('data', Buffer.from('OpenClaw startup migrations are already run'))
+  child?.stdout?.emit('data', Buffer.from('ning for this state directory; retry after 2026-12-'))
+  child?.stdout?.emit('data', Buffer.from('02T04:00:00Z.\n'))
+
+  const migration = harness.service.gatewayStatusSnapshot(false).migration
+  assert.equal(migration.active, true)
+  assert.equal(migration.retryAfterAt, '2026-12-02T04:00:00Z')
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('invalid-config exits get one validated recovery retry before automatic retries pause', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval'] })
   let configRecoveryCalls = 0

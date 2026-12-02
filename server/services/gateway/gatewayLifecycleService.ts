@@ -9,6 +9,7 @@ const DEFAULT_GATEWAY_RESTART_DRAIN_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const GATEWAY_RESTART_GRACEFUL_STOP_TIMEOUT_MS = 15_000
 const GATEWAY_RESTART_FORCE_EXIT_TIMEOUT_MS = 15_000
 const GATEWAY_RESTART_IDLE_CONFIRMATION_MS = 250
+const GATEWAY_STARTUP_DIAGNOSTIC_CONTEXT_CHARS = 4096
 const PLUGIN_MUTATION_DRAIN_TIMEOUT_MS = 315_000
 const PLUGIN_MUTATION_FORCE_EXIT_TIMEOUT_MS = 15_000
 const PLUGIN_MUTATION_PORT_RELEASE_TIMEOUT_MS = 30_000
@@ -871,6 +872,20 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         settled = true
         callback()
       }
+      const inspectStartupDiagnostics = (previousOutput: string, text: string) => {
+        const previousContext = previousOutput.slice(-GATEWAY_STARTUP_DIAGNOSTIC_CONTEXT_CHARS)
+        const diagnosticText = `${previousContext}${text}`
+        if (!sawInvalidConfig && options.isInvalidOpenClawConfigText(diagnosticText)) sawInvalidConfig = true
+
+        const migrationInChunk = isGatewayMigrationInProgressText(text)
+        const migrationCompletedAcrossChunks = !isGatewayMigrationInProgressText(previousContext)
+          && isGatewayMigrationInProgressText(diagnosticText)
+        const retryAfterCompletedAcrossChunks = !gatewayMigrationRetryAfterAt
+          && migrationRetryAfterFromText(diagnosticText) !== null
+        if (migrationInChunk || migrationCompletedAcrossChunks || retryAfterCompletedAcrossChunks) {
+          markGatewayMigrationInProgress(migrationInChunk ? text : diagnosticText)
+        }
+      }
       gatewayLastStartedAt = new Date().toISOString()
       gatewayLastExitAt = null
       gatewayLastExitCode = null
@@ -882,9 +897,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         if (gatewayProcess !== child) return
         const text = chunk.toString()
         startupTrace.ingest('stdout', text)
+        const previousOutput = stdout
         stdout = options.appendBoundedRuntimeOutput(stdout, text)
-        markGatewayMigrationInProgress(text)
-        if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
+        inspectStartupDiagnostics(previousOutput, text)
         const visibleOutput = options.formatGatewayProcessOutput('[gateway]', text)
         if (visibleOutput) process.stdout.write(visibleOutput)
         options.pushGatewayLog('stdout', text)
@@ -915,9 +930,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         if (gatewayProcess !== child) return
         const text = chunk.toString()
         startupTrace.ingest('stderr', text)
+        const previousOutput = stderr
         stderr = options.appendBoundedRuntimeOutput(stderr, text)
-        markGatewayMigrationInProgress(text)
-        if (options.isInvalidOpenClawConfigText(text)) sawInvalidConfig = true
+        inspectStartupDiagnostics(previousOutput, text)
         const visibleOutput = options.formatGatewayProcessOutput('[gateway-err]', text)
         if (visibleOutput) process.stderr.write(visibleOutput)
         options.pushGatewayLog('stderr', text)
