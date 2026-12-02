@@ -27,6 +27,7 @@ type HarnessOptions = {
   startupHealthConfirmTimeoutMs?: number
   startupHealthPollMs?: number
   gatewayRestartDrainTimeoutMs?: number
+  keepAliveAfterGracefulStop?: boolean
   startupOutput?: boolean
   onClawTalkRepair?: () => Promise<void> | void
   onTelegramRepair?: () => Promise<void> | void
@@ -75,6 +76,7 @@ function createHarness(config: HarnessOptions = {}) {
   let telegramRepairCalls = 0
   let spawnCalls = 0
   const terminatedPids = new Set<number>()
+  const forceTerminationPids: number[] = []
   const processEvents: string[] = []
   const healthSequence = config.healthSequence ? [...config.healthSequence] : [false]
   const portBusySequence = config.portBusySequence ? [...config.portBusySequence] : null
@@ -123,8 +125,9 @@ function createHarness(config: HarnessOptions = {}) {
         }
       }, pid)
     },
-    terminateProcessTree: async (pid) => {
-      if (pid) terminatedPids.add(pid)
+    terminateProcessTree: async (pid, _reason, force) => {
+      if (force && pid) forceTerminationPids.push(pid)
+      if (pid && (!config.keepAliveAfterGracefulStop || force)) terminatedPids.add(pid)
       processEvents.push(`terminate:${pid}`)
       return { ok: true, detail: 'terminated' }
     },
@@ -220,6 +223,7 @@ function createHarness(config: HarnessOptions = {}) {
     lifecycleEvents,
     logs,
     processEvents,
+    forceTerminationPids,
     service,
     spawnedChildren,
     spawnSpecs,
@@ -562,6 +566,38 @@ test('plugin maintenance keeps a successful mutation and queues Gateway recovery
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /will retry automatically/)
 
   harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('plugin mutation rechecks agent activity before force-stopping after graceful shutdown stalls', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'] })
+  let activeRunReads = 0
+  let operationRan = false
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    startupMaintenanceMode: 'off',
+    startupHealthConfirmTimeoutMs: 1,
+    startupHealthPollMs: 15_000,
+    keepAliveAfterGracefulStop: true,
+    getActiveAgentRunCount: () => ++activeRunReads <= 2 ? 0 : 1,
+    delayMs: async (ms) => context.mock.timers.tick(ms),
+  })
+
+  await harness.service.ensureGatewayRunning()
+  await assert.rejects(
+    harness.service.withGatewayStoppedForPluginMutation('install plugin codex', async () => {
+      operationRan = true
+      return 'installed'
+    }),
+    /1 agent run\(s\) were active/,
+  )
+
+  assert.equal(activeRunReads, 3)
+  assert.equal(operationRan, false)
+  assert.deepEqual(harness.forceTerminationPids, [])
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).processRunning, true)
+  assert.equal(harness.service.isGatewayRestartAdmissionPaused(), false)
   harness.service.stopGatewayHealthMonitor()
 })
 

@@ -1919,6 +1919,14 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           await options.delayMs(Math.min(options.startupHealthPollMs, Math.max(1, deadline - Date.now())))
         }
         if (options.isPidAlive(managedPid)) {
+          const finalDrain = await waitForGatewayAgentRunsToDrain(`${reason} force-stop safety check`, 0)
+          if (!finalDrain.drained) {
+            const detail = finalDrain.activeRuns === null
+              ? `Cannot run ${reason}: managed Gateway pid=${managedPid} did not exit gracefully and active agent state could not be confirmed, so it remains running and no plugin files were changed.`
+              : `Cannot run ${reason}: managed Gateway pid=${managedPid} did not exit gracefully while ${finalDrain.activeRuns} agent run(s) were active, so it remains running and no plugin files were changed.`
+            options.pushGatewayLog('lifecycle', detail, 'warning')
+            throw new Error(detail)
+          }
           options.pushGatewayLog('lifecycle', `${reason}: graceful Gateway drain expired; escalating for managed pid=${managedPid}`)
           await options.terminateProcessTree(managedPid, `plugin mutation force stop: ${reason}`, true)
           deadline = Date.now() + PLUGIN_MUTATION_FORCE_EXIT_TIMEOUT_MS
