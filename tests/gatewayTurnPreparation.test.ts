@@ -165,6 +165,74 @@ function runTurn(
   }, 'observer', signal, { route, note: 'test' })
 }
 
+for (const failure of [
+  {
+    label: 'billing recovery',
+    modelId: 'automnia-cloud/model',
+    route: 'test',
+    text: 'Automnia Cloud returned an authentication error.',
+    retry: 'billing-access-recovery-suppressed',
+    reconcile: true,
+  },
+  {
+    label: 'stale-session recovery',
+    modelId: 'openai-codex/model',
+    route: 'ClawTalk',
+    text: 'Codex session generation is no longer current.',
+    retry: 'stale-codex-session-suppressed',
+    reconcile: false,
+  },
+  {
+    label: 'context-overflow recovery',
+    modelId: 'provider/model',
+    route: 'test',
+    text: 'context_length_exceeded',
+    retry: 'context-overflow-recovery-suppressed',
+    reconcile: false,
+  },
+]) {
+  for (const delivery of [
+    { label: 'tool activity', toolEventCount: 1, eventStreamMayBeIncomplete: false },
+    { label: 'an incomplete event stream', toolEventCount: 0, eventStreamMayBeIncomplete: true },
+    { label: 'a missing terminal receipt', toolEventCount: undefined, eventStreamMayBeIncomplete: undefined },
+  ]) {
+    test(`${failure.label} does not replay after ${delivery.label}`, async () => {
+      const progress: Array<Record<string, unknown>> = []
+      let gatewayCalls = 0
+      let billingReconciliations = 0
+      const service = createGatewayAgentTurnService(createTurnOptions({
+        readAgentPrimaryModelIdSync: () => failure.modelId,
+        ...(failure.reconcile
+          ? { reconcileBillingAccess: async () => { billingReconciliations += 1; return true } }
+          : {}),
+        streamObserver: () => ({ emit: (_event, data) => progress.push(data) }),
+        runGatewayChatTurn: async () => {
+          gatewayCalls += 1
+          return {
+            stdout: JSON.stringify({
+              text: '',
+              ...(delivery.toolEventCount === undefined ? {} : { toolEventCount: delivery.toolEventCount }),
+              ...(delivery.eventStreamMayBeIncomplete === undefined
+                ? {}
+                : { eventStreamMayBeIncomplete: delivery.eventStreamMayBeIncomplete }),
+            }),
+            stderr: failure.text,
+            code: failure.text === 'Automnia Cloud returned an authentication error.' ? 401 : 1,
+          }
+        },
+        extractAgentReply: (_stdout, stderr) => stderr,
+      }))
+
+      const result = await runTurn(service, `unsafe-${failure.label}-${delivery.label}`, undefined, failure.route)
+
+      assert.equal(result.ok, false)
+      assert.equal(gatewayCalls, 1, 'the accepted turn must not be dispatched again from a fresh session')
+      assert.equal(billingReconciliations, 0, 'account reconciliation cannot authorize replay after an ambiguous run')
+      assert.equal(progress.some((entry) => entry.retry === failure.retry), true)
+    })
+  }
+}
+
 test('run context name avoids a party-roster read and passes the prepared-defaults receipt to Gateway', async () => {
   let partyReads = 0
   let gatewayParams: Record<string, unknown> | undefined

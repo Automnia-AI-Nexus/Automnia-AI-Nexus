@@ -5,6 +5,20 @@ import { createGatewayAgentTurnService } from '../server/services/agents/gateway
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from '../server/services/agents/contextOverflowRecovery'
 const createAbortSignal = () => new AbortController().signal
 
+function gatewayTurnReceipt(text: string, toolEventCount = 0, eventStreamMayBeIncomplete = false) {
+  return JSON.stringify({ text, toolEventCount, eventStreamMayBeIncomplete })
+}
+
+function extractGatewayTurnReply(stdout: string) {
+  try {
+    const payload = JSON.parse(stdout) as { text?: unknown }
+    if (typeof payload.text === 'string') return payload.text
+  } catch {
+    // Keep supporting the plain-text fixtures used by buffered turn tests.
+  }
+  return stdout
+}
+
 for (const code of [0, 1, 400]) test(`gateway automatically recovers context overflow with exit code ${code}`, async () => {
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   const gatewayTurns: Array<Record<string, unknown>> = []
@@ -49,7 +63,7 @@ for (const code of [0, 1, 400]) test(`gateway automatically recovers context ove
       gatewayTurns.push(payload)
       if (gatewayTurns.length === 1) {
         return {
-          stdout: code === 0 ? 'Context overflow: prompt too large for the model. Try /reset (or /new) to start a fresh session, or use a larger-context model.' : '',
+          stdout: gatewayTurnReceipt(code === 0 ? 'Context overflow: prompt too large for the model. Try /reset (or /new) to start a fresh session, or use a larger-context model.' : ''),
           stderr: code === 0 ? '' : 'context_length_exceeded',
           code,
         }
@@ -60,7 +74,7 @@ for (const code of [0, 1, 400]) test(`gateway automatically recovers context ove
       compactCalls += 1
       return { ok: true, compacted: true }
     },
-    extractAgentReply: (stdout) => stdout,
+    extractAgentReply: extractGatewayTurnReply,
   })
 
   const result = await service.runGatewayAgentTurnForStream({
@@ -135,10 +149,10 @@ for (const scenario of ['exhausted', 'cancel', 'unrelated']) test(`context recov
       gatewayTurns.push(payload)
       if (scenario === 'cancel') controller.abort()
       return scenario === 'unrelated'
-        ? { stdout: 'To prevent context overflow, keep your prompts short.', stderr: '', code: 0 }
-        : { stdout: 'Context overflow: prompt too large for the model.', stderr: '', code: 0 }
+        ? { stdout: gatewayTurnReceipt('To prevent context overflow, keep your prompts short.'), stderr: '', code: 0 }
+        : { stdout: gatewayTurnReceipt('Context overflow: prompt too large for the model.'), stderr: '', code: 0 }
     },
-    extractAgentReply: (stdout) => stdout,
+    extractAgentReply: extractGatewayTurnReply,
   })
 
   const turn = service.runGatewayAgentTurnForStream({ agent: 'agent-alpha', message: 'Continue' }, 'observer', controller.signal, { route: '/api/openclaw/agent-turn/stream', note: 'test' })

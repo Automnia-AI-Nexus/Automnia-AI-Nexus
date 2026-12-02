@@ -12,6 +12,20 @@ function createAbortSignal() {
   return new AbortController().signal
 }
 
+function gatewayTurnReceipt(text: string) {
+  return JSON.stringify({ text, toolEventCount: 0, eventStreamMayBeIncomplete: false })
+}
+
+function extractGatewayTurnReply(stdout: string) {
+  try {
+    const payload = JSON.parse(stdout) as { text?: unknown }
+    if (typeof payload.text === 'string') return payload.text
+  } catch {
+    // Keep supporting the plain-text fixtures used by non-Gateway callers.
+  }
+  return stdout
+}
+
 function createAbortedSignal() {
   const controller = new AbortController()
   controller.abort()
@@ -181,14 +195,14 @@ test('gateway agent turn service resets and retries a stale Codex session for Cl
       gatewayTurns.push(payload)
       if (gatewayTurns.length === 1) {
         return {
-          stdout: '',
+          stdout: gatewayTurnReceipt(''),
           stderr: 'Codex session generation is no longer current: stale-session-id',
           code: 1,
         }
       }
       return { stdout: 'fresh reply', stderr: '', code: 0 }
     },
-    extractAgentReply: (stdout) => stdout,
+    extractAgentReply: extractGatewayTurnReply,
   })
 
   const result = await service.runGatewayAgentTurnForStream({
@@ -260,14 +274,14 @@ test('gateway agent turn service refreshes hosted billing access and retries a r
       gatewayTurns.push(payload)
       if (gatewayTurns.length === 1) {
         return {
-          stdout: '',
+          stdout: gatewayTurnReceipt(''),
           stderr: 'automnia-cloud (gemini-3.7-flash) returned a billing error — insufficient balance',
           code: 402,
         }
       }
       return { stdout: 'refreshed reply', stderr: '', code: 0 }
     },
-    extractAgentReply: (stdout) => stdout,
+    extractAgentReply: extractGatewayTurnReply,
   })
 
   const result = await service.runGatewayAgentTurnForStream({

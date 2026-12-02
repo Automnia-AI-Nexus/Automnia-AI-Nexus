@@ -131,19 +131,21 @@ function isHostedBillingOrAuthFailure(result: GatewayAgentTurnResult, modelId: s
     || /insufficient (?:balance|credits|quota)|credit balance|payment required|authentication_error|unauthorized|no active license|license key|invalid (?:api |license |refresh )?token|token expired|billing (?:access|authentication) (?:failed|denied|expired)/.test(detail)
 }
 
-function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
-  if (result.code === 0 || !/without a visible assistant transcript/i.test(`${result.stdout}\n${result.stderr}`)) return false
-  // A missing answer does not prove commands were not executed. Replay only
-  // when the Gateway explicitly reports no tool activity and the event stream
-  // stayed complete. After a disconnect or sequence gap, a zero observed count
-  // cannot establish that no tools ran; retrying in a fresh session could
-  // repeat side effects from an already accepted run.
+function canSafelyReplayGatewayTurn(result: GatewayAgentTurnResult) {
+  // Every terminal chat receipt carries these fields. Missing or malformed
+  // metadata is uncertain: a zero local count cannot rule out tool effects if
+  // the event stream was incomplete or the terminal receipt was lost.
   try {
     const payload = JSON.parse(result.stdout) as Record<string, unknown>
-    return payload.toolEventCount === 0 && payload.eventStreamMayBeIncomplete !== true
+    return payload.toolEventCount === 0 && payload.eventStreamMayBeIncomplete === false
   } catch {
     return false
   }
+}
+
+function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
+  if (result.code === 0 || !/without a visible assistant transcript/i.test(`${result.stdout}\n${result.stderr}`)) return false
+  return canSafelyReplayGatewayTurn(result)
 }
 
 function boundedElapsedMs(value: unknown) {
@@ -453,8 +455,18 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     // transient relay 401/402 does not strand the operator. The traffic gate
     // remains authoritative: credits-only accounts still stop explicitly at
     // zero instead of bypassing the hosted route.
+    const hostedBillingFailure = isHostedBillingOrAuthFailure(result, agentPrimaryModelId)
+    const billingRetryIsSafe = canSafelyReplayGatewayTurn(result)
+    if (hostedBillingFailure && !signal.aborted && options.reconcileBillingAccess && !billingRetryIsSafe) {
+      emitGatewayStage(
+        'Gateway returned a billing or authentication error after a run whose tool effects cannot be ruled out. Automatic replay was stopped.',
+        'recovery',
+        { retry: 'billing-access-recovery-suppressed', reason: 'tool-activity-or-incomplete-event-stream' },
+      )
+    }
     if (
-      isHostedBillingOrAuthFailure(result, agentPrimaryModelId)
+      hostedBillingFailure
+      && billingRetryIsSafe
       && !signal.aborted
       && options.reconcileBillingAccess
     ) {
@@ -504,7 +516,16 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         })
       }
     }
-    if (isClawTalkRoute && !signal.aborted && isStaleCodexSessionGenerationFailure(result)) {
+    const staleCodexSessionFailure = isClawTalkRoute && !signal.aborted && isStaleCodexSessionGenerationFailure(result)
+    const staleCodexRetryIsSafe = canSafelyReplayGatewayTurn(result)
+    if (staleCodexSessionFailure && !staleCodexRetryIsSafe) {
+      emitGatewayStage(
+        'Gateway reported a stale Codex session after a run whose tool effects cannot be ruled out. Automatic replay was stopped.',
+        'recovery',
+        { retry: 'stale-codex-session-suppressed', reason: 'tool-activity-or-incomplete-event-stream' },
+      )
+    }
+    if (staleCodexSessionFailure && staleCodexRetryIsSafe) {
       const staleSessionId = sessionId
       sessionId = randomUUID()
       emitGatewayStage('Resetting a stale Codex session and retrying your message once.', 'recovery', { sessionId, retry: 'stale-codex-session' })
@@ -582,7 +603,9 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       // If native compaction is unavailable, reports a no-op, or the compacted
       // session still cannot accept the continuation, isolate the request in a
       // bounded fresh session as the final one-time recovery.
-      if (!compactedInPlace || isContextOverflowResult(result, reply)) {
+      const freshSessionRecoveryRequired = !compactedInPlace || isContextOverflowResult(result, reply)
+      const freshSessionRecoveryIsSafe = canSafelyReplayGatewayTurn(result)
+      if (freshSessionRecoveryRequired && freshSessionRecoveryIsSafe) {
         const staleSessionId = sessionId
         sessionId = randomUUID()
         emitGatewayStage('Resetting the conversation and continuing your request.', 'recovery', { sessionId, retry: 'context-overflow' })
@@ -605,6 +628,12 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         })
         reply = options.extractAgentReply(result.stdout, result.stderr)
         if (reply) streamObserver?.emit('delta', { text: reply, replace: true, transport: 'gateway-chat' })
+      } else if (freshSessionRecoveryRequired && !signal.aborted) {
+        emitGatewayStage(
+          'Context recovery was stopped because the Gateway receipt cannot prove that no tool effects occurred. Review the run before retrying.',
+          'recovery',
+          { retry: 'context-overflow-recovery-suppressed', reason: 'tool-activity-or-incomplete-event-stream' },
+        )
       }
     }
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during context recovery')
