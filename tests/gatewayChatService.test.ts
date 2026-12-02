@@ -68,6 +68,7 @@ function createHarness(options: {
   execStartupTimeoutMs?: number
   pendingApprovals?: unknown[]
   compactResult?: unknown
+  connectErrorOnStart?: () => Error | undefined
 } = {}) {
   const requests: RequestLog[] = []
   const finishes: FinishLog[] = []
@@ -141,6 +142,8 @@ function createHarness(options: {
           clientStarts += 1
           const startError = options.startError?.()
           if (startError) throw startError
+          const connectError = options.connectErrorOnStart?.()
+          if (connectError) createdOptions.onConnectError?.(connectError)
           if (!options.holdFirstHello || clientStarts > 1) queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
         },
         stop: () => {
@@ -662,6 +665,20 @@ test('a synchronous Gateway client startup failure is cleaned up and can be retr
   assert.equal(harness.service.ready(), false)
   assert.equal((await harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'second' })).ok, true)
   harness.service.stopClient('test complete')
+})
+
+test('a synchronous Gateway WebSocket startup error is observed before the startup wait attaches', async () => {
+  const harness = createHarness({
+    holdFirstHello: true,
+    connectErrorOnStart: () => new Error('global WebSocket is not available in this Node runtime'),
+  })
+
+  await assert.rejects(
+    harness.service.compactSession({ agentId: 'agent-alpha', sessionId: 'sync-connect-error' }),
+    /global WebSocket is not available/,
+  )
+  assert.equal(harness.stopped, true)
+  assert.equal(harness.service.ready(), false)
 })
 
 test('cancellation during attachment preparation prevents Gateway dispatch', async () => {

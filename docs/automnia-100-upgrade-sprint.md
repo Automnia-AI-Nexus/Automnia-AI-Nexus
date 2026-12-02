@@ -1582,3 +1582,30 @@ than broadening a risky change.
 - Regression: the existing staging functions run against a temp fixture with 150 immutable plugin files and writable Codex, ClawTalk, and Telegram targets. The untouched plugin remains linked, repairs stay isolated from the bundled files, and the targets remain writable.
 - Verification: focused Electron desktop suite 13/13 passed with one platform-dependent skip; Electron typecheck, targeted ESLint, and diff check passed. A generated packaged runtime staged 12 mutable files, linked 76/77 extension directories, and completed runtime staging in 17.1s locally. The local full packaged-launch smoke was blocked after afterPack by dependency-closure validation in the linked worktree; fresh CI remains required. No live Gateway restart or provider turn was run.
 - Status: implementation ready for the current PR #203 branch; wait for current-head hosted checks before merge.
+
+
+## T-060 Preserve synchronous Gateway client startup errors (2026-12-02 05:35 EST)
+
+- Evidence: when `LightweightGatewayClient.start()` synchronously reports that
+  the Node runtime has no global WebSocket implementation, its error handler
+  replaces the initial readiness promise before `startClient()` attaches the
+  waiter. The connection then waited for the full 45-second ready timeout
+  instead of failing promptly with the initialization error. This regression
+  was reproduced in the prior pulse; the focused test verifies the original
+  error and failed-client cleanup.
+- Change: capture and observe the initial readiness promise before
+  `client.start()`, then wait on that same generation even if a synchronous
+  callback replaces the state's current promise.
+- Verification on current main plus T-060: Gateway Chat and lightweight
+  Gateway client tests 62/62; full unit suite 1,242 passed, 0 failed, 1
+  platform-dependent skip; server typecheck; changed-file ESLint; Gateway Chat,
+  agent-turn Control Plane, and Gateway lifecycle smokes; OpenClaw integration
+  matrix 174/174 with 20 adapter contracts; server bundle 4.1 MB; diff check.
+  The full suite initially lacked ignored vendored OpenClaw output directories;
+  two local junctions to the existing generated outputs allowed it to pass.
+  Read-only `/healthz` and `/readyz` returned live/ready with no failing checks
+  and a non-degraded event loop. No live restart or provider-backed turn was
+  run; no startup-time reduction is claimed.
+- Status: local source, regression, and verification are ready on current
+  `main`. Direct push waits for the other computer's current-main Control
+  Plane run to finish and a final origin/main sync; no new PR was created.

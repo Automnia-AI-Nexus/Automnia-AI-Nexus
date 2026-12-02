@@ -697,3 +697,42 @@
 - Added a behavioral regression to tests/desktopShutdown.test.ts using the actual staging functions extracted from electron/main.cjs. It proves a 150-file untouched extension stays linked and Codex/ClawTalk/Telegram repair targets are independently writable. Focused desktop shutdown/staging suite: 13 passed, 0 failed, 1 platform skip; Electron typecheck, changed-file ESLint, and diff check passed.
 - Built the unsigned Windows package locally through afterPack resource preparation. The afterPack validator then rejected this linked worktree's shared node_modules junction because electron-updater dependency files were not resolved into the package, so a full local packaged-launch check could not run. Against the generated packaged OpenClaw runtime, the new staging path processed 12 mutable files, kept 76 of 77 extension directories linked, and completed in 17.1 seconds on this machine. This timing is local-only; no exact before/after benchmark is claimed.
 - T-059 changes are ready for a focused commit and fresh hosted checks. No live Gateway restart or provider-backed turn was run; root checkout user edits remain untouched.
+
+
+## T-060 Current pulse (2026-12-02 05:35 EST)
+
+- Start-of-pulse review: read the permanent directive, this coordination record,
+  and the reliability sprint board. The clean main worktree was at
+  `fe21a43b`, including the other computer's Gateway force-stop guard and
+  stable-health restart-backoff changes; those lifecycle files were left
+  untouched. The separate root checkout still contains unrelated edits and
+  remains untouched. T-060's prior lease had expired.
+- The existing PR #206 contains the reproduced synchronous Gateway-client
+  readiness race, but its base is stale at `fc51db2b`; its macOS checks were
+  canceled after 15 minutes with no steps started. Following the updated
+  direct-to-main workflow, only the already-reviewed T-060 source and regression
+  patch was applied to this current main worktree. No new branch or PR was
+  created. The current main Control Plane run is still in progress; do not push
+  until it completes and a fresh fetch confirms main has not advanced.
+- Regression diagnosis: `LightweightGatewayClient.start()` can synchronously
+  report a non-retryable WebSocket initialization error. Its callback rejects
+  and replaces the readiness promise before the waiter attaches, causing
+  startup to wait for the 45-second timeout instead of surfacing the actual
+  error. The service now captures and observes the initial readiness generation
+  before calling `start()`; the test uses the actual missing-global-WebSocket
+  error and verifies cleanup.
+- Verification on current main plus T-060: Gateway Chat and lightweight client
+  tests 62/62; full unit suite 1,242 passed, 0 failed, 1 platform skip; server
+  typecheck; changed-file ESLint; Gateway Chat and agent-turn Control Plane
+  smokes; Gateway lifecycle smoke; OpenClaw integration matrix 174/174 with 20
+  adapter contracts; server bundle 4.1 MB; `git diff --check`. The first full
+  suite attempt exposed only missing ignored OpenClaw `dist` outputs in this
+  linked worktree; two local junctions to the existing generated outputs let
+  the same full suite pass. Read-only Gateway `/healthz` and `/readyz` both
+  returned ready/live with no failing checks and a non-degraded event loop. No
+  live restart or provider-backed turn was performed.
+- T-060 owns `server/services/gateway/gatewayChatService.ts`,
+  `tests/gatewayChatService.test.ts`, this record, and
+  `docs/automnia-100-upgrade-sprint.md` through 06:15 EST. The direct push is
+  pending the current-head main Control Plane result and a final origin/main
+  sync.

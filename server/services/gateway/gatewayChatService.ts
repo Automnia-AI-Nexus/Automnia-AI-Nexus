@@ -1472,7 +1472,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     }
   }
 
-  function waitForGatewayReady(state: GatewayClientState, timeoutMs: number, signal?: AbortSignal) {
+  function waitForGatewayReady(
+    state: GatewayClientState,
+    timeoutMs: number,
+    signal?: AbortSignal,
+    readinessPromise: Promise<void> = state.readyPromise,
+  ) {
     if (signal?.aborted) return Promise.reject(Object.assign(new Error('gateway client connection aborted'), { name: 'AbortError' }))
     if (state.ready) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
@@ -1490,7 +1495,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         signal?.removeEventListener('abort', onAbort)
       }
       signal?.addEventListener('abort', onAbort, { once: true })
-      state.readyPromise.then(
+      readinessPromise.then(
         () => {
           cleanup()
           resolve()
@@ -1661,6 +1666,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     state.client = client
     gatewayClientState = state
 
+    const initialReadyPromise = state.readyPromise
+    void initialReadyPromise.catch(() => undefined)
     try {
       client.start()
       ensureCurrent()
@@ -1671,7 +1678,11 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     }
 
     try {
-      await waitForGatewayReady(state, readyTimeoutMs)
+      // A client can synchronously report a non-retryable connection error
+      // from start() (for example, an unavailable WebSocket implementation).
+      // Keep waiting on the readiness generation created above so replacing
+      // its promise cannot hide that immediate failure until the full timeout.
+      await waitForGatewayReady(state, readyTimeoutMs, undefined, initialReadyPromise)
       ensureCurrent()
       return state
     } catch (error) {
