@@ -747,11 +747,21 @@
   startup progress. Added a strict, idempotent vendor patch that exposes nine
   fixed subphase names and durations. It does not emit auth values or resolver
   output and fails closed if the bundle shape changes.
+- Found a second admission mismatch: OpenClaw sends a structured retryable
+  `startup-sidecars` error and allows five minutes for startup admission, while
+  Automnia's WebSocket readiness wait timed out at 45 seconds. A historical
+  post-bind plugin phase reached about 97.5 seconds, so a turn could fail
+  before sidecars finished. The client now extends its readiness wait to the
+  shared five-minute budget only after that structured error; ordinary
+  connection failures keep their existing bound.
 - Validation: focused patch tests 2/2; generated OpenClaw startup trace
   contains all nine auth subphases; OpenClaw vendor preparation; integration
   matrix 177/177 with 20 adapter contracts; agent-turn Control Plane smoke;
   OpenClaw smoke suite including post-upgrade readiness; changed-file lint,
-  syntax checks, and `git diff --check` pass.
+  syntax checks, and `git diff --check` pass. Gateway Chat tests 53/53,
+  Gateway Chat smoke, agent-turn Control Plane smoke, server typecheck, and
+  cross-platform CI pass. The Control Plane CI run is still packaging the
+  Windows installer.
 - Read-only Control Center and Gateway probes were healthy earlier in the
   pulse. Runtime status authentication returned 401, so active run count is
   unknown; no restart or provider-backed turn was attempted. No startup
@@ -759,5 +769,7 @@
   the dominant auth subphase.
 - T-061 owns `scripts/prepare-openclaw-vendor.cjs`,
   `scripts/lib/openclaw-startup-trace-auth-phases-patch.cjs`,
-  `tests/openclawStartupTraceAuthPhasesPatch.test.cjs`, and this record through
-  08:30 EST. Direct push follows a fresh origin/main sync; no PR is planned.
+  `tests/openclawStartupTraceAuthPhasesPatch.test.cjs`,
+  `server/services/gateway/gatewayChatService.ts`,
+  `tests/gatewayChatService.test.ts`, and this record through 08:30 EST. Direct
+  push follows a fresh origin/main sync; no PR is planned.

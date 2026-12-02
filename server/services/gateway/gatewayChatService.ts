@@ -91,6 +91,8 @@ export type GatewayClientState = {
   client: GatewayClientLike
   ready: boolean
   connectedOnce?: boolean
+  startupSidecarsPending?: boolean
+  startupAdmissionWaiters?: Set<() => void>
   readyPromise: Promise<void>
   resolveReady?: () => void
   rejectReady?: (error: Error) => void
@@ -1212,6 +1214,11 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     rejectReady?.(error)
   }
 
+  function markGatewayStartupSidecarsPending(state: GatewayClientState) {
+    state.startupSidecarsPending = true
+    for (const notifyWaiter of state.startupAdmissionWaiters ?? []) notifyWaiter()
+  }
+
   function markGatewayChatWaitersForRecovery(notify = true) {
     for (const waiter of gatewayChatRunWaiters.values()) {
       waiter.recoveryPending = true
@@ -1481,11 +1488,28 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (signal?.aborted) return Promise.reject(Object.assign(new Error('gateway client connection aborted'), { name: 'AbortError' }))
     if (state.ready) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        cleanup()
-        reject(new Error(`gateway client connection timed out after ${timeoutMs}ms`))
-      }, timeoutMs)
-      timer.unref?.()
+      const startedAt = Date.now()
+      let effectiveTimeoutMs = timeoutMs
+      let timer: NodeJS.Timeout
+      const armTimeout = () => {
+        clearTimeout(timer)
+        const remainingMs = Math.max(1, startedAt + effectiveTimeoutMs - Date.now())
+        timer = setTimeout(() => {
+          const remainingAfterWakeMs = startedAt + effectiveTimeoutMs - Date.now()
+          if (remainingAfterWakeMs > 0) {
+            armTimeout()
+            return
+          }
+          cleanup()
+          reject(new Error(`gateway client connection timed out after ${effectiveTimeoutMs}ms`))
+        }, remainingMs)
+        timer.unref?.()
+      }
+      const extendForStartupSidecars = () => {
+        if (!state.startupSidecarsPending) return
+        effectiveTimeoutMs = Math.max(effectiveTimeoutMs, GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS)
+        armTimeout()
+      }
       const onAbort = () => {
         cleanup()
         reject(Object.assign(new Error('gateway client connection aborted'), { name: 'AbortError' }))
@@ -1493,7 +1517,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const cleanup = () => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', onAbort)
+        state.startupAdmissionWaiters?.delete(extendForStartupSidecars)
       }
+      state.startupAdmissionWaiters ??= new Set()
+      state.startupAdmissionWaiters.add(extendForStartupSidecars)
+      if (state.startupSidecarsPending) extendForStartupSidecars()
+      else armTimeout()
       signal?.addEventListener('abort', onAbort, { once: true })
       readinessPromise.then(
         () => {
@@ -1616,6 +1645,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       onHelloOk: (hello: unknown) => {
         if (gatewayClientState?.generation !== state.generation) return
         state.lastHello = hello
+        state.startupSidecarsPending = false
         state.connectedOnce = true
         state.ready = true
         state.resolveReady?.()
@@ -1625,6 +1655,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       onConnectError: (error: Error) => {
         if (gatewayClientState?.generation !== state.generation) return
         if (isRetryableGatewayStartupUnavailableError(error)) {
+          markGatewayStartupSidecarsPending(state)
           const retryAfterMs = typeof (error as Error & { retryAfterMs?: unknown }).retryAfterMs === 'number'
             ? (error as Error & { retryAfterMs?: number }).retryAfterMs
             : 0
