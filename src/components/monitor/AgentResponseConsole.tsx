@@ -525,6 +525,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
   const firstTokenLabel = formatMs(firstTokenMs)
+  const workedMs = timestampDeltaMs(entry.startedAt || entry.queuedAt || entry.timestamp, entry.completedAt)
   const transport = transportLabel(entry.transport, entry.buffered)
   const queuePositionLabel = entry.transport === 'command-console-queue' && entry.queuePosition && entry.queueDepth
     ? `${entry.queuePosition}/${entry.queueDepth}`
@@ -604,6 +605,13 @@ const ResponseMessage = memo(function ResponseMessage({
         streaming={entry.streaming === true}
         agentName={displayName}
       />
+
+      {!entry.streaming && workedMs > 0 && (
+        <details className="dy-work-duration">
+          <summary>Worked for {formatShortElapsed(workedMs)}</summary>
+          <span>{statusText}</span>
+        </details>
+      )}
 
       {displayText || showInlineThinking ? (
         <div className="dy-command-message-body-wrap relative">

@@ -60,6 +60,18 @@ test('does not merge unrelated events without a tool identifier and formats elap
 
 
 
+test('ignores replayed activity event IDs without changing chronology or duplicating tool calls', () => {
+  const started = event('stable-start', 'tool.started', { toolId: 'lookup-1', toolName: 'search' })
+  const parts = buildWorkParts([
+    event('before', 'message.block'),
+    started,
+    { ...started, label: 'replayed start with stale label' },
+    event('stable-finish', 'tool.finished', { toolId: 'lookup-1', toolOutput: 'found' }),
+  ])
+  assert.deepEqual(parts.map(part => part.kind === 'group' ? part.group.items.length : part.text), ['before', 1])
+  assert.equal(parts[1].kind === 'group' && parts[1].group.items[0].output, 'found')
+})
+
 test('marks a tool complete from its result frame while other tools stay active', () => {
   const parts = buildWorkParts([
     event('first', 'tool.started', { toolId: 'a', toolName: 'read' }),

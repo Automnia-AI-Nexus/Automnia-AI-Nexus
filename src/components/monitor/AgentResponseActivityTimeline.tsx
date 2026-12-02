@@ -43,7 +43,7 @@ function pretty(value: string) {
 function groupLabel(kind: WorkGroup['kind']) {
   if (kind === 'commands') return 'Commands'
   if (kind === 'files') return 'Files'
-  if (kind === 'browser') return 'Browser'
+  if (kind === 'browser') return 'Web run'
   if (kind === 'approvals') return 'Approvals'
   return 'Tools'
 }
@@ -194,19 +194,10 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     }
   }, [pumpStatusQueue, streaming])
 
-  const visibleStatus = streaming ? typedStatus || nextStatus : 'Finished'
   if (!parts.length && !streaming) return null
   return (
-    <details className="dy-work-timeline">
-      <summary className="dy-work-timeline__heading">
-        <span className="dy-work-timeline__agent">{agentName}</span>
-        <span className="dy-work-timeline__current" data-streaming={streaming ? 'true' : 'false'} title={agentName + ' ' + visibleStatus} aria-hidden="true">
-          <span className="dy-work-timeline__current-text" aria-hidden="true">{visibleStatus}</span>
-          {streaming && <i className="dy-work-timeline__caret" aria-hidden="true" />}
-        </span>
-        {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {nextStatus}</span>}
-        <span className="dy-work-timeline__chevron" aria-hidden="true">⌄</span>
-      </summary>
+    <div className="dy-work-timeline">
+      {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {typedStatus || nextStatus}</span>}
       <div className="dy-work-timeline__body">
         {parts.map((part) => part.kind === 'commentary' ? (
           <div className="dy-work-timeline__commentary" key={part.id}><StreamedResponseMarkdown text={part.text} animate={false} streaming={false} /></div>
@@ -241,8 +232,8 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
             </ol>
           </section>
         ))}
-        {!parts.length && <p className="dy-work-timeline__empty">Waiting for activity.</p>}
+        {!parts.length && streaming && <p className="dy-work-timeline__empty dy-work-timeline__thinking">Thinking<span aria-hidden="true">…</span></p>}
       </div>
-    </details>
+    </div>
   )
 })

@@ -57,7 +57,12 @@ function value(payload: Record<string, unknown>, ...keys: string[]) {
 export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
   const parts: WorkPart[] = []
   const byId = new Map<string, WorkItem>()
+  // Gateway reconnect/replay can deliver an already-seen frame again. Keep
+  // rendering idempotent while preserving the first occurrence's position.
+  const seenEventIds = new Set<string>()
   for (const event of events) {
+    if (event.id && seenEventIds.has(event.id)) continue
+    if (event.id) seenEventIds.add(event.id)
     const type = event.type.toLowerCase()
     if (type === 'message.block' || type === 'message.preview') {
       const text = event.label.trim()

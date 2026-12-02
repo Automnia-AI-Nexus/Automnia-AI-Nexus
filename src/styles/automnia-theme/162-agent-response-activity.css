@@ -237,6 +237,13 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 
 /* Keep the work log in the conversation flow, with a line connecting each group. */
 .dy-work-timeline { min-width: 0; margin: 2px 0 11px; color: #a6afaa; }
+.dy-work-duration { width: fit-content; margin: 5px 0 12px; color: #929b96; font-size: var(--dui-readable-caption, 12px); }
+.dy-work-duration > summary { width: fit-content; color: #929b96; cursor: pointer; list-style: none; }
+.dy-work-duration > summary::-webkit-details-marker { display: none; }
+.dy-work-duration > summary::after { display: inline-block; margin-left: 7px; color: #77847c; content: "›"; transition: transform .15s ease; }
+.dy-work-duration[open] > summary::after { transform: rotate(90deg); }
+.dy-work-duration > span { display: block; margin-top: 6px; color: #aab4ae; }
+.dy-work-duration > summary:focus-visible { outline: 2px solid #9fcac0; outline-offset: 3px; border-radius: 3px; }
 .dy-work-timeline summary { list-style: none; cursor: pointer; -webkit-app-region: no-drag; }
 .dy-work-timeline summary::-webkit-details-marker { display: none; }
 .dy-work-timeline summary:focus-visible { outline: 2px solid #9fcac0; outline-offset: 3px; border-radius: 5px; }
