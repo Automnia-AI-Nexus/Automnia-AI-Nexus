@@ -583,24 +583,25 @@ test('transient reconnect handshake failures keep the client through the bounded
 })
 
 test('retryable startup-sidecar handshake failures use the shared five-minute admission window', async () => {
-  const harness = createHarness({
-    connectErrorOnStart: () => Object.assign(new Error('gateway sidecars are still starting'), {
+  const harness = createHarness({ holdFirstHello: true })
+
+  const connecting = harness.service.ensureClient()
+  try {
+    await waitUntil(() => harness.clientOptions !== null)
+    await delay(40)
+    harness.clientOptions?.onConnectError?.(Object.assign(new Error('gateway sidecars are still starting'), {
       gatewayCode: 'UNAVAILABLE',
       code: 'UNAVAILABLE',
       retryable: true,
       retryAfterMs: 500,
       details: { reason: 'startup-sidecars' },
-    }),
-    holdFirstHello: true,
-  })
+    }))
 
-  const connecting = harness.service.ensureClient()
-  try {
     const earlyOutcome = await Promise.race([
       connecting.then(() => 'connected', () => 'rejected'),
-      delay(150).then(() => 'pending'),
+      delay(100).then(() => 'pending'),
     ])
-    assert.equal(earlyOutcome, 'pending', 'the normal 100ms readiness timeout must extend only after the structured startup error')
+    assert.equal(earlyOutcome, 'pending', 'the existing 100ms readiness timeout must extend when the structured startup error arrives asynchronously')
 
     harness.clientOptions?.onHelloOk?.({ ok: true })
     const state = await connecting
