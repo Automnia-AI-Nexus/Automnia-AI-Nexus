@@ -153,8 +153,29 @@ jobs:
           path: release/evidence/**
           if-no-files-found: error
 
+      - name: Summarize Windows installer candidate
+        if: ${{ github.event_name != 'pull_request' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path release/win-installer -File -Filter '*Setup*.exe' -ErrorAction SilentlyContinue | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'Windows installer candidate was not generated.' }
+          $summary = @(
+            '## Windows installer candidate',
+            '',
+            '| File | Size |',
+            '| --- | ---: |'
+          )
+          foreach ($file in $files) {
+            $relativePath = [System.IO.Path]::GetRelativePath((Get-Location).Path, $file.FullName).Replace('\', '/')
+            $summary += "| ``$relativePath`` | $($file.Length) bytes |"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summary -join [Environment]::NewLine)
+
+      # Candidate generation and release validation above are authoritative;
+      # storage quota only controls whether the convenience download is kept.
       - name: Upload Windows installer candidate
         if: ${{ github.event_name != 'pull_request' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: automnia-windows-installer-candidate

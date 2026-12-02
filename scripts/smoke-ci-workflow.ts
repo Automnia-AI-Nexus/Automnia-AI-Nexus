@@ -86,6 +86,8 @@ assert.match(workflow, /release\/evidence\/ci-logs\/unit-coverage\.log/, 'contro
 assert.match(workflow, /release\/evidence\/bundle-budgets\/renderer-bundle-budgets\.log/, 'control-plane CI must preserve bundle budget output')
 assert.match(workflow, /release\/evidence\/ci-logs\/packaged-electron-launch\.log/, 'control-plane CI must preserve packaged launch smoke logs')
 assert.match(workflow, /name:\s*automnia-release-evidence[\s\S]*path:\s*release\/evidence\/\*\*/m, 'control-plane CI must upload release evidence artifacts')
+assert.match(workflow, /name:\s*Summarize Windows installer candidate[\s\S]*?Get-ChildItem -Path release\/win-installer[\s\S]*?Windows installer candidate was not generated[\s\S]*?name:\s*Upload Windows installer candidate/m, 'control-plane CI must validate and summarize the generated installer before attempting its upload')
+assert.match(workflow, /name:\s*Upload Windows installer candidate[\s\S]*?continue-on-error:\s*true[\s\S]*?uses:/m, 'control-plane validation must remain green when Actions storage quota blocks the optional installer download')
 
 const order = [
   'npm ci',
