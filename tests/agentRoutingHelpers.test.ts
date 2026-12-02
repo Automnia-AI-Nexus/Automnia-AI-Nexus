@@ -156,7 +156,7 @@ test('Telegram routes slash and at commands with compact names and compact agent
   })
 })
 
-test('Telegram slash routing remains sticky while at-routing is a one-shot override', () => {
+test('Telegram slash and at-routing both select the sticky agent for the chat', () => {
   const routeResolver = new Function(`
     function normalizeAccountId(value) { return String(value || 'default') }
     function normalizeLowercaseStringOrEmpty(value) { return String(value || '').trim().toLowerCase() }
@@ -199,13 +199,13 @@ test('Telegram slash routing remains sticky while at-routing is a one-shot overr
     assert.equal(stickyFollowUp.route.agentId, 'hn-crypto-lead')
 
     const oneShot = routeResolver({ ...base, rawBody: '@Elena who are you?', bodyText: '@Elena who are you?' })
-    assert.equal(oneShot.reason, 'one-shot-fresh')
+    assert.equal(oneShot.reason, 'sticky')
     assert.equal(oneShot.route.agentId, 'hn-architect')
-    assert.match(String(oneShot.route.sessionKey), /^agent:hn-architect:telegram:direct:8808849437:fresh:/)
+    assert.equal(oneShot.route.sessionKey, 'agent:hn-architect:telegram:direct:8808849437')
 
     const stickyAfterMention = routeResolver({ ...base, rawBody: 'continue', bodyText: 'continue' })
     assert.equal(stickyAfterMention.reason, 'sticky')
-    assert.equal(stickyAfterMention.route.agentId, 'hn-crypto-lead')
+    assert.equal(stickyAfterMention.route.agentId, 'hn-architect')
 
     // The resolver builds its aliases from the config supplied for each
     // message. This mirrors a newly recruited agent becoming available to a
@@ -225,7 +225,7 @@ test('Telegram slash routing remains sticky while at-routing is a one-shot overr
     assert.equal(futureSticky.route.agentId, 'research-nova')
 
     const futureOneShot = routeResolver({ ...base, cfg: futureAgentConfig, rawBody: '@research-nova who are you?', bodyText: '@research-nova who are you?' })
-    assert.equal(futureOneShot.reason, 'one-shot-fresh')
+    assert.equal(futureOneShot.reason, 'sticky')
     assert.equal(futureOneShot.route.agentId, 'research-nova')
   } finally {
     delete routeState.__openclawTelegramAgentRoutes

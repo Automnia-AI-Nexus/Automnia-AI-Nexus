@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildWorkParts, statusWithoutAgentName, workDuration } from '../src/components/monitor/agentWorkTimeline'
+import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration } from '../src/components/monitor/agentWorkTimeline'
 import type { AgentActivityEvent } from '../src/types/nexus'
 
-function event(id: string, type: string, payload: Record<string, unknown> = {}): AgentActivityEvent {
-  return { id, type, payload, label: id, rawSource: 'test', timestamp: '2026-11-27T00:00:00Z', severity: 'info', surface: 'both', collapsed: false, dedupeKey: id }
+function event(id: string, type: string, payload: Record<string, unknown> = {}, label = id): AgentActivityEvent {
+  return { id, type, payload, label, rawSource: 'test', timestamp: '2026-11-27T00:00:00Z', severity: 'info', surface: 'both', collapsed: false, dedupeKey: id }
 }
 
 test('activity labels remove only a complete matching agent name', () => {
@@ -82,4 +82,46 @@ test('marks a tool complete from its result frame while other tools stay active'
   if (parts[0].kind !== 'group') return
   assert.deepEqual(parts[0].group.items.map(item => item.finished), [true, false])
   assert.equal(parts[0].group.items[0].output, 'Contents')
+})
+
+test('filters Gateway setup chatter but retains agent progress and actual work', () => {
+  const events = [
+    event('gateway', 'gateway.admission', {}, 'Gateway admission: preparing Gateway runtime'),
+    event('workspace', 'agent.progress', {}, 'Preparing agent workspace'),
+    event('usage', 'agent.progress', {}, 'is working in usage'),
+    event('command', 'command.started', { command: 'npm test' }),
+  ]
+  const updates = statusUpdatesForWork(events, [
+    'Gateway admission: preparing Gateway runtime',
+    'Preparing agent workspace',
+    'is working in usage',
+  ])
+  assert.deepEqual(updates, ['is working in usage'])
+  assert.deepEqual(buildWorkParts([events[0], event('setup-message', 'message.preview', {}, 'Preparing agent workspace')]), [])
+})
+
+test('hides transport narration and routine pre-work acknowledgements', () => {
+  const lines = [
+    'Dispatching directly through Gateway',
+    "I'll take a look.",
+    'Checking the existing test coverage',
+  ]
+  assert.deepEqual(statusUpdatesForWork([], lines), ['Checking the existing test coverage'])
+  assert.deepEqual(buildWorkParts([
+    event('dispatch', 'message.block', {}, 'Dispatching directly through Gateway'),
+    event('ack', 'message.preview', {}, "I'll get started"),
+    event('useful', 'message.preview', {}, 'Checking the existing test coverage'),
+  ]).map(part => part.kind === 'commentary' ? part.text : part.group.kind), ['Checking the existing test coverage'])
+})
+
+test('describes live command and file work and extracts a safe file target for the inline step', () => {
+  const parts = buildWorkParts([
+    event('command', 'command.started', { command: 'npm run build:client' }),
+    event('file', 'file.reading', { toolName: 'read', toolInput: '{"path":"src/App.tsx"}' }),
+  ])
+  assert.equal(parts[0].kind, 'group')
+  assert.equal(parts[0].kind === 'group' && parts[0].group.items[0].action, 'Executing command')
+  assert.equal(parts[1].kind, 'group')
+  assert.equal(parts[1].kind === 'group' && parts[1].group.items[0].action, 'Reading file')
+  assert.equal(parts[1].kind === 'group' && parts[1].group.items[0].target, 'src/App.tsx')
 })

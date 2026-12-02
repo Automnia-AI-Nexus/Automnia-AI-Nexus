@@ -237,6 +237,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 
 /* Keep the work log in the conversation flow, with a line connecting each group. */
 .dy-work-timeline { min-width: 0; margin: 2px 0 11px; color: #a6afaa; }
+.dy-work-timeline__status { display: flex; width: fit-content; max-width: 100%; min-height: 28px; align-items: center; gap: 7px; color: #aab3ae; font-size: var(--dui-readable-chat-response, 14px); line-height: 1.5; }
 .dy-work-duration { width: fit-content; margin: 5px 0 12px; color: #929b96; font-size: var(--dui-readable-caption, 12px); }
 .dy-work-duration > summary { width: fit-content; color: #929b96; cursor: pointer; list-style: none; }
 .dy-work-duration > summary::-webkit-details-marker { display: none; }
@@ -253,14 +254,19 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline__current { display: inline-flex; min-width: 0; max-width: min(76vw, 720px); align-items: baseline; overflow: hidden; color: #aabeb3; font-size: inherit; font-weight: 400; white-space: nowrap; }
 .dy-work-timeline__current-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text {
-  background: linear-gradient(100deg, #9ab7a8 0%, #d7f0e2 42%, #9fc8b3 58%, #9ab7a8 100%);
-  background-size: 220% 100%;
+  background: linear-gradient(90deg, #aabeb3 0%, #aabeb3 34%, #bfd7c9 43%, #e8f7ed 50%, #bfd7c9 57%, #aabeb3 66%, #aabeb3 100%);
+  background-size: 200% 100%;
   background-clip: text;
   -webkit-background-clip: text;
   color: transparent;
-  animation: dy-work-status-glow 2.4s linear infinite;
+  animation: dy-work-status-glow 3.8s cubic-bezier(.45, 0, .55, 1) infinite alternate;
 }
 .dy-work-timeline__caret { width: 1px; height: .85em; flex: 0 0 auto; margin-left: 3px; background: #b9d7c8; animation: dy-work-status-caret 780ms steps(2, end) infinite; }
+.dy-work-timeline__thinking-dots { display: inline-flex; align-items: center; gap: 3px; padding-left: 1px; }
+.dy-work-timeline__thinking-dots i { width: 3px; height: 3px; border-radius: 50%; background: #b9ddc9; box-shadow: 0 0 7px rgba(153, 223, 184, .55); animation: dy-work-dot-wave 1.05s ease-in-out infinite; }
+.dy-work-timeline__thinking-dots i:nth-child(2) { animation-delay: .14s; }
+.dy-work-timeline__thinking-dots i:nth-child(3) { animation-delay: .28s; }
+.dy-work-type-caret { display: inline-block; width: 1px; height: 1em; margin-left: 2px; background: currentColor; vertical-align: -2px; animation: dy-work-status-caret 780ms steps(2, end) infinite; }
 .dy-work-timeline__chevron { display: inline-flex; width: 12px; height: 12px; flex: 0 0 auto; align-items: center; justify-content: center; color: #7f8f87; font-size: 0; line-height: 1; }
 .dy-work-timeline__chevron::before { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; content: ""; transform: rotate(-45deg); transition: transform .15s ease; }
 [open] > summary > .dy-work-timeline__chevron { color: #bdd8ca; }
@@ -307,22 +313,52 @@ html.dui-pro-overhaul .dy-command-console .dy-work-step__content :is(pre, code) 
 .dy-work-step[data-status="pending"] .dy-work-step__status { color: #e2c38f; }
 .dy-work-step[data-status="done"] .dy-work-step__status { color: #91bba2; }
 .dy-work-step[data-status="failed"] .dy-work-step__status { color: #eda9a3; }
-.dy-work-step[data-status="stopped"] .dy-work-step__status { color: #c4a47e; }
+.dy-work-step[data-status="stopped"] .dy-work-step__status { color: #89938d; font-weight: 400; }
+.dy-command-message-outcome-text { margin-left: 8px; color: #8e9992; font-size: var(--dui-readable-caption, 12px); font-weight: 400; }
+.dy-work-duration > span { color: #8e9992; font-weight: 400; }
+.dy-work-timeline--live,
+.dy-work-timeline--live > summary {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.dy-work-timeline--live > summary { width: 100%; justify-content: flex-start; }
+.dy-work-timeline--live > summary > .dy-work-timeline__chevron { margin-left: 2px; }
+.dy-work-timeline--live:not([open]) > .dy-work-timeline__body { display: none; }
+.dy-work-timeline--live[open] > .dy-work-timeline__body { animation: dy-work-list-open 180ms ease-out both; }
+.dy-work-timeline--live > summary:focus-visible { outline: none !important; border-radius: 0; }
+.dy-work-timeline--live > summary:focus-visible .dy-work-timeline__agent { text-decoration: underline; text-decoration-color: #9fcac0; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.dy-work-timeline--live > summary:hover { color: #e7eeea; }
+.dy-work-timeline--live > summary > .dy-work-timeline__chevron::before { transform: rotate(-45deg); }
+.dy-work-timeline--live[open] > summary > .dy-work-timeline__chevron::before { transform: rotate(45deg); }
 .dy-work-step__time { color: #82928a; font-size: .9em; white-space: nowrap; }
 .dy-work-step__content { display: grid; gap: 7px; min-width: 0; padding: 3px 0 9px 23px; }
 .dy-work-step__description, .dy-work-step__content p { margin: 0; color: #aab6af; font-size: var(--dui-readable-caption, 12px); line-height: 1.5; overflow-wrap: anywhere; }
 html.dui-pro-overhaul .dy-command-console .dy-work-step__content p { font-size: var(--dui-readable-caption, 12px) !important; }
 html.dui-pro-overhaul .dy-command-console .dy-work-step__content section {
-  min-width: 0; overflow: hidden; border: 1px solid transparent; border-radius: 9px !important;
-  background: linear-gradient(#22292a, #202627) padding-box,
-    linear-gradient(135deg, rgba(209, 228, 220, .17), rgba(209, 228, 220, .035) 55%, rgba(209, 228, 220, .11)) border-box;
-  box-shadow: inset 0 0 14px rgba(200, 226, 216, .035);
+  min-width: 0; overflow: hidden; border: 0 !important; border-radius: 0 !important;
+  background: transparent !important; box-shadow: none !important;
 }
-html.dui-pro-overhaul .dy-command-console .dy-work-step__content h4 { margin: 0; padding: 7px 10px 2px; color: #bac8c0 !important; font-family: var(--font-body, sans-serif) !important; font-size: var(--dui-readable-caption, 12px) !important; font-weight: 500 !important; line-height: 1.4 !important; }
-.dy-work-step__content pre { max-height: min(42vh, 320px); margin: 0; overflow: auto; padding: 8px 10px 10px; background: transparent; color: #d6e0da; white-space: pre-wrap; overflow-wrap: anywhere; }
+html.dui-pro-overhaul .dy-command-console .dy-work-step__content h4 {
+  margin: 0; border-radius: 5px; padding: 6px 9px;
+  background: rgba(218, 232, 223, .075) !important;
+  color: #c5d2ca !important; font-family: var(--font-body, sans-serif) !important;
+  font-size: var(--dui-readable-caption, 12px) !important; font-weight: 600 !important; line-height: 1.4 !important;
+}
+.dy-work-step__content pre {
+  max-height: min(42vh, 320px); margin: 0; overflow: auto;
+  border: 0 !important; border-radius: 0 !important; padding: 7px 9px 9px;
+  background: transparent !important; box-shadow: none !important;
+  color: #d6e0da; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.dy-work-step__content section[data-detail-kind="command"] pre { background: transparent !important; color: #d9eee0; }
+.dy-work-step__content section[data-detail-kind="output"] pre { background: transparent !important; }
+.dy-work-step__content section[data-detail-kind="input"] pre { background: transparent !important; }
+.dy-work-step__content code { overflow-wrap: anywhere; }
 .dy-work-timeline[open] .dy-work-timeline__body { animation: dy-work-list-open 180ms ease-out both; }
-@keyframes dy-work-status-glow { to { background-position: 100% 50%; } }
+@keyframes dy-work-status-glow { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
 @keyframes dy-work-status-caret { 50% { opacity: 0; } }
+@keyframes dy-work-dot-wave { 0%, 60%, 100% { opacity: .42; transform: translateY(0) scale(.82); } 30% { opacity: 1; transform: translateY(-3px) scale(1); } }
 @keyframes dy-work-list-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 520px) {
   .dy-work-timeline__current { max-width: calc(100vw - 122px); }
@@ -333,5 +369,7 @@ html.dui-pro-overhaul .dy-command-console .dy-work-step__content h4 { margin: 0;
   .dy-work-timeline__chevron::before { transition: none; }
   .dy-work-timeline__current[data-streaming="true"] .dy-work-timeline__current-text { animation: none !important; background-position: 50% 50%; }
   .dy-work-timeline__caret,
+  .dy-work-timeline__thinking-dots i,
+  .dy-work-type-caret,
   .dy-work-timeline[open] .dy-work-timeline__body { animation: none !important; }
 }

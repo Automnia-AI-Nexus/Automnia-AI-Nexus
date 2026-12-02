@@ -15,6 +15,8 @@ export const MIN_NEXUS_PERSISTED_VERSION = 3
 
 export type NexusPersistedPayload = {
   _version: number
+  selectedAgentId: string | null
+  selectedAgentIds: string[]
 } & NexusAgentConfigState & NexusMissionState
 
 export type NexusPersistenceMergeState =
@@ -55,7 +57,7 @@ export function mergeNexusPersistedState<TState extends NexusPersistenceMergeSta
   try {
     const agentConfig = mergeAgentConfigState(data)
     const missionState = mergeMissionState(data, current)
-    const selection = normalizeNexusSelection(agentConfig.agents)
+    const selection = normalizeNexusSelection(agentConfig.agents, data.selectedAgentId, data.selectedAgentIds)
     // Only restore owned data fields. Stored JSON must never replace actions,
     // shell state, or other live properties added to the store in the future.
     return {
@@ -72,11 +74,12 @@ export function mergeNexusPersistedState<TState extends NexusPersistenceMergeSta
   }
 }
 
-export function partializeNexusPersistedState<TState extends NexusAgentConfigState & NexusMissionState>(
+export function partializeNexusPersistedState<TState extends NexusAgentConfigState & NexusMissionState & Pick<NexusUiState, 'selectedAgentId' | 'selectedAgentIds'>>(
   state: TState,
 ): NexusPersistedPayload {
   return {
     _version: NEXUS_PERSISTED_VERSION,
+    ...normalizeNexusSelection(state.agents, state.selectedAgentId, state.selectedAgentIds),
     ...partializeAgentConfigState(state),
     ...partializeMissionState(state),
   }

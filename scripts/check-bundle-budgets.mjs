@@ -57,10 +57,9 @@ const numberEnv = (key, fallback) => {
 const budgets = {
   entryJsBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_JS_BYTES', 525_000),
   entryJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_JS_GZIP_BYTES', 165_000),
-  // v1.0.31 adds the workspace graphite and responsive layout layers. Keep a
-  // firm ceiling close to their measured production output while leaving room
-  // for small implementation changes.
-  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_000_000),
+  // Keep the entry stylesheet bounded with a small allowance for the expanded
+  // live Agent Chat activity details and compact status treatments.
+  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_010_000),
   entryCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_GZIP_BYTES', 250_000),
   // Include deferred settings and workspace styles, not just the initial
   // stylesheet, so lazy panels remain bounded as the product grows.

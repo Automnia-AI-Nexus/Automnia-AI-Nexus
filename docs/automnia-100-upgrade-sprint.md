@@ -1535,10 +1535,30 @@ than broadening a risky change.
   publishes an evidence file/size inventory and treats only that final
   downloadable artifact as best-effort; missing evidence still fails the
   summary step.
-- Verification: both workflow files parse as YAML; `smoke:server-architecture`
+- Verification: all three workflow files parse as YAML; `smoke:server-architecture`
   and `smoke:route-inventory` pass; architecture report generation passes and
-  emits 22,571 bytes; `git diff --check` passes. PR-head CI is rerunning. No
-  Gateway restart or provider-backed agent turn was run.
-- T-058 owns only the two architecture workflow files, this sprint board, and
-  `team_communication.md` through 01:30 EST. Root checkout code edits remain
-  untouched.
+  emits 22,571 bytes; `git diff --check` passes. Fresh PR-head CI will start
+  after the synced branch is pushed. No Gateway restart or provider-backed
+  agent turn was run.
+- `origin/main` advanced from `ddd05604` to `0d75c65f` while T-058 was active,
+  including merged PR #204 and two Telegram routing commits. The PR branch now
+  includes that head through a no-rewrite merge. Conflict resolution kept the
+  newer visible activity status treatment while retaining the full, stable
+  screen-reader announcement, and kept Plugins CSS out of the eager theme.
+- Combined validation after syncing main: app/server/Electron typechecks,
+  repository lint, client production build, production-shell and plugin-install
+  smokes, server architecture and route-inventory smokes, and focused activity
+  announcement/name-boundary desktop fixtures pass. Vite still places the
+  12.33 KB Plugins stylesheet in the lazy PluginsPanel CSS chunk. The broad
+  all-viewports `smoke:ui` returned `ok:false` in its standalone app fixture
+  (which reported a reconnecting Gateway and unavailable plugin registry);
+  the focused activity fixtures pass, and read-only local API health,
+  Gateway `/healthz`, and `/readyz` returned 200 with `ready: true`. No live
+  restart or provider-backed turn was run; the broad fixture failure is not
+  treated as live Gateway health evidence.
+- Current PR checks on the prior head showed Ubuntu and macOS passing; Control
+  Plane, architecture, and report failed only at exhausted artifact uploads.
+  The branch update triggers fresh hosted checks. T-058 owns `control-plane-ci.yml`,
+  both architecture workflow files, this sprint board, `team_communication.md`,
+  `scripts/smoke-shell-production-ui.ts`, and the activity timeline integration
+  through 01:55 EST. Root checkout code edits remain untouched.
