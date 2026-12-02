@@ -805,7 +805,7 @@
 - Reconnect audit found that when the original `chat.send` acknowledgement is uncertain and the idempotent resend gets `chat.send unavailable during gateway startup` until its bounded admission window expires, the resend error was not classified as uncertain. The run could be marked failed even though the original send may have been accepted and could still produce a terminal event/history result.
 - Reproduced before the fix: the run was marked failed before an original-send terminal event arrived. The resend now keeps the same run identity and waiter active for terminal or saved-history recovery when startup admission expires.
 - Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live Gateway readiness remains healthy; active-run status is unauthenticated, so no restart or provider-backed turn was attempted.
-- T-063 owns `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` through 10:00 EST. Commit and direct push to `origin/main` are next.
+- T-063 commit `5e171e75` is pushed to `origin/main`; `git ls-remote` confirmed the remote head matches. No hosted run is currently listed for the commit.
 
 ## T-063 Preserve uncertain agent turns after startup admission exhaustion (2026-12-02 09:05 EST)
 

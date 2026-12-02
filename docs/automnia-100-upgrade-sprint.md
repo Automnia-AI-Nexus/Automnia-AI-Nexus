@@ -1647,3 +1647,4 @@ than broadening a risky change.
 - Reconnect audit found that an uncertain first `chat.send`, followed by a resend rejected through the startup-admission deadline, can be recorded as failed even though the first request may already be running.
 - Reproduced before the fix in the existing run-turn harness. The retry now preserves the original idempotency identity and waiter for terminal-event or saved-history recovery after startup-admission exhaustion.
 - Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live active-run count is unauthenticated, so no restart or provider-backed agent turn was attempted.
+- Commit `5e171e75` is pushed to `origin/main`; the remote ref was independently verified. No hosted run is currently listed for the commit.
