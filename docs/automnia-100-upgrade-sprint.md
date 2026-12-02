@@ -1481,3 +1481,23 @@ than broadening a risky change.
   Ubuntu/macOS, architecture, and report checks are running. The root
   checkout's unrelated edits remain untouched. T-055 file leases were
   released at 00:34 EST after the code was pushed and the PR opened.
+
+## T-056 Defer Plugins-only CSS to the lazy workspace (2026-12-02 00:39 EST)
+
+- PR #203 checks exposed a stale production-shell UI contract: the global
+  theme imported `166-plugin-professional-layout.css` after the asserted final
+  layer, and the source smoke failed on both Linux and macOS. The Plugins
+  workspace is already React.lazy-loaded, but its 14 KB feature stylesheet was
+  part of the eager global theme.
+- Moved the import into `PluginsPanel.tsx` and extended the smoke to require
+  that lazy-module import while rejecting it from the global theme. The smoke
+  failed before the fix and passed after it. `npm run build:client` passed and
+  emitted the stylesheet in the `PluginsPanel` CSS chunk (12.33 KB, 1.62 KB
+  gzip); app typecheck, repository lint, and diff check passed.
+- Latest hosted failures on prior head `d3659347` were the now-fixed theme
+  smoke plus architecture/report artifact uploads rejected by GitHub's Actions
+  storage quota. A read-only artifact query found 842 active artifacts totaling
+  about 220 GB, including multi-gigabyte public-release candidates retained for
+  90 days. No workflow was weakened and no artifact was deleted. Push the
+  T-056 fix and rerun the required checks; merge remains blocked until GitHub
+  can store the required architecture evidence artifacts.
