@@ -404,7 +404,11 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
       const eventLoop = gatewayReadinessEventLoop(payload)
       const failing = gatewayReadinessFailures(payload)
       const uptimeMs = typeof payload?.uptimeMs === 'number' && Number.isFinite(payload.uptimeMs) ? payload.uptimeMs : null
-      const bodyReady = payload?.ready === true || payload?.ok === true || /^(ready|ok)$/iu.test(String(status || ''))
+      const bodyReady = typeof payload?.ready === 'boolean'
+        ? payload.ready
+        : typeof payload?.ok === 'boolean'
+          ? payload.ok
+          : /^(ready|ok)$/iu.test(String(status || ''))
       const ready = res.ok && bodyReady
       return {
         reachable: true,

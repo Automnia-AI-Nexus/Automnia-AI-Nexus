@@ -87,6 +87,17 @@ test('fetchGatewayReadinessPayload normalizes degraded readiness details', async
   assert.equal(result.eventLoop?.delayP99Ms, 42)
 })
 
+test('an explicit not-ready response wins over a generic ok flag', async () => {
+  const service = createService({
+    fetch: async () => response(200, JSON.stringify({ ok: true, ready: false, status: 'starting' })),
+  })
+
+  const result = await service.fetchGatewayReadinessPayload()
+
+  assert.equal(result.reachable, true)
+  assert.equal(result.ready, false)
+})
+
 test('Gateway HTTP probes reject responses over their configured byte budget', async () => {
   const urls: string[] = []
   const service = createGatewayDiagnosticsService({
