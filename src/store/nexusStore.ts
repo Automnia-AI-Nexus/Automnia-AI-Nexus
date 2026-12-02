@@ -705,8 +705,8 @@ interface NexusState extends NexusAgentConfigState, NexusMissionState, NexusUiSt
   steerMission: () => void
   stopMission: () => void
   sendPromptToAgent: (agentId: string, prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string, onAdmitted?: () => void, admissionSignal?: AbortSignal) => Promise<void>
-  sendPromptToSelectedAgents: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string) => Promise<void>
-  sendPromptToActiveParty: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, targetAgentIds?: string[]) => Promise<void>
+  sendPromptToSelectedAgents: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string) => Promise<void>
+  sendPromptToActiveParty: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, targetAgentIds?: string[], displayPrompt?: string) => Promise<void>
   stopActiveAgentRuns: (agentIds?: string[]) => number
   cancelQueuedCommandConsoleFollowup: (responseId: string) => boolean
   editQueuedCommandConsoleFollowup: (responseId: string, prompt: string) => boolean
@@ -3447,7 +3447,7 @@ export const useNexusStore = create<NexusState>()(
           onAdmitted?.()
           await run
         },
-        sendPromptToSelectedAgents: async (prompt, attachments, userTurnId) => {
+        sendPromptToSelectedAgents: async (prompt, attachments, userTurnId, displayPrompt) => {
           if (consoleClearPromise) await consoleClearPromise
           const s = get(); const ids = s.selectedAgentIds.filter((id) => !isRetiredAgentId(id) && s.agents.some((a) => a.id === id)); if (!ids.length) return
           const normalized = normalizeOperatorPrompt(prompt); if (!normalized) return
@@ -3460,7 +3460,7 @@ export const useNexusStore = create<NexusState>()(
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
           const allContextAgentIds = allLaneAgents.map((agent) => agent.id)
           const selectedQueueOptions = (agent: OpenClawAgent): PromptRunOptions => ({
-            displayPrompt: normalized,
+            displayPrompt: displayPrompt?.trim() || normalized,
             userTurnId,
             includeRecentContext: true,
             freshSession: explicitFreshSession,
@@ -3526,7 +3526,7 @@ export const useNexusStore = create<NexusState>()(
           if (useCoordination) finishAdHocCoordination(adHoc?.id || null, `Ad hoc coordination completed for ${laneAgents.length} selected lanes`)
 
         },
-        sendPromptToActiveParty: async (prompt, attachments, userTurnId, targetAgentIds) => {
+        sendPromptToActiveParty: async (prompt, attachments, userTurnId, targetAgentIds, displayPrompt) => {
           if (consoleClearPromise) await consoleClearPromise
           const s = get(); const party = (targetAgentIds?.length ? targetAgentIds : s.confirmedPartyIds.length ? s.confirmedPartyIds : s.activePartyIds).filter((id) => !isRetiredAgentId(id)); if (!party.length) return
           const normalized = normalizeOperatorPrompt(prompt); if (!normalized) return
@@ -3539,7 +3539,7 @@ export const useNexusStore = create<NexusState>()(
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
           const allContextAgentIds = allLaneAgents.map((agent) => agent.id)
           const partyQueueOptions = (agent: OpenClawAgent): PromptRunOptions => ({
-            displayPrompt: normalized,
+            displayPrompt: displayPrompt?.trim() || normalized,
             userTurnId,
             includeRecentContext: true,
             freshSession: explicitFreshSession,

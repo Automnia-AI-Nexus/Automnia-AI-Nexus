@@ -802,6 +802,7 @@ const ResponseMessage = memo(function ResponseMessage({
 
 const UserPromptMessage = memo(function UserPromptMessage({
   prompt,
+  imagePreviews = [],
   targetIds,
   timestamp,
   avatarSrc,
@@ -809,6 +810,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   onResend,
 }: {
   prompt: string
+  imagePreviews?: Array<{ name: string; src: string }>
   targetIds: string[]
   timestamp: string
   avatarSrc: string
@@ -870,7 +872,14 @@ const UserPromptMessage = memo(function UserPromptMessage({
               className="dy-chat-user-editor"
             />
           ) : (
-            <div className="dy-chat-user-text">{prompt}</div>
+            <>
+              <div className="dy-chat-user-text">{prompt}</div>
+              {imagePreviews.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached images">
+                {imagePreviews.map((image) => <a key={image.name + image.src} href={image.src} target="_blank" rel="noreferrer" title={`Open ${image.name}`}>
+                  <img src={image.src} alt={image.name} loading="lazy" decoding="async" />
+                </a>)}
+              </div>}
+            </>
           )}
         </div>
         <div className="dy-chat-user-actions" data-editing={editing ? 'true' : 'false'}>
@@ -911,10 +920,11 @@ const UserPromptMessage = memo(function UserPromptMessage({
 })
 
 const ResponseMessages = memo(function ResponseMessages({
-  visibleDisplayedResponses, agentMetaById, failedPortraitKeys, markPortraitFailed,
+  visibleDisplayedResponses, imagePreviewsByTurn, agentMetaById, failedPortraitKeys, markPortraitFailed,
   restartGatewayFromMessage, cancelQueuedTurnFromMessage, messageActionId, hostedCreditsFirst, onResendPrompt, userAvatar, userAvatarName,
 }: {
   visibleDisplayedResponses: AgentResponse[]
+  imagePreviewsByTurn: Record<string, Array<{ name: string; src: string }>>
   agentMetaById: Map<string, AgentMessageMeta>
   failedPortraitKeys: Set<string>
   markPortraitFailed: (agentId: string, src: string) => void
@@ -949,7 +959,7 @@ const ResponseMessages = memo(function ResponseMessages({
     })
     return (
       <div key={turn.id} className="dy-chat-turn">
-        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
+        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} imagePreviews={imagePreviewsByTurn[turn.id]} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
         {orderedEntries.map(({ entry, index }) => {
           const meta = agentMetaById.get(entry.agentId)
           const avatar = meta?.portrait || ''
@@ -1060,6 +1070,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     && license?.usagePriority !== 'byok_only'
 
   const [attachmentDrafts, setAttachmentDrafts] = useRememberedState<Record<string, PendingAttachment[]>>('console-attachment-drafts', {})
+  const [imagePreviewsByTurn, setImagePreviewsByTurn] = useState<Record<string, Array<{ name: string; src: string }>>>({})
+  const chatImageUrls = useRef<string[]>([])
+  useEffect(() => () => { for (const url of chatImageUrls.current) URL.revokeObjectURL(url) }, [])
   const uploadController = useRef<AbortController | null>(null)
   useEffect(() => {
     const clear = () => { uploadController.current?.abort(DRAFTS_DISPOSED); setAttachmentDrafts({}) }
@@ -2437,14 +2450,22 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     }
     const msg = buildMessage(draftPrompt, attachments)
     const userTurnId = crypto.randomUUID()
+    const chatImages = uploadedAttachments
+      .filter((entry) => entry.kind === 'image' && entry.file.type.startsWith('image/'))
+      .map((entry) => {
+        const src = URL.createObjectURL(entry.file)
+        chatImageUrls.current.push(src)
+        return { name: entry.file.name, src }
+      })
+    if (chatImages.length) setImagePreviewsByTurn((current) => ({ ...current, [userTurnId]: chatImages }))
     stickToBottomRef.current = true
     if (selectedTargets.length || partyTargetIds.length) rememberPrompt(draftPrompt)
     if (selectedTargets.length === 1) {
       clearInput()
-      await sendPromptToAgent(selectedTargets[0].id, msg, attachments, userTurnId)
+      await sendPromptToAgent(selectedTargets[0].id, msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
     } else if (selectedTargets.length > 1) {
       clearInput()
-      await sendPromptToSelectedAgents(msg, attachments, userTurnId)
+      await sendPromptToSelectedAgents(msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
     } else {
       if (!partyTargetIds.length) return
       const trimmed = draftPrompt.trim().toLowerCase()
@@ -2452,7 +2473,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       const multi = draftPrompt.match(/(?:^|\n)\s*(?:\d+|#\d+|slot\s*\d+|agent\s*\d+|@[a-z0-9_-]+)\s*[:-]\s+/gim)
       if (multi && multi.length > 1) {
         clearInput()
-        await sendPromptToActiveParty(msg, attachments, userTurnId)
+        await sendPromptToActiveParty(msg, attachments, userTurnId, undefined, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
         return
       }
 
@@ -2462,7 +2483,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         const idx = Number(slotMatch[1]) - 1
         if (idx >= 0 && idx < partyTargetIds.length) {
           clearInput()
-          await sendPromptToAgent(partyTargetIds[idx], msg, attachments, userTurnId)
+          await sendPromptToAgent(partyTargetIds[idx], msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
           return
         }
       }
@@ -2472,13 +2493,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         const names = [agent.name.toLowerCase(), agent.id.toLowerCase(), agent.id.replace(/^hn-/, '').toLowerCase()]
         if (names.some((n) => trimmed.includes(n))) {
           clearInput()
-          await sendPromptToAgent(agent.id, msg, attachments, userTurnId)
+          await sendPromptToAgent(agent.id, msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
           return
         }
       }
 
       clearInput()
-      await sendPromptToActiveParty(msg, attachments, userTurnId)
+      await sendPromptToActiveParty(msg, attachments, userTurnId, undefined, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
     }
   }
 
@@ -2495,7 +2516,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         continue
       }
       totalBytes += file.size
-      accepted.push({ id: crypto.randomUUID(), file, preview: '', kind: pendingAttachmentKind(file) })
+      const kind = pendingAttachmentKind(file)
+      // The composer preview is intentionally local: the uploaded attachment
+      // path is for the agent runtime and is not a browser-renderable image URL.
+      const preview = kind === 'image' && file.type.startsWith('image/')
+        ? URL.createObjectURL(file)
+        : ''
+      accepted.push({ id: crypto.randomUUID(), file, preview, kind })
     }
     setUploadedAttachments(accepted)
   }
@@ -3188,7 +3215,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             }}>Choose an agent</Button>}
           </div>
         )}
-        <ResponseMessages visibleDisplayedResponses={visibleDisplayedResponses} agentMetaById={agentMetaById} failedPortraitKeys={failedPortraitKeys}
+        <ResponseMessages visibleDisplayedResponses={visibleDisplayedResponses} imagePreviewsByTurn={imagePreviewsByTurn} agentMetaById={agentMetaById} failedPortraitKeys={failedPortraitKeys}
           markPortraitFailed={markPortraitFailed} restartGatewayFromMessage={restartGatewayFromMessage} cancelQueuedTurnFromMessage={cancelQueuedTurnFromMessage}
           messageActionId={messageActionId} hostedCreditsFirst={hostedCreditsFirst} onResendPrompt={resendEditedPrompt} userAvatar={userAvatar} userAvatarName={userAvatarName} />
       </div>

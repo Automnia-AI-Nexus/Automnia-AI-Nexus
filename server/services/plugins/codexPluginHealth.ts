@@ -212,20 +212,18 @@ export async function requireGatewayForCodexPreflight(options: {
   throw new Error('OpenClaw Gateway is not ready yet. Codex plugin repair was deferred; try again when the Gateway is ready.')
 }
 
-const CODEX_PLUGIN_FAILURE_STATUS = /\b(?:degraded|failed|failure|error|invalid|missing|not\s+loaded|unavailable)\b/i
+const CODEX_PLUGIN_FAILURE_STATUS = /\b(?:degraded|failed|failure|error|invalid|missing)\b/i
 
 /**
- * Treat a Codex entry as unhealthy when OpenClaw has reported a load failure,
- * a missing dependency, or an explicit runtime-load failure. An installed
- * package with one of these states must not satisfy the startup preflight: the
- * control plane should repair it from the pinned managed/bundled source.
+ * Treat a Codex entry as needing repair when OpenClaw reports a load failure,
+ * missing dependency, or explicit error. A false runtimeLoaded value by
+ * itself is transient while Gateway plugin startup continues after bind.
  */
 export function codexPluginNeedsRepair(plugin: PluginControlEntry | undefined) {
   if (!plugin) return false
   const targetVersion = OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.slice(OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.lastIndexOf('@') + 1)
   return codexPluginVersionNeedsUpdate(plugin.version, targetVersion) ||
     plugin.missingDependencies.length > 0 ||
-    plugin.runtimeLoaded === false ||
     CODEX_PLUGIN_FAILURE_STATUS.test(plugin.status.trim())
 }
 

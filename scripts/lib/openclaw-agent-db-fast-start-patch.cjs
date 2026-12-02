@@ -3,7 +3,7 @@ const path = require('node:path')
 
 const dbMarker = 'Automnia: bypass stale agent database full integrity gate'
 const schemaMarker = 'Automnia: bypass all agent database integrity scans'
-const startupMarker = 'Automnia: skip background agent database startup preparation'
+const startupMarker = 'Automnia: keep agent database startup admission nonblocking'
 
 function ensureAutomniaAgentDatabaseStartupPreparationDisabled(distRoot) {
   const candidates = fs.readdirSync(distRoot)
@@ -34,6 +34,24 @@ function ensureAutomniaAgentDatabaseStartupPreparationDisabled(distRoot) {
     patched = `// ${startupMarker}\n${patched}`
   }
   if (patched !== source) fs.writeFileSync(file, patched)
+}
+
+function ensureAutomniaAgentDatabaseLegacyLeaseFastAdmission(distRoot) {
+  const marker = 'Automnia: preserve per-agent integrity while avoiding legacy stale-lease full scans'
+  const originalBranch = 'y.integrityGateReason = _ ? v && S !== null && readAgentDatabaseLeaseProvenance(l) === S ? "process-death" : "stale-lease-full" :'
+  const candidates = fs.readdirSync(distRoot)
+    .filter((name) => /^openclaw-agent-db-[^/]+\.mjs$/.test(name))
+    .map((name) => ({ file: path.join(distRoot, name), source: fs.readFileSync(path.join(distRoot, name), 'utf8') }))
+    .filter(({ source }) => source.includes(marker) || source.includes(originalBranch))
+  if (candidates.length !== 1) {
+    throw new Error(`[openclaw-vendor] Expected one agent database legacy-lease admission bundle, found ${candidates.length}`)
+  }
+
+  const { file, source } = candidates[0]
+  if (source.includes(marker)) return
+  const patched = source.replace(originalBranch, 'y.integrityGateReason = _ ? "process-death" :')
+  if (patched === source) throw new Error('[openclaw-vendor] Agent database legacy-lease integrity branch changed')
+  fs.writeFileSync(file, `// ${marker}\n${patched}`)
 }
 
 function ensureAutomniaAgentDatabaseFastStart(vendorRoot) {
@@ -121,4 +139,8 @@ function ensureAutomniaAgentDatabaseFastStart(vendorRoot) {
   }
 }
 
-module.exports = { ensureAutomniaAgentDatabaseFastStart }
+module.exports = {
+  ensureAutomniaAgentDatabaseFastStart,
+  ensureAutomniaAgentDatabaseLegacyLeaseFastAdmission,
+  ensureAutomniaAgentDatabaseStartupPreparationDisabled,
+}

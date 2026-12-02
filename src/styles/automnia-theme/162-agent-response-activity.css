@@ -93,6 +93,9 @@ html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat-user-bubble[data-editing="true"] { width: 100%; padding: 14px 16px 0 !important; background: transparent !important; }
 .dy-chat-user-message[data-editing="true"] .dy-chat-user-main { width: 100%; border-radius: 16px !important; background: #101416; }
 .dy-chat-user-text { font-size: var(--dui-readable-body, 14px); font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dy-chat-user-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dy-chat-user-attachments a { display: block; max-width: min(100%, 360px); overflow: hidden; border: 1px solid rgba(21, 55, 53, .16); border-radius: 12px; }
+.dy-chat-user-attachments img { display: block; max-width: 100%; max-height: 280px; object-fit: contain; }
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message textarea.dy-chat-user-editor,
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message textarea.dy-chat-user-editor:is(:focus, :focus-visible) { display: block; width: 100%; min-height: 70px; resize: vertical; border: 0 !important; padding: 0 !important; background: transparent !important; color: #e7ebea !important; font: inherit; font-size: var(--dui-readable-body, 14px); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dy-chat-user-actions { display: flex; min-height: 32px; max-width: 100%; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 5px; padding: 3px 3px 0; opacity: 0; transition: opacity .14s ease; }

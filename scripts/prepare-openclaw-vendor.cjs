@@ -5,6 +5,10 @@ const https = require('node:https')
 const { tmpdir } = require('node:os')
 const path = require('node:path')
 const { ensureRelayAiTransportCompatibility } = require('./lib/relay-thought-signature-patch.cjs')
+const {
+  ensureAutomniaAgentDatabaseLegacyLeaseFastAdmission,
+  ensureAutomniaAgentDatabaseStartupPreparationDisabled,
+} = require('./lib/openclaw-agent-db-fast-start-patch.cjs')
 const { ensureRestartRecoveryClaimStartupRepair } = require('./lib/restart-recovery-stale-claim-patch.cjs')
 const { ensureMissingSessionStoreRecovery } = require('./lib/session-store-missing-path-patch.cjs')
 const { ensureRestartResumeCustodyRetry } = require('./lib/restart-resume-custody-retry-patch.cjs')
@@ -545,6 +549,13 @@ function ensureGatewayManagedSidecarStartupGrace() {
   const dispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (G === "defer" && !r.updateCanary) { m.unlockStartupMethods(); fe.resolve(); }'
   const currentDispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (G === "defer" && !r.updateCanary) m.unlockStartupMethods();'
   const previousDispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (Ne === "defer" && !r.updateCanary) m.unlockStartupMethods();'
+  const duplicateLegacyEarlyPreparation = `${currentDispatchReadyReplacement}\n\t\tif (G === "defer" && !r.updateCanary) { m.unlockStartupMethods(); fe.resolve(); }`
+  const duplicateEarlyPreparation = `${dispatchReadyReplacement}\n\t\tif (G === "defer" && !r.updateCanary) { m.unlockStartupMethods(); fe.resolve(); }`
+  if (prewarmSource.includes(duplicateLegacyEarlyPreparation)) {
+    prewarmSource = prewarmSource.replace(duplicateLegacyEarlyPreparation, dispatchReadyReplacement)
+  } else if (prewarmSource.includes(duplicateEarlyPreparation)) {
+    prewarmSource = prewarmSource.replace(duplicateEarlyPreparation, dispatchReadyReplacement)
+  }
   if (!prewarmSource.includes(dispatchReadyReplacement)) {
     if (prewarmSource.includes(currentDispatchReadyReplacement)) {
       prewarmSource = prewarmSource.replace(currentDispatchReadyReplacement, dispatchReadyReplacement)
@@ -557,6 +568,157 @@ function ensureGatewayManagedSidecarStartupGrace() {
     }
   }
   fs.writeFileSync(prewarmPath, prewarmSource)
+}
+
+function ensureAgentDatabaseAdmissionPriorityQueue() {
+  const distRoot = path.join(vendorRoot, 'dist')
+  const startupBundleName = fs.readdirSync(distRoot).find((name) => /^agent-database-startup-.*\.mjs$/u.test(name)
+    && fs.readFileSync(path.join(distRoot, name), 'utf8').includes('var AgentDatabaseStartupAdmission = class'))
+  if (!startupBundleName) throw new Error('[openclaw-vendor] Missing agent database startup admission bundle')
+  const startupPath = path.join(distRoot, startupBundleName)
+  let source = fs.readFileSync(startupPath, 'utf8')
+
+  const constructorMarker = 'this.publication = Promise.resolve();'
+  const constructorReplacement = 'this.publicationQueue = [];\n\t\tthis.publicationActive = false;\n\t\tthis.publicationSequence = 0;'
+  if (!source.includes(constructorReplacement)) {
+    if (!source.includes(constructorMarker)) throw new Error('[openclaw-vendor] Agent database publication queue marker changed')
+    source = source.replace(constructorMarker, constructorReplacement)
+  }
+
+  const waitMarker = '\t\tif (!t.forWrite) {\n\t\t\tconst e = t.forWrite === false ? n.readReady : n.completion;\n\t\t\treturn e && racePromiseWithAbortSignal(e, r);\n\t\t}\n\t\tconst i = GATEWAY_STARTUP_ADMISSION_WAIT_MS'
+  const demandBlock = '\t\tn.requestedAt ??= performance.now();\n\t\tn.preparationRequest?.resolve();\n\t\tthis.drainPublicationQueue();\n'
+  const requestedAgentBlock = '\t\tif (n.requestedAt === void 0) {\n\t\t\tn.requestedAt = performance.now();\n\t\t\tn.preparationRequest?.resolve();\n\t\t\tthis.startProgress();\n\t\t\tlog.info("agent database preparation started for requested session", { agentId: normalizeAgentId(e), paths: n.refusal.paths });\n\t\t}\n\t\tthis.drainPublicationQueue();\n'
+  const currentWaitReplacement = waitMarker.replace('\t\tconst i = GATEWAY_STARTUP_ADMISSION_WAIT_MS', `${demandBlock}\t\tconst i = GATEWAY_STARTUP_ADMISSION_WAIT_MS`)
+  const waitReplacement = waitMarker.replace('\t\tif (!t.forWrite) {', `${requestedAgentBlock}\t\tif (!t.forWrite) {`)
+  if (!source.includes(waitReplacement)) {
+    if (source.includes(currentWaitReplacement)) source = source.replace(currentWaitReplacement, waitReplacement)
+    else if (source.includes(demandBlock)) source = source.replace(demandBlock, requestedAgentBlock)
+    else if (source.includes(waitMarker)) source = source.replace(waitMarker, waitReplacement)
+    else throw new Error('[openclaw-vendor] Agent database request priority marker changed')
+  }
+
+  const deferredAgentMarker = '\t\t\tconst c = createDeferredCore();\n\t\t\tconst l = createDeferredCore();\n\t\t\tconst u = {\n\t\t\t\trefusal: o,\n\t\t\t\tcompletion: c.promise,\n\t\t\t\treadReady: l.promise,'
+  const deferredAgentReplacement = '\t\t\tconst c = createDeferredCore();\n\t\t\tconst l = createDeferredCore();\n\t\t\tconst admissionDemand = createDeferredCore();\n\t\t\tconst u = {\n\t\t\t\trefusal: o,\n\t\t\t\tcompletion: c.promise,\n\t\t\t\treadReady: l.promise,\n\t\t\t\tpreparationRequest: admissionDemand,'
+  if (!source.includes(deferredAgentReplacement)) {
+    if (!source.includes(deferredAgentMarker)) throw new Error('[openclaw-vendor] Agent-specific deferred preparation marker changed')
+    source = source.replace(deferredAgentMarker, deferredAgentReplacement)
+  }
+
+  const readinessMarker = 'await racePromiseWithAbortSignal(c.preparationReady, this.signal);'
+  const currentReadinessReplacement = 'await racePromiseWithAbortSignal(Promise.race([c.preparationReady, u.preparationRequest.promise]), this.signal);'
+  const readinessReplacement = 'await racePromiseWithAbortSignal(u.preparationRequest.promise, this.signal);'
+  if (!source.includes(readinessReplacement)) {
+    if (source.includes(currentReadinessReplacement)) source = source.replace(currentReadinessReplacement, readinessReplacement)
+    else {
+      const readinessOccurrences = source.split(readinessMarker).length - 1
+      if (readinessOccurrences !== 1) throw new Error(`[openclaw-vendor] Expected one shared agent preparation gate, found ${readinessOccurrences}`)
+      source = source.replace(readinessMarker, readinessReplacement)
+    }
+  }
+
+  const progressMethodsMarker = '\tclearProgress() {\n\t\tclearInterval(this.progressTimer);\n\t\tthis.progressTimer = void 0;\n\t}'
+  const oldProgressLoop = '\t\t\tfor (const [t, n] of this.pending) log.warn("agent database startup preparation still running", {\n\t\t\t\tagentId: t,\n\t\t\t\tphase: n.phase,\n\t\t\t\telapsedMs: Math.round(e - n.startedAt),\n\t\t\t\tphaseElapsedMs: Math.round(e - n.phaseStartedAt),\n\t\t\t\t...n.phase === "publication-wait" ? { publishingAgentId: this.publishingAgentId } : {}\n\t\t\t});'
+  const requestedProgressLoop = '\t\t\tfor (const [t, n] of this.pending) {\n\t\t\t\tif (n.requestedAt === void 0) continue;\n\t\t\t\tlog.warn("agent database startup preparation still running", {\n\t\t\t\t\tagentId: t,\n\t\t\t\t\tphase: n.phase,\n\t\t\t\t\telapsedMs: Math.round(e - n.startedAt),\n\t\t\t\t\tphaseElapsedMs: Math.round(e - n.phaseStartedAt),\n\t\t\t\t\t...n.phase === "publication-wait" ? { publishingAgentId: this.publishingAgentId } : {}\n\t\t\t\t});\n\t\t\t}'
+  if (!source.includes(requestedProgressLoop)) {
+    if (!source.includes(oldProgressLoop)) throw new Error('[openclaw-vendor] Agent database progress logging marker changed')
+    source = source.replace(oldProgressLoop, requestedProgressLoop)
+  }
+
+  const progressMethodsReplacement = `${progressMethodsMarker}
+	acquirePublication(e, t) {
+		const n = createDeferredCore();
+		this.publicationQueue.push({ agentId: e, pending: t, sequence: this.publicationSequence++, deferred: n });
+		this.drainPublicationQueue();
+		return n.promise;
+	}
+	drainPublicationQueue() {
+		if (this.publicationActive || this.stopped || this.publicationQueue.length === 0) return;
+		this.publicationQueue.sort((e, t) => {
+			const n = Number.isFinite(e.pending.requestedAt);
+			const r = Number.isFinite(t.pending.requestedAt);
+			if (n !== r) return r - n;
+			const i = n ? e.pending.requestedAt : e.sequence;
+			const a = r ? t.pending.requestedAt : t.sequence;
+			return i - a;
+		});
+		const e = this.publicationQueue.shift();
+		this.publicationActive = true;
+		e.deferred.resolve(() => {
+			this.publicationActive = false;
+			this.drainPublicationQueue();
+		});
+	}`
+  if (!source.includes(progressMethodsReplacement)) {
+    if (!source.includes(progressMethodsMarker)) throw new Error('[openclaw-vendor] Agent database queue method insertion marker changed')
+    source = source.replace(progressMethodsMarker, progressMethodsReplacement)
+  }
+
+  const pendingRegistrationMarker = 'this.pending.set(i, u);\n\t\t\tthis.startProgress();'
+  if (source.includes(pendingRegistrationMarker)) source = source.replace(pendingRegistrationMarker, 'this.pending.set(i, u);')
+  const pendingReasonLog = 'log.info(o.reason, {\n\t\t\t\tagentId: i,\n\t\t\t\tpaths: n\n\t\t\t});\n'
+  if (source.includes(pendingReasonLog)) source = source.replace(pendingReasonLog, '')
+
+  const pendingClearMarker = 'if (this.pending.size === 0) this.clearProgress();'
+  const pendingClearReplacement = 'if (![...this.pending.values()].some((e) => e.requestedAt !== void 0)) this.clearProgress();'
+  if (!source.includes(pendingClearReplacement)) {
+    if (!source.includes(pendingClearMarker)) throw new Error('[openclaw-vendor] Agent progress timer cleanup marker changed')
+    source = source.replace(pendingClearMarker, pendingClearReplacement)
+  }
+
+  const stopMarker = 'this.controller.abort(/* @__PURE__ */ new Error("Gateway stopped during agent database inspection"));\n\t\t\tthis.activation.resolve(void 0);'
+  const stopReplacement = 'this.controller.abort(/* @__PURE__ */ new Error("Gateway stopped during agent database inspection"));\n\t\t\tfor (const e of this.publicationQueue.splice(0)) e.deferred.resolve(() => {});\n\t\t\tthis.activation.resolve(void 0);'
+  if (!source.includes(stopReplacement)) {
+    if (!source.includes(stopMarker)) throw new Error('[openclaw-vendor] Agent database queue shutdown marker changed')
+    source = source.replace(stopMarker, stopReplacement)
+  }
+
+  const publishMarker = '\t\t\t\t\t\t\t\t\tconst e = createDeferredCore();\n\t\t\t\t\t\t\t\t\tphase("publication-wait");\n\t\t\t\t\t\t\t\t\tconst t = this.publication;\n\t\t\t\t\t\t\t\t\tthis.publication = e.promise;\n\t\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\t\tawait t;\n\t\t\t\t\t\t\t\t\t\tassertCurrent();\n\t\t\t\t\t\t\t\t\t\tthis.publishingAgentId = i;'
+  const publishReplacement = '\t\t\t\t\t\t\t\t\tphase("publication-wait");\n\t\t\t\t\t\t\t\t\tconst releasePublication = await this.acquirePublication(i, u);\n\t\t\t\t\t\t\t\t\ttry {\n\t\t\t\t\t\t\t\t\t\tassertCurrent();\n\t\t\t\t\t\t\t\t\t\tthis.publishingAgentId = i;'
+  if (!source.includes(publishReplacement)) {
+    if (!source.includes(publishMarker)) throw new Error('[openclaw-vendor] Agent database publication priority marker changed')
+    source = source.replace(publishMarker, publishReplacement)
+  }
+  const publicationReleaseMarker = 'if (this.publishingAgentId === i) this.publishingAgentId = void 0;\n\t\t\t\t\t\t\t\t\t\te.resolve();'
+  const publicationReleaseReplacement = 'if (this.publishingAgentId === i) this.publishingAgentId = void 0;\n\t\t\t\t\t\t\t\t\t\treleasePublication();'
+  if (!source.includes(publicationReleaseReplacement)) {
+    if (!source.includes(publicationReleaseMarker)) throw new Error('[openclaw-vendor] Agent database publication release marker changed')
+    source = source.replace(publicationReleaseMarker, publicationReleaseReplacement)
+  }
+
+  fs.writeFileSync(startupPath, source)
+
+  const admissionBundleName = fs.readdirSync(distRoot).find((name) => /^agent-database-admission-.*\.mjs$/u.test(name)
+    && /(?:Sessions remain unavailable until background inspection and preparation finish\.|This agent is still being prepared after it was requested\.)/u.test(fs.readFileSync(path.join(distRoot, name), 'utf8')))
+  if (!admissionBundleName) throw new Error('[openclaw-vendor] Missing pending agent database admission hint')
+  const admissionPath = path.join(distRoot, admissionBundleName)
+  const oldPendingHint = 'Sessions remain unavailable until background inspection and preparation finish. If they cannot complete, stop the Gateway, run \\"openclaw doctor --fix\\", and restart.'
+  const newPendingHint = 'This agent is still being prepared after it was requested. Keep the Gateway running and retry shortly; Doctor is only needed if preparation reports a database error.'
+  let admissionSource = fs.readFileSync(admissionPath, 'utf8')
+  if (!admissionSource.includes(newPendingHint)) {
+    if (!admissionSource.includes(oldPendingHint)) throw new Error('[openclaw-vendor] Pending agent database repair hint marker changed')
+    admissionSource = admissionSource.replace(oldPendingHint, newPendingHint)
+    fs.writeFileSync(admissionPath, admissionSource)
+  }
+
+  const authorizationBundleName = fs.readdirSync(distRoot).find((name) => /^request-authorization-.*\.mjs$/u.test(name)
+    && fs.readFileSync(path.join(distRoot, name), 'utf8').includes('function startupWriteRefusal(e)'))
+  if (!authorizationBundleName) throw new Error('[openclaw-vendor] Missing startup write authorization bundle')
+  const authorizationPath = path.join(distRoot, authorizationBundleName)
+  let authorizationSource = fs.readFileSync(authorizationPath, 'utf8')
+  const broadStartupReadAgentsMarker = '\treturn a ? [a] : listAgentIds(n);'
+  const scopedStartupReadAgentsReplacement = '\tif (a) return [a];\n\tif (e === "sessions.list") return [];\n\tconst o = resolveAgentIdOrRespondError({\n\t\trawAgentId: tryResolveAmbientOwnerAgentId(n),\n\t\tcfg: n,\n\t\trespond: () => {}\n\t});\n\treturn o ? [o.agentId] : [];'
+  if (!authorizationSource.includes(scopedStartupReadAgentsReplacement)) {
+    if (!authorizationSource.includes(broadStartupReadAgentsMarker)) throw new Error('[openclaw-vendor] Broad startup read admission marker changed')
+    authorizationSource = authorizationSource.replace(broadStartupReadAgentsMarker, scopedStartupReadAgentsReplacement)
+    fs.writeFileSync(authorizationPath, authorizationSource)
+  }
+  const authorizationMarker = '\t\t\tif (i) {\n\t\t\t\tconst t = createAgentDatabaseAdmissionErrorShape(i);'
+  const authorizationReplacement = '\t\t\tif (i?.code === "agent-database-inspection-pending" && e.context.agentDatabaseStartup) {\n\t\t\t\tlet configChanged = false;\n\t\t\t\tfor (const agentId of r) {\n\t\t\t\t\tif (readAgentDatabaseAdmissionRefusal(agentId)?.code !== "agent-database-inspection-pending") continue;\n\t\t\t\t\ttry { await e.context.agentDatabaseStartup.waitForAgentPreparation(agentId, { signal: t, forWrite: true }); } catch {}\n\t\t\t\t\tt.throwIfAborted();\n\t\t\t\t\tif (e.context.getRuntimeConfig() !== n) { configChanged = true; break; }\n\t\t\t\t}\n\t\t\t\tif (configChanged) continue;\n\t\t\t\tr = startupWriteAgents(e, n);\n\t\t\t\ti = startupWriteRefusal(r);\n\t\t\t}\n\t\t\tif (i) {\n\t\t\t\tconst t = createAgentDatabaseAdmissionErrorShape(i);'
+  if (!authorizationSource.includes(authorizationReplacement)) {
+    if (!authorizationSource.includes(authorizationMarker)) throw new Error('[openclaw-vendor] Pending agent write authorization marker changed')
+    authorizationSource = authorizationSource.replace(authorizationMarker, authorizationReplacement)
+    fs.writeFileSync(authorizationPath, authorizationSource)
+  }
 }
 
 function ensureAutomniaRelayThoughtSignatureSupport() {
@@ -1201,14 +1363,16 @@ async function main() {
   const shrinkwrapSha256 = sha256File(shrinkwrapPath)
   validateVendorSource(lock)
   const packageArtifacts = await hydratePublishedPackageArtifacts(packageJson)
-  // Undo the old fast-start patch, which bypassed agent database admission
-  // and integrity checks. Restore only those upstream bundles, then reapply
-  // the supported restart-resume patch below.
+  // Restore upstream bundles from any previous generated fast-start variant,
+  // then apply the narrow nonblocking admission policy below. Per-agent
+  // integrity checks remain active for an actual database operation.
   const distRoot = path.join(vendorRoot, 'dist')
   const restoreMarkers = [
     'Automnia: skip background agent database startup preparation',
     'Automnia: bypass all agent database integrity scans',
     'Automnia: bypass stale agent database full integrity gate',
+    'Automnia: keep agent database startup admission nonblocking',
+    'Automnia: preserve per-agent integrity while avoiding legacy stale-lease full scans',
   ]
   const restoreFiles = fs.readdirSync(distRoot).filter((name) => {
     if (!name.endsWith('.mjs')) return false
@@ -1231,6 +1395,9 @@ async function main() {
   ensureGatewayManagedSidecarStartupGrace()
   ensureOpenClawStartupTraceAuthPhases(vendorRoot)
   ensureOpenClawSkillsSourceRetirementRetry(vendorRoot)
+  ensureAgentDatabaseAdmissionPriorityQueue()
+  ensureAutomniaAgentDatabaseStartupPreparationDisabled(distRoot)
+  ensureAutomniaAgentDatabaseLegacyLeaseFastAdmission(distRoot)
   ensureAutomniaRelayThoughtSignatureSupport()
   ensureAutomniaRelayRetrySafetySupport()
   ensureAutomniaRelayCompactContextSupport()

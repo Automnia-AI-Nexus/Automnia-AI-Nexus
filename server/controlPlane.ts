@@ -9432,6 +9432,12 @@ function ensureOpenclawRuntimeDefaults(config: OpenClawConfigFile) {
   ensureTrustedPluginAllowlist(config)
   const defaults = config.agents.defaults
   const defaultsRecord = defaults as Record<string, unknown>
+  const configuredMaxConcurrent = defaultsRecord.maxConcurrent
+  if (typeof configuredMaxConcurrent === 'number' && Number.isFinite(configuredMaxConcurrent) && configuredMaxConcurrent < 2) {
+    // Separate Telegram agent sessions need at least two main-lane slots to
+    // make progress together. Keep every higher operator limit intact.
+    defaultsRecord.maxConcurrent = 2
+  }
   const sessionStore = isLooseRecord(defaultsRecord.sessionStore) ? defaultsRecord.sessionStore : {}
   if (typeof sessionStore.agentId !== 'string' || !isValidAgentId(sessionStore.agentId)) {
     const systemAgent = isLooseRecord(defaultsRecord.systemAgent) ? defaultsRecord.systemAgent : null

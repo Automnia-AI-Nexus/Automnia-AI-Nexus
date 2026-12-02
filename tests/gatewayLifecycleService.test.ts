@@ -1556,7 +1556,8 @@ test('invalid-config exits get one validated recovery retry before automatic ret
     resolveConfigRecovery = resolve
   })
   const firstChild = harness.spawnedChildren[0]
-  firstChild?.stderr?.emit('data', Buffer.from('Invalid config: unsupported setting\n'))
+  firstChild?.stderr?.emit('data', Buffer.from('Invalid con'))
+  firstChild?.stderr?.emit('data', Buffer.from('fig: unsupported setting\n'))
   firstChild?.emit('exit', 78, null)
   await new Promise((resolve) => setImmediate(resolve))
 

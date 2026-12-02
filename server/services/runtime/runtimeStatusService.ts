@@ -658,7 +658,7 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
       options.readRuntimeGatewayLedgerSnapshot(48, { sqlite: false }),
       options.readExternalChannelActivityEntries(48),
       withOptionalDiagnosticsDeadline(
-        options.readGatewayStabilitySnapshot(8),
+        options.readGatewayStabilitySnapshot(18),
         'Gateway stability diagnostics for summary',
         options.summaryResponseTimeoutMs,
         () => options.gatewayStabilityUnavailable('diagnostics.stability', 'optional runtime diagnostics timed out or were unavailable'),
