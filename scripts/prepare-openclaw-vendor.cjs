@@ -542,10 +542,13 @@ function ensureGatewayManagedSidecarStartupGrace() {
     prewarmSource = prewarmSource.replace(marker, replacement)
   }
   const dispatchReadyMarker = 'm.setDispatchReady(true);'
-  const dispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (G === "defer" && !r.updateCanary) m.unlockStartupMethods();'
+  const dispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (G === "defer" && !r.updateCanary) { m.unlockStartupMethods(); fe.resolve(); }'
+  const currentDispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (G === "defer" && !r.updateCanary) m.unlockStartupMethods();'
   const previousDispatchReadyReplacement = 'm.setDispatchReady(true);\n\t\tif (Ne === "defer" && !r.updateCanary) m.unlockStartupMethods();'
   if (!prewarmSource.includes(dispatchReadyReplacement)) {
-    if (prewarmSource.includes(previousDispatchReadyReplacement)) {
+    if (prewarmSource.includes(currentDispatchReadyReplacement)) {
+      prewarmSource = prewarmSource.replace(currentDispatchReadyReplacement, dispatchReadyReplacement)
+    } else if (prewarmSource.includes(previousDispatchReadyReplacement)) {
       prewarmSource = prewarmSource.replace(previousDispatchReadyReplacement, dispatchReadyReplacement)
     } else {
       const occurrences = prewarmSource.split(dispatchReadyMarker).length - 1
