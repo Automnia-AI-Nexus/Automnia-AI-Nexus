@@ -807,13 +807,15 @@
 - Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live Gateway readiness remains healthy; active-run status is unauthenticated, so no restart or provider-backed turn was attempted.
 - T-063 commit `5e171e75` is pushed to `origin/main`; `git ls-remote` confirmed the remote head matches. No hosted run is currently listed for the commit.
 
-## T-063 Preserve uncertain agent turns after startup admission exhaustion (2026-12-02 09:05 EST)
-
-- Reconnect audit found that when the original `chat.send` acknowledgement is uncertain and the idempotent resend gets `chat.send unavailable during gateway startup` until its bounded admission window expires, the resend error is not classified as uncertain. The run can be marked failed even though the original send may have been accepted and can still produce a terminal event/history result.
-- T-063 owns `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` through 10:00 EST. Reproduce the failure in the existing run-turn harness, then preserve the waiter for terminal/history recovery without replaying under a new idempotency key.
-
 ## T-064 Coalesce plugin UI restart entry points (2026-12-02 09:10 EST)
 
 - The Plugins workspace restart endpoint and ClawTalk setup bypassed the T-062 coordinator, so a queued restart could run again after either immediate action. Both now use the shared coordinator; the general Runtime Monitor restart keeps its lifecycle path.
 - Verification: plugin routes, diagnostics, and coordinator tests 23/23; server typecheck; targeted ESLint; plugin diagnostics and plugin Control Plane smokes. The diagnostics smoke now asserts the coalesced API. Offline plugin install/update still uses the dedicated lifecycle stop/drain/start path and is being checked separately for overlap with queued restarts.
-- T-064 owns `server/routes/pluginRoutes.ts`, `server/services/plugins/pluginDiagnosticsService.ts`, `tests/pluginRoutes.test.ts`, `tests/pluginDiagnosticsService.test.ts`, and `scripts/smoke-plugin-diagnostics-service.ts` through 10:15 EST. Commit and direct push to `origin/main` are next.
+- T-064 commit `4b5f6ff4` is pushed to `origin/main`; the remote head was checked before the next audit.
+
+## T-065 Coalesce lifecycle restarts with plugin offline mutations (2026-12-02 09:20 EST)
+
+- The lifecycle restart path waits for `pluginOfflineMutationQueue` while an offline install/update is in progress. If a plugin restart timer fires then, it waits behind the mutation's own stop/drain/start cycle and restarts again after that cycle already returned the Gateway to healthy state.
+- The coordinator now tracks restart generations across offline mutations. A successful lifecycle restart satisfies requests already queued when the mutation began; later config changes still schedule one follow-up. If the mutation does not restart the Gateway, the queued request proceeds normally.
+- Verification: coordinator and plugin install tests 21/21; server typecheck; targeted ESLint; plugin install service and plugin Control Plane smokes; diff check. No live restart or agent turn was attempted; startup performance is unchanged and unmeasured.
+- T-065 owns `server/controlPlane.ts`, `server/services/plugins/pluginGatewayRestartCoordinator.ts`, `tests/pluginGatewayRestartCoordinator.test.ts`, `scripts/smoke-plugin-install-service.ts`, and these coordination notes through 10:30 EST. Commit and direct push to `origin/main` are next.

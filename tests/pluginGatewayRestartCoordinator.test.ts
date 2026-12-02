@@ -118,3 +118,91 @@ test('canceling a pending shutdown restart releases turn admission', () => {
   assert.equal(restarts, 0)
   assert.equal(released, 1)
 })
+
+test('an offline plugin mutation satisfies an earlier queued restart', async () => {
+  const timer = createTimerHarness()
+  let finishMutation!: (value: PluginGatewayRestartResult) => void
+  let actualRestarts = 0
+  let reportResult!: (value: PluginGatewayRestartResult) => void
+  const reported = new Promise<PluginGatewayRestartResult>((resolve) => { reportResult = resolve })
+  const coordinator = createPluginGatewayRestartCoordinator({
+    debounceMs: 750,
+    setTimeout: timer.setTimeout as typeof setTimeout,
+    clearTimeout: timer.clearTimeout as typeof clearTimeout,
+    holdGatewayAdmission: () => () => undefined,
+    restart: async () => { actualRestarts += 1; return result() },
+    onResult: reportResult,
+  })
+
+  coordinator.schedule({ reason: 'prior plugin config change' })
+  const mutation = coordinator.withExternalRestart(
+    () => new Promise<PluginGatewayRestartResult>((resolve) => { finishMutation = resolve }),
+  )
+  assert.equal(timer.fireActive(), true)
+  finishMutation({ restarted: true, detail: 'offline plugin update restarted the Gateway' })
+
+  assert.deepEqual(await mutation, { restarted: true, detail: 'offline plugin update restarted the Gateway' })
+  assert.deepEqual(await reported, { restarted: true, detail: 'offline plugin update restarted the Gateway' })
+  assert.equal(actualRestarts, 0, 'the queued timer must not restart a Gateway already restarted by the mutation')
+})
+
+test('a config change during an offline mutation still receives one follow-up restart', async () => {
+  const timer = createTimerHarness()
+  const calls: string[] = []
+  const results: PluginGatewayRestartResult[] = []
+  let finishMutation!: (value: PluginGatewayRestartResult) => void
+  let reportTwice!: () => void
+  const reportedTwice = new Promise<void>((resolve) => { reportTwice = resolve })
+  const coordinator = createPluginGatewayRestartCoordinator({
+    debounceMs: 750,
+    setTimeout: timer.setTimeout as typeof setTimeout,
+    clearTimeout: timer.clearTimeout as typeof clearTimeout,
+    holdGatewayAdmission: () => () => undefined,
+    restart: async ({ reason }) => { calls.push(reason); return result() },
+    onResult: (value) => {
+      results.push(value)
+      if (results.length === 2) reportTwice()
+    },
+  })
+
+  coordinator.schedule({ reason: 'prior plugin change' })
+  const mutation = coordinator.withExternalRestart(
+    () => new Promise<PluginGatewayRestartResult>((resolve) => { finishMutation = resolve }),
+  )
+  assert.equal(timer.fireActive(), true)
+  coordinator.schedule({ reason: 'new plugin config change' })
+  assert.equal(timer.fireActive(), true)
+  finishMutation({ restarted: true, detail: 'offline plugin update restarted the Gateway' })
+
+  await mutation
+  await reportedTwice
+  assert.deepEqual(calls, ['new plugin config change'])
+  assert.equal(results[0]?.detail, 'offline plugin update restarted the Gateway')
+})
+
+test('a non-restarting offline mutation does not consume a queued Gateway restart', async () => {
+  const timer = createTimerHarness()
+  let finishMutation!: (value: PluginGatewayRestartResult) => void
+  let actualRestarts = 0
+  let reportResult!: (value: PluginGatewayRestartResult) => void
+  const reported = new Promise<PluginGatewayRestartResult>((resolve) => { reportResult = resolve })
+  const coordinator = createPluginGatewayRestartCoordinator({
+    debounceMs: 750,
+    setTimeout: timer.setTimeout as typeof setTimeout,
+    clearTimeout: timer.clearTimeout as typeof clearTimeout,
+    holdGatewayAdmission: () => () => undefined,
+    restart: async () => { actualRestarts += 1; return result() },
+    onResult: reportResult,
+  })
+
+  coordinator.schedule({ reason: 'queued plugin config change' })
+  const mutation = coordinator.withExternalRestart(
+    () => new Promise<PluginGatewayRestartResult>((resolve) => { finishMutation = resolve }),
+  )
+  assert.equal(timer.fireActive(), true)
+  finishMutation({ restarted: false, detail: 'offline mutation left Gateway stopped' })
+
+  await mutation
+  assert.deepEqual(await reported, result())
+  assert.equal(actualRestarts, 1, 'the queued request must still start the Gateway when the mutation did not')
+})

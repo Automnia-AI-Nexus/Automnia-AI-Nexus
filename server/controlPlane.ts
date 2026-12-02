@@ -10718,7 +10718,8 @@ pluginInstallService = createPluginInstallService({
   stateRoot: OPENCLAW_STATE_ROOT,
   delayMs,
   withGatewayStoppedForPluginMutation: (reason, operation) =>
-    gatewayLifecycle.withGatewayStoppedForPluginMutation(reason, operation),
+    pluginGatewayRestartCoordinator.withExternalRestart(() =>
+      gatewayLifecycle.withGatewayStoppedForPluginMutation(reason, operation)),
   listPluginControls,
   openClawConfigNeedsCodexPlugin,
   persistTrustedPluginAllowlist,

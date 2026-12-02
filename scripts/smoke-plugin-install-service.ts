@@ -69,6 +69,11 @@ for (const marker of [
 ]) {
   assert.ok(controlPlane.includes(marker), `controlPlane.ts is missing plugin install wiring: ${marker}`)
 }
+assert.match(
+  controlPlane,
+  /withGatewayStoppedForPluginMutation:\s*\(reason, operation\)\s*=>\s*pluginGatewayRestartCoordinator\.withExternalRestart\(\(\)\s*=>\s*gatewayLifecycle\.withGatewayStoppedForPluginMutation\(reason, operation\)\)/,
+  'offline plugin mutations should let the coalescer reuse their Gateway restart',
+)
 
 for (const forbidden of [
   /\basync function\s+installOpenClawPlugin\b/,

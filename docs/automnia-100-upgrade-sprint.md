@@ -1653,3 +1653,10 @@ than broadening a risky change.
 
 - The Plugins workspace restart endpoint and ClawTalk setup bypassed the shared coordinator and could leave a duplicate pending restart. Both now use the coalescer. Route, diagnostics, and coordinator tests pass 23/23; server typecheck, targeted ESLint, plugin diagnostics smoke, and plugin Control Plane smoke pass.
 - Offline plugin install/update uses a separate lifecycle stop/drain/start path; its overlap with a queued plugin restart remains under review.
+- Commit `4b5f6ff4` is pushed to `origin/main`; the remote head matched before the next audit.
+
+## T-065 Coalesce lifecycle restarts with plugin offline mutations (2026-12-02 09:20 EST)
+
+- An offline plugin install/update can restart the Gateway itself. A queued plugin restart that fires during this mutation waits behind the lifecycle queue, then restarts the already-healthy Gateway again.
+- The coordinator now tracks restart generations across external lifecycle restarts. Earlier queued requests are satisfied by a successful offline mutation; config changes made after it starts still get one follow-up. A mutation that does not restart the Gateway leaves the queued request active.
+- Verification: coordinator and plugin install tests 21/21; server typecheck; targeted ESLint; plugin install service and plugin Control Plane smokes. No live restart or agent turn was attempted; startup performance is unchanged and unmeasured.

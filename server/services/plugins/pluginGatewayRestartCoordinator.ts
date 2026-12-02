@@ -30,6 +30,10 @@ type PluginGatewayRestartCoordinatorDependencies = {
   unrefTimeout?: (timer: ReturnType<typeof setTimeout>) => void
 }
 
+type ExternalPluginMutationResult = PluginGatewayRestartResult & {
+  recoveryScheduled?: boolean
+}
+
 const DEFAULT_RESTART_REASON = 'plugin change queued gateway restart'
 
 /**
@@ -47,6 +51,10 @@ export function createPluginGatewayRestartCoordinator(dependencies: PluginGatewa
   let reason = DEFAULT_RESTART_REASON
   let quietDuringAgentRunDrain = false
   let releaseAdmission: (() => void) | null = null
+  let requestGeneration = 0
+  let restartSatisfiedGeneration = 0
+  let latestRestartResult: PluginGatewayRestartResult | null = null
+  const externalRestarts = new Set<Promise<PluginGatewayRestartResult>>()
 
   const releaseGatewayAdmission = () => {
     const release = releaseAdmission
@@ -55,6 +63,7 @@ export function createPluginGatewayRestartCoordinator(dependencies: PluginGatewa
   }
 
   const updateRequest = (options: PluginGatewayRestartOptions) => {
+    requestGeneration += 1
     if (options.reason) reason = options.reason
     if (options.quietDuringAgentRunDrain === true) quietDuringAgentRunDrain = true
     if (options.gateNewTurns && !releaseAdmission) {
@@ -75,11 +84,21 @@ export function createPluginGatewayRestartCoordinator(dependencies: PluginGatewa
       let result: PluginGatewayRestartResult = { restarted: false, detail: 'Gateway restart did not return a result.' }
       do {
         runAgain = false
-        result = await dependencies.restart({
-          force: true,
-          reason,
-          quietDuringAgentRunDrain,
-        })
+        const generation = requestGeneration
+        while (externalRestarts.size) await Promise.all(Array.from(externalRestarts))
+        if (generation <= restartSatisfiedGeneration) {
+          result = latestRestartResult || { restarted: true, detail: 'Gateway restart was already satisfied by a plugin mutation.' }
+        } else {
+          result = await dependencies.restart({
+            force: true,
+            reason,
+            quietDuringAgentRunDrain,
+          })
+          if (result.restarted) {
+            restartSatisfiedGeneration = Math.max(restartSatisfiedGeneration, generation)
+            latestRestartResult = result
+          }
+        }
         dependencies.onResult?.(result)
       } while (runAgain)
       return result
@@ -134,5 +153,28 @@ export function createPluginGatewayRestartCoordinator(dependencies: PluginGatewa
     }
   }
 
-  return { schedule, restartNow, cancelPending }
+  const withExternalRestart = <T extends ExternalPluginMutationResult>(operation: () => Promise<T>): Promise<T> => {
+    const generation = requestGeneration
+    let operationPromise: Promise<T>
+    try {
+      operationPromise = operation()
+    } catch (error) {
+      return Promise.reject(error)
+    }
+
+    const tracked = operationPromise.then((result) => {
+      if (result.restarted || result.recoveryScheduled === true) {
+        const outcome = { restarted: true, detail: result.detail }
+        restartSatisfiedGeneration = Math.max(restartSatisfiedGeneration, generation)
+        latestRestartResult = outcome
+        return outcome
+      }
+      return { restarted: false, detail: result.detail }
+    }, () => ({ restarted: false, detail: 'Plugin mutation did not restart the Gateway.' }))
+      .finally(() => externalRestarts.delete(tracked))
+    externalRestarts.add(tracked)
+    return operationPromise
+  }
+
+  return { schedule, restartNow, cancelPending, withExternalRestart }
 }
