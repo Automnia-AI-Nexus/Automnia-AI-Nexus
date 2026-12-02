@@ -31,7 +31,11 @@ for (const abortAt of ['initial-prompt-dump', 'first-result', 'retry-prompt-dump
       runGatewayChatTurn: async () => {
         calls += 1
         if (abortAt === 'first-result') controller.abort()
-        return { stdout: '', stderr: 'Codex session generation is no longer current', code: 1 }
+        return {
+          stdout: JSON.stringify({ text: '', toolEventCount: 0, eventStreamMayBeIncomplete: false }),
+          stderr: 'Codex session generation is no longer current',
+          code: 1,
+        }
       },
       extractAgentReply: (stdout, stderr) => stdout || stderr,
     }

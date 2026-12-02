@@ -22,6 +22,7 @@ export type GatewayReadinessEventLoop = {
 
 export type GatewayReadinessPayload = {
   ready?: boolean
+  coreReady?: boolean
   ok?: boolean
   status?: string
   failing?: unknown[]
@@ -33,6 +34,7 @@ export type GatewayReadinessPayload = {
 export type GatewayReadinessSummary = {
   reachable: boolean
   ready: boolean
+  coreReady: boolean
   degraded: boolean
   checkedAt: string | null
   httpStatus?: number
@@ -104,7 +106,6 @@ export type GatewayDiagnosticsServiceOptions = {
   getGatewayClient: () => GatewayDiagnosticsClient | null
   sanitizeGatewayMessage: (message: string, max?: number) => string
   redactSensitiveText: (value: string) => string
-  onHealthy?: () => void
   healthTimeoutMs?: number
   readinessTimeoutMs?: number
   stabilityTimeoutMs?: number
@@ -191,6 +192,7 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
     return {
       reachable: false,
       ready: false,
+      coreReady: false,
       degraded: false,
       checkedAt: null,
       failing: [],
@@ -358,11 +360,9 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
         try {
           const body = JSON.parse(text) as GatewayHealthPayload
           const healthy = body.ok === true || /^ok$/i.test(String(body.status || ''))
-          if (healthy) options.onHealthy?.()
           return { healthy, payload: body }
         } catch {
           const healthy = /\bok\b/i.test(text)
-          if (healthy) options.onHealthy?.()
           return { healthy, payload: null }
         }
       } catch {
@@ -410,9 +410,11 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
           ? payload.ok
           : /^(ready|ok)$/iu.test(String(status || ''))
       const ready = res.ok && bodyReady
+      const coreReady = typeof payload?.coreReady === 'boolean' ? payload.coreReady : ready
       return {
         reachable: true,
         ready,
+        coreReady,
         degraded: Boolean(eventLoop?.degraded) || failing.length > 0,
         checkedAt,
         httpStatus: res.status,

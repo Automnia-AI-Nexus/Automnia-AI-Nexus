@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
+import type { GatewayReadinessSummary } from '../server/services/gateway/gatewayDiagnosticsService'
 import {
   buildGatewayRunArgs,
   createGatewayLifecycleService,
@@ -35,6 +36,8 @@ type HarnessOptions = {
   healthFromActiveProcess?: boolean
   delayMs?: (ms: number) => Promise<void>
   healthProbe?: () => Promise<{ healthy: boolean; payload: unknown }>
+  readinessProbe?: () => Promise<GatewayReadinessSummary>
+  readinessSequence?: boolean[]
   getActiveAgentRunCount?: () => number | null | Promise<number | null>
   repairGatewayDatabase?: () => Promise<boolean>
   prepareOpenClawConfigForGatewayStartup?: (reason: string) => Promise<boolean>
@@ -79,6 +82,8 @@ function createHarness(config: HarnessOptions = {}) {
   const forceTerminationPids: number[] = []
   const processEvents: string[] = []
   const healthSequence = config.healthSequence ? [...config.healthSequence] : [false]
+  const readinessSequence = config.readinessSequence ? [...config.readinessSequence] : [true]
+  let readinessCalls = 0
   const portBusySequence = config.portBusySequence ? [...config.portBusySequence] : null
   const spawnedChildren: ChildProcess[] = []
 
@@ -181,6 +186,21 @@ function createHarness(config: HarnessOptions = {}) {
       healthCalls += 1
       return { healthy: healthSequence[index] === true, payload: {} }
     },
+    fetchGatewayReadinessPayload: config.readinessProbe || (async () => {
+      const index = Math.min(readinessCalls, readinessSequence.length - 1)
+      readinessCalls += 1
+      const ready = readinessSequence[index] === true
+      return {
+        reachable: true,
+        ready,
+        coreReady: ready,
+        degraded: false,
+        checkedAt: new Date().toISOString(),
+        failing: ready ? [] : ['agent routes'],
+        uptimeMs: 1_000,
+        eventLoop: null,
+      }
+    }),
     repairClawTalkPluginManifestContracts: async () => {
       clawTalkRepairCalls += 1
       await config.onClawTalkRepair?.()
@@ -219,6 +239,9 @@ function createHarness(config: HarnessOptions = {}) {
     startupRepairSummaries,
     get healthCalls() {
       return healthCalls
+    },
+    get readinessCalls() {
+      return readinessCalls
     },
     lifecycleEvents,
     logs,
@@ -1035,6 +1058,78 @@ test('ensureGatewayReady returns healthy without repeating the caller health pro
 
   assert.equal(ready, true)
   assert.equal(healthCalls, 1)
+  assert.equal(harness.spawnCalls, 0)
+})
+
+test('a live Gateway is not ready for agent turns until /readyz confirms agent routes', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'] })
+  const harness = createHarness({
+    healthSequence: [true],
+    readinessSequence: [false],
+    portBusy: true,
+    listenerPid: 4321,
+    startupHealthConfirmTimeoutMs: 50,
+    delayMs: async (ms) => { context.mock.timers.tick(ms) },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, false)
+  assert.ok(harness.readinessCalls > 0)
+  assert.equal(harness.spawnCalls, 0, 'an unready existing listener must not be replaced by a duplicate Gateway')
+  assert.equal(harness.service.gatewayStatusSnapshot(false).lastHealthyAt, null)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /agent readiness is not confirmed/i)
+})
+
+test('Gateway readiness fails closed when core agent admission is not ready', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'] })
+  const harness = createHarness({
+    healthSequence: [true],
+    readinessProbe: async () => ({
+      reachable: true,
+      ready: true,
+      coreReady: false,
+      degraded: false,
+      checkedAt: new Date().toISOString(),
+      failing: ['agent-database:default'],
+      uptimeMs: 1_000,
+      eventLoop: null,
+    }),
+    portBusy: true,
+    listenerPid: 4321,
+    startupHealthConfirmTimeoutMs: 50,
+    delayMs: async (ms) => { context.mock.timers.tick(ms) },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, false)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).lastHealthyAt, null)
+  assert.equal(harness.spawnCalls, 0)
+})
+
+test('a channel readiness failure does not block ready agent routes', async () => {
+  const harness = createHarness({
+    healthSequence: [true],
+    readinessProbe: async () => ({
+      reachable: true,
+      ready: false,
+      coreReady: true,
+      degraded: true,
+      checkedAt: new Date().toISOString(),
+      failing: ['telegram'],
+      uptimeMs: 1_000,
+      eventLoop: null,
+    }),
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+
+  assert.equal(ready, true)
+  assert.ok(harness.service.gatewayStatusSnapshot(true).lastHealthyAt)
   assert.equal(harness.spawnCalls, 0)
 })
 

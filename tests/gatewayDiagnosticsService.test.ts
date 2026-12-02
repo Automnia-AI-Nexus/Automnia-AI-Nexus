@@ -23,7 +23,6 @@ function deferred<T>() {
 function createService(options: {
   fetch?: GatewayDiagnosticsFetch
   client?: GatewayDiagnosticsClient | null
-  onHealthy?: () => void
 } = {}) {
   return createGatewayDiagnosticsService({
     gatewayHttpPort: 19998,
@@ -31,23 +30,18 @@ function createService(options: {
     getGatewayClient: () => options.client ?? null,
     sanitizeGatewayMessage: (message, max = 180) => message.replace(/secret-[a-z0-9-]+/giu, '[redacted]').slice(0, max),
     redactSensitiveText: (value) => value.replace(/secret-[a-z0-9-]+/giu, '[redacted]'),
-    onHealthy: options.onHealthy,
     healthTimeoutMs: 50,
     readinessTimeoutMs: 50,
     stabilityTimeoutMs: 50,
   })
 }
 
-test('fetchGatewayHealthPayload marks healthy JSON responses', async () => {
-  let markedHealthy = 0
+test('fetchGatewayHealthPayload identifies a live Gateway without marking agent readiness', async () => {
   const urls: string[] = []
   const service = createService({
     fetch: async (url) => {
       urls.push(url)
       return response(200, JSON.stringify({ ok: true, plugins: { loaded: ['sms'] } }))
-    },
-    onHealthy: () => {
-      markedHealthy += 1
     },
   })
 
@@ -56,13 +50,13 @@ test('fetchGatewayHealthPayload marks healthy JSON responses', async () => {
   assert.equal(urls[0], 'http://127.0.0.1:19998/healthz')
   assert.equal(result.healthy, true)
   assert.deepEqual(result.payload?.plugins?.loaded, ['sms'])
-  assert.equal(markedHealthy, 1)
 })
 
 test('fetchGatewayReadinessPayload normalizes degraded readiness details', async () => {
   const service = createService({
     fetch: async () => response(503, JSON.stringify({
       ready: false,
+      coreReady: true,
       status: 'starting',
       uptimeMs: 1234,
       failing: ['provider secret-alpha failed'],
@@ -79,6 +73,7 @@ test('fetchGatewayReadinessPayload normalizes degraded readiness details', async
 
   assert.equal(result.reachable, true)
   assert.equal(result.ready, false)
+  assert.equal(result.coreReady, true)
   assert.equal(result.degraded, true)
   assert.equal(result.httpStatus, 503)
   assert.deepEqual(result.failing, ['provider [redacted] failed'])
@@ -96,6 +91,18 @@ test('an explicit not-ready response wins over a generic ok flag', async () => {
 
   assert.equal(result.reachable, true)
   assert.equal(result.ready, false)
+  assert.equal(result.coreReady, false)
+})
+
+test('older Gateway readiness responses fall back to the overall ready flag', async () => {
+  const service = createService({
+    fetch: async () => response(200, JSON.stringify({ ready: true })),
+  })
+
+  const result = await service.fetchGatewayReadinessPayload()
+
+  assert.equal(result.ready, true)
+  assert.equal(result.coreReady, true)
 })
 
 test('Gateway HTTP probes reject responses over their configured byte budget', async () => {

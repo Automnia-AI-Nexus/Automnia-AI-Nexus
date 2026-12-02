@@ -4309,7 +4309,6 @@ const gatewayDiagnostics = createGatewayDiagnosticsService({
   getGatewayClient: () => getGatewayDiagnosticsClient(),
   sanitizeGatewayMessage: sanitizeGatewayStartupMessage,
   redactSensitiveText,
-  onHealthy: () => gatewayLifecycleRef.current?.markGatewayHealthy(),
 })
 
 function fetchGatewayHealthPayload() {
@@ -4416,6 +4415,7 @@ const gatewayLifecycle = createGatewayLifecycleService({
   invalidateRuntimeStatusCache,
   gatewayStabilityUnavailable,
   fetchGatewayHealthPayload,
+  fetchGatewayReadinessPayload,
   repairClawTalkPluginManifestContracts,
   repairTelegramAgentRoutingRuntime,
   refreshOpenClawPluginRegistry,

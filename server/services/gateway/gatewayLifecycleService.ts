@@ -2,6 +2,7 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { BoundedProcessResult } from '../process/boundedProcessService'
+import type { GatewayReadinessSummary } from './gatewayDiagnosticsService'
 import { createGatewayStartupTraceCollector } from './gatewayStartupTrace'
 
 export const DEFAULT_TELEGRAM_SPOOLED_HANDLER_TIMEOUT_MS = 5 * 60 * 1000
@@ -188,6 +189,7 @@ export type GatewayLifecycleServiceOptions = {
   invalidateRuntimeStatusCache: () => void
   gatewayStabilityUnavailable: (source: GatewayStabilityUnavailableSource, error?: string) => GatewayStabilityStatus
   fetchGatewayHealthPayload: () => Promise<GatewayHealthResult>
+  fetchGatewayReadinessPayload: () => Promise<GatewayReadinessSummary>
   repairClawTalkPluginManifestContracts: () => Promise<string[]>
   repairTelegramAgentRoutingRuntime: () => Promise<string[]>
   refreshOpenClawPluginRegistry: (reason: string) => Promise<PluginRegistryRefreshResult>
@@ -618,18 +620,35 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     return pid
   }
 
+  async function isGatewayLivenessHealthy(): Promise<boolean> {
+    const health = await options.fetchGatewayHealthPayload()
+    return health.healthy
+  }
+
   async function isGatewayHealthy(): Promise<boolean> {
+    return isGatewayReady()
+  }
+
+  async function isGatewayReady(initialLivenessCheckResult?: boolean): Promise<boolean> {
     const ensureGeneration = gatewayEnsureGeneration
     const child = gatewayProcess
-    const health = await options.fetchGatewayHealthPayload()
-    // A probe can finish after a forced restart has replaced its child. Its
-    // result may still be returned to the caller, but it must not mutate the
-    // replacement's health or migration state.
-    if (health.healthy && ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
-      markGatewayHealthy()
-      completeGatewayMigration()
+    const live = initialLivenessCheckResult === undefined
+      ? await isGatewayLivenessHealthy()
+      : initialLivenessCheckResult
+    if (!live) return false
+    try {
+      const readiness = await options.fetchGatewayReadinessPayload()
+      const ready = readiness.reachable && readiness.coreReady
+      // A readiness probe can finish after a forced restart has replaced its
+      // child. Stale results must not mark the replacement as ready.
+      if (ready && ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
+        markGatewayHealthy()
+        completeGatewayMigration()
+      }
+      return ready
+    } catch {
+      return false
     }
-    return health.healthy
   }
 
   async function isGatewayStartupHealthy(): Promise<boolean> {
@@ -646,7 +665,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           generation,
           startupSequence,
           child,
-          promise: isGatewayHealthy(),
+          promise: isGatewayReady(),
         }
     gatewayStartupHealthProbeInFlight = probe
     try {
@@ -1118,7 +1137,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
     if (gatewayRestartInFlight) {
       const restartResult = await gatewayRestartInFlight
-      return restartResult.restarted || isGatewayHealthy().catch(() => false)
+      return restartResult.restarted || isGatewayReady().catch(() => false)
     }
     if (!isGatewayEnsureCurrent(gatewayEnsureGeneration)) return false
     startGatewayHealthMonitor()
@@ -1215,8 +1234,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   async function ensureGatewayRunningInner(generation: number, initialHealthCheckResult?: boolean): Promise<boolean> {
     if (!isGatewayEnsureCurrent(generation)) return false
-    const initiallyHealthy = initialHealthCheckResult === true
-      || (initialHealthCheckResult === undefined && await isGatewayHealthy())
+    const initiallyHealthy = await isGatewayReady(initialHealthCheckResult)
     if (initiallyHealthy) {
       if (!isGatewayEnsureCurrent(generation)) return false
       gatewayStartupGraceUntilMs = 0
@@ -1274,7 +1292,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     // Fast/deferred modes performed the same probe immediately before this
     // no-op section; the TCP ownership check below catches a listener racing
     // with the pending spawn without paying a second HTTP health deadline.
-    const healthy = startupMaintenanceMode === 'blocking' ? await isGatewayHealthy() : false
+    const healthy = startupMaintenanceMode === 'blocking' ? await isGatewayReady() : false
     if (!isGatewayEnsureCurrent(generation)) return false
     if (healthy) {
       resetGatewayRestartBackoffAfterStableHealth()
@@ -1316,7 +1334,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (!isGatewayEnsureCurrent(generation)) return false
       if (stillListening) {
         if (!gatewayListenerUnresponsive) {
-          options.pushGatewayLog('lifecycle', `Gateway port ${options.gatewayHttpPort} is occupied and did not answer its health check. Inspect the listener or use Restart Gateway.`, 'warning')
+          options.pushGatewayLog('lifecycle', `Gateway port ${options.gatewayHttpPort} is occupied but agent readiness is not confirmed. Inspect the listener or use Restart Gateway.`, 'warning')
         }
         gatewayListenerUnresponsive = true
         gatewayStartupGraceUntilMs = 0
