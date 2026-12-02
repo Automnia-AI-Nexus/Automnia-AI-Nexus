@@ -1010,6 +1010,34 @@ test('managed startup emits a redacted phase summary when OpenClaw reports ready
   assert.doesNotMatch(summaries[0].message, /secret-fixture|token=/i)
 })
 
+test('sidecar phase names ending in ready do not mark Gateway ready before /readyz confirms core admission', async () => {
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupOutput: false,
+    healthFromActiveProcess: true,
+    readinessSequence: [false, true],
+    startupHealthConfirmTimeoutMs: 100,
+    startupHealthPollMs: 1,
+    delayMs: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    onSpawn: (child) => {
+      process.nextTick(() => child.stdout?.emit('data', Buffer.from(
+        '[gateway] startup phase: sidecars.worker-environments.github-ready 0.9ms total=1ms\n',
+      )))
+    },
+  })
+
+  const ready = await harness.service.ensureGatewayReady()
+  harness.service.stopGatewayHealthMonitor()
+  const timeline = harness.service.gatewayStatusSnapshot(false).startup.timeline
+
+  assert.equal(ready, true)
+  assert.equal(harness.spawnCalls, 1)
+  assert.ok(harness.logs.some((entry) => entry.message.includes('sidecars.worker-environments.github-ready')))
+  const readyEvents = timeline.filter((event) => event.phase === 'ready' && event.status === 'completed')
+  assert.equal(readyEvents.length, 1)
+  assert.match(readyEvents[0].message, /confirmed by \/readyz/)
+})
+
 test('Gateway startup remains healthy through the recorded 363-second cold-start window', async (context) => {
   context.mock.timers.enable({ apis: ['Date'] })
   const startupAt = Date.now()

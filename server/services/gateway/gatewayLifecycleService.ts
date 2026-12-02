@@ -432,7 +432,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (!gatewayProcessHasBeenHealthy) gatewayProcessHealthySinceMs = Date.now()
       gatewayProcessHasBeenHealthy = true
     }
-    if (firstManagedHealth) publishGatewayStartupTrace('health-confirmed')
+    if (firstManagedHealth) {
+      recordGatewayStartupEvent('ready', 'completed', 'Gateway agent readiness confirmed by /readyz', { pid: gatewayProcess?.pid ?? null })
+      publishGatewayStartupTrace('health-confirmed')
+    }
   }
 
   function resetGatewayRestartBackoffAfterStableHealth(): void {
@@ -906,7 +909,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       let stderr = ''
       let sawInvalidConfig = false
       let sawHttpListening = false
-      let sawReady = false
       let sawAgentRuntimePrewarm = false
       let sawProviderAuthPrewarm = false
       const settle = (callback: () => void) => {
@@ -950,12 +952,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           sawHttpListening = true
           recordGatewayStartupEvent('http', 'completed', 'Gateway HTTP server is listening', { pid: child.pid ?? null })
         }
-        const reportedReady = /\bready\b/.test(lowerText) && !/\bnot ready\b/.test(lowerText)
-        if (!sawReady && reportedReady) {
-          sawReady = true
-          recordGatewayStartupEvent('ready', 'completed', 'Gateway reported ready', { pid: child.pid ?? null })
-          publishGatewayStartupTrace('ready')
-        }
         if (!sawAgentRuntimePrewarm && lowerText.includes('agent runtime plugins pre-warmed')) {
           sawAgentRuntimePrewarm = true
           recordGatewayStartupEvent('prewarm', 'completed', 'Agent runtime plugins pre-warmed', { pid: child.pid ?? null })
@@ -964,7 +960,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           sawProviderAuthPrewarm = true
           recordGatewayStartupEvent('prewarm', 'completed', 'Provider auth state pre-warmed', { pid: child.pid ?? null })
         }
-        if (reportedReady || lowerText.includes('http server listening')) {
+        if (lowerText.includes('http server listening')) {
           settle(() => resolve({ pid: child.pid ?? 0 }))
         }
       })
