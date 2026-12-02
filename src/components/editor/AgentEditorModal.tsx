@@ -465,6 +465,8 @@ export function AgentEditorModal() {
   const [wsStatus,setWsStatus] = useState('')
   const workspaceDirectoryRef = useRef<HTMLInputElement|null>(null)
   const workspaceSaveTimerRef = useRef<number|null>(null)
+  const workspaceSaveQueueRef = useRef(createSerialSaveQueue())
+  const workspaceSaveSeqRef = useRef(0)
 
   const [sk,setSk] = useState(''); const [skFilter,setSkFilter] = useState<'all'|'enabled'|'disabled'>('all')
   const [installedSkills,setInstalledSkills] = useState<AgentSkillEntry[]>([])
@@ -635,7 +637,8 @@ export function AgentEditorModal() {
       if(modelSaveTimerRef.current){window.clearTimeout(modelSaveTimerRef.current);modelSaveTimerRef.current=null;await SvM(primary,fallbacks)}
       else if(pendingModelSaveRef.current?.agentId===agent?.id){await retryPendingModelSave()}
       await flushPolicySave()
-      if(workspaceSaveTimerRef.current){window.clearTimeout(workspaceSaveTimerRef.current);workspaceSaveTimerRef.current=null;await SvW(wsPath)}
+      if(workspaceSaveTimerRef.current){window.clearTimeout(workspaceSaveTimerRef.current);workspaceSaveTimerRef.current=null;await SvW(wsPath,workspaceSaveSeqRef.current)}
+      else await workspaceSaveQueueRef.current(async()=>undefined)
       if(resourceSaveTimerRef.current){window.clearTimeout(resourceSaveTimerRef.current);resourceSaveTimerRef.current=null}
       if(resourceDirtyRef.current&&!(await SvF(rcontent,rfile)))return
       await flushPendingConfigPatch()
@@ -986,19 +989,26 @@ export function AgentEditorModal() {
   },[agent?.id,agent?.workspace])
   const Br = async (f:string)=>{
     if(!f.trim()){setWsStatus('Enter a path or use default.');return}
+    const saveRevisionAtStart=workspaceSaveSeqRef.current
     setWsPath(f);setWsLoading(true);setWsStatus('')
     try{
       const result=await apiRequest<FolderListPayload>(`/api/party/folders?path=${encodeURIComponent(f)}`,{timeoutMs:20000})
       if(result.ok&&result.data.folders){
-        setWsFolders(result.data.folders)
-        setWsStatus(result.data.base?`Browsing: ${result.data.base}`:'')
+        if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+          setWsFolders(result.data.folders)
+          setWsStatus(result.data.base?`Browsing: ${result.data.base}`:'')
+        }
       }else{
-        setWsStatus(`${result.ok?'Could not list folders':apiErrorMessage(result.error)} (path: ${f})`)
-        setWsFolders([])
+        if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+          setWsStatus(`${result.ok?'Could not list folders':apiErrorMessage(result.error)} (path: ${f})`)
+          setWsFolders([])
+        }
       }
     }catch(e){
-      setWsStatus(isAbortError(e)?'Browse timed out. Paste a directory path and pause briefly to save it.':isFetchNetworkError(e)?'Browse request failed before the server responded. Check that the backend is running, then try again.':`Browse failed: ${errorMessage(e)}`)
-      setWsFolders([])
+      if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+        setWsStatus(isAbortError(e)?'Browse timed out. Paste a directory path and pause briefly to save it.':isFetchNetworkError(e)?'Browse request failed before the server responded. Check that the backend is running, then try again.':`Browse failed: ${errorMessage(e)}`)
+        setWsFolders([])
+      }
     }finally{setWsLoading(false)}
   }
   const applyPickedWorkspace = (pickedPath:string)=>{
@@ -1077,48 +1087,72 @@ export function AgentEditorModal() {
       setWsLoading(false)
     }
   }
-  const SvW = async (nextPath=wsPath)=>{
-    if(!agent)return
+  const SvW = (nextPath=wsPath,requestSeq=workspaceSaveSeqRef.current)=>{
+    if(!agent)return Promise.resolve()
     const normalizedPath=nextPath.trim()
-    if(!normalizedPath)return
-    setWsSaving(true)
-    setWsStatus('Saving workspace…')
-    setAutosavePhase('saving')
-    setAutosaveMessage('Saving workspace…')
-    try{
-      const result=await apiRequest<{ok?:boolean;workspace?:string;error?:string;detail?:string;suggestedWorkspace?:string|null}>('/api/party/workspace',{method:'POST',timeoutMs:90000,body:{agentId:agent.id,workspace:normalizedPath}})
-      if(result.ok&&result.data.ok){
-        const d=result.data
-        const finalPath=d.workspace||normalizedPath
-        setWsPath(finalPath)
-        updateAgentMeta(agent.id,{workspace:finalPath})
-        setWsStatus(`Saved: ${finalPath}`)
-        setAutosavePhase('saved')
-        setAutosaveMessage('All changes saved')
-        void Br(finalPath)
-      }else if(result.ok&&result.data.suggestedWorkspace){
-        const d=result.data
-        const suggestedWorkspace=d.suggestedWorkspace||''
-        setWsPath(suggestedWorkspace)
-        setWsStatus(`${d.error||d.detail||'Failed.'} Suggested: ${suggestedWorkspace}`)
-      }else if(result.ok){setWsStatus(result.data.error||result.data.detail||'Autosave failed.');setAutosavePhase('error');setAutosaveMessage('Workspace autosave failed')}
-      else{const message=result.error.code==='timeout'?'Workspace autosave timed out. Pause, then change the path to retry.':`Workspace autosave failed: ${apiErrorMessage(result.error)}`;setWsStatus(message);setAutosavePhase('error');setAutosaveMessage(message)}
-    }catch(e){
-      const message=isAbortError(e)?'Workspace autosave timed out. Change the path to retry.':isFetchNetworkError(e)?'Workspace autosave could not reach the backend. It will retry after the next change.':`Workspace autosave failed: ${errorMessage(e)}`
-      setWsStatus(message)
-      setAutosavePhase('error')
-      setAutosaveMessage(message)
-    }finally{setWsSaving(false)}
+    if(!normalizedPath)return Promise.resolve()
+    const agentId=agent.id
+    return workspaceSaveQueueRef.current(async()=>{
+      if(requestSeq!==workspaceSaveSeqRef.current)return
+      if(requestSeq===workspaceSaveSeqRef.current){
+        setWsSaving(true)
+        setWsStatus('Saving workspace…')
+        setAutosavePhase('saving')
+        setAutosaveMessage('Saving workspace…')
+      }
+      try{
+        const result=await apiRequest<{ok?:boolean;workspace?:string;error?:string;detail?:string;suggestedWorkspace?:string|null}>('/api/party/workspace',{method:'POST',timeoutMs:90000,body:{agentId,workspace:normalizedPath}})
+        if(result.ok&&result.data.ok){
+          const d=result.data
+          const finalPath=d.workspace||normalizedPath
+          updateAgentMeta(agentId,{workspace:finalPath})
+          if(requestSeq===workspaceSaveSeqRef.current){
+            setWsPath(finalPath)
+            setWsStatus(`Saved: ${finalPath}`)
+            setAutosavePhase('saved')
+            setAutosaveMessage('All changes saved')
+          }
+        }else if(result.ok&&result.data.suggestedWorkspace){
+          const d=result.data
+          const suggestedWorkspace=d.suggestedWorkspace||''
+          if(requestSeq===workspaceSaveSeqRef.current){
+            setWsPath(suggestedWorkspace)
+            setWsStatus(`${d.error||d.detail||'Failed.'} Suggested: ${suggestedWorkspace}`)
+          }
+        }else if(result.ok){
+          if(requestSeq===workspaceSaveSeqRef.current){
+            setWsStatus(result.data.error||result.data.detail||'Autosave failed.')
+            setAutosavePhase('error')
+            setAutosaveMessage('Workspace autosave failed')
+          }
+        }else if(requestSeq===workspaceSaveSeqRef.current){
+          const message=result.error.code==='timeout'?'Workspace autosave timed out. Pause, then change the path to retry.':`Workspace autosave failed: ${apiErrorMessage(result.error)}`
+          setWsStatus(message)
+          setAutosavePhase('error')
+          setAutosaveMessage(message)
+        }
+      }catch(e){
+        if(requestSeq===workspaceSaveSeqRef.current){
+          const message=isAbortError(e)?'Workspace autosave timed out. Change the path to retry.':isFetchNetworkError(e)?'Workspace autosave could not reach the backend. It will retry after the next change.':`Workspace autosave failed: ${errorMessage(e)}`
+          setWsStatus(message)
+          setAutosavePhase('error')
+          setAutosaveMessage(message)
+        }
+      }finally{
+        if(requestSeq===workspaceSaveSeqRef.current)setWsSaving(false)
+      }
+    })
   }
   const scheduleWorkspaceAutosave = (nextPath:string)=>{
     if(!nextPath.trim())return
+    const requestSeq=++workspaceSaveSeqRef.current
     if(workspaceSaveTimerRef.current)window.clearTimeout(workspaceSaveTimerRef.current)
     setWsStatus('Waiting to save…')
     setAutosavePhase('saving')
     setAutosaveMessage('Waiting to save workspace…')
     workspaceSaveTimerRef.current=window.setTimeout(()=>{
       workspaceSaveTimerRef.current=null
-      void SvW(nextPath)
+      void SvW(nextPath,requestSeq)
     },800)
   }
 

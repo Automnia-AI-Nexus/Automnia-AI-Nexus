@@ -14,22 +14,55 @@ export function AgentToolPicker({ agentId, allow, deny, onChange }: {
   useEffect(() => {
     let cancelled = false
     const controller = new AbortController()
+    const retryDelays = [1_500, 3_000, 6_000, 10_000]
+    let retryCount = 0
+    let retryTimer: number | null = null
+    let firstRequestSettled = false
+    let loadCatalog: () => Promise<void> = async () => undefined
     const slowLoadTimer = window.setTimeout(() => {
-      if (!cancelled) setStatus('The Gateway is still loading tools…')
+      if (!cancelled && !firstRequestSettled) setStatus('The Gateway is still loading tools…')
     }, 4_000)
-    void apiRequest<{ catalog: { groups: Group[] } }>(`/api/party/agent/${encodeURIComponent(agentId)}/tool-catalog`, {
-      timeoutMs: 15_000,
-      signal: controller.signal,
-    }).then(result => {
-      if (cancelled) return
-      if (result.ok && Array.isArray(result.data.catalog?.groups)) {
-        setGroups(result.data.catalog.groups)
-        setStatus('')
-      } else setStatus(result.ok ? 'The Gateway returned an incomplete tool catalog. Retry.' : `Could not load tools: ${apiErrorMessage(result.error)}`)
-    }).catch(() => { if (!cancelled) setStatus('Could not load tools. Please retry.') }).finally(() => window.clearTimeout(slowLoadTimer))
+    const scheduleRetry = (message: string) => {
+      if (retryCount >= retryDelays.length) {
+        setStatus(message)
+        return
+      }
+      const nextRetry = retryCount + 1
+      setStatus(`The Gateway is still loading tools… Checking again (${nextRetry}/${retryDelays.length})`)
+      retryTimer = window.setTimeout(() => {
+        retryCount = nextRetry
+        void loadCatalog()
+      }, retryDelays[retryCount])
+    }
+    loadCatalog = async () => {
+      try {
+        const result = await apiRequest<{ catalog: { groups: Group[] } }>(`/api/party/agent/${encodeURIComponent(agentId)}/tool-catalog`, {
+          timeoutMs: 15_000,
+          signal: controller.signal,
+        })
+        if (cancelled) return
+        firstRequestSettled = true
+        window.clearTimeout(slowLoadTimer)
+        if (result.ok && Array.isArray(result.data.catalog?.groups)) {
+          setGroups(result.data.catalog.groups)
+          setStatus('')
+          return
+        }
+        const message = result.ok ? 'The Gateway returned an incomplete tool catalog. Retry.' : `Could not load tools: ${apiErrorMessage(result.error)}`
+        if (result.ok || result.status === 0 || result.status === 503) scheduleRetry(message)
+        else setStatus(message)
+      } catch {
+        if (cancelled) return
+        firstRequestSettled = true
+        window.clearTimeout(slowLoadTimer)
+        scheduleRetry('Could not load tools. Please retry.')
+      }
+    }
+    void loadCatalog()
     return () => {
       cancelled = true
       window.clearTimeout(slowLoadTimer)
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
       controller.abort()
     }
   }, [agentId, retry])
