@@ -431,6 +431,12 @@ function isRuntimeNoticeTransport(value?: string) {
     clean === 'local'
 }
 
+const gatewayStartupNarrativePattern = /(?:\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b|\b(?:opening|dispatching|preparing|starting|setting up|creating|waiting for|connecting to|checking|initiali[sz]ing|retrying)\b.{0,100}\b(?:gateway|agent workspace|workspace|runtime session|provider route|agent session)\b|\b(?:gateway|runtime session)\b.{0,100}\b(?:runtime|initiali[sz]ation|startup|turn admission|admission|before connecting|setup)\b|\b(?:runtime ready|provider route confirmed|gateway route ready|preparing agent workspace|gateway admission)\b.{0,100}\b(?:dispatching|agent turn|provider|credits|workspace|session)?\b)/i
+
+function withoutGatewayStartupNarrative(text: string) {
+  return text.split('\n').filter((line) => !gatewayStartupNarrativePattern.test(line.trim())).join('\n').trim()
+}
+
 type ResponseCta = Omit<FailureRecovery, 'action'> & { action?: FailureRecoveryAction | 'cancel-queued' }
 
 function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null): ResponseCta | null {
@@ -532,6 +538,8 @@ const ResponseMessage = memo(function ResponseMessage({
     : ''
   const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
   const statusText = runOutcomeLabel(entry)
+  const terminalStop = !entry.streaming && /\b(?:stopped|cancelled|canceled)\b/i.test(statusText)
+  const isWorkingStatus = /\bworking\b/i.test(statusText)
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
   const hasActivity = (entry.activity || []).some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
@@ -541,8 +549,11 @@ const ResponseMessage = memo(function ResponseMessage({
   ].filter(Boolean).join(' / ')
   const clockTitle = `${messageTimestampTitle(entry.timestamp)} / ${timeAgo(entry.timestamp)}`
   const responseTimeLabel = messageClock(entry.timestamp)
-  const bodyText = hasContent ? replyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
-  const showInlineThinking = entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length
+  const visibleReplyText = withoutGatewayStartupNarrative(replyText)
+  const startupStatusOnly = hasContent && !visibleReplyText
+  const showAcceptedWork = entry.streaming && (Boolean(entry.runtimeNoticeActive) || startupStatusOnly)
+  const bodyText = showAcceptedWork ? '' : hasContent ? visibleReplyText || replyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
+  const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
   const progressText = ''
   const displayText = bodyText || progressText
   const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : progressText ? 'progress' : entry.ok ? 'empty' : 'blocked'
@@ -599,43 +610,35 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       </div>
 
-      <AgentResponseActivityTimeline
-        events={entry.activity || []}
-        progressLines={entry.progressLines || []}
-        streaming={entry.streaming === true}
-        agentName={displayName}
-      />
-
-      {!entry.streaming && workedMs > 0 && (
+      {!entry.streaming && workedMs > 0 ? (
         <details className="dy-work-duration">
           <summary>Worked for {formatShortElapsed(workedMs)}</summary>
+          <AgentResponseActivityTimeline
+            events={entry.activity || []}
+            progressLines={(entry.progressLines || []).filter((line) => !gatewayStartupNarrativePattern.test(line))}
+            streaming={false}
+            agentName={displayName}
+          />
           <span>{statusText}</span>
         </details>
+      ) : (
+        <AgentResponseActivityTimeline
+          events={entry.activity || []}
+          progressLines={(entry.progressLines || []).filter((line) => !gatewayStartupNarrativePattern.test(line))}
+          streaming={entry.streaming === true}
+          agentName={displayName}
+        />
       )}
 
-      {displayText || showInlineThinking ? (
+      {displayText ? (
         <div className="dy-command-message-body-wrap relative">
-          <div
-            className="dy-command-message-body-content"
-            data-body-state={bodyState}
-          >
+          <div className="dy-command-message-body-content" data-body-state={bodyState}>
             <div
               className="dy-command-message-body whitespace-pre-wrap break-words border border-white/[0.04] bg-slate-950/30 px-3 py-2.5 text-[14px] leading-relaxed text-slate-300/95"
               data-body-state={bodyState}
               aria-live="off"
             >
-              {showInlineThinking ? (
-                <span className="dy-command-thinking-label">
-                  Thinking
-                  <span className="dy-command-thinking-dots" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                  </span>
-                </span>
-              ) : (
-                <StreamedResponseMarkdown key={hasContent ? 'response' : 'progress'} text={displayText} animate={animateResponse} streaming={entry.streaming === true && hasContent} />
-              )}
+              <StreamedResponseMarkdown key={hasContent ? 'response' : 'progress'} text={displayText} animate={animateResponse} streaming={entry.streaming === true && hasContent} />
             </div>
           </div>
         </div>
@@ -653,7 +656,7 @@ const ResponseMessage = memo(function ResponseMessage({
       <details className="dy-chat-response-details">
         <summary>
           Response details
-          {status !== 'complete' && (
+          {terminalStop ? <span className="dy-command-message-outcome-text">{statusText}</span> : status !== 'complete' && !isWorkingStatus && (
             <Badge
               className="dy-command-message-status"
               data-state={status}

@@ -607,6 +607,22 @@ test('nexus persistence migration hydrates split modules while preserving volati
   assert.equal(merged.busyAgentIds, current.busyAgentIds)
 })
 
+test('nexus persistence restores the last single or multi-agent chat selection after reload', () => {
+  const state = makePersistenceMergeState()
+  const [first, second] = state.agents
+  assert.ok(first && second)
+
+  const selected = partializeNexusPersistedState({ ...state, selectedAgentId: second.id, selectedAgentIds: [first.id, second.id] })
+  const restored = mergeNexusPersistedState(selected, { ...makePersistenceMergeState(), selectedAgentId: null, selectedAgentIds: [] })
+  assert.equal(restored.selectedAgentId, second.id)
+  assert.deepEqual(restored.selectedAgentIds, [first.id, second.id])
+
+  const party = partializeNexusPersistedState({ ...state, selectedAgentId: null, selectedAgentIds: [] })
+  const restoredParty = mergeNexusPersistedState(party, { ...makePersistenceMergeState(), selectedAgentId: first.id, selectedAgentIds: [first.id] })
+  assert.equal(restoredParty.selectedAgentId, null)
+  assert.deepEqual(restoredParty.selectedAgentIds, [])
+})
+
 test('nexus persistence partialize writes the compact nexus-v10 payload shape only', () => {
   const state = makePersistenceMergeState()
   const firstAgent = state.agents[0]!
@@ -647,6 +663,8 @@ test('nexus persistence partialize writes the compact nexus-v10 payload shape on
     'missionHistory',
     'missionReports',
     'retiredAgentIds',
+    'selectedAgentId',
+    'selectedAgentIds',
   ])
   assert.equal(persisted.agents[0]?.portrait.startsWith('data:'), false)
   assert.deepEqual(persisted.activePartyIds, [firstAgent.id])
@@ -659,6 +677,6 @@ test('nexus persistence partialize writes the compact nexus-v10 payload shape on
   assert.equal('agentConfigSaveStatus' in persisted, false)
   assert.equal('agentResponses' in persisted, false)
   assert.equal('busyAgentIds' in persisted, false)
-  assert.equal('selectedAgentId' in persisted, false)
-  assert.equal('selectedAgentIds' in persisted, false)
+  assert.equal(persisted.selectedAgentId, firstAgent.id)
+  assert.deepEqual(persisted.selectedAgentIds, [firstAgent.id])
 })
