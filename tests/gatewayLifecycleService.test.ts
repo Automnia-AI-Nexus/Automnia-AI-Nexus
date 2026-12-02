@@ -26,6 +26,7 @@ type HarnessOptions = {
   startupHealthGraceMs?: number
   startupHealthConfirmTimeoutMs?: number
   startupHealthPollMs?: number
+  gatewayRestartDrainTimeoutMs?: number
   startupOutput?: boolean
   onClawTalkRepair?: () => Promise<void> | void
   onTelegramRepair?: () => Promise<void> | void
@@ -87,6 +88,7 @@ function createHarness(config: HarnessOptions = {}) {
     startupHealthGraceMs: config.startupHealthGraceMs ?? 15_000,
     startupHealthConfirmTimeoutMs: config.startupHealthConfirmTimeoutMs ?? 50,
     startupHealthPollMs: config.startupHealthPollMs ?? 1,
+    gatewayRestartDrainTimeoutMs: config.gatewayRestartDrainTimeoutMs,
     startupMaintenanceMode: config.startupMaintenanceMode,
     isShuttingDown: () => false,
     isOpenClawRuntimeAvailable: () => config.runtimeAvailable !== false,
@@ -1117,6 +1119,28 @@ test('settings restart keeps the same gateway until active runs finish', async (
   finished.resolve()
   assert.equal((await restart).restarted, true)
   assert.deepEqual(harness.processEvents, ['spawn:4243', 'terminate:4243', 'spawn:4244'])
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('forced restart rechecks agent activity immediately before stopping the Gateway', async () => {
+  let activeRunReads = 0
+  const harness = createHarness({
+    healthFromActiveProcess: true,
+    gatewayRestartDrainTimeoutMs: 0,
+    getActiveAgentRunCount: () => {
+      activeRunReads += 1
+      return activeRunReads === 1 ? 0 : 1
+    },
+  })
+  await harness.service.ensureGatewayRunning()
+
+  const result = await harness.service.tryRestartGatewayService({ force: true, reason: 'late agent admission race' })
+
+  assert.equal(activeRunReads, 2, 'restart performs a final fresh activity read after the drain reports idle')
+  assert.equal(result.restarted, false)
+  assert.match(result.detail, /agent run.*still active/i)
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.equal(harness.spawnCalls, 1)
   harness.service.stopGatewayHealthMonitor()
 })
 

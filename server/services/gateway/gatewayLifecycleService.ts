@@ -8,6 +8,7 @@ export const DEFAULT_TELEGRAM_SPOOLED_HANDLER_TIMEOUT_MS = 5 * 60 * 1000
 const DEFAULT_GATEWAY_RESTART_DRAIN_TIMEOUT_MS = 2 * 60 * 60 * 1000
 const GATEWAY_RESTART_GRACEFUL_STOP_TIMEOUT_MS = 15_000
 const GATEWAY_RESTART_FORCE_EXIT_TIMEOUT_MS = 15_000
+const GATEWAY_RESTART_IDLE_CONFIRMATION_MS = 250
 const PLUGIN_MUTATION_DRAIN_TIMEOUT_MS = 315_000
 const PLUGIN_MUTATION_FORCE_EXIT_TIMEOUT_MS = 15_000
 const PLUGIN_MUTATION_PORT_RELEASE_TIMEOUT_MS = 30_000
@@ -1641,8 +1642,20 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
     }
     let activeRuns = await readActiveRuns()
+    let idleConfirmed = false
 
-    while (activeRuns !== 0 && Date.now() < deadline && !options.isShuttingDown() && shouldWait()) {
+    while (true) {
+      if (options.isShuttingDown() || !shouldWait()) return { drained: false, activeRuns }
+      if (activeRuns === 0) {
+        if (idleConfirmed) return { drained: true, activeRuns: 0 }
+        idleConfirmed = true
+        const quietWindowMs = Math.min(GATEWAY_RESTART_IDLE_CONFIRMATION_MS, Math.max(0, deadline - Date.now()))
+        await options.delayMs(quietWindowMs)
+        activeRuns = await readActiveRuns()
+        continue
+      }
+      idleConfirmed = false
+      if (Date.now() >= deadline) return { drained: false, activeRuns }
       if (!optionsArg.quiet && (!lastLogAt || Date.now() - lastLogAt >= 30_000)) {
         const waitedMs = Date.now() - startedAt
         const activity = activeRuns === null ? 'active agent session state is unavailable' : `${activeRuns} active agent run(s)`
@@ -1655,8 +1668,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       await options.delayMs(Math.min(activeRuns === null ? 1000 : 250, Math.max(1, deadline - Date.now())))
       activeRuns = await readActiveRuns()
     }
-
-    return { drained: activeRuns === 0, activeRuns }
   }
 
   async function tryRestartGatewayServiceInner(optionsArg: {
