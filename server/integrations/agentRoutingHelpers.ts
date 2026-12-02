@@ -618,7 +618,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 22;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 23;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -1442,18 +1442,21 @@ function resolveTelegramAgentRouteForMessage(params) {
     }
     if (intent.kind === 'route') {
         var parsed = intent.parsed;
-        if (parsed.mode === '/') routes[routeKey] = {
+        // Both explicit route forms select the chat's active agent. In
+        // particular, an @ mention must replace an earlier / selection
+        // instead of only handling one message and leaving the old route sticky.
+        if (parsed.mode === '/' || parsed.mode === '@') routes[routeKey] = {
             agentId: parsed.agentId,
             alias: parsed.alias,
             updatedAt: new Date().toISOString()
         };
-        if (parsed.mode === '/') persistTelegramAgentRouteMemory(state);
+        if (parsed.mode === '/' || parsed.mode === '@') persistTelegramAgentRouteMemory(state);
         var prompt = buildTelegramAgentRoutingPrompt(parsed);
         return {
             changed: true,
-            reason: parsed.mode === '/' ? 'sticky' : parsed.mode === 'auto' ? 'auto-fresh' : 'one-shot-fresh',
+            reason: parsed.mode === 'auto' ? 'auto-fresh' : 'sticky',
             route: buildTelegramRouteForAgent(params, parsed.agentId, {
-                freshSession: parsed.mode !== '/'
+                freshSession: parsed.mode === 'auto'
             }),
             rawBody: prompt,
             bodyText: applyTelegramAgentRoutedText(params.bodyText, rawPrompt, prompt)
