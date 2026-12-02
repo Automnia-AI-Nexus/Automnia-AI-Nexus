@@ -437,6 +437,66 @@ test('an unexpected process exit schedules recovery without waiting for health o
   harness.service.stopGatewayHealthMonitor()
 })
 
+test('a brief healthy Gateway restart does not erase crash-loop backoff', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  let healthy = false
+  let spawned = 0
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    startupHealthConfirmTimeoutMs: 5,
+    startupHealthPollMs: 1,
+    delayMs: async (ms) => context.mock.timers.tick(ms),
+    healthProbe: async () => ({ healthy, payload: {} }),
+    onSpawn: () => {
+      spawned += 1
+      healthy = spawned >= 2
+    },
+  })
+
+  await harness.service.ensureGatewayRunning()
+  harness.spawnedChildren[0]?.emit('exit', 1, null)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 1)
+
+  context.mock.timers.tick(1_000)
+  for (let turn = 0; turn < 100 && harness.spawnCalls < 2; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  for (let turn = 0; turn < 100 && harness.service.gatewayStatusSnapshot(false).ensureInFlight; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  assert.equal(harness.spawnCalls, 2)
+  assert.ok(harness.service.gatewayStatusSnapshot(false).lastHealthyAt)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 1)
+
+  healthy = false
+  harness.spawnedChildren[1]?.emit('exit', 1, null)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 2)
+  assert.match(harness.logs.map((entry) => entry.message).join('\n'), /restart scheduled in 2000ms \(attempt #2\)/)
+
+  context.mock.timers.tick(2_000)
+  for (let turn = 0; turn < 100 && harness.spawnCalls < 3; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  for (let turn = 0; turn < 100 && harness.service.gatewayStatusSnapshot(false).ensureInFlight; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(harness.spawnCalls, 3)
+  assert.ok(harness.service.gatewayStatusSnapshot(false).lastHealthyAt)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 2)
+
+  context.mock.timers.tick(15_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 2)
+  context.mock.timers.tick(30_000)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(harness.service.gatewayStatusSnapshot(false).restartCount, 0)
+  harness.service.clearRestartTimer()
+  harness.service.stopGatewayHealthMonitor()
+})
+
 test('an agent database schema failure invokes Doctor once and pauses when repair fails', async () => {
   let repairs = 0
   const harness = createHarness({

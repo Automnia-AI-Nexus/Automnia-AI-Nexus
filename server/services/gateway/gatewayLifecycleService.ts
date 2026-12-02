@@ -117,6 +117,7 @@ export type SpawnTextResult = BoundedProcessResult
 const GATEWAY_HEALTH_CHECK_INTERVAL_MS = 15_000
 const GATEWAY_HEALTH_FAILURES_BEFORE_RECOVERY = 3
 const GATEWAY_STARTUP_STALL_RECOVERY_GRACE_MS = 120_000
+const GATEWAY_RESTART_BACKOFF_RESET_STABILITY_MS = 30_000
 
 type GatewayHealthResult = {
   healthy: boolean
@@ -428,6 +429,26 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (firstManagedHealth) publishGatewayStartupTrace('health-confirmed')
   }
 
+  function resetGatewayRestartBackoffAfterStableHealth(): void {
+    if (gatewayRestartCount <= 0) return
+    const child = gatewayProcess
+    if (!child || !gatewayProcessOwnedByControlCenter) {
+      gatewayRestartCount = 0
+      return
+    }
+    const startedAtMs = gatewayLastStartedAt ? Date.parse(gatewayLastStartedAt) : NaN
+    if (
+      !gatewayProcessHasBeenHealthy
+      || !child.pid
+      || !options.isPidAlive(child.pid)
+      || !Number.isFinite(startedAtMs)
+      || Date.now() - startedAtMs < GATEWAY_RESTART_BACKOFF_RESET_STABILITY_MS
+    ) return
+
+    gatewayRestartCount = 0
+    options.pushGatewayLog('lifecycle', 'Gateway remained healthy for 30 seconds; restart backoff reset.')
+  }
+
   function resetGatewayInvalidConfigRecovery(): void {
     gatewayInvalidConfigRecoveryAttempted = false
     gatewayInvalidConfigRecoverySequence += 1
@@ -660,7 +681,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (!options.isPidAlive(listenerPid)) break
       if (await isGatewayStartupHealthy()) {
         gatewayStartupGraceUntilMs = 0
-        gatewayRestartCount = 0
+        resetGatewayRestartBackoffAfterStableHealth()
         if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
           markGatewayRestartOutcome('succeeded')
         }
@@ -727,6 +748,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           if (healthy) {
             gatewayHealthFailureCount = 0
             gatewayHealthRecoveryDeferredLogged = false
+            resetGatewayRestartBackoffAfterStableHealth()
           } else {
             gatewayHealthFailureCount += 1
           }
@@ -742,8 +764,6 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
             gatewayListenerUnresponsive = true
             options.invalidateRuntimeStatusCache()
             options.pushGatewayLog('lifecycle', 'Gateway is running but did not answer its health check.', 'warning')
-          } else if (healthy && gatewayRestartCount > 0) {
-            gatewayRestartCount = 0
           }
           const processPid = gatewayProcess?.pid
           const managedProcessRunning = Boolean(
@@ -1195,6 +1215,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (initiallyHealthy) {
       if (!isGatewayEnsureCurrent(generation)) return false
       gatewayStartupGraceUntilMs = 0
+      resetGatewayRestartBackoffAfterStableHealth()
       if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
         markGatewayRestartOutcome('succeeded')
       }
@@ -1251,6 +1272,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const healthy = startupMaintenanceMode === 'blocking' ? await isGatewayHealthy() : false
     if (!isGatewayEnsureCurrent(generation)) return false
     if (healthy) {
+      resetGatewayRestartBackoffAfterStableHealth()
       const repairedRuntimeLabels = [
         repairedClawTalkManifests.length ? 'ClawTalk' : '',
         repairedTelegramRuntimes.length ? 'Telegram' : '',
@@ -1264,12 +1286,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         const detail = `${ownership} gateway is healthy; repaired ${repairedRuntimeLabels.join(' and ')} runtime will load on the next explicit Gateway restart`
         log.info(`[gateway] ${detail}`)
         options.pushGatewayLog('lifecycle', detail)
-        gatewayRestartCount = 0
         gatewayStartupGraceUntilMs = 0
         return true
       } else {
         log.log(`[gateway] already healthy on port ${options.gatewayHttpPort}`)
-        gatewayRestartCount = 0
         gatewayStartupGraceUntilMs = 0
         return true
       }
@@ -1344,7 +1364,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         gatewayStartupGraceUntilMs = 0
         recordGatewayStartupEvent('healthy', 'completed', 'Gateway health confirmed', { pid })
         log.log(`[gateway] healthy on http://127.0.0.1:${options.gatewayHttpPort}`)
-        gatewayRestartCount = 0
+        resetGatewayRestartBackoffAfterStableHealth()
         if (gatewayLastRestartOutcome === 'scheduled' || gatewayLastRestartOutcome === 'started') {
           markGatewayRestartOutcome('succeeded')
         }
