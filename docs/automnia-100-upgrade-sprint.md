@@ -1561,4 +1561,10 @@ than broadening a risky change.
   The branch update triggers fresh hosted checks. T-058 owns `control-plane-ci.yml`,
   both architecture workflow files, this sprint board, `team_communication.md`,
   `scripts/smoke-shell-production-ui.ts`, and the activity timeline integration
-  through 01:55 EST. Root checkout code edits remain untouched.
+  through 02:45 EST. Root checkout code edits remain untouched.
+
+- Fresh main integration exposed outdated `smoke:openclaw` assertions after the Agent Chat timeline and Telegram sticky-routing commits landed. The CI failure reproduced locally: the smoke expected thinking dots in the removed inline body, hard-coded Telegram patch version 22, and encoded one-shot @ mentions. Agent Chat UI smoke also queried a removed subtitle and rejected the new stacked header layout.
+
+- Updated the contracts to check the active timeline announcement/dot animation, match embedded and helper Telegram patch versions, enforce sticky explicit selections and fresh automatic routes, and exercise the current selected-profile and non-overlapping header UI. `npm run smoke:openclaw`, targeted ESLint, desktop UI smoke, and all five UI viewports pass. No live Gateway restart or provider-backed turn was run.
+
+- On PR #203 head 65851d2b (base 0d75c65f), architecture, report, Ubuntu, and macOS checks passed; Windows Control Plane failed at the stale OpenClaw smoke before installer packaging. The smoke correction is locally verified and is ready for push; fresh hosted checks are pending.

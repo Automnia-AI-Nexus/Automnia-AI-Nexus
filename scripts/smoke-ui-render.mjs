@@ -1149,11 +1149,9 @@ async function inspectWorkspaceNavigation(window) {
     "    const busyStatus = commandConsole ? commandConsole.querySelector('.dy-command-busy-status') : null",
     "    const traceChip = commandConsole ? commandConsole.querySelector('button.dy-command-message-chip.is-trace') : null",
     "    const evidencePreview = commandConsole ? commandConsole.querySelector('.dy-command-evidence-preview') : null",
-    "    const thinkingBody = commandConsole ? commandConsole.querySelector('.dy-command-message-body[data-body-state=\"thinking\"]') : null",
-    "    const thinkingDots = thinkingBody ? thinkingBody.querySelector('.dy-command-thinking-dots') : null",
-    "    const progressBody = commandConsole ? commandConsole.querySelector('.dy-command-message-body[data-body-state=\"progress\"]') : null",
-    "    const activityPanel = commandConsole ? commandConsole.querySelector('.dy-command-activity-panel') : null",
-    "    const thinkingCta = commandConsole ? commandConsole.querySelector('.dy-command-response-cta[data-state=\"thinking\"]') : null",
+    "    const activityTimeline = commandConsole ? commandConsole.querySelector('.dy-work-timeline--live') : null",
+    "    const activityTimelineStatus = activityTimeline ? activityTimeline.querySelector('.dy-work-timeline__announcement') : null",
+    "    const thinkingDots = activityTimeline ? activityTimeline.querySelector('.dy-work-timeline__thinking-dots') : null",
     "    const conversationSearchButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Search conversation\"]') : null",
     "    const conversationSearchPanel = commandConsole ? commandConsole.querySelector('#agent-chat-history-search') : null",
     "    const visibleText = commandConsole ? commandConsole.innerText.replace(/\\s+/g, ' ').trim() : ''",
@@ -1189,15 +1187,12 @@ async function inspectWorkspaceNavigation(window) {
     "      evidencePreviewOpen: evidencePreview ? Boolean(evidencePreview.open) : false,",
     "      evidencePreviewAriaLabel: evidencePreview ? evidencePreview.getAttribute('aria-label') || '' : '',",
     "      evidenceSummaryText: evidencePreview ? evidencePreview.querySelector('summary')?.textContent.replace(/\\s+/g, ' ').trim() || '' : '',",
-    "      thinkingBodyPresent: Boolean(thinkingBody),",
-    "      thinkingBodyText: thinkingBody ? thinkingBody.textContent.replace(/\\s+/g, ' ').trim() : '',",
+    "      activityTimelinePresent: Boolean(activityTimeline),",
+    "      activityTimelineStatusRole: activityTimelineStatus ? activityTimelineStatus.getAttribute('role') || '' : '',",
+    "      activityTimelineAriaLive: activityTimelineStatus ? activityTimelineStatus.getAttribute('aria-live') || '' : '',",
+    "      activityTimelineStatusText: activityTimelineStatus ? activityTimelineStatus.textContent.replace(/\\s+/g, ' ').trim() : '',",
     "      thinkingDotsPresent: Boolean(thinkingDots),",
-    "      thinkingDotsCount: thinkingDots ? thinkingDots.querySelectorAll('span').length : 0,",
-    "      progressBodyPresent: Boolean(progressBody),",
-    "      progressBodyText: progressBody ? progressBody.textContent.replace(/\\s+/g, ' ').trim() : '',",
-    "      activityPanelPresent: Boolean(activityPanel),",
-    "      activityPanelText: activityPanel ? activityPanel.textContent.replace(/\\s+/g, ' ').trim() : '',",
-    "      thinkingCtaPresent: Boolean(thinkingCta),",
+    "      thinkingDotsCount: thinkingDots ? thinkingDots.querySelectorAll('i').length : 0,",
     "      gatewayAcceptedVisible: /Gateway accepted the live chat run\\./.test(visibleText),",
     "      runTraceVisible: /\\brun\\s+ui-smoke-run\\b/i.test(visibleText),",
       "      messagesRole: messages ? messages.getAttribute('role') || '' : '',",
@@ -1345,8 +1340,8 @@ async function inspectAgentChatMode(window) {
     "      else agentPicker.value = agentOption.value",
     "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
     "    }",
-    "    await waitFor(() => commandConsole?.querySelector('.dy-command-console__subtitle')?.textContent.includes('Direct chat'))",
-    "    const directTargetSelected = Boolean(agentOption && agentPicker?.value === agentOption.value && commandConsole?.querySelector('.dy-command-console__subtitle')?.textContent.includes('Direct chat'))",
+    "    const selectedProfile = () => Array.from(commandConsole?.querySelectorAll('.dy-chat-profile:not(.dy-chat-profile--party)') || []).find((button) => button.querySelector('.dy-chat-profile__name')?.textContent?.trim() === agentOption?.textContent?.trim())",
+    "    const directTargetSelected = Boolean(agentOption && await waitFor(() => agentPicker?.value === agentOption.value && selectedProfile()?.getAttribute('aria-pressed') === 'true'))",
     "    const previousOverflow = document.body.style.overflow",
     "    const openButton = commandConsole?.querySelector('button[aria-label=\"Open full-screen chat\"]')",
     "    openButton?.focus()",
@@ -1383,6 +1378,8 @@ async function inspectAgentChatMode(window) {
     "    const result = {",
     "      attempted: Boolean(commandConsole && agentPicker && openButton),",
     "      directTargetSelected,",
+    "      agentPickerValue: agentPicker?.value || '',",
+    "      selectedProfilePressed: selectedProfile()?.getAttribute('aria-pressed') || '',",
     "      fullScreenOpened: Boolean(fullScreenPanel),",
     "      fullScreenRect: fullScreenRect ? { left: fullScreenRect.left, top: fullScreenRect.top, width: fullScreenRect.width, height: fullScreenRect.height } : null,",
     "      viewportRect: { width: window.innerWidth, height: window.innerHeight },",
@@ -2096,11 +2093,19 @@ async function inspectViewport(viewport) {
   ))
   const agentsNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-agents')
   const agentLayout = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')?.agentLayout
+  const chatTitleRect = agentLayout?.chatTitleRect
+  const chatConnectionRect = agentLayout?.chatConnectionRect
+  const chatHeaderLabelsDoNotOverlap = Boolean(chatTitleRect && chatConnectionRect && (
+    chatTitleRect.right <= chatConnectionRect.left + 1
+      || chatConnectionRect.right <= chatTitleRect.left + 1
+      || chatTitleRect.bottom <= chatConnectionRect.top + 1
+      || chatConnectionRect.bottom <= chatTitleRect.top + 1
+  ))
   const chatNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')
   const agentLayoutOk = Boolean(agentsNavItem?.registryOnly && chatNavItem?.commandConsole?.present)
   const commandConsoleOk = Boolean(chatNavItem?.commandConsole?.present)
     && chatNavItem.commandConsole.hasTextarea
-    && agentLayout?.chatTitleRect?.right <= agentLayout?.chatConnectionRect?.left + 1
+    && chatHeaderLabelsDoNotOverlap
     && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.left >= agentLayout?.chatTitleRect?.right - 1)
     && chatNavItem.commandConsole.textareaAriaLabel === 'Command console message'
     && chatNavItem.commandConsole.sendButtonPresent
@@ -2127,8 +2132,10 @@ async function inspectViewport(viewport) {
     && !chatNavItem.commandConsole.evidencePreviewOpen
     && chatNavItem.commandConsole.evidencePreviewAriaLabel === ''
     && chatNavItem.commandConsole.evidenceSummaryText === ''
-    && !chatNavItem.commandConsole.activityPanelPresent
-    && !chatNavItem.commandConsole.thinkingCtaPresent
+    && chatNavItem.commandConsole.activityTimelinePresent
+    && chatNavItem.commandConsole.activityTimelineStatusRole === 'status'
+    && chatNavItem.commandConsole.activityTimelineAriaLive === 'polite'
+    && chatNavItem.commandConsole.activityTimelineStatusText.length > 0
     && !chatNavItem.commandConsole.gatewayAcceptedVisible
     && !chatNavItem.commandConsole.runTraceVisible
     && chatNavItem.commandConsole.messagesRole === 'log'
