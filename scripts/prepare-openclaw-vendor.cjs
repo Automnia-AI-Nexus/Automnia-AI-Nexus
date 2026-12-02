@@ -19,6 +19,7 @@ const { ensureOpenClawSkillsSourceRetirementRetry } = require('./lib/openclaw-sk
 const { applyAgentSchemaRepair } = require('./lib/openclaw-agent-schema-repair-patch.cjs')
 const { patchGoogleGeminiOnboardingDefault } = require('./lib/google-gemini-onboarding-default.cjs')
 const { patchAutomniaCloud424FailoverDist, patchAutomniaTelegramHostedRetryDist } = require('./lib/openclaw-automnia-cloud-failover-patch.cjs')
+const { applyOpenClawFullAccessPrompt } = require('./lib/openclaw-full-access-prompt.cjs')
 const {
   prepareGoogleGeminiDiscoverySource,
   prepareGoogleGeminiDirectVideoBuilder,
@@ -1412,6 +1413,7 @@ async function main() {
   applyAgentSchemaRepair(path.join(vendorRoot, 'dist'))
   patchAutomniaCloud424FailoverDist(path.join(vendorRoot, 'dist'))
   patchAutomniaTelegramHostedRetryDist(distRoot)
+  applyOpenClawFullAccessPrompt(distRoot)
   ensureGoogleGemini4Models()
 
   if (!refresh && fs.existsSync(nodeModulesRoot)) {
