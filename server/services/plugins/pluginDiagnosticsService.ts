@@ -68,11 +68,7 @@ export type PluginDiagnosticsServiceOptions = {
   inspectOpenClawPluginRuntime: (pluginId: string) => Promise<PluginRuntimeInspectResult>
   pluginRuntimeInspectReady: (inspect: PluginRuntimeInspectResult) => boolean
   runOpenClaw: (args: string[], timeoutMs: number) => Promise<PluginOpenClawResult>
-  tryRestartGatewayService: (options: {
-    force?: boolean
-    allowExternalTakeover?: boolean
-    reason?: string
-  }) => Promise<{ restarted: boolean; scheduled?: boolean; detail: string }>
+  restartPluginGatewayNow: (options: { reason?: string }) => Promise<PluginGatewayRestartRequest>
   redactSensitiveText: (value: string) => string
 }
 
@@ -228,8 +224,7 @@ export function createPluginDiagnosticsService(options: PluginDiagnosticsService
 
     const restart = params.restart
       ? {
-          ...(await options.tryRestartGatewayService({ force: true, reason: 'ClawTalk setup requested gateway restart' })),
-          scheduled: false,
+          ...(await options.restartPluginGatewayNow({ reason: 'ClawTalk setup requested gateway restart' })),
         }
       : { restarted: false, scheduled: false, detail: 'gateway restart skipped' }
     if (params.restart) actions.push(restart.restarted ? 'restarted OpenClaw gateway' : 'checked OpenClaw gateway')

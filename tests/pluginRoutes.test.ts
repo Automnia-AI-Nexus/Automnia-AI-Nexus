@@ -224,9 +224,10 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
       if (errors.clawTalkSetup) throw errors.clawTalkSetup
       throw new Error('setup should not run in this harness')
     },
-    tryRestartGatewayService: async () => {
+    restartPluginGatewayNow: async () => {
+      calls.gatewayRestart += 1
       if (errors.gatewayRestart) throw errors.gatewayRestart
-      return { restarted: false, detail: 'gateway restart skipped' }
+      return { restarted: false, scheduled: false, detail: 'gateway restart skipped' }
     },
     uninstallOpenClawPlugin: async (pluginId) => {
       calls.uninstall += 1
@@ -716,7 +717,7 @@ test('plugin mutation routes append safe action records for enable, disable, con
     assert.ok(ledger.data.actionLedger.every(({ summary }) => !summary?.includes(configValue) && !summary?.includes(authValue)))
   })
 
-  assert.equal(calls.gatewayRestart, 1)
+  assert.equal(calls.gatewayRestart, 2)
 })
 
 test('plugin config saves without restarting the Gateway by default', async () => {

@@ -110,7 +110,7 @@ type PluginRoutesOptions = {
     install: boolean
     restart: boolean
   }) => Promise<ClawTalkSetupResult>
-  tryRestartGatewayService: (options: { force?: boolean; allowExternalTakeover?: boolean; reason?: string }) => Promise<GatewayRestartResult>
+  restartPluginGatewayNow: (options: { reason?: string }) => Promise<GatewayRestartRequest>
   uninstallOpenClawPlugin: (pluginId: string, options: { keepFiles: boolean; force: boolean; restart: boolean }) => Promise<PluginCommandResult>
   updateAllOpenClawPlugins: (restartRequested: boolean) => Promise<PluginCommandResult>
   updateOpenClawPlugin: (pluginId: string, restartRequested: boolean) => Promise<PluginCommandResult>
@@ -339,10 +339,8 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
 
   app.post('/api/plugins/gateway/restart', async (_req, res) => {
     try {
-      const restart = await runAuditedPluginAction('gateway-restart', '*', async () => ({
-        ...(await options.tryRestartGatewayService({ force: true, reason: 'plugin workspace requested gateway restart' })),
-        scheduled: false,
-      }))
+      const restart = await runAuditedPluginAction('gateway-restart', '*', async () =>
+        options.restartPluginGatewayNow({ reason: 'plugin workspace requested gateway restart' }))
       options.invalidateRuntimeStatusCache()
       const controls = await options.listPluginControls()
       return apiSuccess(res, {

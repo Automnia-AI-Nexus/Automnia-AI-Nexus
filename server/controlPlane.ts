@@ -10763,7 +10763,7 @@ pluginDiagnosticsService = createPluginDiagnosticsService({
   repairClawTalkPluginManifestContracts,
   runOpenClaw,
   saveClawTalkSetupConfig,
-  tryRestartGatewayService,
+  restartPluginGatewayNow,
 })
 
 function ensureControlCenterSecretProvider(config: OpenClawConfigFile) {
@@ -19180,7 +19180,7 @@ registerPluginRoutes(app, {
   searchOpenClawPlugins,
   setOpenClawPluginEnabledForControlCenter,
   setupClawTalkPlugin,
-  tryRestartGatewayService,
+  restartPluginGatewayNow,
   uninstallOpenClawPlugin,
   updateAllOpenClawPlugins,
   updateOpenClawPlugin,

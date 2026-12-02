@@ -811,3 +811,9 @@
 
 - Reconnect audit found that when the original `chat.send` acknowledgement is uncertain and the idempotent resend gets `chat.send unavailable during gateway startup` until its bounded admission window expires, the resend error is not classified as uncertain. The run can be marked failed even though the original send may have been accepted and can still produce a terminal event/history result.
 - T-063 owns `server/services/gateway/gatewayChatService.ts` and `tests/gatewayChatService.test.ts` through 10:00 EST. Reproduce the failure in the existing run-turn harness, then preserve the waiter for terminal/history recovery without replaying under a new idempotency key.
+
+## T-064 Coalesce plugin UI restart entry points (2026-12-02 09:10 EST)
+
+- The Plugins workspace restart endpoint and ClawTalk setup bypassed the T-062 coordinator, so a queued restart could run again after either immediate action. Both now use the shared coordinator; the general Runtime Monitor restart keeps its lifecycle path.
+- Verification: plugin routes, diagnostics, and coordinator tests 23/23; server typecheck; targeted ESLint; plugin diagnostics and plugin Control Plane smokes. The diagnostics smoke now asserts the coalesced API. Offline plugin install/update still uses the dedicated lifecycle stop/drain/start path and is being checked separately for overlap with queued restarts.
+- T-064 owns `server/routes/pluginRoutes.ts`, `server/services/plugins/pluginDiagnosticsService.ts`, `tests/pluginRoutes.test.ts`, `tests/pluginDiagnosticsService.test.ts`, and `scripts/smoke-plugin-diagnostics-service.ts` through 10:15 EST. Commit and direct push to `origin/main` are next.

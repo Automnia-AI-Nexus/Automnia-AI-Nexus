@@ -123,9 +123,9 @@ function createHarness(options: {
       state.runCalls.push({ args, timeoutMs })
       return doctorQueue.length > 1 ? doctorQueue.shift()! : doctorQueue[0]!
     },
-    tryRestartGatewayService: async (restart) => {
+    restartPluginGatewayNow: async (restart) => {
       state.restartCalls.push(restart.reason || '')
-      return { restarted: true, scheduled: true, detail: 'gateway restarted' }
+      return { restarted: true, scheduled: false, detail: 'gateway restarted' }
     },
     redactSensitiveText: redact,
   })

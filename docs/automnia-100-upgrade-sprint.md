@@ -1648,3 +1648,8 @@ than broadening a risky change.
 - Reproduced before the fix in the existing run-turn harness. The retry now preserves the original idempotency identity and waiter for terminal-event or saved-history recovery after startup-admission exhaustion.
 - Verification: Gateway Chat and WebSocket tests 65/65; server typecheck; targeted ESLint; Gateway Chat and agent-turn Control Plane smokes. Live active-run count is unauthenticated, so no restart or provider-backed agent turn was attempted.
 - Commit `5e171e75` is pushed to `origin/main`; the remote ref was independently verified. No hosted run is currently listed for the commit.
+
+## T-064 Coalesce plugin UI restart entry points (2026-12-02 09:10 EST)
+
+- The Plugins workspace restart endpoint and ClawTalk setup bypassed the shared coordinator and could leave a duplicate pending restart. Both now use the coalescer. Route, diagnostics, and coordinator tests pass 23/23; server typecheck, targeted ESLint, plugin diagnostics smoke, and plugin Control Plane smoke pass.
+- Offline plugin install/update uses a separate lifecycle stop/drain/start path; its overlap with a queued plugin restart remains under review.

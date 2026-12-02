@@ -24,7 +24,7 @@ for (const marker of [
   'async function setupClawTalkPlugin',
   'options.redactSensitiveText',
   "options.runOpenClaw(args, 75_000)",
-  "options.tryRestartGatewayService({ force: true, reason: 'ClawTalk setup requested gateway restart' })",
+  "options.restartPluginGatewayNow({ reason: 'ClawTalk setup requested gateway restart' })",
 ]) {
   assert.ok(pluginDiagnosticsService.includes(marker), `pluginDiagnosticsService.ts is missing ${marker}`)
 }
