@@ -1619,10 +1619,16 @@ than broadening a risky change.
   acknowledgement, reconnect resend bypassed startup admission. Route the
   resend through the bounded admission loop while retaining the original
   idempotency payload.
+- Integrated the shared bounded retry for selected skill discovery when a
+  concurrent refresh retires its source generation before publication. Other
+  worker scan errors still fail immediately; vendor preparation applies the
+  fix to the generated `refresh` bundle.
 - Verification: Gateway Chat and WebSocket tests 64/64; server typecheck;
   changed-file ESLint; Gateway Chat and agent-turn Control Plane smokes; diff
-  check. The prior-head hardened Control Plane run passed. The new local patch
-  is not part of hosted CI until pushed.
+  check; skill patch tests 3/3; OpenClaw smoke; vendor preparation and generated
+  bundle marker check. The prior-head hardened Control Plane run passed.
+  Hosted jobs for `2fbc8f8a` then failed before starting because account
+  payments failed or the spending limit must be raised.
 - Read-only Gateway health is live and ready with one listener. Runtime status
   remains unauthenticated, so active-run count is unknown and no restart or
   provider-backed turn was attempted. No startup-time reduction is claimed;

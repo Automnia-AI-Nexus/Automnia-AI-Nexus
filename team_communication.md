@@ -778,8 +778,16 @@
   Control Plane CI run completed successfully. Runtime status remains
   unauthenticated, so no live restart or provider-backed turn was attempted.
   This reliability fix does not claim a startup performance reduction.
+- Integrated the shared selected-skill source retirement retry into vendor
+  preparation. It retries only when a concurrent refresh retires the source
+  generation during publication; unrelated scan errors still fail immediately.
+  The generated bundle contains the patch after preparation, 3 focused patch
+  tests and the OpenClaw smoke suite pass. Hosted jobs for `2fbc8f8a` were
+  blocked before starting by the account billing/spending-limit restriction.
 - T-061 owns `scripts/prepare-openclaw-vendor.cjs`,
+  `scripts/lib/openclaw-skills-source-retirement-retry-patch.cjs`,
   `scripts/lib/openclaw-startup-trace-auth-phases-patch.cjs`,
+  `tests/openclawSkillsSourceRetirementRetryPatch.test.cjs`,
   `tests/openclawStartupTraceAuthPhasesPatch.test.cjs`,
   `server/services/gateway/gatewayChatService.ts`,
   `tests/gatewayChatService.test.ts`, and this record through 08:30 EST. Direct
