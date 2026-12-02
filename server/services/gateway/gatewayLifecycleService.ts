@@ -262,6 +262,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayHealthFailureCount = 0
   let gatewayHealthRecoveryDeferredLogged = false
   let gatewayProcessHasBeenHealthy = false
+  let gatewayProcessHealthySinceMs: number | null = null
   let gatewayHealthMonitorGeneration = 0
   let gatewayMigrationStartedAt: string | null = null
   let gatewayMigrationLastSeenAt: string | null = null
@@ -425,7 +426,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (gatewayListenerUnresponsive) options.invalidateRuntimeStatusCache()
     gatewayListenerUnresponsive = false
     gatewayLastHealthyAt = new Date().toISOString()
-    if (gatewayProcess && gatewayProcessOwnedByControlCenter) gatewayProcessHasBeenHealthy = true
+    if (gatewayProcess && gatewayProcessOwnedByControlCenter) {
+      if (!gatewayProcessHasBeenHealthy) gatewayProcessHealthySinceMs = Date.now()
+      gatewayProcessHasBeenHealthy = true
+    }
     if (firstManagedHealth) publishGatewayStartupTrace('health-confirmed')
   }
 
@@ -436,13 +440,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       gatewayRestartCount = 0
       return
     }
-    const startedAtMs = gatewayLastStartedAt ? Date.parse(gatewayLastStartedAt) : NaN
     if (
       !gatewayProcessHasBeenHealthy
+      || gatewayProcessHealthySinceMs === null
       || !child.pid
       || !options.isPidAlive(child.pid)
-      || !Number.isFinite(startedAtMs)
-      || Date.now() - startedAtMs < GATEWAY_RESTART_BACKOFF_RESET_STABILITY_MS
+      || Date.now() - gatewayProcessHealthySinceMs < GATEWAY_RESTART_BACKOFF_RESET_STABILITY_MS
     ) return
 
     gatewayRestartCount = 0
@@ -990,6 +993,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         gatewayProcess = null
         gatewayProcessOwnedByControlCenter = false
         gatewayProcessHasBeenHealthy = false
+        gatewayProcessHealthySinceMs = null
         gatewayHealthFailureCount = 0
         gatewayHealthRecoveryDeferredLogged = false
         gatewayStartupGraceUntilMs = 0
@@ -1064,6 +1068,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       gatewayProcess = child
       gatewayProcessOwnedByControlCenter = true
       gatewayProcessHasBeenHealthy = false
+      gatewayProcessHealthySinceMs = null
       gatewayHealthFailureCount = 0
       gatewayHealthRecoveryDeferredLogged = false
     })
@@ -1418,6 +1423,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       options.pushGatewayLog('lifecycle', 'gateway stopped')
       gatewayProcess = null
       gatewayProcessOwnedByControlCenter = false
+      gatewayProcessHasBeenHealthy = false
+      gatewayProcessHealthySinceMs = null
     })
   }
 
@@ -1453,6 +1460,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const release = await options.tryReleaseGatewayPort()
     gatewayProcess = null
     gatewayProcessOwnedByControlCenter = false
+    gatewayProcessHasBeenHealthy = false
+    gatewayProcessHealthySinceMs = null
     gatewayRestartCount = 0
     gatewayLastExitAt = new Date().toISOString()
     gatewayLastExitCode = null
@@ -1785,6 +1794,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         gatewayProcess = null
         expectedRestartChild = null
         gatewayProcessOwnedByControlCenter = false
+        gatewayProcessHasBeenHealthy = false
+        gatewayProcessHealthySinceMs = null
       } else {
         const listening = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
         const listenerPid = await gatewayListenerPidForPort(options.gatewayHttpPort).catch(() => null)
@@ -1960,6 +1971,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         if (gatewayProcess?.pid === managedPid) {
           gatewayProcess = null
           gatewayProcessOwnedByControlCenter = false
+          gatewayProcessHasBeenHealthy = false
+          gatewayProcessHealthySinceMs = null
         }
         clearListenerPidCache()
       }

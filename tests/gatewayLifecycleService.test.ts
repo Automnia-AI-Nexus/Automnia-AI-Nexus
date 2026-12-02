@@ -443,13 +443,14 @@ test('a brief healthy Gateway restart does not erase crash-loop backoff', async 
   let spawned = 0
   const harness = createHarness({
     startupMaintenanceMode: 'off',
-    startupHealthConfirmTimeoutMs: 5,
-    startupHealthPollMs: 1,
+    startupHealthConfirmTimeoutMs: 60_000,
+    startupHealthPollMs: 15_000,
     delayMs: async (ms) => context.mock.timers.tick(ms),
     healthProbe: async () => ({ healthy, payload: {} }),
     onSpawn: () => {
       spawned += 1
-      healthy = spawned >= 2
+      if (spawned === 2) setTimeout(() => { healthy = true }, 30_000)
+      else healthy = spawned >= 3
     },
   })
 
