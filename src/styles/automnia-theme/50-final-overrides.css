@@ -2679,6 +2679,10 @@ html.dui-pro-overhaul .dy-command-console .dy-command-message-chip.is-transport 
   text-transform: none !important;
 }
 
+html.dui-pro-overhaul .dy-command-console .dy-command-message-meta .dy-command-message-chip-value time {
+  font-size: 8px !important;
+}
+
 html.dui-pro-overhaul .dy-command-console .dy-command-message-chip.is-queue {
   border-color: rgba(250, 204, 21, .28) !important;
   background: rgba(250, 204, 21, .095) !important;

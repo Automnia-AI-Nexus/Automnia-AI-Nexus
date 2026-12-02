@@ -1,6 +1,6 @@
 import type { AgentActivityEvent } from '../../types/nexus'
 
-export type WorkItem = { id: string; label: string; description: string; timestamp: string; command: string; input: string; output: string; failed: boolean; finished: boolean; truncated: boolean }
+export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; command: string; input: string; output: string; failed: boolean; finished: boolean; truncated: boolean }
 export type WorkGroup = { kind: 'commands' | 'files' | 'browser' | 'approvals' | 'tools'; items: WorkItem[] }
 export type WorkPart = { kind: 'commentary'; id: string; text: string } | { kind: 'group'; id: string; group: WorkGroup }
 
@@ -26,7 +26,9 @@ function isStatusEvent(type: string) {
 
 function isSetupStatus(value: string) {
   return /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing the request|starting the request|agent started working|tool work started)\.?$/i.test(value)
-    || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat)\b/i.test(value)
+    || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b/i.test(value)
+    || /^(?:i(?:'ll| will) (?:get started|take a look|look into that|begin|start working)|let me (?:get started|take a look|look into that|begin|start))\.?$/i.test(value)
+    || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat|gateway (?:turn )?admission|preparing (?:the )?(?:agent )?workspace|preparing (?:the )?gateway runtime|gateway.{0,80}(?:startup|turn admission|admission|initiali[sz](?:e|ing|ation)|preparing))\b/i.test(value)
 }
 
 function isToolNarration(value: string) {
@@ -53,6 +55,37 @@ function value(payload: Record<string, unknown>, ...keys: string[]) {
   return ''
 }
 
+function inputTarget(input: string) {
+  if (!input) return ''
+  try {
+    const parsed: unknown = JSON.parse(input)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return ''
+    return value(parsed as Record<string, unknown>, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename')
+  } catch {
+    return ''
+  }
+}
+
+function workAction(kind: WorkGroup['kind'], type: string, name: string, action: string) {
+  const operation = `${action} ${type.split('.').at(-1) || ''} ${name}`.toLowerCase()
+  if (kind === 'commands') return 'Executing command'
+  if (kind === 'approvals') return 'Waiting for approval'
+  if (kind === 'files') {
+    if (/\b(read|reading|open|opening)\b/.test(operation)) return 'Reading file'
+    if (/\b(write|writing|create|creating)\b/.test(operation)) return 'Writing file'
+    if (/\b(edit|editing|patch|patching|apply_patch)\b/.test(operation)) return 'Editing file'
+    if (/\b(delete|deleting|remove|removing)\b/.test(operation)) return 'Removing file'
+    return 'Working on file'
+  }
+  if (kind === 'browser') {
+    if (/\b(navigate|navigating|open|opening)\b/.test(operation)) return 'Navigating browser'
+    if (/\b(read|reading|snapshot|inspect)\b/.test(operation)) return 'Reading page'
+    if (/\b(click|clicking|press|select)\b/.test(operation)) return 'Interacting with browser'
+    return 'Using browser'
+  }
+  return name ? `Using ${name}` : 'Working with a tool'
+}
+
 /** Preserve event order and combine lifecycle frames only when they share a tool-call ID. */
 export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
   const parts: WorkPart[] = []
@@ -66,7 +99,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     const type = event.type.toLowerCase()
     if (type === 'message.block' || type === 'message.preview') {
       const text = event.label.trim()
-      if (text) parts.push({ kind: 'commentary', id: event.id, text })
+      if (text && !isSetupStatus(text)) parts.push({ kind: 'commentary', id: event.id, text })
       continue
     }
     if (!/^(tool|command|file|browser|approval)\./.test(type)) continue
@@ -87,6 +120,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
       existing.timestamp ||= event.timestamp
       existing.command ||= command
       existing.input ||= value(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
+      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
       existing.output = value(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
       existing.failed ||= failed
       existing.finished ||= finished
@@ -94,10 +128,13 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
       continue
     }
     const action = value(payload, 'toolAction', 'action', 'operation', 'verb')
+    const input = value(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
     const item: WorkItem = {
       id: event.id, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
+      action: workAction(kind, type, name, action),
+      target: value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(input),
       description: event.label.trim(), timestamp: event.timestamp, command,
-      input: value(payload, 'toolInput', 'args', 'arguments', 'input', 'params'),
+      input,
       output: value(payload, 'toolOutput', 'commandOutput', 'output', 'result'), failed, finished,
       truncated: payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandOutputTruncated === true || payload.commandTruncated === true,
     }

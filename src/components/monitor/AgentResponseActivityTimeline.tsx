@@ -2,7 +2,7 @@ import '../../styles/automnia-theme/162-agent-response-activity.css'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
-import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, type WorkGroup } from './agentWorkTimeline'
+import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, type WorkGroup, type WorkItem } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
@@ -57,7 +57,7 @@ function statusLabel(kind: WorkGroup['kind'], failed: boolean, finished: boolean
 
 function commandPreview(command: string) {
   const clean = command.replace(/\s+/g, ' ').trim()
-  return clean.length > 92 ? `${clean.slice(0, 91).trimEnd()}…` : clean
+  return clean.length > 180 ? `${clean.slice(0, 177).trimEnd()}…` : clean
 }
 function workClock(timestamp: string) {
   const date = new Date(timestamp)
@@ -65,14 +65,77 @@ function workClock(timestamp: string) {
 }
 
 function latestToolStatus(parts: ReturnType<typeof buildWorkParts>) {
-  const lastGroup = [...parts].reverse().find((part) => part.kind === 'group')
-  if (!lastGroup || lastGroup.kind !== 'group') return ''
-  const item = lastGroup.group.items.at(-1)
-  if (!item) return ''
-  if (item.failed) return 'could not complete ' + (item.label || 'the last step') + '.'
-  if (item.finished) return ''
-  if (lastGroup.group.kind === 'approvals') return 'is waiting for approval for ' + (item.label || 'a command') + '.'
-  return 'is using ' + (item.label || 'a tool') + (item.command ? ': ' + commandPreview(item.command) : '') + '.'
+  const items = parts.flatMap((part) => part.kind === 'group' ? part.group.items.map((item) => ({ item, kind: part.group.kind })) : [])
+  const ordered = [...items].reverse()
+  const latest = ordered.find(({ item }) => !item.finished && !item.failed) || (ordered[0]?.item.failed ? ordered[0] : undefined)
+  if (!latest) return ''
+  const { item, kind } = latest
+  const action = item.action.toLowerCase()
+  const subject = kind === 'commands' ? item.command : item.target || item.command
+  if (item.failed) return 'could not complete ' + action + (subject ? ': ' + commandPreview(subject) : '') + '.'
+  return 'is ' + action + (subject ? ': ' + commandPreview(subject) : '')
+}
+
+function TypewriterText({ text, active, reducedMotion }: { text: string; active: boolean; reducedMotion: boolean }) {
+  const animate = active && !reducedMotion && Boolean(text)
+  const [typeState, setTypeState] = useState({ source: '', visible: '' })
+  const typeStateRef = useRef(typeState)
+  useEffect(() => { typeStateRef.current = typeState }, [typeState])
+  useEffect(() => {
+    if (!animate) return
+    const previous = typeStateRef.current
+    let commonPrefix = 0
+    while (commonPrefix < previous.source.length && commonPrefix < text.length && previous.source[commonPrefix] === text[commonPrefix]) commonPrefix += 1
+    let index = previous.source ? Math.min(previous.visible.length, commonPrefix) : 0
+    typeStateRef.current = { source: text, visible: text.slice(0, index) }
+    let timeout: number | undefined
+    const step = Math.max(1, Math.ceil(text.length / 260))
+    const tick = () => {
+      index = Math.min(text.length, index + step)
+      const nextState = { source: text, visible: text.slice(0, index) }
+      typeStateRef.current = nextState
+      setTypeState(nextState)
+      if (index < text.length) timeout = window.setTimeout(tick, 14)
+    }
+    timeout = window.setTimeout(tick, index ? 0 : 100)
+    return () => { if (timeout !== undefined) window.clearTimeout(timeout) }
+  }, [animate, text])
+  const visible = animate ? typeState.source === text ? typeState.visible : '' : text
+  return <>{visible}{animate && visible.length < text.length && <span className="dy-work-type-caret" aria-hidden="true" />}</>
+}
+
+function WorkStep({ item, kind, streaming, isLatest, reducedMotion }: {
+  item: WorkItem
+  kind: WorkGroup['kind']
+  streaming: boolean
+  isLatest: boolean
+  reducedMotion: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const inlineDetail = item.command || item.target
+  const status = statusLabel(kind, item.failed, item.finished, streaming)
+  return (
+    <details className="dy-work-step" data-status={item.failed ? 'failed' : item.finished ? 'done' : kind === 'approvals' ? 'pending' : streaming ? 'running' : 'stopped'} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        <WorkIcon kind={kind} />
+        <span className="dy-work-step__identity">
+          <span className="dy-work-step__label" title={item.action}>{item.action}</span>
+          {inlineDetail && <code className="dy-work-step__command" title={inlineDetail}><TypewriterText text={inlineDetail} active={streaming && isLatest} reducedMotion={reducedMotion} /></code>}
+        </span>
+        <em className="dy-work-step__status">{status}</em>
+        {workClock(item.timestamp) && <time className="dy-work-step__time" dateTime={item.timestamp} title={item.timestamp}>{workClock(item.timestamp)}</time>}
+        <span className="dy-work-timeline__chevron" aria-hidden="true" />
+      </summary>
+      <div className="dy-work-step__content">
+        {item.description && <p className="dy-work-step__description">{item.description}</p>}
+        {item.command && <section data-detail-kind="command"><h4>Command</h4><pre tabIndex={0}><code><TypewriterText text={item.command} active={isLatest} reducedMotion={reducedMotion} /></code></pre></section>}
+        {item.input && <section data-detail-kind="input"><h4>Input</h4><pre tabIndex={0}><code><TypewriterText text={pretty(item.input)} active={isLatest} reducedMotion={reducedMotion} /></code></pre></section>}
+        {item.output && <section data-detail-kind="output"><h4>Output</h4><pre tabIndex={0}><code><TypewriterText text={pretty(item.output)} active={isLatest} reducedMotion={reducedMotion} /></code></pre></section>}
+        {!item.command && !item.input && !item.output && <p>No additional details were returned for this step.</p>}
+        {item.truncated && <p>Some details were shortened by the runtime.</p>}
+      </div>
+    </details>
+  )
 }
 
 function newlyAddedStatuses(previous: string[], current: string[]) {
@@ -111,10 +174,10 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const progressStatuses = useMemo(() => normalizedProgressStatuses.filter(Boolean), [normalizedProgressStatuses])
   const toolNarration = statusWithoutAgentName(activeToolStatus, agentName)
   const statusNarration = useMemo(
-    () => progressWasCleared ? [] : progressStatuses.length ? progressStatuses : toolNarration ? [toolNarration] : [],
+    () => progressWasCleared ? ['Accepted work · thinking'] : [toolNarration || progressStatuses.at(-1) || 'Accepted work · thinking'],
     [progressStatuses, progressWasCleared, toolNarration],
   )
-  const nextStatus = progressWasCleared ? 'is working' : progressStatuses.at(-1) || toolNarration || 'is working'
+  const nextStatus = statusNarration.at(-1) || 'Accepted work · thinking'
   const reducedMotion = useSyncExternalStore(streaming ? subscribeToMotionChanges : subscribeToNothing, reducedMotionSnapshot, serverMotionSnapshot)
   const queuedStatuses = useRef<string[]>([])
   const previousStatuses = useRef<string[]>([])
@@ -161,15 +224,6 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       if (timer.current !== undefined) window.clearTimeout(timer.current)
       timer.current = undefined
       queuedStatuses.current = []
-      setTypedStatus(statusNarration.at(-1) || '')
-      return
-    }
-    if (!statusNarration.length) {
-      if (timer.current !== undefined) window.clearTimeout(timer.current)
-      timer.current = undefined
-      queuedStatuses.current = []
-      if (!progressWasCleared) previousStatuses.current = []
-      setTypedStatus('')
       return
     }
     const startingStatuses = hasSeededStatusQueue.current ? unseen : unseen.slice(-3)
@@ -195,45 +249,37 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   }, [pumpStatusQueue, streaming])
 
   if (!parts.length && !streaming) return null
-  return (
-    <div className="dy-work-timeline">
-      {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {typedStatus || nextStatus}</span>}
-      <div className="dy-work-timeline__body">
-        {parts.map((part) => part.kind === 'commentary' ? (
-          <div className="dy-work-timeline__commentary" key={part.id}><StreamedResponseMarkdown text={part.text} animate={false} streaming={false} /></div>
-        ) : (
-          <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
-            <h3 className="dy-work-group__heading"><WorkIcon kind={part.group.kind} /><span>{groupLabel(part.group.kind)}</span><span className="dy-work-group__count">{part.group.items.length} {part.group.items.length === 1 ? 'call' : 'calls'}</span></h3>
-            <ol className="dy-work-group__list">
-              {part.group.items.map((item) => (
-                <li key={item.id}>
-                  <details className="dy-work-step" data-status={item.failed ? 'failed' : item.finished ? 'done' : part.group.kind === 'approvals' ? 'pending' : streaming ? 'running' : 'stopped'}>
-                    <summary>
-                      <WorkIcon kind={part.group.kind} />
-                      <span className="dy-work-step__identity">
-                        <span className="dy-work-step__label" title={item.label}>{item.label || 'Tool activity'}</span>
-                        {item.command && <code className="dy-work-step__command" title={item.command}>{commandPreview(item.command)}</code>}
-                      </span>
-                      <em className="dy-work-step__status">{statusLabel(part.group.kind, item.failed, item.finished, streaming)}</em>
-                      {workClock(item.timestamp) && <time className="dy-work-step__time" dateTime={item.timestamp} title={item.timestamp}>{workClock(item.timestamp)}</time>}
-                      <span className="dy-work-timeline__chevron" aria-hidden="true">⌄</span>
-                    </summary>
-                    <div className="dy-work-step__content">
-                      {item.description && <p className="dy-work-step__description">{item.description}</p>}
-                      {item.command && <section><h4>Command</h4><pre tabIndex={0}><code>{item.command}</code></pre></section>}
-                      {item.input && <section><h4>Input</h4><pre tabIndex={0}><code>{pretty(item.input)}</code></pre></section>}
-                      {item.output && <section><h4>Output</h4><pre tabIndex={0}><code>{pretty(item.output)}</code></pre></section>}
-                      {!item.command && !item.input && !item.output && <p>No additional details were returned for this step.</p>}
-                      {item.truncated && <p>Some details were shortened by the runtime.</p>}
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-        {!parts.length && streaming && <p className="dy-work-timeline__empty dy-work-timeline__thinking">Thinking<span aria-hidden="true">…</span></p>}
-      </div>
+  const activeItemId = [...parts].reverse().flatMap((part) => part.kind === 'group' ? [...part.group.items].reverse() : []).find((item) => !item.finished && !item.failed)?.id
+  const visibleStatus = reducedMotion ? nextStatus : typedStatus || nextStatus
+  const isThinking = !toolNarration && !progressStatuses.length
+  const activityBody = (
+    <div className="dy-work-timeline__body">
+      {parts.map((part) => part.kind === 'commentary' ? (
+        <div className="dy-work-timeline__commentary" key={part.id}><StreamedResponseMarkdown text={part.text} animate={false} streaming={false} /></div>
+      ) : (
+        <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
+          <h3 className="dy-work-group__heading"><WorkIcon kind={part.group.kind} /><span>{groupLabel(part.group.kind)}</span><span className="dy-work-group__count">{part.group.items.length} {part.group.items.length === 1 ? 'call' : 'calls'}</span></h3>
+          <ol className="dy-work-group__list">
+            {part.group.items.map((item) => <li key={item.id}><WorkStep item={item} kind={part.group.kind} streaming={streaming} isLatest={item.id === activeItemId} reducedMotion={reducedMotion} /></li>)}
+          </ol>
+        </section>
+      ))}
     </div>
   )
+  if (streaming) return (
+    <details className="dy-work-timeline dy-work-timeline--live">
+      <summary className="dy-work-timeline__heading">
+        <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName} {nextStatus}</span>
+        <span className="dy-work-timeline__agent">{agentName}</span>
+        <span className="dy-work-timeline__current" data-streaming="true">
+          <span className="dy-work-timeline__current-text">{visibleStatus}</span>
+          <i className="dy-work-timeline__caret" />
+        </span>
+        {isThinking && <span className="dy-work-timeline__thinking-dots"><i /><i /><i /></span>}
+        <span className="dy-work-timeline__chevron" aria-hidden="true" />
+      </summary>
+      {activityBody}
+    </details>
+  )
+  return <div className="dy-work-timeline">{activityBody}</div>
 })
