@@ -11265,7 +11265,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v15'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v16'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11469,7 +11469,7 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 23;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
     next = next.replace(routingHelperPattern, TELEGRAM_AGENT_ROUTING_HELPER)
@@ -11513,6 +11513,50 @@ function patchedTelegramBotRuntimeSource(source: string) {
       'const wasMentioned = options?.forceWasMentioned === true ? true : computedWasMentioned || telegramAgentRouteMentioned;',
     ].join('\n\t'),
   )
+  // Newer Telegram bundles resolve native slash commands before the older
+  // wasMentioned marker above. Recognize Automnia agent routes at that earlier
+  // boundary so `/codex` cannot be consumed by a native `/codex` command and
+  // `@agent` remains eligible in mention-gated groups.
+  const inboundBodyStart = next.indexOf('function resolveTelegramInboundBody')
+  const inboundBodyEnd = inboundBodyStart >= 0 ? next.indexOf('//#endregion', inboundBodyStart) : -1
+  if (inboundBodyStart >= 0 && inboundBodyEnd > inboundBodyStart) {
+    const inboundBodySource = next.slice(inboundBodyStart, inboundBodyEnd)
+    const textPartsMatch = /\bconst\s+([\w$]+)\s*=\s*getTelegramTextParts\(([\w$]+)\);/u.exec(inboundBodySource)
+    const configAlias = /\bcfg:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
+    const routeAgentAlias = /\brouteAgentId:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
+    if (textPartsMatch && configAlias && routeAgentAlias) {
+      const routeCommandLine = `const automniaAgentRouteCommand = isTelegramAgentRouteCommand(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
+      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
+      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)resolveTelegramNativeCommandBody\(\{/u
+      const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.commandSource\s*\?\?)/u
+      const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
+      const alreadyPatched = inboundBodySource.includes(routeCommandLine)
+        && /const\s+[\w$]+\s*=\s*!automniaAgentRouteCommand\s*&&\s*hasControlCommand\(/u.test(inboundBodySource)
+        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*resolveTelegramNativeCommandBody\(\{/u.test(inboundBodySource)
+        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*[\w$]+\?\.commandSource\s*\?\?/u.test(inboundBodySource)
+        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\|\|\s*[\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|/u.test(inboundBodySource)
+      if (!alreadyPatched) {
+        const patchable = hasControlCommandPattern.test(inboundBodySource)
+          && nativeCommandPattern.test(inboundBodySource)
+          && commandSourcePattern.test(inboundBodySource)
+          && forceWasMentionedPattern.test(inboundBodySource)
+        if (patchable) {
+          let patchedInboundBody = inboundBodySource
+          const textPartsMarker = textPartsMatch[0]
+          patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${routeCommandLine}`)
+          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1!automniaAgentRouteCommand && hasControlCommand(')
+          patchedInboundBody = patchedInboundBody.replace(nativeCommandPattern, '$1automniaAgentRouteCommand ? void 0 : resolveTelegramNativeCommandBody({')
+          patchedInboundBody = patchedInboundBody.replace(commandSourcePattern, '$1automniaAgentRouteCommand ? void 0 : $2')
+          patchedInboundBody = patchedInboundBody.replace(forceWasMentionedPattern, '$1automniaAgentRouteCommand || $2')
+          next = next.slice(0, inboundBodyStart) + patchedInboundBody + next.slice(inboundBodyEnd)
+        } else {
+          console.warn('[plugins/telegram] agent route command patch skipped: current inbound-command shape not found')
+        }
+      }
+    } else {
+      console.warn('[plugins/telegram] agent route command patch skipped: current inbound-body aliases not found')
+    }
+  }
   const routeApplicationMarker = 'const telegramAgentRoute = resolveTelegramAgentRouteForMessage({'
   const trafficGateRecoveryLines = [
     'const telegramTrafficGate = await resolveTelegramTrafficGateStatus();',

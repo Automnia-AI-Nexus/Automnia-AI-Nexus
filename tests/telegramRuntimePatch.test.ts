@@ -75,7 +75,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
   assert.match(controlPlane, /hasNativeCommandShape/)
-  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 23/)
+  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
   assert.match(controlPlane, /resolveTelegramInboundBody/)
@@ -103,6 +103,17 @@ test('the bundled OpenClaw shape exposes the routing and native-command insertio
   assert.match(botMessageBundle, /telegramProgressStatus\?\.toolStart\(/)
   assert.match(botMessageBundle, /telegramProgressStatus\?\.finalize\(telegramStatusOutcome/)
   assert.match(botMessageBundle, /resolveTelegramAgentRouteForMessage\(\{/)
+  assert.match(botMessageBundle, /const automniaAgentRouteCommand = isTelegramAgentRouteCommand\(E\.text, t, p\);/)
+  assert.match(botMessageBundle, /const O = !automniaAgentRouteCommand && hasControlCommand\(E\.text, t, \{ botUsername: w \}\);/)
+  assert.match(botMessageBundle, /const j = automniaAgentRouteCommand \? void 0 : resolveTelegramNativeCommandBody\(\{/)
+  assert.match(botMessageBundle, /const M = automniaAgentRouteCommand \? void 0 : b\?\.commandSource \?\?/)
+  assert.match(botMessageBundle, /const fe = automniaAgentRouteCommand \|\| b\?\.forceWasMentioned === true \|\|/)
+  const inboundResolverStart = botMessageBundle.indexOf('function resolveTelegramInboundBody')
+  const inboundResolverEnd = botMessageBundle.indexOf('//#endregion', inboundResolverStart)
+  assert.ok(inboundResolverStart >= 0 && inboundResolverEnd > inboundResolverStart)
+  const inboundResolverSourceStart = botMessageBundle.lastIndexOf('async function resolveTelegramInboundBody', inboundResolverStart)
+  assert.ok(inboundResolverSourceStart >= 0)
+  assert.doesNotThrow(() => new Function(botMessageBundle.slice(inboundResolverSourceStart, inboundResolverEnd)))
   assert.match(botMessageBundle, /withTelegramAgentRouteContext\(\{/)
   const earlyRouteIndex = botMessageBundle.indexOf('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')
   const targetSessionIndex = botMessageBundle.indexOf('applyTelegramTargetSession({', earlyRouteIndex)
@@ -224,10 +235,15 @@ test('Telegram dispatch does not wait for a status preview, including previously
 })
 
 test('repeated runtime repair does not duplicate the inbound agent routing context', () => {
-  const twice = patchTelegramBundle(botMessageBundle)
+  const reapplication = patchBundleWithWarnings(botMessageBundle)
+  const twice = reapplication.source
   const countRouteContexts = (source: string) => (source.match(/\.bodyText = withTelegramAgentRouteContext\(\{ config:/g) || []).length
+  const countRouteCommandGuards = (source: string) => (source.match(/const automniaAgentRouteCommand = isTelegramAgentRouteCommand\(/g) || []).length
   assert.equal(countRouteContexts(botMessageBundle), 1)
   assert.equal(countRouteContexts(twice), 1)
+  assert.equal(countRouteCommandGuards(botMessageBundle), 1)
+  assert.equal(countRouteCommandGuards(twice), 1)
+  assert.doesNotMatch(reapplication.warnings.join('\n'), /agent route command patch skipped/)
   const block = /if \(automniaTelegramAgentRoute\.changed\) \{\n\t[\w$]+\.rawBody = automniaTelegramAgentRoute\.rawBody;\n\t[\w$]+\.bodyText = automniaTelegramAgentRoute\.bodyText;\n\t\}\n\t[\w$]+\.bodyText = withTelegramAgentRouteContext\(\{ config: [^\n]+/.exec(botMessageBundle)?.[0]
   assert.ok(block)
   const duplicated = botMessageBundle.replace(block, `${block}\n\t${block}`)
