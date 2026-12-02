@@ -679,3 +679,5 @@
 - Verification after correction: `npm run smoke:openclaw`, targeted ESLint for both changed smoke scripts, `git diff --check`, desktop `smoke:ui`, and full five-viewport `smoke:ui` all pass. The UI fixture verified target selection, full-screen focus/Escape cleanup, active-run stop, failure CTA/redaction, mocked Gateway restart, and monitor cleanup. Its static server intentionally reports a reconnecting Gateway because it does not run Control Plane; the separate earlier live health check was 200. No live Gateway restart or provider-backed turn was run.
 
 - Current-head PR checks before this smoke correction: architecture, report, Ubuntu, and macOS passed; the Control Plane check failed only at the stale `smoke:openclaw` assertions. The smoke correction is ready to push for fresh required checks. Lease extended through 02:45 EST.
+
+- Smoke corrections committed and pushed to PR #203 as `d9872aa9` on base `0d75c65f`; the PR remains open and mergeable. Fresh current-head architecture and report checks pass. Control Plane plus Ubuntu/macOS checks are still running; do not merge before all required checks pass.

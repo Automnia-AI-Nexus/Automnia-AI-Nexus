@@ -1568,3 +1568,5 @@ than broadening a risky change.
 - Updated the contracts to check the active timeline announcement/dot animation, match embedded and helper Telegram patch versions, enforce sticky explicit selections and fresh automatic routes, and exercise the current selected-profile and non-overlapping header UI. `npm run smoke:openclaw`, targeted ESLint, desktop UI smoke, and all five UI viewports pass. No live Gateway restart or provider-backed turn was run.
 
 - On PR #203 head 65851d2b (base 0d75c65f), architecture, report, Ubuntu, and macOS checks passed; Windows Control Plane failed at the stale OpenClaw smoke before installer packaging. The smoke correction is locally verified and is ready for push; fresh hosted checks are pending.
+
+- Smoke corrections were committed and pushed as `d9872aa9` to PR #203. Current-head architecture and report checks pass; Control Plane and cross-platform checks are still running. GitHub reports the open PR mergeable. No merge has been performed while required checks remain pending.
