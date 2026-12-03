@@ -4,7 +4,7 @@
 import { createIdempotentShiftService, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
-import { telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
+import { hasTelegramRuntimeRepairShape, telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
 import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisionConflict } from './services/plugins/telegramSettingsPatchService'
 import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot } from './services/filesystem/configMerge'
 import { writeBoundedSseEvent } from './services/agents/downstreamSse'
@@ -12168,9 +12168,7 @@ async function repairTelegramAgentRoutingRuntime() {
       continue
     }
     const source = await fs.readFile(entryPath, 'utf-8').catch(() => '')
-    const hasMessageRoutingShape = source.includes('const buildTelegramMessageContext = async') && source.includes('function resolveTelegramInboundBody')
-    const hasNativeCommandShape = source.includes('const registerTelegramNativeCommands =') && source.includes('const nativeCommandsToHandle =')
-    if (!hasMessageRoutingShape && !hasNativeCommandShape) {
+    if (!hasTelegramRuntimeRepairShape(source)) {
       telegramRepairSignatureCache.set(entryPath, beforeSignature)
       continue
     }

@@ -18,3 +18,15 @@ export async function telegramRuntimeRepairFiles(activeRoot: string): Promise<st
     })
     .map((entry) => path.join(distRoot, entry.name))
 }
+
+export function hasTelegramRuntimeRepairShape(source: string): boolean {
+  const hasMessageRoutingShape = source.includes('const buildTelegramMessageContext = async')
+    && source.includes('function resolveTelegramInboundBody')
+  const hasNativeCommandShape = source.includes('const registerTelegramNativeCommands =')
+    && (
+      source.includes('const nativeCommandsToHandle =')
+      || source.includes('buildPluginTelegramMenuCommands')
+      || source.includes('.selectedCommands')
+    )
+  return hasMessageRoutingShape || hasNativeCommandShape
+}

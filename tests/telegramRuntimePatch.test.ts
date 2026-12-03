@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { ScriptTarget, transpileModule } from 'typescript'
-import { telegramRuntimeRepairFiles } from '../server/services/plugins/telegramRuntimeRepairFiles'
+import { hasTelegramRuntimeRepairShape, telegramRuntimeRepairFiles } from '../server/services/plugins/telegramRuntimeRepairFiles'
 import {
   TELEGRAM_AGENT_ROUTING_HELPER,
   TELEGRAM_PROGRESS_STATUS_HELPER,
@@ -76,7 +76,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.match(rootSelector, /openClawPackageRootForBin\(openclawBin\)/)
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
-  assert.match(controlPlane, /hasNativeCommandShape/)
+  assert.match(controlPlane, /hasTelegramRuntimeRepairShape\(source\)/)
   assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
@@ -111,6 +111,12 @@ test('Telegram runtime repair discovery includes the native command bundle', asy
   } finally {
     fs.rmSync(activeRoot, { recursive: true, force: true })
   }
+})
+
+test('Telegram runtime repair recognizes the current minified native-command bundle', () => {
+  assert.ok(hasTelegramRuntimeRepairShape(rawBotMessageBundle), 'message-routing bundles should remain repairable')
+  assert.ok(hasTelegramRuntimeRepairShape(telegramCommandBundle), 'native-command bundles should remain repairable')
+  assert.equal(hasTelegramRuntimeRepairShape('const registerTelegramNativeCommands = async () => {};'), false)
 })
 
 test('the bundled OpenClaw shape exposes the routing and native-command insertion contracts', () => {
