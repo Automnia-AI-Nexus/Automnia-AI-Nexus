@@ -618,7 +618,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -898,11 +898,14 @@ function addTelegramAgentNameAliases(aliases, seen, name, agentId) {
 function listTelegramAgentConfigs(config) {
     var agents = config && config.agents;
     if (!agents || typeof agents !== 'object') return [];
-    if (Array.isArray(agents.list)) return agents.list;
-    if (agents.entries && typeof agents.entries === 'object') return Object.keys(agents.entries).map(function(id) {
+    // Match OpenClaw's agent roster precedence: entries is authoritative when
+    // present, with list retained only for older configs. Some migrated configs
+    // still carry an empty legacy list beside a populated entries map.
+    if (agents.entries && typeof agents.entries === 'object' && !Array.isArray(agents.entries)) return Object.keys(agents.entries).map(function(id) {
         var entry = agents.entries[id];
         return entry && typeof entry === 'object' ? Object.assign({ id: id }, entry) : { id: id };
     });
+    if (Array.isArray(agents.list)) return agents.list;
     return [];
 }
 function resolveTelegramAgentConfig(config, agentId) {
@@ -1584,7 +1587,7 @@ function createAutomniaTelegramProgressStatus(params) {
     }, 10000);
     if (keepAlive && typeof keepAlive.unref === 'function') keepAlive.unref();
     return {
-        start: function() { return publish('Queued', 'Telegram received your message and is preparing the agent turn.', true); },
+        start: function() { return publish('Thinking', 'The agent is preparing a response and checking the next step.', true); },
         thinking: function(message) { return publish('Thinking', message || 'Waiting for the model response or next tool step.', false); },
         queued: function(message) { return publish('Queued', message || 'Waiting behind an active Telegram turn. The active run owns the final reply.', true); },
         toolStart: function(name) { return publish('Working', 'Running ' + automniaTelegramStatusToolSubject(name) + '.', false); },

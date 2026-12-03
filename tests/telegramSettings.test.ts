@@ -10,6 +10,7 @@ import {
   telegramSettingBatchCommand,
   telegramSettingCommandEntries,
   telegramSettingCommands,
+  telegramSettingsFromGatewayConfig,
 } from '../src/components/settings/telegramSettings'
 
 test('Telegram streaming mode labels match the pinned OpenClaw preview semantics', () => {
@@ -49,6 +50,139 @@ test('Telegram settings normalize unsafe or out-of-range drafts to supported val
   assert.equal(settings.networkAutoSelectFamily, DEFAULT_TELEGRAM_SETTINGS.networkAutoSelectFamily)
 })
 
+test('Telegram beta surfaces and supported actions are enabled in the recommended defaults', () => {
+  const defaults = normalizeTelegramSettings(null)
+
+  assert.equal(defaults.nativeCommands, 'on')
+  assert.equal(defaults.nativeSkills, 'on')
+  assert.equal(defaults.richMessages, true)
+  assert.equal(defaults.widgets, true)
+  assert.equal(defaults.toolProgress, true)
+  assert.equal(defaults.sendMessage, true)
+  assert.equal(defaults.editMessage, true)
+  assert.equal(defaults.deleteMessage, true)
+  assert.equal(defaults.reactions, true)
+  assert.equal(defaults.sticker, true)
+  assert.equal(defaults.poll, true)
+  assert.equal(defaults.createForumTopic, true)
+  assert.equal(defaults.editForumTopic, true)
+  assert.equal(defaults.networkDangerouslyAllowPrivateNetwork, false)
+  assert.equal(defaults.execApprovalsEnabled, 'auto')
+})
+
+test('Telegram beta defaults survive Gateway loading and are compared with OpenClaw defaults', () => {
+  const unset = telegramSettingsFromGatewayConfig(
+    {
+      nativeCommands: 'off',
+      nativeSkills: 'off',
+      richMessages: false,
+      widgets: false,
+      toolProgress: false,
+      sendMessage: false,
+      editMessage: false,
+      deleteMessage: false,
+      reactions: false,
+      sticker: false,
+      poll: false,
+      createForumTopic: false,
+      editForumTopic: false,
+    },
+    JSON.stringify({ streaming: { mode: 'progress' } }),
+    JSON.stringify({}),
+  )
+  assert.ok(unset)
+  assert.equal(unset.settings.nativeCommands, 'on')
+  assert.equal(unset.settings.nativeSkills, 'on')
+  assert.equal(unset.settings.richMessages, true)
+  assert.equal(unset.settings.widgets, true)
+  assert.equal(unset.settings.sticker, true)
+  assert.equal(unset.settings.toolProgress, true)
+  assert.equal(unset.settings.sendMessage, true)
+  assert.equal(unset.settings.editMessage, true)
+  assert.equal(unset.settings.deleteMessage, true)
+  assert.equal(unset.settings.reactions, true)
+  assert.equal(unset.settings.poll, true)
+  assert.equal(unset.settings.createForumTopic, true)
+  assert.equal(unset.settings.editForumTopic, true)
+  assert.equal(unset.gatewaySettings.nativeCommands, 'auto')
+  assert.equal(unset.gatewaySettings.nativeSkills, 'auto')
+  assert.equal(unset.gatewaySettings.richMessages, false)
+  assert.equal(unset.gatewaySettings.widgets, false)
+  assert.equal(unset.gatewaySettings.sticker, false)
+  assert.equal(unset.gatewaySettings.toolProgress, false)
+  assert.equal(unset.gatewaySettings.sendMessage, false)
+  assert.equal(unset.gatewaySettings.editMessage, false)
+  assert.equal(unset.gatewaySettings.deleteMessage, false)
+  assert.equal(unset.gatewaySettings.reactions, false)
+  assert.equal(unset.gatewaySettings.poll, false)
+  assert.equal(unset.gatewaySettings.createForumTopic, false)
+  assert.equal(unset.gatewaySettings.editForumTopic, false)
+  const defaultsToEnable = changedTelegramSettingKeys(unset.settings, unset.gatewaySettings)
+  assert.ok(defaultsToEnable.includes('nativeCommands'))
+  assert.ok(defaultsToEnable.includes('nativeSkills'))
+  assert.ok(defaultsToEnable.includes('richMessages'))
+  assert.ok(defaultsToEnable.includes('widgets'))
+  assert.ok(defaultsToEnable.includes('sticker'))
+  assert.ok(defaultsToEnable.includes('toolProgress'))
+  assert.ok(defaultsToEnable.includes('sendMessage'))
+  assert.ok(defaultsToEnable.includes('editMessage'))
+  assert.ok(defaultsToEnable.includes('deleteMessage'))
+  assert.ok(defaultsToEnable.includes('reactions'))
+  assert.ok(defaultsToEnable.includes('poll'))
+  assert.ok(defaultsToEnable.includes('createForumTopic'))
+  assert.ok(defaultsToEnable.includes('editForumTopic'))
+
+  const explicitOff = telegramSettingsFromGatewayConfig(
+    {},
+    JSON.stringify({ richMessages: false, widgets: false, actions: { sticker: false }, streaming: { mode: 'progress', progress: { toolProgress: false } } }),
+    JSON.stringify({}),
+  )
+  assert.ok(explicitOff)
+  assert.equal(explicitOff.settings.richMessages, false)
+  assert.equal(explicitOff.settings.widgets, false)
+  assert.equal(explicitOff.settings.sticker, false)
+  assert.equal(explicitOff.settings.toolProgress, false)
+  const explicitActionOptOuts = telegramSettingsFromGatewayConfig(
+    { nativeCommands: 'on', nativeSkills: 'on' },
+    JSON.stringify({
+      commands: { native: false, nativeSkills: false },
+      actions: {
+        sendMessage: false,
+        editMessage: false,
+        deleteMessage: false,
+        reactions: false,
+        sticker: false,
+        poll: false,
+        createForumTopic: false,
+        editForumTopic: false,
+      },
+    }),
+    JSON.stringify({}),
+  )
+  assert.ok(explicitActionOptOuts)
+  assert.equal(explicitActionOptOuts.settings.nativeCommands, 'off')
+  assert.equal(explicitActionOptOuts.settings.nativeSkills, 'off')
+  assert.equal(explicitActionOptOuts.settings.sendMessage, false)
+  assert.equal(explicitActionOptOuts.settings.editMessage, false)
+  assert.equal(explicitActionOptOuts.settings.deleteMessage, false)
+  assert.equal(explicitActionOptOuts.settings.reactions, false)
+  assert.equal(explicitActionOptOuts.settings.sticker, false)
+  assert.equal(explicitActionOptOuts.settings.poll, false)
+  assert.equal(explicitActionOptOuts.settings.createForumTopic, false)
+  assert.equal(explicitActionOptOuts.settings.editForumTopic, false)
+})
+
+test('Telegram settings loading keeps configured trusted users instead of clearing the IDs', () => {
+  const loaded = telegramSettingsFromGatewayConfig(
+    {},
+    JSON.stringify({ allowFrom: ['123456789'], groupAllowFrom: ['*', 'tg:987654321'] }),
+    JSON.stringify({}),
+  )
+  assert.ok(loaded)
+  assert.equal(loaded.settings.allowFrom, '123456789')
+  assert.equal(loaded.settings.groupAllowFrom, '*, tg:987654321')
+})
+
 test('Telegram DNS mode matches the pinned OpenClaw schema', () => {
   const settings = normalizeTelegramSettings({ networkDnsResultOrder: 'auto' as never })
   const parsed = parseTelegramConfigOutput(JSON.stringify({ network: { dnsResultOrder: 'auto' } }))
@@ -72,6 +206,12 @@ test('Telegram settings parse live non-secret channel config and message setting
     dmPolicy: 'allowlist',
     allowFrom: ['*', 123456789],
     groupPolicy: 'open',
+    groupAllowFrom: ['123456789', 987654321],
+    groups: {
+      '-1001234567890': { requireMention: false },
+      '-1009876543210': { requireMention: false },
+    },
+    customCommands: [{ command: 'backup', description: 'Create a backup' }],
     historyLimit: 12,
     dmHistoryLimit: 8,
     textChunkLimit: 3900,
@@ -83,6 +223,7 @@ test('Telegram settings parse live non-secret channel config and message setting
     joinIntro: false,
     autoTopicLabel: { enabled: false },
     network: { autoSelectFamily: false, dnsResultOrder: 'verbatim' },
+    execApprovals: { enabled: true, target: 'both', approvers: [123456789], agentFilter: ['main'], sessionFilter: ['agent:main:telegram:*'] },
     reactionNotifications: 'all',
     reactionLevel: 'extensive',
   }))
@@ -99,6 +240,10 @@ test('Telegram settings parse live non-secret channel config and message setting
   assert.equal(channel?.responsePrefix, 'Automnia:')
   assert.equal(channel?.dmPolicy, 'allowlist')
   assert.equal(channel?.allowFrom, '*, 123456789')
+  assert.equal(channel?.groupAllowFrom, '123456789, 987654321')
+  assert.equal(channel?.groupChatIds, '-1001234567890, -1009876543210')
+  assert.equal(channel?.groupRequireMention, false)
+  assert.equal(channel?.customCommands, 'backup Create a backup')
   assert.equal(channel?.sendMessage, true)
   assert.equal(channel?.editMessage, true)
   assert.equal(channel?.poll, true)
@@ -108,6 +253,12 @@ test('Telegram settings parse live non-secret channel config and message setting
   assert.equal(channel?.autoTopicLabel, false)
   assert.equal(channel?.networkAutoSelectFamily, 'off')
   assert.equal(channel?.networkDnsResultOrder, 'verbatim')
+  assert.equal(channel?.networkDangerouslyAllowPrivateNetwork, false)
+  assert.equal(channel?.execApprovalsEnabled, 'on')
+  assert.equal(channel?.execApprovalTarget, 'both')
+  assert.equal(channel?.execApprovalApprovers, '123456789')
+  assert.equal(channel?.execApprovalAgentFilter, 'main')
+  assert.equal(channel?.execApprovalSessionFilter, 'agent:main:telegram:*')
   assert.equal(channel?.silentErrorReplies, true)
   assert.equal(channel?.reactionLevel, 'extensive')
   assert.equal(messages?.ackReactionScope, 'direct')
@@ -127,6 +278,8 @@ test('Telegram work-update setting follows the selected OpenClaw streaming mode'
     .includes('config set channels.telegram.streaming.progress.toolProgress true'))
   assert.ok(telegramSettingCommands({ ...DEFAULT_TELEGRAM_SETTINGS, streamingMode: 'block', toolProgress: false })
     .includes('config set channels.telegram.streaming.preview.toolProgress false'))
+  assert.ok(telegramSettingCommands({ ...DEFAULT_TELEGRAM_SETTINGS, streamingMode: 'partial', streamCommandText: 'raw' })
+    .includes('config set channels.telegram.streaming.preview.commandText "raw"'))
   assert.match(telegramSettingBatchCommand(
     { ...DEFAULT_TELEGRAM_SETTINGS, streamingMode: 'partial', toolProgress: false },
     ['toolProgress'],
@@ -138,15 +291,20 @@ test('Telegram work-update setting follows the selected OpenClaw streaming mode'
 })
 
 test('Telegram setting commands update supported advanced paths and never include secrets', () => {
-  const commands = telegramSettingCommands({ ...DEFAULT_TELEGRAM_SETTINGS, nativeCommands: 'on', poll: true })
+  const commands = telegramSettingCommands({ ...DEFAULT_TELEGRAM_SETTINGS, nativeCommands: 'on', groupChatIds: '-1001234567890', poll: true })
 
-  assert.equal(commands.length, 37)
+  assert.equal(commands.length, 48)
   assert.ok(commands.includes('config set channels.telegram.commands.native true'))
   assert.ok(commands.includes('config set channels.telegram.actions.poll true'))
-  assert.ok(commands.includes('config set channels.telegram.commands.nativeSkills "auto"'))
+  assert.ok(commands.includes('config set channels.telegram.actions.deleteMessage true'))
+  assert.ok(commands.includes('config set channels.telegram.commands.nativeSkills true'))
   assert.ok(commands.includes('config set channels.telegram.streaming.chunkMode "length"'))
   assert.ok(commands.includes('config set channels.telegram.autoTopicLabel.enabled true'))
   assert.ok(commands.includes('config set channels.telegram.network.autoSelectFamily true'))
+  assert.ok(commands.includes('config set channels.telegram.network.dangerouslyAllowPrivateNetwork false'))
+  assert.ok(commands.includes('config set channels.telegram.execApprovals.enabled "auto"'))
+  assert.ok(commands.includes('config set channels.telegram.groups {"-1001234567890":{"requireMention":true}}'))
+  assert.ok(commands.includes('config set channels.telegram.customCommands []'))
   assert.ok(commands.includes('config set messages.ackReactionScope "group-mentions"'))
   assert.ok(commands.every((command) => !/token|secret|password|api[-_]?key/i.test(command)))
 })
@@ -155,7 +313,7 @@ test('Telegram settings batch command emits one atomic config update for selecte
   const entries = telegramSettingCommandEntries({ ...DEFAULT_TELEGRAM_SETTINGS, poll: true })
   const batch = telegramSettingBatchCommand({ ...DEFAULT_TELEGRAM_SETTINGS, poll: true }, ['poll', 'ackReactionScope'])
 
-  assert.equal(entries.length, 37)
+  assert.equal(entries.length, 48)
   assert.match(batch, /^config set --batch-json '/)
   assert.match(batch, /channels\.telegram\.actions\.poll/)
   assert.match(batch, /messages\.ackReactionScope/)

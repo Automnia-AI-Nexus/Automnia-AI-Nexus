@@ -92,7 +92,7 @@ import {
   telegramExplicitAllowFromText,
   normalizeTelegramAllowFromText,
   normalizeTelegramSettings,
-  parseTelegramConfigOutput,
+  telegramSettingsFromGatewayConfig,
   readTelegramSettings,
   saveTelegramSettings,
   changedTelegramSettingKeys,
@@ -506,20 +506,15 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       const messagesFailure = openClawCommandFailure(messagesPayload, 'Telegram reaction settings could not be loaded.')
       if (telegramFailure) throw new Error(telegramFailure)
       if (messagesFailure) throw new Error(messagesFailure)
-      const parsedTelegram = parseTelegramConfigOutput(telegramPayload.command?.output || '')
-      const parsedMessages = parseTelegramConfigOutput(messagesPayload.command?.output || '')
-      if (!parsedTelegram) throw new Error('Automnia could not read the current Telegram settings.')
-      const next = normalizeTelegramSettings({
-        ...readTelegramSettings(),
-        ...parsedTelegram,
-        // A missing OpenClaw allowFrom list means no explicit trusted IDs.
-        // config get messages is parsed separately and must not override it.
-        ...(!Array.isArray(parsedTelegram.allowFrom) ? { allowFrom: '' } : {}),
-        ...(parsedMessages || {}),
-      })
-      setTelegramSettings(next)
-      setTelegramGatewaySettings(next)
-      saveTelegramSettings(next)
+      const configSettings = telegramSettingsFromGatewayConfig(
+        readTelegramSettings(),
+        telegramPayload.command?.output || '',
+        messagesPayload.command?.output || '',
+      )
+      if (!configSettings) throw new Error('Automnia could not read the current Telegram settings.')
+      setTelegramSettings(configSettings.settings)
+      setTelegramGatewaySettings(configSettings.gatewaySettings)
+      saveTelegramSettings(configSettings.settings)
       setNotice({ tone: 'success', text: 'Telegram settings refreshed.' })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not load Telegram settings.'
@@ -1062,6 +1057,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
           </select>
         </Field>
+        <Field label="Custom command menu entries" hint="One menu entry per line: command description. These entries add menu text; they do not create new command behavior.">
+          <textarea rows={4} maxLength={8_000} value={telegramSettings.customCommands} onChange={(event) => updateTelegramDraft('customCommands', event.target.value)} placeholder={'backup Create a backup\ngenerate Create an image'} />
+        </Field>
         <Field label="Direct-message access" hint="Pairing requires each new user to be approved.">
           <select value={telegramSettings.dmPolicy} onChange={(event) => updateTelegramDraft('dmPolicy', event.target.value as TelegramSettings['dmPolicy'])}>
             <option value="pairing">Approve new users</option><option value="allowlist">Approved users only</option><option value="open">Anyone</option><option value="disabled">Disabled</option>
@@ -1081,10 +1079,17 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             placeholder="123456789, 987654321"
           />
         </Field>
-        <Field label="Group access" hint="Choose which group chats can use your bot.">
+        <Field label="Group participant access" hint="Choose which participants may trigger the bot inside enabled group chats. The group chat list is configured separately below.">
           <select value={telegramSettings.groupPolicy} onChange={(event) => updateTelegramDraft('groupPolicy', event.target.value as TelegramSettings['groupPolicy'])}>
-            <option value="allowlist">Approved groups only</option><option value="open">Any group</option><option value="disabled">Disabled</option>
+            <option value="allowlist">Approved participants only</option><option value="open">Any participant</option><option value="disabled">Disabled</option>
           </select>
+        </Field>
+        <Field label="Allowed group chat IDs" hint="Negative Telegram group or supergroup chat IDs. Use * to allow every group; leave blank to allow none when participant access is restricted.">
+          <input value={telegramSettings.groupChatIds} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupChatIds', event.target.value)} placeholder="-1001234567890, -123456789" />
+        </Field>
+        <ToggleField label="Require a bot mention in groups" hint="Keep this on for quieter rooms. Replies to the bot and explicit @bot mentions still start a turn." checked={telegramSettings.groupRequireMention} onChange={(value) => updateTelegramDraft('groupRequireMention', value)} />
+        <Field label="Allowed group participants" hint="Use positive numeric Telegram user IDs, tg: IDs, or * for any sender. When group access is restricted, leaving this empty blocks group senders.">
+          <input value={telegramSettings.groupAllowFrom} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupAllowFrom', event.target.value)} placeholder="123456789, 987654321" />
         </Field>
         <ToggleField label="Allow settings changes from Telegram" hint="Lets approved Telegram commands update bot settings." checked={telegramSettings.configWrites} onChange={(value) => updateTelegramDraft('configWrites', value)} />
       </SettingsCard>
@@ -1107,13 +1112,19 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             <option value="allowlist">Approved chats</option><option value="dm">Direct messages</option><option value="group">Groups</option><option value="all">Every chat</option><option value="off">Off</option>
           </select>
         </Field>
-        <ToggleField label="Rich formatting" hint="Turn off if messages do not display correctly on an older Telegram app." checked={telegramSettings.richMessages} onChange={(value) => updateTelegramDraft('richMessages', value)} />
-        <ToggleField label="Message widgets" hint="Opt in to Telegram’s newer private-chat widgets. Keep off for older Telegram clients." checked={telegramSettings.widgets} onChange={(value) => updateTelegramDraft('widgets', value)} />
+        <ToggleField label="Rich formatting beta" hint="Enable Telegram Bot API 10.3 rich content such as tables, details, and rich media. Older clients may not render it." checked={telegramSettings.richMessages} onChange={(value) => updateTelegramDraft('richMessages', value)} />
+        <ToggleField label="Message widgets beta" hint="Enable Telegram Bot API 10.4 interactive widgets in private chats. Older clients may not render them." checked={telegramSettings.widgets} onChange={(value) => updateTelegramDraft('widgets', value)} />
         <Field label="Streaming chunking" hint="Choose whether long live updates split by length or at line boundaries.">
           <select value={telegramSettings.streamChunkMode} onChange={(event) => updateTelegramDraft('streamChunkMode', event.target.value as TelegramSettings['streamChunkMode'])}>
             <option value="length">By length</option><option value="newline">At line breaks</option>
           </select>
         </Field>
+        <Field label="Command detail in work updates" hint="Status hides command text and arguments. Raw includes them in the Telegram progress or preview message.">
+          <select value={telegramSettings.streamCommandText} onChange={(event) => updateTelegramDraft('streamCommandText', event.target.value as TelegramSettings['streamCommandText'])}>
+            <option value="status">Status only</option><option value="raw">Full command text</option>
+          </select>
+        </Field>
+        <ToggleField label="Show agent commentary in progress" hint="Add commentary as its own progress row instead of using it as the status headline." checked={telegramSettings.progressCommentary} onChange={(value) => updateTelegramDraft('progressCommentary', value)} />
         <Field label="Markdown tables" hint="Choose a compact table representation that works well in Telegram.">
           <select value={telegramSettings.markdownTableMode} onChange={(event) => updateTelegramDraft('markdownTableMode', event.target.value as TelegramSettings['markdownTableMode'])}>
             <option value="off">Plain text</option><option value="bullets">Bullets</option><option value="code">Code block</option><option value="block">Table block</option>
@@ -1145,6 +1156,29 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           <select value={telegramSettings.networkDnsResultOrder} onChange={(event) => updateTelegramDraft('networkDnsResultOrder', event.target.value as TelegramSettings['networkDnsResultOrder'])}>
             <option value="ipv4first">IPv4 first</option><option value="verbatim">Resolver order</option>
           </select>
+        </Field>
+        <ToggleField label="Allow private-network Telegram media" hint="Dangerous opt-in for trusted fake-IP or transparent-proxy setups that route Telegram media addresses to private/internal IPs." checked={telegramSettings.networkDangerouslyAllowPrivateNetwork} onChange={(value) => updateTelegramDraft('networkDangerouslyAllowPrivateNetwork', value)} />
+      </SettingsCard>
+
+      <SettingsCard title="Telegram execution approvals" description="Control where Telegram approval requests appear and which Telegram users may approve them.">
+        <Field label="Approval delivery" hint="Auto enables approvals when an approver can be resolved from this list or the configured command owner.">
+          <select value={telegramSettings.execApprovalsEnabled} onChange={(event) => updateTelegramDraft('execApprovalsEnabled', event.target.value as TelegramSettings['execApprovalsEnabled'])}>
+            <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
+          </select>
+        </Field>
+        <Field label="Approver Telegram user IDs" hint="Approvers must be numeric Telegram user IDs. Separate IDs with commas; leave blank to use the configured command owner.">
+          <input value={telegramSettings.execApprovalApprovers} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalApprovers', event.target.value)} placeholder="123456789" />
+        </Field>
+        <Field label="Approval prompt location" hint="Channel or both can expose command text in the originating chat. Use only in trusted chats.">
+          <select value={telegramSettings.execApprovalTarget} onChange={(event) => updateTelegramDraft('execApprovalTarget', event.target.value as TelegramSettings['execApprovalTarget'])}>
+            <option value="dm">Approver direct messages</option><option value="channel">Requesting chat</option><option value="both">Both locations</option>
+          </select>
+        </Field>
+        <Field label="Allowed agent IDs" hint="Optional comma-separated agent IDs that can request Telegram approvals.">
+          <input value={telegramSettings.execApprovalAgentFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalAgentFilter', event.target.value)} placeholder="Leave blank for all agents" />
+        </Field>
+        <Field label="Allowed session patterns" hint="Optional comma-separated session patterns, for example agent:main:telegram:*.">
+          <input value={telegramSettings.execApprovalSessionFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalSessionFilter', event.target.value)} placeholder="Leave blank for all sessions" />
         </Field>
       </SettingsCard>
 

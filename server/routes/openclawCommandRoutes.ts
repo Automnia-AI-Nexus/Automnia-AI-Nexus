@@ -49,7 +49,7 @@ const OpenClawCommandSchema = z.object({
 
 const TelegramSettingsApplySchema = z.object({
   settings: z.record(z.string(), z.unknown()),
-  changedKeys: z.array(z.string().min(1).max(64)).min(1).max(40),
+  changedKeys: z.array(z.string().min(1).max(64)).min(1).max(64),
 })
 
 export function stripAnsiCodes(value: string): string {

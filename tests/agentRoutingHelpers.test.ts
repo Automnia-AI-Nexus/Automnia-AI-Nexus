@@ -361,6 +361,42 @@ test('Telegram native /agents lists configured agents and persists a per-chat se
   }
 })
 
+test('Telegram agent roster prefers the current entries map when legacy list is empty', () => {
+  const commandResolver = new Function(`
+    function normalizeAccountId(value) { return String(value || 'default') }
+    function normalizeLowercaseStringOrEmpty(value) { return String(value || '').trim().toLowerCase() }
+    ${TELEGRAM_AGENT_ROUTING_HELPER}
+    return resolveTelegramAgentsCommandResponse
+  `)() as (params: Record<string, unknown>) => string
+
+  const routeState = globalThis as typeof globalThis & { __openclawTelegramAgentRoutes?: unknown }
+  delete routeState.__openclawTelegramAgentRoutes
+  try {
+    const listed = commandResolver({
+      cfg: {
+        agents: {
+          entries: {
+            'finance-tax-strategist': { identity: { name: 'Tax Strategist', role: 'Tax planning' } },
+            'hn-architect': { name: 'Architect', identity: { role: 'Systems design' } },
+          },
+          list: [],
+        },
+      },
+      accountId: 'default',
+      chatId: 'entries-chat',
+      isGroup: false,
+      routeAgentId: 'finance-tax-strategist',
+      rawText: 'list',
+    })
+
+    assert.match(listed, /Tax Strategist — finance-tax-strategist/)
+    assert.match(listed, /Architect — hn-architect/)
+    assert.doesNotMatch(listed, /No configured agents were found/)
+  } finally {
+    delete routeState.__openclawTelegramAgentRoutes
+  }
+})
+
 test('Telegram identity replies are verified against the selected agent profile before delivery', () => {
   const guard = new Function(`
     function normalizeAccountId(value) { return String(value || 'default') }

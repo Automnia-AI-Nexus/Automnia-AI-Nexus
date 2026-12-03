@@ -871,12 +871,15 @@ test('normal startup spawns without rebuilding the persisted plugin registry', a
   assert.equal(harness.spawnOptionsSeen[0]?.detached, process.platform !== 'win32')
 })
 
-test('fast startup skips integrity, plugin, lock, and config maintenance before spawning', async () => {
+test('fast startup skips optional maintenance but repairs Telegram bundles before spawning', async () => {
+  const order: string[] = []
   const harness = createHarness({
     startupMaintenanceMode: 'off',
     healthSequence: [false, false, true],
     repairClawTalkResult: ['should-not-run'],
-    repairTelegramResult: ['should-not-run'],
+    repairTelegramResult: ['telegram-runtime'],
+    onTelegramRepair: () => order.push('telegram-repair'),
+    onSpawn: () => order.push('spawn'),
   })
 
   await harness.service.ensureGatewayRunning()
@@ -884,9 +887,11 @@ test('fast startup skips integrity, plugin, lock, and config maintenance before 
 
   assert.equal(harness.spawnCalls, 1)
   assert.equal(harness.clawTalkRepairCalls, 0)
-  assert.equal(harness.telegramRepairCalls, 0)
+  assert.equal(harness.telegramRepairCalls, 1)
+  assert.deepEqual(order, ['telegram-repair', 'spawn'])
   assert.deepEqual(harness.registryRefreshReasons, [])
   assert.deepEqual(harness.startupRepairSummaries, [])
+  assert.ok(harness.logs.some((entry) => entry.message.includes('before Gateway spawn')))
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 

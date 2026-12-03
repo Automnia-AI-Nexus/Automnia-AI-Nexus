@@ -11224,7 +11224,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v16'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v17'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11428,7 +11428,7 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
     next = next.replace(routingHelperPattern, TELEGRAM_AGENT_ROUTING_HELPER)
@@ -11536,7 +11536,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
   const trafficGateRecoveryBlock = trafficGateRecoveryLines.join('\n\t')
   const telegramAgentsCommandGuard = [
     'const telegramAgentsCommandBody = String(bodyResult.rawBody || "").trim();',
-    'const telegramAgentsCommandMatch = /^\\/agents(?:@[A-Za-z0-9_]+)?(?:\\s+([\\s\\S]*))?$/i.exec(telegramAgentsCommandBody);',
+    'const telegramAgentsCommandMatch = /^\\/agents?(?:@[A-Za-z0-9_]+)?(?:\\s+([\\s\\S]*))?$/i.exec(telegramAgentsCommandBody);',
     'if (bodyResult.commandAuthorized && telegramAgentsCommandMatch) {',
     'const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({',
     'cfg,',
@@ -11758,21 +11758,28 @@ function patchedTelegramBotRuntimeSource(source: string) {
       '\t\tqueuedFinal: false,',
     ].join('\n'))
   }
-  if (next.includes('\tlet isFirstTurnInSession = false;') && !next.includes('turn.telegramProgressStatus?.start();')) {
-    next = next.replace('\tlet isFirstTurnInSession = false;', '\tturn.telegramProgressStatus?.start();\n\tlet isFirstTurnInSession = false;')
-  }
   const currentDispatchTurnStartPattern = /async function runTelegramDispatchTurn\(([\w$]+)\) \{\s*const \{\s*context:\s*([\w$]+)\s*\} = \1;/u
   const currentDispatchTurnStart = currentDispatchTurnStartPattern.exec(next)
-  if (currentDispatchTurnStart && !/async function runTelegramDispatchTurn\([\w$]+\) \{[\s\S]*?telegramProgressStatus\?\.start\(\)/u.test(next)) {
+  if (currentDispatchTurnStart) {
     const [, dispatchTurnAlias, dispatchContextAlias] = currentDispatchTurnStart
-    next = next.replace(currentDispatchTurnStart[0], [
-      currentDispatchTurnStart[0],
-      `if (!${dispatchTurnAlias}.telegramProgressStatus && typeof createAutomniaTelegramProgressStatus === "function") ${dispatchTurnAlias}.telegramProgressStatus = createAutomniaTelegramProgressStatus({ context: ${dispatchContextAlias}, bot: ${dispatchTurnAlias}.bot, replyToMode: ${dispatchTurnAlias}.replyToMode, runtime: ${dispatchTurnAlias}.runtime });`,
-      `${dispatchTurnAlias}.telegramProgressStatus?.start();`,
-    ].join('\n\t'))
+    const dispatchStart = currentDispatchTurnStart.index || 0
+    const dispatchEnd = next.indexOf('\n//#endregion', dispatchStart)
+    if (dispatchEnd > dispatchStart) {
+      let dispatchRegion = next.slice(dispatchStart, dispatchEnd)
+      // Older runtime repairs started this preview in the background. Remove
+      // that call and put one bounded, awaited start before any model work so
+      // a fast final answer cannot overtake the first visible status message.
+      dispatchRegion = dispatchRegion.replace(/^[\t ]*(?:await[\t ]+)?[\w$]+\.telegramProgressStatus\?\.start\(\);[\t ]*\r?\n/gmu, '')
+      dispatchRegion = dispatchRegion.replace(/^[\t ]*if \(![\w$]+\.telegramProgressStatus && typeof createAutomniaTelegramProgressStatus === "function"\) [\w$]+\.telegramProgressStatus = createAutomniaTelegramProgressStatus\(\{[^\r\n]*\}\);[\t ]*\r?\n/gmu, '')
+      const createStatusLine = `if (!${dispatchTurnAlias}.telegramProgressStatus && typeof createAutomniaTelegramProgressStatus === "function") ${dispatchTurnAlias}.telegramProgressStatus = createAutomniaTelegramProgressStatus({ context: ${dispatchContextAlias}, bot: ${dispatchTurnAlias}.bot, replyToMode: ${dispatchTurnAlias}.replyToMode, runtime: ${dispatchTurnAlias}.runtime });`
+      dispatchRegion = dispatchRegion.replace(currentDispatchTurnStart[0], [
+        currentDispatchTurnStart[0],
+        createStatusLine,
+        `await ${dispatchTurnAlias}.telegramProgressStatus?.start();`,
+      ].join('\n\t'))
+      next = `${next.slice(0, dispatchStart)}${dispatchRegion}${next.slice(dispatchEnd)}`
+    }
   }
-  // Status delivery is best-effort and must never delay model dispatch.
-  next = next.replace(/await ([\w$]+\.telegramProgressStatus\?\.start\(\));/gu, '$1;')
   if (!next.includes('telegramProgressStatus?.toolStart(')) {
     next = next.replace(/async function handleToolStart\(([\w$]+),\s*([\w$]+)\) \{/u, (match, turnAlias: string, payloadAlias: string) => `${match}\n\t${turnAlias}.telegramProgressStatus?.toolStart(${payloadAlias}.name?.trim());`)
   }
@@ -11912,7 +11919,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
   if (!next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')) {
     const nativeAgentsCommandBlock = [
       nativeAgentsCommandMarker,
-      'if (commandDefinition?.key === "agents") {',
+      'if (commandDefinition?.key === "agents" || commandDefinition?.key === "agent") {',
       'const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({',
       'cfg: runtimeCfg,',
       'accountId,',
@@ -11940,7 +11947,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
   if (!next.includes(currentNativeAgentsPatchMarker) && next.includes(currentNativeAgentsCommandMarker)) {
     const currentNativeAgentsCommandBlock = [
       currentNativeAgentsPatchMarker,
-      'if (nativeEnabled && !nativeCommands.some((command) => normalizeTelegramCommandName(command.name) === "agents")) bot.command("agents", async (ctx) => {',
+      'const runAutomniaTelegramAgentsCommand = async (ctx) => {',
       'if (shouldSkipUpdate(ctx) || !ctx.message) return;',
       'const msg = ctx.message;',
       'const chatId = msg.chat?.id;',
@@ -11965,7 +11972,9 @@ function patchedTelegramBotRuntimeSource(source: string) {
       'runtime,',
       'fn: () => bot.api.sendMessage(chatId, telegramAgentsCommandText, { ...buildTelegramThreadParams(threadSpec), reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } })',
       '});',
-      '});',
+      '};',
+      'if (nativeEnabled && !nativeCommands.some((command) => normalizeTelegramCommandName(command.name) === "agents")) bot.command("agents", runAutomniaTelegramAgentsCommand);',
+      'if (nativeEnabled && !nativeCommands.some((command) => normalizeTelegramCommandName(command.name) === "agent")) bot.command("agent", runAutomniaTelegramAgentsCommand);',
     ].join('\n\t')
     next = next.replace(currentNativeAgentsCommandMarker, `${currentNativeAgentsCommandBlock}\n\t${currentNativeAgentsCommandMarker}`)
   }
@@ -12016,7 +12025,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
         '};',
       ].join('\n\t')
       const nativeLoopAgentsGuard = [
-        `if (normalizeTelegramCommandName(${nativeCommandAlias}.name) === "agents") {`,
+        `if (["agents", "agent"].includes(normalizeTelegramCommandName(${nativeCommandAlias}.name))) {`,
         `await ${agentsCommandHandlerName}(${commandContextAlias});`,
         'return;',
         '}',
@@ -12032,8 +12041,28 @@ function patchedTelegramBotRuntimeSource(source: string) {
         const selectedPluginCommandLoopMatch = selectedPluginCommandLoopPattern.exec(currentNativeCommandRegion)
         if (selectedPluginCommandLoopMatch && nativeSpecsAlias && nativeEnabledAlias) {
           const [selectedPluginCommandLoop] = selectedPluginCommandLoopMatch
-          const nativeAgentsFallbackRegistration = `if (${nativeEnabledAlias} && !${nativeSpecsAlias}.some((command) => normalizeTelegramCommandName(command.name) === "agents")) ${currentBotAlias}.command("agents", ${agentsCommandHandlerName});`
+        const nativeAgentsFallbackRegistration = [
+          `if (${nativeEnabledAlias} && !${nativeSpecsAlias}.some((command) => normalizeTelegramCommandName(command.name) === "agents")) ${currentBotAlias}.command("agents", ${agentsCommandHandlerName});`,
+          `if (${nativeEnabledAlias} && !${nativeSpecsAlias}.some((command) => normalizeTelegramCommandName(command.name) === "agent")) ${currentBotAlias}.command("agent", ${agentsCommandHandlerName});`,
+        ].join('\n\t')
           next = next.replace(selectedPluginCommandLoop, `${nativeAgentsFallbackRegistration}\n\t${selectedPluginCommandLoop}`)
+
+        const menuDestructurePattern = /const\s+\{\s*commandsToRegister:\s*([\w$]+),\s*totalCommands:\s*[\w$]+,\s*maxCommands:\s*([\w$]+),[\s\S]*?\}\s*=\s*[\w$]+;/u
+        const menuDestructureMatch = menuDestructurePattern.exec(currentNativeCommandRegion)
+        const aliasMenuPatchMarker = 'const AUTOMNIA_TELEGRAM_AGENT_ALIAS_MENU_PATCH = true;'
+        if (menuDestructureMatch && !next.includes(aliasMenuPatchMarker)) {
+          const [, menuCommandsAlias, menuLimitAlias] = menuDestructureMatch
+          const menuAliasPatch = [
+            aliasMenuPatchMarker,
+            `if (${nativeEnabledAlias} && !${menuCommandsAlias}.some((command) => normalizeTelegramCommandName(command.command) === "agent")) {`,
+            `const telegramAgentAliasMenuEntry = { command: "agent", description: "List or switch Automnia agents" };`,
+            `const telegramAgentsMenuIndex = ${menuCommandsAlias}.findIndex((command) => normalizeTelegramCommandName(command.command) === "agents");`,
+            `if (telegramAgentsMenuIndex >= 0) ${menuCommandsAlias}.splice(telegramAgentsMenuIndex + 1, 0, telegramAgentAliasMenuEntry); else ${menuCommandsAlias}.unshift(telegramAgentAliasMenuEntry);`,
+            `if (${menuCommandsAlias}.length > ${menuLimitAlias}) ${menuCommandsAlias}.pop();`,
+            '}',
+          ].join('\n\t')
+          next = next.replace(menuDestructureMatch[0], `${menuDestructureMatch[0]}\n\t${menuAliasPatch}`)
+        }
         }
       } else {
         console.warn('[plugins/telegram] agents command patch skipped: native command helper marker not found')
@@ -13106,6 +13135,30 @@ function gatewayConfigGetPayload(value: unknown): { config: OpenClawConfigFile |
   }
 }
 
+function telegramGroupsFromConfig(config: unknown): Record<string, unknown> {
+  if (!isLooseRecord(config) || !isLooseRecord(config.channels) || !isLooseRecord(config.channels.telegram)) return {}
+  return isLooseRecord(config.channels.telegram.groups) ? config.channels.telegram.groups : {}
+}
+
+function telegramGroupsFromConfigCommandOutput(output: string): Record<string, unknown> {
+  const cleaned = String(output || '').replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, '').trim()
+  if (!cleaned || cleaned === 'null') return {}
+  try {
+    const parsed = JSON.parse(cleaned) as unknown
+    return isLooseRecord(parsed) ? parsed : {}
+  } catch {
+    const start = cleaned.indexOf('{')
+    const end = cleaned.lastIndexOf('}')
+    if (start < 0 || end <= start) return {}
+    try {
+      const parsed = JSON.parse(cleaned.slice(start, end + 1)) as unknown
+      return isLooseRecord(parsed) ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+}
+
 const TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS = 90_000
 
 /**
@@ -13121,10 +13174,18 @@ async function applyTelegramSettingsViaGateway(
 ): Promise<{ ok: boolean; detail: string; elapsedMs: number; restartPending?: boolean }> {
   const startedAt = Date.now()
   try {
-    const { patch, batch, replacePaths } = buildTelegramSettingsConfigPayload(settings, changedKeys)
     const timeoutSignal = () => AbortSignal.timeout(TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS)
     const state = await connectControlCenterGatewayClientIfHealthy(timeoutSignal())
     if (!state) {
+      let currentGroups: Record<string, unknown> = {}
+      if (changedKeys.includes('groupChatIds')) {
+        const current = await runOpenClaw(['config', 'get', 'channels.telegram.groups'], 30_000)
+        if (current.code !== 0 && !/not found|does not exist|undefined/i.test(`${current.stderr || ''} ${current.stdout || ''}`)) {
+          throw new Error(compactOpenClawCommandOutput(current, 'OpenClaw could not read the existing Telegram group list.'))
+        }
+        currentGroups = telegramGroupsFromConfigCommandOutput(current.stdout || '')
+      }
+      const { batch } = buildTelegramSettingsConfigPayload(settings, changedKeys, currentGroups)
       pushGatewayLog('lifecycle', `Saving ${new Set(changedKeys).size} Telegram setting(s) through OpenClaw's offline config writer.`)
       const offlineWrite = await runOpenClaw(
         ['config', 'set', '--batch-json', JSON.stringify(batch)],
@@ -13151,8 +13212,13 @@ async function applyTelegramSettingsViaGateway(
         timeoutMs: TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS,
         signal: timeoutSignal(),
       })
-      const { hash } = gatewayConfigGetPayload(current)
+      const { hash, config: currentConfig } = gatewayConfigGetPayload(current)
       if (!hash) throw new Error('OpenClaw did not return a config revision. Refresh Telegram settings and try again.')
+      const { patch, replacePaths } = buildTelegramSettingsConfigPayload(
+        settings,
+        changedKeys,
+        telegramGroupsFromConfig(currentConfig),
+      )
 
       return await state.client.request('config.patch', {
         raw: JSON.stringify(patch),

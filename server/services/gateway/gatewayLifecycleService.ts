@@ -1221,16 +1221,19 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   async function runGatewayStartupMaintenance(
     generation: number,
     reason: string,
+    preparedTelegramRuntimes?: string[],
   ): Promise<GatewayStartupMaintenanceResult | null> {
     const [clawTalkRepairResult, telegramRepairResult] = await Promise.all([
       options.repairClawTalkPluginManifestContracts().then((repaired) => ({ ok: true as const, repaired })).catch((error) => {
         log.warn('[plugins/clawtalk] startup repair failed:', error)
         return { ok: false as const, repaired: [] as string[] }
       }),
-      options.repairTelegramAgentRoutingRuntime().then((repaired) => ({ ok: true as const, repaired })).catch((error) => {
-        log.warn('[plugins/telegram] startup agent-routing repair failed:', error)
-        return { ok: false as const, repaired: [] as string[] }
-      }),
+      preparedTelegramRuntimes === undefined
+        ? options.repairTelegramAgentRoutingRuntime().then((repaired) => ({ ok: true as const, repaired })).catch((error) => {
+            log.warn('[plugins/telegram] startup agent-routing repair failed:', error)
+            return { ok: false as const, repaired: [] as string[] }
+          })
+        : Promise.resolve({ ok: true as const, repaired: preparedTelegramRuntimes }),
     ])
     if (!isGatewayEnsureCurrent(generation)) return null
 
@@ -1326,6 +1329,25 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     options.pushGatewayLog('lifecycle', `starting requested on port ${options.gatewayHttpPort}`)
 
     const startupMaintenanceMode = options.startupMaintenanceMode ?? 'blocking'
+    let preparedTelegramRuntimes: string[] | undefined
+    if (startupMaintenanceMode !== 'blocking') {
+      try {
+        // Telegram's routing and native-command fixes must be on disk before
+        // OpenClaw loads its bundles. Keep this narrow repair active even when
+        // optional startup maintenance is disabled or deferred for speed.
+        preparedTelegramRuntimes = await options.repairTelegramAgentRoutingRuntime()
+        if (preparedTelegramRuntimes.length) {
+          const detail = `repaired agent-routing runtime in ${preparedTelegramRuntimes.length} install(s) before Gateway spawn`
+          log.info(`[plugins/telegram] ${detail}`)
+          options.pushGatewayLog('lifecycle', detail)
+        }
+      } catch (error) {
+        const detail = `pre-spawn agent-routing repair failed: ${String(error)}`
+        log.warn(`[plugins/telegram] ${detail}`)
+        options.pushGatewayLog('lifecycle', detail, 'warning')
+      }
+      if (!isGatewayEnsureCurrent(generation)) return false
+    }
     let maintenanceResult: GatewayStartupMaintenanceResult | null = null
     if (startupMaintenanceMode === 'blocking') {
       try {
@@ -1438,7 +1460,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         // Gateway's cold start or add another health request.
         void startupHealth.then((healthy) => {
           if (!healthy || !isGatewayEnsureCurrent(generation) || gatewayProcess !== startupChild) return null
-          return runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance').catch((error) => {
+          return runGatewayStartupMaintenance(generation, 'deferred gateway startup maintenance', preparedTelegramRuntimes).catch((error) => {
             log.warn('[gateway] deferred startup maintenance failed:', error)
             options.pushGatewayLog('lifecycle', `deferred startup maintenance failed: ${String(error)}`, 'warning')
             return null

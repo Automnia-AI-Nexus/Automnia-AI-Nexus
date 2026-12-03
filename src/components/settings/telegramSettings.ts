@@ -4,6 +4,7 @@ export const TELEGRAM_SETTINGS_STORAGE_KEY = 'automnia-telegram-settings-v1'
 
 export type TelegramNativeCommands = 'auto' | 'on' | 'off'
 export type TelegramStreamingMode = 'off' | 'partial' | 'block' | 'progress'
+export type TelegramStreamCommandText = 'status' | 'raw'
 export const TELEGRAM_STREAMING_MODE_OPTIONS = [
   { value: 'progress', label: 'Show progress updates' },
   { value: 'partial', label: 'Live answer preview' },
@@ -28,6 +29,8 @@ export type TelegramSettings = {
   nativeSkills: TelegramNativeCommands
   streamingMode: TelegramStreamingMode
   streamChunkMode: TelegramStreamChunkMode
+  streamCommandText: TelegramStreamCommandText
+  progressCommentary: boolean
   toolProgress: boolean
   linkPreview: boolean
   replyToMode: TelegramReplyToMode
@@ -39,6 +42,10 @@ export type TelegramSettings = {
   dmPolicy: TelegramDmPolicy
   allowFrom: string
   groupPolicy: TelegramGroupPolicy
+  groupAllowFrom: string
+  groupChatIds: string
+  groupRequireMention: boolean
+  customCommands: string
   historyLimit: number
   dmHistoryLimit: number
   textChunkLimit: number
@@ -58,27 +65,39 @@ export type TelegramSettings = {
   autoTopicLabel: boolean
   networkAutoSelectFamily: TelegramNetworkFamily
   networkDnsResultOrder: TelegramDnsResultOrder
+  networkDangerouslyAllowPrivateNetwork: boolean
+  execApprovalsEnabled: TelegramNativeCommands
+  execApprovalTarget: 'dm' | 'channel' | 'both'
+  execApprovalApprovers: string
+  execApprovalAgentFilter: string
+  execApprovalSessionFilter: string
   reactionNotifications: TelegramReactionNotifications
   reactionLevel: TelegramReactionLevel
   ackReactionScope: TelegramAckReactionScope
 }
 
 export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
-  nativeCommands: 'auto',
-  nativeSkills: 'auto',
+  nativeCommands: 'on',
+  nativeSkills: 'on',
   streamingMode: 'progress',
   streamChunkMode: 'length',
-  toolProgress: false,
+  streamCommandText: 'status',
+  progressCommentary: false,
+  toolProgress: true,
   linkPreview: true,
   replyToMode: 'off',
   inlineButtons: 'allowlist',
-  richMessages: false,
-  widgets: false,
+  richMessages: true,
+  widgets: true,
   markdownTableMode: 'off',
   responsePrefix: '',
   dmPolicy: 'pairing',
   allowFrom: '',
   groupPolicy: 'allowlist',
+  groupAllowFrom: '',
+  groupChatIds: '',
+  groupRequireMention: true,
+  customCommands: '',
   historyLimit: 50,
   dmHistoryLimit: 20,
   textChunkLimit: 4_000,
@@ -86,18 +105,24 @@ export const DEFAULT_TELEGRAM_SETTINGS: TelegramSettings = {
   errorPolicy: 'always',
   silentErrorReplies: false,
   configWrites: true,
-  sendMessage: false,
-  editMessage: false,
-  deleteMessage: false,
-  reactions: false,
-  sticker: false,
-  poll: false,
-  createForumTopic: false,
-  editForumTopic: false,
+  sendMessage: true,
+  editMessage: true,
+  deleteMessage: true,
+  reactions: true,
+  sticker: true,
+  poll: true,
+  createForumTopic: true,
+  editForumTopic: true,
   joinIntro: true,
   autoTopicLabel: true,
   networkAutoSelectFamily: 'on',
   networkDnsResultOrder: 'ipv4first',
+  networkDangerouslyAllowPrivateNetwork: false,
+  execApprovalsEnabled: 'auto',
+  execApprovalTarget: 'dm',
+  execApprovalApprovers: '',
+  execApprovalAgentFilter: '',
+  execApprovalSessionFilter: '',
   reactionNotifications: 'own',
   reactionLevel: 'minimal',
   ackReactionScope: 'group-mentions',
@@ -131,8 +156,32 @@ function boundedText(value: unknown, fallback: string, max: number): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, max)
 }
 
+function boundedMultilineText(value: unknown, fallback: string, max: number): string {
+  if (typeof value !== 'string') return fallback
+  // Keep newlines for the one-command-per-line editor while stripping controls.
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/\r\n?/gu, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/gu, ' ').split('\n').map((line) => line.trim()).join('\n').slice(0, max)
+}
+
 function telegramAllowFromEntries(value: string): string[] {
   return Array.from(new Set(value.split(/[\s,;]+/u).map((entry) => entry.trim()).filter(Boolean)))
+}
+
+function telegramStringArrayText(value: unknown): string {
+  return Array.isArray(value) ? value.map((entry) => String(entry).trim()).filter(Boolean).join(', ') : ''
+}
+
+function telegramCustomCommandsText(value: unknown): string {
+  if (!Array.isArray(value)) return ''
+  return value
+    .filter(isRecord)
+    .map((entry) => {
+      const command = boundedText(entry.command, '', 32).replace(/^\//u, '')
+      const description = boundedText(entry.description, '', 256)
+      return command && description ? `${command} ${description}` : ''
+    })
+    .filter(Boolean)
+    .join('\n')
 }
 
 export function telegramExplicitAllowFromText(value: string): string {
@@ -151,6 +200,8 @@ export function normalizeTelegramSettings(value: Partial<TelegramSettings> | nul
     nativeSkills: enumValue(input.nativeSkills, ['auto', 'on', 'off'], DEFAULT_TELEGRAM_SETTINGS.nativeSkills),
     streamingMode: enumValue(input.streamingMode, ['off', 'partial', 'block', 'progress'], DEFAULT_TELEGRAM_SETTINGS.streamingMode),
     streamChunkMode: enumValue(input.streamChunkMode, ['length', 'newline'], DEFAULT_TELEGRAM_SETTINGS.streamChunkMode),
+    streamCommandText: enumValue(input.streamCommandText, ['status', 'raw'], DEFAULT_TELEGRAM_SETTINGS.streamCommandText),
+    progressCommentary: booleanValue(input.progressCommentary, DEFAULT_TELEGRAM_SETTINGS.progressCommentary),
     toolProgress: booleanValue(input.toolProgress, DEFAULT_TELEGRAM_SETTINGS.toolProgress),
     linkPreview: booleanValue(input.linkPreview, DEFAULT_TELEGRAM_SETTINGS.linkPreview),
     replyToMode: enumValue(input.replyToMode, ['off', 'first', 'all'], DEFAULT_TELEGRAM_SETTINGS.replyToMode),
@@ -162,6 +213,10 @@ export function normalizeTelegramSettings(value: Partial<TelegramSettings> | nul
     dmPolicy: enumValue(input.dmPolicy, ['pairing', 'allowlist', 'open', 'disabled'], DEFAULT_TELEGRAM_SETTINGS.dmPolicy),
     allowFrom: boundedText(input.allowFrom, DEFAULT_TELEGRAM_SETTINGS.allowFrom, 2_000),
     groupPolicy: enumValue(input.groupPolicy, ['open', 'allowlist', 'disabled'], DEFAULT_TELEGRAM_SETTINGS.groupPolicy),
+    groupAllowFrom: boundedText(input.groupAllowFrom, DEFAULT_TELEGRAM_SETTINGS.groupAllowFrom, 2_000),
+    groupChatIds: boundedText(input.groupChatIds, DEFAULT_TELEGRAM_SETTINGS.groupChatIds, 2_000),
+    groupRequireMention: booleanValue(input.groupRequireMention, DEFAULT_TELEGRAM_SETTINGS.groupRequireMention),
+    customCommands: boundedMultilineText(input.customCommands, DEFAULT_TELEGRAM_SETTINGS.customCommands, 8_000),
     historyLimit: boundedNumber(input.historyLimit, DEFAULT_TELEGRAM_SETTINGS.historyLimit, 0, 200),
     dmHistoryLimit: boundedNumber(input.dmHistoryLimit, DEFAULT_TELEGRAM_SETTINGS.dmHistoryLimit, 0, 200),
     textChunkLimit: boundedNumber(input.textChunkLimit, DEFAULT_TELEGRAM_SETTINGS.textChunkLimit, 100, 4_096),
@@ -181,6 +236,12 @@ export function normalizeTelegramSettings(value: Partial<TelegramSettings> | nul
     autoTopicLabel: booleanValue(input.autoTopicLabel, DEFAULT_TELEGRAM_SETTINGS.autoTopicLabel),
     networkAutoSelectFamily: enumValue(input.networkAutoSelectFamily, ['on', 'off'], DEFAULT_TELEGRAM_SETTINGS.networkAutoSelectFamily),
     networkDnsResultOrder: enumValue(input.networkDnsResultOrder, ['ipv4first', 'verbatim'], DEFAULT_TELEGRAM_SETTINGS.networkDnsResultOrder),
+    networkDangerouslyAllowPrivateNetwork: booleanValue(input.networkDangerouslyAllowPrivateNetwork, DEFAULT_TELEGRAM_SETTINGS.networkDangerouslyAllowPrivateNetwork),
+    execApprovalsEnabled: enumValue(input.execApprovalsEnabled, ['auto', 'on', 'off'], DEFAULT_TELEGRAM_SETTINGS.execApprovalsEnabled),
+    execApprovalTarget: enumValue(input.execApprovalTarget, ['dm', 'channel', 'both'], DEFAULT_TELEGRAM_SETTINGS.execApprovalTarget),
+    execApprovalApprovers: boundedText(input.execApprovalApprovers, DEFAULT_TELEGRAM_SETTINGS.execApprovalApprovers, 2_000),
+    execApprovalAgentFilter: boundedText(input.execApprovalAgentFilter, DEFAULT_TELEGRAM_SETTINGS.execApprovalAgentFilter, 2_000),
+    execApprovalSessionFilter: boundedText(input.execApprovalSessionFilter, DEFAULT_TELEGRAM_SETTINGS.execApprovalSessionFilter, 2_000),
     reactionNotifications: enumValue(input.reactionNotifications, ['off', 'own', 'all'], DEFAULT_TELEGRAM_SETTINGS.reactionNotifications),
     reactionLevel: enumValue(input.reactionLevel, ['off', 'ack', 'minimal', 'extensive'], DEFAULT_TELEGRAM_SETTINGS.reactionLevel),
     ackReactionScope: enumValue(input.ackReactionScope, ['off', 'direct', 'all', 'group-all', 'group-mentions'], DEFAULT_TELEGRAM_SETTINGS.ackReactionScope),
@@ -207,17 +268,23 @@ function parseJsonObject(output: string): Record<string, unknown> | null {
   }
 }
 
+function telegramConfigFromRoot(root: Record<string, unknown>): Record<string, unknown> {
+  if (isRecord(root.telegram)) return root.telegram
+  const channels = recordAt(root, 'channels')
+  return isRecord(channels.telegram) ? channels.telegram : root
+}
+
 export function parseTelegramConfigOutput(output: string): Partial<TelegramSettings> | null {
   const root = parseJsonObject(output)
   if (!root) return null
-  const telegram = isRecord(root.telegram) ? root.telegram : recordAt(root, 'channels').telegram || root
-  if (!isRecord(telegram)) return null
+  const telegram = telegramConfigFromRoot(root)
   const commands = recordAt(telegram, 'commands')
   const streaming = recordAt(telegram, 'streaming')
   const preview = recordAt(streaming, 'preview')
   const progress = recordAt(streaming, 'progress')
   const capabilities = recordAt(telegram, 'capabilities')
   const actions = recordAt(telegram, 'actions')
+  const groups = recordAt(telegram, 'groups')
   const markdown = recordAt(telegram, 'markdown')
   const network = recordAt(telegram, 'network')
   const messages = isRecord(root.messages) ? root.messages : root.ackReactionScope !== undefined ? root : {}
@@ -241,6 +308,8 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
   setEnum('streamingMode', streaming.mode, ['off', 'partial', 'block', 'progress'] as const)
   setEnum('streamChunkMode', streaming.chunkMode, ['length', 'newline'] as const)
   const previewMode = isTelegramPreviewStreamingMode(streaming.mode)
+  setEnum('streamCommandText', previewMode ? preview.commandText : progress.commandText, ['status', 'raw'] as const)
+  setBoolean('progressCommentary', progress.commentary)
   result.toolProgress = booleanValue(previewMode ? preview.toolProgress : progress.toolProgress, telegramToolProgressDefault(streaming.mode))
   setBoolean('linkPreview', telegram.linkPreview)
   setEnum('replyToMode', telegram.replyToMode, ['off', 'first', 'all'] as const)
@@ -254,6 +323,20 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
     result.allowFrom = telegram.allowFrom.map((entry) => String(entry).trim()).filter(Boolean).join(', ')
   }
   setEnum('groupPolicy', telegram.groupPolicy, ['open', 'allowlist', 'disabled'] as const)
+  if (Array.isArray(telegram.groupAllowFrom)) result.groupAllowFrom = telegramStringArrayText(telegram.groupAllowFrom)
+  const configuredGroupIds = Object.keys(groups)
+  result.groupChatIds = configuredGroupIds.join(', ')
+  const groupMentionValues = configuredGroupIds
+    .map((id) => groups[id])
+    .filter(isRecord)
+    .map((group) => group.requireMention)
+    .filter((value): value is boolean => typeof value === 'boolean')
+  if (typeof groups['*'] === 'object' && groups['*'] !== null && typeof (groups['*'] as Record<string, unknown>).requireMention === 'boolean') {
+    result.groupRequireMention = (groups['*'] as Record<string, unknown>).requireMention as boolean
+  } else if (groupMentionValues.length && groupMentionValues.every((value) => value === groupMentionValues[0])) {
+    result.groupRequireMention = groupMentionValues[0]
+  }
+  result.customCommands = telegramCustomCommandsText(telegram.customCommands)
   setNumber('historyLimit', telegram.historyLimit, 0, 200)
   setNumber('dmHistoryLimit', telegram.dmHistoryLimit, 0, 200)
   setNumber('textChunkLimit', telegram.textChunkLimit, 100, 4_096)
@@ -275,10 +358,88 @@ export function parseTelegramConfigOutput(output: string): Partial<TelegramSetti
   if (network.autoSelectFamily === true) result.networkAutoSelectFamily = 'on'
   else if (network.autoSelectFamily === false) result.networkAutoSelectFamily = 'off'
   setEnum('networkDnsResultOrder', network.dnsResultOrder, ['ipv4first', 'verbatim'] as const)
+  result.networkDangerouslyAllowPrivateNetwork = booleanValue(
+    network.dangerouslyAllowPrivateNetwork,
+    DEFAULT_TELEGRAM_SETTINGS.networkDangerouslyAllowPrivateNetwork,
+  )
+  const execApprovals = recordAt(telegram, 'execApprovals')
+  if (execApprovals.enabled === true) result.execApprovalsEnabled = 'on'
+  else if (execApprovals.enabled === false) result.execApprovalsEnabled = 'off'
+  else setEnum('execApprovalsEnabled', execApprovals.enabled, ['auto', 'on', 'off'] as const)
+  setEnum('execApprovalTarget', execApprovals.target, ['dm', 'channel', 'both'] as const)
+  if (Array.isArray(execApprovals.approvers)) result.execApprovalApprovers = telegramStringArrayText(execApprovals.approvers)
+  if (Array.isArray(execApprovals.agentFilter)) result.execApprovalAgentFilter = telegramStringArrayText(execApprovals.agentFilter)
+  if (Array.isArray(execApprovals.sessionFilter)) result.execApprovalSessionFilter = telegramStringArrayText(execApprovals.sessionFilter)
   setEnum('reactionNotifications', telegram.reactionNotifications, ['off', 'own', 'all'] as const)
   setEnum('reactionLevel', telegram.reactionLevel, ['off', 'ack', 'minimal', 'extensive'] as const)
   setEnum('ackReactionScope', messages.ackReactionScope, ['off', 'direct', 'all', 'group-all', 'group-mentions'] as const)
   return result
+}
+
+/**
+ * Resolve the visible draft separately from the effective Gateway baseline.
+ * Automnia enables its supported beta/action defaults, while OpenClaw keeps a
+ * few of those opt-in by default. Retain explicit Gateway opt-outs and report
+ * the true live baseline so Save writes the requested defaults when needed.
+ */
+export function telegramSettingsFromGatewayConfig(
+  savedSettings: Partial<TelegramSettings> | null | undefined,
+  telegramOutput: string,
+  messagesOutput: string,
+): { settings: TelegramSettings; gatewaySettings: TelegramSettings } | null {
+  const telegramRoot = parseJsonObject(telegramOutput)
+  const messagesRoot = parseJsonObject(messagesOutput)
+  if (!telegramRoot) return null
+  const telegramConfig = telegramConfigFromRoot(telegramRoot)
+  const parsedTelegram = parseTelegramConfigOutput(telegramOutput)
+  if (!parsedTelegram) return null
+  const parsedMessages = messagesRoot ? parseTelegramConfigOutput(messagesOutput) || {} : {}
+  const parsedReactionSetting = parsedMessages.ackReactionScope === undefined
+    ? {}
+    : { ackReactionScope: parsedMessages.ackReactionScope }
+  const streaming = recordAt(telegramConfig, 'streaming')
+  const activeStreamConfig = isTelegramPreviewStreamingMode(streaming.mode)
+    ? recordAt(streaming, 'preview')
+    : recordAt(streaming, 'progress')
+  const commands = recordAt(telegramConfig, 'commands')
+  const actions = recordAt(telegramConfig, 'actions')
+  const settings = normalizeTelegramSettings({
+    ...savedSettings,
+    ...parsedTelegram,
+    ...(!Array.isArray(telegramConfig.allowFrom) ? { allowFrom: '' } : {}),
+    ...(!Array.isArray(telegramConfig.groupAllowFrom) ? { groupAllowFrom: '' } : {}),
+    ...(parsedTelegram.nativeCommands === undefined ? { nativeCommands: DEFAULT_TELEGRAM_SETTINGS.nativeCommands } : {}),
+    ...(parsedTelegram.nativeSkills === undefined ? { nativeSkills: DEFAULT_TELEGRAM_SETTINGS.nativeSkills } : {}),
+    ...(typeof telegramConfig.richMessages !== 'boolean' ? { richMessages: DEFAULT_TELEGRAM_SETTINGS.richMessages } : {}),
+    ...(typeof telegramConfig.widgets !== 'boolean' ? { widgets: DEFAULT_TELEGRAM_SETTINGS.widgets } : {}),
+    ...(typeof actions.sendMessage !== 'boolean' ? { sendMessage: DEFAULT_TELEGRAM_SETTINGS.sendMessage } : {}),
+    ...(typeof actions.editMessage !== 'boolean' ? { editMessage: DEFAULT_TELEGRAM_SETTINGS.editMessage } : {}),
+    ...(typeof actions.deleteMessage !== 'boolean' ? { deleteMessage: DEFAULT_TELEGRAM_SETTINGS.deleteMessage } : {}),
+    ...(typeof actions.reactions !== 'boolean' ? { reactions: DEFAULT_TELEGRAM_SETTINGS.reactions } : {}),
+    ...(typeof actions.sticker !== 'boolean' ? { sticker: DEFAULT_TELEGRAM_SETTINGS.sticker } : {}),
+    ...(typeof actions.poll !== 'boolean' ? { poll: DEFAULT_TELEGRAM_SETTINGS.poll } : {}),
+    ...(typeof actions.createForumTopic !== 'boolean' ? { createForumTopic: DEFAULT_TELEGRAM_SETTINGS.createForumTopic } : {}),
+    ...(typeof actions.editForumTopic !== 'boolean' ? { editForumTopic: DEFAULT_TELEGRAM_SETTINGS.editForumTopic } : {}),
+    ...(typeof activeStreamConfig.toolProgress !== 'boolean' ? { toolProgress: DEFAULT_TELEGRAM_SETTINGS.toolProgress } : {}),
+    ...parsedReactionSetting,
+  })
+  const gatewaySettings = normalizeTelegramSettings({
+    ...parsedTelegram,
+    ...parsedReactionSetting,
+    ...(commands.native === undefined ? { nativeCommands: 'auto' } : {}),
+    ...(commands.nativeSkills === undefined ? { nativeSkills: 'auto' } : {}),
+    ...(typeof telegramConfig.richMessages !== 'boolean' ? { richMessages: false } : {}),
+    ...(typeof telegramConfig.widgets !== 'boolean' ? { widgets: false } : {}),
+    ...(typeof actions.sendMessage !== 'boolean' ? { sendMessage: false } : {}),
+    ...(typeof actions.editMessage !== 'boolean' ? { editMessage: false } : {}),
+    ...(typeof actions.deleteMessage !== 'boolean' ? { deleteMessage: false } : {}),
+    ...(typeof actions.reactions !== 'boolean' ? { reactions: false } : {}),
+    ...(typeof actions.sticker !== 'boolean' ? { sticker: false } : {}),
+    ...(typeof actions.poll !== 'boolean' ? { poll: false } : {}),
+    ...(typeof actions.createForumTopic !== 'boolean' ? { createForumTopic: false } : {}),
+    ...(typeof actions.editForumTopic !== 'boolean' ? { editForumTopic: false } : {}),
+  })
+  return { settings, gatewaySettings }
 }
 
 export function readTelegramSettings(): TelegramSettings {
@@ -297,7 +458,8 @@ export function saveTelegramSettings(settings: TelegramSettings): void {
 }
 
 type TelegramSettingKey = keyof TelegramSettings
-type TelegramSettingValue = string | number | boolean | string[]
+type TelegramCustomCommand = { command: string; description: string }
+type TelegramSettingValue = string | number | boolean | string[] | TelegramCustomCommand[] | Record<string, unknown>
 type TelegramSettingPath = string | ((settings: TelegramSettings) => string)
 type TelegramSettingDefinition = {
   key: TelegramSettingKey
@@ -310,6 +472,8 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'nativeSkills', path: 'channels.telegram.commands.nativeSkills', read: (settings) => settings.nativeSkills === 'on' ? true : settings.nativeSkills === 'off' ? false : 'auto' },
   { key: 'streamingMode', path: 'channels.telegram.streaming.mode', read: (settings) => settings.streamingMode },
   { key: 'streamChunkMode', path: 'channels.telegram.streaming.chunkMode', read: (settings) => settings.streamChunkMode },
+  { key: 'streamCommandText', path: (settings) => isTelegramPreviewStreamingMode(settings.streamingMode) ? 'channels.telegram.streaming.preview.commandText' : 'channels.telegram.streaming.progress.commandText', read: (settings) => settings.streamCommandText },
+  { key: 'progressCommentary', path: 'channels.telegram.streaming.progress.commentary', read: (settings) => settings.progressCommentary },
   { key: 'toolProgress', path: (settings) => telegramToolProgressConfigPath(settings.streamingMode), read: (settings) => settings.toolProgress },
   { key: 'linkPreview', path: 'channels.telegram.linkPreview', read: (settings) => settings.linkPreview },
   { key: 'replyToMode', path: 'channels.telegram.replyToMode', read: (settings) => settings.replyToMode },
@@ -321,6 +485,9 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'dmPolicy', path: 'channels.telegram.dmPolicy', read: (settings) => settings.dmPolicy },
   { key: 'allowFrom', path: 'channels.telegram.allowFrom', read: (settings) => telegramAllowFromEntries(normalizeTelegramAllowFromText(settings.allowFrom, settings.dmPolicy)) },
   { key: 'groupPolicy', path: 'channels.telegram.groupPolicy', read: (settings) => settings.groupPolicy },
+  { key: 'groupAllowFrom', path: 'channels.telegram.groupAllowFrom', read: (settings) => telegramGroupAllowFromEntries(settings.groupAllowFrom) },
+  { key: 'groupChatIds', path: 'channels.telegram.groups', read: (settings) => telegramGroupRegistryValue(settings.groupChatIds, settings.groupRequireMention) },
+  { key: 'customCommands', path: 'channels.telegram.customCommands', read: (settings) => telegramCustomCommandEntries(settings.customCommands) },
   { key: 'historyLimit', path: 'channels.telegram.historyLimit', read: (settings) => settings.historyLimit },
   { key: 'dmHistoryLimit', path: 'channels.telegram.dmHistoryLimit', read: (settings) => settings.dmHistoryLimit },
   { key: 'textChunkLimit', path: 'channels.telegram.textChunkLimit', read: (settings) => settings.textChunkLimit },
@@ -342,10 +509,66 @@ const TELEGRAM_SETTING_DEFINITIONS: TelegramSettingDefinition[] = [
   { key: 'autoTopicLabel', path: 'channels.telegram.autoTopicLabel.enabled', read: (settings) => settings.autoTopicLabel },
   { key: 'networkAutoSelectFamily', path: 'channels.telegram.network.autoSelectFamily', read: (settings) => settings.networkAutoSelectFamily === 'on' },
   { key: 'networkDnsResultOrder', path: 'channels.telegram.network.dnsResultOrder', read: (settings) => settings.networkDnsResultOrder },
+  { key: 'networkDangerouslyAllowPrivateNetwork', path: 'channels.telegram.network.dangerouslyAllowPrivateNetwork', read: (settings) => settings.networkDangerouslyAllowPrivateNetwork },
+  { key: 'execApprovalsEnabled', path: 'channels.telegram.execApprovals.enabled', read: (settings) => settings.execApprovalsEnabled === 'on' ? true : settings.execApprovalsEnabled === 'off' ? false : 'auto' },
+  { key: 'execApprovalTarget', path: 'channels.telegram.execApprovals.target', read: (settings) => settings.execApprovalTarget },
+  { key: 'execApprovalApprovers', path: 'channels.telegram.execApprovals.approvers', read: (settings) => telegramNumericIdEntries(settings.execApprovalApprovers, 'execApprovalApprovers') },
+  { key: 'execApprovalAgentFilter', path: 'channels.telegram.execApprovals.agentFilter', read: (settings) => telegramFilterEntries(settings.execApprovalAgentFilter, 'execApprovalAgentFilter') },
+  { key: 'execApprovalSessionFilter', path: 'channels.telegram.execApprovals.sessionFilter', read: (settings) => telegramFilterEntries(settings.execApprovalSessionFilter, 'execApprovalSessionFilter') },
   { key: 'reactionNotifications', path: 'channels.telegram.reactionNotifications', read: (settings) => settings.reactionNotifications },
   { key: 'reactionLevel', path: 'channels.telegram.reactionLevel', read: (settings) => settings.reactionLevel },
   { key: 'ackReactionScope', path: 'messages.ackReactionScope', read: (settings) => settings.ackReactionScope },
 ]
+
+function telegramNumericIdEntries(value: string, key: string): string[] {
+  const entries = value.split(/[\s,;]+/u).map((entry) => entry.trim()).filter(Boolean).map((entry) => entry.replace(/^tg:/iu, ''))
+  if (entries.some((entry) => !/^[1-9]\d{0,19}$/u.test(entry))) {
+    throw new Error(`${key} must contain positive numeric Telegram user IDs.`)
+  }
+  return Array.from(new Set(entries))
+}
+
+function telegramGroupAllowFromEntries(value: string): string[] {
+  const entries = value.split(/[\s,;]+/u).map((entry) => entry.trim()).filter(Boolean)
+  const normalized = entries.map((entry) => entry.replace(/^(?:telegram|tg):/iu, ''))
+  if (normalized.some((entry) => entry !== '*' && !/^[1-9]\d{0,19}$/u.test(entry))) {
+    throw new Error('groupAllowFrom must contain positive numeric Telegram user IDs or * for any sender.')
+  }
+  return Array.from(new Set(normalized))
+}
+
+function telegramGroupRegistryValue(value: string, requireMention: boolean): Record<string, unknown> {
+  const entries = value.split(/[\s,;]+/u).map((entry) => entry.trim()).filter(Boolean)
+  if (entries.some((entry) => entry !== '*' && !/^-?[1-9]\d{0,19}$/u.test(entry))) {
+    throw new Error('Group chat IDs must be negative numeric Telegram chat IDs, or * for every group.')
+  }
+  return Object.fromEntries(Array.from(new Set(entries)).map((id) => [id, { requireMention }]))
+}
+
+function telegramFilterEntries(value: string, key: string): string[] {
+  const entries = value.split(/[\n,;]+/u).map((entry) => entry.trim()).filter(Boolean)
+  if (entries.some((entry) => entry.length > 160 || /[\u0000-\u001f\u007f-\u009f]/u.test(entry))) {
+    throw new Error(`${key} contains an invalid or overlong filter.`)
+  }
+  return Array.from(new Set(entries))
+}
+
+function telegramCustomCommandEntries(value: string): TelegramCustomCommand[] {
+  const lines = value.split('\n').map((line) => line.trim()).filter(Boolean)
+  const seen = new Set<string>()
+  return lines.map((line) => {
+    const match = /^\/?([a-z0-9_]{1,32})\s+(.+)$/iu.exec(line)
+    if (!match) throw new Error('Custom Telegram commands must use one line each: command description.')
+    const command = match[1].toLowerCase()
+    const description = match[2].trim()
+    if (!description || description.length > 256 || /[\u0000-\u001f\u007f-\u009f]/u.test(description)) {
+      throw new Error('Custom Telegram command descriptions must be 1 to 256 printable characters.')
+    }
+    if (seen.has(command)) throw new Error(`Custom Telegram command /${command} appears more than once.`)
+    seen.add(command)
+    return { command, description }
+  })
+}
 
 export function telegramSettingCommandEntries(settings: TelegramSettings): Array<{ key: TelegramSettingKey; command: string }> {
   const normalized = normalizeTelegramSettings(settings)

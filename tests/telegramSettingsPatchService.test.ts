@@ -12,6 +12,83 @@ test('server applies Telegram work-update setting to the active OpenClaw stream 
   assert.deepEqual(preview.patch, { channels: { telegram: { streaming: { preview: { toolProgress: false } } } } })
 })
 
+test('server applies all Telegram feature controls to their supported OpenClaw paths', () => {
+  const payload = buildTelegramSettingsConfigPayload({
+    streamingMode: 'partial',
+    streamCommandText: 'raw',
+    progressCommentary: true,
+    groupAllowFrom: 'tg:123456789, telegram:987654321',
+    customCommands: 'backup Create a backup\ngenerate Create an image',
+    networkDangerouslyAllowPrivateNetwork: false,
+    execApprovalsEnabled: 'auto',
+    execApprovalTarget: 'both',
+    execApprovalApprovers: '123456789',
+    execApprovalAgentFilter: 'main',
+    execApprovalSessionFilter: 'agent:main:telegram:*',
+  }, [
+    'streamCommandText', 'progressCommentary', 'groupAllowFrom', 'customCommands',
+    'networkDangerouslyAllowPrivateNetwork', 'execApprovalsEnabled', 'execApprovalTarget',
+    'execApprovalApprovers', 'execApprovalAgentFilter', 'execApprovalSessionFilter',
+  ])
+
+  assert.deepEqual(payload.batch, [
+    { path: 'channels.telegram.streaming.preview.commandText', value: 'raw' },
+    { path: 'channels.telegram.streaming.progress.commentary', value: true },
+    { path: 'channels.telegram.groupAllowFrom', value: ['123456789', '987654321'] },
+    { path: 'channels.telegram.customCommands', value: [
+      { command: 'backup', description: 'Create a backup' },
+      { command: 'generate', description: 'Create an image' },
+    ] },
+    { path: 'channels.telegram.network.dangerouslyAllowPrivateNetwork', value: false },
+    { path: 'channels.telegram.execApprovals.enabled', value: 'auto' },
+    { path: 'channels.telegram.execApprovals.target', value: 'both' },
+    { path: 'channels.telegram.execApprovals.approvers', value: ['123456789'] },
+    { path: 'channels.telegram.execApprovals.agentFilter', value: ['main'] },
+    { path: 'channels.telegram.execApprovals.sessionFilter', value: ['agent:main:telegram:*'] },
+  ])
+  assert.ok(payload.replacePaths.includes('channels.telegram.customCommands'))
+  assert.ok(payload.replacePaths.includes('channels.telegram.groupAllowFrom'))
+})
+
+test('Telegram group sender settings normalize supported prefixes and the wildcard', () => {
+  const payload = buildTelegramSettingsConfigPayload({ groupAllowFrom: 'tg:123456789, *, telegram:987654321' }, ['groupAllowFrom'])
+  assert.deepEqual(payload.batch, [{ path: 'channels.telegram.groupAllowFrom', value: ['123456789', '*', '987654321'] }])
+})
+
+test('server updates the Telegram group allowlist and preserves settings for retained chats', () => {
+  const payload = buildTelegramSettingsConfigPayload({
+    groupChatIds: '-1001234567890, -1009876543210',
+    groupRequireMention: false,
+  }, ['groupChatIds'], {
+    '-1001234567890': { systemPrompt: 'Keep this room prompt.', requireMention: true },
+    '-1000000000000': { systemPrompt: 'This room is being removed.' },
+  })
+
+  assert.deepEqual(payload.batch, [{
+    path: 'channels.telegram.groups',
+    value: {
+      '-1001234567890': { systemPrompt: 'Keep this room prompt.', requireMention: false },
+      '-1009876543210': { requireMention: false },
+    },
+  }])
+  assert.deepEqual(payload.replacePaths, ['channels.telegram.groups'])
+})
+
+test('server rejects invalid Telegram group IDs, custom commands, and approval user IDs', () => {
+  assert.throws(
+    () => buildTelegramSettingsConfigPayload({ groupChatIds: 'not-a-chat' }, ['groupChatIds']),
+    /Group chat IDs must be negative numeric Telegram chat IDs/,
+  )
+  assert.throws(
+    () => buildTelegramSettingsConfigPayload({ customCommands: 'backup' }, ['customCommands']),
+    /one line each: command description/,
+  )
+  assert.throws(
+    () => buildTelegramSettingsConfigPayload({ execApprovalApprovers: '@owner' }, ['execApprovalApprovers']),
+    /positive numeric Telegram user IDs/,
+  )
+})
+
 test('server validates Telegram patch values and keeps open DM allowlists atomic', () => {
   assert.throws(
     () => buildTelegramSettingsConfigPayload({ toolProgress: 'yes' }, ['toolProgress']),

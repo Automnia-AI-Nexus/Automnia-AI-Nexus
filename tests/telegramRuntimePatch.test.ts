@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { ScriptTarget, transpileModule } from 'typescript'
+import { telegramRuntimeRepairFiles } from '../server/services/plugins/telegramRuntimeRepairFiles'
 import {
   TELEGRAM_AGENT_ROUTING_HELPER,
   TELEGRAM_PROGRESS_STATUS_HELPER,
@@ -75,7 +77,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
   assert.match(controlPlane, /hasNativeCommandShape/)
-  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 24/)
+  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
   assert.match(controlPlane, /resolveTelegramInboundBody/)
@@ -84,7 +86,31 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.match(controlPlane, /const duplicate = \/duplicate\|already\[-_ \]\?handled\/i/)
   assert.match(controlPlane, /if \(!next\.includes\('turn\.telegramProgressStatus\?\.toolStart\(toolName\);'\)\)/)
   assert.match(controlPlane, /dedupeTelegramProgressHooks\(next\)/)
-  assert.match(controlPlane, /turn\.telegramProgressStatus\?\.start\(\);/)
+  assert.match(controlPlane, /\$\{dispatchTurnAlias\}\.telegramProgressStatus\?\.start\(\);/)
+})
+
+test('Telegram runtime repair discovery includes the native command bundle', async () => {
+  const activeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-telegram-runtime-'))
+  const distRoot = path.join(activeRoot, 'dist')
+  fs.mkdirSync(distRoot)
+  for (const name of [
+    'bot-message-sample.mjs',
+    'transport-status-sample.mjs',
+    'telegram-ingress-worker.mjs',
+    'unrelated-runtime.mjs',
+  ]) {
+    fs.writeFileSync(path.join(distRoot, name), '')
+  }
+  try {
+    const files = (await telegramRuntimeRepairFiles(activeRoot)).map((file) => path.basename(file)).sort()
+    assert.deepEqual(files, [
+      'bot-message-sample.mjs',
+      'telegram-ingress-worker.mjs',
+      'transport-status-sample.mjs',
+    ])
+  } finally {
+    fs.rmSync(activeRoot, { recursive: true, force: true })
+  }
 })
 
 test('the bundled OpenClaw shape exposes the routing and native-command insertion contracts', () => {
@@ -120,7 +146,10 @@ test('the bundled OpenClaw shape exposes the routing and native-command insertio
   assert.ok(earlyRouteIndex >= 0 && targetSessionIndex > earlyRouteIndex, 'agent route selection should precede target session resolution')
   assert.match(botMessageBundle, /\.rawBody = automniaTelegramAgentRoute\.rawBody/)
   assert.match(botMessageBundle, /\.bodyText = withTelegramAgentRouteContext\(\{ config:/)
-  assert.match(patchedTelegramCommandBundle, /if \(n && ![\w$]+\.some\(\(command\) => normalizeTelegramCommandName\(command\.name\) === "agents"\)\) [\w$]+\.command\("agents", runAutomniaTelegramAgentsCommand\)/)
+  assert.match(patchedTelegramCommandBundle, /\.command\("agents", runAutomniaTelegramAgentsCommand\)/)
+  assert.match(patchedTelegramCommandBundle, /\.command\("agent", runAutomniaTelegramAgentsCommand\)/)
+  assert.match(patchedTelegramCommandBundle, /AUTOMNIA_TELEGRAM_AGENT_ALIAS_MENU_PATCH/)
+  assert.match(patchedTelegramCommandBundle, /command: "agent", description: "List or switch Automnia agents"/)
   assert.doesNotMatch([...botMessagePatch.warnings, ...telegramCommandPatch.warnings].join('\n'), /\[plugins\/telegram\].*patch skipped/)
   assert.match(telegramCommandBundle, /const registerTelegramNativeCommands =/)
   assert.match(telegramCommandBundle, /buildPluginTelegramMenuCommands/)
@@ -163,6 +192,8 @@ test('Telegram status helper serializes safe phase updates and leaves a final st
   })
   assert.ok(status)
   await status.start()
+  assert.match(updates[0] || '', /Automnia status: Thinking/)
+  assert.match(updates[0] || '', /Current action: The agent is preparing a response and checking the next step\./)
   await status.toolStart('exec')
   await status.finalize('done', 'Final answer delivered below.')
   assert.equal(stopped, true)
@@ -226,12 +257,22 @@ test('a stalled Telegram status API cannot hold the agent dispatch or finalizati
   assert.ok(Date.now() - startTime < 1_000)
 })
 
-test('Telegram dispatch does not wait for a status preview, including previously patched bundles', () => {
-  const oldBundle = `${botMessageBundle}\nawait turn.telegramProgressStatus?.start();`
-  const patched = patchTelegramBundle(oldBundle)
-  assert.match(patched, /turn\.telegramProgressStatus\?\.start\(\);/)
-  assert.doesNotMatch(patched, /await turn\.telegramProgressStatus\?\.start\(\);/)
-  assert.doesNotMatch(patchTelegramBundle(patched), /await turn\.telegramProgressStatus\?\.start\(\);/)
+test('Telegram dispatch sends its first status before model work, including previously patched bundles', () => {
+  const start = botMessageBundle.indexOf('async function runTelegramDispatchTurn(')
+  const end = botMessageBundle.indexOf('//#endregion', start)
+  assert.ok(start >= 0 && end > start)
+  const dispatch = botMessageBundle.slice(start, end)
+  const awaitedStart = /await ([\w$]+\.telegramProgressStatus\?\.start\(\));/
+  assert.match(dispatch, awaitedStart)
+
+  const previouslyPatchedBundle = botMessageBundle.replace(awaitedStart, '$1;')
+  const repaired = patchTelegramBundle(previouslyPatchedBundle)
+  const repairedStart = repaired.indexOf('async function runTelegramDispatchTurn(')
+  const repairedEnd = repaired.indexOf('//#endregion', repairedStart)
+  const repairedDispatch = repaired.slice(repairedStart, repairedEnd)
+  assert.match(repairedDispatch, awaitedStart)
+  assert.doesNotMatch(repairedDispatch, /^[\t ]*(?!await[\t ])[\w$]+\.telegramProgressStatus\?\.start\(\);$/mu)
+  assert.equal(patchTelegramBundle(repaired), repaired)
 })
 
 test('repeated runtime repair does not duplicate the inbound agent routing context', () => {
