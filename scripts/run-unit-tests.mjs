@@ -2,6 +2,7 @@
 import { readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 
 const root = process.cwd()
 const testsRoot = path.join(root, 'tests')
@@ -47,6 +48,8 @@ const args = [
   ] : []),
   '--import',
   'tsx',
+  '--import',
+  pathToFileURL(path.join(root, 'scripts', 'register-css-loader.mjs')).href,
   '--test',
   ...tests,
 ]

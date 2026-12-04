@@ -117,8 +117,8 @@ for (const command of order) {
 assert.match(publicRelease, /tags:\s*\n\s*- 'v\*'/, 'version tags must trigger the dedicated public release workflow')
 assert.match(publicRelease, /workflow_dispatch:/, 'public release workflow must support a build-only manual verification run')
 assert.match(publicRelease, /publish-updates:[\s\S]*?if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*\}\}/, 'manual installer verification must never publish production aliases')
-assert.ok(publicRelease.includes("(github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true')"), 'unsigned installer policy must stay guarded by the exact v1.0.28 through v1.0.31 tags')
-assert.match(publicRelease, /AUTOMNIA_RELEASE_REQUIRE_SIGNING:[^\r\n]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_31/, 'distribution-signing evidence may be skipped only for an explicitly enabled version-specific exception')
+assert.ok(publicRelease.includes("(github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')"), 'unsigned installer policy must stay guarded by the exact v1.0.28 through v1.0.32 tags')
+assert.match(publicRelease, /AUTOMNIA_RELEASE_REQUIRE_SIGNING:[^\r\n]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_32/, 'distribution-signing evidence may be skipped only for an explicitly enabled version-specific exception')
 assert.match(publicRelease, /AUTOMNIA_UPDATE_REQUIRE_SIGNING:\s*'1'/, 'public releases must fail closed without update signing')
 assert.match(publicRelease, /AUTOMNIA_UPDATE_REQUIRE_EMBEDDED_CONFIG:\s*'1'/, 'public release builds must verify the embedded updater trust configuration')
 assert.match(publicRelease, /AUTOMNIA_SKIP_PLATFORM_SIGNING:[^\r\n]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_31/, 'platform signing may be skipped only for manual candidates or an explicitly enabled version tag')
@@ -163,6 +163,16 @@ assert.match(updatePromotion, /AUTOMNIA_UPDATE_CHANNEL:\s*\$\{\{\s*inputs\.chann
 assert.match(updatePromotion, /node scripts\/publish-update-channel\.cjs verify/, 'rollout promotion must verify the original signed release')
 assert.match(updatePromotion, /node scripts\/publish-update-channel\.cjs promote/, 'rollout promotion must update both buckets')
 assert.match(publicRelease, /AUTOMNIA_INSTALLER_BUCKET/, 'public release must publish customer installers to the configured private bucket')
+const privateInstallerDestinations = [
+  '"$windows_installer" "gs://$INSTALLER_BUCKET/releases/current/windows/Automnia-Setup-x64.exe"',
+  '"$mac_x64" "gs://$INSTALLER_BUCKET/releases/current/macos/Automnia-AI-Nexus-x64.dmg"',
+  '"$mac_arm64" "gs://$INSTALLER_BUCKET/releases/current/macos/Automnia-AI-Nexus-arm64.dmg"',
+  '"$linux_appimage" "gs://$INSTALLER_BUCKET/releases/current/linux/Automnia-AI-Nexus-x86_64.AppImage"',
+  '"$linux_deb" "gs://$INSTALLER_BUCKET/releases/current/linux/Automnia-AI-Nexus-x86_64.deb"',
+]
+for (const destination of privateInstallerDestinations) {
+  assert.ok(publicRelease.includes(destination), `private installer bucket must publish ${destination}`)
+}
 assert.match(publicRelease, /AUTOMNIA_WINDOWS_INSTALLER=%s\\nAUTOMNIA_MAC_X64=%s\\nAUTOMNIA_MAC_ARM64=%s\\nAUTOMNIA_LINUX_APPIMAGE=%s\\nAUTOMNIA_LINUX_DEB=%s\\n[\s\S]*>> "\$GITHUB_ENV"/, 'all installer paths must persist between the private and public publication steps')
 assert.match(publicRelease, /"\$AUTOMNIA_WINDOWS_INSTALLER" "gs:\/\/\$PUBLIC_DOWNLOAD_BUCKET\/releases\/current\/Automnia-Setup-x64\.exe"/, 'public download aliases must use the persisted Windows installer path')
 assert.match(publicRelease, /"\$AUTOMNIA_MAC_X64" "gs:\/\/\$PUBLIC_DOWNLOAD_BUCKET\/releases\/current\/Automnia-AI-Nexus-x64\.dmg"/, 'public download aliases must use the persisted Intel macOS installer path')

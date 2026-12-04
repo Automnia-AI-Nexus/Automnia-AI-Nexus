@@ -84,6 +84,14 @@ test('server rejects invalid Telegram group IDs, custom commands, and approval u
     /one line each: command description/,
   )
   assert.throws(
+    () => buildTelegramSettingsConfigPayload({ customCommands: 'backup Create\u0000a backup' }, ['customCommands']),
+    /printable characters/,
+  )
+  assert.throws(
+    () => buildTelegramSettingsConfigPayload({ execApprovalAgentFilter: 'main\u0000' }, ['execApprovalAgentFilter']),
+    /Invalid or overlong Telegram execApprovalAgentFilter filter/,
+  )
+  assert.throws(
     () => buildTelegramSettingsConfigPayload({ execApprovalApprovers: '@owner' }, ['execApprovalApprovers']),
     /positive numeric Telegram user IDs/,
   )

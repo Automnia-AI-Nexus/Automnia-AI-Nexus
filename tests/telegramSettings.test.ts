@@ -50,6 +50,12 @@ test('Telegram settings normalize unsafe or out-of-range drafts to supported val
   assert.equal(settings.networkAutoSelectFamily, DEFAULT_TELEGRAM_SETTINGS.networkAutoSelectFamily)
 })
 
+test('Telegram multiline drafts strip controls while preserving one command per line', () => {
+  const settings = normalizeTelegramSettings({ customCommands: 'backup Create\u0000a backup\r\ngenerate Make a report' })
+
+  assert.equal(settings.customCommands, 'backup Create a backup\ngenerate Make a report')
+})
+
 test('Telegram beta surfaces and supported actions are enabled in the recommended defaults', () => {
   const defaults = normalizeTelegramSettings(null)
 

@@ -8,7 +8,7 @@
 
 Create one capable general agent or assemble a team of specialists. Give each agent a role, model, workspace, tools, and rules. Launch missions, schedule recurring work, and follow activity from a live operations view.
 
-<p><a href="#run-automnia-from-source">Quick start</a> · <a href="#whats-new-in-1031">What’s new in 1.0.31</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/BETA_SUPPORT.md">Support</a></p>
+<p><a href="#run-automnia-from-source">Quick start</a> · <a href="#whats-new-in-1032">What’s new in 1.0.32</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/BETA_SUPPORT.md">Support</a></p>
 
 </div>
 
@@ -39,17 +39,16 @@ The desktop app and control plane run locally. Agents can use local or hosted mo
 
 What an agent can do depends on the selected model, connected tools, workspace access, and the rules you configure.
 
-## What’s new in 1.0.31
+## What’s new in 1.0.32
 
-**Coordinate agents with clearer controls and keep long-running workspaces more reliable.**
+**A more polished workspace, with stronger Agent Chat and Gateway reliability.**
 
-- Configure agent approval modes and tools with a clearer security setup.
-- Preserve mission, workboard, and Team Sync state through serialized and atomic updates.
-- Use more compact, responsive workspace, monitor, project folder, and plugin controls.
-- Receive a version-matched welcome email and secure v1.0.31 installer page after a successful Shopify order.
-- Keep clean release builds working with the current OpenClaw startup bundle.
+- Refine Agent Chat, recruit, settings, navigation, and shared controls with clearer spacing and more accessible feedback.
+- Search and review conversations more easily, and navigate large model catalogs without losing responsive performance.
+- Preserve agent work through Gateway startup and recovery while improving provider and Telegram routing.
+- Receive a version-matched welcome email and secure v1.0.32 installer page after a successful Shopify order.
 
-See the complete [1.0.31 changelog](CHANGELOG.md#1031---2026-11-26).
+See the complete [1.0.32 changelog](CHANGELOG.md#1032---2026-12-04).
 
 ## Explore the workspace
 
@@ -113,7 +112,7 @@ flowchart TD
 
 Run `npm run release:validate` to check a packaged release candidate, including its `distribution-signing.json` evidence when platform signing is required. When checksum-evidence signing is enabled, `npm run release:sign` can use `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE` for the signing key. Public release signing rules and the version-specific unsigned exceptions are documented in [Release Governance](docs/RELEASE_GOVERNANCE.md).
 
-Tagged customer releases ordinarily require Windows Authenticode and macOS Developer ID plus Apple notarization credentials. The guarded unsigned installer exceptions for v1.0.28, v1.0.29, v1.0.30, and v1.0.31 require their matching repository variables, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_28=true`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_29=true`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_30=true`, and `AUTOMNIA_ALLOW_UNSIGNED_V1_0_31=true`, and apply only to those tags. Both updater manifests remain signed; later releases require platform signing.
+Tagged customer releases ordinarily require Windows Authenticode and macOS Developer ID plus Apple notarization credentials. The guarded unsigned installer exceptions for v1.0.28, v1.0.29, v1.0.30, v1.0.31, and v1.0.32 require their matching repository variables, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_28=true`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_29=true`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_30=true`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_31=true`, and `AUTOMNIA_ALLOW_UNSIGNED_V1_0_32=true`, and apply only to those tags. Both updater manifests remain signed; later releases require platform signing.
 
 ## Documentation
 

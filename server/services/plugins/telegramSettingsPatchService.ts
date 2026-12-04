@@ -64,6 +64,14 @@ function telegramInvalidSettingValue(key: string): never {
   throw new Error(`Invalid Telegram setting value for ${key}. Refresh the settings and try again.`)
 }
 
+function hasTelegramControlCharacters(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0)
+    if (code !== undefined && (code <= 0x1f || (code >= 0x7f && code <= 0x9f))) return true
+  }
+  return false
+}
+
 function telegramEnumValue(value: unknown, key: string, choices: readonly string[]): string {
   if (typeof value === 'string' && choices.includes(value)) return value
   return telegramInvalidSettingValue(key)
@@ -80,8 +88,7 @@ function telegramIntegerValue(value: unknown, key: string, minimum: number, maxi
 }
 
 function telegramTextValue(value: unknown, key: string, maximum: number): string {
-  // eslint-disable-next-line no-control-regex -- Reject ASCII and C1 control characters in settings text.
-  if (typeof value === 'string' && value.length <= maximum && !/[\u0000-\u001f\u007f-\u009f]/u.test(value)) return value
+  if (typeof value === 'string' && value.length <= maximum && !hasTelegramControlCharacters(value)) return value
   return telegramInvalidSettingValue(key)
 }
 
@@ -114,7 +121,7 @@ function telegramGroupAllowFromValue(value: unknown): string[] {
 function telegramFilterArrayValue(value: unknown, key: string): string[] {
   if (typeof value !== 'string') return telegramInvalidSettingValue(key)
   const entries = value.split(/[\n,;]+/u).map((entry) => entry.trim()).filter(Boolean)
-  if (entries.some((entry) => entry.length > 160 || /[\u0000-\u001f\u007f-\u009f]/u.test(entry))) {
+  if (entries.some((entry) => entry.length > 160 || hasTelegramControlCharacters(entry))) {
     throw new Error(`Invalid or overlong Telegram ${key} filter.`)
   }
   return Array.from(new Set(entries))
@@ -129,7 +136,7 @@ function telegramCustomCommandsValue(value: unknown, key: string): Array<{ comma
     if (!match) throw new Error('Custom Telegram commands must use one line each: command description.')
     const command = match[1].toLowerCase()
     const description = match[2].trim()
-    if (!description || description.length > 256 || /[\u0000-\u001f\u007f-\u009f]/u.test(description)) {
+    if (!description || description.length > 256 || hasTelegramControlCharacters(description)) {
       throw new Error('Custom Telegram command descriptions must be 1 to 256 printable characters.')
     }
     if (seen.has(command)) throw new Error(`Custom Telegram command /${command} appears more than once.`)
