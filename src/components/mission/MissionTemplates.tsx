@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import { missionDraftFromRecord } from '../../store/missionTemplateState'
 import type { MissionDraft } from '../../types/nexus'
-import { Button, Dialog } from '../ui'
+import { Button, Dialog, Field, Input } from '../ui'
+import './mission-templates.css'
 
 type Template = { id: string; name: string; draft: MissionDraft }
 const KEY = 'automnia:mission-templates:v1'
@@ -25,7 +26,6 @@ export function MissionTemplates() {
   const [notice, setNotice] = useState('')
   const draft = useNexusStore((state) => state.missionDraft)
   const running = useNexusStore((state) => state.activeMission?.status === 'running' || state.missionLaunchPending)
-  const inputId = useId()
   const save = (next: Template[]) => {
     try { localStorage.setItem(KEY, JSON.stringify(next)); setTemplates(next); return true }
     catch { setNotice('Your templates could not be saved. Free device storage and try again.'); return false }
@@ -41,15 +41,15 @@ export function MissionTemplates() {
     <Button variant="quiet" size="compact" onClick={() => setOpen(true)}>My templates</Button>
     <Dialog open={open} onClose={() => setOpen(false)} title="My mission templates" description="Templates save objectives, evidence requirements, timing, and collaboration settings. Loading one creates an editable draft.">
       <div className="grid gap-3">
-        <label htmlFor={inputId}>Template name</label>
-        <input id={inputId} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} className="min-w-0 rounded border border-white/20 bg-transparent p-3" />
+        <Field label="Template name"><Input value={name} maxLength={80} placeholder="Name this mission template" onChange={(event) => setName(event.target.value)} /></Field>
         <div className="flex flex-wrap gap-2">
           <Button disabled={!name.trim()} onClick={() => saveDraft(false)}>{selectedId ? 'Save as new template' : 'Save current draft'}</Button>
           {selectedId && <Button variant="quiet" disabled={!name.trim()} onClick={() => saveDraft(true)}>Update selected template</Button>}
         </div>
-        {!templates.length && <p className="text-sm text-slate-300">Your saved mission templates will appear here.</p>}
-        {templates.map((template) => <div key={template.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded border border-white/10 p-3">
-          <strong className="min-w-0 flex-1 break-words text-sm">{template.name}</strong>
+        <div className="mission-templates__heading"><strong>Saved templates</strong><span>{templates.length} / 30</span></div>
+        {!templates.length && <p className="mission-templates__empty">Your saved mission templates will appear here.</p>}
+        {templates.length > 0 && <ul className="mission-templates__list">{templates.map((template) => <li key={template.id} className="mission-templates__row" data-selected={selectedId === template.id}>
+          <div className="mission-templates__identity"><strong>{template.name}</strong>{selectedId === template.id && <span>Selected for updates</span>}</div>
           <Button size="compact" disabled={running} onClick={() => {
             const current = useNexusStore.getState()
             if (current.activeMission?.status === 'running' || current.missionLaunchPending) return
@@ -57,7 +57,7 @@ export function MissionTemplates() {
             setSelectedId(template.id); setName(template.name); setNotice('Template loaded. Close this dialog to edit the draft, then reopen it to save your changes.')
           }}>Load for editing</Button>
           <Button variant="quiet" size="compact" aria-label={`Remove mission template ${template.name}`} onClick={() => { if (save(templates.filter((entry) => entry.id !== template.id))) { if (selectedId === template.id) setSelectedId(''); setNotice('Template removed.') } }}>Remove</Button>
-        </div>)}
+        </li>)}</ul>}
         {running && <p className="text-sm">Wait until the current mission finishes before loading another draft.</p>}
         {notice && <p role="status" className="break-words text-sm">{notice}</p>}
       </div>

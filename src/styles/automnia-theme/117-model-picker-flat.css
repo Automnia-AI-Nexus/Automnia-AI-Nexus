@@ -69,6 +69,13 @@
   outline-offset: 2px;
 }
 
+/* Native selectors need their own keyboard focus indicator. */
+[data-model-picker='primary'] :is([data-model-primary-provider-select], [data-model-primary-select], [data-model-fallback-provider-select]):focus-visible {
+  outline: 2px solid var(--focus-ring, #8bcfc7);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
 [data-model-picker='primary'] [data-model-primary-menu] [role='option'] {
   min-height: 52px;
 }

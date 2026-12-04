@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, Select } from '../ui'
 import { MODEL_PREFERENCES_EVENT, MODEL_PREFERENCES_KEY, readModelPreferences, updateModelPreferences } from './modelPreferences'
 import type { ModelPickerModel } from './ModelPicker'
 
@@ -21,17 +22,17 @@ export function ModelShortcuts({ models, selected, disabled, onSelect }: { model
   return <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs" aria-label="Model shortcuts">
     {(favorites.length > 0 || recent.length > 0) && <label className="min-w-0 flex-1">
       <span className="sr-only">Favorite and recent models</span>
-      <select disabled={disabled} value="" onChange={(event) => { if (byId.has(event.target.value)) onSelect(event.target.value) }} className="min-h-9 w-full min-w-0 rounded border border-white/15 bg-transparent px-2">
+      <Select disabled={disabled} value="" onChange={(event) => { if (byId.has(event.target.value)) onSelect(event.target.value) }}>
         <option value="">Favorites and recent models</option>
         {favorites.length > 0 && <optgroup label="Favorites">{favorites.map((id) => <option key={id} value={id} disabled={!byId.has(id)}>{title(id)}{byId.has(id) ? '' : ' — unavailable for this setup'}</option>)}</optgroup>}
         {recent.length > 0 && <optgroup label="Recent">{recent.map((id) => <option key={id} value={id} disabled={!byId.has(id)}>{title(id)}{byId.has(id) ? '' : ' — unavailable for this setup'}</option>)}</optgroup>}
-      </select>
+      </Select>
     </label>}
-    {selected && byId.has(selected) && <button type="button" disabled={disabled} aria-pressed={favorite} aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title(selected)}`} className="min-h-9 rounded border border-white/15 px-3" onClick={() => {
+    {selected && byId.has(selected) && <Button size="compact" disabled={disabled} aria-pressed={favorite} aria-label={`${favorite ? 'Unfavorite' : 'Favorite'} ${title(selected)}`} onClick={() => {
       if (!favorite && preferences.favorites.length >= 50) { setNotice('You can save 50 favorite models. Remove one before adding another.'); return }
       const saved = updateModelPreferences((current) => ({ ...current, favorites: favorite ? current.favorites.filter((id) => id !== selected) : [...current.favorites, selected] }))
       setNotice(saved ? favorite ? 'Favorite removed.' : 'Model favorited.' : 'Could not save this preference. Check available local storage.')
-    }}>{favorite ? '★ Favorited' : '☆ Favorite'}</button>}
+    }}>{favorite ? '★ Favorited' : '☆ Favorite'}</Button>}
     {notice && <span role="status" className="w-full">{notice}</span>}
   </div>
 }
