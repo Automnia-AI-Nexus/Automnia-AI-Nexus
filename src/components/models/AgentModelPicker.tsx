@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useFilter } from '@react-aria/i18n'
 import type { AuthProviderStatus } from '../../api/providerAuth'
 import { groupAvailableModels, isSelectableModelId, modelProviderLabel } from '../../utils/modelGrouping'
 import { automniaRelayModelLabel } from '../../utils/licenseEntitlement'
@@ -26,6 +27,7 @@ const title = (model: ModelPickerModel) => provider(model) === 'automnia-cloud'
 /** A single catalog for primary and backup choices, scoped to agent settings. */
 export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, disabled, onSelect, onToggleFallback, providerAuthStatusFor, onProviderAuth }: Props) {
   const id = useId()
+  const { contains } = useFilter({ sensitivity: 'base' })
   const [choosing, setChoosing] = useState<'primary' | 'backup' | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -82,7 +84,7 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
     if (filter === 'favorites' && !preferences.favorites.includes(model.id)) return false
     if (filter === 'recent' && !preferences.recent.includes(model.id)) return false
     if (providerFilter !== 'all' && group.key !== providerFilter) return false
-    return `${title(model)} ${model.id} ${group.label}`.toLowerCase().includes(query.trim().toLowerCase())
+    return contains(`${title(model)} ${model.id} ${group.label}`, query.trim())
   })
   if (filter === 'recent') visible.sort((a, b) => preferences.recent.indexOf(a.model.id) - preferences.recent.indexOf(b.model.id))
 
@@ -90,7 +92,10 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() }
   }}>
     <div className="amp-row amp-chooser-heading"><strong>{choosing === 'primary' ? 'Choose a model' : 'Add a backup model'}</strong><button type="button" onClick={close}>Cancel</button></div>
-    <input ref={searchRef} type="search" aria-label="Search models and providers" placeholder="Search models or providers…" value={query} onChange={event => setQuery(event.target.value)} />
+    <div className="amp-search-row">
+      <input ref={searchRef} type="search" aria-label="Search models and providers" placeholder="Search models or providers…" value={query} onChange={event => setQuery(event.target.value)} />
+      {query && <button type="button" className="amp-search-clear" aria-label="Clear model search" onClick={() => { setQuery(''); searchRef.current?.focus() }}>Clear</button>}
+    </div>
     <div className="amp-row amp-filters" role="group" aria-label="Filter models">
       {(['all', 'favorites', 'recent'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); if (value === 'all') setProviderFilter('all') }}>{value === 'all' ? 'All models' : value === 'favorites' ? 'Favorites' : 'Recent'}</button>)}
       <span role="status">{loading && !groups.length ? 'Loading models…' : `${visible.length} models`}</span>

@@ -56,7 +56,7 @@ async function run() {
     try { res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.png') ? 'image/png' : 'application/octet-stream'); res.end(readFileSync(file)) } catch { res.statusCode = 404; res.end() }
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const window = new BrowserWindow({ width: 1024, height: 950, show: true, webPreferences: { backgroundThrottling: false, contextIsolation: true, nodeIntegration: false } })
+  const window = new BrowserWindow({ width: 1024, height: 950, show: false, webPreferences: { backgroundThrottling: false, contextIsolation: true, nodeIntegration: false } })
   const errors = []
   window.webContents.on('console-message', (event) => { if (event.level === 'error') errors.push(event.message) })
   const wait = () => new Promise(resolve => setTimeout(resolve, 200))
@@ -77,6 +77,12 @@ async function run() {
     await click('Favorites')
     assert.equal(await js("document.querySelectorAll('.amp-result').length"), 1)
     await click('All models')
+    await search('cláude')
+    assert.equal(await js("document.querySelectorAll('.amp-result').length"), 1)
+    assert.match(await js("document.querySelector('.amp-result').textContent"), /Claude Sonnet/)
+    await click('Clear')
+    assert.equal(await js("document.activeElement.getAttribute('aria-label')"), 'Search models and providers')
+    assert.equal(await js("document.querySelectorAll('.amp-result').length"), 3)
     await search('anthropic')
     assert.equal(await js("document.querySelectorAll('.amp-result').length"), 1)
     await js("document.querySelector('.amp-result').click()")

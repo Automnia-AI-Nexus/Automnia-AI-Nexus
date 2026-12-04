@@ -5,7 +5,7 @@ This product includes third-party software. The applicable license files
 shipped with those packages remain controlling. This inventory is generated
 from package-lock.json and is intended to make review easier.
 
-Generated package count: 805
+Generated package count: 812
 
 @electron/get@3.1.0
   License: MIT
@@ -137,6 +137,10 @@ node_modules/@babel/traverse@7.29.7
   License: MIT
 node_modules/@babel/types@7.29.7
   License: MIT
+node_modules/@base-ui/react@1.9.0
+  License: MIT
+node_modules/@base-ui/utils@0.5.0
+  License: MIT
 node_modules/@electron-internal/extract-zip@1.0.4
   License: BSD-2-Clause
 node_modules/@electron/asar@3.4.1
@@ -226,6 +230,14 @@ node_modules/@eslint/object-schema@2.1.7
 node_modules/@eslint/plugin-kit@0.4.1
   License: Apache-2.0
 node_modules/@exodus/bytes@1.16.0
+  License: MIT
+node_modules/@floating-ui/core@1.8.0
+  License: MIT
+node_modules/@floating-ui/dom@1.8.0
+  License: MIT
+node_modules/@floating-ui/react-dom@2.1.9
+  License: MIT
+node_modules/@floating-ui/utils@0.2.12
   License: MIT
 node_modules/@fontsource-variable/geist-mono@5.2.8
   License: OFL-1.1
@@ -1346,6 +1358,8 @@ node_modules/require-directory@2.1.1
 node_modules/require-from-string@2.0.2
   License: MIT
 node_modules/resedit@1.7.2
+  License: MIT
+node_modules/reselect@5.3.0
   License: MIT
 node_modules/resolve-alpn@1.2.1
   License: MIT

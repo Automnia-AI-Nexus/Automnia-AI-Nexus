@@ -18,6 +18,7 @@ import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { useFilter } from '@react-aria/i18n'
 import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
@@ -1044,6 +1045,7 @@ function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onO
 }
 
 export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isActive }: AgentResponseConsoleProps) {
+  const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
   const [historySearchOpen, setHistorySearchOpen] = useState(false)
@@ -1441,7 +1443,8 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     deferredResponseQuery,
     (agentId) => agentById.get(agentId)?.name || agentId,
     responseLimit,
-  ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById])
+    containsHistoryText,
+  ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById, containsHistoryText])
   const visibleDisplayedResponses = responseHistory.entries
   const hiddenResponseCount = responseHistory.total - visibleDisplayedResponses.length
   const agentReplyInFlight = chatBusyAgents.length > 0 || visibleDisplayedResponses.some((entry) => entry.streaming)

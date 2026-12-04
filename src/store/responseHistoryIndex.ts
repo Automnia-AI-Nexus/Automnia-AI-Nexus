@@ -10,14 +10,14 @@ export function selectTargetAgentRuns<T extends { agentId?: string | null }>(
 }
 
 const searchText = new WeakMap<AgentResponse, string>()
-export function responseMatchesQuery(entry: AgentResponse, query: string, agentName: string) {
-  if (agentName.toLocaleLowerCase().includes(query) || entry.agentId.toLocaleLowerCase().includes(query)) return true
+export function responseMatchesQuery(entry: AgentResponse, query: string, agentName: string, contains: (text: string, query: string) => boolean = (text, value) => text.toLocaleLowerCase().includes(value)) {
+  if (contains(agentName, query) || contains(entry.agentId, query)) return true
   let text = searchText.get(entry)
   if (text === undefined) {
-    text = `${entry.prompt}\n${entry.response}`.toLocaleLowerCase()
+    text = `${entry.prompt}\n${entry.response}`
     searchText.set(entry, text)
   }
-  return text.includes(query)
+  return contains(text, query)
 }
 
 export function indexResponseActivity(responses: AgentResponse[]) {
@@ -40,13 +40,14 @@ export function selectResponseHistory(
   query: string,
   agentNameFor: (agentId: string) => string,
   limit: number,
+  contains?: (text: string, query: string) => boolean,
 ) {
   const normalizedQuery = query.trim().toLocaleLowerCase()
   if (!normalizedQuery) return { entries: responses.slice(0, limit).reverse(), total: responses.length }
   const entries: AgentResponse[] = []
   let total = 0
   for (const entry of responses) {
-    if (!responseMatchesQuery(entry, normalizedQuery, agentNameFor(entry.agentId))) continue
+    if (!responseMatchesQuery(entry, normalizedQuery, agentNameFor(entry.agentId), contains)) continue
     total += 1
     if (entries.length < limit) entries.push(entry)
   }

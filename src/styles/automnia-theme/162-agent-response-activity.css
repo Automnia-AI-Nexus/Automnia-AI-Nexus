@@ -107,6 +107,10 @@ html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message textarea
 .dy-response-copy:hover { color: #edf3ef; }
 .dy-response-copy[data-status="error"] { color: #efaaa7; opacity: 1; }
 .dy-response-copy svg { width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.3; }
+.dy-response-copy:focus-visible { outline: 2px solid #9ccfc2; outline-offset: 2px; opacity: 1; }
+.dy-response-tooltip-portal { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.dy-response-tooltip-positioner { pointer-events: auto; }
+.dy-response-tooltip { max-width: min(240px, calc(100vw - 24px)); border: 1px solid #48534f; border-radius: 6px; padding: 6px 9px; background: #252c29; color: #eef5f1; box-shadow: 0 6px 20px #0006; font-size: 12px; line-height: 1.3; }
 @media (hover: none) { .dy-response-copy { opacity: 1; } }
 html.dui-pro-overhaul .dy-chat-user-message .dy-chat-user-icon { display: inline-grid; width: 28px; height: 28px; min-height: 28px; flex: 0 0 auto; place-items: center; border: 0 !important; border-radius: 7px !important; padding: 0; background: transparent !important; background-image: none !important; box-shadow: none !important; color: #9aa8a5; cursor: pointer; }
 .dy-chat-user-icon svg { width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.3; }
@@ -134,6 +138,9 @@ html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat
 .dy-code-changes__action { flex: 0 0 auto; color: #82948a; }
 .dy-code-changes__action[data-change="added"] { color: #62c88b; }
 .dy-code-changes__action[data-change="removed"] { color: #ed7777; }
+.dy-code-changes__toggle { border: 0; background: transparent; padding: 4px 2px; color: #a7c8c1; font: inherit; text-align: left; cursor: pointer; }
+.dy-code-changes__toggle:hover { color: #d6eee7; text-decoration: underline; }
+.dy-code-changes__toggle:focus-visible { outline: 2px solid #9ccfc2; outline-offset: 2px; border-radius: 2px; }
 
 /* The fullscreen console is a body portal. Keep the navigation rail above it. */
 html.dui-pro-overhaul .dy-human-rail,

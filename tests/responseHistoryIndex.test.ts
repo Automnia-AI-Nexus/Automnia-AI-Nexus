@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { indexResponseActivity, responseMatchesQuery, selectTargetAgentRuns } from '../src/store/responseHistoryIndex'
 import type { AgentResponse } from '../src/types/nexus'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { useFilter } from '@react-aria/i18n'
 
 test('targeted chat only includes runtime runs owned by its addressed agents', () => {
   const runs = [
@@ -50,4 +53,17 @@ test('search and older history pages bound rendering while keeping every match r
   assert.equal(selectResponseHistory(entries, 'missing', () => 'Operator', 60).total, 0)
   assert.equal(selectResponseHistory(entries, '', () => 'Operator', 60).entries.length, 60)
   assert.equal(entries[0].id, '0', 'selection must not reorder store history')
+})
+
+test('conversation search supports accent and case insensitive matching through React Aria', async () => {
+  const { selectResponseHistory } = await import('../src/store/responseHistoryIndex')
+  const entries: AgentResponse[] = [{ id: '1', agentId: 'agent', prompt: 'Café review', response: 'Résumé ready', ok: true, timestamp: '2026-09-07T12:00:00Z', durationMs: 0 }]
+  function SearchProbe() {
+    const { contains } = useFilter({ sensitivity: 'base' })
+    assert.equal(selectResponseHistory(entries, 'CAFE', () => 'Operator', 60, contains).total, 1)
+    assert.equal(selectResponseHistory(entries, 'resume', () => 'Operator', 60, contains).total, 1)
+    assert.equal(selectResponseHistory(entries, 'absent', () => 'Operator', 60, contains).total, 0)
+    return null
+  }
+  renderToStaticMarkup(createElement(SearchProbe))
 })

@@ -81,6 +81,8 @@ export function useDialogFocus({ open, rootRef, panelRef, onClose, preventClose 
       // The model menu owns Escape/Tab while open; it restores its trigger before closing.
       if (ownedPopovers(layer).length) return
       if (event.key === 'Escape') {
+        // Give an open Base UI tooltip the first Escape before closing its dialog.
+        if (panel.querySelector('[data-base-ui-tooltip-trigger][data-popup-open]')) return
         event.preventDefault()
         event.stopPropagation()
         if (!preventCloseRef.current) closeRef.current()

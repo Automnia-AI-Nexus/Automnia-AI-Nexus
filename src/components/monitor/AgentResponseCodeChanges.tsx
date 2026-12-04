@@ -1,4 +1,5 @@
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useState } from 'react'
+import { Collapsible } from '@base-ui/react/collapsible'
 import type { AgentActivityEvent } from '../../types/nexus'
 
 type DiffLine = { kind: 'add' | 'remove' | 'context' | 'meta'; text: string }
@@ -160,23 +161,33 @@ function collectFileEdits(events: AgentActivityEvent[]): FileEdit[] {
 
 export const AgentResponseCodeChanges = memo(function AgentResponseCodeChanges({ events }: { events: AgentActivityEvent[] }) {
   const files = useMemo(() => collectFileEdits(events), [events])
+  const [expanded, setExpanded] = useState(false)
   if (!files.length) return null
 
   const label = files.length === 1 ? 'Edited 1 file' : `Edited ${files.length} files`
+  const preview = files.length > 5 ? files.slice(0, 3) : files
+  const remaining = files.slice(preview.length)
+  const renderFiles = (items: FileEdit[]) => <ul className="dy-code-changes__files">
+    {items.map((file) => (
+      <li key={file.path}>
+        <code>{file.path}</code>
+        <span className="dy-code-changes__action" data-change={file.action}>{file.action}</span>
+      </li>
+    ))}
+  </ul>
 
   return (
     <div className="dy-code-changes" role="group" aria-label={`Workspace changes: ${label}`}>
       <span className="dy-code-changes__icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4.5 2.5h7l4 4v11h-11zM11.5 2.5v4h4M7 10h6M7 13h6" /></svg></span>
       <div className="dy-code-changes__title">
         <span className="dy-code-changes__summary">{label}</span>
-        <ul className="dy-code-changes__files">
-          {files.map((file) => (
-            <li key={file.path}>
-              <code>{file.path}</code>
-              <span className="dy-code-changes__action" data-change={file.action}>{file.action}</span>
-            </li>
-          ))}
-        </ul>
+        {renderFiles(preview)}
+        {remaining.length > 0 && <Collapsible.Root open={expanded} onOpenChange={setExpanded}>
+          <Collapsible.Trigger className="dy-code-changes__toggle">
+            {expanded ? 'Show fewer files' : `Show ${remaining.length} more ${remaining.length === 1 ? 'file' : 'files'}`}
+          </Collapsible.Trigger>
+          <Collapsible.Panel>{renderFiles(remaining)}</Collapsible.Panel>
+        </Collapsible.Root>}
       </div>
     </div>
   )
