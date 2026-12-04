@@ -18,11 +18,13 @@ await build({
       {id:'anthropic/claude-sonnet-4-6', name:'Claude Sonnet', provider:'anthropic'},
     ];
     function Fixture() {
+      const [large, setLarge] = useState(false);
       const [primary, setPrimary] = useState('openai/gpt-6.2-sol');
       const [fallbacks, setFallbacks] = useState(['anthropic/claude-sonnet-4-6']);
       const [connected, setConnected] = useState(false);
       return <div data-dui-modal="agent-editor" className="agent-settings-refresh" style={{padding:24, maxWidth:800, margin:'24px auto'}}>
-        <div data-editor-panel="model"><AgentModelPicker models={models} selectedIds={[primary]} fallbackIds={fallbacks}
+        <button type="button" onClick={() => setLarge(true)}>Load large catalog</button>
+        <div data-editor-panel="model"><AgentModelPicker models={large ? [...models, ...Array.from({length:250}, (_, i) => ({id:'openai/catalog-' + i, name:'Catalog model ' + String(i).padStart(3, '0'), provider:'openai'}))] : models} selectedIds={[primary]} fallbackIds={fallbacks}
           onSelect={id => {setPrimary(id); setFallbacks(ids => ids.filter(v => v !== id));}}
           onToggleFallback={id => setFallbacks(ids => ids.includes(id) ? ids.filter(v => v !== id) : [...ids,id])}
           providerAuthStatusFor={() => ({ configured: connected })}
@@ -119,8 +121,40 @@ async function run() {
       writeFileSync(path.join(output, `model-search-${width}.png`), (await window.webContents.capturePage()).toPNG())
       await click('Cancel')
     }
+    await click('Load large catalog')
+    await click('Change model')
+    assert.ok(await js("document.querySelectorAll('.amp-result').length < 40"), 'Large catalog should render a bounded number of models')
+    assert.equal(await js("document.querySelector('.amp-results').getAttribute('tabindex')"), '0')
+    writeFileSync(path.join(output, 'model-large-catalog-mobile.png'), (await window.webContents.capturePage()).toPNG())
+    await js("document.querySelector('.amp-results').scrollTop = document.querySelector('.amp-results').scrollHeight")
+    await wait()
+    assert.ok(await js("document.querySelector('.amp-results').scrollTop > 0"))
+    assert.ok(await js("Array.from(document.querySelectorAll('.amp-result')).some(el => el.textContent.includes('Claude Sonnet'))"), 'Last catalog entries should be reachable by scrolling')
+    await search('catalog model 249')
+    assert.equal(await js("document.querySelector('.amp-results').scrollTop"), 0)
+    assert.equal(await js("document.querySelectorAll('.amp-result').length"), 1)
+    assert.match(await js("document.querySelector('.amp-result').textContent"), /Catalog model 249/)
+    await js("document.querySelector('.amp-result').click()")
+    await wait()
+    assert.equal((await state()).primary, 'openai/catalog-249')
+    await click('Change model')
+    await click('Show all models')
+    assert.equal(await js("document.querySelectorAll('.amp-result').length"), 253)
+    await click('Use compact list')
+    assert.ok(await js("document.querySelectorAll('.amp-result').length < 40"))
+    await click('Cancel')
+    await js("document.querySelector('.amp-backups summary').click()")
+    await wait()
+    for (const index of [120, 121]) {
+      await click('Add backup model')
+      await search(`catalog model ${index}`)
+      assert.equal(await js("document.querySelectorAll('.amp-result').length"), 1)
+      await js("document.querySelector('.amp-result').click()")
+      await wait()
+    }
+    assert.deepEqual((await state()).fallbacks, ['openai/catalog-120', 'openai/catalog-121'])
     assert.deepEqual(errors, [])
-    console.log('Agent model picker: selection, search, favorites, backup add/remove, connection, Escape/focus, and desktop/mobile layout passed.')
+    console.log('Agent model picker: selection, search, favorites, backup add/remove, connection, Escape/focus, desktop/mobile layout and large catalog virtualization passed.')
   } finally { window.destroy(); server.close(); app.quit() }
 }
 writeFileSync(path.join(output, 'main.cjs'), `(${run.toString()})().catch(error => { console.error(error); require('electron').app.exit(1) })`)

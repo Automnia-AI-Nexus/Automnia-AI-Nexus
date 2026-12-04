@@ -120,6 +120,8 @@
   html body [data-editor-panel="model"] .agent-model-settings .amp-provider-chip [data-provider-logo] { width: 18px !important; height: 18px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-provider-chip[aria-pressed="true"] { border-color: #7c9d96 !important; background: #2c3a3a !important; color: #eef7f3 !important; }
   html body [data-editor-panel="model"] .amp-results { max-height: 310px !important; overflow-y: auto !important; overscroll-behavior: contain !important; scrollbar-gutter: stable !important; }
+  html body [data-editor-panel="model"] .agent-model-settings .amp-catalog-mode { display: flex !important; align-items: center !important; justify-content: space-between !important; flex-wrap: wrap !important; gap: 8px !important; margin-bottom: 8px !important; color: #9da7b5 !important; font-size: 12px !important; }
+  html body [data-editor-panel="model"] .agent-model-settings .amp-results:focus-visible { outline: 2px solid #9ccfc2 !important; outline-offset: 2px !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-result {
     display: flex !important;
     align-items: center !important;

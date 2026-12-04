@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFilter } from '@react-aria/i18n'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import type { AuthProviderStatus } from '../../api/providerAuth'
 import { groupAvailableModels, isSelectableModelId, modelProviderLabel } from '../../utils/modelGrouping'
 import { automniaRelayModelLabel } from '../../utils/licenseEntitlement'
@@ -34,10 +35,12 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
   const [providerFilter, setProviderFilter] = useState('all')
   const [preferences, setPreferences] = useState(readModelPreferences)
   const [notice, setNotice] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const changeRef = useRef<HTMLButtonElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
+  const resultsRef = useRef<HTMLDivElement>(null)
   const catalog = useMemo(() => models.filter(model => isSelectableModelId(model.id)), [models])
   const groups = useMemo(() => groupAvailableModels(catalog), [catalog])
   const primaryId = selectedIds[0] || ''
@@ -71,7 +74,8 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
     return () => window.removeEventListener('keydown', escape, true)
   }, [choosing])
 
-  const open = (target: 'primary' | 'backup') => { setNotice(''); setQuery(''); setFilter('all'); setProviderFilter('all'); setChoosing(target) }
+  const resetResultsScroll = () => { if (resultsRef.current) resultsRef.current.scrollTop = 0 }
+  const open = (target: 'primary' | 'backup') => { setNotice(''); setQuery(''); setFilter('all'); setProviderFilter('all'); setShowAll(false); setChoosing(target) }
   const close = () => { (choosing === 'backup' ? addRef : changeRef).current?.focus(); setChoosing(null) }
   const choose = (modelId: string) => {
     if (busy) return
@@ -87,28 +91,37 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
     return contains(`${title(model)} ${model.id} ${group.label}`, query.trim())
   })
   if (filter === 'recent') visible.sort((a, b) => preferences.recent.indexOf(a.model.id) - preferences.recent.indexOf(b.model.id))
+  const virtualized = Boolean(choosing) && visible.length > 100 && !showAll
+  const virtualizer = useVirtualizer({ count: visible.length, getScrollElement: () => resultsRef.current, estimateSize: () => 62, getItemKey: index => visible[index]?.model.id ?? index, overscan: 5, enabled: virtualized, initialRect: { width: 500, height: 310 } })
+  const virtualRows = virtualizer.getVirtualItems()
+  const displayed = virtualized ? virtualRows.map(item => ({ ...visible[item.index], index: item.index })) : visible.map((item, index) => ({ ...item, index }))
+  const paddingTop = virtualRows[0]?.start || 0
+  const paddingBottom = virtualRows.length ? Math.max(0, virtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end) : 0
 
   const chooser = choosing && <section className="amp-chooser" id={`${id}-chooser`} aria-label={choosing === 'primary' ? 'Choose a model' : 'Add a backup model'} onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close() }
   }}>
     <div className="amp-row amp-chooser-heading"><strong>{choosing === 'primary' ? 'Choose a model' : 'Add a backup model'}</strong><button type="button" onClick={close}>Cancel</button></div>
     <div className="amp-search-row">
-      <input ref={searchRef} type="search" aria-label="Search models and providers" placeholder="Search models or providers…" value={query} onChange={event => setQuery(event.target.value)} />
-      {query && <button type="button" className="amp-search-clear" aria-label="Clear model search" onClick={() => { setQuery(''); searchRef.current?.focus() }}>Clear</button>}
+      <input ref={searchRef} type="search" aria-label="Search models and providers" placeholder="Search models or providers…" value={query} onChange={event => { setQuery(event.target.value); resetResultsScroll() }} />
+      {query && <button type="button" className="amp-search-clear" aria-label="Clear model search" onClick={() => { setQuery(''); resetResultsScroll(); searchRef.current?.focus() }}>Clear</button>}
     </div>
     <div className="amp-row amp-filters" role="group" aria-label="Filter models">
-      {(['all', 'favorites', 'recent'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); if (value === 'all') setProviderFilter('all') }}>{value === 'all' ? 'All models' : value === 'favorites' ? 'Favorites' : 'Recent'}</button>)}
+      {(['all', 'favorites', 'recent'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); resetResultsScroll(); if (value === 'all') setProviderFilter('all') }}>{value === 'all' ? 'All models' : value === 'favorites' ? 'Favorites' : 'Recent'}</button>)}
       <span role="status">{loading && !groups.length ? 'Loading models…' : `${visible.length} models`}</span>
     </div>
     <div className="amp-provider-chips" role="group" aria-label="Filter by provider">
-      {groups.map(group => <button type="button" className="amp-provider-chip" key={group.key} aria-pressed={providerFilter === group.key} onClick={() => setProviderFilter(group.key)}><ProviderLogo provider={group.key} label={group.label} />{group.label}</button>)}
+      {groups.map(group => <button type="button" className="amp-provider-chip" key={group.key} aria-pressed={providerFilter === group.key} onClick={() => { setProviderFilter(group.key); resetResultsScroll() }}><ProviderLogo provider={group.key} label={group.label} />{group.label}</button>)}
     </div>
-    <div className="amp-results" aria-label="Available models">
-      {visible.map(({ model, group }) => <button className="amp-result" type="button" key={model.id} disabled={busy} aria-pressed={model.id === primaryId} onClick={() => choose(model.id)}>
+    {visible.length > 100 && <div className="amp-catalog-mode"><span>{virtualized ? 'Showing models as you scroll.' : 'Showing all models.'}</span><button type="button" onClick={() => { setShowAll(!showAll); resetResultsScroll() }}>{showAll ? 'Use compact list' : 'Show all models'}</button></div>}
+    <div ref={resultsRef} className="amp-results" role="region" aria-label="Available models" tabIndex={0}>
+      {virtualized && paddingTop > 0 && <div aria-hidden="true" style={{ height: paddingTop }} />}
+      {displayed.map(({ model, group, index }) => <button className="amp-result" type="button" key={model.id} data-index={index} ref={virtualized ? virtualizer.measureElement : undefined} disabled={busy} aria-pressed={model.id === primaryId} onClick={() => choose(model.id)}>
         <ProviderLogo provider={group.key} label={group.label} />
         <span className="amp-model-name"><strong>{title(model)}</strong><small>{group.label}</small></span>
         <span className="amp-result-state">{model.id === primaryId ? 'Current' : choosing === 'backup' ? 'Add' : 'Select'}</span>
       </button>)}
+      {virtualized && paddingBottom > 0 && <div aria-hidden="true" style={{ height: paddingBottom }} />}
       {!visible.length && <p className="amp-empty">{loading ? 'Loading models…' : query ? 'No matching models. Try a different name or provider.' : filter === 'favorites' ? 'No available favorites yet. Save your active model as a favorite to find it here.' : filter === 'recent' ? 'Models you choose will appear here.' : choosing === 'backup' ? 'All available models are already in use.' : 'No models available. Check your account access and provider connections.'}</p>}
     </div>
   </section>
