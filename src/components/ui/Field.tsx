@@ -22,21 +22,22 @@ export interface FieldProps {
 export function Field({ label, hint, error, required = false, className, children }: FieldProps) {
   const generatedId = useId()
   const controlId = children.props.id ?? `${generatedId}-control`
+  const isRequired = children.props.required ?? required
   const hintId = hint ? `${controlId}-hint` : undefined
   const errorId = error ? `${controlId}-error` : undefined
   const describedBy = [children.props['aria-describedby'], hintId, errorId].filter(Boolean).join(' ') || undefined
   const control = cloneElement<FieldControlProps>(children, {
     id: controlId,
-    required: children.props.required ?? required,
+    required: isRequired,
     'aria-describedby': describedBy,
-    'aria-invalid': children.props['aria-invalid'] ?? (error ? true : undefined),
+    'aria-invalid': error ? true : children.props['aria-invalid'],
   })
 
   return (
     <div className={cx('dui-field', error ? 'dui-field--invalid' : undefined, className)}>
       <label className="dui-field__label" htmlFor={controlId}>
         <span>{label}</span>
-        {required ? <span className="dui-field__required" aria-hidden="true">Required</span> : null}
+        {isRequired ? <span className="dui-field__required" aria-hidden="true">Required</span> : null}
       </label>
       {control}
       {hint ? <p id={hintId} className="dui-field__hint">{hint}</p> : null}
