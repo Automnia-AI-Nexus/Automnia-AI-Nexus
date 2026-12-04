@@ -141,3 +141,22 @@
     animation-duration: 0.001ms;
   }
 }
+
+@media (forced-colors: active) {
+  .dui-button {
+    border-color: ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+
+  .dui-button:hover:not(:disabled) {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .dui-button:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

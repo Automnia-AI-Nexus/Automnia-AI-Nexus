@@ -78,3 +78,22 @@
     transition-duration: 0.001ms;
   }
 }
+
+@media (forced-colors: active) {
+  .dui-icon-button {
+    border-color: ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+
+  .dui-icon-button:hover:not(:disabled) {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .dui-icon-button:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
