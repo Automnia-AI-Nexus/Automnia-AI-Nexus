@@ -1,5 +1,6 @@
 import '../../styles/automnia-theme/166-recruit-graphite.css'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { Select } from '@base-ui/react/select'
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { navigateTabList } from '../ui/tabNavigation'
@@ -681,53 +682,37 @@ function RecruitChoiceField({
   onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null)
+  const attachTrigger = useCallback((node: HTMLElement | null) => {
+    if (node) setPortalContainer(node.closest<HTMLElement>('[data-dui-modal="recruit-agent"]'))
+  }, [])
   const selected = options.find((option) => option.value === value)
 
   return (
     <div
       className={['dui-recruit-field', 'dui-recruit-choice-field', className || ''].filter(Boolean).join(' ')}
       data-open={open ? 'true' : 'false'}
-      onBlur={(event) => {
-        const nextFocus = event.relatedTarget
-        if (!(nextFocus instanceof Node) || !event.currentTarget.contains(nextFocus)) setOpen(false)
-      }}
     >
-      <span>{label}</span>
-      <button
-        type="button"
-        className="dui-recruit-choice-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <strong>{selected?.label || placeholder}</strong>
-        <RecruitIcon type="chevron" />
-      </button>
-      {meta ? <small>{meta}</small> : null}
-      {open && (
-        <div className="dui-recruit-choice-menu" role="listbox" aria-label={label}>
-          {options.map((option) => (
-            <button
-              key={option.value || 'empty'}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              disabled={option.disabled}
-              data-active={option.value === value ? 'true' : 'false'}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                if (option.disabled) return
-                onChange(option.value)
-                setOpen(false)
-              }}
-            >
-              <strong>{option.label}</strong>
-              {option.detail ? <small>{option.detail}</small> : null}
-            </button>
-          ))}
-        </div>
-      )}
+      <Select.Root value={value} disabled={disabled} open={open} onOpenChange={setOpen} onValueChange={(next) => { if (next !== null) onChange(next) }} modal={false}>
+        <Select.Label>{label}</Select.Label>
+        <Select.Trigger ref={attachTrigger} className="dui-recruit-choice-trigger" data-dialog-select-trigger>
+          <strong>{selected?.label || placeholder}</strong>
+          <RecruitIcon type="chevron" />
+        </Select.Trigger>
+        {meta ? <small>{meta}</small> : null}
+        <Select.Portal container={portalContainer}>
+          <Select.Positioner className="dui-recruit-select-positioner" sideOffset={6} align="start" collisionBoundary={portalContainer || undefined} collisionPadding={8}>
+            <Select.Popup className="dui-recruit-select-popup">
+              <Select.List>
+                {options.map((option) => <Select.Item key={option.value || 'empty'} value={option.value} disabled={option.disabled} className="dui-recruit-select-item">
+                  <Select.ItemText><strong>{option.label}</strong></Select.ItemText>
+                  {option.detail ? <small>{option.detail}</small> : null}
+                </Select.Item>)}
+              </Select.List>
+            </Select.Popup>
+          </Select.Positioner>
+        </Select.Portal>
+      </Select.Root>
     </div>
   )
 }

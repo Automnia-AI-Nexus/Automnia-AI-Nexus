@@ -1447,6 +1447,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById, containsHistoryText])
   const visibleDisplayedResponses = responseHistory.entries
   const hiddenResponseCount = responseHistory.total - visibleDisplayedResponses.length
+  const historySearchPending = responseQuery !== deferredResponseQuery
   const agentReplyInFlight = chatBusyAgents.length > 0 || visibleDisplayedResponses.some((entry) => entry.streaming)
   const hasAgentStartedReply = chatHistoryResponses.some((entry) => entry.streaming && Boolean(entry.response.trim()))
   const replyingAgentNames = useMemo(() => {
@@ -2641,10 +2642,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     hidePartyTargetFromChat(agentId)
   }
 
-  const closeHistorySearch = () => {
+  const closeHistorySearch = (restoreFocus = false) => {
     setHistorySearchOpen(false)
     setResponseQuery('')
     setResponseLimit(MESSAGE_RENDER_LIMIT)
+    if (restoreFocus) window.requestAnimationFrame(() => document.getElementById('agent-chat-history-search-trigger')?.focus())
   }
 
   const toggleHistorySearch = () => {
@@ -2795,6 +2797,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               />
               {responses.length > 0 && (
                 <IconButton
+                  id="agent-chat-history-search-trigger"
                   onClick={toggleHistorySearch}
                   className="dy-command-console__action"
                   title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
@@ -3160,17 +3163,20 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             ref={historySearchInputRef}
             type="search"
             aria-label="Search retained conversation"
+            data-dialog-escape-handler
             placeholder="Search conversation"
             value={responseQuery}
             onChange={(event) => { setResponseQuery(event.target.value); setResponseLimit(MESSAGE_RENDER_LIMIT) }}
             onKeyDown={(event) => {
               if (event.key !== 'Escape') return
               event.preventDefault()
-              closeHistorySearch()
+              closeHistorySearch(true)
             }}
             className="min-w-0 flex-1 rounded border border-white/15 bg-transparent px-2 py-2 text-[12px]"
           />
+          {responseQuery && <Button size="compact" variant="quiet" aria-label="Clear conversation search" onClick={() => { setResponseQuery(''); setResponseLimit(MESSAGE_RENDER_LIMIT); historySearchInputRef.current?.focus() }}>Clear</Button>}
           <Button size="compact" variant="quiet" onClick={exportVisibleConversation}>Export visible</Button>
+          {responseQuery.trim() && <span role="status" className="basis-full text-[12px] text-slate-400">{historySearchPending ? 'Searching conversation…' : `${responseHistory.total} ${responseHistory.total === 1 ? 'match' : 'matches'} in retained conversation`}</span>}
         </div>
       )}
       <div
@@ -3194,8 +3200,8 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           setFollowingLatest(false)
           setResponseLimit((current) => current + MESSAGE_RENDER_LIMIT)
         }}>Show {Math.min(MESSAGE_RENDER_LIMIT, hiddenResponseCount)} older {deferredResponseQuery.trim() ? 'matches' : 'messages'} ({hiddenResponseCount} remaining)</Button>}
-        {responseQuery && visibleDisplayedResponses.length === 0 && <p role="status" className="p-3 text-[13px]">No retained messages match this search.</p>}
-        {visibleDisplayedResponses.length === 0 && !responseQuery && (
+        {!historySearchPending && deferredResponseQuery.trim() && visibleDisplayedResponses.length === 0 && <p className="p-3 text-[13px]">No retained messages match this search.</p>}
+        {visibleDisplayedResponses.length === 0 && !responseQuery.trim() && (
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">

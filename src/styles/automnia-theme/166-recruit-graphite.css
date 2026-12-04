@@ -198,3 +198,15 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recr
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-category-chips { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-template-group-grid { grid-template-columns: minmax(0, 1fr) !important; }
 }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-positioner { z-index: 90; width: min(360px, max(250px, var(--anchor-width)), var(--available-width)); max-width: calc(100vw - 48px); }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-popup { max-height: min(280px, var(--available-height)); overflow: auto; border: 1px solid #46514d; border-radius: 10px; padding: 6px; background: #171d1b; color: #eaf1ed; box-shadow: 0 16px 36px #0008; }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-item { display: grid; gap: 3px; border-radius: 6px; padding: 9px 10px; cursor: default; outline: none; font-size: 12px; }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-item[data-highlighted] { background: #30443c; color: #f2fff8; }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-item[data-selected] { box-shadow: inset 2px 0 #8bcbb0; }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-item[data-disabled] { opacity: .45; }
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-select-item small { color: #aebdb6; line-height: 1.4; }
+@media (max-width: 560px) {
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-footer > div { width: 100% !important; }
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] :is(.dui-recruit-primary, .dui-recruit-secondary, .dui-recruit-auto-button) { white-space: nowrap !important; font-size: 13px !important; }
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-primary svg { flex-shrink: 0 !important; }
+}

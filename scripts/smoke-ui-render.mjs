@@ -963,7 +963,7 @@ async function inspectApprovalOnly(window, viewport) {
   return { label: viewport.label, ok: Boolean(ok), approval: result }
 }
 
-async function inspectRecruitMarkdownEditor(window) {
+async function inspectRecruitMarkdownEditor(window, viewport) {
   const inspectScript = [
     "(() => {",
     "  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))",
@@ -1011,7 +1011,41 @@ async function inspectRecruitMarkdownEditor(window) {
     "      nameInput.blur()",
     "    }",
     "    await wait(80)",
+    "    const continueButton = modal.querySelector('.dui-recruit-primary'); const labelNode = Array.from(continueButton.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())",
+    "    const labelRange = document.createRange(); if (labelNode) labelRange.selectNodeContents(labelNode)",
+    "    if (!labelNode || labelRange.getClientRects().length !== 1 || continueButton.scrollWidth > continueButton.clientWidth + 1) return {present:false, reason:'recruit-footer-label-does-not-fit'}",
+    "    const classTrigger = modal.querySelector('.dui-recruit-choice-trigger')",
+    "    if (!classTrigger) return { present: false, reason: 'recruit-class-choice-missing' }",
+    "    classTrigger.scrollIntoView({block:'center'}); classTrigger.focus()",
+    "    classTrigger.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}))",
+    "    let classPopup = await waitFor(() => modal.querySelector('.dui-recruit-select-popup'), 1200)",
+    "    if (!classPopup) return { present:false, reason:'recruit-class-keyboard-open-failed', trigger:classTrigger.outerHTML }",
+    "    await wait(800)",
+    "    const options = Array.from(classPopup.querySelectorAll('[role=option]'))",
+    "    if (options.length < 2) return { present:false, reason:'recruit-class-options-missing', popup:classPopup.outerHTML }",
+    "    const popupRect = classPopup.getBoundingClientRect(); const modalRect = modal.getBoundingClientRect()",
+    "    if (popupRect.left < modalRect.left - 1 || popupRect.right > modalRect.right + 1 || popupRect.top < modalRect.top - 1 || popupRect.bottom > modalRect.bottom + 1) return { present:false, reason:'recruit-class-popup-clipped', popupRect:popupRect.toJSON(), modalRect:modalRect.toJSON() }",
+    "    const nextOption = options.find(option => option.getAttribute('aria-selected') !== 'true' && option.getAttribute('aria-disabled') !== 'true')",
+    "    const nextLabel = nextOption?.querySelector('strong')?.textContent?.trim() || ''",
+    "    if (!nextOption || !nextLabel) return { present:false, reason:'recruit-class-choice-unavailable' }",
+    "    const selectedOption = options.find(option => option.getAttribute('aria-selected') === 'true') || options[0]",
+    "    selectedOption.focus(); selectedOption.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true})); await wait(80)",
+    "    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true})); await wait(120)",
+    "    if (!classTrigger.textContent.includes(nextLabel)) return { present:false, reason:'recruit-class-selection-not-saved', nextLabel, current:classTrigger.textContent }",
+    "    classTrigger.focus(); classTrigger.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true})); await wait(120)",
+    "    if (!modal.querySelector('.dui-recruit-select-popup')) return {present:false, reason:'recruit-class-reopen-failed'}",
+    "    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true})); await wait(120)",
+    "    if (!modal.isConnected || classTrigger.hasAttribute('data-popup-open') || !classTrigger.textContent.includes(nextLabel)) return {present:false, reason:'recruit-class-escape-or-draft-failed'}",
     "    if (!await nextStep()) return { present: false, reason: 'recruit-profile-step-next-missing', modalText: modal.innerText.slice(0, 320), inputValue: nameInput.value }",
+    "    const accessTrigger = modal.querySelector('.dui-recruit-choice-trigger')",
+    "    if (!accessTrigger) return { present:false, reason:'recruit-access-choice-missing' }",
+    "    accessTrigger.scrollIntoView({block:'center'}); accessTrigger.focus(); accessTrigger.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}))",
+    "    const accessPopup = await waitFor(() => modal.querySelector('.dui-recruit-select-popup'), 1200)",
+    "    const accessOption = accessPopup && Array.from(accessPopup.querySelectorAll('[role=option]')).find(option => option.getAttribute('aria-selected') !== 'true' && option.getAttribute('aria-disabled') !== 'true')",
+    "    const accessLabel = accessOption?.querySelector('strong')?.textContent?.trim() || ''",
+    "    if (!accessOption || !accessLabel) return { present:false, reason:'recruit-access-options-missing' }",
+    "    accessOption.click(); await wait(120)",
+    "    if (!accessTrigger.textContent.includes(accessLabel)) return { present:false, reason:'recruit-access-selection-not-saved' }",
     "    if (!await nextStep()) return { present: false, reason: 'recruit-runtime-step-next-missing', modalText: modal.innerText.slice(0, 320) }",
     "    const input = modal ? modal.querySelector('.dui-recruit-code-input') : null",
     "    const preview = modal ? modal.querySelector('.dui-recruit-code-preview') : null",
@@ -1066,7 +1100,15 @@ async function inspectRecruitMarkdownEditor(window) {
     "  })()",
     "})()",
   ].join('\n')
-  const inspection = await window.webContents.executeJavaScript(inspectScript)
+  const inspectionPromise = window.webContents.executeJavaScript(inspectScript)
+  for (let i = 0; i < 80; i += 1) {
+    if (await window.webContents.executeJavaScript("Boolean(document.querySelector('.dui-recruit-select-popup'))")) {
+      fs.writeFileSync(path.join(outputDir, 'ui-recruit-select-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  const inspection = await inspectionPromise
   await window.webContents.executeJavaScript("document.querySelector('[data-dui-modal=\\\"recruit-agent\\\"] .dui-recruit-close')?.click()")
   await new Promise((resolve) => setTimeout(resolve, 120))
   return inspection
@@ -2205,6 +2247,30 @@ async function inspectViewport(viewport) {
     '  return { ok: fits && focused && searchCleared && closed && fullscreen && backgroundInert, fits, focused, searchCleared, closed, fullscreen, backgroundInert, diagnostics, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }',
     '})()',
   ].join('\n'))
+  const conversationSearchPromise = window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const trigger = document.getElementById('agent-chat-history-search-trigger'); if (!trigger) return {ok:false, reason:'missing search trigger'}; trigger.click(); await pause(100)",
+    "  const input = document.querySelector('input[aria-label=\"Search retained conversation\"]'); if (!input) return {ok:false, reason:'missing search input'}",
+    "  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; const search = async value => {setValue.call(input, value); input.dispatchEvent(new Event('input',{bubbles:true})); await pause(200)}",
+    "  await search('cómmand console'); const count = document.querySelector('#agent-chat-history-search [role=status]')?.textContent || ''; const found = /^[1-9]\\d* match(?:es)? in retained conversation$/.test(count)",
+    "  await search('definitely-no-such-conversation-42'); const empty = document.querySelector('.dy-command-messages')?.textContent.includes('No retained messages match this search.') && document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 matches')",
+    '  await pause(800)',
+    "  const clear = document.querySelector('button[aria-label=\"Clear conversation search\"]'); clear?.click(); await pause(100); const cleared = !!clear && !input.value && document.activeElement === input",
+    "  await search('   '); const whitespace = !document.querySelector('.dy-command-messages')?.textContent.includes('No retained messages match this search.')",
+    "  input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await pause(150)",
+    "  const closed = !document.querySelector('#agent-chat-history-search'); const fullscreen = !!document.querySelector('[data-chat-fullscreen=\"true\"]'); const restored = document.activeElement === trigger",
+    '  return {ok:!!(found && empty && cleared && whitespace && closed && fullscreen && restored), found, count, empty, cleared, whitespace, closed, fullscreen, restored}',
+    '})()',
+  ].join('\n'))
+  for (let i = 0; i < 80; i += 1) {
+    if (await window.webContents.executeJavaScript("document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 matches') || false")) {
+      fs.writeFileSync(path.join(outputDir, 'ui-chat-search-empty-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  const conversationSearch = await conversationSearchPromise
   const attachmentPicker = viewport.label === 'desktop' ? await window.webContents.executeJavaScript([
     '(async () => {',
     "  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))",
@@ -2236,7 +2302,7 @@ async function inspectViewport(viewport) {
   ].join('\n')) : { ok: true, skipped: true }
   await window.webContents.executeJavaScript("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
   await new Promise((resolve) => setTimeout(resolve, 80))
-  const recruitMarkdown = await inspectRecruitMarkdownEditor(window)
+  const recruitMarkdown = await inspectRecruitMarkdownEditor(window, viewport)
   const helpAssistant = await inspectHelpAssistant(window)
 
   await new Promise((resolve) => setTimeout(resolve, 250))
@@ -2379,6 +2445,7 @@ async function inspectViewport(viewport) {
   if (!chatIcons.ok) failures.push('Agent Chat icons: assets are missing or not rendered')
   if (!projectPopover.ok) failures.push('Project folder popover: ' + (projectPopover.reason || 'focus or close interaction failed'))
   if (!quickLinksBounds.ok) failures.push('Quick Links: ' + (quickLinksBounds.reason || 'menu is outside the viewport or did not close'))
+  if (!conversationSearch.ok) failures.push('Conversation search: ' + (conversationSearch.reason || 'search or focus interaction failed'))
   const ok = failures.length === 0
     && settingsAccessibility.ok
     && dom.textLength > 120
@@ -2513,6 +2580,7 @@ async function inspectViewport(viewport) {
     chatIcons,
     projectPopover,
     quickLinksBounds,
+    conversationSearch,
     commandConsoleStopSeed,
     commandConsoleStopClick,
     commandConsoleMissingProviderAuth,
