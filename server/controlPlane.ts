@@ -97,10 +97,7 @@ import { createLoginAttemptLimiter } from './loginAttemptLimiter'
 import { createSessionTokenStore } from './sessionTokenStore'
 import { resolveAgencyAgentTemplateSourceRoot } from './services/recruit/agencyAgentTemplateService'
 import { createLicenseService } from './services/license/licenseService'
-import {
-  applyUsagePriorityModelOrder,
-  withUsagePriorityChannelDefault,
-} from './services/license/usagePriorityRouting'
+import { applyUsagePriorityModelOrder } from './services/license/usagePriorityRouting'
 import {
   AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS,
   AUTOMNIA_CREDITS_MODEL_IDS,
@@ -8894,6 +8891,7 @@ async function readOpenclawConfig() {
       migrateGeneratedDeepSeekDefaultsInOpenClawConfig(cached),
       pruneRetiredAgentsFromOpenClawConfig(cached),
       repairInvalidPersistedTelegramPolicy(cached),
+      clearTelegramBillingDefaultModel(cached),
       enforcePersistedCompactionPolicy(cached),
     ].some(Boolean)) {
       await writeOpenclawConfig(cached).catch(() => undefined)
@@ -8920,6 +8918,7 @@ async function readOpenclawConfig() {
         migrateGeneratedDeepSeekDefaultsInOpenClawConfig(parsed),
         pruneRetiredAgentsFromOpenClawConfig(parsed),
         repairInvalidPersistedTelegramPolicy(parsed),
+        clearTelegramBillingDefaultModel(parsed),
         enforcePersistedCompactionPolicy(parsed),
       ].some(Boolean)) {
         await writeOpenclawConfig(parsed).catch(() => undefined)
@@ -8944,6 +8943,7 @@ async function readOpenclawConfig() {
       migrateGeneratedDeepSeekDefaultsInOpenClawConfig(parsed),
       pruneRetiredAgentsFromOpenClawConfig(parsed),
       repairInvalidPersistedTelegramPolicy(parsed),
+      clearTelegramBillingDefaultModel(parsed),
       enforcePersistedCompactionPolicy(parsed),
     ].some(Boolean)) {
       await writeOpenclawConfig(parsed).catch(() => undefined)
@@ -10111,45 +10111,12 @@ function telegramBillingDefaultModel(config: OpenClawConfigFile | null | undefin
   return typeof model === 'string' && model.trim() ? model.trim() : null
 }
 
-/**
- * Telegram has a channel-scoped model layer which takes precedence over the
- * agent's normal model selection. Keep only its wildcard/default entry under
- * the active billing route; explicit chat and DM entries remain user-owned.
- */
-function setTelegramBillingDefaultModel(config: OpenClawConfigFile, model: string | undefined) {
-  if (!model) return
+/** Remove a Telegram wildcard that would override every routed agent's model. */
+function clearTelegramBillingDefaultModel(config: OpenClawConfigFile) {
   const channels = config.channels || {}
   const modelByChannel = channels.modelByChannel || {}
-  const telegram = withUsagePriorityChannelDefault(modelByChannel.telegram, { primary: model }) || {}
-  config.channels = {
-    ...channels,
-    modelByChannel: {
-      ...modelByChannel,
-      telegram,
-    },
-  }
-}
-
-function telegramBillingModelForConfig(config: OpenClawConfigFile, fallbackModel?: string) {
-  const boundAgentIds = uniqueStrings(
-    ...(config.bindings || [])
-      .filter((binding) => binding.match?.channel === 'telegram')
-      .map((binding) => binding.agentId),
-  )
-  if (boundAgentIds.length === 1) {
-    const boundAgent = (config.agents?.list || []).find((agent) => agent.id === boundAgentIds[0])
-    const boundModel = boundAgent?.model?.primary
-    if (typeof boundModel === 'string' && boundModel.trim()) return boundModel.trim()
-  }
-  return fallbackModel
-}
-
-function clearAutomniaTelegramBillingDefaultModel(config: OpenClawConfigFile) {
-  if (telegramBillingDefaultModel(config) !== AUTOMNIA_OPENCLAW_MODEL) return
-  const channels = config.channels
-  const modelByChannel = channels?.modelByChannel
-  const telegram = modelByChannel?.telegram
-  if (!channels || !modelByChannel || !telegram) return
+  const telegram = modelByChannel.telegram
+  if (!telegram || !Object.prototype.hasOwnProperty.call(telegram, '*')) return false
 
   const nextTelegram = { ...telegram }
   delete nextTelegram['*']
@@ -10165,6 +10132,7 @@ function clearAutomniaTelegramBillingDefaultModel(config: OpenClawConfigFile) {
   }
   if (Object.keys(nextChannels).length) config.channels = nextChannels
   else delete config.channels
+  return true
 }
 
 function effectiveHostedUsagePriority() {
@@ -10176,6 +10144,7 @@ function effectiveHostedUsagePriority() {
 }
 
 function enforceActiveBillingRouteModelOrder(config: OpenClawConfigFile) {
+  clearTelegramBillingDefaultModel(config)
   const status = licenseService.getStatus()
   const priority = status.active ? status.usagePriority : null
   if (!priority || !config.agents?.defaults) return
@@ -10199,7 +10168,6 @@ function enforceActiveBillingRouteModelOrder(config: OpenClawConfigFile) {
     if (nextSelection) agent.model = nextSelection
     else delete agent.model
   }
-  setTelegramBillingDefaultModel(config, telegramBillingModelForConfig(config, defaultSelection?.primary))
   if (config.channels?.modelByChannel) {
     config.channels.modelByChannel = migrateRetiredAutomniaChannelModels(config.channels.modelByChannel)
   }
@@ -10315,7 +10283,7 @@ async function synchronizeOpenClawBillingRoute(configInput?: OpenClawConfigFile)
     const defaultSelection = removeAutomniaBillingModel(config.agents.defaults.model, allProviderModels)
     if (defaultSelection) config.agents.defaults.model = defaultSelection
     else delete config.agents.defaults.model
-    clearAutomniaTelegramBillingDefaultModel(config)
+    clearTelegramBillingDefaultModel(config)
     for (const agent of config.agents.list || []) {
       const selection = removeAutomniaBillingModel(localModels.get(agent.id) || agent.model, uniqueStrings(
         ...nonAutomniaOpenClawModels(localModels.get(agent.id)),
@@ -10405,7 +10373,6 @@ async function synchronizeOpenClawBillingRoute(configInput?: OpenClawConfigFile)
       ...allProviderModels,
     ), licenseStatus.creditBalance, licenseStatus.preferredProviderModel)
   }
-  setTelegramBillingDefaultModel(config, telegramBillingModelForConfig(config, defaultSelection?.primary))
   if (!config.agents.defaults.models) config.agents.defaults.models = {}
   const modelIdsForConfig = licenseService.isUsagePriorityLocked()
     ? AUTOMNIA_CREDITS_MODEL_IDS
@@ -11224,7 +11191,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v17'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v18'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11428,7 +11395,7 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
     next = next.replace(routingHelperPattern, TELEGRAM_AGENT_ROUTING_HELPER)
@@ -12109,17 +12076,29 @@ function patchedTelegramBotRuntimeSource(source: string) {
       next = next.replace(currentIdentityDeliveryMatch[0], `beforeDeliver: async (payload, info) => applyTelegramVerifiedIdentityDeliveryGuard({ payload, info, config: ${dispatchTurnAlias}.cfg, agentId: ${dispatchContextAlias}.route.agentId, prompt: ${dispatchContextAlias}.ctxPayload.RawBody }),`)
     }
   }
-  const modelDataMarker = 'const { byProvider, providers, modelNames, resolvedDefault: activeResolvedDefault } = modelData;'
-  if (!next.includes('telegramBillingModelData(runtimeCfg, modelData)')) {
-    if (next.includes('telegramCreditsOnlyModelData(runtimeCfg, modelData)')) {
-      next = next.replace('telegramCreditsOnlyModelData(runtimeCfg, modelData)', 'telegramBillingModelData(runtimeCfg, modelData)')
-    } else if (next.includes(modelDataMarker)) {
+  const preparedModelsDataCall = /modelData:\s*await buildPreparedModelsProviderData\(([\w$]+),\s*([\w$]+)\.agentId,\s*\{\s*sessionEntry:\s*\2\.sessionEntry\s*\}\)/u
+  const hasBillingModelDataCall = /modelData:\s*telegramBillingModelData\(/u.test(next)
+    || next.includes('telegramBillingModelData(runtimeCfg, modelData)')
+  if (!hasBillingModelDataCall) {
+    const preparedModelsMatch = preparedModelsDataCall.exec(next)
+    if (preparedModelsMatch) {
+      const [, configAlias, sessionStateAlias] = preparedModelsMatch
       next = next.replace(
-        modelDataMarker,
-        `const restrictedTelegramModelData = telegramBillingModelData(runtimeCfg, modelData);\n\t\t\t\tconst { byProvider, providers, modelNames, resolvedDefault: activeResolvedDefault } = restrictedTelegramModelData;`,
+        preparedModelsDataCall,
+        `modelData: telegramBillingModelData(${configAlias}, await buildPreparedModelsProviderData(${configAlias}, ${sessionStateAlias}.agentId, { sessionEntry: ${sessionStateAlias}.sessionEntry }), ${sessionStateAlias}.agentId)`,
       )
-    } else if (source.includes(modelDataMarker)) {
-      console.warn('[plugins/telegram] credits-only model data guard skipped: model data marker not found')
+    } else {
+      const modelDataMarker = 'const { byProvider, providers, modelNames, resolvedDefault: activeResolvedDefault } = modelData;'
+      if (next.includes('telegramCreditsOnlyModelData(runtimeCfg, modelData)')) {
+        next = next.replace('telegramCreditsOnlyModelData(runtimeCfg, modelData)', 'telegramBillingModelData(runtimeCfg, modelData)')
+      } else if (next.includes(modelDataMarker)) {
+        next = next.replace(
+          modelDataMarker,
+          `const restrictedTelegramModelData = telegramBillingModelData(runtimeCfg, modelData);\n\t\t\t\tconst { byProvider, providers, modelNames, resolvedDefault: activeResolvedDefault } = restrictedTelegramModelData;`,
+        )
+      } else if (source.includes('buildPreparedModelsProviderData(') || source.includes(modelDataMarker)) {
+        console.warn('[plugins/telegram] billing model data guard skipped: model data call site not found')
+      }
     }
   }
   const modelSelectionMarker = 'const selection = resolveModelSelection({'
@@ -13139,6 +13118,8 @@ function telegramGroupsFromConfig(config: unknown): Record<string, unknown> {
 }
 
 function telegramGroupsFromConfigCommandOutput(output: string): Record<string, unknown> {
+  // The ANSI escape prefix is an intentional control character in terminal output.
+  // eslint-disable-next-line no-control-regex
   const cleaned = String(output || '').replace(/\u001b\[[0-?]*[ -/]*[@-~]/gu, '').trim()
   if (!cleaned || cleaned === 'null') return {}
   try {
@@ -13285,7 +13266,8 @@ function buildBillingRouteGatewayPatch(
   const desiredDefaults = desiredConfig.agents?.defaults
   const desiredAutomniaModel = desiredDefaults?.models?.[AUTOMNIA_OPENCLAW_MODEL]
   const desiredTelegramDefault = telegramBillingDefaultModel(desiredConfig)
-  const desiredAgentIds = new Set((desiredConfig.agents?.list || []).map((agent) => agent.id))
+  const desiredAgents = agentEntriesFromLooseConfig(desiredConfig)
+  const desiredAgentIds = new Set(desiredAgents.map((agent) => agent.id))
   const gatewayUsesAgentEntries = isLooseRecord(gatewayConfig.agents?.entries)
   const replacePaths = gatewayUsesAgentEntries ? [] : [...BILLING_ROUTE_ARRAY_REPLACE_PATHS]
   const addFallbackArrayReplacement = (
@@ -13313,7 +13295,7 @@ function buildBillingRouteGatewayPatch(
 
   const currentAgentEntries = isLooseRecord(gatewayConfig.agents?.entries) ? gatewayConfig.agents.entries : {}
   const desiredAgentRoutePatch = gatewayUsesAgentEntries
-    ? Object.fromEntries((desiredConfig.agents?.list || []).map((agent) => {
+    ? Object.fromEntries(desiredAgents.map((agent) => {
         const currentAgent = isLooseRecord(currentAgentEntries[agent.id])
           ? currentAgentEntries[agent.id] as AgentConfigEntry
           : undefined
@@ -13323,7 +13305,7 @@ function buildBillingRouteGatewayPatch(
           modelOverride: null,
         }]
       }))
-    : cloneJsonValue(desiredConfig.agents?.list || [])
+    : cloneJsonValue(desiredAgents)
   const patch: Record<string, unknown> = {
     models: {
       providers: {

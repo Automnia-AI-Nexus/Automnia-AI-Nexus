@@ -85,6 +85,47 @@ test('billing route handles keyed and legacy agent rosters without replacing use
   assert.equal(Object.hasOwn(legacyPatch.agents, 'entries'), false)
   assert.ok(legacyResult.replacePaths.includes('agents.list'))
 })
+test('billing route deletes Telegram wildcard overrides and projects keyed agent entries', () => {
+  const context = {
+    AUTOMNIA_OPENCLAW_PROVIDER_ID: 'automnia-cloud',
+    AUTOMNIA_OPENCLAW_MODEL: 'automnia-cloud/gemini-4-hydrogen',
+    BILLING_ROUTE_ARRAY_REPLACE_PATHS: ['agents.list'],
+    isLooseRecord: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+    isAutomniaOpenClawModel: modelId => typeof modelId === 'string' && modelId.startsWith('automnia-cloud/'),
+    cloneJsonValue: value => JSON.parse(JSON.stringify(value)),
+  }
+  context.rawProviderModelId = load('rawProviderModelId', context)
+  context.agentEntriesFromLooseConfig = load('agentEntriesFromLooseConfig', context)
+  context.telegramBillingDefaultModel = load('telegramBillingDefaultModel', context)
+  context.billingRouteModelSnapshot = load('billingRouteModelSnapshot', context)
+  const clearTelegramDefault = load('clearTelegramBillingDefaultModel', context)
+  const buildPatch = load('buildBillingRouteGatewayPatch', context)
+
+  const localConfig = {
+    channels: { modelByChannel: { telegram: { '*': 'automnia-cloud/gemini-4-hydrogen', '12345': 'openai/gpt-6-sol' }, discord: { '*': 'openai/gpt-6-luna' } } },
+  }
+  assert.equal(clearTelegramDefault(localConfig), true)
+  assert.deepEqual(JSON.parse(JSON.stringify(localConfig.channels.modelByChannel.telegram)), { '12345': 'openai/gpt-6-sol' })
+  assert.deepEqual(JSON.parse(JSON.stringify(localConfig.channels.modelByChannel.discord)), { '*': 'openai/gpt-6-luna' })
+
+  const gatewayConfig = {
+    agents: { defaults: {}, entries: { architect: { model: { primary: 'automnia-cloud/gemini-4-hydrogen' }, tools: { allow: ['exec'] } } } },
+    channels: { modelByChannel: { telegram: { '*': 'automnia-cloud/gemini-4-hydrogen', '12345': 'openai/gpt-6-sol' } } },
+  }
+  const desiredConfig = {
+    agents: { defaults: {}, entries: { architect: { model: { primary: 'openai/gpt-6-luna', fallbacks: ['openai/gpt-6-sol'] } } } },
+    channels: { modelByChannel: { telegram: { '12345': 'openai/gpt-6-sol' } } },
+  }
+  const result = buildPatch(gatewayConfig, desiredConfig)
+  const patch = JSON.parse(JSON.stringify(result.patch))
+  assert.equal(result.changed, true)
+  assert.equal(result.desiredAgentIds.has('architect'), true)
+  assert.deepEqual(patch.agents.entries.architect, {
+    model: { primary: 'openai/gpt-6-luna', fallbacks: ['openai/gpt-6-sol'] },
+    modelOverride: null,
+  })
+  assert.equal(patch.channels.modelByChannel.telegram['*'], null)
+})
 test('projection removes retired per-agent limits on repeated saves without losing supported limits', () => {
   const project = load('projectConfigForOpenClaw2026_11_6', {
     RECOMMENDED_OPENCLAW_VERSION: '2026.11.6',

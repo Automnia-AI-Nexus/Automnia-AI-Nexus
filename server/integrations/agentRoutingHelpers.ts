@@ -618,7 +618,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -726,7 +726,87 @@ function telegramCreditsOnlyModelData(config, data) {
         providers: ['automnia-cloud']
     });
 }
-function telegramBillingModelData(config, data) {
+function telegramConfiguredAgentModelRefs(config, agentId) {
+    if (!agentId) return [];
+    var agent = resolveTelegramAgentConfig(config || {}, agentId);
+    var selection = agent && agent.model;
+    var values = [];
+    if (typeof selection === 'string') values.push(selection);
+    else if (selection && typeof selection === 'object') {
+        values.push(selection.primary);
+        if (Array.isArray(selection.fallbacks)) values = values.concat(selection.fallbacks);
+    }
+    var seen = new Set();
+    return values.map(normalizeTelegramAgentModelRef).filter(function(ref) {
+        if (!ref || ref.indexOf('/') <= 0 || seen.has(ref)) return false;
+        seen.add(ref);
+        return true;
+    });
+}
+function telegramConfiguredAgentModelExists(config, data, modelRef, provider, model, agentId) {
+    var current = data && data.byProvider && data.byProvider.get(provider);
+    if (current && current.has(model)) return true;
+    var catalog = data && Array.isArray(data.modelCatalog) ? data.modelCatalog : [];
+    if (catalog.some(function(entry) {
+        return String(entry && entry.provider || '').toLowerCase() === provider && String(entry && entry.id || '') === model;
+    })) return true;
+    var defaults = config && config.agents && config.agents.defaults || {};
+    var allowlist = defaults.models && typeof defaults.models === 'object' ? defaults.models : {};
+    var agent = resolveTelegramAgentConfig(config || {}, agentId);
+    if (Object.prototype.hasOwnProperty.call(allowlist, modelRef)) return true;
+    var providers = config && config.models && config.models.providers || {};
+    var providerConfig = providers[provider];
+    var entries = providerConfig && Array.isArray(providerConfig.models) ? providerConfig.models : [];
+    return entries.some(function(entry) {
+        if (typeof entry === 'string') return entry === model || entry === modelRef;
+        return entry && (String(entry.id || '') === model || String(entry.id || '') === modelRef);
+    }) || !!(agent && agent.models && Object.prototype.hasOwnProperty.call(agent.models, modelRef));
+}
+function telegramExposeConfiguredAgentModels(config, data, agentId) {
+    if (!data || !agentId) return data;
+    var refs = telegramConfiguredAgentModelRefs(config, agentId);
+    if (!refs.length) return data;
+    var byProvider = new Map(data.byProvider || []);
+    var modelNames = new Map(data.modelNames || []);
+    var providers = Array.isArray(data.providers) ? data.providers.slice() : [];
+    var allowlist = config && config.agents && config.agents.defaults && config.agents.defaults.models || {};
+    var providerConfigs = config && config.models && config.models.providers || {};
+    for(var i = 0; i < refs.length; i++){
+        var ref = refs[i];
+        var separator = ref.indexOf('/');
+        var provider = ref.slice(0, separator).toLowerCase();
+        var model = ref.slice(separator + 1);
+        if (!provider || !model) continue;
+        if (provider === 'automnia-cloud') {
+            if (model === 'gemini-4-argon') continue;
+            var hostedAllowed = new Set(['gemini-3.8-flash', 'gemini-4-hydrogen']);
+            if (String(config && config.env && config.env.vars && config.env.vars.AUTOMNIA_FRONTIER_ALLOWED || '') === '1') {
+                hostedAllowed.add('gemini-4-neon');
+                hostedAllowed.add('gemini-4-carbon');
+            }
+            if (!hostedAllowed.has(model)) continue;
+        }
+        if (!telegramConfiguredAgentModelExists(config, data, ref, provider, model, agentId)) continue;
+        var models = new Set(byProvider.get(provider) || []);
+        models.add(model);
+        byProvider.set(provider, models);
+        if (providers.indexOf(provider) === -1) providers.push(provider);
+        var configured = allowlist && allowlist[ref];
+        var providerEntries = providerConfigs && providerConfigs[provider] && providerConfigs[provider].models;
+        var providerModel = Array.isArray(providerEntries) && providerEntries.find(function(entry) {
+            return entry && typeof entry === 'object' && (String(entry.id || '') === model || String(entry.id || '') === ref);
+        });
+        var label = configured && typeof configured.alias === 'string' ? configured.alias.trim()
+            : providerModel && typeof providerModel.name === 'string' ? providerModel.name.trim() : '';
+        if (label) modelNames.set(ref, label);
+    }
+    return Object.assign({}, data, {
+        byProvider: byProvider,
+        providers: providers.toSorted(function(a, b) { return a.localeCompare(b); }),
+        modelNames: modelNames
+    });
+}
+function telegramBillingModelData(config, data, agentId) {
     var vars = config && config.env && config.env.vars || {};
     if (!data) return data;
     // Starter/refill access remains hard-locked to the two credits models
@@ -736,11 +816,12 @@ function telegramBillingModelData(config, data) {
     if (restricted !== data) return restricted;
     var byProvider = new Map(data.byProvider || []);
     if (String(vars.AUTOMNIA_FRONTIER_ALLOWED || '') !== '1') {
-        if (!byProvider.has('automnia-cloud')) return data;
-        var existingModels = new Set(byProvider.get('automnia-cloud') || []);
-        existingModels.delete('gemini-4-argon');
-        byProvider.set('automnia-cloud', existingModels);
-        return Object.assign({}, data, { byProvider: byProvider });
+        if (byProvider.has('automnia-cloud')) {
+            var existingModels = new Set(byProvider.get('automnia-cloud') || []);
+            existingModels.delete('gemini-4-argon');
+            byProvider.set('automnia-cloud', existingModels);
+        }
+        return telegramExposeConfiguredAgentModels(config, Object.assign({}, data, { byProvider: byProvider }), agentId);
     }
     var automniaModels = new Set(byProvider.get('automnia-cloud') || []);
     automniaModels.delete('gemini-4-argon');
@@ -751,7 +832,7 @@ function telegramBillingModelData(config, data) {
     byProvider.set('automnia-cloud', automniaModels);
     var providers = Array.isArray(data.providers) ? data.providers.slice() : [];
     if (providers.indexOf('automnia-cloud') === -1) providers.push('automnia-cloud');
-    return Object.assign({}, data, { byProvider: byProvider, providers: providers });
+    return telegramExposeConfiguredAgentModels(config, Object.assign({}, data, { byProvider: byProvider, providers: providers }), agentId);
 }
 function resolveTelegramAgentRouteMemoryFile() {
     if (typeof process === 'undefined' || !process.env || typeof process.getBuiltinModule !== 'function') return '';
@@ -965,7 +1046,9 @@ function buildTelegramAgentsCommandProfile(config, agentId) {
     var profile = resolveTelegramAgentRouteProfile(config || {}, agentId);
     var name = normalizeTelegramAgentCommandText(profile.name || agentId) || agentId;
     var role = normalizeTelegramAgentCommandText(profile.role || 'Active Automnia agent');
-    var model = normalizeTelegramAgentCommandText(resolveTelegramAgentModelRef(config || {}, agentId) || 'configured default');
+    var modelStack = resolveTelegramAgentModelStack(config || {}, agentId);
+    var model = normalizeTelegramAgentCommandText(modelStack[0] || 'configured default');
+    if (modelStack.length > 1) model += ' | fallback: ' + normalizeTelegramAgentCommandText(modelStack.slice(1).join(', '));
     return {
         name: name,
         role: role,
@@ -1066,6 +1149,25 @@ function resolveTelegramAgentModelRef(config, agentId) {
     if (agentModel) return agentModel;
     var defaults = config && config.agents && config.agents.defaults ? config.agents.defaults.model : null;
     return modelRefFromTelegramAgentModelSelection(defaults);
+}
+function resolveTelegramAgentModelStack(config, agentId) {
+    var agent = resolveTelegramAgentConfig(config || {}, agentId);
+    var defaults = config && config.agents && config.agents.defaults ? config.agents.defaults.model : null;
+    var selection = agent && agent.model || defaults;
+    var primary = modelRefFromTelegramAgentModelSelection(selection);
+    if (!primary) primary = modelRefFromTelegramAgentModelSelection(defaults);
+    var rawFallbacks = selection && typeof selection === 'object' && Array.isArray(selection.fallbacks)
+        ? selection.fallbacks
+        : selection === defaults && defaults && typeof defaults === 'object' && Array.isArray(defaults.fallbacks)
+            ? defaults.fallbacks
+            : [];
+    var values = [primary].concat(rawFallbacks).map(normalizeTelegramAgentModelRef);
+    var seen = new Set();
+    return values.filter(function(ref) {
+        if (!ref || seen.has(ref)) return false;
+        seen.add(ref);
+        return true;
+    });
 }
 function escapeTelegramAgentRegExp(value) {
     var text = String(value);

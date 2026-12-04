@@ -472,6 +472,76 @@ test('Telegram model menus expose Pro and Frontier for eligible hosted routes an
   assert.equal(starter.byProvider.get('automnia-cloud')?.has('gemini-4-carbon'), false)
 })
 
+test('Telegram model menus include the active agent primary and configured fallbacks', () => {
+  const billingModelData = new Function(`
+    ${TELEGRAM_AGENT_ROUTING_HELPER}
+    return telegramBillingModelData
+  `)() as (config: unknown, data: { byProvider: Map<string, Set<string>>; providers: string[]; modelNames: Map<string, string>; modelCatalog: unknown[] }, agentId: string) => {
+    byProvider: Map<string, Set<string>>
+    providers: string[]
+    modelNames?: Map<string, string>
+  }
+  const stacks: Record<string, string[]> = {
+    'hn-architect': ['openai/gpt-6-luna', 'openai/gpt-6-sol'],
+    'hn-coordinator': ['automnia-cloud/gemini-4-hydrogen', 'automnia-cloud/gemini-3.8-flash'],
+    'hn-crypto-lead': ['openai/gpt-5.6-luna', 'openai/gpt-5.6-terra'],
+    'ryan-sands': ['openai/gpt-6-luna', 'automnia-cloud/gemini-3.8-flash'],
+    openclaw: ['openai/gpt-6-luna', 'openai/gpt-6.2-astra'],
+    'finance-tax-strategist': ['openai/gpt-6-luna', 'automnia-cloud/gemini-3.8-flash'],
+  }
+  const configuredAgents = Object.fromEntries(Object.entries(stacks).map(([id, refs]) => [id, {
+    model: { primary: refs[0], fallbacks: refs.slice(1) },
+  }]))
+  const providerModels: Record<string, Array<{ id: string; name: string }>> = {}
+  for (const ref of Object.values(stacks).flat()) {
+    const [provider, id] = ref.split('/')
+    const models = providerModels[provider] || []
+    if (!models.some((entry) => entry.id === id)) models.push({ id, name: id === 'gpt-6-sol' ? 'GPT 6 Sol' : id })
+    providerModels[provider] = models
+  }
+  const config = {
+    env: { vars: {} },
+    agents: {
+      entries: configuredAgents,
+      defaults: { models: {} },
+    },
+    models: {
+      providers: Object.fromEntries(Object.entries(providerModels).map(([provider, models]) => [provider, { models }])),
+    },
+  }
+  for (const [agentId, refs] of Object.entries(stacks)) {
+    const result = billingModelData(config, {
+      byProvider: new Map(),
+      providers: [],
+      modelNames: new Map(),
+      modelCatalog: [],
+    }, agentId)
+    for (const ref of refs) {
+      const [provider, model] = ref.split('/')
+      assert.equal(result.byProvider.get(provider)?.has(model), true, `${agentId} should expose ${ref}`)
+    }
+  }
+  const result = billingModelData(config, {
+    byProvider: new Map(),
+    providers: [],
+    modelNames: new Map(),
+    modelCatalog: [],
+  }, 'hn-architect')
+  assert.equal(result.modelNames?.get('openai/gpt-6-sol'), 'GPT 6 Sol')
+
+  const starter = billingModelData({
+    ...config,
+    env: { vars: { AUTOMNIA_CREDITS_ONLY: '1' } },
+  }, {
+    byProvider: new Map([['openai', new Set(['gpt-6-luna'])]]),
+    providers: ['openai'],
+    modelNames: new Map(),
+    modelCatalog: [{ provider: 'openai', id: 'gpt-6-luna' }],
+  }, 'hn-architect')
+  assert.deepEqual(starter.providers, ['automnia-cloud'])
+  assert.equal(starter.byProvider.has('openai'), false)
+})
+
 test('Telegram Automnia model detection does not leak a regex flag as a variable', () => {
   const isAutomniaCreditsModel = new Function(`
     ${TELEGRAM_AGENT_ROUTING_HELPER}

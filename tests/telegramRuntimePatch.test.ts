@@ -22,6 +22,10 @@ const telegramCommandBundle = fs.readdirSync(distRoot)
   .filter((entry) => entry.endsWith('.mjs'))
   .map((entry) => fs.readFileSync(path.join(distRoot, entry), 'utf8'))
   .find((source) => source.includes('const registerTelegramNativeCommands =') && source.includes('buildPluginTelegramMenuCommands')) || ''
+const telegramModelPickerBundle = fs.readdirSync(distRoot)
+  .filter((entry) => /^transport-status-[^.]+\.mjs$/.test(entry))
+  .map((entry) => fs.readFileSync(path.join(distRoot, entry), 'utf8'))
+  .find((source) => source.includes('buildPreparedModelsProviderData(') && source.includes('parseModelCallbackData(')) || ''
 const telegramTransformStart = controlPlane.indexOf('function patchedTelegramBotRuntimeSource(source: string) {')
 const telegramTransformEnd = controlPlane.indexOf('\nfunction openClawPackageRootCandidates()', telegramTransformStart)
 assert.ok(telegramTransformStart >= 0 && telegramTransformEnd > telegramTransformStart, 'Control Center should expose a bounded Telegram runtime patch transformer')
@@ -70,6 +74,13 @@ test('Telegram hosted model menus retire Argon and offer Neon only to eligible a
   assert.deepEqual([...starter.byProvider.get('automnia-cloud') || []], ['gemini-3.8-flash', 'gemini-4-hydrogen'])
 })
 
+test('Telegram model picker patch applies the routed agent model stack', () => {
+  assert.ok(telegramModelPickerBundle, 'Telegram model picker bundle exists')
+  const patched = patchBundleWithWarnings(telegramModelPickerBundle).source
+  assert.match(patched, /modelData: telegramBillingModelData\(G, await buildPreparedModelsProviderData\(G, e\.agentId, \{ sessionEntry: e\.sessionEntry \}\), e\.agentId\)/)
+  assert.equal(patchTelegramBundle(patched), patched)
+})
+
 test('Telegram runtime repair targets OpenClaw split message and ingress bundles', () => {
   assert.match(controlPlane, /telegramRuntimeRepairFiles\(root \|\| ''\)/)
   const rootSelector = controlPlane.slice(controlPlane.indexOf('function openClawPackageRootCandidates()'), controlPlane.indexOf('\nasync function telegramBotRuntimeFileCandidates()'))
@@ -77,7 +88,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
   assert.match(controlPlane, /hasTelegramRuntimeRepairShape\(source\)/)
-  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 25/)
+  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
   assert.match(controlPlane, /resolveTelegramInboundBody/)
@@ -233,6 +244,30 @@ test('Telegram backslash, mention, and bot-suffixed agent switches resolve to th
     assert.equal(intent.parsed?.agentId, 'hn-architect', prompt)
     assert.equal(intent.parsed?.prompt, 'inspect the route', prompt)
   }
+})
+
+test('Telegram agent roster reads every configured entry when the legacy list is absent', () => {
+  const listAgents = new Function(
+    `${TELEGRAM_AGENT_ROUTING_HELPER}\nreturn buildTelegramAgentsCommandList;`,
+  )() as (params: Record<string, unknown>, routeState: Record<string, unknown>) => string
+  const config = {
+    agents: {
+      entries: {
+        'hn-architect': { name: 'Elena Vasquez', model: { primary: 'openai/gpt-6-luna', fallbacks: ['openai/gpt-6-sol'] } },
+        'hn-coordinator': { name: 'Coordinator', model: { primary: 'automnia-cloud/gemini-4-hydrogen' } },
+        'hn-crypto-lead': { name: 'Marcus Chen', model: { primary: 'openai/gpt-5.6-luna' } },
+        'ryan-sands': { name: 'Ryan Sands', model: { primary: 'openai/gpt-6-luna' } },
+        openclaw: { name: 'OpenClaw', model: { primary: 'openai/gpt-6-luna' } },
+        'finance-tax-strategist': { name: 'Tax Strategist', model: { primary: 'openai/gpt-6-luna' } },
+      },
+    },
+  }
+  const response = listAgents({ cfg: config, routeAgentId: 'hn-architect' }, { sticky: null })
+  assert.match(response, /Elena Vasquez — hn-architect/)
+  assert.match(response, /model: openai\/gpt-6-luna \| fallback: openai\/gpt-6-sol/)
+  assert.match(response, /Marcus Chen — hn-crypto-lead/)
+  assert.match(response, /Tax Strategist — finance-tax-strategist/)
+  assert.doesNotMatch(response, /No configured agents were found/)
 })
 
 test('a stalled Telegram status API cannot hold the agent dispatch or finalization open', async () => {
