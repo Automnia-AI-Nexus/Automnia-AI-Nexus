@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { useForm, useWatch } from 'react-hook-form'
 import {
   addWorkboardComment,
   createWorkboardTask,
@@ -11,6 +13,9 @@ import {
 import { apiErrorMessage, type ApiResult } from '../../api/client'
 
 type WorkboardPanelProps = { missions: Array<{ id: string; title: string }> }
+const WorkboardOverview = lazy(() => import('./WorkboardOverview'))
+const WorkboardDependencyGraph = lazy(() => import('./WorkboardDependencyGraph'))
+const WorkboardOverviewDrawer = lazy(() => import('./WorkboardOverviewDrawer'))
 
 const statusLabel: Record<WorkboardTaskStatus, string> = {
   open: 'Open',
@@ -47,14 +52,17 @@ function leaseStatusSummary(task: WorkboardTask): { label: string; expired: bool
 
 export function WorkboardPanel({ missions }: WorkboardPanelProps) {
   const [tasks, setTasks] = useState<WorkboardTask[]>([])
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [missionId, setMissionId] = useState('')
+  const { register, control, handleSubmit, resetField, getValues, formState: { errors } } = useForm<{ title: string; description: string; missionId: string }>({ defaultValues: { title: '', description: '', missionId: '' } })
+  const title = useWatch({ control, name: 'title' })
   const [commentDrafts, setCommentDrafts] = useState<Record<string, { body: string; evidence: string }>>({})
   const [dependencyDrafts, setDependencyDrafts] = useState<Record<string, string>>({})
   const [fileClaimDrafts, setFileClaimDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const [graphOpen, setGraphOpen] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerTrigger = useRef<HTMLButtonElement>(null)
 
   const missionNames = useMemo(() => new Map(missions.map((mission) => [mission.id, mission.title])), [missions])
 
@@ -89,11 +97,13 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
     } finally { setBusy(false) }
   }
 
-  const submitTask = (event: FormEvent) => {
-    event.preventDefault()
-    void runMutation(() => createWorkboardTask({ title, description, missionId: missionId || null }), 'Task added to Workboard.')
-      .then((saved) => { if (saved) { setTitle(''); setDescription('') } })
-  }
+  const submitTask = handleSubmit(async ({ title: taskTitle, description, missionId }) => {
+    const saved = await runMutation(() => createWorkboardTask({ title: taskTitle.trim(), description, missionId: missionId || null }), 'Task added to Workboard.')
+    if (saved) {
+      if (getValues('title') === taskTitle) resetField('title')
+      if (getValues('description') === description) resetField('description')
+    }
+  })
 
   const submitComment = (event: FormEvent, task: WorkboardTask) => {
     event.preventDefault()
@@ -167,16 +177,30 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
       </header>
 
       <form onSubmit={submitTask} className="mb-4 grid gap-2 rounded-xl border border-white/[0.07] bg-black/15 p-3 md:grid-cols-[1fr_1fr_auto]">
-        <input aria-label="Workboard task title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} placeholder="Task title" className="min-w-0 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" required />
-        <select aria-label="Link to Automnia mission" value={missionId} onChange={(event) => setMissionId(event.target.value)} className="min-w-0 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white">
+        <input aria-label="Workboard task title" aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? 'workboard-title-error' : undefined} {...register('title', { validate: (value) => Boolean(value.trim()) || 'Enter a task title.' })} maxLength={120} placeholder="Task title" className="min-w-0 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" required />
+        <select aria-label="Link to Automnia mission" {...register('missionId')} className="min-w-0 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white">
           <option value="">No mission linked</option>
           {missions.map((mission) => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
         </select>
         <button type="submit" disabled={busy || !title.trim()} className="rounded-lg bg-cyan-300/15 px-4 py-2 text-sm font-semibold text-cyan-50 hover:bg-cyan-300/25 disabled:opacity-40">Add task</button>
-        <textarea aria-label="Workboard task description" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={4000} placeholder="Outcome, acceptance criteria, or handoff details" className="min-h-16 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white md:col-span-3" />
+        {errors.title && <p id="workboard-title-error" role="alert" className="text-sm text-amber-200 md:col-span-3">{errors.title.message}</p>}
+        <textarea aria-label="Workboard task description" {...register('description')} maxLength={4000} placeholder="Outcome, acceptance criteria, or handoff details" className="min-h-16 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white md:col-span-3" />
       </form>
 
       {notice && <p role="status" className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">{notice}</p>}
+      {tasks.length > 0 && <div className="mb-4 grid gap-2">
+        <button ref={drawerTrigger} type="button" className="rounded-lg border border-white/10 px-3 py-2 text-left text-sm font-semibold text-slate-200 sm:hidden" onClick={() => setDrawerOpen(true)}>Open task overview</button>
+        {drawerOpen && <Suspense fallback={<p role="status" className="text-sm text-slate-400">Loading task overview…</p>}><WorkboardOverviewDrawer tasks={tasks} missionNames={missionNames} onClose={() => { setDrawerOpen(false); requestAnimationFrame(() => drawerTrigger.current?.focus()) }} /></Suspense>}
+        <details className="rounded-lg border border-white/10 px-3 py-2" onToggle={(event) => setOverviewOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm font-semibold text-slate-200">Task overview</summary>
+          {overviewOpen && <Suspense fallback={<p role="status" className="mt-2 text-sm text-slate-400">Loading overview…</p>}><WorkboardOverview tasks={tasks} missionNames={missionNames} /></Suspense>}
+        </details>
+        <details className="rounded-lg border border-white/10 px-3 py-2" onToggle={(event) => setGraphOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm font-semibold text-slate-200">Dependency diagram</summary>
+          {graphOpen && <p className="mt-2 text-xs text-slate-400">Arrows point from each prerequisite to the task waiting on it. Task details remain available in the cards below.</p>}
+          {graphOpen && <Suspense fallback={<p role="status" className="mt-2 text-sm text-slate-400">Loading diagram…</p>}><WorkboardDependencyGraph tasks={tasks} /></Suspense>}
+        </details>
+      </div>}
       {!tasks.length ? <p className="py-4 text-sm text-slate-400">No Workboard tasks yet.</p> : <ul className="grid gap-3 lg:grid-cols-2">
         {tasks.map((task) => {
           const prerequisites = task.dependsOn.map((id) => tasks.find((candidate) => candidate.id === id)).filter((candidate): candidate is WorkboardTask => Boolean(candidate))
@@ -227,7 +251,7 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
                         aria-label={`Release file lock ${filePath}`}
                         className="ml-0.5 text-slate-400 hover:text-white disabled:opacity-40"
                       >
-                        ×
+                        <XIcon size={12} weight="bold" aria-hidden="true" />
                       </button>
                     )}
                   </span>

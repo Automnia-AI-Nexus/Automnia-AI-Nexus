@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { FolderSimpleIcon } from '@phosphor-icons/react/dist/csr/FolderSimple'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { useNexusStore } from '../../store/nexusStore'
 
@@ -57,6 +58,7 @@ function uniqueIds(ids: string[]): string[] {
 }
 
 export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, targetScopeLabel = 'Current lanes', className = '', compact = false }: ProjectFolderControlProps) {
+  const panelId = useId()
   const agents = useNexusStore((state) => state.agents)
   const updateAgentMeta = useNexusStore((state) => state.updateAgentMeta)
   const [projectFolder, setProjectFolder] = useState(readProjectFolder)
@@ -125,13 +127,27 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     }
   }, [compact, isExpanded, positionCompactPanel, projectFolder, status, scope, isApplying])
 
+  useLayoutEffect(() => {
+    if (!compact || !isExpanded) return
+    document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
+    const frame = requestAnimationFrame(() => {
+      document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
+      panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+    })
+    return () => { cancelAnimationFrame(frame); queueMicrotask(() => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))) }
+  }, [compact, isExpanded])
+
   useEffect(() => {
     if (!compact || !isExpanded) return
     const dismissOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !controlRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setIsExpanded(false)
     }
     const dismissOnKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsExpanded(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setIsExpanded(false)
+        requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+      }
     }
     const dismissOnResize = () => setIsExpanded(false)
     document.addEventListener('pointerdown', dismissOutside)
@@ -290,16 +306,22 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
           ref={triggerRef}
           className="dui-project-folder-control__compact-trigger"
           aria-expanded={isExpanded}
+          aria-haspopup="dialog"
+          aria-controls={isExpanded ? panelId : undefined}
+          data-dialog-popover-trigger
           onClick={toggleCompactPanel}
           title={projectFolder ? `Project folder: ${projectFolder}` : 'Choose a project folder'}
         >
-          <span>Project</span>
+          <FolderSimpleIcon className="dy-phosphor dui-project-folder-control__compact-icon" size={15} aria-hidden="true" /><span>Project</span>
         </button>
       )}
       {(!compact || isExpanded) && (compact ? createPortal(
         <div
+          id={panelId}
           ref={panelRef}
           className="dui-project-folder-control__panel is-floating"
+          role="dialog"
+          aria-label="Project folder"
           style={{ position: 'fixed', top: popoverPosition.top, left: popoverPosition.left, zIndex: 10000 }}
         >
         <div className="dui-project-folder-control__head">

@@ -1,4 +1,6 @@
 import '../../styles/automnia-theme/166-plugin-professional-layout.css'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -676,7 +678,7 @@ function PluginSetupModal({
             aria-label="Close setup"
             variant="quiet"
             size="compact"
-            icon={<span aria-hidden="true">x</span>}
+            icon={<XIcon weight="bold" aria-hidden="true" />}
           />
         </div>
 
@@ -803,7 +805,7 @@ function PluginInspectModal({
             aria-label="Close runtime check"
             variant="quiet"
             size="compact"
-            icon={<span aria-hidden="true">x</span>}
+            icon={<XIcon weight="bold" aria-hidden="true" />}
           />
         </div>
 
@@ -941,7 +943,7 @@ function PluginDiscoveryPanel({
       </div>
       <div className="dy-plugin-discovery-search">
         <div className="dy-plugin-search-field">
-          <span className="dy-plugin-search-icon" aria-hidden="true">⌕</span>
+          <span className="dy-plugin-search-icon" aria-hidden="true"><MagnifyingGlassIcon size={16} /></span>
           <input
             data-plugin-search="true"
             aria-label={clawHubMode ? 'Search ClawHub catalog' : 'Filter plugin registry'}

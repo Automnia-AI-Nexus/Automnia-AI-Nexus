@@ -1,4 +1,5 @@
 import '../../styles/automnia-theme/166-recruit-graphite.css'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { navigateTabList } from '../ui/tabNavigation'
@@ -2007,7 +2008,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                           </div>
                           <div className="dui-recruit-template-search">
                             <input type="search" value={templateSearchQuery} disabled={templatesLoading || templateApplying || submitting || autoForging} placeholder="Search agents, jobs, tools..." aria-label="Search agent templates" onChange={(event) => setTemplateSearchQuery(event.target.value)} />
-                            {templateSearchQuery ? <button type="button" disabled={templateApplying || submitting || autoForging} aria-label="Clear template search" title="Clear search" onClick={() => setTemplateSearchQuery('')}>×</button> : null}
+                            {templateSearchQuery ? <button type="button" disabled={templateApplying || submitting || autoForging} aria-label="Clear template search" title="Clear search" onClick={() => setTemplateSearchQuery('')}><XIcon size={14} weight="bold" aria-hidden="true" /></button> : null}
                           </div>
                             <div className="dui-recruit-category-chips" aria-label="Template categories">
                               {templateCategories.map((category) => (

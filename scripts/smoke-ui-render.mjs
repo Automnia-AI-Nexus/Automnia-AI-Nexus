@@ -270,6 +270,13 @@ function startStaticServer() {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (requestPath === '/api/workboard/tasks' && request.method === 'GET') {
+        const fixtureTask = { description: '', status: 'open', missionId: null, assignedAgentId: 'fixture-agent', leaseOwnerAgentId: null, leaseExpiresAt: null, lastHeartbeatAt: null, claimedFiles: [], comments: [], createdAt: '', updatedAt: '' }
+        const tasks = [{ ...fixtureTask, id: 'ui-smoke-task', title: 'Review accessibility', dependsOn: [] }, { ...fixtureTask, id: 'ui-smoke-dependent', title: 'Ship improvements', dependsOn: ['ui-smoke-task'] }]
+        if (process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1') tasks.push(...Array.from({ length: 120 }, (_, index) => ({ ...fixtureTask, id: `ui-many-${index}`, title: `Fixture task ${String(index).padStart(3, '0')}`, dependsOn: [] })))
+        sendJson(response, 200, { tasks })
+        return
+      }
       if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-progress') {
         if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
           sendJson(response, 503, { ok: false })
@@ -2007,6 +2014,35 @@ async function inspectViewport(viewport) {
   ].join('\n')
   const dom = await window.webContents.executeJavaScript(inspectScript)
   const workspaceNavigation = await inspectWorkspaceNavigation(window)
+  window.showInactive()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  const monitorIcons = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-monitor')?.click(); let icons = []",
+    "  for (let i = 0; i < 80 && icons.length < 4; i++) { await pause(50); icons = Array.from(document.querySelectorAll('.dy-monitor-tab-list svg.dy-phosphor')) }",
+    "  const visible = icons.filter(icon => { const rect = icon.getBoundingClientRect(), path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
+    '  return { ok: icons.length === 4 && visible === 4, total: icons.length, visible }',
+    '})()',
+  ].join('\n'))
+  const settingsIcons = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-settings')?.click()",
+    '  let panel',
+    "  for (let i = 0; i < 80 && !panel; i++) { await pause(50); panel = document.querySelector('[data-ui-revision=\"settings-v2\"]') }",
+    "  if (!panel) return { ok: false, reason: 'settings did not open' }",
+    "  const icons = Array.from(panel.querySelectorAll('.dui-settings-nav button svg.dy-settings-glyph'))",
+    "  const visibleIcons = icons.filter(icon => { const rect = icon.getBoundingClientRect(); const path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
+    "  const voice = panel.querySelector('[data-settings-section=\"voice\"]'); voice?.click(); await pause(100)",
+    "  const voiceDetails = Array.from(panel.querySelectorAll('.dui-settings-voice-mode small')); const voiceGroup = panel.querySelector('.dui-settings-field:has(.dui-settings-voice-mode)'); const voiceColumns = voiceGroup ? getComputedStyle(voiceGroup).gridTemplateColumns : ''; const voiceDetailsFit = voiceDetails.length === 2 && voiceDetails.every(detail => getComputedStyle(detail).whiteSpace === 'normal' && detail.scrollWidth <= detail.clientWidth + 1)",
+    "  const voiceSelected = voice?.getAttribute('data-active') === 'true'; const search = panel.querySelector('input[aria-label=\"Search settings\"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(search, 'micrôphone'); search.dispatchEvent(new Event('input', { bubbles: true })); await pause(250)",
+    "  const matches = panel.querySelectorAll('[data-search-match=\"true\"]').length; const fields = panel.querySelectorAll('[data-setting-label]').length; const searchValue = search.value; const clear = panel.querySelector('button[aria-label=\"Clear settings search\"]'); clear?.click(); await pause(100); const restored = search.value === '' && document.activeElement === search",
+    "  return { ok: icons.length === 12 && visibleIcons === 12 && voiceSelected && voiceDetailsFit && voiceColumns.trim().split(/\\s+/).length === 1 && matches > 0 && restored, total: icons.length, visibleIcons, voiceSelected, voiceDetailsFit, voiceColumns, matches, fields, searchValue, restored }",
+    '})()',
+  ].join('\n'))
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  fs.writeFileSync(path.join(outputDir, 'ui-settings-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
   const missionLayout = await window.webContents.executeJavaScript([
     '(async () => {',
     "  window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'missions' }))",
@@ -2033,6 +2069,56 @@ async function inspectViewport(viewport) {
   window.showInactive()
   await new Promise((resolve) => setTimeout(resolve, 200))
   fs.writeFileSync(path.join(outputDir, 'ui-missions-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  const workboardGraph = process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1' ? { ok: true, skipped: true } : await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const summary = Array.from(document.querySelectorAll('summary')).find(element => element.textContent.trim() === 'Dependency diagram')",
+    '  if (!summary) return { ok: false, reason: "missing diagram toggle" }',
+    '  summary.click()',
+    '  let nodes, edge',
+    "  for (let i = 0; i < 100; i++) { await pause(50); nodes = document.querySelectorAll('.react-flow__node'); edge = document.querySelector('.react-flow__edge'); if (nodes.length >= 2 && edge) break }",
+    '  if (!nodes || nodes.length < 2 || !edge) return { ok: false, reason: "diagram did not render nodes and edge" }',
+    "  const first = document.querySelector('[data-id=\"ui-smoke-task\"]'); const second = document.querySelector('[data-id=\"ui-smoke-dependent\"]')",
+    '  const ordered = Boolean(first && second && first.getBoundingClientRect().left < second.getBoundingClientRect().left)',
+    '  summary.click(); return { ok: ordered, ordered, nodes: nodes.length }',
+    '})()',
+  ].join('\n'))
+  const workboardVirtual = process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1' ? await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const summary = Array.from(document.querySelectorAll('summary')).find(element => element.textContent.trim() === 'Task overview'); if (!summary) return { ok: false, reason: 'missing overview' }; summary.click()",
+    '  let region, table',
+    "  for (let i = 0; i < 80 && !table; i++) { await pause(50); region = document.querySelector('[aria-label=\"Scrollable task overview\"]'); table = region?.querySelector('table') }",
+    "  if (!table) return { ok: false, reason: 'missing overview table' }",
+    "  const renderedBefore = table.querySelectorAll('tbody tr[data-index]').length; const total = Number(table.getAttribute('aria-rowcount'))",
+    "  region.scrollTop = region.scrollHeight; region.dispatchEvent(new Event('scroll')); await pause(300)",
+    "  const scrolledToEnd = table.textContent.includes('Fixture task 119')",
+    "  const filter = document.querySelector('[aria-label=\"Filter workboard overview\"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(filter, 'Fixture task 001'); filter.dispatchEvent(new Event('input', { bubbles: true })); await pause(100)",
+    "  const filtered = table.textContent.includes('Fixture task 001') && !table.textContent.includes('Fixture task 119') && region.scrollTop === 0",
+    "  const clear = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear filter'); clear?.click(); await pause(100)",
+    "  const all = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Show all rows'); all?.click(); await pause(100)",
+    "  const allVisible = table.querySelectorAll('tbody tr[data-index]').length === 122",
+    '  summary.click(); return { ok: total === 123 && renderedBefore < 122 && scrolledToEnd && filtered && allVisible, total, renderedBefore, scrolledToEnd, filtered, allVisible }',
+    '})()',
+  ].join('\n')) : { ok: true, skipped: true }
+  const workboardDrawer = viewport.label === 'mobile' ? await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const trigger = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open task overview')",
+    '  if (!trigger) return { ok: false, reason: "missing drawer trigger" }',
+    '  trigger.click()',
+    '  let close',
+    "  for (let i = 0; i < 80 && !close; i++) { await pause(50); close = document.querySelector('button[aria-label=\"Close task overview\"]') }",
+    '  if (!close) return { ok: false, reason: "drawer did not open" }',
+    "  const table = document.querySelector('table'); const hasTask = Boolean(table && table.textContent.includes('Review accessibility'))",
+    "  const region = document.querySelector('[aria-label=\"Scrollable task overview\"]'); const input = document.querySelector('[aria-label=\"Filter workboard overview\"]')",
+    "  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'not-found'); input.dispatchEvent(new Event('input', { bubbles: true })); await pause(100)",
+    "  const empty = document.body.textContent.includes('No tasks match this filter.'); const clear = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear filter'); clear?.click(); await pause(100)",
+    "  const filterWorks = Boolean(empty && clear && table.textContent.includes('Review accessibility')); const keyboardScrollable = region?.tabIndex === 0; const cell = table.querySelector('tbody td'); const wrapsLongValues = cell && getComputedStyle(cell).overflowWrap === 'break-word'",
+    '  close.click(); await pause(100)',
+    "  return { ok: hasTask && filterWorks && keyboardScrollable && wrapsLongValues && document.activeElement === trigger, hasTask, filterWorks, keyboardScrollable, wrapsLongValues, focusRestored: document.activeElement === trigger }",
+    '})()',
+  ].join('\n')) : { ok: true, skipped: true }
   await window.webContents.executeJavaScript("document.querySelector('#nexus-nav-chat')?.click()")
   await new Promise((resolve) => setTimeout(resolve, 400))
   fs.writeFileSync(path.join(outputDir, 'ui-agents-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
@@ -2062,6 +2148,92 @@ async function inspectViewport(viewport) {
   const agentChatFullscreenImage = await window.webContents.capturePage()
   const agentChatFullscreenScreenshotPath = path.join(outputDir, 'ui-agent-chat-fullscreen-' + viewport.label + '.png')
   fs.writeFileSync(agentChatFullscreenScreenshotPath, agentChatFullscreenImage.toPNG())
+  const chatIcons = await window.webContents.executeJavaScript([
+    '(() => {',
+    "  const panel = document.querySelector('[data-chat-fullscreen=\"true\"]'); const icons = Array.from(panel?.querySelectorAll('.dy-command-console__action svg.dy-phosphor, .dy-command-console__clear svg.dy-phosphor') || [])",
+    "  const visible = icons.filter(icon => { const rect = icon.getBoundingClientRect(), path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
+    "  const picker = panel?.querySelector('#agent-chat-target-picker'); const parallel = panel?.querySelector('.dy-chat-parallel-toggle'); const pickerRect = picker?.getBoundingClientRect(); const parallelRect = parallel?.getBoundingClientRect()",
+    "  const quick = panel?.querySelector('#agent-chat-quick-links-trigger')?.getBoundingClientRect(); const actionRects = icons.map(icon => icon.closest('button').getBoundingClientRect()); const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top",
+    "  const compactHeaderFits = innerWidth > 560 || Boolean(pickerRect && pickerRect.width >= 150 && pickerRect.right <= innerWidth + 1 && parallelRect && parallelRect.width > 0 && parallelRect.left >= 0 && quick && !actionRects.some(rect => overlaps(rect, quick)))",
+    "  const composerButtons = [panel?.querySelector('button[title=\"Upload files from your computer\"]'), panel?.querySelector('button[title=\"Choose and preview attachments\"]'), panel?.querySelector('.dui-project-folder-control__compact-trigger')]; const composerFits = composerButtons.every(button => { if (!button) return false; const rect = button.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 && button.scrollWidth <= button.clientWidth + 1 && Boolean(button.querySelector('svg.dy-phosphor')) })",
+    '  return { ok: icons.length >= 3 && visible === icons.length && compactHeaderFits && composerFits, total: icons.length, visible, compactHeaderFits, composerFits, pickerWidth: pickerRect?.width, parallelWidth: parallelRect?.width }',
+    '})()',
+  ].join('\n'))
+  if (viewport.label === 'desktop' || viewport.label === 'mobile') {
+    await window.webContents.executeJavaScript([
+      '(async () => {',
+      '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+      "  document.querySelector('button[title=\"Choose and preview attachments\"]')?.click()",
+      "  for (let i = 0; i < 80 && !document.querySelector('.dy-attachment-picker .uppy-Dashboard-inner'); i++) await pause(50)",
+      '})()',
+    ].join('\n'))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    fs.writeFileSync(path.join(outputDir, 'ui-attachment-picker-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+    await window.webContents.executeJavaScript("document.querySelector('.dy-attachment-picker .dui-dialog__close')?.click()")
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  const projectPopover = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const trigger = document.querySelector('[data-chat-fullscreen=\"true\"] .dui-project-folder-control__compact-trigger'); if (!trigger) return { ok: false, reason: 'missing project trigger' }; trigger.click()",
+    "  let panel; for (let i = 0; i < 80 && !panel; i++) { await pause(50); panel = document.querySelector('.dui-project-folder-control__panel.is-floating') }",
+    "  if (!panel) return { ok: false, reason: 'project panel did not open' }",
+    "  const available = !panel.closest('[inert]') && panel.contains(document.activeElement); const button = panel.querySelector('button:not(:disabled)'); button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(150)",
+    "  const closed = !document.querySelector('.dui-project-folder-control__panel.is-floating'); const restored = document.activeElement === trigger; const fullscreen = Boolean(document.querySelector('[data-chat-fullscreen=\"true\"]'))",
+    '  return { ok: available && closed && restored && fullscreen, available, closed, restored, fullscreen }',
+    '})()',
+  ].join('\n'))
+  const quickLinksBounds = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const trigger = document.getElementById('agent-chat-quick-links-trigger')",
+    '  if (!trigger) return { ok: false, reason: "missing trigger" }',
+    '  trigger.click()',
+    '  let menu',
+    "  for (let i = 0; i < 60 && !menu; i++) { await pause(50); menu = document.querySelector('[data-quick-links-menu]') }",
+    '  if (!menu) return { ok: false, reason: "menu did not open" }',
+    '  await pause(150)',
+    '  const rect = menu.getBoundingClientRect()',
+    "  const input = menu.querySelector('input'); const focused = document.activeElement === input",
+    "  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'séttings'); input.dispatchEvent(new Event('input', { bubbles: true })); await pause(100)",
+    "  const clear = menu.querySelector('button[aria-label=\"Clear quick links search\"]'); const count = menu.querySelector('[role=status]')?.textContent || ''; clear?.click(); await pause(100)",
+    '  const searchCleared = Boolean(clear && input.value === "" && document.activeElement === input && /^[1-9]/.test(count)); const diagnostics = { active: document.activeElement?.outerHTML?.slice(0, 200), menuInert: Boolean(menu.closest("[inert]")), inertAncestor: menu.closest("[inert]")?.outerHTML?.slice(0, 180), inputInert: Boolean(input?.closest("[inert]")), ownerExpanded: trigger.getAttribute("aria-expanded"), modalCount: document.querySelectorAll("[aria-modal=true]").length, count, clear: Boolean(clear) }',
+    '  const fits = rect.left >= -1 && rect.right <= innerWidth + 1 && rect.top >= -1 && rect.bottom <= innerHeight + 1',
+    "  input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
+    '  await pause(100)',
+    '  const closed = !document.querySelector("[data-quick-links-menu]"); const fullscreen = Boolean(document.querySelector("[data-chat-fullscreen=\\\"true\\\"]")); const backgroundInert = document.getElementById("root")?.inert === true',
+    '  return { ok: fits && focused && searchCleared && closed && fullscreen && backgroundInert, fits, focused, searchCleared, closed, fullscreen, backgroundInert, diagnostics, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }',
+    '})()',
+  ].join('\n'))
+  const attachmentPicker = viewport.label === 'desktop' ? await window.webContents.executeJavaScript([
+    '(async () => {',
+    "  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))",
+    "  const trigger = document.querySelector('button[title=\"Choose and preview attachments\"]')",
+    '  if (!trigger) return { ok: false, reason: "missing picker button" }',
+    '  trigger.click()',
+    '  let input',
+    "  for (let i = 0; i < 80 && !input; i++) { await pause(50); input = document.querySelector('.uppy-Dashboard-input[type=file]') }",
+    '  if (!input) return { ok: false, reason: "picker did not open" }',
+    "  const transfer = new DataTransfer(); transfer.items.add(new File(['hello'], 'ui-smoke-attachment.txt', { type: 'text/plain', lastModified: 1 })); transfer.items.add(new File(['world'], 'ui-smoke-second.txt', { type: 'text/plain', lastModified: 2 }))",
+    "  input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }))",
+    "  await pause(100); const oversized = new DataTransfer(); oversized.items.add(new File([new Uint8Array(26 * 1024 * 1024)], 'ui-smoke-too-large.bin')); input.files = oversized.files; input.dispatchEvent(new Event('change', { bubbles: true })); await pause(100); const restrictionShown = Boolean(document.querySelector('.dy-attachment-picker__error[role=alert]'))",
+    '  let add',
+    "  for (let i = 0; i < 80 && !add; i++) { await pause(50); add = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Add 2 files' && !button.disabled) }",
+    '  if (!add) return { ok: false, reason: "selection was not reflected" }',
+    '  add.click()',
+    '  let remove',
+    "  for (let i = 0; i < 80 && !remove; i++) { await pause(50); remove = document.querySelector('button[aria-label=\"Remove attached file ui-smoke-attachment.txt\"]') }",
+    '  if (!remove) return { ok: false, reason: "file did not reach draft" }',
+    '  trigger.click(); let remaining = false',
+    "  for (let i = 0; i < 80 && !remaining; i++) { await pause(50); remaining = document.body.textContent.includes('6 file slots available') }",
+    "  const cancel = Array.from(document.querySelectorAll('[role=dialog] button')).find(button => button.textContent.trim() === 'Cancel'); cancel?.click(); await pause(100)",
+    "  remove.click(); await pause(50); const composer = document.querySelector('.dy-command-composer'); const draft = composer.querySelector('textarea'); const originalDraft = draft.value; const draftSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; draftSetter.call(draft, 'Preserve this draft'); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50); const tray = composer.querySelector('.dy-attachment-tray'); const oneRemaining = tray?.textContent.includes('Attachments 1'); const removeAll = Array.from(tray?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Remove all'); removeAll?.click(); await pause(50); const bulkRemoved = Boolean(oneRemaining && removeAll && !composer.querySelector('.dy-attachment-tray') && draft.value === 'Preserve this draft'); draftSetter.call(draft, originalDraft); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50)",
+    "  composer.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer: transfer })); await pause(50)",
+    "  const dragFeedback = composer.getAttribute('data-file-drag-active') === 'true' && composer.textContent.includes('Drop files to add them to this draft.')",
+    "  composer.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: transfer })); await pause(50); const cleared = composer.getAttribute('data-file-drag-active') === 'false'",
+    '  return { ok: restrictionShown && remaining && Boolean(cancel) && bulkRemoved && dragFeedback && cleared, restrictionShown, remaining, bulkRemoved, dragFeedback, cleared }',
+    '})()',
+  ].join('\n')) : { ok: true, skipped: true }
   await window.webContents.executeJavaScript("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
   await new Promise((resolve) => setTimeout(resolve, 80))
   const recruitMarkdown = await inspectRecruitMarkdownEditor(window)
@@ -2198,6 +2370,15 @@ async function inspectViewport(viewport) {
     && /Inspect sms plugin/.test(gatewayMonitorTab.doctorFindingText)
     && /openclaw plugins inspect sms --json/.test(gatewayMonitorTab.doctorFindingText)
     && /openclaw doctor --fix/i.test(gatewayMonitorTab.doctorFindingText)
+  if (!attachmentPicker.ok) failures.push('Attachment picker: ' + attachmentPicker.reason)
+  if (!workboardDrawer.ok) failures.push('Workboard drawer: ' + (workboardDrawer.reason || 'task content or focus restoration failed'))
+  if (!workboardGraph.ok) failures.push('Workboard graph: ' + (workboardGraph.reason || 'dependency order is incorrect'))
+  if (!workboardVirtual.ok) failures.push('Workboard virtual list: ' + (workboardVirtual.reason || 'scrolling, filtering, or show-all failed'))
+  if (!settingsIcons.ok) failures.push('Settings icons: ' + (settingsIcons.reason || 'icons or category navigation failed'))
+  if (!monitorIcons.ok) failures.push('Monitor icons: assets are missing or not rendered')
+  if (!chatIcons.ok) failures.push('Agent Chat icons: assets are missing or not rendered')
+  if (!projectPopover.ok) failures.push('Project folder popover: ' + (projectPopover.reason || 'focus or close interaction failed'))
+  if (!quickLinksBounds.ok) failures.push('Quick Links: ' + (quickLinksBounds.reason || 'menu is outside the viewport or did not close'))
   const ok = failures.length === 0
     && settingsAccessibility.ok
     && dom.textLength > 120
@@ -2323,6 +2504,15 @@ async function inspectViewport(viewport) {
     agentChatMode,
     agentChatFullscreenPreview,
     agentChatFullscreenScreenshotPath,
+    attachmentPicker,
+    workboardDrawer,
+    workboardGraph,
+    workboardVirtual,
+    settingsIcons,
+    monitorIcons,
+    chatIcons,
+    projectPopover,
+    quickLinksBounds,
     commandConsoleStopSeed,
     commandConsoleStopClick,
     commandConsoleMissingProviderAuth,

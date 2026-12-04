@@ -33,7 +33,8 @@
 .dui-dialog__header { border-bottom: 1px solid var(--border-soft); }
 .dui-dialog__header h2 { margin: 0; font-size: 18px; font-weight: 650; }
 .dui-dialog__header p { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); }
-.dui-dialog__close { flex: 0 0 36px; min-height: 36px; border: 1px solid var(--border-default); border-radius: var(--control-radius); font-size: 24px; }
+.dui-dialog__close { display: grid; place-items: center; flex: 0 0 36px; min-height: 36px; padding: 0; border: 1px solid var(--border-default); border-radius: var(--control-radius); }
+.dui-dialog__close--focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .dui-dialog__body { min-height: 0; overflow: auto; padding: 16px; }
 .dui-dialog__footer { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--border-soft); }
 @media (pointer: coarse) { .dui-dialog__close { flex-basis: 44px; min-height: 44px; } }

@@ -1,4 +1,5 @@
 import { useRememberedState } from '../../hooks/useRememberedState'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { createAgentActivitySelector } from '../../store/agentActivitySelector'
 import { boundedEditDistance } from '../../utils/searchDistance'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -464,7 +465,7 @@ export function PartySelector() {
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-cyan-300 hover:text-cyan-100 text-xs leading-none"
                 aria-label="Clear search"
               >
-                ✕
+                <XIcon size={14} weight="bold" aria-hidden="true" />
               </button>
             )}
           </div>

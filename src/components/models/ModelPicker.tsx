@@ -1,4 +1,5 @@
 import { EmptyState } from '../ui/EmptyState'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { Button } from '../ui'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -402,7 +403,7 @@ export function ModelPicker({
                           onClick={() => onToggleFallback(model.id)}
                           className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-sm text-slate-400 transition hover:bg-rose-300/[0.08] hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          ×
+                          <XIcon size={14} weight="bold" aria-hidden="true" />
                         </button>
                       </div>
                     )

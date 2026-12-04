@@ -1,4 +1,18 @@
 import '../../styles/automnia-theme/165-settings-graphite.css'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
+import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
+import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
+import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
+import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
+import { TargetIcon } from '@phosphor-icons/react/dist/csr/Target'
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
+import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
+import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { NotificationSettings } from './NotificationSettings'
 import { WorkspaceProfiles } from './WorkspaceProfilesPanel'
 import { SettingsSearchMatches } from './SettingsSearchMatches'
@@ -215,21 +229,21 @@ function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimeP
 }
 
 function SettingsGlyph({ name }: { name: SettingsSectionId }) {
-  const paths: Record<SettingsSectionId, ReactNode> = {
-    account: <><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9V7zm3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z" /></>,
-    appearance: <><path d="M12 3a9 9 0 1 0 9 9c0-1.1-.9-2-2-2h-1.5a1.5 1.5 0 0 1-1.3-2.2l.4-.7A1.7 1.7 0 0 0 15.1 4H12Z" /><path d="M7.5 12h.01M9.5 7.5h.01M14.5 7h.01" /></>,
-    workspace: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 4v16M8 9h13" /></>,
-    cursorAgent: <><path d="m5 3 14 10-6 1.4-2.8 6.1L5 3Z" /><path d="m12.3 14.4 4.4 5.4M19 4.5h2M17.8 2.5l1-1.5M20 8.5l1.7 1" /></>,
-    voice: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8" /></>,
-    missions: <><path d="m14.5 4.5 5 5-10 10-5-5 10-10Z" /><path d="m12.5 6.5 5 5M5 19l2 2" /></>,
-    agents: <><circle cx="12" cy="8" r="4" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0M19 4v4M17 6h4" /></>,
-    jobs: <><circle cx="12" cy="12" r="7.5" /><path d="M12 7.7v4.8l3.2 1.8M7 3.8 4.8 6M17 3.8 19.2 6" /></>,
-    telegram: <><path d="m4 11 16-7-5 16-3-6-8-3Z" /><path d="m12 14 3-7-7 3" /></>,
-    updates: <><path d="M20 12a8 8 0 1 1-2.34-5.66" /><path d="M20 4v6h-6M12 8v5l3 2" /></>,
-    logs: <><path d="M5 5.5h14M5 12h14M5 18.5h9" /><circle cx="3.5" cy="5.5" r=".7" fill="currentColor" stroke="none" /><circle cx="3.5" cy="12" r=".7" fill="currentColor" stroke="none" /><circle cx="3.5" cy="18.5" r=".7" fill="currentColor" stroke="none" /></>,
-    data: <><path d="M12 3v12M7 10l5 5 5-5" /><path d="M4 18v3h16v-3" /></>,
+  const icons: Record<SettingsSectionId, ReactNode> = {
+    account: <UserCircleIcon className="dy-settings-glyph" aria-hidden="true" />,
+    appearance: <PaletteIcon className="dy-settings-glyph" aria-hidden="true" />,
+    workspace: <SquaresFourIcon className="dy-settings-glyph" aria-hidden="true" />,
+    cursorAgent: <CursorClickIcon className="dy-settings-glyph" aria-hidden="true" />,
+    voice: <MicrophoneIcon className="dy-settings-glyph" aria-hidden="true" />,
+    missions: <TargetIcon className="dy-settings-glyph" aria-hidden="true" />,
+    agents: <UsersThreeIcon className="dy-settings-glyph" aria-hidden="true" />,
+    jobs: <ClockIcon className="dy-settings-glyph" aria-hidden="true" />,
+    telegram: <PaperPlaneTiltIcon className="dy-settings-glyph" aria-hidden="true" />,
+    updates: <ArrowClockwiseIcon className="dy-settings-glyph" aria-hidden="true" />,
+    logs: <ListBulletsIcon className="dy-settings-glyph" aria-hidden="true" />,
+    data: <DownloadSimpleIcon className="dy-settings-glyph" aria-hidden="true" />,
   }
-  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>
+  return icons[name]
 }
 
 function SectionHeader({ section }: { section: SettingsSectionId }) {
@@ -379,6 +393,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const [channelDeliveryLoading, setChannelDeliveryLoading] = useState(false)
   const [channelDeliveryError, setChannelDeliveryError] = useState('')
   const settingsRoot = useRef<HTMLElement>(null)
+  const settingsSearchRef = useRef<HTMLInputElement>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
   const [backupPreview, setBackupPreview] = useState<PreferencesBackup | null>(null)
   const [backupGroups, setBackupGroups] = useState<PreferenceGroup[]>([])
@@ -1656,7 +1671,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     <section ref={settingsRoot} data-dui-panel="settings" data-ui-revision="settings-v2" className="dui-settings-panel dui-settings-redesign dui-settings-polished">
       <header className="dui-settings-topbar">
         <div><h2>Settings</h2></div>
-        <label className="dui-settings-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m16 16 4 4" /></svg><input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear settings search">×</button>}</label>
+        <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
       </header>
 
       {notice.text && <div className="dui-settings-status" data-tone={notice.tone} role="status" aria-live="polite"><i aria-hidden="true" /><span>{notice.text}</span></div>}

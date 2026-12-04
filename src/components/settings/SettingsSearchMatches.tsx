@@ -1,23 +1,25 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { useFilter } from '@react-aria/i18n'
 
 export function SettingsSearchMatches({ query, root }: { query: string; root: RefObject<HTMLElement | null> }) {
   const [matches, setMatches] = useState<Array<{ label: string; field: HTMLElement }>>([])
+  const { contains } = useFilter({ sensitivity: 'base' })
   useEffect(() => {
     let reset = () => {}
     const frame = requestAnimationFrame(() => {
-    const tokens = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    const tokens = query.trim().split(/\s+/).filter(Boolean)
     const fields = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-setting-label]') || [])
-    const matching = fields.filter((field) => tokens.every((word) => `${field.dataset.settingLabel} ${field.dataset.settingHint || ''}`.toLowerCase().includes(word)))
+    const matching = fields.filter((field) => tokens.every((word) => contains(`${field.dataset.settingLabel} ${field.dataset.settingHint || ''}`, word)))
     fields.forEach((field) => { field.dataset.searchMatch = tokens.length && matching.includes(field) ? 'true' : 'false' })
     const sections = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-search-section-name]') || [])
     sections.forEach((section) => {
-      section.dataset.searchSection = !tokens.length || matching.some((field) => section.contains(field)) || tokens.every((word) => `${section.dataset.searchSectionName} ${section.dataset.searchSectionKeywords}`.toLowerCase().includes(word)) ? 'true' : 'false'
+      section.dataset.searchSection = !tokens.length || matching.some((field) => section.contains(field)) || tokens.every((word) => contains(`${section.dataset.searchSectionName} ${section.dataset.searchSectionKeywords}`, word)) ? 'true' : 'false'
     })
     setMatches(tokens.length ? matching.map((field) => ({ label: `${field.dataset.settingLabel || ''} · ${field.closest('[data-search-section-name]')?.querySelector('h3')?.textContent || 'Settings'}`, field })) : [])
     reset = () => { fields.forEach((field) => delete field.dataset.searchMatch); sections.forEach((section) => delete section.dataset.searchSection) }
     })
     return () => { cancelAnimationFrame(frame); reset() }
-  }, [query, root])
+  }, [query, root, contains])
   if (!query.trim()) return null
   return <div className="my-3 flex flex-wrap gap-2" aria-label="Matching settings">
     {!matches.length && <p className="text-sm text-slate-300">No settings match this phrase. Try “chat panel”, “contrast”, or “microphone”.</p>}

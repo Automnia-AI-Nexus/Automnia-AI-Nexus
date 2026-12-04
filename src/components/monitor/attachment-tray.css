@@ -1,0 +1,9 @@
+.dy-attachment-tray { width: 100%; min-width: 0; margin-bottom: 8px; }
+.dy-attachment-tray__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 2px 7px; }
+.dy-attachment-tray__header strong { color: var(--text-secondary); font-size: 12px; font-weight: 650; }
+.dy-attachment-tray__header strong span { margin-left: 3px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dy-attachment-tray__header button { border: 0; border-radius: 6px; padding: 3px 6px; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 12px; }
+.dy-attachment-tray__header button:hover:not(:disabled) { background: rgb(255 255 255 / 6%); color: var(--text-primary); }
+.dy-attachment-tray__header button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dy-attachment-tray__header button:disabled { opacity: .5; cursor: not-allowed; }
+.dy-attachment-tray__list { display: flex; max-height: 144px; min-width: 0; flex-wrap: wrap; gap: 12px; overflow-y: auto; padding: 4px; }

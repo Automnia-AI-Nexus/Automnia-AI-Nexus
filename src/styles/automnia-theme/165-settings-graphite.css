@@ -90,7 +90,8 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search svg {
-  stroke: #aeb6be;
+  color: #aeb6be;
+  stroke: none;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search input {
@@ -216,6 +217,25 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] svg.dy-settings-glyph,
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] svg.dy-settings-glyph path {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="settings"][data-ui-revision="settings-v2"] #settings-section-voice .dui-settings-field:has(.dui-settings-voice-mode) {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 10px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-voice-mode small {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  text-overflow: clip;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button strong {

@@ -89,9 +89,9 @@ html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-search:focu
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-search svg {
   width: 17px;
   height: 17px;
-  fill: none;
-  stroke: #69808b;
-  stroke-width: 1.8;
+  fill: currentColor;
+  color: #69808b;
+  stroke: none;
 }
 
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-search input {

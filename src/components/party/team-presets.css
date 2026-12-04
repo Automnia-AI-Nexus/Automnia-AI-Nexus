@@ -44,6 +44,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog :is(.dui-dialog__clos
   background: #30363b !important;
   color: #fff !important;
 }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__close { padding: 0 !important; }
 html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog :is(button, input):focus-visible {
   outline: 2px solid #8bcfc7 !important;
   outline-offset: 2px !important;

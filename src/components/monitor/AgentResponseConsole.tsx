@@ -1,7 +1,22 @@
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
+import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
+import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
+import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
+import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip'
+import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
+import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
@@ -69,12 +84,14 @@ import { Badge, Button, IconButton, StatusChip } from '../ui'
 import type { BadgeTone } from '../ui'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
 import './command-console-jump-latest.css'
+import './attachment-tray.css'
 import {
   CONSOLE_PREFS_CHANGED_EVENT,
   readConsolePreferences,
   saveConsolePreferences,
 } from '../settings/workspaceSettings'
 
+const AttachmentPicker = lazy(() => import('./AttachmentPicker'))
 const RARITY_RING: Record<string, string> = {
   legendary: 'ring-[#f2cc62]/55',
   epic: 'ring-[#b895d6]/45',
@@ -893,8 +910,8 @@ const UserPromptMessage = memo(function UserPromptMessage({
               <time dateTime={timestamp} title={messageTimestampTitle(timestamp)}>{messageClock(timestamp)}</time>
               <button type="button" className="dy-chat-user-icon" aria-label={copyStatus === 'copied' ? 'Message copied' : 'Copy message'} title={copyStatus === 'copied' ? 'Copied' : 'Copy message'} onClick={copyMessage}>
                 {copyStatus === 'copied'
-                  ? <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3 8 3 3 7-7" /></svg>
-                  : <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.5" y="2" width="8" height="9" rx="1.5" /><path d="M10.5 11v1.5A1.5 1.5 0 0 1 9 14H3.5A1.5 1.5 0 0 1 2 12.5V6a1.5 1.5 0 0 1 1.5-1.5h2" /></svg>}
+                  ? <CheckIcon className="dy-phosphor" weight="bold" aria-hidden="true" />
+                  : <CopyIcon className="dy-phosphor" aria-hidden="true" />}
               </button>
               <button
                 type="button"
@@ -903,7 +920,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
                 title="Edit and send"
                 onClick={() => { resendSubmittedRef.current = false; setDraft(prompt); setEditing(true); requestAnimationFrame(() => textareaRef.current?.focus()) }}
               >
-                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m10.9 2.2 2.9 2.9M2.2 13.8l2.7-.6 8-8a1.65 1.65 0 0 0-2.3-2.3l-8 8-.4 2.9Z" /></svg>
+                <PencilSimpleIcon className="dy-phosphor" aria-hidden="true" />
               </button>
             </>
           )}
@@ -1081,6 +1098,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   }, [setAttachmentDrafts])
   const [uploadError, setUploadError] = useState('')
   const [isUploading, setIsUploading] = useState(false)
+  const [fileDragActive, setFileDragActive] = useState(false)
+  const fileDragDepth = useRef(0)
+  const [attachmentPickerOpen, setAttachmentPickerOpen] = useState(false)
   const [messageActionId, setMessageActionId] = useState('')
   const [messageActionError, setMessageActionError] = useState('')
   const [activeRunActionId, setActiveRunActionId] = useState('')
@@ -2539,6 +2559,12 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     setUploadError('')
   }
 
+  const removeAllAttachments = () => {
+    for (const attachment of uploadedAttachments) if (attachment.preview) URL.revokeObjectURL(attachment.preview)
+    setUploadedAttachments([])
+    setUploadError('')
+  }
+
   const retryAttachment = async (entry: PendingAttachment) => {
     if (uploadController.current) return
     const controller = new AbortController()
@@ -2753,12 +2779,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 disabled={!chatSettingsAgent}
                 variant="quiet"
                 size="compact"
-                icon={(
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M12 2h1.4l.6 2.2a8 8 0 0 1 2 .8l2-1.1 2 2-1.1 2a8 8 0 0 1 .8 2L22 10.6v2.8l-2.3.6a8 8 0 0 1-.8 2l1.1 2-2 2-2-1.1a8 8 0 0 1-2 .8l-.6 2.3h-2.8l-.6-2.3a8 8 0 0 1-2-.8l-2 1.1-2-2 1.1-2a8 8 0 0 1-.8-2L2 13.4v-2.8l2.3-.6a8 8 0 0 1 .8-2L4 6l2-2 2 1.1a8 8 0 0 1 2-.8L10.6 2H12Z" />
-                  </svg>
-                )}
+                icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
               />
               <IconButton
                 onClick={clearConversation}
@@ -2767,23 +2788,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 aria-label="Clear messages and reset AI sessions"
                 variant="quiet"
                 size="compact"
-                icon={(
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M4 6.5h16" />
-                    <path d="M9 6.5V4.25h6V6.5" />
-                    <path d="m6.5 6.5.85 12.2a1 1 0 0 0 1 .93h7.3a1 1 0 0 0 1-.93l.85-12.2" />
-                    <path d="M10 10.5v5.25" />
-                    <path d="M14 10.5v5.25" />
-                  </svg>
-                )}
+                icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
               />
               {responses.length > 0 && (
                 <IconButton
@@ -2797,12 +2802,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                   data-active={historySearchOpen ? 'true' : 'false'}
                   variant="quiet"
                   size="compact"
-                  icon={(
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="10.75" cy="10.75" r="6.25" />
-                      <path d="m15.4 15.4 4.35 4.35" />
-                    </svg>
-                  )}
+                  icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
                 />
               )}
               <IconButton
@@ -2818,15 +2818,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 aria-pressed={isFullScreen}
                 variant="quiet"
                 size="compact"
-                icon={isFullScreen ? (
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M8 3v5H3M16 3v5h5M3 16h5v5M21 16h-5v5" />
-                  </svg>
-                ) : (
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" />
-                  </svg>
-                )}
+                icon={isFullScreen ? <CornersInIcon className="dy-phosphor" aria-hidden="true" /> : <CornersOutIcon className="dy-phosphor" aria-hidden="true" />}
               />
             </div>
             <div className="dy-command-console__quick-links-row" data-quick-links-root>
@@ -2992,7 +2984,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     title={`Remove ${agent.name} from chat`}
                     aria-label={`Remove ${agent.name} from chat`}
                   >
-                      ×
+                      <XIcon size={12} weight="bold" aria-hidden="true" />
                   </button>
                 </span>
               )
@@ -3258,27 +3250,27 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             size="compact"
             aria-label={`Jump to latest messages${unreadResponseCount ? `, ${unreadResponseCount} new` : ''}`}
             onClick={scrollToLatest}
-            icon={(
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 4v11" />
-                <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
-                <path d="M5 19h14" />
-              </svg>
-            )}
+            icon={<ArrowDownIcon className="dy-phosphor" weight="bold" aria-hidden="true" />}
           />
         </>}
       </div>
       <div className="dy-command-composer shrink-0"
+        data-file-drag-active={fileDragActive ? 'true' : 'false'}
+        onDragEnter={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); fileDragDepth.current += 1; setFileDragActive(true) } }}
+        onDragLeave={() => { if (fileDragDepth.current > 0) { fileDragDepth.current -= 1; if (!fileDragDepth.current) setFileDragActive(false) } }}
         onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy' } }}
-        onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); addAttachments(Array.from(event.dataTransfer.files)) } }}
+        onDrop={(event) => { fileDragDepth.current = 0; setFileDragActive(false); if (event.dataTransfer.files.length) { event.preventDefault(); addAttachments(Array.from(event.dataTransfer.files)) } }}
         onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); addAttachments(Array.from(event.clipboardData.files)) } }}
       >
+        {fileDragActive && <p role="status" className="px-3 pt-2 text-xs font-medium text-cyan-100">{isUploading ? 'Wait for the current upload to finish.' : 'Drop files to add them to this draft.'}</p>}
         <div
           className="dy-command-composer__row"
           data-has-draft={prompt.trim() ? 'true' : 'false'}
           data-has-attachment={uploadedAttachments.length ? 'true' : 'false'}
         >
-          {uploadedAttachments.length > 0 && <div className="flex max-h-36 w-full flex-wrap gap-3 overflow-y-auto p-1" role="list" aria-label="Draft attachments">
+          {uploadedAttachments.length > 0 && <section className="dy-attachment-tray" aria-label="Draft attachments">
+          <div className="dy-attachment-tray__header"><strong>Attachments <span>{uploadedAttachments.length}</span></strong><button type="button" disabled={isUploading} onClick={removeAllAttachments}>Remove all</button></div>
+          <div className="dy-attachment-tray__list" role="list" aria-label="Attached files">
           {uploadedAttachments.map((uploadedAttachment) => (
             <div key={uploadedAttachment.id} className="dy-command-upload-preview shrink-0" role="listitem">
               <div className="relative inline-flex max-w-full items-center gap-3">
@@ -3298,10 +3290,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     aria-label={`${uploadedAttachment.file.name}, ${attachmentKindLabel(uploadedAttachment.kind, uploadedAttachment.file)}, ${formatFileSize(uploadedAttachment.file.size)}`}
                   >
                     <span className="dy-command-attachment-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]">
-                        <path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z" />
-                        <path d="M14 2v5h5" />
-                      </svg>
+                      <FileIcon className="dy-phosphor h-[18px] w-[18px]" />
                     </span>
                     <span className="dy-command-attachment-copy min-w-0">
                       <span className="dy-command-attachment-name">{uploadedAttachment.file.name}</span>
@@ -3319,12 +3308,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                   title="Remove attachment"
                   variant="danger"
                   size="compact"
-                  icon={(
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true">
-                    <path d="M18 6 6 18" />
-                    <path d="m6 6 12 12" />
-                  </svg>
-                  )}
+                  icon={<XIcon className="dy-phosphor h-3 w-3" weight="bold" aria-hidden="true" />}
                 />
               </div>
               <span className="dy-command-upload-size" title={`${uploadedAttachment.file.name} · ${formatFileSize(uploadedAttachment.file.size)}`}>
@@ -3333,7 +3317,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               {(uploadedAttachment.uploaded?.delivery === 'workspace' || uploadedAttachment.file.size > (uploadedAttachment.kind === 'image' ? 6 : 20) * 1024 * 1024) && <span className="max-w-56 text-xs text-amber-200">Exceeds the inline limit. The agent will need file-reading tools to open the saved file.</span>}
               {uploadedAttachment.error && <div className="max-w-56 text-xs text-rose-200" role="alert">Upload failed. <button type="button" disabled={isUploading} onClick={() => void retryAttachment(uploadedAttachment)} className="underline">Retry upload</button></div>}
             </div>
-          ))}</div>}
+          ))}</div></section>}
 
           {/* Text input */}
           <div className="dy-command-composer__field relative flex-1">
@@ -3372,9 +3356,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
 
           <div className="dy-command-composer__toolbar">
             <div className="dy-command-composer__tools">
-              <Button size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} title="Upload files from your computer">
+              <Button size="compact" variant="quiet" leadingIcon={<PaperclipIcon className="dy-phosphor" aria-hidden="true" />} disabled={isUploading} onClick={openAttachmentPicker} title="Upload files from your computer">
                 Browse
               </Button>
+              <Button size="compact" variant="quiet" leadingIcon={<FilesIcon className="dy-phosphor" aria-hidden="true" />} disabled={isUploading} onClick={() => setAttachmentPickerOpen(true)} title="Choose and preview attachments">Preview files</Button>
+              {attachmentPickerOpen && <Suspense fallback={<span role="status" className="text-xs text-slate-400">Loading picker…</span>}><AttachmentPicker availableSlots={Math.max(0, 8 - uploadedAttachments.length)} remainingBytes={Math.max(0, 100 * 1024 * 1024 - Object.values(attachmentDrafts).flat().reduce((total, entry) => total + entry.file.size, 0))} onClose={() => setAttachmentPickerOpen(false)} onAdd={(files) => { addAttachments(files); setAttachmentPickerOpen(false) }} /></Suspense>}
               <ProjectFolderControl compact targetAgentIds={armedTargets.map((agent) => agent.id)} targetScopeLabel="Active party" />
               <input
                 ref={fileInputRef}
@@ -3434,10 +3420,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
                   </svg>
                 ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="h-[18px] w-[18px]" aria-hidden="true">
-                    <rect x="9" y="2" width="6" height="12" rx="3" />
-                    <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
-                  </svg>
+                  <MicrophoneIcon className="dy-phosphor h-[18px] w-[18px]" aria-hidden="true" />
                 )}
               />
 
@@ -3453,10 +3436,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4 31.4" strokeLinecap="round" />
                   </svg>
                 ) : (
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-                    <path d="m21 3-7.5 18-3.5-7-7-3.5L21 3Z" />
-                    <path d="M10 14 21 3" />
-                  </svg>
+                  <PaperPlaneRightIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />
                 )}
               />
             </div>

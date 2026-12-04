@@ -1,4 +1,11 @@
 import { useRememberedState } from '../../hooks/useRememberedState'
+import { GraphIcon } from '@phosphor-icons/react/dist/csr/Graph'
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
+import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
+import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { memo, useCallback, useId, useMemo, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentActivityEvent, AgentOperationState, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
@@ -348,38 +355,10 @@ const MONITOR_TAB_TITLE: Record<MonitorTab, string> = {
 }
 
 function MonitorTabIcon({ tab }: { tab: MonitorTab }) {
-  if (tab === 'gateway') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="5" r="2.2" />
-        <circle cx="6.5" cy="17" r="2.2" />
-        <circle cx="17.5" cy="17" r="2.2" />
-        <path d="M12 7.3v4.2M12 11.5 8.1 15M12 11.5l3.9 3.5" />
-      </svg>
-    )
-  }
-  if (tab === 'heartbeat') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 4v3M18 4v3M4.8 9.5h14.4" />
-        <path d="M5.5 6.5h13A1.5 1.5 0 0 1 20 8v10a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V8a1.5 1.5 0 0 1 1.5-1.5Z" />
-      </svg>
-    )
-  }
-  if (tab === 'performance') {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5.5 19V9.5M12 19V5M18.5 19v-7.5" />
-        <path d="M4 19.2h16" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M7 4.5h7l3 3v12H7V4.5Z" />
-      <path d="M14 4.5V8h3M9.5 12h5M9.5 15h5" />
-    </svg>
-  )
+  if (tab === 'gateway') return <GraphIcon className="dy-phosphor" aria-hidden="true" />
+  if (tab === 'heartbeat') return <CalendarDotsIcon className="dy-phosphor" aria-hidden="true" />
+  if (tab === 'performance') return <ChartBarIcon className="dy-phosphor" aria-hidden="true" />
+  return <FileTextIcon className="dy-phosphor" aria-hidden="true" />
 }
 
 type ActivityItem =
@@ -783,12 +762,7 @@ const CronJobCard = memo(function CronJobCard({
             size="compact"
             variant="quiet"
             className="dy-cron-action-button dy-cron-edit-button inline-flex items-center justify-center"
-            icon={(
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M4 20h4.4L18.9 9.5a2.1 2.1 0 0 0 0-3l-1.4-1.4a2.1 2.1 0 0 0-3 0L4 15.6V20Z" />
-              <path d="m13.6 6 4.4 4.4" />
-            </svg>
-            )}
+            icon={<PencilSimpleIcon className="dy-phosphor" aria-hidden="true" />}
           />
           <IconButton
             disabled={pausing}
@@ -798,11 +772,7 @@ const CronJobCard = memo(function CronJobCard({
             size="compact"
             variant="danger"
             className="dy-cron-action-button dy-cron-pause-button inline-flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-50"
-            icon={(
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M7 7h10v10H7Z" />
-            </svg>
-            )}
+            icon={<PauseIcon className="dy-phosphor" weight="bold" aria-hidden="true" />}
           />
         </div>
       )}
@@ -912,11 +882,7 @@ function CronJobEditDialog({
           <IconButton
             onClick={onClose}
             disabled={saving}
-            icon={(
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            )}
+            icon={<XIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />}
             variant="quiet"
             size="compact"
             className="dy-cron-action-button inline-flex h-8 w-8 items-center justify-center border border-white/10 text-slate-300 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
@@ -1444,10 +1410,10 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100/60">Gateway startup diagnosis</div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-100/60">Gateway startup diagnosis</div>
               <p className="mt-1 text-[12px] leading-relaxed text-slate-100">{startupPhaseDiagnosis}</p>
             </div>
-            <span className="shrink-0 text-[10px] tabular-nums text-slate-400">{formatRuntimeTime(startupPhaseDiagnostics.timestamp)}</span>
+            <span className="shrink-0 text-[11px] tabular-nums text-slate-400">{formatRuntimeTime(startupPhaseDiagnostics.timestamp)}</span>
           </div>
           <details className="mt-2 border-t border-white/[0.06] pt-2 text-[11px] text-slate-300">
             <summary className="w-fit cursor-pointer select-none text-cyan-100/75 hover:text-cyan-50">Show redacted phase evidence</summary>
@@ -1462,7 +1428,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
                 </li>
               ))}
             </ol>
-            <p className="mt-2 text-[10px] text-slate-500">The panel contains allowlisted timing and resource metrics only. Nested phase timings can overlap.</p>
+            <p className="mt-2 text-[11px] text-slate-400">The panel contains allowlisted timing and resource metrics only. Nested phase timings can overlap.</p>
           </details>
         </section>
       )}

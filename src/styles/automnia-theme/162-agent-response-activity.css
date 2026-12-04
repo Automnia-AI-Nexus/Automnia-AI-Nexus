@@ -110,6 +110,7 @@ html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message textarea
 @media (hover: none) { .dy-response-copy { opacity: 1; } }
 html.dui-pro-overhaul .dy-chat-user-message .dy-chat-user-icon { display: inline-grid; width: 28px; height: 28px; min-height: 28px; flex: 0 0 auto; place-items: center; border: 0 !important; border-radius: 7px !important; padding: 0; background: transparent !important; background-image: none !important; box-shadow: none !important; color: #9aa8a5; cursor: pointer; }
 .dy-chat-user-icon svg { width: 16px; height: 16px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.3; }
+.dy-chat-user-icon svg.dy-phosphor { stroke: none; }
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat-user-icon:hover { border-color: transparent !important; background: transparent !important; background-image: none !important; box-shadow: none !important; color: #e1eeea; }
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat-user-action { display: inline-flex; min-height: 32px; align-items: center; justify-content: center; border: 1px solid transparent !important; border-radius: 6px !important; padding: 4px 10px; background: transparent !important; background-image: none !important; box-shadow: none !important; color: #c8d4ce; font-size: var(--dui-readable-caption, 12px); font-weight: 700; cursor: pointer; }
 html.dui-pro-overhaul .app-bg .dy-command-console .dy-chat-user-message .dy-chat-user-action:hover,

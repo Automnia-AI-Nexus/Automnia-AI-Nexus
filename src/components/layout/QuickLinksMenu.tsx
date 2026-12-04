@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { animated, useSpring } from '@react-spring/web'
+import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
+import { useFilter } from '@react-aria/i18n'
+import { quickLinksPosition } from './quickLinksPosition'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 
 const links: { label: string; keywords: string; target: HelpNavigationTarget }[] = [
@@ -28,22 +35,43 @@ type QuickLinksMenuProps = {
   anchorId?: string
 }
 
+function subscribeMotion(callback: () => void) {
+  const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+  media.addEventListener('change', callback)
+  window.addEventListener(UI_SETTINGS_APPLIED_EVENT, callback)
+  return () => { media.removeEventListener('change', callback); window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, callback) }
+}
+function reducedMotion() { return document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches }
+function serverMotion() { return true }
+
 export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', anchorId = 'nexus-quick-links-trigger' }: QuickLinksMenuProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [anchorPosition, setAnchorPosition] = useState<{ top: number; right: number; maxHeight: number } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  const filtered = links.filter((link) => words.every((word) => `${link.label} ${link.keywords}`.toLowerCase().includes(word)))
+  const motionReduced = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion)
+  const { contains } = useFilter({ sensitivity: 'base' })
+  const entrance = useSpring({ from: { opacity: 0, transform: 'translateY(-4px)' }, to: { opacity: 1, transform: 'translateY(0px)' }, immediate: motionReduced, config: { tension: 360, friction: 30 } })
+  const words = query.trim().split(/\s+/).filter(Boolean)
+  const filtered = links.filter((link) => words.every((word) => contains(`${link.label} ${link.keywords}`, word)))
   const selected = Math.min(active, Math.max(0, filtered.length - 1))
   const execute = (target: HelpNavigationTarget) => {
     onClose()
     onNavigate(target)
   }
 
+  useLayoutEffect(() => {
+    document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
+    return () => { queueMicrotask(() => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))) }
+  }, [])
+
   useEffect(() => {
-    const frame = requestAnimationFrame(() => input.current?.focus())
+    const frame = requestAnimationFrame(() => {
+      document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
+      input.current?.focus()
+    })
     return () => cancelAnimationFrame(frame)
   }, [])
 
@@ -53,12 +81,8 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       const trigger = document.getElementById(anchorId)
       if (!trigger) return
       const rect = trigger.getBoundingClientRect()
-      const top = Math.min(rect.bottom + 8, window.innerHeight - 160)
-      setAnchorPosition({
-        top: Math.max(16, top),
-        right: Math.max(16, window.innerWidth - rect.right),
-        maxHeight: Math.max(160, window.innerHeight - Math.max(16, top) - 16),
-      })
+      const position = quickLinksPosition(rect, window.innerWidth, window.innerHeight, menu.current?.offsetWidth || 320, menu.current?.scrollHeight || 544)
+      setAnchorPosition((current) => current && current.top === position.top && current.right === position.right && current.maxHeight === position.maxHeight ? current : position)
     }
     positionMenu()
     window.addEventListener('resize', positionMenu)
@@ -67,7 +91,7 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       window.removeEventListener('resize', positionMenu)
       document.removeEventListener('scroll', positionMenu, true)
     }
-  }, [anchorId, placement])
+  }, [anchorId, placement, query])
 
   useEffect(() => {
     const closeOnOutsidePointer = (event: PointerEvent) => {
@@ -92,20 +116,23 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
     document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' })
   }, [listId, selected])
 
-  return (
-    <div
+  const content = (
+    <animated.div
+      ref={menu}
       id="quick-links-menu"
       data-quick-links-menu
       role="dialog"
       aria-label="Quick links"
-      style={placement === 'anchored' && anchorPosition ? anchorPosition : undefined}
+      style={{ ...entrance, ...(placement === 'anchored' && anchorPosition ? anchorPosition : {}) }}
       className="fixed right-4 top-20 z-[9999] flex max-h-[min(70dvh,34rem)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1b1e21] shadow-2xl shadow-black/50"
     >
       <div className="border-b border-white/[0.08] px-3 pb-3 pt-3">
         <div className="mb-2 flex items-center justify-between gap-3">
           <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-200">Quick Links</h2>
-          <span className="text-[10px] text-slate-500">Ctrl/⌘ K</span>
+          <span className="text-[11px] text-slate-400">Ctrl/⌘ K</span>
         </div>
+        <div className="relative">
+        <MagnifyingGlassIcon size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           ref={input}
           role="combobox"
@@ -116,7 +143,7 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
           aria-activedescendant={filtered.length ? `${listId}-${selected}` : undefined}
           value={query}
           onChange={(event) => { setQuery(event.target.value); setActive(0) }}
-          className="w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[13px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-cyan-300/40"
+          className="w-full rounded-lg border border-white/10 bg-black/20 py-2 pl-9 pr-10 text-[13px] text-slate-100 placeholder:text-slate-500 focus-visible:border-cyan-300/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
           placeholder="Search links..."
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -128,6 +155,9 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
             }
           }}
         />
+        {query && <button type="button" aria-label="Clear quick links search" onClick={() => { setQuery(''); setActive(0); input.current?.focus() }} className="absolute right-1 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}
+        </div>
+        <p role="status" aria-live="polite" className="mt-2 text-[11px] text-slate-400">{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</p>
       </div>
       <div id={listId} role="listbox" aria-label="Quick links" className="min-h-0 overflow-y-auto p-1.5">
         {filtered.map((link, index) => (
@@ -144,8 +174,11 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
             {link.label}
           </div>
         ))}
-        {!filtered.length && <p role="status" className="px-3 py-4 text-[13px] text-slate-400">No quick links match that search.</p>}
+        {!filtered.length && <p className="px-3 py-4 text-[13px] text-slate-400">No quick links match that search. Clear the search to see all links.</p>}
       </div>
-    </div>
+    </animated.div>
   )
+  const fullscreenPanel = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-chat-fullscreen="true"]')
+  const anchor = typeof document === 'undefined' ? null : document.getElementById(anchorId)
+  return fullscreenPanel && anchor && fullscreenPanel.contains(anchor) ? createPortal(content, document.body) : content
 }

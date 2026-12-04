@@ -379,6 +379,8 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-sea
 }
 
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search button {
+  display: grid;
+  place-items: center;
   width: 28px !important;
   height: 28px !important;
   border: 0 !important;

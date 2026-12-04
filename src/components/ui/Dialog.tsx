@@ -1,6 +1,8 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { useFocusRing } from '@react-aria/focus'
 import { cx } from './utils'
 import './dialog.css'
 
@@ -12,7 +14,14 @@ let originalOverflow = ''
 
 function ownedPopovers(layer: DialogLayer): HTMLElement[] {
   const owners = new Set(Array.from(layer.panel.querySelectorAll('[data-model-picker-instance]'), (node) => node.getAttribute('data-model-picker-instance')))
-  return Array.from(document.querySelectorAll<HTMLElement>('[data-modal-popover][data-popover-owner]')).filter((node) => owners.has(node.getAttribute('data-popover-owner')))
+  const popovers = Array.from(document.querySelectorAll<HTMLElement>('[data-modal-popover][data-popover-owner]')).filter((node) => owners.has(node.getAttribute('data-popover-owner')))
+  const quickLinks = document.getElementById('quick-links-menu')
+  if (quickLinks && layer.panel.querySelector('[aria-controls="quick-links-menu"][aria-expanded="true"]')) popovers.push(quickLinks)
+  for (const trigger of layer.panel.querySelectorAll<HTMLElement>('[data-dialog-popover-trigger][aria-expanded="true"][aria-controls]')) {
+    const popup = document.getElementById(trigger.getAttribute('aria-controls') || '')
+    if (popup && !popovers.includes(popup)) popovers.push(popup)
+  }
+  return popovers
 }
 
 function syncBackground() {
@@ -94,11 +103,13 @@ export function useDialogFocus({ open, rootRef, panelRef, onClose, preventClose 
     observer.observe(document.body, { childList: true })
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('automnia:dialog-popovers-changed', syncBackground)
     return () => {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('automnia:dialog-popovers-changed', syncBackground)
       const index = layers.indexOf(layer)
       const wasTop = isTop()
       if (index >= 0) layers.splice(index, 1)
@@ -124,6 +135,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
   const id = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
+  const { isFocusVisible, focusProps } = useFocusRing()
   useDialogFocus({ open, rootRef, panelRef, onClose, preventClose })
   if (!open) return null
   return createPortal(
@@ -131,7 +143,7 @@ export function Dialog({ open, onClose, title, description, children, footer, cl
       <section ref={panelRef} className={cx('dui-dialog', className)} role={role} aria-modal="true" aria-labelledby={`${id}-title`} aria-describedby={description ? `${id}-description` : undefined} tabIndex={-1}>
         <header className="dui-dialog__header">
           <div><h2 id={`${id}-title`}>{title}</h2>{description ? <p id={`${id}-description`}>{description}</p> : null}</div>
-          <button type="button" className="dui-dialog__close" aria-label="Close dialog" disabled={preventClose} onClick={onClose}>×</button>
+          <button type="button" className={cx('dui-dialog__close', isFocusVisible && 'dui-dialog__close--focus-visible')} aria-label="Close dialog" disabled={preventClose} onClick={onClose} {...focusProps}><XIcon size={18} weight="bold" aria-hidden="true" /></button>
         </header>
         <div className="dui-dialog__body">{children}</div>
         {footer ? <footer className="dui-dialog__footer">{footer}</footer> : null}
