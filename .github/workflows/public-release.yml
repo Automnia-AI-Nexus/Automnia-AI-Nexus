@@ -661,7 +661,7 @@ jobs:
 
   publish-updates:
     name: Publish verified desktop update channel to Google Cloud
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && github.ref_type == 'tag') }}
     needs: [windows, macos, macos-arm64, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 30
