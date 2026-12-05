@@ -1,0 +1,183 @@
+name: Control Plane CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'codex/**'
+      - 'production/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+
+concurrency:
+  group: control-plane-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Hardened control plane
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      AUTOMNIA_RELEASE_REQUIRE_SIGNING: 'false'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Prepare vendored OpenClaw dependencies
+        run: npm run prepare:openclaw-vendor
+
+      - name: Prepare reproducible runtime bundles
+        run: npm run prepare:runtime-bundles
+
+      - name: Initialize CI evidence folders
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release/evidence/ci-logs | Out-Null
+          New-Item -ItemType Directory -Force -Path release/evidence/bundle-budgets | Out-Null
+
+      - name: Audit production dependencies
+        run: npm run audit:dependencies
+
+      - name: Scan for checked-in secrets
+        run: npm run secret:scan
+
+      - name: Lint source
+        run: npm run lint
+
+      - name: Type-check app, server, and Electron
+        run: npm run typecheck
+
+      - name: Run production hardening suite
+        shell: pwsh
+        run: |
+          npm test 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/npm-test.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Enforce unit coverage thresholds
+        shell: pwsh
+        run: |
+          npm run test:unit:coverage 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/unit-coverage.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build server bundle
+        run: npm run build:server
+
+      - name: Build client bundle
+        run: npm run build:client
+
+      - name: Enforce renderer bundle budgets
+        shell: pwsh
+        run: |
+          npm run check:bundle-budgets 2>&1 | Tee-Object -FilePath release/evidence/bundle-budgets/renderer-bundle-budgets.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run Electron end-to-end smoke
+        shell: pwsh
+        run: |
+          npm run smoke:electron-e2e 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/electron-e2e-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package desktop directory
+        shell: pwsh
+        run: |
+          node scripts/package-desktop.cjs --dir 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/package-desktop-dir.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run packaged desktop launch smoke
+        shell: pwsh
+        run: |
+          npm run smoke:packaged-electron-launch 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/packaged-electron-launch.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build unsigned Windows installer candidate
+        if: ${{ github.event_name != 'pull_request' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        run: node scripts/package-desktop.cjs --win --x64
+
+      - name: Generate release SBOM and checksums
+        run: npm run release:evidence
+
+      - name: Sign release evidence
+        if: ${{ vars.AUTOMNIA_RELEASE_SIGNING_ENABLED == 'true' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        env:
+          AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_PEM: ${{ secrets.AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_PEM }}
+          AUTOMNIA_RELEASE_SIGNING_KEY_ID: ${{ vars.AUTOMNIA_RELEASE_SIGNING_KEY_ID }}
+        run: npm run release:sign
+
+      - name: Validate packaged release artifacts
+        shell: pwsh
+        run: |
+          npm run release:validate 2>&1 | Tee-Object -FilePath release/evidence/ci-logs/release-validate.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Summarize release evidence
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path release/evidence -File -Recurse | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'Release evidence was not generated.' }
+          $summary = @(
+            '## Release evidence',
+            '',
+            '| File | Size |',
+            '| --- | ---: |'
+          )
+          foreach ($file in $files) {
+            $relativePath = [System.IO.Path]::GetRelativePath((Get-Location).Path, $file.FullName).Replace('\', '/')
+            $summary += "| ``$relativePath`` | $($file.Length) bytes |"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summary -join [Environment]::NewLine)
+
+      # The validation steps above are authoritative. Keep the download artifact
+      # when storage is available, but do not fail code validation on quota outages.
+      - name: Upload release evidence
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: automnia-release-evidence
+          path: release/evidence/**
+          if-no-files-found: error
+
+      - name: Summarize Windows installer candidate
+        if: ${{ github.event_name != 'pull_request' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -Path release/win-installer -File -Filter '*Setup*.exe' -ErrorAction SilentlyContinue | Sort-Object FullName)
+          if ($files.Count -eq 0) { throw 'Windows installer candidate was not generated.' }
+          $summary = @(
+            '## Windows installer candidate',
+            '',
+            '| File | Size |',
+            '| --- | ---: |'
+          )
+          foreach ($file in $files) {
+            $relativePath = [System.IO.Path]::GetRelativePath((Get-Location).Path, $file.FullName).Replace('\', '/')
+            $summary += "| ``$relativePath`` | $($file.Length) bytes |"
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ($summary -join [Environment]::NewLine)
+
+      # Candidate generation and release validation above are authoritative;
+      # storage quota only controls whether the convenience download is kept.
+      - name: Upload Windows installer candidate
+        if: ${{ github.event_name != 'pull_request' && env.AUTOMNIA_RELEASE_REQUIRE_SIGNING != 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: automnia-windows-installer-candidate
+          path: release/win-installer/*Setup*.exe
+          if-no-files-found: error

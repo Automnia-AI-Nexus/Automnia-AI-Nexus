@@ -1,0 +1,604 @@
+/*
+ * Responsive UX pass.
+ *
+ * The shell has several historical layout layers. Keep this final layer small
+ * and semantic: it removes content-based overflow, keeps the left navigation
+ * rail usable on phones, and lets dense operational surfaces collapse cleanly.
+ */
+
+html.dui-pro-overhaul :where(.dy-human-rail-navigation, .dy-workspace-context, .dy-workspace-context__copy, .dy-workspace-context__meta, .dy-tab-content, .dy-agents-workspace, [data-dui-panel], [data-chat-panel="true"], [data-dui-modal]) {
+  min-width: 0;
+}
+
+.dy-human-rail-app-icon {
+  display: none;
+}
+
+html.dui-pro-overhaul .dy-human-rail-navigation {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html.dui-pro-overhaul .dy-human-rail-navigation > .dy-human-nav {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+html.dui-pro-overhaul .dy-human-rail-navigation > .dy-human-nav::-webkit-scrollbar {
+  display: none;
+}
+
+html.dui-pro-overhaul .dy-human-rail-bottom {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  margin-top: auto;
+}
+
+/* Keep the same left icon rail at compact widths so the content width follows
+   the real viewport instead of switching the shell into a second nav layout. */
+@media (max-width: 860px) {
+  html.dui-pro-overhaul,
+  html.dui-pro-overhaul.dui-cohesive-ui {
+    --dui-rail: 64px;
+  }
+
+  html.dui-pro-overhaul .app-bg > .dy-app-main,
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main {
+    box-sizing: border-box !important;
+    width: calc(100% - var(--dui-rail)) !important;
+    min-height: 100dvh !important;
+    margin: 0 0 0 var(--dui-rail) !important;
+    padding: 16px 12px calc(18px + env(safe-area-inset-bottom)) !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail {
+    box-sizing: border-box !important;
+    position: fixed !important;
+    top: 10px !important;
+    right: auto !important;
+    bottom: 10px !important;
+    left: 10px !important;
+    z-index: 45 !important;
+    display: flex !important;
+    width: var(--dui-rail) !important;
+    min-width: var(--dui-rail) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+    border: 1px solid rgb(210 233 226 / .13) !important;
+    border-radius: 14px !important;
+    background: linear-gradient(180deg, rgb(21 29 30 / .97), rgb(9 13 14 / .97)) !important;
+    box-shadow: 0 18px 42px -30px rgb(0 0 0 / .98), inset 0 1px 0 rgb(255 255 255 / .06) !important;
+    backdrop-filter: blur(18px) !important;
+    -webkit-backdrop-filter: blur(18px) !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail-head,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail-head {
+    display: grid !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 50px !important;
+    min-height: 50px !important;
+    flex: 0 0 50px !important;
+    place-items: center !important;
+    padding: 4px !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgb(210 233 226 / .10) !important;
+    background: rgb(255 255 255 / .018) !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail-lockup,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail-lockup {
+    display: none !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail-app-icon,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail-app-icon {
+    display: block !important;
+    width: 32px !important;
+    height: 32px !important;
+    object-fit: contain !important;
+    border-radius: 10px !important;
+    filter: saturate(.92) brightness(1.05) !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility),
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility) {
+    box-sizing: border-box !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    flex: 0 0 44px !important;
+    align-self: center !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    margin-inline: auto !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-nav-copy,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav-copy,
+  html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility) > .dui-button__label,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility) > .dui-button__label,
+  html.dui-pro-overhaul .dy-approvals-status,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
+    display: none !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-nav-icon,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav-icon {
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    flex: 0 0 34px !important;
+    margin-inline: auto !important;
+    border-radius: 9px !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail-bottom,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail-bottom {
+    padding: 6px 0 4px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav--utility {
+    width: 100% !important;
+    gap: 8px !important;
+    padding: 4px 0 !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-rail-navigation > .dy-human-nav,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail-navigation > .dy-human-nav {
+    padding: 18px 0 4px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]) {
+    border: 1px solid #454b51 !important;
+    border-radius: 10px !important;
+    outline: none !important;
+    background: #23272b !important;
+    box-shadow: none !important;
+  }
+
+  html.dui-pro-overhaul .dui-navigation-tooltip,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-navigation-tooltip {
+    display: none !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="chat"] {
+    height: 100dvh !important;
+    padding-top: 16px !important;
+    padding-bottom: 8px !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context[data-workspace],
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+    min-height: 0 !important;
+    padding: 14px 12px !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context[data-workspace] .dy-workspace-context__meta,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace] .dy-workspace-context__meta {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 9px !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    justify-items: stretch !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context[data-workspace] .dy-workspace-context__meta .dy-status-grid,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace] .dy-workspace-context__meta .dy-status-grid {
+    display: grid !important;
+    width: 100% !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    justify-items: stretch !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context[data-workspace] .dy-workspace-context__meta .badge.dy-status-chip,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace] .dy-workspace-context__meta .badge.dy-status-chip {
+    min-width: 0 !important;
+    width: 100% !important;
+    overflow: hidden !important;
+    justify-content: flex-start !important;
+    padding-inline: 9px !important;
+    height: auto !important;
+    min-height: 36px !important;
+    max-height: none !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context__state,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context__state {
+    width: 100% !important;
+    max-width: none !important;
+  }
+
+  /* Six party slots become a compact horizontal roster on phones. Every slot
+     stays the same comfortable touch width and remains reachable by swipe. */
+  html.dui-pro-overhaul [data-dui-panel="active-party"] .active-party-grid,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .active-party-grid {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    overflow-x: auto !important;
+    overscroll-behavior-x: contain;
+    padding: 9px 10px 11px !important;
+    scrollbar-width: thin;
+  }
+
+  html.dui-pro-overhaul [data-dui-panel="active-party"] .dy-party-slot,
+  html.dui-pro-overhaul [data-dui-panel="active-party"] [data-slot-card],
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] .dy-party-slot,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="active-party"] [data-slot-card] {
+    flex: 0 0 clamp(156px, 62vw, 210px) !important;
+    width: auto !important;
+    height: 70px !important;
+    min-height: 70px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  html.dui-pro-overhaul,
+  html.dui-pro-overhaul.dui-cohesive-ui {
+    --dui-rail: 58px;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail {
+    padding-inline: 4px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav-icon {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    flex-basis: 30px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main,
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main .dy-tab-content,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-workspace,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[data-chat-panel="true"] {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-profiles {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: space-evenly !important;
+    gap: 4px !important;
+    padding: 6px !important;
+    overflow: visible !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-profile {
+    width: auto !important;
+    max-width: 68px !important;
+    flex: 1 1 54px !important;
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-profile__name {
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-target-bar {
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    padding: 8px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-targets {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 100% !important;
+    gap: 5px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-target-chip {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-messages {
+    min-width: 0 !important;
+    padding: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-message-body {
+    min-width: 0 !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console__header-inner,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console__title-row,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console__meta,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-agent-picker,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-composer,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-composer__row {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console__title,
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console__subtitle {
+    min-width: 0 !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  html.dui-pro-overhaul .dy-status-grid,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-status-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  html.dui-pro-overhaul .dy-workspace-context .dy-status-chip,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context .dy-status-chip {
+    padding-inline: 7px !important;
+    font-size: 11px !important;
+  }
+
+  html.dui-pro-overhaul .agent-card-registry-grid,
+  html.dui-pro-overhaul.dui-cohesive-ui .agent-card-registry-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 360px) {
+  html.dui-pro-overhaul,
+  html.dui-pro-overhaul.dui-cohesive-ui {
+    --dui-rail: 48px;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail {
+    padding-inline: 2px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility) {
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    flex-basis: 40px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav-icon {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
+    flex-basis: 28px !important;
+  }
+}
+
+@container agent-registry (max-width: 520px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-filter-controls] {
+    display: grid !important;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-filter-controls] > * {
+    min-width: 0 !important;
+    max-width: 100%;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-view-switch] {
+    grid-column: 1 / -1;
+    display: flex;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-view-choice] {
+    flex: 1 1 0;
+  }
+}
+
+@media (max-width: 360px) {
+  html.dui-pro-overhaul .dy-status-grid,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* The recruit dialog is a full-height work surface on phones. Keep the step
+   rail and file tabs scrollable instead of letting their intrinsic width push
+   the modal off-screen. */
+@media (max-width: 760px) {
+  html.dui-pro-overhaul .dui-recruit-backdrop,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-recruit-backdrop {
+    align-items: stretch !important;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"],
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    border-radius: 14px !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-form-shell,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-form-shell {
+    height: 100% !important;
+    max-height: none !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-header,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-header {
+    grid-template-columns: minmax(0, 1fr) 40px !important;
+    grid-template-rows: auto auto !important;
+    min-height: 144px !important;
+    align-items: start !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-step-rail,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-step-rail {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    display: flex !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    padding: 1px 1px 3px !important;
+    scrollbar-width: none;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-step-rail::-webkit-scrollbar,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-step-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-step-rail span,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-step-rail span {
+    flex: 0 0 min(31vw, 110px) !important;
+    min-width: 88px !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-toolbar,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-file-toolbar {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs {
+    flex-wrap: nowrap !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    padding-bottom: 4px !important;
+    scrollbar-width: thin;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button {
+    flex: 0 0 auto !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-add,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-file-add {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-footer,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-footer {
+    padding-bottom: max(11px, env(safe-area-inset-bottom)) !important;
+  }
+}
+
+@media (max-width: 520px), (max-height: 760px) {
+  html.dui-pro-overhaul .dui-auth-screen,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-screen {
+    align-items: flex-start !important;
+    overflow-y: auto !important;
+    padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)) !important;
+  }
+
+  html.dui-pro-overhaul .dui-auth-card,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-card {
+    width: 100% !important;
+    max-width: 420px !important;
+    max-height: none !important;
+    margin: auto !important;
+    padding: 22px !important;
+    border-radius: 14px !important;
+  }
+
+  html.dui-pro-overhaul .dui-auth-card .dui-login-logo-lockup,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-card .dui-login-logo-lockup {
+    max-width: min(100%, 280px) !important;
+  }
+
+  html.dui-pro-overhaul .dui-auth-card form,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-card form {
+    gap: 0 !important;
+  }
+
+  html.dui-pro-overhaul .dui-auth-card form > button,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-card form > button {
+    min-height: 44px !important;
+  }
+
+  html.dui-pro-overhaul .dui-auth-card form > div:last-child button,
+  html.dui-pro-overhaul.dui-cohesive-ui .dui-auth-card form > div:last-child button {
+    display: block;
+    width: 100%;
+    line-height: 1.35;
+  }
+}
+
+/* Pointer targets grow with the input device, including compact desktop layouts. */
+@media (pointer: coarse) {
+  html.dui-pro-overhaul.dui-cohesive-ui :is(.dui-button, .dui-icon-button, [data-party-action], [data-slot-card] button) {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui :is(.dui-input, .dui-select, .dui-control) {
+    min-height: 44px;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui .active-party-actions {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+}
+
+@media (forced-colors: active) {
+  html.dui-pro-overhaul.dui-cohesive-ui :is(.dui-dialog, .dui-help-panel, [data-dui-modal], .dy-command-message-body) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border: 1px solid CanvasText !important;
+    box-shadow: none !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui :is(.dui-button, .dui-icon-button, [data-agent-card] button, [data-slot-card] button, input, select, textarea) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: ButtonText !important;
+    box-shadow: none !important;
+    forced-color-adjust: auto;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui :is(button[aria-pressed="true"], [role="option"][aria-selected="true"], [role="tab"][aria-selected="true"], [aria-current="page"]) {
+    outline: 2px solid Highlight !important;
+    outline-offset: -3px;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui :is(button:disabled, input:disabled, select:disabled) {
+    color: GrayText !important;
+    border-color: GrayText !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui [role="separator"] {
+    background: ButtonFace !important;
+    border: 1px solid ButtonText !important;
+  }
+}

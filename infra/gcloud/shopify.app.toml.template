@@ -1,0 +1,66 @@
+# One-time Shopify app migration to the permanent Automnia hostname.
+# Copy this into the private Shopify app project, preserve that project's
+# client_id, and run `shopify app deploy`. No future Google project switch
+# requires another Shopify webhook edit.
+
+client_id = "REPLACE_WITH_SHOPIFY_APP_CLIENT_ID"
+name = "Automnia AI Nexus"
+application_url = "https://api.automnia.app/health"
+embedded = false
+
+[access_scopes]
+scopes = "read_customers,read_customer_payment_methods,read_orders,read_own_subscription_contracts,read_products,write_products,write_customers,write_orders,write_own_subscription_contracts"
+
+[auth]
+redirect_urls = ["https://api.automnia.app/health"]
+
+[webhooks]
+api_version = "2026-07"
+
+[[webhooks.subscriptions]]
+topics = ["orders/paid"]
+uri = "https://api.automnia.app/shopify/webhooks/orders-paid"
+
+[[webhooks.subscriptions]]
+topics = ["orders/cancelled"]
+uri = "https://api.automnia.app/shopify/webhooks/orders-cancelled"
+
+[[webhooks.subscriptions]]
+topics = ["refunds/create"]
+uri = "https://api.automnia.app/shopify/webhooks/refunds-create"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/create"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-create"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/update"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-update"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/cancel"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-cancel"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/expire"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-expire"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/fail"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-fail"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_contracts/pause"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-contracts-pause"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_billing_attempts/success"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-billing-attempts-success"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_billing_attempts/failure"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-billing-attempts-failure"
+
+[[webhooks.subscriptions]]
+topics = ["subscription_billing_attempts/challenged"]
+uri = "https://api.automnia.app/shopify/webhooks/subscription-billing-attempts-challenged"

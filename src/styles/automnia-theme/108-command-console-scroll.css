@@ -1,0 +1,85 @@
+/*
+  Command Console scroll contract.
+
+  Keep the history list bounded by the console pane. Individual agent
+  responses grow to their full content height, so the history list is the
+  only vertical scroll surface for conversation replies.
+*/
+
+html.dui-pro-overhaul .dy-agent-console-pane,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-agent-console-pane {
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+html.dui-pro-overhaul .dy-agent-console-pane > [data-chat-panel="true"],
+html.dui-pro-overhaul.dui-cohesive-ui .dy-agent-console-pane > [data-chat-panel="true"],
+html.dui-pro-overhaul .dy-agent-console-pane > [data-dui-panel="command-console"].dy-command-console,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-agent-console-pane > [data-dui-panel="command-console"].dy-command-console,
+html.dui-pro-overhaul [data-dui-panel="command-console"].dy-command-console,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="command-console"].dy-command-console {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+}
+
+/* A percentage max-height cannot constrain a pane whose final responsive rule
+   says height:auto. Give the desktop pane the viewport-derived height that the
+   shell already measures, so message content can never size the console. */
+@media (min-width: 901px) {
+  html.dui-pro-overhaul .dy-agent-console-pane,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-agent-console-pane {
+    height: var(--dy-agent-registry-pane-height, max(420px, calc(100dvh - 210px))) !important;
+    max-height: var(--dy-agent-registry-pane-height, max(420px, calc(100dvh - 210px))) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  html.dui-pro-overhaul .dy-agent-console-pane,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-agent-console-pane {
+    height: 100% !important;
+    max-height: 100% !important;
+  }
+}
+
+html.dui-pro-overhaul .dy-command-messages,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-messages {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  /* The conversation controller pins the list directly while replies stream. */
+  scroll-behavior: auto !important;
+  overflow-anchor: none;
+  overscroll-behavior-y: none;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+html.dui-pro-overhaul .dy-command-message,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-message,
+html.dui-pro-overhaul .dy-command-message-body-wrap,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-message-body-wrap {
+  min-height: 0 !important;
+  min-width: 0 !important;
+}
+
+/* Let each response grow naturally and push following messages down. */
+html.dui-pro-overhaul .dy-command-message-body-content[data-body-state="response"],
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-message-body-content[data-body-state="response"] {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+html.dui-pro-overhaul .dy-command-message-body-content[data-body-state="response"] > .dy-command-message-body,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-message-body-content[data-body-state="response"] > .dy-command-message-body {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}

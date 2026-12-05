@@ -1,0 +1,1463 @@
+/* Component-owned mission pass: flatter hierarchy, calmer accents, denser controls. */
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(.dy-workspace-context[data-workspace="missions"]) {
+  --mission-canvas: #050707;
+  --mission-surface: #080a0b;
+  --mission-surface-2: #0a0c0d;
+  --mission-surface-3: #0d0f10;
+  --mission-border: rgba(222, 228, 224, .13);
+  --mission-border-strong: rgba(152, 202, 170, .28);
+  --mission-text: #f2f4f1;
+  --mission-text-2: #cdd4ce;
+  --mission-muted: #96a19a;
+  --mission-faint: #83908a;
+  --mission-accent: #8bd4aa;
+  --mission-accent-rgb: 139, 212, 170;
+  --mission-amber: #d7b66f;
+  --mission-amber-rgb: 215, 182, 111;
+  --mission-violet: #b5a4da;
+  --mission-violet-rgb: 181, 164, 218;
+  --mission-rose: #d38679;
+  --mission-rose-rgb: 211, 134, 121;
+  background: linear-gradient(180deg, #080a0b 0%, var(--mission-canvas) 46%, #030404 100%) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(.dy-workspace-context[data-workspace="missions"]) .grid-overlay {
+  opacity: .045 !important;
+  background-size: 96px 96px !important;
+  background-image:
+    linear-gradient(rgba(230, 235, 231, .040) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(230, 235, 231, .030) 1px, transparent 1px) !important;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .32), transparent 78%) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(.dy-workspace-context[data-workspace="missions"])::after {
+  opacity: 0 !important;
+  filter: grayscale(1) saturate(.12) contrast(.92) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] {
+  --mission-border: rgba(232, 234, 238, .13);
+  --mission-border-strong: rgba(232, 234, 238, .18);
+  --mission-text: #f2f4f1;
+  --mission-text-2: #eef3f0;
+  --mission-muted: #98a29d;
+  --mission-faint: #8a948f;
+  --mission-accent: #74e2a5;
+  --mission-accent-rgb: 116, 226, 165;
+  --mission-red: #ef8b82;
+  --mission-yellow: #f4c866;
+  display: flex !important;
+  width: auto !important;
+  max-width: none !important;
+  min-height: 54px !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  margin: 0 !important;
+  padding: 9px 14px 9px 16px !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--mission-border) !important;
+  border-radius: 0 !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .026), rgba(255, 255, 255, .006)),
+    rgba(5, 6, 8, .84) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"]::before,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"]::after {
+  display: none !important;
+  content: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__copy {
+  position: static !important;
+  display: block !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-width: 180px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  clip: auto !important;
+  clip-path: none !important;
+  white-space: normal !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] h1 {
+  margin: 0 !important;
+  color: var(--mission-text) !important;
+  font-family: var(--font-body, system-ui, sans-serif) !important;
+  font-size: var(--dy-type-title, 18px) !important;
+  font-weight: 760 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.1 !important;
+  text-transform: none !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] p {
+  max-width: 520px !important;
+  margin: 2px 0 0 !important;
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-caption, 12px) !important;
+  font-weight: 520 !important;
+  line-height: 1.35 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__meta {
+  display: flex !important;
+  flex: 0 1 auto !important;
+  width: auto !important;
+  max-width: min(860px, 66vw) !important;
+  min-width: 0 !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-grid {
+  display: flex !important;
+  width: auto !important;
+  min-height: 0 !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .badge.dy-status-chip {
+  min-width: 76px !important;
+  min-height: 30px !important;
+  height: 30px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  border: 1px solid var(--mission-border) !important;
+  border-radius: 7px !important;
+  padding: 0 9px !important;
+  background: rgba(255, 255, 255, .028) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip .dy-status-value {
+  color: var(--mission-text-2) !important;
+  font-size: var(--dy-type-caption, 12px) !important;
+  font-weight: 760 !important;
+  letter-spacing: 0 !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-state="online"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-tone="success"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-tone="live"] .dy-status-value {
+  color: var(--mission-accent) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="gateway"][data-state="offline"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-tone="error"] .dy-status-value {
+  color: var(--mission-red) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="running"][data-state="active"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="cron"][data-state="active"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="cron"][data-state="busy"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-tone="warn"] .dy-status-value {
+  color: var(--mission-yellow) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="running"][data-state="idle"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="cron"][data-state="idle"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="cron"][data-state="loading"] .dy-status-value,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip[data-indicator="results"][data-state="idle"] .dy-status-value {
+  color: var(--mission-text-2) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-chip .dy-status-label {
+  color: var(--mission-faint) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 620 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  opacity: 1 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__state {
+  min-height: 30px !important;
+  border-color: var(--mission-border) !important;
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, .030) !important;
+  color: var(--mission-text-2) !important;
+  padding: 0 10px !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 650 !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__state > span {
+  width: 7px !important;
+  height: 7px !important;
+  background: var(--mission-accent) !important;
+  box-shadow: 0 0 0 3px rgba(var(--mission-accent-rgb), .10) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__state[data-state="offline"] > span {
+  background: var(--mission-red) !important;
+  box-shadow: 0 0 0 3px rgba(239, 139, 130, .10) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__state[data-state="active"] > span {
+  background: var(--mission-yellow) !important;
+  box-shadow: 0 0 0 3px rgba(244, 200, 102, .10) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-missions,
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-missions .dy-mission-tab-frame {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin-inline: 0 !important;
+  padding-inline: 0 !important;
+  gap: 0 !important;
+}
+
+/* Own the full-width contract here as well as in the shared theme: this
+   stylesheet loads with the mission workspace, including in desktop builds. */
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-missions .dui-mission-wrap.dui-missions-polished {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin-inline: 0 !important;
+  padding-inline: 12px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-screen {
+  min-height: calc(100dvh - 55px) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-screen::before,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-screen::after {
+  display: none !important;
+  content: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+  display: grid !important;
+  grid-template-columns: minmax(720px, 1fr) clamp(360px, 25vw, 430px) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+  padding: 14px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-main--organized,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-sidebar {
+  display: grid !important;
+  gap: 12px !important;
+  align-content: start !important;
+  min-width: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-card {
+  border: 1px solid var(--mission-border) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .026), rgba(255, 255, 255, .006)),
+    var(--mission-surface) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .026) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-card--organized,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-config-card,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+  padding: 14px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-section-head {
+  align-items: end !important;
+  gap: 12px !important;
+  margin-bottom: 12px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-section-head span, .dui-choice-head span, .dui-field label, .dui-loadout-head > span, .dui-range-field > span) {
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 720 !important;
+  letter-spacing: .075em !important;
+  text-shadow: none !important;
+  text-transform: uppercase !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-section-head strong, .dui-choice-head strong) {
+  margin-top: 3px !important;
+  color: var(--mission-text) !important;
+  font-size: var(--font-size-lg, 16px) !important;
+  font-weight: 760 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.16 !important;
+  text-shadow: none !important;
+  text-transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-section-head p, .dui-choice-head p) {
+  color: var(--mission-faint) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 600 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-strip {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile {
+  min-height: 88px !important;
+  border: 1px solid rgba(222, 228, 224, .105) !important;
+  border-radius: 8px !important;
+  padding: 10px 11px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .024), rgba(255, 255, 255, .004)),
+    var(--mission-surface-2) !important;
+  color: var(--mission-text-2) !important;
+  box-shadow: none !important;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile:hover,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile.is-active {
+  border-color: rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .34) !important;
+  background:
+    linear-gradient(180deg, rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .085), rgba(255, 255, 255, .008)),
+    var(--mission-surface-3) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile.is-active {
+  box-shadow: inset 0 -2px 0 rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .88) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile.is-active::after,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option[aria-pressed="true"]::after {
+  display: none !important;
+  content: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-art {
+  height: 42px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-art::before,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option-art::before {
+  width: 38px !important;
+  height: 38px !important;
+  border-color: rgba(222, 228, 224, .10) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .030) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-tile:hover, .dui-template-tile.is-active) .dui-template-art::before,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-option:hover, .dui-option[aria-pressed="true"]) .dui-option-art::before {
+  border-color: rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .28) !important;
+  background: rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .075) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-icon {
+  width: 36px !important;
+  height: 36px !important;
+  opacity: .86 !important;
+  filter: grayscale(.14) saturate(.72) contrast(.98) !important;
+  transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-tile:hover, .dui-template-tile.is-active) .dui-template-icon {
+  opacity: 1 !important;
+  filter: grayscale(.06) saturate(.90) contrast(1) !important;
+  transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-copy strong, .dui-option-copy strong, .dui-option strong) {
+  color: var(--mission-text) !important;
+  font-size: var(--dy-type-caption, 12px) !important;
+  font-weight: 740 !important;
+  letter-spacing: 0 !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-copy small, .dui-option-copy > span) {
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 560 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-config-grid {
+  gap: 14px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-title-field {
+  max-width: 520px !important;
+  border-color: var(--mission-border) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .018) !important;
+  padding: 11px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-control {
+  min-height: 38px !important;
+  border-color: rgba(222, 228, 224, .14) !important;
+  border-radius: 7px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .030), rgba(255, 255, 255, .006)),
+    #0b1012 !important;
+  color: var(--mission-text) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .024) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-control:focus {
+  border-color: rgba(var(--mission-accent-rgb), .44) !important;
+  box-shadow: 0 0 0 3px rgba(var(--mission-accent-rgb), .08) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-segment-grid--organized, .dui-type-grid--organized, .dui-duration-grid) {
+  display: grid !important;
+  gap: 8px !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-segment-grid--organized, .dui-type-grid--organized) {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option {
+  min-height: 78px !important;
+  grid-template-rows: 36px minmax(0, auto) !important;
+  gap: 5px !important;
+  border: 1px solid rgba(222, 228, 224, .105) !important;
+  border-radius: 8px !important;
+  padding: 8px 7px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .022), rgba(255, 255, 255, .004)),
+    var(--mission-surface-2) !important;
+  color: var(--mission-muted) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option:hover,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option[aria-pressed="true"],
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option[aria-pressed="true"]:hover {
+  border-color: rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .34) !important;
+  background:
+    linear-gradient(180deg, rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .080), rgba(255, 255, 255, .006)),
+    var(--mission-surface-3) !important;
+  color: var(--mission-text) !important;
+  box-shadow: inset 0 -2px 0 rgba(var(--dui-option-rgb, var(--mission-accent-rgb)), .74) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-option-art {
+  height: 36px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-flat-glyph {
+  width: 30px !important;
+  height: 30px !important;
+  opacity: .82 !important;
+  filter: grayscale(.20) saturate(.65) contrast(.96) !important;
+  transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-option:hover, .dui-option[aria-pressed="true"]) .dui-flat-glyph {
+  opacity: .98 !important;
+  filter: grayscale(.08) saturate(.86) contrast(1) !important;
+  transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-inline-note {
+  border-color: var(--mission-border) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .018) !important;
+  color: var(--mission-muted) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+  height: 100% !important;
+  min-height: 320px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-list {
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+  grid-template-columns: 42px minmax(0, 1fr) minmax(162px, 172px) !important;
+  gap: 10px !important;
+  min-height: 74px !important;
+  border-color: rgba(222, 228, 224, .105) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .022), rgba(255, 255, 255, .004)),
+    var(--mission-surface-2) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row.is-busy {
+  border-color: rgba(var(--mission-accent-rgb), .30) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row.is-excluded {
+  border-color: rgba(var(--mission-amber-rgb), .24) !important;
+  background:
+    linear-gradient(180deg, rgba(var(--mission-amber-rgb), .055), rgba(255, 255, 255, .004)),
+    var(--mission-surface-2) !important;
+  opacity: .86 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar {
+  border-color: rgba(222, 228, 224, .14) !important;
+  border-radius: 8px !important;
+  background: #080b0c !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar img {
+  filter: saturate(.78) contrast(.98) brightness(.94) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row.is-busy .dui-agent-avatar::after {
+  background: var(--mission-accent) !important;
+  box-shadow: 0 0 0 3px rgba(var(--mission-accent-rgb), .11) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main strong {
+  color: var(--mission-text) !important;
+  font-size: var(--dy-type-caption, 12px) !important;
+  font-weight: 740 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main p {
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  font-weight: 560 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main div span {
+  border-color: rgba(222, 228, 224, .10) !important;
+  border-radius: 5px !important;
+  background: rgba(255, 255, 255, .026) !important;
+  color: var(--mission-muted) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main div span:last-child {
+  border-color: rgba(var(--mission-amber-rgb), .18) !important;
+  color: #d8c28b !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence .dui-control {
+  min-height: 34px !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+  grid-template-columns: minmax(70px, .46fr) minmax(86px, .54fr) !important;
+  gap: 7px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence input[type="number"].dui-control {
+  padding-right: 10px !important;
+  text-align: center !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+  grid-column: 1 / -1 !important;
+  display: grid !important;
+  grid-template-columns: minmax(360px, 1.2fr) minmax(300px, .82fr) minmax(330px, 1fr) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card > section {
+  min-width: 0 !important;
+  border: 1px solid var(--mission-border) !important;
+  border-radius: 8px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .026), rgba(255, 255, 255, .006)),
+    var(--mission-surface) !important;
+  padding: 14px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .026) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective .dui-textarea {
+  min-height: 144px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-cadence-grid {
+  display: grid !important;
+  grid-template-columns: minmax(74px, .52fr) minmax(118px, .72fr) minmax(138px, 1fr) !important;
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-stat-grid, .dui-meter-grid) {
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-stat-grid > div, .dui-meter) {
+  border-color: rgba(222, 228, 224, .105) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .020) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-stat-grid span,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-meter span {
+  color: var(--mission-faint) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  letter-spacing: .04em !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-stat-grid strong,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-meter strong {
+  color: var(--mission-text) !important;
+  font-weight: 760 !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-progress-track {
+  height: 6px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, .085) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-progress-fill {
+  background: linear-gradient(90deg, rgba(var(--mission-accent-rgb), .72), var(--mission-accent)) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-meter[data-tone="warn"], .dui-range-field[data-tone="warn"]) .dui-progress-fill,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field[data-tone="warn"] input {
+  background: linear-gradient(90deg, rgba(var(--mission-amber-rgb), .70), var(--mission-amber)) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-meter[data-tone="danger"], .dui-range-field[data-tone="danger"]) .dui-progress-fill,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field[data-tone="danger"] input {
+  background: linear-gradient(90deg, rgba(var(--mission-rose-rgb), .70), var(--mission-rose)) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-readiness-mini {
+  border-color: var(--mission-border) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .022) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-readiness-mini-head span {
+  color: var(--mission-faint) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  letter-spacing: .04em !important;
+  text-transform: uppercase !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-readiness-mini-head strong {
+  color: var(--mission-accent) !important;
+  font-size: var(--dy-type-title, 18px) !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-readiness-mini-checks i.is-ready {
+  background: var(--mission-accent) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-avatar-stack {
+  border-color: rgba(222, 228, 224, .10) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .022) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-avatar-stack div {
+  border-color: #0a0d0e !important;
+  border-radius: 6px !important;
+  box-shadow: 0 0 0 1px rgba(222, 228, 224, .11) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-dispatch-copy {
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-caption, 12px) !important;
+  line-height: 1.45 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input.dy-colored-range {
+  accent-color: var(--mission-accent) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-secondary-button,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-steer-button {
+  min-height: 38px !important;
+  border: 1px solid rgba(222, 228, 224, .13) !important;
+  border-radius: 7px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .034), rgba(255, 255, 255, .006)),
+    var(--mission-surface-2) !important;
+  color: var(--mission-text-2) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-secondary-button:hover:not(:disabled),
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-steer-button:hover:not(:disabled) {
+  border-color: rgba(222, 228, 224, .22) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .050), rgba(255, 255, 255, .010)),
+    var(--mission-surface-3) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-primary-button {
+  min-height: 44px !important;
+  border: 1px solid rgba(var(--mission-accent-rgb), .44) !important;
+  border-radius: 7px !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0)),
+    linear-gradient(135deg, #5b9f76, #83c89f) !important;
+  color: #07110c !important;
+  font-size: var(--dy-type-control, 13px) !important;
+  font-weight: 800 !important;
+  letter-spacing: .02em !important;
+  text-transform: uppercase !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-primary-button:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, 0)),
+    linear-gradient(135deg, #68ad83, #9adcb2) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-primary-button:disabled {
+  border-color: rgba(222, 228, 224, .11) !important;
+  background: rgba(255, 255, 255, .055) !important;
+  color: rgba(205, 212, 206, .46) !important;
+  opacity: 1 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-primary-button.is-stop {
+  border-color: rgba(var(--mission-rose-rgb), .42) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0)),
+    linear-gradient(135deg, #a75f56, #d38679) !important;
+  color: #160807 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-timing-panel {
+  border-color: var(--mission-border) !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, .018) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-duration-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav button.is-active,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav button[aria-current="page"] {
+  border-color: rgba(213, 220, 216, .24) !important;
+  background:
+    linear-gradient(90deg, rgba(213, 220, 216, .105), rgba(255, 255, 255, .024) 64%, transparent) !important;
+  box-shadow: inset 3px 0 0 rgba(213, 220, 216, .58) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav button.is-active .dy-human-nav-icon-img,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav button[aria-current="page"] .dy-human-nav-icon-img {
+  filter: grayscale(.52) saturate(.50) brightness(1.06) contrast(.98) !important;
+}
+
+@media (max-width: 1420px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 400px) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__meta {
+    max-width: none !important;
+    justify-content: flex-start !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-grid {
+    justify-content: flex-start !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+    min-height: 260px !important;
+  }
+}
+
+@media (max-width: 860px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] {
+    min-height: 0 !important;
+    padding: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] p {
+    display: none !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .badge.dy-status-chip {
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+    padding: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-strip, .dui-segment-grid--organized, .dui-type-grid--organized, .dui-duration-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile {
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-copy {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-template-copy strong, .dui-template-copy small) {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+    grid-template-columns: 42px minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+    grid-column: 1 / -1 !important;
+    grid-template-columns: minmax(72px, .42fr) minmax(0, 1fr) !important;
+  }
+}
+
+/* Laptop fit: preserve the desktop mission board on MacBook-class screens. */
+@media (min-width: 901px) and (max-width: 1500px),
+       (min-width: 901px) and (max-height: 900px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 12px !important;
+    min-height: 48px !important;
+    padding: 7px 10px 7px 12px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] p {
+    display: block !important;
+    max-width: 420px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-workspace-context__meta {
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    max-width: min(780px, 64vw) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .dy-status-grid {
+    justify-content: flex-end !important;
+    gap: 5px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] .badge.dy-status-chip {
+    min-width: 60px !important;
+    min-height: 26px !important;
+    height: 26px !important;
+    padding: 0 7px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"].dui-mission-screen {
+    min-height: calc((100dvh / var(--dui-laptop-fit-scale, 1)) - 48px) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+    grid-template-columns: minmax(620px, 1fr) clamp(320px, 24vw, 390px) !important;
+    gap: 10px !important;
+    padding: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-main--organized,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-sidebar {
+    gap: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-card--organized,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-config-card,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card > section {
+    padding: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-template-tile {
+    min-height: 76px !important;
+    padding: 8px 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] :is(.dui-segment-grid--organized, .dui-type-grid--organized) .dui-option {
+    min-height: 62px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+    min-height: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-list {
+    max-height: none !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(300px, 1.15fr) minmax(250px, .85fr) minmax(280px, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective {
+    grid-column: auto !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective .dui-textarea {
+    min-height: 98px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-cadence-grid {
+    grid-template-columns: minmax(68px, .52fr) minmax(108px, .72fr) minmax(124px, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-section-head--dispatch {
+    align-items: flex-start !important;
+    flex-direction: row !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-readiness-mini {
+    flex-basis: min(156px, 46%) !important;
+    width: auto !important;
+    min-width: 128px !important;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1180px),
+       (min-width: 901px) and (max-height: 760px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+    grid-template-columns: minmax(560px, 1fr) clamp(292px, 24vw, 340px) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(260px, 1.12fr) minmax(210px, .82fr) minmax(235px, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context[data-workspace="missions"] p {
+    max-width: 320px !important;
+  }
+}
+
+/* Bottom row repair: avoid a cramped three-card row and remove the dead strip below it. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+  min-height: calc((100dvh / var(--dui-laptop-fit-scale, 1)) - 55px) !important;
+  grid-template-rows: auto minmax(380px, 1fr) !important;
+  align-items: stretch !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+  height: 100% !important;
+  align-self: stretch !important;
+  grid-template-columns: minmax(360px, 1fr) minmax(340px, .86fr) !important;
+  grid-template-areas:
+    "objective cron"
+    "objective tuning" !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  align-items: stretch !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card > section {
+  display: grid !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective {
+  grid-area: objective !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective .dui-textarea {
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  resize: vertical !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron {
+  grid-area: cron !important;
+  grid-template-rows: auto auto auto auto auto !important;
+  align-content: stretch !important;
+  justify-content: normal !important;
+  gap: 12px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-schedule-note {
+  margin: -5px 0 0 !important;
+  color: var(--mission-muted) !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  line-height: 1.35 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-cadence-grid {
+  grid-template-columns: minmax(86px, .48fr) minmax(112px, .52fr) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-cadence-grid .dui-secondary-button {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-loadout-head {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-self: start !important;
+  align-items: center !important;
+  margin: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-avatar-stack {
+  max-width: 100% !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning {
+  grid-area: tuning !important;
+  display: flex !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+  align-self: stretch !important;
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-action-grid {
+  margin-top: auto !important;
+  padding-top: 4px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-section-head {
+  margin-bottom: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-readiness-mini {
+  padding: 6px 8px !important;
+  gap: 4px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-dispatch-copy {
+  margin: 0 !important;
+  line-height: 1.28 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-stat-grid {
+  gap: 7px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-stat-grid > div {
+  min-height: 48px !important;
+  padding: 8px 10px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-slider-grid {
+  gap: 8px !important;
+  margin-top: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-range-field {
+  gap: 4px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-primary-button,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-secondary-button {
+  min-height: 40px !important;
+}
+
+/* Right rail repair: make Agents end on the same line as the setup stack. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-sidebar {
+  align-self: stretch !important;
+  align-content: stretch !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  height: 100% !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+  display: flex !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card .dui-agent-list {
+  display: grid !important;
+  flex: 1 1 auto !important;
+  grid-auto-rows: minmax(74px, 1fr) !important;
+  align-content: stretch !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card .dui-agent-row {
+  min-height: 0 !important;
+  height: 100% !important;
+}
+
+/* Mission-only slider reset: remove the inherited blue slab and keep a thin rail. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field {
+  --mission-range-empty: rgba(255, 255, 255, .115);
+  --mission-range-thumb: #b8bec0;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"],
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range {
+  width: 100% !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  max-height: 18px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  line-height: 1 !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"]::-webkit-slider-runnable-track,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range::-webkit-slider-runnable-track {
+  height: 5px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background:
+    linear-gradient(
+      90deg,
+      var(--dy-gauge-start, var(--mission-accent)) 0%,
+      var(--dy-gauge-end, var(--mission-accent)) var(--dy-range-value, 50%),
+      var(--mission-range-empty) var(--dy-range-value, 50%),
+      var(--mission-range-empty) 100%
+    ) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"]::-webkit-slider-thumb,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range::-webkit-slider-thumb {
+  width: 14px !important;
+  height: 14px !important;
+  margin-top: -4.5px !important;
+  border: 1px solid rgba(255, 255, 255, .42) !important;
+  border-radius: 999px !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  background: var(--mission-range-thumb) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .58) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"]::-moz-range-track,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range::-moz-range-track {
+  height: 5px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: var(--mission-range-empty) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"]::-moz-range-progress,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range::-moz-range-progress {
+  height: 5px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(90deg, var(--dy-gauge-start, var(--mission-accent)), var(--dy-gauge-end, var(--mission-accent))) !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-range-field input[type="range"]::-moz-range-thumb,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] input[type="range"].dy-colored-range::-moz-range-thumb {
+  width: 14px !important;
+  height: 14px !important;
+  border: 1px solid rgba(255, 255, 255, .42) !important;
+  border-radius: 999px !important;
+  background: var(--mission-range-thumb) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .58) !important;
+}
+
+@media (min-width: 1600px) and (min-height: 760px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(360px, 1.2fr) minmax(300px, .82fr) minmax(330px, 1fr) !important;
+    grid-template-areas: "objective cron tuning" !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-cadence-grid {
+    grid-template-columns: minmax(74px, .52fr) minmax(118px, .72fr) minmax(138px, 1fr) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-cron .dui-cadence-grid .dui-secondary-button {
+    grid-column: auto !important;
+  }
+}
+
+@media (max-width: 900px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      "objective"
+      "cron"
+      "tuning" !important;
+    grid-template-rows: auto auto auto !important;
+    height: auto !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-card > section {
+    height: auto !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective .dui-textarea {
+    min-height: 140px !important;
+  }
+}
+
+/* Keep a small active party content-sized. The right rail is allowed to align
+   with the setup column, but its agent rows should never absorb that spare
+   height through 1fr tracks. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-sidebar {
+  align-self: start !important;
+  align-content: start !important;
+  grid-template-rows: auto !important;
+  height: auto !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card {
+  align-self: start !important;
+  height: auto !important;
+  min-height: 0 !important;
+  container-type: inline-size;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card .dui-agent-list {
+  flex: 0 0 auto !important;
+  grid-auto-rows: auto !important;
+  align-content: start !important;
+  overflow: visible !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+  grid-template-columns: 56px minmax(0, 1fr) minmax(206px, 230px) !important;
+  min-height: 110px !important;
+  height: auto !important;
+  padding: 12px !important;
+  align-items: center !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar {
+  width: 56px !important;
+  height: 56px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main strong {
+  font-size: 15px !important;
+  line-height: 1.2 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main p {
+  margin-top: 4px !important;
+  color: var(--mission-text-2) !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main div {
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-main div span {
+  max-width: none !important;
+  flex: 0 0 auto !important;
+  padding: 4px 7px !important;
+  font-size: var(--dy-type-micro, 11px) !important;
+  line-height: 1.15 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+  grid-template-columns: minmax(86px, .46fr) minmax(112px, .54fr) !important;
+  gap: 8px !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence .dui-control {
+  min-height: 40px !important;
+  font-size: 12px !important;
+}
+
+@media (min-width: 601px) and (max-width: 860px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+    grid-template-columns: 56px minmax(0, 1fr) minmax(206px, 230px) !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+    grid-column: auto !important;
+  }
+}
+
+@media (max-width: 600px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+    grid-template-columns: 52px minmax(0, 1fr) !important;
+    min-height: 116px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar {
+    width: 52px !important;
+    height: 52px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+    grid-column: 2 / -1 !important;
+    grid-template-columns: minmax(86px, .46fr) minmax(112px, .54fr) !important;
+  }
+}
+
+/* Respond to the actual rail width as well as the viewport. On desktop the
+   sidebar can be narrow even when the window is wide, so stack controls there
+   to preserve readable agent names and cadence labels. */
+@container (max-width: 520px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row {
+    grid-template-columns: 56px minmax(0, 1fr) !important;
+    min-height: 116px !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-cadence {
+    grid-column: 2 / -1 !important;
+    grid-template-columns: minmax(86px, .46fr) minmax(112px, .54fr) !important;
+  }
+}
+
+.dui-readiness-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.dui-readiness-checklist [data-ready="false"] {
+  color: var(--accent-yellow);
+}
+.dui-objective-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Final desktop board pass: the review card is a real lower rail, and both
+   rails stretch to the same board height instead of leaving a dead strip. */
+@media (min-width: 1181px) and (min-height: 700px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-stage {
+    align-items: stretch !important;
+    min-height: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-main--organized {
+    min-height: 100% !important;
+    grid-template-rows: auto auto minmax(220px, 1fr) !important;
+    align-content: stretch !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective {
+    display: flex !important;
+    min-height: 220px !important;
+    flex-direction: column !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-objective .dui-textarea {
+    flex: 1 1 auto !important;
+    min-height: 132px !important;
+    height: auto !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-sidebar {
+    min-height: 100% !important;
+    grid-template-rows: minmax(0, .9fr) minmax(300px, 1.1fr) !important;
+    align-content: stretch !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agents-card,
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning {
+    min-height: 0 !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning {
+    display: flex !important;
+    height: 100% !important;
+    flex-direction: column !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-action-grid {
+    margin-top: auto !important;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1180px) {
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-mission-bottom-tuning .dui-action-grid {
+    margin-top: auto !important;
+  }
+}

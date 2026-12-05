@@ -1,0 +1,86 @@
+/* Saved teams uses the same flat graphite surfaces as the Agents workspace. */
+html.dui-pro-overhaul.dui-cohesive-ui .dui-dialog.team-presets-dialog {
+  width: min(680px, 100%) !important;
+  border: 1px solid #454b51 !important;
+  border-radius: 0 !important;
+  background: #202428 !important;
+  background-image: none !important;
+  color: #e4e7e9 !important;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 35%) !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__header {
+  padding: 20px 22px !important;
+  border-color: #373e44 !important;
+  background: #1b1e21 !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__header h2 {
+  color: #f0f2f4 !important;
+  font-size: 20px !important;
+  line-height: 1.25;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__header p {
+  color: #aeb6be !important;
+  font-size: 13px !important;
+  line-height: 1.5;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__body {
+  padding: 20px 22px 22px !important;
+  background: #202428 !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog :is(.dui-dialog__close, .team-presets button) {
+  min-height: 36px !important;
+  padding: 7px 13px !important;
+  border: 1px solid #454b51 !important;
+  border-radius: 0 !important;
+  background: #252a2e !important;
+  background-image: none !important;
+  color: #e4e7e9 !important;
+  box-shadow: none !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog :is(.dui-dialog__close, .team-presets button):hover:not(:disabled) {
+  border-color: #68737c !important;
+  background: #30363b !important;
+  color: #fff !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__close { padding: 0 !important; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog :is(button, input):focus-visible {
+  outline: 2px solid #8bcfc7 !important;
+  outline-offset: 2px !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog button:disabled { opacity: .45 !important; cursor: not-allowed; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets { display: grid; min-width: 0; gap: 10px; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__heading,
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__heading { padding: 13px 14px; border: 1px solid #373e44; background: #1b1e21; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__heading > div,
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__identity { display: grid; min-width: 0; gap: 3px; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets :is(strong, label) { color: #e4e7e9; font-size: 14px; font-weight: 600; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets :is(small, .team-presets__heading span, .team-presets__list-heading span, .team-presets__notice, .team-presets__empty) { color: #aeb6be; font-size: 12px; line-height: 1.5; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__label { margin-top: 6px; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__save input {
+  width: 100%; min-width: 0; min-height: 40px; padding: 9px 11px;
+  border: 1px solid #454b51 !important; border-radius: 0 !important;
+  background: #171a1d !important; color: #f0f2f4 !important; box-shadow: none !important;
+  font-size: 14px !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__save input::placeholder { color: #929ca4; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__list-heading { margin-top: 10px; padding-bottom: 8px; border-bottom: 1px solid #373e44; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__list { display: grid; gap: 6px; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__row { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #373e44; background: #1b1e21; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__identity { flex: 1; overflow-wrap: anywhere; }
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__notice,
+html.dui-pro-overhaul.dui-cohesive-ui .team-presets__empty { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  html.dui-pro-overhaul.dui-cohesive-ui .team-presets-dialog .dui-dialog__body { padding: 16px !important; }
+  html.dui-pro-overhaul.dui-cohesive-ui .team-presets__save { grid-template-columns: minmax(0, 1fr); }
+  html.dui-pro-overhaul.dui-cohesive-ui .team-presets__row { flex-wrap: wrap; }
+  html.dui-pro-overhaul.dui-cohesive-ui .team-presets__identity { flex-basis: 100%; }
+}

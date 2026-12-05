@@ -1,0 +1,35 @@
+html.dui-pro-overhaul .dui-dialog.dy-attachment-picker { border-color: #454b51; background: #202428; color: #e4e7e9; }
+html.dui-pro-overhaul .dy-attachment-picker .dui-dialog__header p { color: #aeb6be; }
+.dy-attachment-picker .dy-attachment-picker__summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dy-attachment-picker__summary > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: #252a2e;
+}
+.dy-attachment-picker__summary strong { color: var(--text-primary); font-size: 13px; line-height: 1.35; }
+.dy-attachment-picker__summary span { color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
+.dy-attachment-picker__error { margin: 0 0 12px; color: var(--accent-red); font-size: 13px; line-height: 1.4; }
+.dy-attachment-picker .uppy-Dashboard-inner {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: #171a1d;
+}
+.dy-attachment-picker .uppy-Dashboard-AddFiles {
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+}
+.dy-attachment-picker [data-uppy-num-acquirers="0"] .uppy-Dashboard-AddFiles-list { display: none; }
+.dy-attachment-picker .uppy-Dashboard-AddFiles-title { line-height: 1.5; }
+.dy-attachment-picker .uppy-DashboardContent-bar { border-color: var(--border-soft); background: #252a2e; }
+@media (max-width: 420px) {
+  .dy-attachment-picker .dy-attachment-picker__summary { grid-template-columns: minmax(0, 1fr); }
+}

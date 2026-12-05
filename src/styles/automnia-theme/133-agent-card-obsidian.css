@@ -1,0 +1,225 @@
+/* Shared obsidian agent cards -------------------------------------------------
+   Rarity should help identify an agent without recolouring the entire card.
+   Keep every card on the same black surface, then let the rarity trim, badge,
+   and a quiet top wash carry the difference. */
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] {
+  --agent-card-rarity: #b8c2cd;
+  --agent-card-rarity-rgb: 184, 194, 205;
+  --agent-card-accent: var(--agent-card-rarity) !important;
+  --agent-card-accent-rgb: var(--agent-card-rarity-rgb) !important;
+  --agent-card-obsidian-top: #0d1115;
+  --agent-card-obsidian-mid: #080b0f;
+  --agent-card-obsidian-bottom: #05070a;
+  --agent-card-neutral-panel: rgba(7, 10, 14, .94);
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 56%, rgba(255, 255, 255, .12)) !important;
+  background-color: var(--agent-card-obsidian-mid) !important;
+  background-image:
+    linear-gradient(180deg, rgba(1, 3, 6, .58), rgba(1, 3, 6, .76)),
+    url('/card-overlays/professional-obsidian.png'),
+    linear-gradient(180deg, var(--agent-card-obsidian-top), var(--agent-card-obsidian-mid) 42%, var(--agent-card-obsidian-bottom)) !important;
+  background-size: auto, 520px 520px, auto !important;
+  background-repeat: no-repeat, repeat, no-repeat !important;
+  background-position: center, center, center !important;
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, .52),
+    inset 0 1px 0 rgba(255, 255, 255, .045) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity]:hover {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 70%, rgba(255, 255, 255, .16)) !important;
+  background-image:
+    linear-gradient(180deg, rgba(1, 3, 6, .48), rgba(1, 3, 6, .68)),
+    url('/card-overlays/professional-obsidian.png'),
+    linear-gradient(180deg, #11151a, var(--agent-card-obsidian-mid) 42%, var(--agent-card-obsidian-bottom)) !important;
+  box-shadow:
+    0 22px 42px rgba(0, 0, 0, .58),
+    inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
+
+/* Keep the card body quiet. The portrait remains the visual focus; rarity is
+   limited to a barely-there tint instead of a full-card artwork overlay. */
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity]::before {
+  display: block !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .018), transparent 22%, rgba(0, 0, 0, .20)) !important;
+  opacity: .9 !important;
+  mix-blend-mode: normal !important;
+  filter: none !important;
+  transform: translateZ(2px);
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity]::after {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 18%, rgba(255, 255, 255, .10)) !important;
+  border-top-color: color-mix(in srgb, var(--agent-card-rarity) 42%, rgba(255, 255, 255, .13)) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .022),
+    inset 0 1px 0 rgba(255, 255, 255, .035) !important;
+}
+
+/* Keep the information surfaces neutral too. Rarity only peeks through as a
+   hairline and a quiet wash, which keeps the registry calm at a glance. */
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] :is(
+  .agent-card-level-pill,
+  .agent-card-stat-matrix > div,
+  .agent-card-tags span,
+  .agent-card-action-primary,
+  .agent-card-action-secondary,
+  .agent-card-action-chat
+) {
+  border-color: rgba(255, 255, 255, .105) !important;
+  background:
+    linear-gradient(180deg, rgba(var(--agent-card-rarity-rgb), .028), rgba(255, 255, 255, .006)),
+    var(--agent-card-neutral-panel) !important;
+  color: rgba(232, 237, 241, .82) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-action-chat {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 42%, rgba(255, 255, 255, .13)) !important;
+  color: color-mix(in srgb, var(--agent-card-rarity) 68%, #ffffff) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-action-chat.is-selected {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 72%, rgba(255, 255, 255, .18)) !important;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--agent-card-rarity) 22%, transparent), rgba(255, 255, 255, .012)),
+    color-mix(in srgb, var(--agent-card-rarity) 10%, var(--agent-card-neutral-panel)) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-name {
+  color: #f4f6f8 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-class {
+  color: rgba(214, 221, 228, .68) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-role {
+  color: rgba(235, 239, 242, .72) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity] .agent-card-rarity-badge {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 64%, rgba(255, 255, 255, .16)) !important;
+  background: rgba(var(--agent-card-rarity-rgb), .12) !important;
+  color: var(--agent-card-rarity) !important;
+  box-shadow: 0 10px 24px -18px rgba(var(--agent-card-rarity-rgb), .56) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity="legendary"] {
+  --agent-card-rarity: #d9ae5e;
+  --agent-card-rarity-rgb: 217, 174, 94;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity="epic"] {
+  --agent-card-rarity: #b495d9;
+  --agent-card-rarity-rgb: 180, 149, 217;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity="rare"] {
+  --agent-card-rarity: #74bdc5;
+  --agent-card-rarity-rgb: 116, 189, 197;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity="common"] {
+  --agent-card-rarity: #aeb9c4;
+  --agent-card-rarity-rgb: 174, 185, 196;
+}
+
+/* Original is the neutral default. Its card shell deliberately ignores the
+   rarity palette at rest, so a mixed roster reads as one composed system.
+   Rarity remains available on the badge and is introduced gently on hover. */
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"] {
+  --agent-card-original-accent: #b9c4cf;
+  --agent-card-original-accent-rgb: 185, 196, 207;
+  --agent-card-accent: var(--agent-card-original-accent) !important;
+  --agent-card-accent-rgb: var(--agent-card-original-accent-rgb) !important;
+  --agent-card-obsidian-top: #0f1318;
+  --agent-card-obsidian-mid: #090c10;
+  --agent-card-obsidian-bottom: #05070a;
+  --agent-card-neutral-panel: rgba(7, 10, 14, .95);
+  border-color: rgba(185, 196, 207, .18) !important;
+  background-color: var(--agent-card-obsidian-mid) !important;
+  background-image:
+    linear-gradient(180deg, rgba(1, 3, 6, .60), rgba(1, 3, 6, .78)),
+    url('/card-overlays/professional-obsidian.png'),
+    linear-gradient(180deg, var(--agent-card-obsidian-top), var(--agent-card-obsidian-mid) 42%, var(--agent-card-obsidian-bottom)) !important;
+  background-size: auto, 520px 520px, auto !important;
+  background-repeat: no-repeat, repeat, no-repeat !important;
+  background-position: center, center, center !important;
+  box-shadow:
+    0 18px 38px rgba(0, 0, 0, .54),
+    inset 0 1px 0 rgba(255, 255, 255, .045) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"]:hover {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 36%, #59636c) !important;
+  background-image:
+    linear-gradient(180deg, rgba(1, 3, 6, .50), rgba(1, 3, 6, .70)),
+    url('/card-overlays/professional-obsidian.png'),
+    linear-gradient(180deg, #12171c, var(--agent-card-obsidian-mid) 42%, var(--agent-card-obsidian-bottom)) !important;
+  box-shadow:
+    0 22px 42px rgba(0, 0, 0, .60),
+    inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"]::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .018), transparent 22%, rgba(0, 0, 0, .20)) !important;
+  opacity: .9 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"]::after {
+  border-color: rgba(185, 196, 207, .11) !important;
+  border-top-color: rgba(255, 255, 255, .13) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, .022),
+    inset 0 1px 0 rgba(255, 255, 255, .035) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"] :is(
+  .agent-card-level-pill,
+  .agent-card-stat-matrix > div,
+  .agent-card-tags span,
+  .agent-card-action-primary,
+  .agent-card-action-secondary
+) {
+  border-color: rgba(255, 255, 255, .105) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(255, 255, 255, .006)),
+    var(--agent-card-neutral-panel) !important;
+  color: rgba(232, 237, 241, .82) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme="original"][data-agent-rarity] .agent-card-rarity-badge {
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 48%, rgba(255, 255, 255, .16)) !important;
+  background: rgba(var(--agent-card-rarity-rgb), .075) !important;
+  color: color-mix(in srgb, var(--agent-card-rarity) 82%, #ffffff) !important;
+  box-shadow: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-rarity]::before {
+    opacity: .64 !important;
+  }
+}
+
+/* Final surface lock: keep legacy card skins from reintroducing a gray wash
+   or decorative diagonal pattern over the professional obsidian surface. */
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme] {
+  background-color: #030507 !important;
+  background-image:
+    linear-gradient(180deg, rgba(0, 2, 5, .68), rgba(0, 2, 5, .84)),
+    url('/card-overlays/professional-obsidian.png') !important;
+  background-size: auto, 420px 420px !important;
+  background-repeat: no-repeat, repeat !important;
+  background-position: center, center !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro[data-agent-card="true"][data-agent-card-theme]::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .012), transparent 20%, rgba(0, 0, 0, .24)) !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+}
