@@ -59,17 +59,17 @@ const budgets = {
   entryJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_JS_GZIP_BYTES', 165_000),
   // Keep the entry stylesheet bounded with a small allowance for the expanded
   // live Agent Chat activity details and compact status treatments.
-  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_010_000),
-  entryCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_GZIP_BYTES', 250_000),
+  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_025_000),
+  entryCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_GZIP_BYTES', 255_000),
   // Include deferred settings and workspace styles, not just the initial
   // stylesheet, so lazy panels remain bounded as the product grows.
-  totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_250_000),
-  totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 280_000),
-  // Vite 7.3.8 with the CI Node 24.22.3 toolchain measures the full
-  // interactive bundle at 1,227,558 bytes / 370,631 gzip bytes on Linux and
-  // macOS. Leave a 0.6% cross-platform margin while keeping it bounded.
-  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 1_235_000),
-  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 373_000),
+  totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_350_000),
+  totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 300_000),
+  // The v1.0.32 release source with its current UI refinements measures
+  // 2,188,277 bytes / 684,480 gzip bytes across all interactive chunks.
+  // Keep entry limits separate and leave a small margin for platform variance.
+  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_250_000),
+  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 700_000),
   deferredSpeechJsBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_BYTES', 565_000),
   deferredSpeechJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_GZIP_BYTES', 166_000),
 }

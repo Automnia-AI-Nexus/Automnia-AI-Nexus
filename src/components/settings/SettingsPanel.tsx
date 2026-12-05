@@ -291,9 +291,19 @@ function SettingGroup({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
+const momentSwitchLabels = new Set([
+  'High contrast', 'Reduced glow', 'Selection glow', 'Neutral scrollbars',
+  'Use rarity colors', 'Remember unfinished messages', 'Enable cursor agent',
+  'Include current clipboard content', 'Stop after a pause', 'Allow microphone use in Automnia',
+  'Noise suppression', 'Echo cancellation', 'Automatic gain',
+  'Work on separate requests at the same time', 'Stay ready between tasks',
+  'Automatic recovery', 'Allow parallel work', 'Require a bot mention in groups',
+  'Allow settings changes from Telegram',
+])
+
 function ToggleField({ label, hint, checked, mixed, disabled, onChange }: { label: string; hint?: string; checked: boolean; mixed?: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="dui-settings-toggle" data-setting-label={label} data-setting-hint={hint} data-disabled={disabled ? 'true' : 'false'}>
+    <label className="dui-settings-toggle" data-moment-switch={momentSwitchLabels.has(label) ? '' : undefined} data-setting-label={label} data-setting-hint={hint} data-disabled={disabled ? 'true' : 'false'}>
       <span><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
       <input ref={(element) => { if (element) element.indeterminate = Boolean(mixed) }} type="checkbox" aria-checked={mixed ? 'mixed' : checked} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <i aria-hidden="true" />

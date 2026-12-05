@@ -1,0 +1,179 @@
+/* UI Moments adaptations: Leaf Tabs, Plan Picker, Stroke Checklist, Notch Slider,
+   Tide Progress, Step Track, Chip Input, Copy Button and Paper Plane Send.
+   Source and license: 168-ui-moments.css and THIRD_PARTY_UI_MOMENTS.txt. */
+
+/* Selection surfaces retain their current layout and use a common inset cue. */
+html.dui-pro-overhaul :is(
+  .dy-human-nav button,
+  .dy-monitor-tab-list [role="tab"],
+  .dui-recruit-file-tabs [role="tab"],
+  .dui-recruit-category-chips button,
+  .dui-recruit-personality-depth-scale button,
+  .amp-filters button,
+  .amp-provider-chip,
+  .dy-plugin-filter-button,
+  .dui-settings-segmented button
+) {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+html.dui-pro-overhaul :is(
+  .dy-human-nav button[aria-current="page"],
+  .dy-monitor-tab-list [aria-selected="true"],
+  .dui-recruit-file-tabs [aria-selected="true"],
+  .dui-recruit-category-chips button[data-active="true"],
+  .dui-recruit-personality-depth-scale button[aria-pressed="true"],
+  .amp-filters button[aria-pressed="true"],
+  .amp-provider-chip[aria-pressed="true"],
+  .dy-plugin-filter-button[aria-pressed="true"],
+  .dui-settings-segmented button[aria-pressed="true"]
+) {
+  box-shadow: inset 0 -2px 0 rgba(158, 218, 211, .8);
+}
+
+/* Plan Picker: a stable outline makes selection and hover visible without moving cards. */
+html.dui-pro-overhaul :is(
+  .dui-template-tile,
+  .dui-mission-choice-group--mode .dui-option,
+  .dui-mission-choice-group--type .dui-option,
+  .dui-duration-grid .dui-option,
+  .dui-recruit-template-card,
+  .dui-recruit-behaviors [role="radio"],
+  .amp-result,
+  .bookmark-card
+) {
+  transition: outline-color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+  outline: 1px solid transparent;
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  html.dui-pro-overhaul :is(
+    .dui-template-tile, .dui-mission-choice-group--mode .dui-option,
+    .dui-mission-choice-group--type .dui-option, .dui-duration-grid .dui-option,
+    .dui-recruit-template-card, .dui-recruit-behaviors [role="radio"],
+    .amp-result, .bookmark-card
+  ):hover:not(:disabled) { outline-color: rgba(158, 218, 211, .5); }
+}
+html.dui-pro-overhaul :is(
+  .dui-template-tile[aria-pressed="true"],
+  .dui-mission-choice-group--mode .dui-option[aria-pressed="true"],
+  .dui-mission-choice-group--type .dui-option[aria-pressed="true"],
+  .dui-duration-grid .dui-option[aria-pressed="true"],
+  .dui-recruit-template-card[data-active="true"],
+  .dui-recruit-behaviors [aria-checked="true"],
+  .amp-result[aria-pressed="true"]
+) { outline-color: rgba(158, 218, 211, .8); }
+/* Never let the inset card outline replace the keyboard focus indicator. */
+html.dui-pro-overhaul :is(.dui-template-tile, .dui-option, .dui-recruit-template-card, .dui-recruit-behaviors [role="radio"], .amp-result, .bookmark-card):focus-visible {
+  outline: 2px solid var(--focus-ring, #9edad3);
+  outline-offset: 2px;
+}
+
+/* Chip Input / search focus: a clear boundary follows the active field. */
+html.dui-pro-overhaul :is(
+  .dui-recruit-template-search,
+  .amp-search-row,
+  .dy-plugin-search-field,
+  .dui-settings-search,
+  .dui-help-composer,
+  .dy-command-composer__row,
+  .team-presets__save
+) { transition: box-shadow 180ms ease; }
+html.dui-pro-overhaul :is(
+  .dui-recruit-template-search,
+  .amp-search-row,
+  .dy-plugin-search-field,
+  .dui-settings-search,
+  .dui-help-composer,
+  .dy-command-composer__row,
+  .team-presets__save
+):focus-within { box-shadow: inset 0 -2px 0 rgba(158, 218, 211, .7); }
+
+/* Stroke Checklist and Step Track: checked capabilities and completed steps. */
+html.dui-pro-overhaul .dui-recruit-capability {
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+html.dui-pro-overhaul .dui-recruit-capability:has(input:checked) {
+  border-color: rgba(158, 218, 211, .55);
+  background-color: rgba(158, 218, 211, .07);
+}
+html.dui-pro-overhaul .dui-recruit-capability:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring, #9edad3);
+  outline-offset: 2px;
+}
+html.dui-pro-overhaul .dui-recruit-step-rail button {
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+html.dui-pro-overhaul .dui-recruit-step-rail button[data-state="done"] small {
+  color: #9edad3;
+}
+html.dui-pro-overhaul .dui-readiness-checklist [data-ready="true"] > span {
+  color: #9edad3;
+}
+
+/* Tide Progress and Notch Slider: animate actual values, never invented progress. */
+html.dui-pro-overhaul [data-dui-panel="missions"] .dui-progress-fill {
+  transition: width 300ms cubic-bezier(.2, .8, .2, 1);
+}
+html.dui-pro-overhaul :is(
+  [data-dui-panel="missions"] .dy-colored-range,
+  .dui-recruit-personality-depth input[type="range"]
+)::-webkit-slider-thumb { transition: box-shadow 180ms ease; }
+html.dui-pro-overhaul :is(
+  [data-dui-panel="missions"] .dy-colored-range,
+  .dui-recruit-personality-depth input[type="range"]
+):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(158, 218, 211, .26); }
+
+/* Paper Plane and action feedback: motion only while the user presses a control. */
+html.dui-pro-overhaul :is(
+  .dy-human-nav button,
+  .dy-command-send,
+  .dui-help-composer button.is-primary,
+  .dy-command-voice,
+  .dy-command-jump-latest__button,
+  .agent-card-action-primary,
+  .agent-card-action-chat,
+  .agent-card-action-secondary,
+  .active-party-action,
+  .party-slot-remove,
+  .dui-mission-deploy-button,
+  .dui-secondary-button,
+  .dui-steer-button,
+  .dy-plugin-row-setup,
+  .dy-plugin-row-refresh,
+  .dy-plugin-row-power,
+  .dy-plugin-row-manage,
+  .dy-plugins-update-all,
+  .dy-plugin-search-button,
+  .dy-monitor-doctor-button,
+  .dy-gateway-restart-button,
+  .dy-monitor-clean-slate-button,
+  .dy-cron-action-button,
+  .dui-recruit-primary,
+  .dui-recruit-secondary,
+  .dui-recruit-auto-button,
+  .dui-help-panel__new,
+  .dui-help-panel__close,
+  .dui-help-topics-toggle,
+  .dui-help-suggestions button,
+  .amp-change,
+  .amp-secondary-actions button
+):not(:disabled):active { filter: brightness(1.15); }
+html.dui-pro-overhaul :is(.dy-command-send, .dui-help-composer button.is-primary) svg {
+  transition: transform 180ms ease;
+}
+@media (hover: hover) {
+  html.dui-pro-overhaul :is(.dy-command-send, .dui-help-composer button.is-primary):hover:not(:disabled) svg {
+    transform: translate(2px, -2px);
+  }
+}
+html.dui-pro-overhaul .dy-plugin-row-manage .dy-plugin-manage-glyph { transition: transform 180ms ease; }
+html.dui-pro-overhaul .dy-plugin-row-manage[aria-expanded="true"] .dy-plugin-manage-glyph { transform: rotate(90deg); }
+html.dui-pro-overhaul .amp-backups .amp-chevron { transition: transform 180ms ease; }
+html.dui-pro-overhaul .amp-backups[open] .amp-chevron { transform: rotate(90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  html.dui-pro-overhaul :is(.dy-human-nav button, .dy-monitor-tab-list [role="tab"], .dui-recruit-modal button, .dui-recruit-template-search, .dui-recruit-capability, .amp-chooser button, .amp-search-row, .amp-chevron, .dy-plugin-filter-button, .dy-plugin-search-field, .dy-plugin-manage-glyph, .dui-settings-segmented button, .dui-settings-search, .dui-help-composer, .dy-command-composer__row, .team-presets__save, .dui-template-tile, .dui-option, .bookmark-card, .dui-progress-fill, .dy-command-send svg, .dui-help-composer svg) { transition: none !important; animation: none !important; }
+  html.dui-pro-overhaul :is([data-dui-panel="missions"] .dy-colored-range, .dui-recruit-personality-depth input[type="range"])::-webkit-slider-thumb { transition: none !important; }
+}
+html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dy-human-nav button, .dy-monitor-tab-list [role="tab"], .dui-recruit-modal button, .dui-recruit-template-search, .dui-recruit-capability, .amp-chooser button, .amp-search-row, .amp-chevron, .dy-plugin-filter-button, .dy-plugin-search-field, .dy-plugin-manage-glyph, .dui-settings-segmented button, .dui-settings-search, .dui-help-composer, .dy-command-composer__row, .team-presets__save, .dui-template-tile, .dui-option, .bookmark-card, .dui-progress-fill, .dy-command-send svg, .dui-help-composer svg) { transition: none !important; animation: none !important; }
+html.dui-pro-overhaul[data-dui-motion="reduced"] :is([data-dui-panel="missions"] .dy-colored-range, .dui-recruit-personality-depth input[type="range"])::-webkit-slider-thumb { transition: none !important; }

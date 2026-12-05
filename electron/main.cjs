@@ -1550,12 +1550,16 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   const targetRuntime = path.join(targetRoot, path.relative(bundledRoot, resolvedBundledRuntime))
   const readyMarker = path.join(targetRoot, '.automnia-runtime-ready')
   const codexRuntimeRelative = path.join('dist', 'extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
+  const openAiPolicyApiRelative = path.join('dist', 'extensions', 'openai', 'provider-policy-api.js')
   const expectedArtifacts = [
     targetRuntime,
     path.join(targetRoot, 'package.json'),
     path.join(targetRoot, 'dist'),
     ...(fs.existsSync(path.join(bundledRoot, codexRuntimeRelative))
       ? [path.join(targetRoot, codexRuntimeRelative)]
+      : []),
+    ...(fs.existsSync(path.join(bundledRoot, openAiPolicyApiRelative))
+      ? [path.join(targetRoot, openAiPolicyApiRelative)]
       : []),
   ]
   let readyMetadata = null
@@ -1588,6 +1592,10 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
     }
 
     addIfFile(path.join(source, 'extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'))
+    // Keep the OpenAI public policy facade inside the staged plugin root. The
+    // Gateway's safe plugin loader rejects this surface when it sits behind a
+    // junction to the immutable packaged resources directory.
+    addIfFile(path.join(source, 'extensions', 'openai', 'provider-policy-api.js'))
     const codexDistRoot = path.join(source, 'extensions', 'codex', 'dist')
     for (const entry of await fs.promises.readdir(codexDistRoot, { withFileTypes: true }).catch(() => [])) {
       if (entry.isFile() && /^(?:client|conversation-binding)-.*\.js$/i.test(entry.name)) {
@@ -1732,6 +1740,9 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
       path.join(finalRoot, 'dist'),
       ...(fs.existsSync(path.join(bundledRoot, codexRuntimeRelative))
         ? [path.join(finalRoot, codexRuntimeRelative)]
+        : []),
+      ...(fs.existsSync(path.join(bundledRoot, openAiPolicyApiRelative))
+        ? [path.join(finalRoot, openAiPolicyApiRelative)]
         : []),
     ].find((candidate) => !fs.existsSync(candidate))
     if (missingArtifact) throw new Error(`writable OpenClaw runtime copy is incomplete; missing ${missingArtifact}`)

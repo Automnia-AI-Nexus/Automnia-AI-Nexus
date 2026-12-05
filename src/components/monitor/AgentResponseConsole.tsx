@@ -909,7 +909,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
           ) : (
             <>
               <time dateTime={timestamp} title={messageTimestampTitle(timestamp)}>{messageClock(timestamp)}</time>
-              <button type="button" className="dy-chat-user-icon" aria-label={copyStatus === 'copied' ? 'Message copied' : 'Copy message'} title={copyStatus === 'copied' ? 'Copied' : 'Copy message'} onClick={copyMessage}>
+              <button type="button" className="dy-chat-user-icon" data-moment-copy={copyStatus} aria-label={copyStatus === 'copied' ? 'Message copied' : 'Copy message'} title={copyStatus === 'copied' ? 'Copied' : 'Copy message'} onClick={copyMessage}>
                 {copyStatus === 'copied'
                   ? <CheckIcon className="dy-phosphor" weight="bold" aria-hidden="true" />
                   : <CopyIcon className="dy-phosphor" aria-hidden="true" />}

@@ -982,6 +982,7 @@ function PluginDiscoveryPanel({
           <Button
             key={option.id}
             onClick={() => setFilter(option.id)}
+            aria-pressed={filter === option.id}
             variant={filter === option.id ? 'primary' : 'secondary'}
             size="compact"
             className={`dy-plugin-filter-button ${
