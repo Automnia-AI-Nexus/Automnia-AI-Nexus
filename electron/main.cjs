@@ -1620,6 +1620,13 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
       const prefix = `${path.normalize(relativePath).toLowerCase()}${path.sep}`
       return Array.from(writableKeys).some((filePath) => filePath.startsWith(prefix))
     }
+    const isPluginRoot = (relativePath) => {
+      const normalized = path.normalize(relativePath).toLowerCase()
+      if (normalized === 'extensions') return true
+      const prefix = `extensions${path.sep}`
+      if (!normalized.startsWith(prefix)) return false
+      return !normalized.slice(prefix.length).includes(path.sep)
+    }
     const createDirectoryLink = async (sourcePath, targetPath) => {
       try {
         await fs.promises.symlink(sourcePath, targetPath, 'junction')
@@ -1640,10 +1647,12 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
         const sourcePath = path.join(sourceRoot, relativePath)
         const targetPath = path.join(targetRoot, relativePath)
         if (entry.isDirectory()) {
-          // Materialize only directories above files the runtime repairs can
-          // change. Linking the other bundled plugins avoids copying the full
-          // extension catalog into user data during the first desktop launch.
-          if (hasWritableDescendant(relativePath)) {
+          // Keep each bundled extension package root inside the writable
+          // runtime tree. OpenClaw validates real package paths against that
+          // boundary and rejects plugin roots that resolve through a junction
+          // into immutable packaged resources. Nested immutable directories
+          // can still use junctions to avoid copying the full plugin catalog.
+          if (hasWritableDescendant(relativePath) || isPluginRoot(relativePath)) {
             await fs.promises.mkdir(targetPath, { recursive: true })
             await mirrorMutableAncestors(sourceRoot, targetRoot, relativePath)
           } else {

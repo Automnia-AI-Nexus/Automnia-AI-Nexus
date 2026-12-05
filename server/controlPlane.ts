@@ -20622,7 +20622,7 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       }
     }
   })()
-  void ensureLocalAuthStoreLoaded()
+  const startupAgentConfigSync = ensureLocalAuthStoreLoaded()
     .then(async (store) => {
       if (!STARTUP_AUTH_PROFILE_SYNC) {
         console.log('[auth-profile-sync] startup sync skipped; run provider save/OAuth flow to propagate credentials.')
@@ -20645,14 +20645,20 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
     .catch((error) => {
       console.error('[agent-config-sync] startup sync failed:', error)
     })
-  // Startup route reconciliation can persist openclaw.json. Finish it before
-  // scheduling Gateway startup so OpenClaw validates a stable config snapshot.
-  const startupBillingRouteSync = synchronizeBillingRouteWithGateway().catch((error) => {
-    console.warn('[license-route] startup reconciliation deferred:', error)
-  })
+  // Startup config reconciliation can persist openclaw.json. Finish both
+  // startup writers before Gateway startup so OpenClaw validates a stable snapshot.
+  const startupBillingRouteSync = startupAgentConfigSync
+    .then(() => synchronizeBillingRouteWithGateway())
+    .catch((error) => {
+      console.warn('[license-route] startup reconciliation deferred:', error)
+    })
+  const startupGatewayConfigReconciliation = Promise.all([
+    startupAgentConfigSync,
+    startupBillingRouteSync,
+  ])
   if (AUTO_START_GATEWAY) {
     if (gatewayAutostartTimer) clearTimeout(gatewayAutostartTimer)
-    void startupBillingRouteSync.then(() => {
+    void startupGatewayConfigReconciliation.then(() => {
       if (shuttingDown) return
       startGatewayHealthMonitor()
       if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && CONTROL_CENTER_GATEWAY_CHAT_CLIENT
