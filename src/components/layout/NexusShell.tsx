@@ -282,8 +282,13 @@ export function NexusShell() {
       .map((agentId) => agentsById.get(agentId))
       .find((agent) => Boolean(agent))
   }, [activeMission, activePartyIds, agents, missionRunning])
-  const workspaceState = gatewayWaiting && !gatewayMigration
-    ? gatewayReconnecting ? 'Gateway reconnecting' : 'Gateway starting'
+  // Reconnect is a transient transport detail. Keep the workspace header quiet
+  // while the Gateway recovers instead of adding a second status chip beneath
+  // the header metrics.
+  const workspaceState = gatewayReconnecting
+    ? null
+    : gatewayWaiting && !gatewayMigration
+    ? 'Gateway starting'
     : gatewayMigration
     ? 'Gateway migration in progress'
     : tab === 'agents' || tab === 'chat'
