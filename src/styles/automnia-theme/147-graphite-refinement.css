@@ -1,6 +1,6 @@
 /* A quieter graphite shell keeps the product mark and content prominent. */
 html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail {
-  background: #0b0d0f !important;
+  background: var(--surface-rail) !important;
   border-color: #25292e !important;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav-icon-img[src*="/generated-graphite/"],
@@ -22,7 +22,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
     min-height: 86px !important;
     height: 86px !important;
     padding: 0 20px !important;
-    background: #0b0d0f !important;
+    background: var(--surface-rail) !important;
     border-color: #25292e !important;
   }
   html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav {
@@ -35,7 +35,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
     gap: 10px !important;
     border: 1px solid transparent !important;
     border-radius: 9px !important;
-    color: #aeb6be !important;
+    color: var(--text-muted) !important;
   }
   html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(:hover, :focus-visible) {
     background: #1c2024 !important;
@@ -44,7 +44,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
   }
   html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]) {
     background: #23272b !important;
-    border-color: #454b51 !important;
+    border-color: var(--border-strong) !important;
     box-shadow: none !important;
     color: #f7f8f9 !important;
   }
@@ -53,9 +53,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
     height: 34px !important;
     min-width: 34px !important;
     flex-basis: 34px !important;
-    border: 1px solid #343a40 !important;
+    border: 1px solid var(--border-default) !important;
     border-radius: 9px !important;
-    background: #171a1d !important;
+    background: var(--surface-0) !important;
   }
   html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav-copy {
     line-height: 1.2 !important;
@@ -63,7 +63,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-approvals-status {
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] {
-  border-color: #2b3035 !important;
+  border-color: var(--border-soft) !important;
   background: #0c0e10 !important;
   color: #e5e8eb !important;
 }
@@ -83,7 +83,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profiles {
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile {
   flex-basis: 82px;
   gap: 5px;
-  color: #aeb6be;
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 500;
 }
@@ -93,7 +93,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__avatar {
   height: 44px;
   border: 1px solid #4a5159 !important;
   background: #1b2024 !important;
-  color: #cbd1d5 !important;
+  color: var(--text-secondary) !important;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__avatar img {
   display: block;
@@ -105,7 +105,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile[aria-pressed="true"] .dy-
   box-shadow: 0 0 0 2px #6c778133 !important;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile[aria-pressed="true"] .dy-chat-profile__name {
-  color: #f0f2f4;
+  color: var(--text-primary);
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-target-bar {
   padding: 8px 18px !important;
@@ -175,7 +175,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button {
   justify-content: center;
   gap: 4px;
   padding: 9px 12px;
-  border: 1px solid #30363b !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 9px !important;
   background: #15191c !important;
   color: #e0e4e7 !important;
@@ -184,7 +184,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button {
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button:hover,
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button:focus-visible {
   border-color: #858f98 !important;
-  background: #202529 !important;
+  background: var(--surface-2) !important;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button span {
   color: #a4adb5 !important;
@@ -194,7 +194,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-starters button span {
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-composer__row {
   border-color: #414850 !important;
-  background: #171a1d !important;
+  background: var(--surface-0) !important;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-composer__row:focus-within {
   border-color: #abb6bf !important;

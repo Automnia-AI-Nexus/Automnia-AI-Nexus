@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+
+const motionQuery = '(prefers-reduced-motion: reduce)'
+const tickMs = 40
+const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+const noMotionSubscription = () => () => {}
+
+function subscribeMotion(onChange: () => void) {
+  const media = window.matchMedia?.(motionQuery)
+  media?.addEventListener('change', onChange)
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dui-motion'] })
+  return () => {
+    media?.removeEventListener('change', onChange)
+    observer.disconnect()
+  }
+}
+
+function reducedMotion() {
+  return document.documentElement.dataset.duiMotion === 'reduced' || Boolean(window.matchMedia?.(motionQuery).matches)
+}
+
+function useChatReducedMotion(active: boolean) {
+  return useSyncExternalStore(active ? subscribeMotion : noMotionSubscription, reducedMotion, () => true)
+}
+
+function graphemes(value: string) {
+  return segmenter ? Array.from(segmenter.segment(value), (part) => part.segment) : Array.from(value)
+}
+
+/** Reveal a newly selected command from its first character, even after a fast result. */
+export function useTypedWorkCommand(text: string, animateOnMount: boolean) {
+  const reduced = useChatReducedMotion(true)
+  const shouldAnimate = useRef(animateOnMount)
+  const characters = graphemes(text)
+  const length = characters.length
+  const [count, setCount] = useState(() => animateOnMount ? 0 : length)
+  useEffect(() => {
+    if (!shouldAnimate.current) return
+    if (reduced) {
+      const sync = window.setTimeout(() => setCount(length), 0)
+      return () => window.clearTimeout(sync)
+    }
+    const started = performance.now()
+    const duration = Math.min(2500, Math.max(600, length * 18))
+    const timer = window.setInterval(() => {
+      const next = Math.min(length, Math.max(1, Math.floor((performance.now() - started) / duration * length)))
+      setCount(previous => Math.max(previous, next))
+      if (next === length) window.clearInterval(timer)
+    }, tickMs)
+    return () => window.clearInterval(timer)
+  }, [length, reduced])
+  return reduced ? text : characters.slice(0, count).join('')
+}
+
+// Keep only a small tail waiting to be revealed if a provider sends a large burst.
+function burstPrefix(value: string) {
+  if (value.length <= 200) return ''
+  const index = value.length - 160
+  if (segmenter) {
+    // Segment a bounded tail rather than repeatedly scanning an entire long reply.
+    const start = Math.max(0, index - 160)
+    const boundary = segmenter.segment(value.slice(start)).containing(index - start)?.index
+    return value.slice(0, boundary === undefined ? index : start + boundary)
+  }
+  const character = value.charCodeAt(index)
+  return value.slice(0, character >= 0xdc00 && character <= 0xdfff ? index - 1 : index)
+}
+
+/** Smooth irregular provider chunks without delaying a completed response. */
+export function useStreamedReplyText(text: string, streaming: boolean) {
+  const reduced = useChatReducedMotion(streaming)
+  const target = useRef(text)
+  const [shown, setShown] = useState(() => streaming && !reduced ? burstPrefix(text) : text)
+  const shownRef = useRef(shown)
+
+  useEffect(() => {
+    target.current = text
+    if (!streaming || reduced) shownRef.current = text
+  }, [text, streaming, reduced])
+
+  useEffect(() => {
+    if (!streaming || reduced) return
+    let lastTick = performance.now()
+    const sync = window.setTimeout(() => setShown(shownRef.current), 0)
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      const elapsed = Math.min(250, now - lastTick)
+      lastTick = now
+      const next = target.current
+      let visible = shownRef.current
+      // A replacement or correction is authoritative, not another text delta.
+      if (!next.startsWith(visible)) {
+        shownRef.current = next
+        setShown(next)
+        return
+      }
+      let pending = next.slice(visible.length)
+      if (!pending) return
+      const prefix = burstPrefix(pending)
+      visible += prefix
+      pending = pending.slice(prefix.length)
+      const characters = graphemes(pending)
+      const rate = Math.max(80, characters.length / 0.85)
+      const count = Math.max(1, Math.floor(rate * elapsed / 1000))
+      visible += characters.slice(0, count).join('')
+      shownRef.current = visible
+      setShown(visible)
+    }, tickMs)
+    return () => { window.clearTimeout(sync); window.clearInterval(timer) }
+  }, [streaming, reduced])
+
+  // Never hide final output, corrections, or text requested with reduced motion.
+  return !streaming || reduced || !text.startsWith(shown) ? text : shown
+}
+
+/** Pace the compact activity label, coalescing rapid changes to the latest event. */
+export function usePacedWorkStatus(status: string, streaming: boolean) {
+  const reduced = useChatReducedMotion(streaming)
+  const target = useRef(status)
+  const [visual, setVisual] = useState({ text: status, typing: false })
+
+  useEffect(() => { target.current = status }, [status])
+  useEffect(() => {
+    if (!streaming || reduced) return
+    let current = target.current
+    let characters = graphemes(current)
+    let count = characters.length
+    let completedAt = performance.now()
+    let startedAt = completedAt
+    const sync = window.setTimeout(() => setVisual({ text: current, typing: false }), 0)
+    const timer = window.setInterval(() => {
+      const now = performance.now()
+      if (count === characters.length && current !== target.current && now - completedAt >= 500) {
+        current = target.current
+        characters = graphemes(current)
+        count = 0
+        startedAt = now
+      }
+      if (count >= characters.length) return
+      const duration = Math.min(1000, Math.max(280, characters.length * 25))
+      const nextCount = Math.min(characters.length, Math.max(1, Math.floor((now - startedAt) / duration * characters.length)))
+      if (nextCount === count) return
+      count = nextCount
+      if (count === characters.length) completedAt = now
+      setVisual({ text: characters.slice(0, count).join(''), typing: count < characters.length })
+    }, tickMs)
+    return () => { window.clearTimeout(sync); window.clearInterval(timer) }
+  }, [streaming, reduced])
+
+  return !streaming || reduced ? { text: status, typing: false } : visual
+}

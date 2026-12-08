@@ -5,6 +5,7 @@ import type { Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import type { PartyManagementRoutesContext } from '../controlPlane'
+import { mirrorAgentAvatar } from '../services/filesystem/agentAvatarMirror'
 import { assertContainedRegularFilePath } from '../services/filesystem/atomicControlFile'
 import {
   AVATAR_IMAGE_TYPE_ERROR,
@@ -620,6 +621,7 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
               local.identity.avatar = localAvatarCheck.ok ? (localAvatarCheck.value || '') : ''
             }
             if (normalizedWorkspace) {
+              local.identity.avatar = await mirrorAgentAvatar(agentId, local.identity.avatar, local.routing.workspace || effectiveWorkspace, normalizedWorkspace, path.dirname(agentLocalConfigPath(agentId)))
               applyExecutionWorkspaceToLocalConfig(local, normalizedWorkspace)
               await fs.mkdir(local.memory.journalDir, { recursive: true })
             }
@@ -1137,6 +1139,7 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
         entry: target,
         defaultsModel: config.agents?.defaults?.model || {},
       })
+      local.identity.avatar = await mirrorAgentAvatar(agentId, local.identity.avatar, previousWorkspace, normalizedWorkspace, path.dirname(agentLocalConfigPath(agentId)))
       applyExecutionWorkspaceToLocalConfig(local, normalizedWorkspace)
       await fs.mkdir(local.memory.journalDir, { recursive: true })
       local.agent.updatedAt = new Date().toISOString()
@@ -1178,6 +1181,10 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
           persisted: persisted || null,
         })
       }
+
+      // Existing turns retain their original context; future turns must build
+      // a fresh session using the newly persisted execution workspace.
+      if (!samePath(previousWorkspace, normalizedWorkspace)) clearAgentTurnSessions(agentId)
 
       return apiSuccess(res, {
         ok: true,

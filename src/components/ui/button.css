@@ -1,11 +1,13 @@
 .dui-button {
-  --dui-button-accent: var(--accent-cyan);
-  --dui-button-bg: color-mix(in srgb, var(--surface-2) 88%, transparent);
-  --dui-button-bg-hover: color-mix(in srgb, var(--surface-3) 84%, var(--dui-button-accent) 16%);
+  --dui-button-accent: var(--accent-primary);
+  --dui-button-bg: transparent;
+  --dui-button-bg-hover: var(--surface-hover);
   --dui-button-border: var(--border-default);
   --dui-button-text: var(--text-secondary);
 
   display: inline-flex;
+  position: relative;
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
@@ -18,7 +20,7 @@
   color: var(--dui-button-text);
   font: inherit;
   font-size: var(--dy-type-control, var(--font-size-sm));
-  font-weight: 700;
+  font-weight: 550;
   letter-spacing: 0;
   line-height: var(--line-tight);
   text-decoration: none;
@@ -31,13 +33,13 @@
     transform 160ms ease;
 }
 
-.dui-button:hover:not(:disabled) {
+.dui-button:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: color-mix(in srgb, var(--dui-button-accent) 58%, var(--border-default));
   background: var(--dui-button-bg-hover);
   color: var(--text-primary);
 }
 
-.dui-button:active:not(:disabled) {
+.dui-button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
 
@@ -75,31 +77,34 @@
 }
 
 .dui-button--variant-primary {
-  --dui-button-bg: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent-cyan) 24%, var(--surface-3)),
-    color-mix(in srgb, var(--accent-blue) 16%, var(--surface-2))
-  );
-  --dui-button-border: color-mix(in srgb, var(--accent-cyan) 68%, var(--border-default));
-  --dui-button-text: var(--text-primary);
+  --dui-button-bg: var(--accent-primary);
+  --dui-button-bg-hover: var(--accent-primary-hover);
+  --dui-button-border: transparent;
+  --dui-button-text: var(--accent-primary-ink);
 }
 
+.dui-button--variant-primary:hover:not(:disabled) { color: var(--accent-primary-ink); }
+
 .dui-button--variant-secondary {
-  --dui-button-accent: var(--accent-blue);
+  --dui-button-accent: var(--accent-primary);
 }
 
 .dui-button--variant-quiet {
   --dui-button-bg: transparent;
-  --dui-button-bg-hover: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  --dui-button-bg-hover: transparent;
   --dui-button-border: transparent;
   --dui-button-text: var(--text-muted);
 }
 
+.dui-button--variant-quiet:hover:not(:disabled) { border-color: transparent; }
+.dui-button--variant-quiet:is([aria-pressed="true"], [aria-expanded="true"]) { color: var(--accent-primary); }
+
 .dui-button--variant-danger {
   --dui-button-accent: var(--accent-red);
-  --dui-button-bg: color-mix(in srgb, var(--accent-red) 10%, var(--surface-2));
+  --dui-button-bg: transparent;
+  --dui-button-bg-hover: color-mix(in srgb, var(--accent-red) 9%, transparent);
   --dui-button-border: color-mix(in srgb, var(--accent-red) 42%, var(--border-default));
-  --dui-button-text: var(--text-primary);
+  --dui-button-text: var(--accent-red);
 }
 
 .dui-button__icon {
@@ -112,12 +117,17 @@
 }
 
 .dui-button__label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dui-button__spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  flex: none;
   width: 1em;
   height: 1em;
   border: 2px solid color-mix(in srgb, currentColor 28%, transparent);
@@ -125,6 +135,9 @@
   border-radius: 50%;
   animation: dui-button-spin 800ms linear infinite;
 }
+
+/* Keep the exact button width and accessible label while work is pending. */
+.dui-button[data-loading="true"] > :is(.dui-button__label, .dui-button__icon) { opacity: 0; }
 
 @keyframes dui-button-spin {
   to {
@@ -138,9 +151,11 @@
   }
 
   .dui-button__spinner {
-    animation-duration: 0.001ms;
+    animation: none;
   }
 }
+
+html[data-dui-motion="reduced"] .dui-button__spinner { animation: none !important; }
 
 @media (forced-colors: active) {
   .dui-button {

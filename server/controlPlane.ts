@@ -63,6 +63,7 @@ import { createChannelDeliveryStatusService } from './services/channels/channelD
 import { registerSkillRoutes } from './routes/skillRoutes'
 import { registerSpeechRoutes } from './routes/speechRoutes'
 import { createControlFilesService } from './services/controlFilesService'
+import { mirrorAgentAvatar } from './services/filesystem/agentAvatarMirror'
 import {
   AVATAR_UPLOAD_LIMIT_BYTES,
   assertAvatarImageUploadSignature,
@@ -4403,6 +4404,16 @@ const gatewayLifecycle = createGatewayLifecycleService({
   gatewayStabilityUnavailable,
   fetchGatewayHealthPayload,
   fetchGatewayReadinessPayload,
+  probeGatewayTransport: async () => {
+    const client = getGatewayDiagnosticsClient()
+    if (!client) return false
+    try {
+      await client.request('system-presence', {}, { timeoutMs: 3_000 })
+      return true
+    } catch (error) {
+      return isLooseRecord(error) && error.gatewayResponseRejected === true
+    }
+  },
   repairClawTalkPluginManifestContracts,
   repairTelegramAgentRoutingRuntime,
   refreshOpenClawPluginRegistry,
@@ -4461,8 +4472,8 @@ function stopGateway(): void {
   gatewayLifecycle.stopGateway()
 }
 
-async function stopGatewayRuntime(reason = 'manual stop', manual = true) {
-  return gatewayLifecycle.stopGatewayRuntime(reason, manual)
+async function stopGatewayRuntime(reason = 'manual stop') {
+  return gatewayLifecycle.stopGatewayRuntime(reason)
 }
 
 function gatewayStatusSnapshot(
@@ -7538,7 +7549,7 @@ async function persistAgentAvatarBytes(agentId: string, bytes: Buffer, sourceNam
   await fs.mkdir(avatarDir, { recursive: true })
   const avatarPath = path.join(avatarDir, managedAvatarFileName(target.id, sourceName))
   await fs.writeFile(avatarPath, bytes)
-  const avatar = path.relative(workspace, avatarPath)
+  const avatar = await mirrorAgentAvatar(target.id, path.relative(workspace, avatarPath), workspace, workspace, openclawAgentFolder(target.id))
 
   local.identity.avatar = avatar
   local.agent.updatedAt = new Date().toISOString()
@@ -7580,7 +7591,7 @@ async function persistAgentAvatarFromPath(agentId: string, sourcePath: string) {
   await fs.mkdir(avatarDir, { recursive: true })
   const avatarPath = path.join(avatarDir, managedAvatarFileName(target.id, selectedPath))
   await fs.copyFile(selectedPath, avatarPath)
-  const avatar = path.relative(workspace, avatarPath)
+  const avatar = await mirrorAgentAvatar(target.id, path.relative(workspace, avatarPath), workspace, workspace, openclawAgentFolder(target.id))
 
   local.identity.avatar = avatar
   local.agent.updatedAt = new Date().toISOString()
@@ -13144,8 +13155,7 @@ const TELEGRAM_SETTINGS_GATEWAY_TIMEOUT_MS = 90_000
  * Let OpenClaw's config reload planner choose the smallest safe runtime scope.
  * Telegram option changes can reload the Telegram channel while the Gateway
  * process stays up; message policy changes may publish without a reconnect.
- * Only use a managed Gateway restart when no live Gateway is available or the
- * Gateway confirms that the committed write could not be applied in place.
+ * Persist settings for the next start if live application is unavailable.
  */
 async function applyTelegramSettingsViaGateway(
   settings: Record<string, unknown>,
@@ -13175,12 +13185,12 @@ async function applyTelegramSettingsViaGateway(
       }
       invalidateOpenclawConfigCache()
       invalidateRuntimeStatusCache()
-      const restart = schedulePluginGatewayRestart()
-      pushGatewayLog('lifecycle', `Telegram settings were saved while the Gateway was unavailable; ${restart.detail}.`)
+      const detail = 'Telegram settings saved. The Gateway will apply them when it starts or reloads its configuration.'
+      pushGatewayLog('lifecycle', detail)
       return {
         ok: true,
         restartPending: true,
-        detail: 'OpenClaw saved the settings while the Gateway was unavailable. A managed Gateway restart was queued to apply them.',
+        detail,
         elapsedMs: Date.now() - startedAt,
       }
     }
@@ -13225,8 +13235,7 @@ async function applyTelegramSettingsViaGateway(
     if (persistedConfig) {
       invalidateOpenclawConfigCache()
       invalidateRuntimeStatusCache()
-      const restart = schedulePluginGatewayRestart()
-      const detail = `OpenClaw saved the Telegram settings but could not finish the hot reload. ${restart.detail}; the managed Gateway will apply the committed settings after active work drains.`
+      const detail = 'Telegram settings saved. Restart Gateway from the Runtime Monitor to apply them.'
       pushGatewayLog('lifecycle', detail, 'warning')
       return { ok: true, restartPending: true, detail, elapsedMs: Date.now() - startedAt }
     }
@@ -13357,9 +13366,7 @@ type BillingRouteConfigApplyResult = {
 /**
  * Apply only the billing-owned parts of OpenClaw's config through the
  * authenticated Gateway RPC. OpenClaw documents models/agents as hot-reload
- * safe, so a normal priority switch should not pay the multi-step Gateway
- * restart cost. A restart remains the fail-safe when hot reload is unavailable
- * or the Gateway does not confirm the exact route.
+ * safe. Require confirmation before routing turns through a changed policy.
  */
 async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawConfigFile): Promise<BillingRouteConfigApplyResult> {
   const startedAt = Date.now()
@@ -15303,7 +15310,10 @@ function composeAgentDoctrinePrompt(
   doctrineWorkspace?: string,
   continuation = false,
 ) {
-  if (continuation) return composeAutomniaContinuationPrompt(message)
+  if (continuation) return composeAutomniaContinuationPrompt([
+    executionWorkspace ? `Project workspace: ${executionWorkspace}. Search and write project files there.` : '',
+    message,
+  ].filter(Boolean).join('\n'))
 
   const profileDir = doctrineWorkspace || openclawAgentFolder(agentId)
   const toolDiscoveryDirective = 'Follow the exposed tool descriptions. Use direct tools when available. In OpenClaw Tool Search use tool_search and tool_describe, then dispatch_action with the tool id and args. In OpenClaw Code Mode use exec to call catalog.search and the returned tool handles; use wait when needed. A model may also provide native hosted web search outside the direct tool list. Tool access depends on provider setup and policy. If denied, ask the operator to change Permissions; never change your own permission policy.'
@@ -15739,6 +15749,9 @@ async function ensureAgentLocalConfig(params: {
   const existing = await readAgentLocalConfigFromCandidates(agentLocalConfigPathCandidates(params.agentId)) || undefined
 
   const next = buildDefaultAgentLocalConfig({ ...params, existing })
+  if (next.identity.avatar && next.routing.workspace) {
+    next.identity.avatar = await mirrorAgentAvatar(params.agentId, next.identity.avatar, next.routing.workspace, next.routing.workspace, openclawAgentFolder(params.agentId)).catch(() => next.identity.avatar)
+  }
   const serialized = `${JSON.stringify(next, null, 2)}\n`
   const current = await fs.readFile(filePath, 'utf-8').catch(() => null)
   if (current !== serialized) {
@@ -19822,49 +19835,43 @@ const streamProviderAgentTurn = agentStreamingService.streamProviderAgentTurn
 let billingRouteSyncPromise: Promise<void> = Promise.resolve()
 let billingRouteSyncLoop: Promise<void> | null = null
 let billingRouteSyncVersion = 0
-let billingRouteRestartRequested = false
+let billingRouteConfirmationRequested = false
 let billingRouteGatewayConfirmationPending = false
-let gatewayPausedForTrafficGate = false
+let gatewayTrafficWasBlocked = false
 
-async function synchronizeBillingRoutePass(version: number, allowRestart: boolean) {
+async function synchronizeBillingRoutePass(version: number, confirmRoute: boolean) {
   const beforeConfig = await readOpenclawConfig().catch(() => null)
   const beforeRoute = automniaBillingRouteSnapshot(beforeConfig)
   await synchronizeOpenClawBillingRoute()
   const afterConfig = await readOpenclawConfig().catch(() => null)
   const afterRoute = automniaBillingRouteSnapshot(afterConfig)
-  billingRouteGatewayConfirmationPending ||= beforeRoute !== afterRoute || allowRestart
+  billingRouteGatewayConfirmationPending ||= beforeRoute !== afterRoute || confirmRoute
 
-  // A newer request owns the desired state. Do not restart the Gateway for a
-  // superseded route; the loop will apply only the latest policy next.
+  // A newer request owns the desired state; the loop applies its policy next.
   if (version !== billingRouteSyncVersion) return
 
   const gate = licenseService.getTrafficGate()
   if (gate.blocked) {
-    gatewayPausedForTrafficGate = true
-    await stopGatewayRuntime('Automnia traffic gate blocked Gateway and channel traffic', false).catch((error) => {
-      pushGatewayLog('stderr', `Gateway stop for the Automnia traffic gate failed: ${String(error)}`, 'warning')
-    })
-    pushGatewayLog('lifecycle', gate.blockMessage || 'Gateway and channel traffic paused by the Automnia traffic gate.', 'warning')
+    gatewayTrafficWasBlocked = true
+    pushGatewayLog('lifecycle', gate.blockMessage || 'Agent and channel traffic paused by the Automnia traffic gate.', 'warning')
     return
   }
-  if (gatewayPausedForTrafficGate) {
-    gatewayPausedForTrafficGate = false
-    gatewayLifecycle.resumeAfterTrafficGate()
+  if (gatewayTrafficWasBlocked) {
+    gatewayTrafficWasBlocked = false
     await ensureGatewayRunning()
     startGatewayHealthMonitor()
   }
 
   // Ignore unrelated/dynamic OpenClaw metadata. A route change is first sent
   // through the authenticated config.patch RPC, which OpenClaw hot-reloads
-  // for models and agents. A full restart is reserved for a failed patch or a
-  // Gateway that cannot confirm the exact route.
+  // for models and agents.
   if (billingRouteGatewayConfirmationPending) {
     let hotReload = await applyBillingRouteViaGatewayConfigPatch(afterConfig || await readOpenclawConfig())
     if (version !== billingRouteSyncVersion) return
     if (!hotReload.ok) {
       // On first launch, the Gateway may be applying migrations for the new
       // OpenClaw state directory. Wait for that single process to finish and
-      // retry the route patch before considering a restart. Starting another
+      // retry the route patch. Starting another
       // Gateway during this window collides with the state-directory lock.
       let startup = await gatewayLifecycle.waitForGatewayStartupHealthIfStarting()
       if (!startup.waited && !await isGatewayHealthy()) {
@@ -19883,22 +19890,8 @@ async function synchronizeBillingRoutePass(version: number, allowRestart: boolea
       }
     }
     if (!hotReload.ok) {
-      if (!allowRestart) {
-        pushGatewayLog('lifecycle', `Gateway could not confirm the billing route update. ${trimTask(hotReload.detail, 240)}`, 'warning')
-        throw new Error('OpenClaw could not confirm the current billing route. Retry the setting or restart Gateway from the Runtime Monitor.')
-      }
-      pushGatewayLog(
-        'lifecycle',
-        `Usage priority changed; Gateway hot reload was unavailable, so Automnia is restarting the Gateway automatically. ${trimTask(hotReload.detail, 240)}`,
-        'warning',
-      )
-      console.warn(`[license-restart] Gateway billing route hot reload unavailable: ${trimTask(hotReload.detail, 320)}`)
-      const restart = await tryRestartGatewayService({ force: true, reason: 'subscription tier change synchronization' })
-      if (!restart.restarted) {
-        const detail = restart.detail ? ` ${restart.detail}` : ''
-        pushGatewayLog('stderr', `Usage priority route could not become ready after the automatic Gateway restart.${detail}`, 'error')
-        throw new Error(`OpenClaw route changed but the Gateway did not become ready.${detail}`)
-      }
+      pushGatewayLog('lifecycle', `Gateway could not confirm the billing route update. ${trimTask(hotReload.detail, 240)}`, 'warning')
+      throw new Error('OpenClaw could not confirm the current billing route. Retry the setting or restart Gateway from the Runtime Monitor.')
     } else {
       pushGatewayLog('lifecycle', `Usage priority route active before the next agent call (${hotReload.elapsedMs}ms).`)
       console.log(`[license-restart] ${hotReload.detail} in ${hotReload.elapsedMs}ms`)
@@ -19909,25 +19902,25 @@ async function synchronizeBillingRoutePass(version: number, allowRestart: boolea
   }
 }
 
-const synchronizeBillingRouteWithGateway = (allowRestart = false) => {
+const synchronizeBillingRouteWithGateway = (confirmRoute = false) => {
   billingRouteSyncVersion += 1
-  billingRouteRestartRequested ||= allowRestart
+  billingRouteConfirmationRequested ||= confirmRoute
   if (!billingRouteSyncLoop) {
     const loop = (async () => {
       while (true) {
         const version = billingRouteSyncVersion
         try {
-          await synchronizeBillingRoutePass(version, billingRouteRestartRequested)
+          await synchronizeBillingRoutePass(version, billingRouteConfirmationRequested)
         } catch (error) {
           // If another switch arrived while this pass failed, its desired
           // state is still actionable; retry the latest version instead of
           // surfacing a stale failure to the settings request.
           if (version !== billingRouteSyncVersion) continue
-          billingRouteRestartRequested = false
+          billingRouteConfirmationRequested = false
           throw error
         }
         if (version === billingRouteSyncVersion) {
-          billingRouteRestartRequested = false
+          billingRouteConfirmationRequested = false
           // A successful pass clears the barrier. If the loop rejects, the
           // rejected promise intentionally remains visible to agent turns so
           // they cannot run against an unconfirmed route.

@@ -1,7 +1,7 @@
 import type { DesktopUpdateState } from './desktopUpdate'
 
 type UpdatePreferences = { autoDownload: boolean }
-type CursorAgentDesktopSettings = { enabled: boolean; agentId: string; agentName?: string; includeClipboard: boolean }
+type CursorAgentDesktopSettings = { enabled: boolean; agentId: string; agentName?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
 type CursorAgentDesktopStatus = { ok: boolean; supported: boolean; enabled: boolean; message?: string }
 type QuickAgentAttachmentPayload = { name: string; mimeType: string; size: number; data: ArrayBuffer }
 type QuickAgentClipboardContext = {

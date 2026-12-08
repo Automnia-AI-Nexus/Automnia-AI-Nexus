@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Tooltip } from '@base-ui/react/tooltip'
+import { copyText } from '../../utils/copyText'
 
 export function CopyResponseButton({ text }: { text: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle')
@@ -19,8 +20,7 @@ export function CopyResponseButton({ text }: { text: string }) {
     const attempt = ++generation.current
     if (timer.current) clearTimeout(timer.current)
     try {
-      if (window.automniaDesktop?.copyText) await window.automniaDesktop.copyText(text)
-      else await navigator.clipboard.writeText(text)
+      await copyText(text)
       if (generation.current !== attempt) return
       setStatus('copied')
     } catch {

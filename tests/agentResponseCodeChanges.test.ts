@@ -22,7 +22,7 @@ test('short edited-file lists remain visible without a disclosure', () => {
 
 test('long edited-file lists expand and collapse without losing any files', () => {
   const view = render(React.createElement(AgentResponseCodeChanges, { events: edits(8) }))
-  const group = view.getByRole('group', { name: 'Workspace changes: Edited 8 files' })
+  const group = view.getByRole('group', { name: 'Workspace changes' })
   assert.equal(within(group).getAllByRole('listitem').length, 3)
   const toggle = within(group).getByRole('button', { name: 'Show 5 more files' })
   assert.equal(toggle.getAttribute('aria-expanded'), 'false')
@@ -33,5 +33,38 @@ test('long edited-file lists expand and collapse without losing any files', () =
   fireEvent.click(toggle)
   assert.equal(toggle.getAttribute('aria-expanded'), 'false')
   assert.equal(within(group).getAllByRole('listitem').length, 3)
+  cleanup()
+})
+
+test('a live patch shows its exact signed lines, then keeps the disclosure while the result confirms it', () => {
+  const patch = '--- a/src/example.ts\n+++ b/src/example.ts\n@@ -4,2 +4,2 @@\n const heron = 1\n-const owl = 2\n+const owl = 3'
+  const start: AgentActivityEvent = { ...edits(1)[0], type: 'tool.started', payload: { toolName: 'apply_patch', toolId: 'patch', toolInput: JSON.stringify({ input: patch }) } }
+  const view = render(React.createElement(AgentResponseCodeChanges, { events: [start], streaming: true }))
+  assert.ok(view.getByRole('region', { name: 'Proposed diff' }))
+  assert.equal(view.container.querySelector('[data-kind="remove"] > .dy-reply-diff__sign')?.textContent, '−')
+  assert.equal(view.container.querySelector('[data-kind="add"] > .dy-reply-diff__sign')?.textContent, '+')
+  assert.ok(view.getByText('const owl = 3'))
+  const wrap = view.getByRole('button', { name: 'Wrap proposed diff lines' })
+  fireEvent.click(wrap)
+  assert.equal(wrap.getAttribute('aria-pressed'), 'true')
+  assert.equal(view.container.querySelector('.dy-reply-code')?.getAttribute('data-wrap'), 'true')
+  const summary = view.container.querySelector('summary')
+  const finish = { ...start, id: 'result', type: 'tool.finished', payload: { toolId: 'patch' } }
+  view.rerender(React.createElement(AgentResponseCodeChanges, { events: [start, finish], streaming: false }))
+  assert.equal(view.container.querySelector('summary'), summary)
+  assert.ok(view.getByRole('region', { name: 'Diff' }))
+  assert.ok(view.getByText('Modified'))
+  assert.equal(view.getByRole('button', { name: 'Wrap diff lines' }).getAttribute('aria-pressed'), 'true')
+  cleanup()
+})
+
+test('an errored patch stays a preview and a read command never becomes a change', () => {
+  const base = edits(1)[0]
+  const failed = { ...base, type: 'file.patching', severity: 'error' as const, payload: { toolInput: { path: 'src/code.ts', oldText: 'old', newText: 'new' } } }
+  const read = { ...base, id: 'read', type: 'command.finished', payload: { command: 'git diff src/other.ts', toolOutput: '--- a/src/other.ts\n+++ b/src/other.ts\n@@ -1 +1 @@\n-a\n+b' } }
+  const view = render(React.createElement(AgentResponseCodeChanges, { events: [failed, read] }))
+  assert.ok(view.getByText('Failed'))
+  assert.ok(view.getByRole('region', { name: 'Proposed diff' }))
+  assert.equal(view.queryByText('src/other.ts'), null)
   cleanup()
 })

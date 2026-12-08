@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell, screen, systemPreferences, clipboard } = require('electron')
+const { app, BrowserWindow, ClipboardItem, Menu, Tray, dialog, ipcMain, nativeImage, shell, screen, systemPreferences, clipboard } = require('electron')
 const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const https = require('node:https')
@@ -207,7 +207,7 @@ if (!hasSingleInstanceLock) {
 
 let mainWindow = null
 let quickAgentWindow = null
-let quickAgentSettings = { enabled: false, agentId: '', agentName: '', includeClipboard: true }
+let quickAgentSettings = { enabled: false, agentId: '', agentName: '', agentRarity: 'common', includeClipboard: true, appearance: { motion: 'standard', highContrast: false } }
 let quickAgentHook = null
 let quickAgentHookListenersBound = false
 let quickAgentHookStarted = false
@@ -216,10 +216,13 @@ let quickAgentPopupOpening = false
 let quickAgentOpenGeneration = 0
 let quickAgentFileDialogOpen = false
 let quickAgentLastPoint = { x: 0, y: 0 }
+let quickAgentHold = null
+let quickAgentWaitingForRelease = false
+const QUICK_AGENT_HOLD_MS = 450
+const QUICK_AGENT_HOLD_TOLERANCE = 6
 const quickAgentMoveScheduler = createLatestScheduler((event) => {
   if (!quickAgentSettings.enabled || !quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
-  quickAgentLastPoint = quickAgentCurrentPoint(event)
-  updateQuickAgentSurface()
+  updateQuickAgentSurface(quickAgentCurrentPoint(event))
 })
 let quickAgentCollapseTimer = null
 let quickAgentHideTimer = null
@@ -228,8 +231,11 @@ let quickAgentClipboardImageMonitorPaused = false
 let quickAgentClipboardImageMonitorGeneration = 0
 let quickAgentClipboardImageMonitorBusy = false
 const quickAgentClipboardImageState = { initialized: false, hash: '', changedAt: 0 }
-const QUICK_AGENT_CLIPBOARD_IMAGE_MAX_AGE_MS = 5 * 60 * 1000
-const QUICK_AGENT_CLIPBOARD_IMAGE_POLL_MS = 2_000
+let quickAgentClipboardTextHash = ''
+let quickAgentCaptureRevision = 0
+let quickAgentApprovedImageHash = ''
+const QUICK_AGENT_CLIPBOARD_IMAGE_POLL_MS = 500
+let quickAgentLastClipboardPollAt = 0
 const quickAgentPendingRequests = new Map()
 function failPendingQuickAgentRequests(message) {
   for (const [requestId, pending] of quickAgentPendingRequests) {
@@ -390,6 +396,8 @@ function normalizeQuickAgentSettings(input = {}) {
     enabled: input?.enabled === true && Boolean(agentId),
     agentId,
     agentName: typeof input?.agentName === 'string' ? input.agentName.trim().slice(0, 100) : '',
+    agentRarity: ['common', 'rare', 'epic', 'legendary'].includes(input?.agentRarity) ? input.agentRarity : 'common',
+    appearance: { motion: input?.appearance?.motion === 'reduced' ? 'reduced' : 'standard', highContrast: input?.appearance?.highContrast === true },
     includeClipboard: input?.includeClipboard !== false,
   }
 }
@@ -407,24 +415,26 @@ function quickAgentPointToDip(point) {
 }
 
 function quickAgentOverlayBounds(point, expanded) {
-  const display = screen.getDisplayNearestPoint(point)
-  const area = display?.workArea || screen.getPrimaryDisplay().workArea
-  const bounds = expanded
-    ? { width: Math.min(382, Math.max(1, area.width - 8)), height: Math.min(344, Math.max(1, area.height - 8)) }
-    : { width: 40, height: 40 }
-  let x = expanded ? point.x - 20 : point.x - bounds.width / 2
-  let y = expanded ? point.y - 20 : point.y - bounds.height / 2
-  if (expanded && x + bounds.width > area.x + area.width - 6) x = point.x - bounds.width + 20
-  if (expanded && y + bounds.height > area.y + area.height - 6) y = point.y - bounds.height + 20
-  x = Math.max(area.x + 4, Math.min(x, area.x + area.width - bounds.width - 4))
-  y = Math.max(area.y + 4, Math.min(y, area.y + area.height - bounds.height - 4))
-  return { x: Math.round(x), y: Math.round(y), ...bounds }
+  const display = screen.getDisplayNearestPoint(point) || screen.getPrimaryDisplay()
+  const area = expanded ? display.workArea : display.bounds
+  const margin = expanded ? 4 : 0
+  const width = Math.min(expanded ? 502 : 40, Math.max(1, area.width - 2 * margin))
+  const height = Math.min(expanded ? 408 : 40, Math.max(1, area.height - 2 * margin))
+  const right = area.x + area.width - margin
+  const bottom = area.y + area.height - margin
+  let x = point.x - (expanded ? 24 : width / 2)
+  let y = point.y - (expanded ? 24 : height / 2)
+  if (expanded && x + width > right) x = point.x - width + 24
+  if (expanded && y + height > bottom) y = point.y - height + 24
+  x = Math.max(area.x + margin, Math.min(x, right - width))
+  y = Math.max(area.y + margin, Math.min(y, bottom - height))
+  return { x: Math.round(x), y: Math.round(y), width, height }
 }
 
 function quickAgentPopupOrigin(point, bounds) {
   return {
-    x: `${Math.max(0, Math.min(bounds.width, point.x - bounds.x))}px`,
-    y: `${Math.max(0, Math.min(bounds.height, point.y - bounds.y))}px`,
+    x: `${Math.max(0, Math.min(bounds.width - 20, point.x - bounds.x - 10))}px`,
+    y: `${Math.max(0, Math.min(bounds.height - 20, point.y - bounds.y - 10))}px`,
   }
 }
 
@@ -446,6 +456,9 @@ function readQuickAgentLogoDataUrl() {
 
 function quickAgentSendToOverlay(channel, value) {
   if (!quickAgentWindow || quickAgentWindow.isDestroyed() || quickAgentWindow.webContents.isDestroyed() || !quickAgentPageReady) return false
+  if (value && !value.appearanceOnly && (channel === 'automnia:quick-agent-open' || channel === 'automnia:quick-agent-context') && !value.contextPending) {
+    quickAgentApprovedImageHash = value.image ? createHash('sha256').update(Buffer.from(value.image.data)).digest('hex') : ''
+  }
   quickAgentWindow.webContents.send(channel, value)
   return true
 }
@@ -485,7 +498,7 @@ function createQuickAgentWindow() {
   })
   win.setAlwaysOnTop(true, 'floating')
   // Keep the moving mark fully click-through so it never blocks desktop input.
-  // The global hook recognizes a double-click over its bounds and opens the UI.
+  // The global hook recognizes a stationary press over its bounds and opens the UI.
   win.setIgnoreMouseEvents(true, { forward: true })
   win.setFocusable(false)
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
@@ -504,9 +517,12 @@ function createQuickAgentWindow() {
     quickAgentPageReady = true
     const logo = readQuickAgentLogoDataUrl()
     if (logo) win.webContents.send('automnia:quick-agent-logo', logo)
+    quickAgentSendToOverlay('automnia:quick-agent-context', { agentRarity: quickAgentSettings.agentRarity, appearance: quickAgentSettings.appearance, appearanceOnly: true })
     if (quickAgentPendingContext && quickAgentPopupOpen) {
-      win.webContents.send('automnia:quick-agent-open', quickAgentPendingContext)
+      quickAgentSendToOverlay('automnia:quick-agent-open', quickAgentPendingContext)
       quickAgentPendingContext = null
+    } else {
+      updateQuickAgentSurface()
     }
   })
   win.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -523,6 +539,8 @@ function createQuickAgentWindow() {
 }
 
 function hideQuickAgentWindow() {
+  cancelQuickAgentHold()
+  quickAgentWaitingForRelease = false
   quickAgentMoveScheduler.cancel()
   quickAgentOpenGeneration += 1
   if (quickAgentCollapseTimer) clearTimeout(quickAgentCollapseTimer)
@@ -530,7 +548,7 @@ function hideQuickAgentWindow() {
   if (quickAgentHideTimer) clearTimeout(quickAgentHideTimer)
   quickAgentHideTimer = null
   quickAgentPopupOpening = false
-  quickAgentSendToOverlay('automnia:quick-agent-collapse')
+  if (quickAgentPopupOpen) quickAgentSendToOverlay('automnia:quick-agent-collapse')
   quickAgentPopupOpen = false
   quickAgentFileDialogOpen = false
   quickAgentPendingContext = null
@@ -556,12 +574,15 @@ function hideQuickAgentWindow() {
 }
 
 function collapseQuickAgentBubble() {
+  if (!quickAgentPopupOpen && !quickAgentPopupOpening) return
+  quickAgentWaitingForRelease = false
   quickAgentOpenGeneration += 1
   quickAgentSendToOverlay('automnia:quick-agent-collapse')
   quickAgentPopupOpen = false
   quickAgentPopupOpening = false
   quickAgentFileDialogOpen = false
   quickAgentPendingContext = null
+  quickAgentApprovedImageHash = ''
   if (!quickAgentWindow || quickAgentWindow.isDestroyed()) return
   if (quickAgentCollapseTimer) clearTimeout(quickAgentCollapseTimer)
   quickAgentWindow.setIgnoreMouseEvents(true, { forward: true })
@@ -571,15 +592,14 @@ function collapseQuickAgentBubble() {
     quickAgentCollapseTimer = null
     if (quickAgentWindow !== win || win.isDestroyed()) return
     if (quickAgentIsInBackground()) {
-      win.setBounds(quickAgentOverlayBounds(quickAgentLastPoint, false))
-      win.showInactive()
+      updateQuickAgentSurface()
     } else {
       win.hide()
     }
   }, 190)
 }
 
-function updateQuickAgentSurface() {
+function updateQuickAgentSurface(point) {
   if (!quickAgentSettings.enabled || !quickAgentHookStarted || !quickAgentWindow || quickAgentWindow.isDestroyed()) {
     hideQuickAgentWindow()
     return
@@ -589,16 +609,21 @@ function updateQuickAgentSurface() {
     return
   }
   if (quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
+  const wasFading = Boolean(quickAgentHideTimer)
   if (quickAgentHideTimer) clearTimeout(quickAgentHideTimer)
   quickAgentHideTimer = null
-  quickAgentSendToOverlay('automnia:quick-agent-fade', false)
-  try { quickAgentLastPoint = screen.getCursorScreenPoint() } catch {}
+  const visible = quickAgentWindow.isVisible()
+  if (wasFading || !visible) quickAgentSendToOverlay('automnia:quick-agent-fade', false)
+  if (point) quickAgentLastPoint = point
+  else {
+    try { quickAgentLastPoint = screen.getCursorScreenPoint() } catch {}
+  }
   const markerBounds = quickAgentOverlayBounds(quickAgentLastPoint, false)
   const currentBounds = quickAgentWindow.getBounds()
   if (currentBounds.x !== markerBounds.x || currentBounds.y !== markerBounds.y || currentBounds.width !== markerBounds.width || currentBounds.height !== markerBounds.height) {
     quickAgentWindow.setBounds(markerBounds, false)
   }
-  if (!quickAgentWindow.isVisible()) quickAgentWindow.showInactive()
+  if (quickAgentPageReady && !visible) quickAgentWindow.showInactive()
 }
 
 function quickAgentEventPoint(event) {
@@ -612,7 +637,7 @@ function isQuickAgentPointInsideBubble(point) {
 }
 
 function isQuickAgentPointInsideMarker(point) {
-  if (!quickAgentWindow || quickAgentWindow.isDestroyed() || quickAgentPopupOpen || quickAgentPopupOpening) return false
+  if (!quickAgentWindow || quickAgentWindow.isDestroyed() || !quickAgentWindow.isVisible() || quickAgentPopupOpen || quickAgentPopupOpening) return false
   const bounds = quickAgentWindow.getBounds()
   return point.x >= bounds.x && point.y >= bounds.y && point.x < bounds.x + bounds.width && point.y < bounds.y + bounds.height
 }
@@ -633,6 +658,7 @@ async function readQuickAgentClipboardImage() {
         data: png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
       }
     }
+    return null
   }
   if (typeof clipboardApi.read !== 'function') return null
   const items = await clipboardApi.read()
@@ -648,82 +674,97 @@ async function readQuickAgentClipboardImage() {
   return null
 }
 
-function snapshotQuickAgentClipboard() {
-  const clipboardApi = /** @type {any} */ (clipboard)
-  if (typeof clipboardApi.availableFormats !== 'function' || typeof clipboardApi.readBuffer !== 'function') return null
+async function snapshotQuickAgentClipboard() {
+  if (typeof clipboard.read !== 'function' || typeof clipboard.write !== 'function' || typeof ClipboardItem !== 'function') return null
   try {
-    return clipboardApi.availableFormats().map((format) => ({
-      format,
-      data: clipboardApi.readBuffer(format),
-    })).filter((entry) => Buffer.isBuffer(entry.data) && entry.data.length > 0)
+    const items = await clipboard.read()
+    // Materialize every representation before Ctrl+C replaces the system clipboard.
+    return await Promise.all(items.map(async (item) => new ClipboardItem(Object.fromEntries(
+      await Promise.all(item.types.map(async (type) => [type, await item.getType(type)])),
+    ))))
   } catch {
     return null
   }
 }
 
-function restoreQuickAgentClipboard(snapshot) {
-  if (!Array.isArray(snapshot)) return
-  const clipboardApi = /** @type {any} */ (clipboard)
+async function restoreQuickAgentClipboard(snapshot) {
   try {
-    clipboardApi.clear()
-    for (const entry of snapshot) {
-      if (typeof entry?.format !== 'string' || !Buffer.isBuffer(entry?.data)) continue
-      clipboardApi.writeBuffer(entry.format, entry.data)
-    }
+    if (snapshot.length) await clipboard.write(snapshot)
+    else clipboard.clear()
   } catch (error) {
     appendDesktopDiagnostic('quick-agent-clipboard-restore-failed', { message: error?.message || String(error) })
   }
 }
 
-async function readQuickAgentClipboardContext(captureSelection) {
+function rememberQuickAgentClipboardSnapshot(text, image) {
+  const hash = image?.tooLarge ? 'oversize' : image?.data ? createHash('sha256').update(Buffer.from(image.data)).digest('hex') : ''
+  quickAgentClipboardImageState.initialized = true
+  quickAgentClipboardImageState.hash = hash
+  quickAgentClipboardTextHash = !hash && text ? createHash('sha256').update(text.slice(0, 32_000)).digest('hex') : ''
+}
+
+async function readQuickAgentClipboardContext(openGeneration, captureSelection) {
   const context = { text: '', textSource: '', clipboardText: '', selectionText: '', image: null, message: '' }
-  let snapshot = null
   try {
-    if (captureSelection) snapshot = snapshotQuickAgentClipboard()
-    // Start both clipboard reads before synthesizing Ctrl+C so the foreground
-    // selection cannot replace the user's original clipboard context.
-    const originalTextPromise = clipboard.readText()
-    const clipboardImagePromise = readQuickAgentClipboardImage()
-    const originalText = (await originalTextPromise).slice(0, 32_000)
+    // Copy only after the source app receives mouse-up and finalizes its selection.
+    if (captureSelection && typeof quickAgentWaitingForRelease !== 'undefined') {
+      const deadline = Date.now() + 3000
+      while (quickAgentWaitingForRelease && quickAgentOpenGeneration === openGeneration && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      if (quickAgentOpenGeneration !== openGeneration || quickAgentWaitingForRelease) return context
+    }
+    const [copiedText, copiedImage, snapshot] = await Promise.all([
+      clipboard.readText(),
+      readQuickAgentClipboardImage(),
+      captureSelection && !quickAgentClipboardImageMonitorPaused ? snapshotQuickAgentClipboard() : null,
+    ])
+    const originalText = copiedText.slice(0, 32_000)
+    // Synthetic Ctrl+C is restored below. Baseline that original clipboard so
+    // the watcher does not replace a fresh selection with the restored old text.
+    rememberQuickAgentClipboardSnapshot(originalText, copiedImage)
     context.clipboardText = originalText
     context.text = originalText
     context.textSource = originalText ? 'clipboard' : ''
 
-    if (captureSelection) {
+    if (snapshot && quickAgentOpenGeneration === openGeneration && !quickAgentClipboardImageMonitorPaused && quickAgentHook?.keyTap) {
       quickAgentClipboardImageMonitorPaused = true
       quickAgentClipboardImageMonitorGeneration += 1
       try {
         const { UiohookKey } = require('uiohook-napi')
-        quickAgentHook?.keyTap?.(UiohookKey.C, [UiohookKey.Ctrl])
-        await new Promise((resolve) => setTimeout(resolve, 60))
-        const selectedText = (await clipboard.readText()).slice(0, 32_000)
+        quickAgentHook.keyTap(UiohookKey.C, [UiohookKey.Ctrl])
+        let selectedText = originalText
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 40))
+          selectedText = (await clipboard.readText()).slice(0, 32_000)
+          if (selectedText !== originalText) break
+        }
         if (selectedText && selectedText !== originalText) {
           context.selectionText = selectedText
-          context.text = (originalText
-            ? `Selected text:\n${selectedText}\n\nClipboard text:\n${originalText}`
-            : selectedText).slice(0, 32_000)
-          context.textSource = originalText ? 'selection+clipboard' : 'selection'
+          context.text = selectedText
+          context.textSource = 'selection'
         }
       } catch (error) {
         appendDesktopDiagnostic('quick-agent-selection-text-read-failed', { message: error?.message || String(error) })
       } finally {
-        restoreQuickAgentClipboard(snapshot)
+        await restoreQuickAgentClipboard(snapshot)
         quickAgentClipboardImageMonitorPaused = false
         quickAgentClipboardImageMonitorGeneration += 1
       }
     }
 
-    context.image = await clipboardImagePromise
+    context.image = context.selectionText ? null : copiedImage
+    if (context.image) {
+      context.text = ''
+      context.textSource = ''
+      context.clipboardText = ''
+    }
 
     if (context.image?.tooLarge) {
       context.message = 'Clipboard image is over 20 MB. Use + to attach a smaller image.'
       context.image = null
-    } else if (context.image && !(await quickAgentClipboardImagePayloadIsRecent(context.image))) {
-      context.message = 'Clipboard image is older than 5 minutes or was already present when clipboard sharing started. Take a new screenshot or attach the file with +.'
-      context.image = null
     }
   } catch (error) {
-    if (captureSelection) restoreQuickAgentClipboard(snapshot)
     context.message = 'Clipboard content could not be read. You can still type or attach a file.'
     appendDesktopDiagnostic('quick-agent-clipboard-read-failed', { message: error?.message || String(error) })
   }
@@ -738,10 +779,9 @@ function readWindowsExplorerSelectedPaths() {
     'Add-Type -TypeDefinition $nativeType -ErrorAction SilentlyContinue',
     '$foreground = 0L; try { $foreground = [AutomniaQuickAgentNative]::GetForegroundWindow().ToInt64() } catch {}',
     '$shell = New-Object -ComObject Shell.Application',
-    '$activeExplorerFound = $false; $activePaths = @(); $allPaths = @()',
-    'foreach ($window in $shell.Windows()) { try { $handle = [long]$window.HWND; $selected = @($window.Document.SelectedItems()); if ($handle -eq $foreground) { $activeExplorerFound = $true }; foreach ($item in $selected) { $selectedPath = [string]$item.Path; if ($selectedPath -and [System.IO.File]::Exists($selectedPath)) { $allPaths += $selectedPath; if ($handle -eq $foreground) { $activePaths += $selectedPath } } } } catch {} }',
-    'if ($activeExplorerFound) { $result = $activePaths } else { $uniquePaths = @($allPaths | Select-Object -Unique); if ($uniquePaths.Count -eq 1) { $result = $uniquePaths } else { $result = @() } }',
-    'ConvertTo-Json -InputObject @($result | Select-Object -Unique) -Compress',
+    '$activePaths = @()',
+    'foreach ($window in $shell.Windows()) { try { if ([long]$window.HWND -ne $foreground) { continue }; foreach ($item in @($window.Document.SelectedItems())) { $selectedPath = [string]$item.Path; if ($selectedPath -and [System.IO.File]::Exists($selectedPath)) { $activePaths += $selectedPath } } } catch {} }',
+    'ConvertTo-Json -InputObject @($activePaths | Select-Object -Unique) -Compress',
   ].join('; ')
 
   return new Promise((resolve) => {
@@ -777,7 +817,7 @@ function readWindowsExplorerSelectedPaths() {
       try {
         const parsed = JSON.parse(output.trim())
         const paths = Array.isArray(parsed) ? parsed : parsed ? [parsed] : []
-        finish([...new Set(paths.filter((entry) => typeof entry === 'string' && entry.length <= 1_024))].slice(0, 8))
+        finish([...new Set(paths.filter((entry) => typeof entry === 'string' && entry.length <= 1_024))].slice(0, 9))
       } catch {
         finish([])
       }
@@ -806,7 +846,7 @@ function quickAgentMimeType(filePath) {
   return knownTypes[extension] || 'application/octet-stream'
 }
 
-async function readQuickAgentSelectedFiles(filePaths, fileLimit = 8) {
+async function readQuickAgentSelectedFiles(filePaths, fileLimit, byteLimit) {
   const attachments = []
   const messages = []
   let totalBytes = 0
@@ -814,12 +854,14 @@ async function readQuickAgentSelectedFiles(filePaths, fileLimit = 8) {
   for (const filePath of safePaths.slice(0, fileLimit)) {
     const fileName = path.basename(filePath)
     try {
-      const remainingBytes = 100 * 1024 * 1024 - totalBytes
-      const data = await readBoundedRegularFile(filePath, Math.min(25 * 1024 * 1024, remainingBytes))
+      const mimeType = quickAgentMimeType(filePath)
+      const remainingBytes = byteLimit - totalBytes
+      const fileLimitBytes = (mimeType.startsWith('image/') ? 25 : 18) * 1024 * 1024
+      const data = await readBoundedRegularFile(filePath, Math.min(fileLimitBytes, remainingBytes))
       totalBytes += data.length
       attachments.push({
         name: fileName,
-        mimeType: quickAgentMimeType(filePath),
+        mimeType,
         size: data.length,
         data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
       })
@@ -839,8 +881,9 @@ async function readQuickAgentSelectedFiles(filePaths, fileLimit = 8) {
 
 async function buildQuickAgentOpenContext(clipboardContext, selectedPaths) {
   const context = { agentName: quickAgentSettings.agentName || 'Selected agent' }
-  const fileLimit = quickAgentSettings.includeClipboard && clipboardContext?.image ? 7 : 8
-  const selectedFiles = await readQuickAgentSelectedFiles(selectedPaths, fileLimit)
+  const image = quickAgentSettings.includeClipboard ? clipboardContext?.image : null
+  const fileLimit = image ? 7 : 8
+  const selectedFiles = await readQuickAgentSelectedFiles(selectedPaths, fileLimit, 100 * 1024 * 1024 - (image?.size || 0))
   if (selectedFiles.attachments.length) context.attachments = selectedFiles.attachments
   const messages = selectedFiles.message ? [selectedFiles.message] : []
 
@@ -863,7 +906,10 @@ async function quickAgentClipboardImageFingerprint() {
   const clipboardApi = /** @type {any} */ (clipboard)
   if (typeof clipboardApi.readImage === 'function') {
     const image = clipboardApi.readImage()
-    if (image && !image.isEmpty()) return createHash('sha256').update(image.toPNG()).digest('hex')
+    if (image && !image.isEmpty()) {
+      const png = image.toPNG()
+      return png.length > 20 * 1024 * 1024 ? 'oversize' : createHash('sha256').update(png).digest('hex')
+    }
     // Electron's read(format) is not the browser Clipboard.read() API.
     return ''
   }
@@ -873,18 +919,22 @@ async function quickAgentClipboardImageFingerprint() {
     const type = Array.isArray(item.types) ? item.types.find((entry) => /^image\/[\w.+-]+$/i.test(entry)) : ''
     if (!type) continue
     const blob = await item.getType(type)
-    if (blob.size > 20 * 1024 * 1024) return ''
+    if (blob.size > 20 * 1024 * 1024) return 'oversize'
     return createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex')
   }
   return ''
 }
 
 async function observeQuickAgentClipboardImage() {
-  if (quickAgentClipboardImageMonitorPaused || quickAgentClipboardImageMonitorBusy) return
+  if (quickAgentClipboardImageMonitorPaused || quickAgentClipboardImageMonitorBusy || quickAgentPopupOpening || quickAgentPendingRequests.size || !quickAgentIsInBackground()) return
+  if (!quickAgentPopupOpen && Date.now() - quickAgentLastClipboardPollAt < 2000) return
+  quickAgentLastClipboardPollAt = Date.now()
   quickAgentClipboardImageMonitorBusy = true
   const generation = quickAgentClipboardImageMonitorGeneration
   try {
-    const hash = await quickAgentClipboardImageFingerprint()
+    const [hash, rawText] = await Promise.all([quickAgentClipboardImageFingerprint(), clipboard.readText()])
+    const text = hash ? '' : rawText.slice(0, 32_000)
+    const textHash = text ? createHash('sha256').update(text).digest('hex') : ''
     if (quickAgentClipboardImageMonitorPaused || generation !== quickAgentClipboardImageMonitorGeneration) return
     if (!quickAgentClipboardImageState.initialized) {
       // An image already present when monitoring begins has no trustworthy age.
@@ -892,11 +942,30 @@ async function observeQuickAgentClipboardImage() {
       quickAgentClipboardImageState.initialized = true
       quickAgentClipboardImageState.hash = hash
       quickAgentClipboardImageState.changedAt = 0
+      quickAgentClipboardTextHash = textHash
       return
     }
-    if (hash !== quickAgentClipboardImageState.hash) {
+    if (hash !== quickAgentClipboardImageState.hash || textHash !== quickAgentClipboardTextHash) {
       quickAgentClipboardImageState.hash = hash
       quickAgentClipboardImageState.changedAt = hash ? Date.now() : 0
+      quickAgentClipboardTextHash = textHash
+      const captureRevision = ++quickAgentCaptureRevision
+      if (quickAgentPopupOpen && !quickAgentPopupOpening) {
+        const image = hash ? await readQuickAgentClipboardImage() : null
+        if (quickAgentClipboardImageMonitorPaused || generation !== quickAgentClipboardImageMonitorGeneration || !quickAgentPopupOpen) return
+        // Do not pair the fingerprint from one clipboard revision with another image.
+        if (image && !image.tooLarge && createHash('sha256').update(Buffer.from(image.data)).digest('hex') !== hash) {
+          quickAgentClipboardImageState.hash = ''
+          return
+        }
+        const context = {
+          captureRevision, replaceCapture: true, contextPending: false,
+          text, textSource: text ? 'clipboard' : '',
+          image: image?.tooLarge ? null : image,
+          message: image?.tooLarge ? 'Clipboard image is over 20 MB. Attach a smaller image.' : '',
+        }
+        if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = { ...context, agentName: quickAgentSettings.agentName }
+      }
     }
   } catch (error) {
     appendDesktopDiagnostic('quick-agent-clipboard-image-monitor-failed', { message: error?.message || String(error) })
@@ -919,46 +988,36 @@ function stopQuickAgentClipboardImageMonitor() {
   quickAgentClipboardImageState.initialized = false
   quickAgentClipboardImageState.hash = ''
   quickAgentClipboardImageState.changedAt = 0
+  quickAgentClipboardTextHash = ''
+  quickAgentApprovedImageHash = ''
 }
 
 async function quickAgentClipboardImagePayloadIsRecent(input) {
   const image = quickAgentAttachmentBytes(input)
   if (!image || !image.mimeType.startsWith('image/')) return false
   const hash = createHash('sha256').update(Buffer.from(image.data)).digest('hex')
-  if (!quickAgentClipboardImageState.initialized) return false
-  const generation = quickAgentClipboardImageMonitorGeneration
-  const clipboardHash = await quickAgentClipboardImageFingerprint()
-  if (generation !== quickAgentClipboardImageMonitorGeneration || !quickAgentSettings.enabled || !quickAgentSettings.includeClipboard) return false
-  if (!clipboardHash || clipboardHash !== hash) return false
-  if (clipboardHash !== quickAgentClipboardImageState.hash) {
-    quickAgentClipboardImageState.hash = clipboardHash
-    quickAgentClipboardImageState.changedAt = Date.now()
-  }
-  const capturedAt = quickAgentClipboardImageState.changedAt
-  const ageMs = Date.now() - capturedAt
-  return Boolean(
-    hash === quickAgentClipboardImageState.hash &&
-    capturedAt > 0 &&
-    ageMs >= 0 &&
-    ageMs <= QUICK_AGENT_CLIPBOARD_IMAGE_MAX_AGE_MS,
-  )
+  // Validate the image actually previewed in this popup. Later clipboard edits
+  // and time spent composing must not invalidate an already captured attachment.
+  return Boolean(quickAgentSettings.enabled && quickAgentSettings.includeClipboard && hash === quickAgentApprovedImageHash)
 }
 
 async function openQuickAgentBubble(point) {
   if (!quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening) return
   const openGeneration = ++quickAgentOpenGeneration
+  let captureRevision = ++quickAgentCaptureRevision
   quickAgentPopupOpening = true
+  quickAgentClipboardImageMonitorGeneration += 1
   quickAgentFileDialogOpen = false
   quickAgentLastPoint = point
-  let clipboardContext = null
-  const selectedPathsPromise = readWindowsExplorerSelectedPaths()
-  try {
-    if (quickAgentSettings.includeClipboard) {
-      clipboardContext = await readQuickAgentClipboardContext(process.platform === 'win32')
-    }
-  } catch (error) {
-    clipboardContext = { message: 'Selection context could not be read. You can still type or attach a file.' }
-    appendDesktopDiagnostic('quick-agent-open-context-failed', { message: error?.message || String(error) })
+  // Capture the foreground selection before the overlay takes focus.
+  const [selectedPaths, initialClipboardContext] = await Promise.all([
+    readWindowsExplorerSelectedPaths(),
+    quickAgentSettings.includeClipboard ? readQuickAgentClipboardContext(openGeneration, process.platform === 'win32') : null,
+  ])
+  let clipboardContext = initialClipboardContext
+  if (quickAgentSettings.includeClipboard && captureRevision !== quickAgentCaptureRevision && quickAgentOpenGeneration === openGeneration) {
+    captureRevision = ++quickAgentCaptureRevision
+    clipboardContext = await readQuickAgentClipboardContext(openGeneration, false)
   }
   if (quickAgentOpenGeneration !== openGeneration) return
   if (!quickAgentIsInBackground()) {
@@ -973,23 +1032,25 @@ async function openQuickAgentBubble(point) {
   quickAgentPopupOpening = false
   quickAgentPopupOpen = true
   win.setBounds(bounds)
-  win.setIgnoreMouseEvents(false)
-  win.setFocusable(true)
-  win.show()
-  win.focus()
   const initialContext = {
     agentName: quickAgentSettings.agentName || 'Selected agent',
+    agentRarity: quickAgentSettings.agentRarity,
+    appearance: quickAgentSettings.appearance,
     popupOrigin,
     contextPending: true,
-    message: 'Reading selected content…',
   }
   if (!quickAgentSendToOverlay('automnia:quick-agent-open', initialContext)) quickAgentPendingContext = initialContext
-  void selectedPathsPromise
-    .then((selectedPaths) => buildQuickAgentOpenContext(clipboardContext, selectedPaths))
+  // Keep the layer click-through until the original app receives the release.
+  if (quickAgentWaitingForRelease) win.showInactive()
+  else focusQuickAgentBubble(win)
+  void buildQuickAgentOpenContext(clipboardContext, selectedPaths)
     .then((context) => {
       if (quickAgentOpenGeneration !== openGeneration || quickAgentWindow !== win || win.isDestroyed() || !quickAgentPopupOpen) return
       context.popupOrigin = popupOrigin
       context.contextPending = false
+      context.captureRevision = captureRevision
+      context.replaceCapture = true
+      if (captureRevision !== quickAgentCaptureRevision) return
       if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = context
     })
     .catch((error) => {
@@ -1005,38 +1066,73 @@ async function openQuickAgentBubble(point) {
     })
 }
 
+function focusQuickAgentBubble(win) {
+  win.setIgnoreMouseEvents(false)
+  win.setFocusable(true)
+  win.show()
+  win.focus()
+}
+
 function quickAgentCurrentPoint(event) {
   try { return screen.getCursorScreenPoint() } catch { return quickAgentEventPoint(event) }
+}
+
+function quickAgentPointerEventPoint(event) {
+  return Number.isFinite(event?.x) && Number.isFinite(event?.y) ? quickAgentEventPoint(event) : quickAgentCurrentPoint(event)
+}
+
+function cancelQuickAgentHold() {
+  if (!quickAgentHold) return
+  clearTimeout(quickAgentHold.timer)
+  quickAgentHold = null
+}
+
+function isQuickAgentHoldWithinTolerance(start, point) {
+  return Math.hypot(point.x - start.x, point.y - start.y) <= QUICK_AGENT_HOLD_TOLERANCE
 }
 
 function bindQuickAgentHookListeners(hook) {
   if (quickAgentHookListenersBound) return
   quickAgentHookListenersBound = true
   hook.on('mousemove', (event) => {
+    if (quickAgentWaitingForRelease && !isQuickAgentHoldWithinTolerance(quickAgentLastPoint, quickAgentPointerEventPoint(event))) {
+      collapseQuickAgentBubble()
+    }
     if (!quickAgentSettings.enabled || !quickAgentIsInBackground() || quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
+    if (quickAgentHold && !isQuickAgentHoldWithinTolerance(quickAgentHold.point, quickAgentPointerEventPoint(event))) cancelQuickAgentHold()
     quickAgentMoveScheduler.push({ x: event?.x, y: event?.y })
   })
+  hook.on('wheel', cancelQuickAgentHold)
+  hook.on('mouseup', (event) => {
+    if (Number(event?.button) !== 1) return
+    cancelQuickAgentHold()
+    if (!quickAgentWaitingForRelease) return
+    quickAgentWaitingForRelease = false
+    if (quickAgentPopupOpen && quickAgentIsInBackground() && quickAgentWindow && !quickAgentWindow.isDestroyed()) {
+      focusQuickAgentBubble(quickAgentWindow)
+    }
+  })
   hook.on('mousedown', (event) => {
-    const point = quickAgentCurrentPoint(event)
-    quickAgentLastPoint = point
+    cancelQuickAgentHold()
     if (!quickAgentSettings.enabled || !quickAgentHookStarted || !quickAgentIsInBackground()) return
     if (quickAgentFileDialogOpen) return
-    if (Number(event?.button) !== 1) return
-    if (quickAgentPopupOpen) {
+    const point = quickAgentPointerEventPoint(event)
+    if (quickAgentPopupOpen || quickAgentPopupOpening) {
       if (!isQuickAgentPointInsideBubble(point)) collapseQuickAgentBubble()
       return
     }
-    if (quickAgentPopupOpening || quickAgentCollapseTimer) return
-    if (Number(event?.clicks) >= 2 && isQuickAgentPointInsideMarker(point)) void openQuickAgentBubble(point)
-  })
-  hook.on('click', (event) => {
-    const point = quickAgentCurrentPoint(event)
-    if (!quickAgentSettings.enabled || !quickAgentHookStarted || !quickAgentIsInBackground()) return
-    if (quickAgentFileDialogOpen || quickAgentPopupOpen || quickAgentPopupOpening || quickAgentCollapseTimer) return
-    if (Number(event?.button) === 1 && Number(event?.clicks) >= 2 && isQuickAgentPointInsideMarker(point)) {
-      quickAgentLastPoint = point
-      void openQuickAgentBubble(point)
-    }
+    if (quickAgentCollapseTimer || Number(event?.button) !== 1 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!isQuickAgentPointInsideMarker(point)) return
+    quickAgentHold = { point, timer: setTimeout(() => {
+      quickAgentHold = null
+      if (!quickAgentHookStarted || !quickAgentIsInBackground() || !isQuickAgentPointInsideMarker(point)) return
+      if (!isQuickAgentHoldWithinTolerance(point, quickAgentCurrentPoint(event))) return
+      quickAgentWaitingForRelease = true
+      void openQuickAgentBubble(point).catch((error) => {
+        appendDesktopDiagnostic('quick-agent-open-failed', { message: error?.message || String(error) })
+        collapseQuickAgentBubble()
+      })
+    }, QUICK_AGENT_HOLD_MS) }
   })
 }
 
@@ -1066,6 +1162,7 @@ function startQuickAgentHook() {
 }
 
 function stopQuickAgentHook() {
+  cancelQuickAgentHold()
   if (!quickAgentHookStarted || !quickAgentHook) return
   try { quickAgentHook.stop() } catch (error) {
     appendDesktopDiagnostic('quick-agent-hook-stop-failed', { message: error?.message || String(error) })
@@ -1074,6 +1171,7 @@ function stopQuickAgentHook() {
 }
 
 function applyQuickAgentSettings(input) {
+  const previous = quickAgentSettings
   quickAgentSettings = normalizeQuickAgentSettings(input)
   if (!quickAgentSettings.enabled) {
     stopQuickAgentClipboardImageMonitor()
@@ -1089,7 +1187,12 @@ function applyQuickAgentSettings(input) {
   }
   if (quickAgentSettings.includeClipboard) startQuickAgentClipboardImageMonitor()
   else stopQuickAgentClipboardImageMonitor()
+  if (previous.agentId !== quickAgentSettings.agentId || previous.agentName !== quickAgentSettings.agentName || previous.includeClipboard !== quickAgentSettings.includeClipboard) {
+    cancelQuickAgentHold()
+    collapseQuickAgentBubble()
+  }
   createQuickAgentWindow()
+  quickAgentSendToOverlay('automnia:quick-agent-context', { agentRarity: quickAgentSettings.agentRarity, appearance: quickAgentSettings.appearance, appearanceOnly: true })
   updateQuickAgentSurface()
   return quickAgentDesktopStatus(true)
 }
@@ -1123,8 +1226,18 @@ ipcMain.on('automnia:quick-agent-file-dialog', (event, input) => {
   quickAgentFileDialogOpen = input === true
 })
 
+ipcMain.handle('automnia:quick-agent-refresh', async (event) => {
+  if (!quickAgentWindow || event.sender !== quickAgentWindow.webContents || !quickAgentPopupOpen || !quickAgentSettings.includeClipboard) return { ok: false, message: 'Clipboard sharing is off.' }
+  const generation = quickAgentOpenGeneration
+  const captureRevision = ++quickAgentCaptureRevision
+  const context = await readQuickAgentClipboardContext(generation, false)
+  if (generation !== quickAgentOpenGeneration || captureRevision !== quickAgentCaptureRevision || !quickAgentPopupOpen) return { ok: false, message: 'Clipboard changed. Try again.' }
+  quickAgentSendToOverlay('automnia:quick-agent-context', { ...context, captureRevision, replaceCapture: true, contextPending: false })
+  return { ok: true }
+})
+
 ipcMain.handle('automnia:quick-agent-submit', async (event, input = {}) => {
-  if (!quickAgentWindow || event.sender !== quickAgentWindow.webContents || !quickAgentSettings.enabled || !quickAgentSettings.agentId) {
+  if (!quickAgentPopupOpen || !quickAgentWindow || event.sender !== quickAgentWindow.webContents || !quickAgentSettings.enabled || !quickAgentSettings.agentId) {
     return { ok: false, message: 'The cursor agent is not available. Open Automnia settings to reconnect it.' }
   }
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isLoading()) {

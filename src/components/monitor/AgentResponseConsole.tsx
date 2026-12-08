@@ -8,22 +8,22 @@ import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { ArrowDownIcon } from '@phosphor-icons/react/dist/csr/ArrowDown'
+import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
 import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
-import { PaperclipIcon } from '@phosphor-icons/react/dist/csr/Paperclip'
-import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
-import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
 import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
-import { CopyResponseButton } from './CopyResponseButton'
-import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
+import { AgentConversationWork } from './AgentConversationWork'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
@@ -49,9 +49,11 @@ import { useLicense } from '../../context/useLicense'
 import { useAuth } from '../../context/useAuth'
 import { useUserProfileAvatar } from '../../hooks/useUserProfileAvatar'
 import { redactDiagnosticText } from '../../utils/diagnosticRedaction'
+import { copyText } from '../../utils/copyText'
 import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { resolveUserProfileIdentity } from '../../utils/userProfileAvatar'
 import { agentPortraitSrc } from '../../utils/portrait'
+import { describeAgentModel } from '../../utils/agentModelDisplay'
 import { runOutcomeLabel } from '../../utils/runOutcome'
 import { failureRecoveryForKind, type FailureRecovery, type FailureRecoveryAction } from '../../utils/failureRecovery'
 import { createSseFrameParser } from '../../utils/sseStream'
@@ -84,7 +86,12 @@ import { monitorVoiceActivity } from '../../speech/voiceActivity'
 import { Badge, Button, IconButton, StatusChip } from '../ui'
 import type { BadgeTone } from '../ui'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
+import { ChatModelMenu } from './ChatModelMenu'
+import { CONSOLE_THINKING_LABELS, readConsoleThinking, saveConsoleThinking, subscribeToConsoleThinking, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
+import { BookmarkButton, Bookmarks } from '../bookmarks/Bookmarks'
+import { ChatJumpToLatest, ChatPromptHistory } from './ChatNavigationControls'
 import './command-console-jump-latest.css'
+import './agent-chat-refinements.css'
 import './attachment-tray.css'
 import {
   CONSOLE_PREFS_CHANGED_EVENT,
@@ -92,7 +99,6 @@ import {
   saveConsolePreferences,
 } from '../settings/workspaceSettings'
 
-const AttachmentPicker = lazy(() => import('./AttachmentPicker'))
 const RARITY_RING: Record<string, string> = {
   legendary: 'ring-[#f2cc62]/55',
   epic: 'ring-[#b895d6]/45',
@@ -183,16 +189,6 @@ type OnlineSpeechTranscriptionPayload = {
   text: string
   model: string
   provider: 'openai' | 'google'
-}
-
-function timeAgo(ts: string) {
-  const now = Date.now()
-  const then = new Date(ts).getTime()
-  const sec = Math.floor((now - then) / 1000)
-  if (sec < 60) return 'just now'
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`
-  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`
-  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
 function messageClock(ts: string) {
@@ -452,7 +448,9 @@ function isRuntimeNoticeTransport(value?: string) {
 const gatewayStartupNarrativePattern = /(?:\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b|\b(?:opening|dispatching|preparing|starting|setting up|creating|waiting for|connecting to|checking|initiali[sz]ing|retrying)\b.{0,100}\b(?:gateway|agent workspace|workspace|runtime session|provider route|agent session)\b|\b(?:gateway|runtime session)\b.{0,100}\b(?:runtime|initiali[sz]ation|startup|turn admission|admission|before connecting|setup)\b|\b(?:runtime ready|provider route confirmed|gateway route ready|preparing agent workspace|gateway admission)\b.{0,100}\b(?:dispatching|agent turn|provider|credits|workspace|session)?\b)/i
 
 function withoutGatewayStartupNarrative(text: string) {
-  return text.split('\n').filter((line) => !gatewayStartupNarrativePattern.test(line.trim())).join('\n').trim()
+  const lines = text.trim().split('\n')
+  const first = lines.findIndex((line) => line.trim() && !gatewayStartupNarrativePattern.test(line.trim()))
+  return first < 0 ? '' : lines.slice(first).join('\n')
 }
 
 type ResponseCta = Omit<FailureRecovery, 'action'> & { action?: FailureRecoveryAction | 'cancel-queued' }
@@ -515,6 +513,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const avatar = meta?.portrait || ''
   const name = meta?.name || entry.agentId
   const [queueClockMs, setQueueClockMs] = useState(() => Date.now())
+  const [queueEditorOpen, setQueueEditorOpen] = useState(false)
   useEffect(() => {
     if (!entry.streaming || entry.transport !== 'command-console-queue') return
     const initialTick = window.setTimeout(() => setQueueClockMs(Date.now()), 0)
@@ -541,11 +540,6 @@ const ResponseMessage = memo(function ResponseMessage({
   const avatarRing = RARITY_RING[rarity] ?? RARITY_RING.common
   const replyText = entry.response
   const hasContent = replyText.trim().length > 0
-  const modelId = entry.modelId || meta?.model?.primary || ''
-  const modelLabel = compactModelLabel(modelId)
-  const modelTitle = modelId.toLowerCase().startsWith('automnia-cloud/')
-    ? automniaRelayModelLabel(modelId)
-    : modelId
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
   const firstTokenLabel = formatMs(firstTokenMs)
@@ -565,20 +559,15 @@ const ResponseMessage = memo(function ResponseMessage({
     entry.tokenCountEstimate && entry.tokenCountEstimate > 0 ? 'Usage metered in Automnia credits' : '',
     transport ? `Transport: ${transport}` : '',
   ].filter(Boolean).join(' / ')
-  const clockTitle = `${messageTimestampTitle(entry.timestamp)} / ${timeAgo(entry.timestamp)}`
   const responseTimeLabel = messageClock(entry.timestamp)
-  const visibleReplyText = withoutGatewayStartupNarrative(replyText)
+  const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(replyText) : replyText.trim()
   const startupStatusOnly = hasContent && !visibleReplyText
-  const showAcceptedWork = entry.streaming && (Boolean(entry.runtimeNoticeActive) || startupStatusOnly)
-  const bodyText = showAcceptedWork ? '' : hasContent ? visibleReplyText || replyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
+  const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
+  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
-  const progressText = ''
-  const displayText = bodyText || progressText
-  const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : progressText ? 'progress' : entry.ok ? 'empty' : 'blocked'
-  // eslint-disable-next-line react-hooks/purity -- Brief entrance and reveal windows use the current wall clock.
+  const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : entry.ok ? 'empty' : 'blocked'
+  // eslint-disable-next-line react-hooks/purity -- Limit entrance motion to newly arrived messages.
   const renderNow = Date.now()
-  const recentlyCompleted = Boolean(entry.completedAt && renderNow - timestampMs(entry.completedAt) < 5000)
-  const animateResponse = (hasContent && (entry.streaming || (entry.ok && recentlyCompleted))) || Boolean(progressText && entry.streaming)
   const cascadeIndex = Math.min(index, 5)
 
   return (
@@ -591,7 +580,7 @@ const ResponseMessage = memo(function ResponseMessage({
       data-queue-stale={staleQueued ? 'true' : 'false'}
       data-runtime-notice={runtimeNoticeActive ? 'true' : 'false'}
       style={{ '--response-cascade-index': cascadeIndex, animationDelay: `${cascadeIndex * 36}ms` } as CSSProperties}
-      className="dy-command-message group/message relative overflow-hidden border border-white/[0.055] bg-[linear-gradient(180deg,rgba(255,255,255,0.035),rgba(255,255,255,0.018))] p-4 transition-all duration-200 hover:bg-white/[0.045] hover:border-white/[0.09] border-l-[3px]"
+      className="dy-command-message group/message relative overflow-hidden border border-white/[0.055] p-4 transition-colors duration-150 border-l-[3px]"
     >
       <div className="dy-command-message-header mb-2">
         <div className={`dy-command-message-avatar relative h-10 w-10 shrink-0 overflow-hidden rounded-xl ring-1 shadow-lg ring-offset-1 ring-offset-slate-950 ${avatarRing}`}>
@@ -615,38 +604,24 @@ const ResponseMessage = memo(function ResponseMessage({
               <span className="dy-command-agent-role">System queue notice</span>
             )}
           </div>
-          {(modelLabel || displayRole) && (
+          {displayRole && (
             <p className="dy-command-agent-context">
-              {modelLabel && <span className="dy-command-message-model" title={`Model: ${modelTitle}`}>{modelLabel}</span>}
-              {modelLabel && displayRole && <i aria-hidden="true">·</i>}
-              {displayRole && <span className="dy-command-agent-role" title={displayRole}>{displayRole}</span>}
+              <span className="dy-command-agent-role" title={displayRole}>{displayRole}</span>
             </p>
           )}
         </div>
-        <div className="dy-command-message-runtime">
-          {hasContent && <CopyResponseButton text={replyText} />}
-        </div>
       </div>
 
-      {!entry.streaming && workedMs > 0 ? (
-        <details className="dy-work-duration">
-          <summary>Worked for {formatShortElapsed(workedMs)}</summary>
-          <AgentResponseActivityTimeline
-            events={entry.activity || []}
-            progressLines={(entry.progressLines || []).filter((line) => !gatewayStartupNarrativePattern.test(line))}
-            streaming={false}
-            agentName={displayName}
-          />
-          <span>{statusText}</span>
-        </details>
-      ) : (
-        <AgentResponseActivityTimeline
-          events={entry.activity || []}
-          progressLines={(entry.progressLines || []).filter((line) => !gatewayStartupNarrativePattern.test(line))}
-          streaming={entry.streaming === true}
-          agentName={displayName}
-        />
-      )}
+      <AgentConversationWork
+        responseId={entry.id}
+        agentId={entry.agentId}
+        events={entry.activity}
+        progressLines={entry.progressLines}
+        streaming={entry.streaming === true}
+        writing={Boolean(entry.streaming && displayText)}
+        elapsed={workedMs}
+        agentName={displayName}
+      />
 
       {displayText ? (
         <div className="dy-command-message-body-wrap relative">
@@ -656,7 +631,7 @@ const ResponseMessage = memo(function ResponseMessage({
               data-body-state={bodyState}
               aria-live="off"
             >
-              <StreamedResponseMarkdown key={hasContent ? 'response' : 'progress'} text={displayText} animate={animateResponse} streaming={entry.streaming === true && hasContent} />
+              <StreamedResponseMarkdown text={displayText} streaming={entry.streaming === true && hasContent} />
             </div>
           </div>
         </div>
@@ -667,13 +642,19 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       )}
 
-      {!entry.streaming && <AgentResponseCodeChanges events={entry.activity || []} />}
+      {entry.activity?.length ? <AgentResponseCodeChanges events={entry.activity} streaming={entry.streaming === true} /> : null}
 
-      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{name}: {statusText}.</span>
-      {entry.transport === 'command-console-queue' && <QueuedFollowupControls id={entry.id} position={entry.queuePosition || 0} depth={entry.queueDepth || 0} />}
+      {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
+      {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
+        id={entry.id}
+        position={entry.streaming && queuePositionLabel ? entry.queuePosition || 0 : 0}
+        depth={entry.queueDepth || 0}
+        onEditOpenChange={setQueueEditorOpen}
+      />}
       <details className="dy-chat-response-details">
         <summary>
-          Response details
+          <CaretRightIcon weight="bold" className="dy-chat-details-caret" aria-hidden="true" />
+          Details
           {terminalStop ? <span className="dy-command-message-outcome-text">{statusText}</span> : status !== 'complete' && !isWorkingStatus && (
             <Badge
               className="dy-command-message-status"
@@ -689,22 +670,12 @@ const ResponseMessage = memo(function ResponseMessage({
         </summary>
       <AgentResponseModelDetails model={meta?.model} />
       <div className="dy-command-message-meta" aria-label="Response details">
-        {(responseTimeLabel || firstTokenLabel) && (
+        {firstTokenLabel && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--performance" aria-label="Response timing">
-            {responseTimeLabel && (
-              <Badge className="dy-command-message-chip dy-command-message-chip--metric is-info" title={clockTitle} tone="info" size="micro">
-                <span className="dy-command-message-chip-label">Time</span>
-                <strong className="dy-command-message-chip-value">
-                  <time dateTime={entry.timestamp}>{responseTimeLabel}</time>
-                </strong>
-              </Badge>
-            )}
-            {firstTokenLabel && (
-              <Badge className="dy-command-message-chip dy-command-message-chip--metric is-info" title="Time to first visible output" tone="info" size="micro">
-                <span className="dy-command-message-chip-label">First</span>
-                <strong className="dy-command-message-chip-value">{firstTokenLabel}</strong>
-              </Badge>
-            )}
+            <Badge className="dy-command-message-chip dy-command-message-chip--metric is-info" title="Time to first visible output" tone="info" size="micro">
+              <span className="dy-command-message-chip-label">First</span>
+              <strong className="dy-command-message-chip-value">{firstTokenLabel}</strong>
+            </Badge>
           </div>
         )}
 
@@ -770,6 +741,11 @@ const ResponseMessage = memo(function ResponseMessage({
         )}
       </div>
 
+      {!entry.streaming && entry.ok && entry.transport !== 'command-console-queue' && visibleReplyText && (
+        <div className="dy-chat-response-bookmark">
+          <BookmarkButton kind="response" sourceId={entry.id} title={`${displayName} · ${responseTimeLabel}`} text={visibleReplyText} />
+        </div>
+      )}
       </details>
 
       {cta && (
@@ -841,6 +817,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   const [failedAvatarSrc, setFailedAvatarSrc] = useState('')
   const avatarFailed = failedAvatarSrc === avatarSrc
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const editButtonRef = useRef<HTMLButtonElement | null>(null)
   const resendSubmittedRef = useRef(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -849,8 +826,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   const copyMessage = async () => {
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     try {
-      if (window.automniaDesktop?.copyText) await window.automniaDesktop.copyText(prompt)
-      else await navigator.clipboard.writeText(prompt)
+      await copyText(prompt)
       setCopyStatus('copied')
     } catch {
       setCopyStatus('error')
@@ -861,6 +837,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   const cancelEdit = () => {
     setDraft(prompt)
     setEditing(false)
+    requestAnimationFrame(() => editButtonRef.current?.focus({ preventScroll: true }))
   }
   const resend = () => {
     const clean = draft.trim()
@@ -908,13 +885,13 @@ const UserPromptMessage = memo(function UserPromptMessage({
             </>
           ) : (
             <>
-              <time dateTime={timestamp} title={messageTimestampTitle(timestamp)}>{messageClock(timestamp)}</time>
               <button type="button" className="dy-chat-user-icon" data-moment-copy={copyStatus} aria-label={copyStatus === 'copied' ? 'Message copied' : 'Copy message'} title={copyStatus === 'copied' ? 'Copied' : 'Copy message'} onClick={copyMessage}>
                 {copyStatus === 'copied'
                   ? <CheckIcon className="dy-phosphor" weight="bold" aria-hidden="true" />
                   : <CopyIcon className="dy-phosphor" aria-hidden="true" />}
               </button>
               <button
+                ref={editButtonRef}
                 type="button"
                 className="dy-chat-user-icon"
                 aria-label="Edit and send your message"
@@ -926,13 +903,14 @@ const UserPromptMessage = memo(function UserPromptMessage({
             </>
           )}
         </div>
-        <span className="dy-chat-user-copy-status" role="status">{copyStatus === 'copied' ? 'Message copied' : copyStatus === 'error' ? 'Could not copy message' : ''}</span>
+        <span className="dy-chat-user-copy-status" role="status">{copyStatus === 'copied' ? 'Copied' : copyStatus === 'error' ? 'Could not copy message' : ''}</span>
       </div>
       <div className="dy-chat-user-avatar" role="img" aria-label="Your profile picture">
         {avatarSrc && !avatarFailed
           ? <img src={avatarSrc} alt="" onError={() => setFailedAvatarSrc(avatarSrc)} />
           : <span aria-hidden="true">{avatarName || 'U'}</span>}
       </div>
+      <time className="dy-chat-user-time" dateTime={timestamp} title={messageTimestampTitle(timestamp)}>{messageClock(timestamp)}</time>
     </article>
   )
 })
@@ -962,7 +940,9 @@ const ResponseMessages = memo(function ResponseMessages({
     else turns.set(id, { id, prompt: entry.prompt, timestamp: entry.timestamp, entries: [{ entry, index }] })
   })
 
-  return <>{[...turns.values()].map((turn) => {
+  return <>{[...turns.values()].map((turn, index, orderedTurns) => {
+    const turnDate = new Date(turn.timestamp)
+    const startsDay = !Number.isNaN(turnDate.getTime()) && (index === 0 || turnDate.toDateString() !== new Date(orderedTurns[index - 1].timestamp).toDateString())
     const targetIds = [...new Set(turn.entries.map(({ entry }) => entry.agentId))]
     const orderedEntries = [...turn.entries].sort((left, right) => {
       const leftHasOutput = Boolean(left.entry.response.trim())
@@ -976,7 +956,9 @@ const ResponseMessages = memo(function ResponseMessages({
       return outputVisibleAt(left.entry) - outputVisibleAt(right.entry) || left.index - right.index
     })
     return (
-      <div key={turn.id} className="dy-chat-turn">
+      <Fragment key={turn.id}>
+      {startsDay && <div className="dy-chat-day"><time dateTime={turn.timestamp}>{turnDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</time></div>}
+      <div className="dy-chat-turn">
         {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} imagePreviews={imagePreviewsByTurn[turn.id]} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
         {orderedEntries.map(({ entry, index }) => {
           const meta = agentMetaById.get(entry.agentId)
@@ -998,6 +980,7 @@ const ResponseMessages = memo(function ResponseMessages({
           )
         })}
       </div>
+      </Fragment>
     )
   })}</>
 })
@@ -1050,6 +1033,10 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const [responseQuery, setResponseQuery] = useState('')
   const [historySearchOpen, setHistorySearchOpen] = useState(false)
   const [isFullScreen, setIsFullScreen] = useState(false)
+  const [modelSelectorAgentId, setModelSelectorAgentId] = useState('')
+  const modelSelectorAnchorRef = useRef<HTMLButtonElement | null>(null)
+  const modelSelectorId = useId()
+  const closeModelSelector = useCallback(() => setModelSelectorAgentId(''), [])
   const [parallelAgentChat, setParallelAgentChat] = useState(() => readConsolePreferences().parallelAgentChat)
   const [responseLimit, setResponseLimit] = useState(MESSAGE_RENDER_LIMIT)
   const [followingLatest, setFollowingLatest] = useState(true)
@@ -1066,6 +1053,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const [userAvatar] = useUserProfileAvatar(userProfileIdentity)
   const userAvatarName = account?.email?.trim().charAt(0).toUpperCase() || license?.email?.trim().charAt(0).toUpperCase() || 'U'
   const agents = useNexusStore((s) => s.agents)
+  const updateAgentModel = useNexusStore((s) => s.updateAgentModel)
   const selectedAgentIds = useNexusStore((s) => s.selectedAgentIds)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const confirmedPartyIds = useNexusStore((s) => s.confirmedPartyIds)
@@ -1102,7 +1090,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const [isUploading, setIsUploading] = useState(false)
   const [fileDragActive, setFileDragActive] = useState(false)
   const fileDragDepth = useRef(0)
-  const [attachmentPickerOpen, setAttachmentPickerOpen] = useState(false)
   const [messageActionId, setMessageActionId] = useState('')
   const [messageActionError, setMessageActionError] = useState('')
   const [activeRunActionId, setActiveRunActionId] = useState('')
@@ -1220,7 +1207,10 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const { status: runtimeSummaryStatus, refresh: refreshRuntimeSummary } = useRuntimeSummaryStatus(isActive ? 5_000 : 0)
   const gatewayStability = runtimeSummaryStatus?.gateway.stability ?? null
   const gatewayStartupNotice = useMemo(
-    () => buildGatewayStartupNotice(runtimeSummaryStatus),
+    () => {
+      const notice = buildGatewayStartupNotice(runtimeSummaryStatus)
+      return runtimeSummaryStatus?.gateway.state === 'starting' && notice?.state === 'working' ? null : notice
+    },
     [runtimeSummaryStatus],
   )
   const gatewayStabilityTitleText = useMemo(() => gatewayStabilityTitle(gatewayStability), [gatewayStability])
@@ -1300,10 +1290,14 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       if (!trimmed || seen.has(trimmed)) continue
       seen.add(trimmed)
       history.push(trimmed)
+      if (history.length === MAX_PROMPT_HISTORY) break
     }
     return history
   }, [responses, storedPromptHistory])
-  const promptHistoryIndexRef = useRef(-1)
+  const [recentPromptsOpen, setRecentPromptsOpen] = useState(false)
+  const composerHintId = useId()
+  const promptHistoryRef = useRef<{ index: number; draft: string; entries: string[] } | null>(null)
+  const pendingPromptCaret = useRef<number | null>(null)
   const pendingDraftWrite = useRef<{ key: string; value: string } | null>(null)
   const draftWriteTimer = useRef<number | undefined>(undefined)
   const flushDraftWrite = useCallback(() => {
@@ -1330,20 +1324,34 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     if (!value.trim()) flushDraftWrite()
     else if (draftWriteTimer.current === undefined) draftWriteTimer.current = window.setTimeout(flushDraftWrite, 160)
   }, [draftStorageKey, flushDraftWrite])
-  const resetPromptHistory = () => {
-    promptHistoryIndexRef.current = -1
-  }
   useEffect(() => {
-    resetPromptHistory()
+    promptHistoryRef.current = null
+    pendingPromptCaret.current = null
   }, [draftStorageKey])
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    const caret = pendingPromptCaret.current
+    if (!textarea || caret === null || recentPromptsOpen) return
+    pendingPromptCaret.current = null
+    textarea.focus({ preventScroll: true })
+    textarea.setSelectionRange(caret, caret)
+  }, [prompt, recentPromptsOpen])
   const restorePromptHistoryEntry = (value: string) => {
+    pendingPromptCaret.current = value.length
     setPrompt(value)
-    window.requestAnimationFrame(() => {
-      const textarea = textareaRef.current
-      if (!textarea) return
-      textarea.focus({ preventScroll: true })
-      textarea.setSelectionRange(value.length, value.length)
-    })
+  }
+  const navigatePromptHistory = (direction: -1 | 1) => {
+    const history = promptHistoryRef.current || { index: -1, draft: prompt, entries: promptHistory }
+    const index = Math.max(-1, Math.min(history.index + direction, history.entries.length - 1))
+    if (index === history.index) return
+    promptHistoryRef.current = index < 0 ? null : { ...history, index }
+    restorePromptHistoryEntry(index < 0 ? history.draft : history.entries[index])
+  }
+  const insertRecentPrompt = (value: string) => {
+    promptHistoryRef.current = null
+    setRecentPromptsOpen(false)
+    const current = prompt.trimEnd()
+    restorePromptHistoryEntry(current ? `${current}\n\n${value}` : value)
   }
   const rememberPrompt = (value: string) => {
     const trimmed = value.trim()
@@ -1449,21 +1457,19 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const hiddenResponseCount = responseHistory.total - visibleDisplayedResponses.length
   const historySearchPending = responseQuery !== deferredResponseQuery
   const agentReplyInFlight = chatBusyAgents.length > 0 || visibleDisplayedResponses.some((entry) => entry.streaming)
-  const hasAgentStartedReply = chatHistoryResponses.some((entry) => entry.streaming && Boolean(entry.response.trim()))
   const replyingAgentNames = useMemo(() => {
-    const names = new Set(chatBusyAgents.map((agent) => agent.name))
-    for (const entry of visibleDisplayedResponses) {
-      if (!entry.streaming || entry.transport === 'command-console-queue') continue
+    const names = new Set<string>()
+    for (const entry of chatHistoryResponses) {
+      if (!entry.streaming || entry.transport === 'command-console-queue' || !entry.response.trim()) continue
       names.add(agentById.get(entry.agentId)?.name || entry.agentId)
     }
     return [...names].filter(Boolean)
-  }, [agentById, chatBusyAgents, visibleDisplayedResponses])
-  const replyAction = hasAgentStartedReply ? 'writing' : 'preparing'
+  }, [agentById, chatHistoryResponses])
   const replyBelowLabel = replyingAgentNames.length === 1
-    ? `${replyingAgentNames[0]} is ${replyAction} a reply below`
+    ? `${replyingAgentNames[0]} is writing a reply below`
     : replyingAgentNames.length === 2
-      ? `${replyingAgentNames[0]} and ${replyingAgentNames[1]} are ${replyAction} replies below`
-      : `${replyingAgentNames.length} agents are ${replyAction} replies below`
+      ? `${replyingAgentNames[0]} and ${replyingAgentNames[1]} are writing replies below`
+      : `${replyingAgentNames.length} agents are writing replies below`
   const followToLatest = useCallback(() => {
     const list = listRef.current
     if (!list || !stickToBottomRef.current || userScrollActiveRef.current || scrollbarDragActiveRef.current || smoothFollowFrameRef.current !== null) return
@@ -1572,6 +1578,22 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const voiceBusy = voicePhase !== 'idle'
   const canSend = Boolean(prompt.trim() || uploadedAttachments.length) && !isUploading && !voiceBusy && !hardBlockedSendReason
   const composerPlaceholder = hardBlockedSendReason || queuedSendReason || 'Message your agent…'
+  const composerModelAgent = armedTargets.length === 1 ? armedTargets[0] : null
+  const modelSelectorOpen = Boolean(composerModelAgent && modelSelectorAgentId === composerModelAgent.id)
+  const activeModelId = composerModelAgent?.effectiveModel?.primary || composerModelAgent?.model?.primary
+  const activeModelLabel = activeModelId ? describeAgentModel(activeModelId).modelLabel : 'Default model'
+  const activeThinkingLevel = useSyncExternalStore<ConsoleThinkingLevel>(subscribeToConsoleThinking, () => composerModelAgent ? readConsoleThinking(composerModelAgent.id) : 'auto', () => 'auto')
+  const saveComposerModel = async (primary: string) => {
+    if (!composerModelAgent) throw new Error('Select one agent to configure its model.')
+    const fallbacks = (composerModelAgent.model?.fallbacks || []).filter((id) => id !== primary)
+    const result = await apiRequest<{ model?: { primary?: string; fallbacks?: string[] } }>(
+      `/api/party/agent/${encodeURIComponent(composerModelAgent.id)}/model`,
+      { method: 'POST', timeoutMs: 60_000, body: { primary, fallbacks } },
+    )
+    if (!result.ok) throw new Error(apiErrorMessage(result.error))
+    updateAgentModel(composerModelAgent.id, result.data.model || { primary, fallbacks })
+    void useNexusStore.getState().syncPartyOverview()
+  }
   const streamLabel: Record<ConsoleStreamState, string> = {
     connecting: 'Connecting',
     live: 'Live',
@@ -1762,9 +1784,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     followToLatest()
   }, [followToLatest, visibleDisplayedResponses, responses])
 
-  // StreamedResponseMarkdown reveals text on its own animation frames. Those
-  // renders do not update this component's response arrays, so keep the newest
-  // text visible by following changes to the rendered conversation turns too.
+  // Follow height changes caused by expanding activity and loading attachments.
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list || typeof ResizeObserver === 'undefined') return
@@ -1897,21 +1917,25 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     if (!textarea) return
 
     const scrollTop = textarea.scrollTop
+    textarea.style.overflowY = 'hidden'
     textarea.style.height = 'auto'
-    const maxHeight = Math.max(96, Math.min(280, Math.floor((window.visualViewport?.height || window.innerHeight) * 0.34)))
-    const nextHeight = Math.min(textarea.scrollHeight, maxHeight)
-    textarea.style.height = `${nextHeight}px`
-    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden'
+    textarea.style.height = `${textarea.scrollHeight}px`
+    if (textarea.scrollHeight > textarea.clientHeight) textarea.style.overflowY = 'auto'
     textarea.scrollTop = scrollTop
   }, [])
 
   useLayoutEffect(() => {
     resizeComposerTextarea()
-  }, [prompt, resizeComposerTextarea])
+  }, [prompt, composerPlaceholder, isActive, isFullScreen, resizeComposerTextarea])
 
   useEffect(() => {
+    const viewport = window.visualViewport
     window.addEventListener('resize', resizeComposerTextarea)
-    return () => window.removeEventListener('resize', resizeComposerTextarea)
+    viewport?.addEventListener('resize', resizeComposerTextarea)
+    return () => {
+      window.removeEventListener('resize', resizeComposerTextarea)
+      viewport?.removeEventListener('resize', resizeComposerTextarea)
+    }
   }, [resizeComposerTextarea])
 
   useEffect(() => {
@@ -2388,6 +2412,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     buildAgentAttachmentMessage(draftPrompt, attachments)
 
   const clearInput = () => {
+    promptHistoryRef.current = null
     setPrompt('')
     for (const attachment of uploadedAttachments) if (attachment.preview) URL.revokeObjectURL(attachment.preview)
     setUploadedAttachments([])
@@ -2428,7 +2453,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       setMessageActionError(hardBlockedSendReason)
       return
     }
-    if (queuedSendReason) setMessageActionError('Queued turn will start automatically when the addressed lane is free.')
 
     const attachmentFingerprint = uploadedAttachments.map((entry) => entry.id).join(',')
     const sendFingerprint = `${draftRouteKey}\u0000${draftPrompt}\u0000${attachmentFingerprint}`
@@ -2698,7 +2722,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}
       onKeyDown={(event) => {
-        if (!responses.length || event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (!responses.length || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
           event.preventDefault()
           if (historySearchOpen) historySearchInputRef.current?.focus({ preventScroll: true })
@@ -2729,7 +2753,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             </span>
             <div className="min-w-0">
               <h2 className="dy-command-console__title">
-                Workspace
+                Agent Chat
               </h2>
               <div className="dy-chat-connection">
               <StatusChip
@@ -2827,9 +2851,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 icon={isFullScreen ? <CornersInIcon className="dy-phosphor" aria-hidden="true" /> : <CornersOutIcon className="dy-phosphor" aria-hidden="true" />}
               />
             </div>
-            <div className="dy-command-console__quick-links-row" data-quick-links-root>
+            <div className="dy-command-console__quick-links-row gap-2">
+              <Bookmarks className="dy-command-console__quick-links-button" />
               <Button
                 id="agent-chat-quick-links-trigger"
+                data-quick-links-root
                 variant="quiet"
                 size="compact"
                 className="dy-command-console__quick-links-button"
@@ -2863,7 +2889,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           onClick={() => { clearSelectedAgents(); setChatRemovedPartyIds([]) }}
         >
           <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
-            ◈
+            <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
             {profileVoiceTarget?.kind === 'party' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
           </span>
           <span className="dy-chat-profile__name">Party</span>
@@ -3179,6 +3205,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           {responseQuery.trim() && <span role="status" className="basis-full text-[12px] text-slate-400">{historySearchPending ? 'Searching conversation…' : `${responseHistory.total} ${responseHistory.total === 1 ? 'match' : 'matches'} in retained conversation`}</span>}
         </div>
       )}
+      <div className="dy-chat-transcript">
       <div
         ref={listRef}
         onScroll={handleMessageScroll}
@@ -3186,6 +3213,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         onPointerDown={handleMessagePointerDown}
         onMouseDown={handleMessagePointerDown}
         role="log"
+        tabIndex={0}
         aria-live="polite"
         aria-relevant="additions text"
         aria-label="Command console responses"
@@ -3220,9 +3248,14 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           markPortraitFailed={markPortraitFailed} restartGatewayFromMessage={restartGatewayFromMessage} cancelQueuedTurnFromMessage={cancelQueuedTurnFromMessage}
           messageActionId={messageActionId} hostedCreditsFirst={hostedCreditsFirst} onResendPrompt={resendEditedPrompt} userAvatar={userAvatar} userAvatarName={userAvatarName} />
       </div>
+      {!followingLatest && <ChatJumpToLatest unread={unreadResponseCount} replyLabel={replyingAgentNames.length ? replyBelowLabel : ''} onJump={() => {
+        listRef.current?.focus({ preventScroll: true })
+        scrollToLatest()
+      }} />}
+      </div>
 
       {uploadError && (
-        <div className="dy-command-upload-error shrink-0">
+        <div className="dy-command-upload-error shrink-0" role="alert">
           {uploadError}
         </div>
       )}
@@ -3245,24 +3278,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         <Button size="compact" variant="quiet" onClick={() => { setRetryRecording(null); setVoiceError(''); setVoiceStatus('Recording discarded.') }}>Discard recording</Button>
       </div>}
       {/* Input area */}
-      <div className="dy-command-jump-latest" aria-hidden={followingLatest}>
-        {!followingLatest && <>
-          {replyingAgentNames.length > 0 && <div className="dy-chat-reply-below" role="status" aria-live="polite" aria-atomic="true">
-            <span className="dy-chat-reply-below__label">{replyBelowLabel}</span>
-            <span className="dy-chat-reply-below__bubble" aria-hidden="true">
-              <i /><i /><i />
-            </span>
-          </div>}
-          <IconButton
-            className="dy-command-jump-latest__button"
-            variant="quiet"
-            size="compact"
-            aria-label={`Jump to latest messages${unreadResponseCount ? `, ${unreadResponseCount} new` : ''}`}
-            onClick={scrollToLatest}
-            icon={<ArrowDownIcon className="dy-phosphor" weight="bold" aria-hidden="true" />}
-          />
-        </>}
-      </div>
       <div className="dy-command-composer shrink-0"
         data-file-drag-active={fileDragActive ? 'true' : 'false'}
         onDragEnter={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); fileDragDepth.current += 1; setFileDragActive(true) } }}
@@ -3289,7 +3304,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     alt={`Preview of ${uploadedAttachment.file.name}`}
                     loading="lazy"
                     decoding="async"
-                    className="h-16 max-w-[200px] rounded-xl border border-white/[0.08] object-cover shadow-lg"
+                    className="h-24 max-h-[14dvh] max-w-[200px] rounded-xl border border-white/[0.08] object-cover shadow-lg"
                   />
                 ) : (
                   <div
@@ -3335,25 +3350,25 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               autoFocus={isFullScreen}
               value={prompt}
               aria-label="Command console message"
+              aria-describedby={composerHintId}
+              aria-keyshortcuts="Enter Alt+ArrowUp Alt+ArrowDown"
               onChange={(e) => {
-                resetPromptHistory()
+                promptHistoryRef.current = null
+                pendingPromptCaret.current = null
                 setPrompt(e.target.value)
               }}
               onKeyDown={(e) => {
                 // Enter can commit an input-method composition; it must not
                 // submit the message while the user is still choosing text.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' && promptHistory.length) {
+                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && promptHistory.length) {
                   e.preventDefault()
-                  e.stopPropagation()
-                  const nextIndex = Math.min(promptHistoryIndexRef.current + 1, promptHistory.length - 1)
-                  promptHistoryIndexRef.current = nextIndex
-                  restorePromptHistoryEntry(promptHistory[nextIndex])
+                  navigatePromptHistory(e.key === 'ArrowUp' ? 1 : -1)
                   return
                 }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
-                  void handleSend()
+                  if (!e.repeat) void handleSend()
                 }
               }}
               placeholder={composerPlaceholder}
@@ -3365,12 +3380,10 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
 
           <div className="dy-command-composer__toolbar">
             <div className="dy-command-composer__tools">
-              <Button size="compact" variant="quiet" leadingIcon={<PaperclipIcon className="dy-phosphor" aria-hidden="true" />} disabled={isUploading} onClick={openAttachmentPicker} title="Upload files from your computer">
-                Browse
-              </Button>
-              <Button size="compact" variant="quiet" leadingIcon={<FilesIcon className="dy-phosphor" aria-hidden="true" />} disabled={isUploading} onClick={() => setAttachmentPickerOpen(true)} title="Choose and preview attachments">Preview files</Button>
-              {attachmentPickerOpen && <Suspense fallback={<span role="status" className="text-xs text-slate-400">Loading picker…</span>}><AttachmentPicker availableSlots={Math.max(0, 8 - uploadedAttachments.length)} remainingBytes={Math.max(0, 100 * 1024 * 1024 - Object.values(attachmentDrafts).flat().reduce((total, entry) => total + entry.file.size, 0))} onClose={() => setAttachmentPickerOpen(false)} onAdd={(files) => { addAttachments(files); setAttachmentPickerOpen(false) }} /></Suspense>}
-              <ProjectFolderControl compact targetAgentIds={armedTargets.map((agent) => agent.id)} targetScopeLabel="Active party" />
+              <IconButton aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={16} weight="bold" />} />
+              <ProjectFolderControl compact targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
+              <IconButton aria-label="Recent prompts" aria-haspopup="dialog" aria-expanded={recentPromptsOpen} title="Recent prompts (Alt+↑ / Alt+↓)" size="compact" variant="quiet" className="dy-chat-recent-trigger" disabled={!promptHistory.length || isUploading} onClick={() => setRecentPromptsOpen(true)} icon={<ClockCounterClockwiseIcon className="dy-phosphor" aria-hidden="true" />} />
+              {recentPromptsOpen && <ChatPromptHistory entries={promptHistory} onClose={() => setRecentPromptsOpen(false)} onInsert={insertRecentPrompt} />}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -3404,6 +3417,23 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             </div>
 
             <div className="dy-command-composer__actions">
+              {composerModelAgent && <button
+                type="button"
+                ref={modelSelectorAnchorRef}
+                id={composerHintId}
+                className="dy-chat-composer-hint"
+                aria-label={`Model and thinking level for ${composerModelAgent.name}`}
+                aria-haspopup="dialog"
+                aria-expanded={modelSelectorOpen}
+                aria-controls={modelSelectorId}
+                data-dialog-popover-trigger
+                title={`Change ${composerModelAgent.name}'s model and thinking level`}
+                onClick={() => setModelSelectorAgentId(modelSelectorOpen ? '' : composerModelAgent.id)}
+              >
+                <span>{activeModelLabel}</span>
+                <span className="dy-chat-composer-hint__thinking">{CONSOLE_THINKING_LABELS[activeThinkingLevel]}</span>
+                <CaretRightIcon aria-hidden="true" />
+              </button>}
               {isUploading && <Button size="compact" variant="quiet" onClick={() => uploadController.current?.abort()}>Cancel upload</Button>}
               <IconButton
                 aria-label={voicePhase === 'recording' ? 'Stop recording and transcribe' : 'Start voice dictation'}
@@ -3455,5 +3485,18 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       </div>
     </section>
   )
-  return fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel
+  return <>
+    {fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel}
+    {modelSelectorOpen && composerModelAgent && modelSelectorAnchorRef.current && <ChatModelMenu
+      id={modelSelectorId}
+      anchor={modelSelectorAnchorRef.current}
+      model={composerModelAgent.model?.primary || ''}
+      effectiveModel={composerModelAgent.effectiveModel?.primary || ''}
+      modelLabel={activeModelLabel}
+      thinking={activeThinkingLevel}
+      onClose={closeModelSelector}
+      onThinkingChange={(level) => saveConsoleThinking(composerModelAgent.id, level)}
+      onModelChange={saveComposerModel}
+    />}
+  </>
 }

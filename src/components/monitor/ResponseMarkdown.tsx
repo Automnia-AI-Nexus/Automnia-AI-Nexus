@@ -1,7 +1,9 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { safeMarkdownUrl } from '../../utils/markdownUrl'
-import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
+import { ResponseCodeBlock } from './ResponseCodeBlock'
+import { diffPreview, patchFiles, type DiffRow } from './responseDiff'
+import { useStreamedReplyText } from './chatTextMotion'
 
 function inline(text: string): ReactNode {
   if (text.length > 16_384) return text
@@ -60,6 +62,18 @@ function readList(lines: string[], start: number, depth = 0): { block: ReactNode
   return { block: first.ordered ? <ol key={start} start={first.number} className="my-2 list-decimal space-y-1 pl-5">{items}</ol> : <ul key={start} className="my-2 list-disc space-y-1 pl-5">{items}</ul>, next: index }
 }
 
+const fencePattern = /^\s*(`{3,}|~{3,})([\w+-]*)\s*$/
+const headingPattern = /^(#{1,6})\s+(.+)$/
+
+function isFenceEnd(line: string, marker: string) {
+  const trimmed = line.trim()
+  return trimmed.length >= marker.length && [...trimmed].every((character) => character === marker[0])
+}
+
+const MarkdownLine = memo(function MarkdownLine({ text, separator }: { text: string; separator: boolean }) {
+  return <span>{separator && '\n'}{inline(text)}</span>
+})
+
 export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text: string }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   if (lines.length > 2000) return <div className="whitespace-pre-wrap break-words">{text}</div>
@@ -68,19 +82,21 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text:
     const line = lines[index]
     const key = index
     if (!line.trim()) { index += 1; continue }
-    const fence = line.match(/^\s*(`{3,}|~{3,})([\w+-]*)\s*$/)
+    const fence = line.match(fencePattern)
     if (fence) {
       const body: string[] = []
       index += 1
-      while (index < lines.length && !lines[index].trim().startsWith(fence[1])) body.push(lines[index++])
+      while (index < lines.length && !isFenceEnd(lines[index], fence[1])) body.push(lines[index++])
       if (index < lines.length) index += 1
-      blocks.push(<figure key={key} className="my-3 min-w-0 overflow-hidden rounded-lg border border-white/15 bg-black/30">
-        {fence[2] && <figcaption className="border-b border-white/10 px-3 py-1.5 font-mono text-[11px] text-slate-400">{fence[2]}</figcaption>}
-        <pre tabIndex={0} aria-label={fence[2] ? `${fence[2]} code` : 'Code'} className="max-w-full overflow-x-auto whitespace-pre p-3 font-mono text-[12px] leading-relaxed text-slate-200"><code>{body.join('\n')}</code></pre>
-      </figure>)
+      const code = body.join('\n')
+      const files = /^(?:diff|patch)$/i.test(fence[2]) ? patchFiles(code) : []
+      const rows = files.flatMap((file): DiffRow[] => file.path && file.diff.rows.length
+        ? [{ kind: 'hunk', text: file.path }, ...file.diff.rows] : file.diff.rows)
+      const diff = rows.length ? diffPreview(rows.slice(0, 160), rows.length > 160 || files.some((file) => file.diff.shortened)) : undefined
+      blocks.push(<ResponseCodeBlock key={key} label={diff ? 'Diff' : fence[2] || 'Code'} text={code} diff={diff} copyLabel={diff ? 'Copy diff' : 'Copy code'} />)
       continue
     }
-    const heading = line.match(/^(#{1,6})\s+(.+)$/)
+    const heading = line.match(headingPattern)
     if (heading) { blocks.push(<div key={key} role="heading" aria-level={Math.min(6, heading[1].length + 2)} className="mb-2 mt-4 font-semibold text-slate-100">{inline(heading[2])}</div>); index += 1; continue }
     if (listLine(line)) {
       const list = readList(lines, index)
@@ -89,90 +105,21 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text:
       continue
     }
     if (line.startsWith('> ')) { blocks.push(<blockquote key={key} className="my-2 border-l-2 border-cyan-300/30 pl-3 text-slate-400">{inline(line.slice(2))}</blockquote>); index += 1; continue }
-    blocks.push(<p key={key} className="my-2 whitespace-pre-wrap break-words">{inline(line)}</p>)
+    const paragraph = [line]
     index += 1
+    while (index < lines.length && lines[index].trim() && !fencePattern.test(lines[index]) && !headingPattern.test(lines[index]) && !listLine(lines[index]) && !lines[index].startsWith('> ')) paragraph.push(lines[index++])
+    blocks.push(<p key={key} className="my-2 whitespace-pre-wrap break-words">{paragraph.map((part, offset) => <MarkdownLine key={offset} text={part} separator={offset > 0} />)}</p>)
   }
-  return <div className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{blocks}</div>
+  return <div className="dy-reply-markdown min-w-0 whitespace-normal [overflow-wrap:anywhere]">{blocks}</div>
 })
 
 export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
   text,
-  animate,
   streaming,
 }: {
   text: string
-  animate: boolean
   streaming: boolean
 }) {
-  const [visibleText, setVisibleText] = useState(() => animate ? '' : text)
-  const visibleTextRef = useRef(visibleText)
-  const [reducedMotion, setReducedMotion] = useState(() =>
-    typeof window !== 'undefined' && (document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches))
-
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const update = () => setReducedMotion(document.documentElement.dataset.duiMotion === 'reduced' || media.matches)
-    window.addEventListener(UI_SETTINGS_APPLIED_EVENT, update)
-    media.addEventListener('change', update)
-    update()
-    return () => {
-      window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, update)
-      media.removeEventListener('change', update)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!animate || reducedMotion) {
-      visibleTextRef.current = text
-      const frame = window.requestAnimationFrame(() => setVisibleText(text))
-      return () => window.cancelAnimationFrame(frame)
-    }
-    if (!text.startsWith(visibleTextRef.current)) {
-      visibleTextRef.current = text
-      const frame = window.requestAnimationFrame(() => setVisibleText(text))
-      return () => window.cancelAnimationFrame(frame)
-    }
-    if (visibleTextRef.current === text) return
-    // Buffered replies can arrive all at once. Do not keep a complete answer
-    // hidden behind several seconds of artificial typing animation.
-    if (text.length - visibleTextRef.current.length > 2048) {
-      visibleTextRef.current = text
-      const frame = window.requestAnimationFrame(() => setVisibleText(text))
-      return () => window.cancelAnimationFrame(frame)
-    }
-
-    let frame = 0
-    let lastFrameAt = performance.now()
-    const revealNext = (now: number) => {
-      const current = visibleTextRef.current
-      const remaining = text.length - current.length
-      if (remaining <= 0) return
-
-      // Keep normal streamed chunks feeling immediate. If a buffered response
-      // arrives all at once, accelerate the reveal so long answers do not stall.
-      const charactersPerSecond = Math.min(800, Math.max(90, remaining * 0.7))
-      const frameDelta = Math.max(1, now - lastFrameAt)
-      let end = Math.min(text.length, current.length + Math.max(1, Math.floor(frameDelta * charactersPerSecond / 1000)))
-      const lastIncluded = text.charCodeAt(end - 1)
-      const nextCodePoint = text.charCodeAt(end)
-      if (lastIncluded >= 0xD800 && lastIncluded <= 0xDBFF && nextCodePoint >= 0xDC00 && nextCodePoint <= 0xDFFF) end += 1
-
-      const next = text.slice(0, end)
-      visibleTextRef.current = next
-      setVisibleText(next)
-      lastFrameAt = now
-      if (end < text.length) frame = window.requestAnimationFrame(revealNext)
-    }
-
-    frame = window.requestAnimationFrame(revealNext)
-    return () => window.cancelAnimationFrame(frame)
-  }, [animate, text, reducedMotion])
-
-  const revealing = visibleText !== text
-  return (
-    <div className="dy-command-response-markdown" data-typing={revealing ? 'true' : 'false'}>
-      <ResponseMarkdown text={visibleText} />
-      {(streaming || revealing) && <span className="dy-command-response-caret" aria-hidden="true" />}
-    </div>
-  )
+  const visibleText = useStreamedReplyText(text, streaming)
+  return <div className="dy-command-response-markdown" data-streaming={streaming}><ResponseMarkdown text={visibleText} /></div>
 })

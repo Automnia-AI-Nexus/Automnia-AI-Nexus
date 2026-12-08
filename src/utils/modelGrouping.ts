@@ -105,7 +105,7 @@ const isOpenAiCodexSubscriptionModel = (modelId: string) => {
   return /^(openai|openai-codex|codex)$/i.test(provider) && /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
 }
 
-const modelProviderForGrouping = (model: ModelOptionLike) => {
+export const modelProviderForGrouping = (model: ModelOptionLike) => {
   if (isOpenAiCodexSubscriptionModel(model.id)) return 'openai'
   const explicitProvider = clean(model.provider).toLowerCase()
   const idProvider = splitModelId(model.id).provider

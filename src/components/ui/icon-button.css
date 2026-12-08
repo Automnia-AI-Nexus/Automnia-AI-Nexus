@@ -1,6 +1,7 @@
 .dui-icon-button {
-  --dui-icon-button-accent: var(--accent-cyan);
-  --dui-icon-button-bg: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  flex-shrink: 0;
+  --dui-icon-button-accent: var(--accent-primary);
+  --dui-icon-button-bg: transparent;
   --dui-icon-button-border: var(--border-default);
   --dui-icon-button-text: var(--text-secondary);
 
@@ -23,13 +24,15 @@
     transform 160ms ease;
 }
 
-.dui-icon-button:hover:not(:disabled) {
+.dui-icon-button[aria-disabled="true"] { color: var(--text-disabled); opacity: .68; cursor: not-allowed; }
+
+.dui-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: color-mix(in srgb, var(--dui-icon-button-accent) 56%, var(--border-default));
-  background: color-mix(in srgb, var(--surface-3) 82%, var(--dui-icon-button-accent) 18%);
+  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.dui-icon-button:active:not(:disabled) {
+.dui-icon-button:active:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
 
@@ -60,9 +63,13 @@
   --dui-icon-button-text: var(--text-muted);
 }
 
+.dui-icon-button--variant-quiet:hover:not(:disabled) { border-color: transparent; background: transparent; }
+.dui-icon-button--variant-quiet:is([aria-pressed="true"], [aria-expanded="true"]) { color: var(--accent-primary); }
+
 .dui-icon-button--variant-danger {
   --dui-icon-button-accent: var(--accent-red);
-  --dui-icon-button-bg: color-mix(in srgb, var(--accent-red) 10%, var(--surface-2));
+  --dui-icon-button-bg: transparent;
+  --dui-icon-button-text: var(--accent-red);
   --dui-icon-button-border: color-mix(in srgb, var(--accent-red) 42%, var(--border-default));
 }
 

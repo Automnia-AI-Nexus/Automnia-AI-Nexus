@@ -30,7 +30,7 @@ import {
 } from '../../utils/licenseEntitlement'
 import { useLicense } from '../../context/useLicense'
 
-interface AvailableModel {
+export interface AvailableModel {
   id: string
   alias: string
   provider: string
@@ -153,7 +153,7 @@ const isAutomniaPaidTierModel = (modelId: string) =>
 const isAllowedAutomniaHostedModel = (modelId: string, frontierAllowed: boolean) =>
   isAutomniaCreditsModelId(modelId) || (frontierAllowed && isAutomniaPaidTierModel(modelId))
 
-const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: string[], creditsOnly = false, frontierAllowed = false) => {
+export const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: string[], creditsOnly = false, frontierAllowed = false) => {
   const merged = new Map<string, AvailableModel>()
   const allowedCatalog = creditsOnly
     ? [
@@ -175,7 +175,7 @@ const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: strin
   return Array.from(merged.values())
 }
 
-async function fetchModelSelectorModels() {
+export async function fetchModelSelectorModels() {
   const cached = modelSelectorModelsCache && modelSelectorModelsCache.expiresAt > Date.now() ? modelSelectorModelsCache.value : null
   if (cached) return cached
   if (modelSelectorModelsRequest) return modelSelectorModelsRequest

@@ -1,6 +1,7 @@
 import type { AgentActivityEvent } from '../../types/nexus'
 
-export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; command: string; input: string; output: string; failed: boolean; finished: boolean; truncated: boolean }
+export type WorkOutcome = 'active' | 'done' | 'failed' | 'cancelled' | 'skipped'
+export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
 export type WorkGroup = { kind: 'commands' | 'files' | 'browser' | 'approvals' | 'tools'; items: WorkItem[] }
 export type WorkPart = { kind: 'commentary'; id: string; text: string } | { kind: 'group'; id: string; group: WorkGroup }
 
@@ -25,7 +26,7 @@ function isStatusEvent(type: string) {
 }
 
 function isSetupStatus(value: string) {
-  return /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing the request|starting the request|agent started working|tool work started)\.?$/i.test(value)
+  return /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent started working|tool work started)\.?$/i.test(value)
     || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b/i.test(value)
     || /^(?:i(?:'ll| will) (?:get started|take a look|look into that|begin|start working)|let me (?:get started|take a look|look into that|begin|start))\.?$/i.test(value)
     || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat|gateway (?:turn )?admission|preparing (?:the )?(?:agent )?workspace|preparing (?:the )?gateway runtime|gateway.{0,80}(?:startup|turn admission|admission|initiali[sz](?:e|ing|ation)|preparing))\b/i.test(value)
@@ -39,8 +40,9 @@ function isToolNarration(value: string) {
 export function statusUpdatesForWork(events: AgentActivityEvent[], progressLines: string[]): string[] {
   const workLabels = new Set(events.filter((event) => isWorkEvent(event.type.toLowerCase())).map((event) => event.label.trim()))
   const progress = progressLines.map((line) => line.trim()).filter((line) => line && !/\brun_status\b/i.test(line) && !workLabels.has(line) && !isToolNarration(line))
-  const source = progress.length
-    ? progress
+  const meaningfulProgress = progress.filter((line) => !isSetupStatus(line))
+  const source = meaningfulProgress.length
+    ? meaningfulProgress
     : events.filter((event) => isStatusEvent(event.type.toLowerCase())).map((event) => event.label.trim()).filter(Boolean)
   const updates = source.filter((line) => !isSetupStatus(line) && !isToolNarration(line))
   return updates.filter((line, index) => index === 0 || line !== updates[index - 1]).slice(-12)
@@ -55,12 +57,45 @@ function value(payload: Record<string, unknown>, ...keys: string[]) {
   return ''
 }
 
+export function workEventOutcome(event: AgentActivityEvent): WorkOutcome {
+  const type = event.type.toLowerCase()
+  const state = value(event.payload || {}, 'state', 'status', 'phase').toLowerCase()
+  const exitCode = event.payload?.exitCode ?? event.payload?.exit_code
+  if (event.severity === 'error' || event.payload?.ok === false || (typeof exitCode === 'number' && exitCode !== 0) || /\.(?:error|fail|failed|failure|blocked|denied)$/.test(type) || /^(?:error|fail|failed|failure|blocked|denied)$/.test(state)) return 'failed'
+  if (/\.(?:cancelled|canceled|aborted)$/.test(type) || /^(?:cancelled|canceled|aborted)$/.test(state)) return 'cancelled'
+  if (/\.skipped$/.test(type) || state === 'skipped') return 'skipped'
+  if (/\.(?:finished|complete|completed|done|succeeded|success|allowed)$/.test(type) || /^(?:done|complete|completed|finished|success|successful|succeeded|ok|result|end|allowed)$/.test(state)) return 'done'
+  return 'active'
+}
+
+/** Preserve structured tool payloads, including false/zero results, in disclosures. */
+function detailValue(payload: Record<string, unknown>, ...keys: string[]) {
+  for (const key of keys) {
+    const candidate = payload[key]
+    if (candidate === undefined || candidate === null || candidate === '') continue
+    if (typeof candidate === 'string') return candidate.trim()
+    try { return JSON.stringify(candidate, null, 2) } catch { /* Try another field. */ }
+  }
+  return ''
+}
+
+function inputCommand(input: string) {
+  try {
+    const parsed: unknown = JSON.parse(input)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? value(parsed as Record<string, unknown>, 'command', 'cmd', 'commandLine', 'shellCommand') : ''
+  } catch { return '' }
+}
+
 function inputTarget(input: string) {
   if (!input) return ''
   try {
     const parsed: unknown = JSON.parse(input)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return ''
-    return value(parsed as Record<string, unknown>, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename')
+    const source = parsed as Record<string, unknown>
+    const path = value(source, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename')
+    const patch = value(source, 'patch', 'diff', 'input')
+    return path || (/^(?:\*\*\* (?:Update|Add|Delete) File: |\+\+\+ b\/)(.+)$/m.exec(patch)?.[1] || '')
   } catch {
     return ''
   }
@@ -105,37 +140,40 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     if (!/^(tool|command|file|browser|approval)\./.test(type)) continue
     const payload = event.payload || {}
     const name = value(payload, 'toolName', 'tool', 'name')
-    const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand')
+    const input = detailValue(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
+    const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand') || inputCommand(input)
     const kind: WorkGroup['kind'] = command || type.startsWith('command.') || /(^|[._-])(exec|shell|command)($|[._-])/i.test(name)
       ? 'commands' : type.startsWith('file.') || /^(read|write|edit|apply_patch)$/i.test(name) ? 'files' : type.startsWith('browser.') || /browser/i.test(name) ? 'browser' : type.startsWith('approval.') ? 'approvals' : 'tools'
     // parentId identifies the containing activity, not this tool invocation.
     // Using it as a fallback merges unrelated calls from the same parent.
     const toolId = value(payload, 'toolId', 'toolCallId')
     const existing = toolId ? byId.get(toolId) : undefined
-    const failed = event.severity === 'error' || /\.(error|fail|failed|failure|blocked|denied)$/.test(type)
-    const state = value(payload, 'state', 'status', 'phase').toLowerCase()
-    const finished = failed || /\.(finished|complete|completed|done|succeeded|success|allowed)$/.test(type) || /^(done|complete|completed|finished|success|successful|succeeded|ok|result|end|allowed)$/.test(state)
+    const outcome = workEventOutcome(event)
+    const failed = outcome === 'failed'
+    const finished = outcome !== 'active'
     if (existing) {
       existing.description ||= event.label.trim()
-      existing.timestamp ||= event.timestamp
+      if (!existing.timestamp || Date.parse(event.timestamp) < Date.parse(existing.timestamp)) existing.timestamp = event.timestamp
       existing.command ||= command
-      existing.input ||= value(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
+      existing.input ||= input
       existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
-      existing.output = value(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
+      // Late start/replay frames must not replace a terminal result with stale output.
+      if (!existing.finished || finished) existing.output = detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
       existing.failed ||= failed
+      if (failed || (!existing.finished && finished)) existing.outcome = outcome
       existing.finished ||= finished
+      if (finished) existing.finishedAt ||= event.timestamp
       existing.truncated ||= payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandOutputTruncated === true || payload.commandTruncated === true
       continue
     }
     const action = value(payload, 'toolAction', 'action', 'operation', 'verb')
-    const input = value(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
     const item: WorkItem = {
       id: event.id, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
       action: workAction(kind, type, name, action),
-      target: value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(input),
-      description: event.label.trim(), timestamp: event.timestamp, command,
+      target: value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || inputTarget(input),
+      description: event.label.trim(), timestamp: event.timestamp, finishedAt: finished ? event.timestamp : undefined, command,
       input,
-      output: value(payload, 'toolOutput', 'commandOutput', 'output', 'result'), failed, finished,
+      output: detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result'), failed, finished, outcome,
       truncated: payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandOutputTruncated === true || payload.commandTruncated === true,
     }
     if (toolId) byId.set(toolId, item)
@@ -146,9 +184,20 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
   return parts
 }
 
+/** Show failed work without mutating the full history or changing lifecycle identities. */
+export function filterWorkParts(parts: WorkPart[], failuresOnly: boolean): WorkPart[] {
+  if (!failuresOnly) return parts
+  return parts.flatMap((part): WorkPart[] => {
+    if (part.kind === 'commentary') return []
+    const items = part.group.items.filter((item) => item.failed)
+    return items.length ? [{ ...part, group: { ...part.group, items } }] : []
+  })
+}
+
 
 export function workDuration(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return ''
+  if (ms < 1000) return `${Math.round(ms)}ms`
   const seconds = Math.max(1, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)

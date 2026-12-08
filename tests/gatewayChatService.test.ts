@@ -325,6 +325,17 @@ test('compactSession uses the canonical Gateway session key', async () => {
   harness.service.stopClient('test complete')
 })
 
+test('a stale session key cannot route a selected agent to another agent', async () => {
+  const harness = createHarness({ compactResult: { ok: true, compacted: true } })
+  await harness.service.compactSession({
+    agentId: 'agent-alpha', sessionId: 'session-compact',
+    requestedSessionKey: 'agent:agent-other:control-center:console',
+  })
+  const request = harness.requests.find((entry) => entry.method === 'sessions.compact')
+  assert.equal(isRecord(request?.params) && request.params.key, 'agent:agent-alpha:control-center:console')
+  harness.service.stopClient('test complete')
+})
+
 test('idle reconnect failures do not create unhandled readiness rejections and standby uses the existing client', async () => {
   const harness = createHarness()
   const original = await harness.service.ensureClient()

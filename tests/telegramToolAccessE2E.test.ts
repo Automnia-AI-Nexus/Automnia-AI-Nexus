@@ -91,7 +91,7 @@ test('Telegram main agent approval grants Full access and exposes the full tool 
       'interrupt', 'configure', 'reset',
     ])
 
-    const catalogResponse = await fetch(base + '/api/party/agent/main/tool-catalog')
+    const catalogResponse = await fetch(base + '/api/party/agent/main/tool-catalog?includePlugins=true')
     assert.equal(catalogResponse.status, 200)
     const catalog = await catalogResponse.json()
     assert.deepEqual(catalog.data.catalog.tools, ['read', 'exec', 'process', 'message', 'browser'])

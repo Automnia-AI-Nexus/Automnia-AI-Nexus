@@ -14,13 +14,15 @@
   flex-direction: column;
   width: min(100%, 720px);
   max-height: calc(100dvh - 32px);
+  max-block-size: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
-  background: var(--surface-1);
+  background: var(--surface-overlay);
   color: var(--text-primary);
   box-shadow: var(--shadow-panel);
+  animation: dui-dialog-enter var(--motion-duration-slow, 220ms) var(--motion-ease-out, ease-out) both;
 }
 .dui-dialog__header, .dui-dialog__footer {
   display: flex;
@@ -50,10 +52,14 @@
 .dui-dialog__close:hover:not(:disabled) { color: var(--text-primary); background: var(--surface-3); border-color: var(--border-default); }
 .dui-dialog__close:disabled { opacity: .5; cursor: not-allowed; }
 .dui-dialog__close--focus-visible, .dui-dialog__close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.dui-dialog__body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px; }
+.dui-dialog__body { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 16px; }
 .dui-dialog__footer { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid var(--border-soft); }
+.dui-dialog__footer > * { min-width: 0; max-width: 100%; }
+@media (max-width: 480px) { .dui-dialog__footer > .dui-button { flex: 1 1 140px; } }
+@keyframes dui-dialog-enter { from { opacity: .65; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+html[data-dui-motion="reduced"] .dui-dialog { animation: none !important; }
 @media (pointer: coarse) { .dui-dialog__close { flex-basis: 44px; min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .dui-dialog__close { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .dui-dialog__close { transition: none; } .dui-dialog { animation: none; } }
 
 .dui-modal-backdrop {
   overflow: auto;
@@ -61,14 +67,14 @@
 }
 
 html.dui-pro-overhaul .dui-modal-surface {
-  background: linear-gradient(var(--dui-form-bg-2, #13171c), var(--dui-form-bg, #090b0e)), #090b0e !important;
+  background: var(--surface-overlay) !important;
   border-color: var(--dui-form-border, var(--border-default)) !important;
   border-radius: var(--radius-xl) !important;
   box-shadow: var(--shadow-panel) !important;
 }
 
 html.dui-pro-overhaul .model-picker-popover {
-  background: linear-gradient(var(--dui-form-bg, #101317), var(--dui-form-bg, #101317)), #090b0e !important;
+  background: var(--surface-overlay) !important;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-panel);
   overscroll-behavior: contain;

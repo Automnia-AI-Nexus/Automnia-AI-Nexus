@@ -57,12 +57,12 @@ function fixture(context: test.TestContext, overrides: Partial<LightweightGatewa
 
 const flush = async () => { await Promise.resolve(); await Promise.resolve() }
 
-test('standby stays connected for simulated days while server ticks arrive; the next request uses the same socket', async (context) => {
+test('standby stays connected for two simulated weeks while server ticks arrive; the next request uses the same socket', async (context) => {
   context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   const { client, socket, hellos, closes } = fixture(context)
   socket.open()
   socket.response('connect', { policy: { tickIntervalMs: 30_000 } })
-  for (let tick = 1; tick <= 3 * 24 * 120; tick += 1) {
+  for (let tick = 1; tick <= 14 * 24 * 120; tick += 1) {
     context.mock.timers.tick(30_000)
     socket.event(tick)
   }

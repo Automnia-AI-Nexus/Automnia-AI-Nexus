@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('automniaQuickAgent', {
+  refresh: () => ipcRenderer.invoke('automnia:quick-agent-refresh'),
   onOpen: (listener) => {
     if (typeof listener !== 'function') return () => {}
     const wrapped = (_event, context) => listener(context)

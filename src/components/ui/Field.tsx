@@ -8,6 +8,7 @@ interface FieldControlProps {
   required?: boolean
   'aria-describedby'?: string
   'aria-invalid'?: boolean | 'true' | 'false'
+  'aria-errormessage'?: string
 }
 
 export interface FieldProps {
@@ -31,6 +32,7 @@ export function Field({ label, hint, error, required = false, className, childre
     required: isRequired,
     'aria-describedby': describedBy,
     'aria-invalid': error ? true : children.props['aria-invalid'],
+    'aria-errormessage': errorId || children.props['aria-errormessage'],
   })
 
   return (

@@ -12,26 +12,49 @@
       <div class="quick-agent__trail" aria-hidden="true">
         <span class="quick-agent__mark"><img id="automnia-mark" alt="" /></span>
       </div>
-      <section class="quick-agent__bubble" aria-label="Quick agent message" hidden>
+      <section class="quick-agent__bubble" role="dialog" aria-modal="true" aria-labelledby="quick-agent-title" hidden>
         <header class="quick-agent__header">
           <span class="quick-agent__header-mark"><img class="quick-agent__logo" alt="" /></span>
-          <span class="quick-agent__identity"><strong>Ask Automnia</strong><small id="agent-name">Quick agent</small></span>
-          <button class="quick-agent__close" type="button" aria-label="Close quick agent">×</button>
+          <div class="quick-agent__identity">
+            <h1 id="quick-agent-title">Cursor Agent</h1>
+            <p>To <strong id="agent-name">Selected agent</strong></p>
+          </div>
+          <button class="quick-agent__close" type="button" aria-label="Close quick agent" title="Close (Esc)">×</button>
         </header>
-        <div id="clipboard-context" class="quick-agent__context" hidden></div>
-        <div id="file-list" class="quick-agent__files" aria-label="Attached files" aria-live="polite"></div>
         <form id="quick-agent-form">
-          <textarea id="prompt" rows="3" maxlength="16000" placeholder="Ask your agent about anything on screen…" aria-label="Message your selected agent"></textarea>
-          <footer class="quick-agent__footer">
-            <span class="quick-agent__hint">Enter to send · Shift+Enter for a new line</span>
-            <span class="quick-agent__actions">
-              <button class="quick-agent__add" type="button" aria-label="Attach files" title="Attach files">+</button>
+          <div class="quick-agent__suggestions" aria-label="Quick prompts">
+            <button type="button" data-prompt="Explain this clearly.">Explain</button>
+            <button type="button" data-prompt="Summarize the key points.">Summarize</button>
+            <button type="button" data-prompt="Find the problem and suggest a fix.">Find a fix</button>
+            <button id="refresh-context" type="button" title="Read the current clipboard (Ctrl+Shift+V)">Capture clipboard</button>
+          </div>
+          <div class="quick-agent__composer">
+            <textarea id="prompt" rows="3" maxlength="16000" placeholder="What can I help you with?" aria-label="Message your selected agent" aria-describedby="quick-agent-shortcuts"></textarea>
+            <div class="quick-agent__attachments">
+              <div id="clipboard-context" class="quick-agent__context" hidden></div>
+              <div id="file-list" class="quick-agent__files" aria-label="Attached files" aria-live="polite"></div>
+            </div>
+            <div class="quick-agent__toolbar">
+              <button class="quick-agent__add" type="button" title="Choose files to attach">
+                <span class="quick-agent__plus" aria-hidden="true"></span>Attach files
+              </button>
               <input id="file-input" type="file" multiple hidden />
-              <button id="send-button" class="quick-agent__send" type="submit">Send</button>
-            </span>
+              <button id="send-button" class="quick-agent__send" type="submit" disabled>
+                <span id="send-label">Send</span><span class="quick-agent__arrow" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="quick-agent__drop" aria-hidden="true">Drop files to attach</div>
+          </div>
+          <p id="quick-agent-status" class="quick-agent__status" role="status"></p>
+          <footer class="quick-agent__footer">
+            <span id="quick-agent-shortcuts"><kbd>Enter</kbd> send <span aria-hidden="true">·</span> <kbd>Shift + Enter</kbd> new line</span>
+            <span id="composer-meter" aria-live="off"></span>
           </footer>
         </form>
-        <p id="quick-agent-status" class="quick-agent__status" role="status" hidden></p>
+      </section>
+      <section id="image-preview" class="quick-agent__image-preview" role="dialog" aria-modal="true" aria-label="Captured image preview" hidden>
+        <button id="close-preview" type="button" aria-label="Close image preview">×</button>
+        <img id="preview-image" alt="Full captured image" />
       </section>
     </main>
     <script src="quick-agent.js"></script>

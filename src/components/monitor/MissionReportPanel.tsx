@@ -7,6 +7,7 @@ import { apiErrorMessage, apiRequest } from '../../api/client'
 import type { MissionReport, MissionRun } from '../../types/nexus'
 import { missionDraftFromRecord } from '../../store/missionTemplateState'
 import { sanitizePartyIds } from '../../store/agentConfigState'
+import { copyText } from '../../utils/copyText'
 
 const COLLABORATION_LABELS: Record<string, string> = { hierarchical: 'Command', parallel: 'Parallel', specialist: 'Specialist', sequential: 'Relay', swarm: 'Swarm' }
 const SOURCE_LABELS: Record<string, string> = { 'runtime-responses': 'Agent runtime responses', 'mission-feed': 'Mission activity', mixed: 'Runtime responses and mission activity', none: 'No runtime evidence captured' }
@@ -41,6 +42,7 @@ export function MissionReportPanel() {
   const missionReports = useNexusStore((state) => state.missionReports)
   const missionHistory = useNexusStore((state) => state.missionHistory)
   const activeMission = useNexusStore((state) => state.activeMission)
+  const missionLaunchPending = useNexusStore((state) => state.missionLaunchPending)
   const agents = useNexusStore((state) => state.agents)
   const [selectedMissionId, setSelectedMissionId] = useRememberedState('report-mission', '')
   const [fetchedReports, setFetchedReports] = useState<Record<string, MissionReport>>({})
@@ -82,7 +84,7 @@ export function MissionReportPanel() {
   }, [effectiveMissionId, hasReport, retryAttempt])
 
   const copy = async (value: string) => {
-    try { await navigator.clipboard.writeText(value); setCopyNotice('Copied to clipboard.') }
+    try { await copyText(value); setCopyNotice('Copied to clipboard.') }
     catch { setCopyNotice('Could not access the clipboard. Select the visible text to copy it.') }
   }
   const downloadReport = () => {
@@ -95,7 +97,7 @@ export function MissionReportPanel() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
-  return <Panel title="Mission Report" className="min-h-[280px]" panelId="mission-report">
+  return <Panel title="Mission Report" className="min-h-[280px]" panelId="mission-report" action={<Bookmarks />}>
     {reportMissionIds.length > 0 && <label className="mb-4 block text-sm text-slate-300">
       Choose a mission
       <select className="mt-2 w-full min-w-0 rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-slate-100" value={effectiveMissionId} onChange={(event) => { setSelectedMissionId(event.target.value); setCopyNotice('') }}>
@@ -110,7 +112,7 @@ export function MissionReportPanel() {
           <p className="mt-1 text-xs text-slate-400">Generated {timestamp(report.generatedAt)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={!mission || activeMission?.status === 'running'} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100 disabled:opacity-40" onClick={() => {
+          <button type="button" disabled={!mission || missionLaunchPending || activeMission?.status === 'running'} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100 disabled:opacity-40" onClick={() => {
             const current = useNexusStore.getState()
             const draft = missionDraftFromRecord(mission)
             if (!draft || !mission || current.activeMission?.status === 'running' || current.missionLaunchPending) return
@@ -119,7 +121,6 @@ export function MissionReportPanel() {
           }}>Use as a new mission</button>
           <button type="button" className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100" onClick={downloadReport}>Download report</button>
           <BookmarkButton kind="mission" sourceId={report.missionId} title={mission?.title || 'Mission report'} text={JSON.stringify({ mission: mission || null, report }, null, 2)} />
-          <Bookmarks />
         </div>
       </div>
       <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">

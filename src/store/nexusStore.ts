@@ -11,7 +11,7 @@ import { CoordinationBus } from '../engine/CoordinationBus'
 import { MDSValidator } from '../engine/MDSValidator'
 import { DEFAULT_MISSION_DRAFT, SKILL_TREE, makeDormantState } from '../data/seeds'
 import { apiErrorMessage } from '../api/client'
-import { resolveInteractiveConsoleThinking } from './commandConsoleRuntimePolicy'
+import { resolveCommandConsoleThinking } from './commandConsoleRuntimePolicy'
 import {
   bufferedFromTurnPayload,
   modelIdFromParts,
@@ -1511,7 +1511,9 @@ export const useNexusStore = create<NexusState>()(
 
       const resolveRunPolicy = (aid: string, options: PromptRunOptions, promptText = '') => {
         const policy = get().agents.find((agent) => agent.id === aid)?.runtimePolicy
-        const thinking = options.thinking ?? (options.forceOpenClawRuntime === true ? resolveInteractiveConsoleThinking(promptText) : policy?.thinkingDefault ?? FAST_THINKING)
+        const thinking = options.forceOpenClawRuntime === true
+          ? resolveCommandConsoleThinking(aid, promptText, options.thinking)
+          : options.thinking ?? policy?.thinkingDefault ?? FAST_THINKING
         const fastMode = options.fastMode ?? policy?.fastModeDefault ?? FAST_MODE_DEFAULT
         const configuredTimeout = options.timeoutSeconds
           ?? (isLongWorkPrompt(promptText) ? Math.max(policy?.timeoutSeconds ?? 0, MISSION_DEFAULT_TIMEOUT_SECONDS) : policy?.timeoutSeconds)

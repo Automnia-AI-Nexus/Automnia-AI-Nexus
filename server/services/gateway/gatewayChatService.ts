@@ -1976,7 +1976,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   function gatewayChatSessionKey(agentId: string, sessionId: string, requestedSessionKey?: string | null, freshSession = false) {
     const requested = requestedSessionKey?.trim()
     if (requested) {
-      const base = requested.startsWith('agent:') ? requested : `agent:${agentId}:${requested}`
+      // Gateway routes by the agent prefix in the key, not by the separate
+      // agentId argument. Never let a stale key select another agent's folder.
+      const scoped = requested.replace(/^agent:[^:]+:/i, '')
+      const base = `agent:${agentId}:${scoped}`
       const current = requestedSessionGenerations.get(base)
       if (current?.sessionId === sessionId) return current.key
       // A reset changes the generation, not just the first message's route.

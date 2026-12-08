@@ -73,6 +73,7 @@
 .dui-badge__label,
 .dui-status-chip__label,
 .dui-status-chip__value {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -100,3 +101,6 @@
 .dui-status-chip__value {
   color: var(--dui-badge-text);
 }
+
+.dui-status-chip__label { flex: 0 1 auto; }
+.dui-status-chip__value { flex: 1 1 auto; }

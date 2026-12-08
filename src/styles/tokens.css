@@ -1,29 +1,45 @@
 :root {
   color-scheme: dark;
 
-  --surface-0: #030913;
-  --surface-1: #07111e;
-  --surface-2: #0b1828;
-  --surface-3: #102238;
-  --surface-overlay: rgba(4, 10, 18, 0.94);
+  /* One palette owns app chrome. Component themes consume these roles. */
+  --surface-0: #191d1f;
+  --surface-1: #202428;
+  --surface-2: #2a3032;
+  --surface-3: #333637;
+  --surface-overlay: #333637;
+  --surface-rail: #15191b;
+  --surface-field: #252b2d;
+  --surface-code: #191e20;
+  --surface-hover: #ffffff08;
+  --surface-selected: #a4d4c514;
 
-  --text-primary: #f4f8ff;
-  --text-secondary: #cbd7e8;
-  --text-muted: #a7b5c8;
-  --text-subtle: #8494aa;
-  --text-disabled: #5f6d7f;
+  --text-primary: #edf1ef;
+  --text-secondary: #cbd3cf;
+  --text-muted: #a6b2ac;
+  --text-subtle: #8d9993;
+  --text-disabled: #737f79;
 
-  --accent-cyan: #48e8ff;
-  --accent-blue: #58aaff;
+  --accent-primary: #a4d4c5;
+  --accent-primary-hover: #bce7db;
+  --accent-primary-ink: #15322a;
+  --accent-primary-rgb: 164, 212, 197;
+  --accent-cyan: var(--accent-primary);
+  --accent-blue: #8cb8cd;
   --accent-purple: #c084fc;
-  --accent-green: #4ade80;
-  --accent-yellow: #facc15;
-  --accent-red: #fb7185;
+  --accent-green: #91c9a5;
+  --accent-yellow: #dfc08e;
+  --accent-red: #e5a6a2;
+  --accent-info: #accbc7;
 
-  --border-soft: rgba(180, 210, 235, 0.12);
-  --border-default: rgba(180, 210, 235, 0.20);
-  --border-strong: rgba(72, 232, 255, 0.38);
-  --focus-ring: #7dd3fc;
+  --border-soft: #ffffff14;
+  --border-default: #ffffff24;
+  --border-strong: #ffffff40;
+  --border-0: var(--border-soft);
+  --border-1: var(--border-default);
+  --border-2: var(--border-strong);
+  --focus-ring: var(--accent-primary);
+  --focus-ring-shadow: #a4d4c526;
+  --focus-ring-fill: #a4d4c50d;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -45,9 +61,12 @@
   --control-padding-x: 14px;
   --icon-button-size: 36px;
 
-  --shadow-panel: 0 18px 54px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.045);
-  --shadow-panel-soft: 0 10px 32px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.035);
-  --shadow-glow: 0 0 24px rgba(72, 232, 255, 0.16);
+  --shadow-panel: 0 12px 32px #10131466;
+  --shadow-panel-soft: 0 6px 20px #10131440;
+  --shadow-glow: 0 0 16px #a4d4c51f;
+  --shadow-glow-cy: var(--shadow-glow);
+  --shadow-glow-am: none;
+  --shadow-glow-vl: none;
   --glow-opacity: 0.18;
 
   --motion-duration-instant: 0.001ms;
@@ -65,6 +84,25 @@
 html.dui-pro-overhaul,
 html.dui-cohesive-ui,
 html.dy-human-ui {
+  --dui-gray-0: var(--surface-0);
+  --dui-gray-1: var(--surface-1);
+  --dui-gray-2: var(--surface-2);
+  --dui-gray-accent: var(--accent-primary);
+  --dui-accent: var(--accent-primary);
+  --dui-accent-rgb: var(--accent-primary-rgb);
+  --dui-action-rgb: var(--accent-primary-rgb);
+  --dui-form-bg: var(--surface-field);
+  --dui-form-bg-2: var(--surface-field);
+  --dui-form-border: var(--border-default);
+  --dui-bg-2: var(--surface-1);
+  --dui-dim: var(--text-subtle);
+  --dui-blue: var(--accent-primary);
+  --dui-blue-soft: var(--accent-primary-hover);
+  --dui-cyan-soft: var(--accent-primary-hover);
+  --dui-blue-rgb: var(--accent-primary-rgb);
+  --dui-cyan-rgb: var(--accent-primary-rgb);
+  --dui-glow-blue: var(--shadow-glow);
+  --dui-glow-cyan: var(--shadow-glow);
   --dui-bg: var(--surface-0);
   --dui-canvas: var(--surface-1);
   --dui-panel: var(--surface-1);
@@ -94,11 +132,76 @@ html.dy-human-ui {
   --text-3: var(--text-subtle);
   --text-4: var(--text-disabled);
   --accent-cy: var(--accent-cyan);
-  --accent-bl: var(--accent-blue);
+  --accent-bl: var(--accent-primary);
   --accent-vl: var(--accent-purple);
   --accent-em: var(--accent-green);
   --accent-am: var(--accent-yellow);
+  --accent-ro: var(--accent-red);
+  /* Compatibility names are aliases, never independent palettes. */
+  --horizon-canvas: var(--surface-0);
+  --horizon-canvas-raised: var(--surface-1);
+  --horizon-surface: var(--surface-1);
+  --horizon-surface-raised: var(--surface-2);
+  --horizon-surface-hover: var(--surface-hover);
+  --horizon-panel: var(--surface-2);
+  --horizon-panel-solid: var(--surface-2);
+  --horizon-line: var(--border-default);
+  --horizon-line-strong: var(--border-strong);
+  --horizon-line-subtle: var(--border-soft);
+  --horizon-text: var(--text-primary);
+  --horizon-text-muted: var(--text-muted);
+  --horizon-text-faint: var(--text-subtle);
+  --horizon-accent: var(--accent-primary);
+  --horizon-accent-bright: var(--accent-primary-hover);
+  --horizon-accent-deep: var(--accent-primary-ink);
+  --horizon-accent-soft: var(--surface-selected);
+  --horizon-accent-wash: #a4d4c50a;
+  --horizon-success: var(--accent-green);
+  --horizon-warning: var(--accent-yellow);
+  --horizon-danger: var(--accent-red);
+  --horizon-focus: var(--focus-ring);
+  --dy-flat-nav-blue: var(--accent-primary);
+  --dy-flat-nav-blue-rgb: var(--accent-primary-rgb);
+  --dy-flat-shell-bg: var(--surface-0);
+  --dy-flat-shell-panel: var(--surface-1);
+  --dy-flat-shell-panel-2: var(--surface-2);
+  --dy-flat-shell-line: var(--border-default);
+  --dy-flat-shell-line-soft: var(--border-soft);
+  --operator-canvas: var(--surface-0);
+  --operator-surface-1: var(--surface-1);
+  --operator-surface-2: var(--surface-2);
+  --operator-surface-3: var(--surface-3);
+  --operator-line: var(--border-default);
+  --operator-line-strong: var(--border-strong);
+  --operator-text: var(--text-primary);
+  --operator-muted: var(--text-muted);
+  --operator-faint: var(--text-subtle);
+  --operator-focus: var(--focus-ring);
+  --operator-shadow: var(--shadow-panel-soft);
+  --operator-inset: none;
 }
+
+/* Appearance preferences change the shared roles, so every control follows. */
+html.dui-pro-overhaul[data-dui-accent-mode="no-blue"] {
+  --accent-primary: #c2ccc7;
+  --accent-primary-hover: #e0e7e3;
+  --accent-primary-ink: #202a25;
+  --accent-primary-rgb: 194, 204, 199;
+}
+html.dui-pro-overhaul[data-dui-accent-mode="ember"] {
+  --accent-primary: #e0bf88;
+  --accent-primary-hover: #f0d5ac;
+  --accent-primary-ink: #352a18;
+  --accent-primary-rgb: 224, 191, 136;
+}
+html.dui-pro-overhaul[data-dui-accent-mode="green"] {
+  --accent-primary: #a1d4b3;
+  --accent-primary-hover: #bde5ca;
+  --accent-primary-ink: #173323;
+  --accent-primary-rgb: 161, 212, 179;
+}
+html.dui-pro-overhaul[data-dui-form-chrome="obsidian"] { --surface-field: #161a1c; }
+html.dui-pro-overhaul[data-dui-form-chrome="warm"] { --surface-field: #302b26; }
 
 html.dui-pro-overhaul[data-dui-density="compact"] {
   --density-panel-padding: 12px;
@@ -127,19 +230,21 @@ html.dui-pro-overhaul[data-dui-motion="reduced"] {
 
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-high-contrast="true"],
 html.dui-pro-overhaul[data-dui-high-contrast="true"] {
-  --surface-0: #010409;
-  --surface-1: #050b14;
-  --surface-2: #0a1320;
-  --surface-3: #102033;
+  --surface-0: #101314;
+  --surface-1: #171b1d;
+  --surface-2: #252b2d;
+  --surface-3: #33393b;
+  --surface-overlay: #33393b;
+  --surface-field: #171b1d;
   --text-primary: #ffffff;
-  --text-secondary: #e2ebf7;
-  --text-muted: #c5d4e6;
-  --text-subtle: #adbed3;
-  --text-disabled: #8291a5;
-  --border-soft: rgba(220, 235, 255, 0.22);
-  --border-default: rgba(220, 235, 255, 0.34);
-  --border-strong: rgba(125, 211, 252, 0.74);
-  --focus-ring: #bae6fd;
+  --text-secondary: #e2eae6;
+  --text-muted: #c3d1ca;
+  --text-subtle: #afc0b7;
+  --text-disabled: #8e9e96;
+  --border-soft: #ffffff38;
+  --border-default: #ffffff57;
+  --border-strong: #c7f1e3bd;
+  --focus-ring: #c7f1e3;
   --dui-bg: var(--surface-0);
   --dui-canvas: var(--surface-1);
   --dui-panel: var(--surface-1);

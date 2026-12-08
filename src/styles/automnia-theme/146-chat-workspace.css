@@ -16,25 +16,55 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="cha
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat {
   display: flex !important;
   flex: 1 1 0 !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: none !important;
   min-width: 0 !important;
   min-height: 0 !important;
   overflow: hidden !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-workspace {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
+  display: flex !important;
+  flex: 1 1 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex-direction: column !important;
+  align-self: stretch !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[data-chat-panel="true"] {
+  display: flex !important;
+  flex: 1 1 0 !important;
   position: relative !important;
   inset: auto !important;
   z-index: auto !important;
   width: 100% !important;
+  max-width: none !important;
   height: 100% !important;
   min-height: 0 !important;
   max-height: none !important;
+}
+
+/* Keep the scroll and input surfaces full width. The chat content shares a
+   responsive measure inside those surfaces. */
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-messages {
+  width: 100% !important;
+  max-width: none !important;
+  align-self: stretch !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-message {
+  width: 100% !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-composer {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: none !important;
+  align-self: stretch !important;
 }
 
 /* Fullscreen is optional; it uses the same profile strip rather than taking

@@ -12,153 +12,244 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__head,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__path-row,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope {
+.dui-project-folder-control__panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  color-scheme: dark;
+}
+
+.dui-project-folder-control__panel.is-floating {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(560px, 78dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  border: 1px solid #ffffff1c;
+  border-radius: 14px;
+  background: var(--surface-overlay);
+  box-shadow: 0 9px 28px #13151680;
+}
+
+.dui-project-folder-control__head,
+.dui-project-folder-control__path-row {
   display: flex;
   align-items: center;
-  min-width: 0;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__head {
   justify-content: space-between;
-  gap: 10px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__head > div {
-  display: grid;
+  gap: 8px;
   min-width: 0;
-  gap: 2px;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__eyebrow {
-  color: #8fa49a;
-  font-size: 10px;
-  font-weight: 760;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__head strong {
-  overflow: hidden;
-  color: #e7f0eb;
-  font-size: 12px;
-  font-weight: 720;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__agent-count {
-  flex: 0 0 auto;
-  color: #9bdab6;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__path-row {
-  gap: 7px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__path {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  padding: 8px 9px;
-  border: 1px solid rgba(224, 236, 229, .10);
-  border-radius: 7px;
-  background: rgba(0, 0, 0, .22);
-  color: #b4c4ba;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__browse,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__apply,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button {
-  border: 1px solid rgba(224, 236, 229, .13);
-  border-radius: 7px;
-  background: rgba(255, 255, 255, .045);
-  color: #d9e5de;
-  cursor: pointer;
-  font-size: 10px;
-  font-weight: 720;
-  transition: border-color .16s ease, background .16s ease, color .16s ease, transform .16s ease;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__browse {
-  flex: 0 0 auto;
-  padding: 8px 10px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__browse:hover,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button:hover:not(:disabled) {
-  border-color: rgba(139, 212, 170, .38);
-  background: rgba(139, 212, 170, .09);
-  color: #effcf3;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope {
-  gap: 6px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button {
-  flex: 1 1 0;
-  min-width: 0;
-  padding: 7px 8px;
-  color: #95a69d;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button span {
-  margin-left: 4px;
-  color: #dce9e0;
-  font-family: var(--font-mono);
-  font-size: 9px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button.is-active {
-  border-color: rgba(139, 212, 170, .36);
-  background: rgba(139, 212, 170, .11);
-  color: #dcf8e6;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__scope button:disabled {
-  cursor: not-allowed;
-  opacity: .42;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__apply {
-  width: 100%;
-  padding: 9px 10px;
-  border-color: rgba(139, 212, 170, .33);
-  background: linear-gradient(135deg, rgba(139, 212, 170, .20), rgba(74, 142, 109, .14));
-  color: #e9fff0;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__apply:hover:not(:disabled) {
-  border-color: rgba(139, 212, 170, .56);
-  background: linear-gradient(135deg, rgba(139, 212, 170, .28), rgba(74, 142, 109, .20));
-  transform: translateY(-1px);
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__apply:disabled {
-  cursor: not-allowed;
-  opacity: .42;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__status {
-  min-height: 26px;
+.dui-project-folder-control__head h2 {
   margin: 0;
-  color: #84958c;
-  font-size: 10px;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.015em;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__input {
-  display: none;
+.dui-project-folder-control__views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 0 5px;
+  border-bottom: 1px solid #ffffff18;
+  background: transparent;
+}
+
+html.dui-pro-overhaul .dui-project-folder-control__panel .dui-project-folder-control__views button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px;
+  border: 0;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #b8c5bd !important;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+html.dui-pro-overhaul .dui-project-folder-control__panel .dui-project-folder-control__views button[aria-pressed="true"] {
+  background: transparent !important;
+  color: #c2e2d5 !important;
+  box-shadow: inset 0 -2px var(--accent-primary) !important;
+}
+
+html.dui-pro-overhaul .dui-project-folder-control__panel .dui-project-folder-control__views button[aria-pressed="false"]:hover:not(:disabled) {
+  color: #fff !important;
+  background: transparent !important;
+}
+
+.dui-project-folder-control__panel :is(button, select, summary):focus-visible,
+.dui-project-folder-control__agents label:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring, #a2e6bd);
+  outline-offset: 2px;
+}
+
+.dui-project-folder-control__field,
+.dui-project-folder-control__footer {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dui-project-folder-control__label {
+  color: #dfe8e2;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dui-project-folder-control__panel select,
+.dui-project-folder-control__path,
+.dui-project-folder-control__agents {
+  min-width: 0;
+  border: 1px solid #ffffff24;
+  border-radius: 7px;
+  background: transparent;
+  color: #e2e6e4;
+}
+
+.dui-project-folder-control__panel select {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 9px;
+  font: inherit;
+}
+
+.dui-project-folder-control__panel select:disabled {
+  opacity: .75;
+}
+
+.dui-project-folder-control__path {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 7px 9px;
+  overflow: hidden;
+  color: #c4d0c9;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dui-project-folder-control__path-row button {
+  flex: 0 0 auto;
+  min-height: 34px;
+}
+
+.dui-project-folder-control__agents {
+  display: grid;
+  max-height: 132px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+.dui-project-folder-control__agents label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dui-project-folder-control__agents label:hover,
+.dui-project-folder-control__agents label:has(input:checked) {
+  background: #ffffff08;
+}
+
+.dui-project-folder-control__agents label:has(input:focus-visible) {
+  outline-offset: -2px;
+}
+
+.dui-project-folder-control__agents input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  accent-color: #9cd5b2;
+}
+
+.dui-project-folder-control__footer > button {
+  min-height: 36px;
+}
+
+.dui-project-folder-control__footer > button:disabled:not([aria-busy="true"]) {
+  color: #aeb6b2 !important;
+}
+
+.dui-project-folder-control__hint,
+.dui-project-folder-control__status,
+.dui-project-folder-control__errors {
+  margin: 0;
+  color: #bac8bf;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.dui-project-folder-control__status:empty {
+  margin-top: -6px;
+}
+
+.dui-project-folder-control__errors {
+  color: #f1ca91;
+}
+
+.dui-project-folder-control__errors summary {
+  cursor: pointer;
+}
+
+.dui-project-folder-control__errors ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+  list-style: disc;
+}
+
+/* Portal buttons and fields must also override the shared dark form theme. */
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel :is(button, select),
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel :is(button, select):is(:hover, :active, :disabled, :focus),
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel.is-floating[role="dialog"] :is(button, select) {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: #ffffff24 !important;
+  box-shadow: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel button {
+  color: #e2e6e4 !important;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel button:hover:not(:disabled) {
+  color: #fff !important;
+  border-color: #ffffff50 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel .dui-project-folder-control__views button {
+  border-radius: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  color: #b8c0bc !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel .dui-project-folder-control__views button[aria-pressed="true"] {
+  border-bottom-color: var(--accent-primary) !important;
+  color: #c2e2d5 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel .dui-project-folder-control__head button {
+  border-color: transparent !important;
+}
+
+html.dui-pro-overhaul .dui-project-folder-control__panel select option {
+  background: var(--surface-overlay) !important;
+  color: var(--text-primary) !important;
 }
 
 /* Compact mode stays fixed in the header. Its workflow opens as an overlay. */
@@ -198,54 +289,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-trigg
   text-underline-offset: 3px;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-dot {
-  width: 5px;
-  height: 5px;
-  border: 1px solid #788b80;
-  border-radius: 50%;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-path,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-chevron {
-  color: #718078;
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: .05em;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control.is-compact .dui-project-folder-control__panel {
-  position: fixed;
-  z-index: 1000;
-  display: grid;
-  width: min(320px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  max-height: min(70vh, 560px);
-  overflow: auto;
-  gap: 9px;
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, .09);
-  border-radius: 10px;
-  background: #202223;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
-}
-
-/* Agent Chat renders the compact panel in a body portal so chat menus cannot
-   clip it. Keep the same solid card treatment on that detached panel. */
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel.is-floating {
-  box-sizing: border-box;
-  display: grid;
-  width: min(320px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  max-height: min(70vh, 560px);
-  overflow: auto;
-  gap: 9px;
-  padding: 12px;
-  border: 1px solid rgba(224, 236, 229, .15);
-  border-radius: 8px;
-  background: #191b1c;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .035);
-}
-
 /* The chat header keeps this control compact while preserving the same actions. */
 html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control {
   display: inline-flex;
@@ -260,120 +303,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-fold
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__head {
-  flex: 0 0 auto;
-  gap: 4px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__eyebrow {
-  color: #718078;
-  font-size: 9px;
-  letter-spacing: .07em;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__head strong {
-  max-width: 112px;
-  color: #a8b6ad;
-  font-size: 10px;
-  font-weight: 620;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__status {
-  display: none;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__agent-count {
-  display: none;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__path-row {
-  flex: 0 1 auto;
-  max-width: 190px;
-  gap: 3px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__path {
-  max-width: 142px;
-  padding: 4px 6px;
-  border-color: rgba(224, 236, 229, .08);
-  border-radius: 5px;
-  color: #84938b;
-  font-size: 9px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__browse,
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope button,
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__apply {
-  min-height: 24px;
-  padding: 4px 6px;
-  border-color: transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: #87968e;
-  font-size: 9px;
-  font-weight: 620;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__browse:hover,
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope button:hover:not(:disabled),
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__apply:hover:not(:disabled) {
-  border-color: rgba(139, 212, 170, .18);
-  background: rgba(139, 212, 170, .055);
-  color: #c6d7cc;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope {
-  flex: 0 0 auto;
-  gap: 1px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope button {
-  flex: 0 0 auto;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope button span {
-  color: #9aaa9f;
-  font-size: 8px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__scope button.is-active {
-  border-color: rgba(139, 212, 170, .16);
-  background: rgba(139, 212, 170, .045);
-  color: #b4c7ba;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control__apply {
-  width: auto;
-  border-color: rgba(139, 212, 170, .16);
-  color: #a3b9aa;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control.is-compact .dui-project-folder-control__head strong {
-  max-width: 160px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control.is-compact .dui-project-folder-control__status {
-  display: block;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control.is-compact .dui-project-folder-control__panel {
-  position: fixed;
-  display: grid;
-  width: min(320px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  max-height: min(70vh, 560px);
-  overflow: auto;
-  flex: initial;
-  flex-wrap: initial;
-  align-items: initial;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid rgba(255, 255, 255, .09);
-  border-radius: 10px;
-  background: #202223;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-parallel-toggle {
@@ -453,10 +382,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-parallel-toggle[aria-checked="tru
   html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control {
     max-width: min(280px, 28vw);
   }
-
-  html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"] .dui-project-folder-control.is-compact .dui-project-folder-control__panel {
-    width: min(300px, 78vw);
-  }
 }
 
 @media (max-width: 920px) {
@@ -486,7 +411,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu {
   padding: 7px;
   border: 1px solid rgba(224, 236, 229, .12);
   border-radius: 10px;
-  background: rgba(8, 11, 12, .985);
+  background: var(--surface-overlay);
   box-shadow: 0 18px 44px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .035);
 }
 
@@ -569,29 +494,4 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-con
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-control__compact-trigger[aria-expanded="true"] {
   border-color: rgba(139, 212, 170, .18);
   background: rgba(139, 212, 170, .065);
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-control__compact-path {
-  margin-left: auto;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-control.is-compact .dui-project-folder-control__panel {
-  position: fixed;
-  width: min(320px, calc(100vw - 32px));
-  max-width: calc(100vw - 32px);
-  max-height: min(70vh, 560px);
-  overflow: auto;
-  padding: 12px;
-  border-color: rgba(255, 255, 255, .09);
-  border-radius: 10px;
-  background: #202223;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-control__head strong {
-  max-width: 190px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-plus-menu .dui-project-folder-control__status {
-  display: block;
 }

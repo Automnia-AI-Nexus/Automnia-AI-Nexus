@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FolderSimpleIcon } from '@phosphor-icons/react/dist/csr/FolderSimple'
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { AGENT_TOOL_ACCESS_OPTIONS, saveAgentToolAccess, type AgentToolAccessMode } from '../../api/agentToolAccess'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { useNexusStore } from '../../store/nexusStore'
+import { Button } from '../ui/Button'
+import { IconButton } from '../ui/IconButton'
 
 const PROJECT_FOLDER_STORAGE_KEY = 'automnia:project-folder'
 const PROJECT_FOLDER_CHANGED_EVENT = 'automnia:project-folder-changed'
@@ -12,6 +17,8 @@ type ProjectFolderControlProps = {
   targetAgentIds?: string[]
   /** Short label for the scoped target action in the current surface. */
   targetScopeLabel?: string
+  /** The active party when it can differ from the current chat targets. */
+  partyAgentIds?: string[]
   className?: string
   compact?: boolean
 }
@@ -53,34 +60,60 @@ function writeProjectFolder(path: string): void {
 
 const EMPTY_TARGET_IDS: string[] = []
 
-function uniqueIds(ids: string[]): string[] {
-  return [...new Set(ids.map((id) => id.trim()).filter(Boolean))]
-}
+type ProjectView = 'workspace' | 'permissions'
+type AgentScope = 'targets' | 'party' | 'custom' | 'all'
 
-export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, targetScopeLabel = 'Current lanes', className = '', compact = false }: ProjectFolderControlProps) {
+export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, targetScopeLabel = 'Current lanes', partyAgentIds = EMPTY_TARGET_IDS, className = '', compact = false }: ProjectFolderControlProps) {
   const panelId = useId()
   const agents = useNexusStore((state) => state.agents)
   const updateAgentMeta = useNexusStore((state) => state.updateAgentMeta)
   const [projectFolder, setProjectFolder] = useState(readProjectFolder)
-  const [scope, setScope] = useState<'all' | 'targets'>('all')
+  const [view, setView] = useState<ProjectView>('workspace')
+  const [scope, setScope] = useState<AgentScope>(targetAgentIds.length ? 'targets' : partyAgentIds.length ? 'party' : 'custom')
+  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([])
+  const [permissionMode, setPermissionMode] = useState<AgentToolAccessMode | ''>('')
+  const [currentAccess, setCurrentAccess] = useState('')
   const [isPicking, setIsPicking] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
   const [isExpanded, setIsExpanded] = useState(!compact)
   const [popoverPosition, setPopoverPosition] = useState({ top: 0, left: 16 })
   const [status, setStatus] = useState('')
+  const [failures, setFailures] = useState<string[]>([])
   const controlRef = useRef<HTMLElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
 
-  const targetIds = useMemo(
-    () => uniqueIds(targetAgentIds).filter((id) => agents.some((agent) => agent.id === id)),
-    [agents, targetAgentIds],
-  )
-  const allAgentIds = useMemo(() => agents.map((agent) => agent.id), [agents])
-  const applyIds = scope === 'targets' && targetIds.length ? targetIds : allAgentIds
-  const applyLabel = scope === 'targets' && targetIds.length
-    ? `Apply to ${targetScopeLabel.toLowerCase()} (${targetIds.length})`
-    : `Apply to all ${allAgentIds.length} agents`
+  const targetIdSet = useMemo(() => new Set(targetAgentIds.map((id) => id.trim())), [targetAgentIds])
+  const targetAgents = agents.filter((agent) => targetIdSet.has(agent.id))
+  const partyAgents = agents.filter((agent) => partyAgentIds.includes(agent.id))
+  const scopeAgents = { all: agents, targets: targetAgents, party: partyAgents, custom: agents.filter((agent) => selectedAgentIds.includes(agent.id)) }
+  const recipients = scopeAgents[scope]
+  const recipientLabel = `${recipients.length} ${recipients.length === 1 ? 'agent' : 'agents'}`
+  const canApply = recipients.length > 0 && (view === 'workspace' ? projectFolder.trim() !== '' : permissionMode !== '')
+  const isBusy = isPicking || isApplying
+  const emptyScopeMessage = !agents.length ? 'No agents available.'
+    : scope === 'targets' && !targetAgents.length ? `No agents in ${targetScopeLabel.toLowerCase()}.`
+    : scope === 'party' && !partyAgents.length ? 'No agents in the active party.' : ''
+
+  const singleRecipientId = recipients.length === 1 ? recipients[0].id : ''
+  useEffect(() => {
+    let cancelled = false
+    setCurrentAccess('')
+    if (view !== 'permissions' || !singleRecipientId || isApplying) return () => { cancelled = true }
+    void apiRequest<{ config?: { tools?: { exec?: { security?: string; ask?: string } } } }>(
+      `/api/party/agent/${encodeURIComponent(singleRecipientId)}/config`, { timeoutMs: 12_000 },
+    ).then((result) => {
+      if (cancelled) return
+      const exec = result.ok ? result.data.config?.tools?.exec : undefined
+      setCurrentAccess(exec?.security === 'full' && exec.ask === 'off' ? 'Full access' : exec?.ask ? 'Ask for approval' : 'Not available')
+    }).catch(() => { if (!cancelled) setCurrentAccess('Not available') })
+    return () => { cancelled = true }
+  }, [view, singleRecipientId, isApplying])
+
+  const clearResult = () => {
+    setStatus('')
+    setFailures([])
+  }
 
   useEffect(() => {
     const sync = (event?: Event) => {
@@ -106,67 +139,76 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     const panelHeight = panelRect.height
     const panelWidth = panelRect.width
     const above = trigger.top - panelHeight - gap >= edge
-    const top = above
+    const top = Math.max(edge, above
       ? trigger.top - panelHeight - gap
-      : Math.min(trigger.bottom + gap, window.innerHeight - panelHeight - edge)
-    const triggerCenter = trigger.left + trigger.width / 2
-    const centeredLeft = triggerCenter - panelWidth / 2
-    const left = Math.max(edge, Math.min(centeredLeft, window.innerWidth - panelWidth - edge))
-    setPopoverPosition({ top: Math.max(edge, top), left })
+      : Math.min(trigger.bottom + gap, window.innerHeight - panelHeight - edge))
+    const left = Math.max(edge, Math.min(trigger.left, window.innerWidth - panelWidth - edge))
+    setPopoverPosition((current) => current.top === top && current.left === left ? current : { top, left })
   }, [])
 
   useLayoutEffect(() => {
     if (!compact || !isExpanded) return
     positionCompactPanel()
-    const reposition = () => positionCompactPanel()
-    window.addEventListener('resize', reposition)
-    window.addEventListener('scroll', reposition, true)
+    const observer = new ResizeObserver(positionCompactPanel)
+    if (panelRef.current) observer.observe(panelRef.current)
+    if (triggerRef.current) observer.observe(triggerRef.current)
+    window.addEventListener('resize', positionCompactPanel)
+    window.addEventListener('scroll', positionCompactPanel, true)
     return () => {
-      window.removeEventListener('resize', reposition)
-      window.removeEventListener('scroll', reposition, true)
+      observer.disconnect()
+      window.removeEventListener('resize', positionCompactPanel)
+      window.removeEventListener('scroll', positionCompactPanel, true)
     }
-  }, [compact, isExpanded, positionCompactPanel, projectFolder, status, scope, isApplying])
+  }, [compact, isExpanded, positionCompactPanel])
 
   useLayoutEffect(() => {
     if (!compact || !isExpanded) return
     document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
-    const frame = requestAnimationFrame(() => {
+    const frame = window.requestAnimationFrame(() => {
       document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
-      panelRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+      panelRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]:not(:disabled)')?.focus({ preventScroll: true })
+      if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus({ preventScroll: true })
     })
-    return () => { cancelAnimationFrame(frame); queueMicrotask(() => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))) }
+    return () => { window.cancelAnimationFrame(frame); queueMicrotask(() => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))) }
   }, [compact, isExpanded])
+
+  const closeCompactPanel = useCallback(() => {
+    setIsExpanded(false)
+    window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+  }, [])
 
   useEffect(() => {
     if (!compact || !isExpanded) return
     const dismissOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !controlRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) setIsExpanded(false)
     }
-    const dismissOnKey = (event: KeyboardEvent) => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        setIsExpanded(false)
-        requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+        closeCompactPanel()
+      }
+      const panel = panelRef.current
+      if (event.key === 'Tab' && panel?.contains(document.activeElement)) {
+        const controls = Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary'))
+        const first = controls[0]
+        const last = controls.at(-1)
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+          event.preventDefault()
+          last?.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first?.focus()
+        }
       }
     }
-    const dismissOnResize = () => setIsExpanded(false)
     document.addEventListener('pointerdown', dismissOutside)
-    window.addEventListener('keydown', dismissOnKey)
-    window.addEventListener('resize', dismissOnResize)
+    window.addEventListener('keydown', handleKey)
     return () => {
       document.removeEventListener('pointerdown', dismissOutside)
-      window.removeEventListener('keydown', dismissOnKey)
-      window.removeEventListener('resize', dismissOnResize)
+      window.removeEventListener('keydown', handleKey)
     }
-  }, [compact, isExpanded])
-
-  const toggleCompactPanel = () => {
-    if (isExpanded) {
-      setIsExpanded(false)
-      return
-    }
-    setIsExpanded(true)
-  }
+  }, [closeCompactPanel, compact, isExpanded])
 
   const setPickedFolder = (path: string) => {
     const normalized = path.trim()
@@ -176,12 +218,13 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     }
     setProjectFolder(normalized)
     writeProjectFolder(normalized)
-    setStatus('Folder selected. Apply it to your agent workspaces when ready.')
+    setStatus('')
   }
 
   const pickFolder = async () => {
-    if (isPicking || isApplying) return
+    if (isBusy) return
     setIsPicking(true)
+    setFailures([])
     setStatus('Opening folder picker…')
     try {
       const nativePicker = window.automniaDesktop?.pickDirectory
@@ -250,7 +293,7 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
         setStatus(picked.detail || 'Folder picker failed.')
         return
       }
-      setStatus('Folder picker timed out. Click Browse to try again.')
+      setStatus('Folder picker timed out. Choose the folder again to retry.')
     } catch (error) {
       setStatus(`Folder picker failed: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
@@ -258,45 +301,143 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     }
   }
 
-  const applyWorkspace = async () => {
-    if (!projectFolder.trim() || !applyIds.length || isApplying) return
-    setIsApplying(true)
-    setStatus(`Applying folder to ${applyIds.length} agent${applyIds.length === 1 ? '' : 's'}…`)
-    const failures: string[] = []
-    let applied = 0
-    try {
-      // The workspace endpoint updates OpenClaw's canonical config and derives
-      // the agent's runtime/memory paths. Keep these writes ordered so two
-      // agents never race while rewriting the shared config file.
-      for (const agentId of applyIds) {
-        const result = await apiRequest<WorkspaceSavePayload>('/api/party/workspace', {
-          method: 'POST',
-          timeoutMs: 90_000,
-          body: { agentId, workspace: projectFolder.trim() },
-        })
-        if (!result.ok) {
-          failures.push(`${agentId}: ${apiErrorMessage(result.error)}`)
-          continue
-        }
-        if (!result.data.ok) {
-          failures.push(`${agentId}: ${result.data.error || result.data.detail || 'workspace update failed'}`)
-          continue
-        }
-        const finalPath = result.data.workspace || projectFolder.trim()
-        updateAgentMeta(agentId, { workspace: finalPath })
-        applied += 1
-      }
-      if (failures.length) {
-        setStatus(`${applied} updated. ${failures.length} workspace${failures.length === 1 ? '' : 's'} need attention.`)
-      } else {
-        setStatus(`All ${applied} selected agent${applied === 1 ? '' : 's'} now use this project folder.`)
-      }
-    } catch (error) {
-      setStatus(`Workspace update failed: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      setIsApplying(false)
-    }
+  const saveWorkspace = async (agentId: string, workspace: string) => {
+    const result = await apiRequest<WorkspaceSavePayload>('/api/party/workspace', {
+      method: 'POST',
+      timeoutMs: 90_000,
+      body: { agentId, workspace },
+    })
+    if (!result.ok) return apiErrorMessage(result.error)
+    if (!result.data.ok) return result.data.error || result.data.detail || 'Workspace update failed.'
+    updateAgentMeta(agentId, { workspace: result.data.workspace || workspace })
+    return ''
   }
+
+  const applyChanges = async () => {
+    if (!canApply || isBusy) return
+    const workspace = projectFolder.trim()
+    setIsApplying(true)
+    setFailures([])
+    const errors: string[] = []
+    // Workspace and permission changes both write shared runtime configuration.
+    for (const [index, agent] of recipients.entries()) {
+      setStatus(`Updating ${agent.name} (${index + 1} of ${recipients.length})…`)
+      let error = ''
+      try {
+        if (view === 'workspace') {
+          error = await saveWorkspace(agent.id, workspace)
+        } else if (permissionMode) {
+          const result = await saveAgentToolAccess(agent.id, permissionMode)
+          if (!result.ok) {
+            error = result.error.code === 'agent_turn_still_running'
+              ? 'Busy. Apply permissions again after the agent finishes its current work.'
+              : apiErrorMessage(result.error)
+          } else if (recipients.length === 1) {
+            setCurrentAccess(result.data.mode === 'full' ? 'Full access' : 'Ask for approval')
+          }
+        }
+      } catch {
+        error = 'The update could not be confirmed. Try again.'
+      }
+      if (error) errors.push(`${agent.name} — ${error}`)
+    }
+    const updated = recipients.length - errors.length
+    const setting = view === 'workspace' ? 'Workspace' : 'Permissions'
+    setStatus(errors.length ? `${setting} updated for ${updated} of ${recipientLabel}.` : `${setting} updated for ${recipientLabel}.`)
+    setFailures(errors)
+    setIsApplying(false)
+  }
+
+  const panel = (!compact || isExpanded) && (
+    <div
+      id={compact ? panelId : undefined}
+      ref={panelRef}
+      className={`dui-project-folder-control__panel${compact ? ' is-floating' : ''}`}
+      role={compact ? 'dialog' : undefined}
+      aria-labelledby={compact ? `${panelId}-title` : undefined}
+      tabIndex={compact ? -1 : undefined}
+      style={compact ? popoverPosition : undefined}
+    >
+      <div className="dui-project-folder-control__head">
+        <h2 id={`${panelId}-title`}>Project</h2>
+        {compact && <IconButton aria-label="Close project" size="compact" variant="quiet" icon={<XIcon size={16} />} onClick={closeCompactPanel} />}
+      </div>
+      <div className="dui-project-folder-control__views" role="group" aria-label="Project settings">
+        <button type="button" aria-pressed={view === 'workspace'} disabled={isBusy} onClick={() => { setView('workspace'); clearResult() }}>
+          <FolderSimpleIcon size={17} aria-hidden="true" /> Workspace
+        </button>
+        <button type="button" aria-pressed={view === 'permissions'} disabled={isBusy} onClick={() => { setView('permissions'); clearResult() }}>
+          <ShieldCheckIcon size={17} aria-hidden="true" /> Permissions
+        </button>
+      </div>
+      {view === 'workspace' ? (
+        <div className="dui-project-folder-control__field">
+          <span className="dui-project-folder-control__label">Project folder</span>
+          <div className="dui-project-folder-control__path-row">
+            <span className="dui-project-folder-control__path" title={projectFolder || undefined}>{projectFolder || 'No folder selected'}</span>
+            <Button size="compact" disabled={isBusy} onClick={() => void pickFolder()}>
+              {isPicking ? 'Opening…' : projectFolder ? 'Change folder' : 'Choose folder'}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="dui-project-folder-control__field">
+          <label htmlFor={`${panelId}-access`} className="dui-project-folder-control__label">Tool access</label>
+          {currentAccess && <p className="dui-project-folder-control__hint">Current access: {currentAccess}</p>}
+          <select id={`${panelId}-access`} value={permissionMode} disabled={isBusy} aria-describedby={permissionMode === 'full' ? `${panelId}-access-hint` : undefined} onChange={(event) => {
+            const mode = event.currentTarget.value
+            if (mode !== 'ask' && mode !== 'full') return
+            setPermissionMode(mode)
+            clearResult()
+          }}>
+            <option value="" disabled>Choose access level</option>
+            {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+          {permissionMode === 'full' && <p id={`${panelId}-access-hint`} className="dui-project-folder-control__hint">Agents can use available tools and run host commands without approval prompts.</p>}
+        </div>
+      )}
+      <div className="dui-project-folder-control__field">
+        <label htmlFor={`${panelId}-agents`} className="dui-project-folder-control__label">Apply to</label>
+        <select id={`${panelId}-agents`} value={scope} disabled={isBusy} onChange={(event) => {
+          const nextScope = event.currentTarget.value
+          if (nextScope !== 'targets' && nextScope !== 'party' && nextScope !== 'custom' && nextScope !== 'all') return
+          setScope(nextScope)
+          clearResult()
+        }}>
+          {(targetAgents.length > 0 || scope === 'targets') && <option value="targets" disabled={!targetAgents.length}>{targetScopeLabel} ({targetAgents.length})</option>}
+          {(partyAgents.length > 0 || scope === 'party') && <option value="party" disabled={!partyAgents.length}>Active party ({partyAgents.length})</option>}
+          <option value="custom">Choose agents{scope === 'custom' && recipients.length > 0 ? ` (${recipients.length})` : ''}</option>
+          <option value="all" disabled={!agents.length}>All agents ({agents.length})</option>
+        </select>
+        {scope === 'custom' && agents.length > 0 && (
+          <div className="dui-project-folder-control__agents" role="group" aria-label="Choose agents">
+            {agents.map((agent) => (
+              <label key={agent.id}>
+                <input type="checkbox" checked={selectedAgentIds.includes(agent.id)} disabled={isBusy} onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  setSelectedAgentIds((current) => checked ? [...current, agent.id] : current.filter((id) => id !== agent.id))
+                  clearResult()
+                }} />
+                <span>{agent.name}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="dui-project-folder-control__footer">
+        <Button variant="primary" size="compact" fullWidth loading={isApplying} disabled={!canApply || isPicking} onClick={() => void applyChanges()}>
+          {isApplying ? 'Applying…' : `Apply ${view === 'workspace' ? 'workspace' : 'permissions'}${recipients.length ? ` to ${recipientLabel}` : ''}`}
+        </Button>
+        <p className="dui-project-folder-control__status" role="status">
+          {status || emptyScopeMessage}
+        </p>
+        {failures.length > 0 && <details open className="dui-project-folder-control__errors">
+          <summary>{failures.length} {failures.length === 1 ? 'agent needs' : 'agents need'} attention</summary>
+          <ul>{failures.map((failure, index) => <li key={index}>{failure}</li>)}</ul>
+        </details>}
+      </div>
+    </div>
+  )
 
   return (
     <section ref={controlRef} className={`dui-project-folder-control ${compact ? 'is-compact' : ''} ${className}`.trim()} aria-label="Project folder">
@@ -309,70 +450,13 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
           aria-haspopup="dialog"
           aria-controls={isExpanded ? panelId : undefined}
           data-dialog-popover-trigger
-          onClick={toggleCompactPanel}
+          onClick={() => setIsExpanded((open) => !open)}
           title={projectFolder ? `Project folder: ${projectFolder}` : 'Choose a project folder'}
         >
           <FolderSimpleIcon className="dy-phosphor dui-project-folder-control__compact-icon" size={15} aria-hidden="true" /><span>Project</span>
         </button>
       )}
-      {(!compact || isExpanded) && (compact ? createPortal(
-        <div
-          id={panelId}
-          ref={panelRef}
-          className="dui-project-folder-control__panel is-floating"
-          role="dialog"
-          aria-label="Project folder"
-          style={{ position: 'fixed', top: popoverPosition.top, left: popoverPosition.left, zIndex: 10000 }}
-        >
-        <div className="dui-project-folder-control__head">
-          <div>
-            <span className="dui-project-folder-control__eyebrow">Project folder</span>
-            <strong>{projectFolder ? 'Shared workspace ready' : 'Choose a project workspace'}</strong>
-          </div>
-          <span className="dui-project-folder-control__agent-count">{allAgentIds.length} agents</span>
-        </div>
-        <div className="dui-project-folder-control__path-row">
-          <span className="dui-project-folder-control__path" title={projectFolder || undefined}>
-            {projectFolder || 'No project folder selected'}
-          </span>
-          <button type="button" className="dui-project-folder-control__browse" onClick={() => void pickFolder()} disabled={isPicking || isApplying}>
-            {isPicking ? 'Opening…' : 'Browse'}
-          </button>
-        </div>
-        <div className="dui-project-folder-control__scope" role="group" aria-label="Agents that receive this project folder">
-          <button type="button" className={scope === 'all' ? 'is-active' : ''} onClick={() => setScope('all')} aria-pressed={scope === 'all'}>
-            All agents <span>{allAgentIds.length}</span>
-          </button>
-          <button type="button" className={scope === 'targets' ? 'is-active' : ''} onClick={() => setScope('targets')} disabled={!targetIds.length} aria-pressed={scope === 'targets'}>
-            {targetScopeLabel} <span>{targetIds.length}</span>
-          </button>
-        </div>
-        <button type="button" className="dui-project-folder-control__apply" onClick={() => void applyWorkspace()} disabled={!projectFolder || !applyIds.length || isApplying}>
-          {isApplying ? 'Syncing workspaces…' : applyLabel}
-        </button>
-        <p className="dui-project-folder-control__status" role="status" aria-live="polite">
-          {status || (projectFolder ? 'Agents will use this folder for code, files, and runtime memory.' : 'Pick a folder, then sync the agents that should use it.')}
-        </p>
-        </div>,
-        document.body,
-      ) : (
-        <div className="dui-project-folder-control__panel">
-          <div className="dui-project-folder-control__head">
-            <div><span className="dui-project-folder-control__eyebrow">Project folder</span><strong>{projectFolder ? 'Shared workspace ready' : 'Choose a project workspace'}</strong></div>
-            <span className="dui-project-folder-control__agent-count">{allAgentIds.length} agents</span>
-          </div>
-          <div className="dui-project-folder-control__path-row">
-            <span className="dui-project-folder-control__path" title={projectFolder || undefined}>{projectFolder || 'No project folder selected'}</span>
-            <button type="button" className="dui-project-folder-control__browse" onClick={() => void pickFolder()} disabled={isPicking || isApplying}>{isPicking ? 'Opening.' : 'Browse'}</button>
-          </div>
-          <div className="dui-project-folder-control__scope" role="group" aria-label="Agents that receive this project folder">
-            <button type="button" className={scope === 'all' ? 'is-active' : ''} onClick={() => setScope('all')} aria-pressed={scope === 'all'}>All agents <span>{allAgentIds.length}</span></button>
-            <button type="button" className={scope === 'targets' ? 'is-active' : ''} onClick={() => setScope('targets')} disabled={!targetIds.length} aria-pressed={scope === 'targets'}>{targetScopeLabel} <span>{targetIds.length}</span></button>
-          </div>
-          <button type="button" className="dui-project-folder-control__apply" onClick={() => void applyWorkspace()} disabled={!projectFolder || !applyIds.length || isApplying}>{isApplying ? 'Syncing workspaces.' : applyLabel}</button>
-          <p className="dui-project-folder-control__status" role="status" aria-live="polite">{status || (projectFolder ? 'Agents will use this folder for code, files, and runtime memory.' : 'Pick a folder, then sync the agents that should use it.')}</p>
-        </div>
-      ))}
+      {panel && (compact ? createPortal(panel, document.body) : panel)}
     </section>
   )
 }

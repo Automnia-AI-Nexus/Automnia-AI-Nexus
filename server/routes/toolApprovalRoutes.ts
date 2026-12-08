@@ -9,6 +9,7 @@ export class ToolAccessPolicyConflictError extends Error {}
 type GatewayRequestOptions = { timeoutMs?: number; signal?: AbortSignal }
 
 const TOOL_CATALOG_REQUEST_TIMEOUT_MS = 10_000
+const PLUGIN_CATALOG_REQUEST_TIMEOUT_MS = 90_000
 const APPROVALS_REQUEST_TIMEOUT_MS = 10_000
 type ApprovalSnapshot = { hash: string; file: { version: number; agents?: Record<string, Record<string, unknown>> } }
 
@@ -34,6 +35,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
   const permissionUpdates = new Map<string, Promise<void>>()
   app.get('/api/party/agent/:agentId/tool-catalog', async (req, res) => {
     const agentId = String(req.params.agentId)
+    const includePlugins = req.query.includePlugins === 'true'
     if (!await options.validAgent(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent not found.')
     const controller = new AbortController()
     const abortOnClientDisconnect = () => {
@@ -49,8 +51,10 @@ export function registerToolApprovalRoutes(app: Express, options: {
       const catalog = options.requestIfGatewayHealthy
         ? await options.requestIfGatewayHealthy('tools.catalog', {
             agentId: catalogAgentId,
-            includePlugins: true,
-          }, { timeoutMs: TOOL_CATALOG_REQUEST_TIMEOUT_MS, signal: controller.signal })
+            // Plugin discovery can block the Gateway on a cold cache. Load
+            // the built-in catalog first and discover plugin tools on request.
+            includePlugins,
+          }, { timeoutMs: includePlugins ? PLUGIN_CATALOG_REQUEST_TIMEOUT_MS : TOOL_CATALOG_REQUEST_TIMEOUT_MS, signal: controller.signal })
         : null
       if (catalog === null) {
         return apiFailure(res, 503, 'runtime_status_failed', 'Tool catalog unavailable until the Gateway is healthy. Start the Gateway explicitly, then retry.')
@@ -187,7 +191,13 @@ export function registerToolApprovalRoutes(app: Express, options: {
       }
       // Keep the host approval policy and agent policy in agreement. The hash
       // prevents overwriting a concurrent approval/allowlist update.
-      let snapshot = await options.request('exec.approvals.get', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as ApprovalSnapshot
+      const readApprovals = () => options.request('exec.approvals.get', {}, {
+        timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS,
+        // Bound the connection wait as well as the RPC. The write has not
+        // started, so it is safe to time out here if the Gateway is stalled.
+        signal: AbortSignal.timeout(APPROVALS_REQUEST_TIMEOUT_MS),
+      }) as Promise<ApprovalSnapshot>
+      let snapshot = await readApprovals()
       // Apply the tool policy first. If the config rejects a shared-policy
       // change, the exec approval snapshot stays restrictive.
       policyMayHaveChanged = true
@@ -206,7 +216,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
           if (attempt >= 2 || !approvalRevisionConflict(error)) throw error
           // Another approval update won the race. Re-read and preserve it
           // rather than overwriting the latest allowlists or other agents.
-          snapshot = await options.request('exec.approvals.get', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as ApprovalSnapshot
+          snapshot = await readApprovals()
         }
       }
       // Tool availability is part of the agent turn context. Invalidate the
@@ -227,7 +237,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
           : 'Agent settings may have changed, but command approvals could not be synchronized. Retry saving permissions when the Gateway is ready.')
       }
       const detail = error instanceof Error ? error.message.trim() : ''
-      const gatewayUnavailable = /gateway|connect|socket|timeout|econnrefused|not running/i.test(detail)
+      const gatewayUnavailable = /gateway|connect|socket|timed?\s*out|timeout|econnrefused|not running/i.test(detail)
       return apiFailure(
         res,
         503,

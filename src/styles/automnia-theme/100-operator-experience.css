@@ -8,21 +8,9 @@
    ============================================================================= */
 
 :root {
-  --operator-canvas: #070a0b;
-  --operator-surface-1: rgb(14 19 20 / .92);
-  --operator-surface-2: rgb(20 27 29 / .84);
-  --operator-surface-3: rgb(27 36 38 / .76);
-  --operator-line: rgb(210 233 226 / .11);
-  --operator-line-strong: rgb(210 233 226 / .19);
-  --operator-text: #edf6f2;
-  --operator-muted: #92a49f;
-  --operator-faint: #667772;
-  --operator-focus: #86e4d1;
   --operator-radius-sm: 8px;
   --operator-radius-md: 12px;
   --operator-radius-lg: 16px;
-  --operator-shadow: 0 18px 48px -34px rgb(0 0 0 / .95);
-  --operator-inset: inset 0 1px 0 rgb(255 255 255 / .045);
 }
 
 /* Shell, title hierarchy, and rail ------------------------------------------------ */
@@ -219,42 +207,42 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-workspace-context__state > span {
 
 /* Reusable field, choice, and feedback language ---------------------------------- */
 
-html.dui-pro-overhaul :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
-html.dui-pro-overhaul.dui-cohesive-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
-  border-color: var(--operator-line) !important;
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))) {
+  border-color: var(--border-default) !important;
   border-radius: var(--operator-radius-sm) !important;
-  background-color: rgb(4 7 8 / .68) !important;
-  box-shadow: var(--operator-inset) !important;
-  color: var(--operator-text) !important;
+  background-color: var(--surface-field) !important;
+  box-shadow: none !important;
+  color: var(--text-primary) !important;
 }
 
-html.dui-pro-overhaul :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled),
-html.dui-pro-overhaul.dui-cohesive-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):hover:not(:disabled) {
-  border-color: rgb(169 220 207 / .22) !important;
-  background-color: rgb(8 13 14 / .9) !important;
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):hover:not(:disabled),
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):hover:not(:disabled) {
+  border-color: var(--border-default) !important;
+  background-color: var(--surface-field) !important;
 }
 
-html.dui-pro-overhaul :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible,
-html.dui-pro-overhaul.dui-cohesive-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
-  border-color: rgb(134 228 209 / .62) !important;
-  box-shadow: 0 0 0 3px rgb(134 228 209 / .12), var(--operator-inset) !important;
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):focus-visible,
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])):not([type="checkbox"]):not([type="radio"]), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):focus-visible {
+  border-color: var(--focus-ring) !important;
+  box-shadow: none !important;
 }
 
-html.dui-pro-overhaul :is(input, select, textarea)::placeholder,
-html.dui-pro-overhaul.dui-cohesive-ui :is(input, select, textarea)::placeholder {
-  color: rgb(146 164 159 / .64) !important;
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea)))::placeholder,
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea)))::placeholder {
+  color: var(--text-primary) !important;
   opacity: 1;
 }
 
-html.dui-pro-overhaul :is(input, select, textarea):disabled,
-html.dui-pro-overhaul.dui-cohesive-ui :is(input, select, textarea):disabled {
-  border-color: rgb(210 233 226 / .06) !important;
-  background-color: rgb(6 8 9 / .56) !important;
-  color: rgb(157 173 168 / .52) !important;
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):disabled,
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"])), select:where(:not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-select):not(.dui-textarea))):disabled {
+  border-color: var(--border-default) !important;
+  background-color: var(--surface-field) !important;
+  color: var(--text-primary) !important;
 }
 
-html.dui-pro-overhaul :is(input[type="checkbox"], input[type="radio"]),
-html.dui-pro-overhaul.dui-cohesive-ui :is(input[type="checkbox"], input[type="radio"]) {
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]))[type="checkbox"], input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]))[type="radio"]),
+html.dui-pro-overhaul.dui-cohesive-ui :is(input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]))[type="checkbox"], input:where(:not(.dui-input):not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]))[type="radio"]) {
   accent-color: var(--operator-focus);
 }
 
@@ -2194,9 +2182,6 @@ html.dui-pro-overhaul.dui-cohesive-ui.dui-reduced-glow :is(.dy-command-send, .du
 }
 
 html[data-dui-high-contrast="true"] {
-  --operator-line: rgb(237 246 242 / .32);
-  --operator-line-strong: rgb(237 246 242 / .50);
-  --operator-muted: #c3d0cc;
 }
 
 html[data-dui-high-contrast="true"] :is([data-dui-panel="active-party"], [data-dui-panel="command-console"], [data-dui-panel="monitor"], .dui-mission-screen, [data-dui-modal="agent-editor"]) {

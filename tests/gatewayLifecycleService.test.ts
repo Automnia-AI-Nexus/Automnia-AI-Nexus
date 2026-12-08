@@ -36,6 +36,7 @@ type HarnessOptions = {
   healthFromActiveProcess?: boolean
   delayMs?: (ms: number) => Promise<void>
   healthProbe?: () => Promise<{ healthy: boolean; payload: unknown }>
+  probeGatewayTransport?: () => Promise<boolean>
   readinessProbe?: () => Promise<GatewayReadinessSummary>
   readinessSequence?: boolean[]
   getActiveAgentRunCount?: () => number | null | Promise<number | null>
@@ -201,6 +202,7 @@ function createHarness(config: HarnessOptions = {}) {
         eventLoop: null,
       }
     }),
+    probeGatewayTransport: config.probeGatewayTransport,
     repairClawTalkPluginManifestContracts: async () => {
       clawTalkRepairCalls += 1
       await config.onClawTalkRepair?.()
@@ -301,7 +303,62 @@ test('health monitor contains probe errors and continues checking', async (conte
   harness.service.stopGatewayHealthMonitor()
 })
 
-test('health monitor recovers an idle managed Gateway after sustained failures and waits for active turns', async (context) => {
+test('health monitor leaves a live Gateway running through sustained readiness failure', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let ready = false
+  const harness = createHarness({
+    healthProbe: async () => ({ healthy: harness.spawnCalls > 0, payload: {} }),
+    readinessProbe: async () => ({
+      reachable: true,
+      ready,
+      coreReady: ready,
+      degraded: !ready,
+      checkedAt: new Date().toISOString(),
+      failing: ready ? [] : ['reload'],
+      uptimeMs: 1_000,
+      eventLoop: null,
+    }),
+    onSpawn: () => { ready = true },
+  })
+  assert.equal(await harness.service.ensureGatewayReady(), true)
+  ready = false
+  for (let probe = 0; probe < 22; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(await harness.service.isGatewayHealthy(), false)
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  ready = true
+  assert.equal(await harness.service.isGatewayHealthy(), true)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('health monitor lets a responsive WebSocket veto recovery despite failed HTTP probes', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval'] })
+  let healthy = false
+  let transportChecks = 0
+  const harness = createHarness({
+    healthProbe: async () => ({ healthy, payload: {} }),
+    onSpawn: () => { healthy = true },
+    probeGatewayTransport: async () => {
+      transportChecks += 1
+      return true
+    },
+  })
+  assert.equal(await harness.service.ensureGatewayReady(), true)
+  healthy = false
+  for (let probe = 0; probe < 24; probe += 1) {
+    context.mock.timers.tick(15_000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.equal(transportChecks, 1)
+  assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  harness.service.stopGatewayHealthMonitor()
+})
+
+test('health monitor recovers an idle managed Gateway only after sustained liveness failure and active turns finish', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval'] })
   let healthy = false
   let activeRuns = 1
@@ -316,12 +373,15 @@ test('health monitor recovers an idle managed Gateway after sustained failures a
   healthy = false
   harness.service.startGatewayHealthMonitor()
 
-  for (let probe = 0; probe < 3; probe += 1) {
+  for (let probe = 0; probe < 20; probe += 1) {
     context.mock.timers.tick(15_000)
     await new Promise((resolve) => setImmediate(resolve))
   }
   assert.equal(harness.spawnCalls, 1)
   assert.equal(harness.processEvents.some((event) => event.startsWith('terminate:')), false)
+  assert.doesNotMatch(harness.logs.map((entry) => entry.message).join('\n'), /waiting for 1 active agent run/)
+  context.mock.timers.tick(15_000)
+  await new Promise((resolve) => setImmediate(resolve))
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /waiting for 1 active agent run/)
 
   activeRuns = 0

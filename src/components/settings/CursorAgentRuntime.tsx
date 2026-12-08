@@ -6,6 +6,7 @@ import type { AgentTurnAttachment } from '../../types/nexus'
 import { compressAttachmentImage } from '../monitor/attachmentImage'
 import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { CURSOR_AGENT_SETTINGS_EVENT, publishCursorAgentStatus, readCursorAgentSettings } from './cursorAgentSettings'
+import { readUiSettings, UI_SETTINGS_APPLIED_EVENT } from './uiSettings'
 
 type UploadPayload = { attachment: AgentTurnAttachment }
 
@@ -41,10 +42,17 @@ export function CursorAgentRuntime() {
   const agents = useNexusStore((state) => state.agents)
   const sendPromptToAgent = useNexusStore((state) => state.sendPromptToAgent)
   const [settings, setSettings] = useState(readCursorAgentSettings)
+  const [appearance, setAppearance] = useState(readUiSettings)
   const currentSettings = useRef(settings)
   const lastAppliedSettingsKey = useRef('')
   const settingsGeneration = useRef(0)
   const activeUploads = useRef(new Set<AbortController>())
+
+  useEffect(() => {
+    const refresh = () => setAppearance(readUiSettings())
+    window.addEventListener(UI_SETTINGS_APPLIED_EVENT, refresh)
+    return () => window.removeEventListener(UI_SETTINGS_APPLIED_EVENT, refresh)
+  }, [])
 
   useEffect(() => {
     const refresh = () => {
@@ -85,6 +93,8 @@ export function CursorAgentRuntime() {
         ...settings,
         enabled: settings.enabled && Boolean(selectedAgent),
         agentName: selectedAgent?.name || '',
+        agentRarity: selectedAgent?.rarity || 'common',
+        appearance: { motion: appearance.motion, highContrast: appearance.highContrast },
       }
       // Requested and effective enabled states differ when a saved agent is
       // unavailable; include both so the status still explains that condition.
@@ -96,7 +106,7 @@ export function CursorAgentRuntime() {
           if (generation !== settingsGeneration.current) return
           if (!status.ok) lastAppliedSettingsKey.current = ''
           publishCursorAgentStatus(status.message || (status.enabled
-            ? 'Ready. Hide Automnia, then double-click the pointer mark to open quick chat.'
+            ? 'Ready. Hide Automnia, then press and hold the left mouse button on the pointer mark to open quick chat.'
             : settings.enabled && !selectedAgent
               ? 'The saved agent is unavailable. Choose another agent in Settings.'
               : 'Cursor agent is off.'))
@@ -133,7 +143,7 @@ export function CursorAgentRuntime() {
           }
           if (!useNexusStore.getState().agents.some((entry) => entry.id === agent.id)) throw new Error('The selected agent is no longer available. Choose another agent in Settings.')
           const parts = [request.prompt.trim()]
-          if (request.clipboardText) parts.push(`Copied clipboard text:\n${request.clipboardText}`)
+          if (request.clipboardText) parts.push(`Context from Cursor Agent:\n${request.clipboardText}`)
           const base = parts.filter(Boolean).join('\n\n') || 'Please help me with this content.'
           const message = buildAgentAttachmentMessage(base, uploaded)
           let admitted = false
@@ -160,7 +170,7 @@ export function CursorAgentRuntime() {
         }
       })()
     })
-  }, [agents, sendPromptToAgent, settings])
+  }, [agents, sendPromptToAgent, settings, appearance])
 
   return null
 }

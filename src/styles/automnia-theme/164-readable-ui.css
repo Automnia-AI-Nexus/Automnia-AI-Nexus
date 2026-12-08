@@ -36,13 +36,10 @@ html.dui-pro-overhaul .app-bg :is(p, li, dd, blockquote) {
   line-height: 1.55;
 }
 
-html.dui-pro-overhaul .app-bg .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-response-markdown {
-  font-size: calc(var(--dui-readable-body) - 1px) !important;
-}
-
-html.dui-pro-overhaul .app-bg .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-response-markdown :is(p, li, dd, blockquote) {
-  font-size: calc(var(--dui-readable-body) - 1px) !important;
-  line-height: 1.55;
+html.dui-pro-overhaul .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-response-markdown,
+html.dui-pro-overhaul .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-response-markdown :is(p, li, dd, blockquote) {
+  font-size: var(--dui-readable-body) !important;
+  line-height: 1.65;
 }
 
 html.dui-pro-overhaul .app-bg :is(small, dt, time, figcaption, [class*="meta"], [class*="eyebrow"], [class*="caption"], [class*="kicker"], [class*="micro"], [class*="badge"], [class*="chip"], [class*="result-count"], [role="tab"], [role="option"]) {

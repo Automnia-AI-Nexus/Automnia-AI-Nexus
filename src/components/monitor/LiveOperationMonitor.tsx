@@ -22,6 +22,7 @@ import {
 } from '../../utils/gatewayStartupPhasePresentation'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
 import { Badge, Button, IconButton, StatusChip } from '../ui'
+import { MissionReportPanel } from './MissionReportPanel'
 import type { BadgeTone } from '../ui'
 import { canCopyDoctorDiagnosticCommand, canRunGuidedDoctorRepair, doctorRecoveryTarget, doctorRepairResultMessage, type DoctorRecoveryTarget } from '../../utils/doctorRecoveryPlaybook'
 
@@ -489,19 +490,19 @@ function DoctorDismissButton({ onDismiss }: { onDismiss?: () => void }) {
       onClick={onDismiss}
       variant="quiet"
       size="compact"
-      className="shrink-0 rounded-lg border border-white/[0.08] bg-white/[0.025] px-2.5 py-1 text-[12px] font-semibold uppercase text-slate-300 transition hover:border-white/20 hover:bg-white/[0.055] hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300/40"
-      title="Hide this Doctor summary"
-      aria-label="Hide Doctor summary"
+      className="dy-doctor-report__close shrink-0"
+      title="Close Doctor report"
+      aria-label="Close Doctor report"
     >
-      Hide
+      <XIcon size={14} aria-hidden="true" />
     </Button>
   )
 }
 
 function doctorFindingToneClass(finding: DoctorFinding): string {
-  if (finding.severity === 'error') return 'border-rose-400/20 text-rose-100'
-  if (finding.severity === 'warning') return 'border-amber-400/20 text-amber-100'
-  return 'border-emerald-400/16 text-emerald-100'
+  if (finding.severity === 'error') return 'dy-doctor-report__finding--error'
+  if (finding.severity === 'warning') return 'dy-doctor-report__finding--warning'
+  return 'dy-doctor-report__finding--info'
 }
 
 function doctorFindingAction(finding: DoctorFinding): string {
@@ -574,153 +575,154 @@ function DoctorPanel({
 
   if (!run && !error) return null
   const checks = run?.checks || []
-  const title = persisted && run?.endedAt
-    ? `Last Doctor: ${formatRuntimeDateTime(run.endedAt)}`
-    : run?.summary
   return (
-    <div className="border-b border-white/[0.04] bg-black/20 px-5 py-3">
+    <section className="dy-doctor-report" aria-label="Runtime Doctor report">
       {error ? (
-        <div
-          className="flex items-start justify-between gap-3 rounded-xl border border-rose-400/15 bg-rose-400/[0.04] px-4 py-3 text-[11px] text-rose-200/90"
-          role="alert"
-        >
-          <span className="min-w-0 break-words">Doctor failed: {error}</span>
+        <div className="dy-doctor-report__error" role="alert">
+          <div className="min-w-0">
+            <p className="dy-doctor-report__eyebrow">Doctor could not run</p>
+            <p className="dy-doctor-report__error-message">{error}</p>
+          </div>
           <DoctorDismissButton onDismiss={onDismiss} />
         </div>
       ) : (
-        <div className="rounded-xl border border-white/[0.05] bg-white/[0.018] p-3">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <>
+          <header className="dy-doctor-report__header">
             <div className="min-w-0">
-              <p className="truncate text-[12px] font-bold text-slate-100">{title}</p>
-              {persisted && run?.summary && (
-                <p className="mt-0.5 truncate text-[12px] text-slate-400" title={run.summary}>{run.summary}</p>
-              )}
+              <p className="dy-doctor-report__eyebrow">Runtime Doctor</p>
+              <p className="dy-doctor-report__title">
+                {persisted && run?.endedAt ? `Last run · ${formatRuntimeDateTime(run.endedAt)}` : 'Latest run'}
+              </p>
+              {run?.summary && <p className="dy-doctor-report__summary" title={run.summary}>{run.summary}</p>}
               {stale && (
-                <p className="mt-1 text-[11px] text-amber-200/85">This Doctor snapshot is over 24 hours old. Run Doctor to refresh runtime state.</p>
+                <p className="dy-doctor-report__stale">This report is over 24 hours old.</p>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.10em] ${stale ? 'border-amber-400/20 bg-amber-400/[0.06] text-amber-200' : run?.ok ? 'border-emerald-400/20 bg-emerald-400/[0.06] text-emerald-200' : 'border-rose-400/20 bg-rose-400/[0.06] text-rose-200'}`}>
-                {stale ? 'refresh recommended' : run?.ok ? 'doctor ok' : 'action needed'}
+            <div className="dy-doctor-report__header-actions">
+              <span className="dy-doctor-report__status" data-state={stale ? 'stale' : run?.ok ? 'ok' : 'attention'}>
+                {stale ? 'Stale' : run?.ok ? 'Healthy' : 'Needs attention'}
               </span>
               <DoctorDismissButton onDismiss={onDismiss} />
             </div>
-          </div>
+          </header>
           {repairFeedback && (
-            <div className={`mb-2 rounded-lg border px-3 py-2 text-[12px] ${repairFeedback.tone === 'success' ? 'border-emerald-300/20 bg-emerald-300/[0.05] text-emerald-100' : repairFeedback.tone === 'error' ? 'border-rose-300/20 bg-rose-300/[0.05] text-rose-100' : 'border-white/10 bg-white/[0.03] text-slate-200'}`} role="status" aria-live="polite">
-              Guided repair result: {compactRuntimeText(repairFeedback.message, 360)}
+            <div className="dy-doctor-report__feedback" data-tone={repairFeedback.tone} role="status" aria-live="polite">
+              {compactRuntimeText(repairFeedback.message, 360)}
             </div>
           )}
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+          <ul className="dy-doctor-report__checks" aria-label="Doctor checks">
             {checks.map((check) => {
               const allFindings = check.findings || []
               const expanded = expandedFindingChecks.includes(check.id)
               const findings = expanded ? allFindings : allFindings.slice(0, 2)
               const extraFindings = Math.max(0, allFindings.length - findings.length)
               return (
-                <div key={check.id} className={`rounded-lg border px-2.5 py-2 text-[12px] ${check.severity === 'error' ? 'border-rose-400/18 bg-rose-400/[0.04]' : check.severity === 'warning' ? 'border-amber-400/18 bg-amber-400/[0.04]' : 'border-emerald-400/12 bg-emerald-400/[0.025]'}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate font-bold text-slate-100">{check.label}</p>
-                    <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold uppercase ${check.severity === 'error' ? 'text-rose-200' : check.severity === 'warning' ? 'text-amber-200' : 'text-emerald-200'}`}>
-                      {check.severity}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-slate-400" title={check.evidence}>{check.evidence}</p>
-                  {(check.failureKind || check.repairAction) && (
-                    <p className="mt-1 line-clamp-2 text-[12px] text-cyan-100/85" title={check.repairAction || check.failureKind}>
-                      {check.failureKind ? check.failureKind.replace(/_/g, ' ') : check.repairAction}
-                    </p>
-                  )}
-                  {findings.length > 0 && (
-                    <ul className="dy-doctor-finding-list mt-2 space-y-1 border-t border-white/[0.05] pt-1.5">
-                      {findings.map((finding) => {
-                        const action = doctorFindingAction(finding)
-                        const location = finding.ocPath || finding.path || ''
-                        const findingKey = `${check.id}:${finding.checkId}:${finding.path || finding.ocPath || finding.message}`
-                        const recoveryTarget = doctorRecoveryTarget(finding)
-                        const repairAllowed = canRunGuidedDoctorRepair(finding)
-                        const confirmingRepair = repairConfirmationKey === findingKey
-                        const repairing = repairBusyKey === findingKey
-                        return (
-                          <li key={`${finding.checkId}-${finding.path || finding.ocPath || finding.message}`} className={`dy-doctor-finding border-l-2 pl-2 text-[12px] leading-snug ${doctorFindingToneClass(finding)}`}>
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <span className="shrink-0 font-bold uppercase tracking-[0.10em]">{finding.category}</span>
-                              <span className="min-w-0 truncate text-slate-400" title={finding.checkId}>{finding.checkId}</span>
-                            </div>
-                            <p className="mt-0.5 line-clamp-2 text-slate-300" title={finding.message}>{finding.message}</p>
-                            {location && <p className="mt-0.5 truncate text-slate-400" title={location}>{location}</p>}
-                            {action && <p className="mt-0.5 line-clamp-2 text-cyan-100/85" title={action}>{compactRuntimeText(action, 260)}</p>}
-                            {(recoveryTarget || canCopyDoctorDiagnosticCommand(finding) || repairAllowed) && (
-                              <div className="mt-2 flex flex-wrap gap-1.5">
-                                {recoveryTarget && onOpenRecoveryTarget && (
-                                  <Button size="compact" variant="secondary" onClick={() => onOpenRecoveryTarget(recoveryTarget)}>
-                                    {recoveryTarget.label}
-                                  </Button>
-                                )}
-                                {canCopyDoctorDiagnosticCommand(finding) ? (
-                                  <Button size="compact" variant="quiet" onClick={() => void copyDiagnosticCommand(finding, findingKey)}>
-                                    Copy diagnostic command
-                                  </Button>
-                                ) : null}
-                                {repairAllowed && !confirmingRepair && (
-                                  <Button size="compact" variant="secondary" disabled={Boolean(repairBusyKey)} onClick={() => { setRepairFeedback(null); setRepairConfirmationKey(findingKey) }}>
-                                    Review Doctor repair
-                                  </Button>
-                                )}
-                                {repairing && <span role="status" className="self-center text-amber-100">Doctor repair running…</span>}
-                              </div>
-                            )}
-                            {confirmingRepair && (
-                              <div className="mt-2 rounded-md border border-amber-300/20 bg-amber-300/[0.06] p-2" role="group" aria-label="Confirm Doctor repair">
-                                <p className="text-amber-100">This runs OpenClaw Doctor --fix across current runtime findings and may change OpenClaw configuration. Review the finding before continuing.</p>
-                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                  <Button size="compact" variant="quiet" onClick={() => setRepairConfirmationKey('')}>Cancel</Button>
-                                  <Button size="compact" variant="secondary" disabled={Boolean(repairBusyKey)} onClick={() => void runGuidedRepair(finding, findingKey)}>
-                                    Confirm and run Doctor repair
-                                  </Button>
+                <li key={check.id} className="dy-doctor-report__check" data-severity={check.severity}>
+                  <details>
+                    <summary className="dy-doctor-report__check-summary">
+                      <span className="dy-doctor-report__chevron" aria-hidden="true">›</span>
+                      <span className="dy-doctor-report__check-label">{check.label}</span>
+                      <span className="dy-doctor-report__check-severity" data-severity={check.severity}>{check.severity}</span>
+                    </summary>
+                    <div className="dy-doctor-report__check-details">
+                      <p className="dy-doctor-report__evidence" title={check.evidence}>{check.evidence}</p>
+                      {(check.failureKind || check.repairAction) && (
+                        <p className="dy-doctor-report__repair-hint" title={check.repairAction || check.failureKind}>
+                          {check.failureKind ? check.failureKind.replace(/_/g, ' ') : check.repairAction}
+                        </p>
+                      )}
+                      {findings.length > 0 && (
+                        <ul className="dy-doctor-report__finding-list">
+                          {findings.map((finding) => {
+                            const action = doctorFindingAction(finding)
+                            const location = finding.ocPath || finding.path || ''
+                            const findingKey = `${check.id}:${finding.checkId}:${finding.path || finding.ocPath || finding.message}`
+                            const recoveryTarget = doctorRecoveryTarget(finding)
+                            const repairAllowed = canRunGuidedDoctorRepair(finding)
+                            const confirmingRepair = repairConfirmationKey === findingKey
+                            const repairing = repairBusyKey === findingKey
+                            return (
+                              <li key={`${finding.checkId}-${finding.path || finding.ocPath || finding.message}`} className={`dy-doctor-report__finding ${doctorFindingToneClass(finding)}`}>
+                                <div className="dy-doctor-report__finding-meta">
+                                  <span>{finding.category}</span>
+                                  <span title={finding.checkId}>{finding.checkId}</span>
                                 </div>
-                              </div>
-                            )}
-                            {copyFeedback?.key === findingKey && (
-                              <p className="mt-2 text-slate-300" role="status" aria-live="polite">{copyFeedback.message}</p>
-                            )}
-                          </li>
-                        )
-                      })}
-                      {extraFindings > 0 && (
-                        <li>
-                          <Button
-                            size="compact"
-                            variant="quiet"
-                            className="px-0 text-[11px] font-semibold uppercase tracking-[0.10em] text-slate-400"
-                            aria-expanded={expanded}
-                            onClick={() => setExpandedFindingChecks((current) => current.includes(check.id) ? current.filter((id) => id !== check.id) : [...current, check.id])}
-                          >
-                            +{extraFindings} more finding{extraFindings === 1 ? '' : 's'}
-                          </Button>
-                        </li>
+                                <p className="dy-doctor-report__finding-message" title={finding.message}>{finding.message}</p>
+                                {location && <p className="dy-doctor-report__location" title={location}>{location}</p>}
+                                {action && <p className="dy-doctor-report__repair-hint" title={action}>{compactRuntimeText(action, 220)}</p>}
+                                {(recoveryTarget || canCopyDoctorDiagnosticCommand(finding) || repairAllowed) && (
+                                  <div className="dy-doctor-report__actions">
+                                    {recoveryTarget && onOpenRecoveryTarget && (
+                                      <Button size="compact" variant="quiet" onClick={() => onOpenRecoveryTarget(recoveryTarget)}>
+                                        {recoveryTarget.label}
+                                      </Button>
+                                    )}
+                                    {canCopyDoctorDiagnosticCommand(finding) ? (
+                                      <Button size="compact" variant="quiet" onClick={() => void copyDiagnosticCommand(finding, findingKey)}>
+                                        Copy command
+                                      </Button>
+                                    ) : null}
+                                    {repairAllowed && !confirmingRepair && (
+                                      <Button size="compact" variant="quiet" disabled={Boolean(repairBusyKey)} onClick={() => { setRepairFeedback(null); setRepairConfirmationKey(findingKey) }}>
+                                        Review repair
+                                      </Button>
+                                    )}
+                                    {repairing && <span role="status" className="dy-doctor-report__repair-running">Repair running…</span>}
+                                  </div>
+                                )}
+                                {confirmingRepair && (
+                                  <div className="dy-doctor-report__confirm" role="group" aria-label="Confirm Doctor repair">
+                                    <p>This runs OpenClaw Doctor --fix and may change OpenClaw configuration. Review the finding before continuing.</p>
+                                    <div className="dy-doctor-report__actions">
+                                      <Button size="compact" variant="quiet" onClick={() => setRepairConfirmationKey('')}>Cancel</Button>
+                                      <Button size="compact" variant="secondary" disabled={Boolean(repairBusyKey)} onClick={() => void runGuidedRepair(finding, findingKey)}>
+                                        Run repair
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                                {copyFeedback?.key === findingKey && (
+                                  <p className="dy-doctor-report__feedback" role="status" aria-live="polite">{copyFeedback.message}</p>
+                                )}
+                              </li>
+                            )
+                          })}
+                          {extraFindings > 0 && (
+                            <li>
+                              <Button
+                                size="compact"
+                                variant="quiet"
+                                className="dy-doctor-report__more"
+                                aria-expanded={expanded}
+                                onClick={() => setExpandedFindingChecks((current) => current.includes(check.id) ? current.filter((id) => id !== check.id) : [...current, check.id])}
+                              >
+                                Show {extraFindings} more finding{extraFindings === 1 ? '' : 's'}
+                              </Button>
+                            </li>
+                          )}
+                          {expanded && allFindings.length > 2 && (
+                            <li>
+                              <Button
+                                size="compact"
+                                variant="quiet"
+                                className="dy-doctor-report__more"
+                                onClick={() => setExpandedFindingChecks((current) => current.filter((id) => id !== check.id))}
+                              >
+                                Show fewer
+                              </Button>
+                            </li>
+                          )}
+                        </ul>
                       )}
-                      {expanded && allFindings.length > 2 && (
-                        <li>
-                          <Button
-                            size="compact"
-                            variant="quiet"
-                            className="px-0 text-[11px] font-semibold uppercase tracking-[0.10em] text-slate-400"
-                            onClick={() => setExpandedFindingChecks((current) => current.filter((id) => id !== check.id))}
-                          >
-                            Show fewer findings
-                          </Button>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-                </div>
+                    </div>
+                  </details>
+                </li>
               )
             })}
-          </div>
-        </div>
+          </ul>
+        </>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -1593,6 +1595,8 @@ const MonitorHeartbeatPanel = memo(function MonitorHeartbeatPanel({ visibleAgent
 })
 
 const MonitorPerformancePanel = memo(function MonitorPerformancePanel({ visibleAgents }: { visibleAgents: OpenClawAgent[] }) {
+  const [reportsOpen, setReportsOpen] = useState(false)
+  const reportsId = useId()
   const operationStates = useNexusStore((state) => state.operationStates)
   const agentResponses = useNexusStore((state) => state.agentResponses)
   const latestReport = useNexusStore((state) => state.missionReports[0])
@@ -1654,6 +1658,12 @@ const MonitorPerformancePanel = memo(function MonitorPerformancePanel({ visibleA
           </p>
         </div>
       )}
+      <div>
+        <Button variant="secondary" size="compact" aria-expanded={reportsOpen} aria-controls={reportsOpen ? reportsId : undefined} onClick={() => setReportsOpen((open) => !open)}>
+          {reportsOpen ? 'Hide mission reports' : 'View mission reports'}
+        </Button>
+      </div>
+      {reportsOpen && <div id={reportsId}><MissionReportPanel /></div>}
     </div>
   )
 })
@@ -1861,6 +1871,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
   const [doctorRun, setDoctorRun] = useState<DoctorRun | null>(null)
   const [doctorError, setDoctorError] = useState('')
   const [doctorBusy, setDoctorBusy] = useState(false)
+  const [doctorReportOpen, setDoctorReportOpen] = useState(false)
   const [gatewayRestartBusy, setGatewayRestartBusy] = useState(false)
   const [gatewayRestartError, setGatewayRestartError] = useState('')
   const [dismissedDoctorRunKey, setDismissedDoctorRunKey] = useState(readDismissedDoctorRunKey)
@@ -1878,9 +1889,12 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
   const displayedDoctorRun = doctorPanelDismissed ? null : rawDisplayedDoctorRun
   const displayedDoctorRunPersisted = !doctorRun && !doctorError && Boolean(persistedDoctorRun) && !doctorPanelDismissed
   const displayedDoctorRunStale = displayedDoctorRunPersisted && doctorSnapshotIsStale(displayedDoctorRun)
+  const doctorReportAvailable = Boolean(doctorError || (rawDisplayedDoctorRun && !doctorPanelDismissed))
+  const doctorPanelId = useId()
 
   const runDoctor = async () => {
     setDoctorBusy(true)
+    setDoctorReportOpen(false)
     setDoctorError('')
     try {
       const result = await runRuntimeDoctor()
@@ -1933,6 +1947,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
     setDoctorError('')
     setDismissedDoctorRunKey('')
     rememberDismissedDoctorRunKey('')
+    setDoctorReportOpen(false)
     try {
       const result = await clearRuntimeMonitor()
       setCleanSlateResult(result)
@@ -1952,19 +1967,24 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
     }
     setDoctorRun(null)
     setDoctorError('')
+    setDoctorReportOpen(false)
   }
 
   return (
     <section data-dui-panel="monitor" data-monitor-active-tab={tab} className="dy-monitor-shell overflow-hidden rounded-none border border-white/[0.06] bg-[linear-gradient(180deg,#101112,#080909)] shadow-2xl shadow-black/40">
-      <DoctorPanel
-        run={displayedDoctorRun}
-        error={doctorError}
-        persisted={displayedDoctorRunPersisted}
-        stale={displayedDoctorRunStale}
-        onDismiss={dismissDoctorPanel}
-        onOpenRecoveryTarget={openDoctorRecoveryTarget}
-        onRepairCompleted={acceptDoctorRepairResult}
-      />
+      {doctorReportOpen && (
+        <div id={doctorPanelId}>
+          <DoctorPanel
+            run={displayedDoctorRun}
+            error={doctorError}
+            persisted={displayedDoctorRunPersisted}
+            stale={displayedDoctorRunStale}
+            onDismiss={dismissDoctorPanel}
+            onOpenRecoveryTarget={openDoctorRecoveryTarget}
+            onRepairCompleted={acceptDoctorRepairResult}
+          />
+        </div>
+      )}
       {gatewayRestartError && (
         <div className="border-b border-white/[0.04] bg-black/20 px-5 py-3">
           <div
@@ -2062,6 +2082,19 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
             <Button disabled={doctorBusy} onClick={runDoctor} className="dy-monitor-tool-button dy-monitor-doctor-button" title="Run runtime doctor" size="compact" variant="secondary" loading={doctorBusy}>
               {doctorBusy ? 'Doctor running' : 'Doctor'}
             </Button>
+            {doctorReportAvailable && (
+              <Button
+                onClick={() => setDoctorReportOpen((open) => !open)}
+                aria-expanded={doctorReportOpen}
+                aria-controls={doctorReportOpen ? doctorPanelId : undefined}
+                className="dy-monitor-tool-button dy-doctor-report-toggle"
+                title={doctorReportOpen ? 'Hide the last Doctor report' : 'View the last Doctor report'}
+                size="compact"
+                variant="quiet"
+              >
+                {doctorReportOpen ? 'Close' : 'Report'}
+              </Button>
+            )}
             <Button
               disabled={gatewayRestartBusy}
               onClick={() => void restartGateway()}

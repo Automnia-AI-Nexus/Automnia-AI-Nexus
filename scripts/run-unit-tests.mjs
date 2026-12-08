@@ -15,7 +15,7 @@ function walk(directory) {
 }
 
 const tests = walk(testsRoot)
-  .filter((filePath) => /\.test\.(?:cjs|mjs|ts)$/.test(filePath))
+  .filter((filePath) => /\.test\.(?:cjs|mjs|tsx?)$/.test(filePath))
   .sort()
 
 if (!tests.length) throw new Error(`No unit tests found under ${testsRoot}`)
