@@ -34,4 +34,12 @@ function presentWindow(win, app, platform = process.platform) {
   }
 }
 
-module.exports = { bindWindowFocus, presentWindow }
+function hideWindow(win, platform = process.platform) {
+  if (!win || win.isDestroyed()) return
+  win.hide()
+  // macOS has one Dock entry for the app, including its cursor-agent window.
+  // Keep that entry available while the workspace runs in the background.
+  win.setSkipTaskbar(platform !== 'darwin')
+}
+
+module.exports = { bindWindowFocus, presentWindow, hideWindow }

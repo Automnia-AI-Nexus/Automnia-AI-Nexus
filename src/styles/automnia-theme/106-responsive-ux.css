@@ -176,11 +176,6 @@ html.dui-pro-overhaul .dy-human-rail-bottom {
     box-shadow: none !important;
   }
 
-  html.dui-pro-overhaul .dui-navigation-tooltip,
-  html.dui-pro-overhaul.dui-cohesive-ui .dui-navigation-tooltip {
-    display: none !important;
-  }
-
   html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="chat"] {
     height: 100dvh !important;
     padding-top: 16px !important;

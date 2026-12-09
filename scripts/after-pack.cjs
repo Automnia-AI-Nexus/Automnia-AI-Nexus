@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
 const { extractFile } = require('@electron/asar')
+const { brandWindowsExecutable } = require('./lib/windows-app-branding.cjs')
 
 // @electron/asar resolves archive members with the host platform's path
 // separator. Keep member paths platform-native so validation works on Windows
@@ -88,6 +89,7 @@ function installWindowsElectronLauncher(root, context) {
   const electronTarget = path.join(context.appOutDir, 'electron.exe')
   const launcherSource = path.join(root, 'scripts', 'windows-electron-launcher.cs')
   const launcherTarget = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.exe`)
+  const iconPath = path.join(root, 'build', 'icon.ico')
   const csc = resolveWindowsCsc()
   const electronSourceCandidates = [
     path.join(root, 'node_modules', 'electron', 'dist', 'electron.exe'),
@@ -102,6 +104,9 @@ function installWindowsElectronLauncher(root, context) {
   if (!fs.existsSync(launcherSource)) {
     throw new Error(`[afterPack] Missing Windows launcher source at ${launcherSource}`)
   }
+  if (!fs.existsSync(iconPath)) {
+    throw new Error(`[afterPack] Missing Windows app icon at ${iconPath}; run npm run icons:generate.`)
+  }
   if (!csc) {
     throw new Error('[afterPack] Could not find .NET Framework csc.exe needed to build the Windows launcher.')
   }
@@ -114,6 +119,7 @@ function installWindowsElectronLauncher(root, context) {
     '/target:winexe',
     '/platform:x64',
     '/reference:System.Windows.Forms.dll',
+    `/win32icon:${iconPath}`,
     `/out:${launcherTarget}`,
     launcherSource,
   ], {
@@ -123,6 +129,9 @@ function installWindowsElectronLauncher(root, context) {
   if (result.status !== 0) {
     throw new Error(`[afterPack] Windows launcher build failed:\n${result.stdout || ''}\n${result.stderr || ''}`)
   }
+
+  brandWindowsExecutable(electronTarget, iconPath, context.packager.appInfo)
+  brandWindowsExecutable(launcherTarget, iconPath, context.packager.appInfo)
 
   console.log(`[afterPack] installed Electron runtime -> ${electronTarget}`)
   console.log(`[afterPack] built Windows launcher -> ${launcherTarget}`)

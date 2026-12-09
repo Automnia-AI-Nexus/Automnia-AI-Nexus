@@ -46,6 +46,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const voiceListening = voiceActive && voice.phase === 'recording'
   const selectAgent = useNexusStore((s) => s.selectAgent)
   const togglePartyMember = useNexusStore((s) => s.togglePartyMember)
+  const partyFull = useNexusStore((s) => s.activePartyIds.length >= 6)
   const openEditor = useNexusStore((s) => s.openEditor)
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null)
 
@@ -76,28 +77,6 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault()
     openEditor(agent.id)
-  }
-
-  const handleCardPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const bounds = event.currentTarget.getBoundingClientRect()
-    const x = Math.max(0, Math.min(100, ((event.clientX - bounds.left) / bounds.width) * 100))
-    const y = Math.max(0, Math.min(100, ((event.clientY - bounds.top) / bounds.height) * 100))
-    const maxTilt = listMode ? 1.1 : 5.5
-    const rotateX = ((50 - y) / 50) * maxTilt
-    const rotateY = ((x - 50) / 50) * maxTilt
-
-    event.currentTarget.style.setProperty('--agent-card-pointer-x', `${x}%`)
-    event.currentTarget.style.setProperty('--agent-card-pointer-y', `${y}%`)
-    event.currentTarget.style.setProperty('--agent-card-rotate-x', `${rotateX.toFixed(2)}deg`)
-    event.currentTarget.style.setProperty('--agent-card-rotate-y', `${rotateY.toFixed(2)}deg`)
-  }
-
-  const handleCardPointerLeave = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.style.setProperty('--agent-card-pointer-x', '50%')
-    event.currentTarget.style.setProperty('--agent-card-pointer-y', '50%')
-    event.currentTarget.style.setProperty('--agent-card-rotate-x', '0deg')
-    event.currentTarget.style.setProperty('--agent-card-rotate-y', '0deg')
   }
 
   const simpleMode = displayMode === 'grid8'
@@ -148,13 +127,17 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       data-agent-configured-model-label={configuredModelDisplay.cardLabel}
       data-agent-model-provider={modelDisplay.providerLabel}
       role="group"
+      tabIndex={0}
       aria-label={`${agent.name}, ${agent.role}. ${modelDisplay.cardLabel}${routeDiffersFromConfigured ? ` active route; configured model is ${configuredModelDisplay.cardLabel}` : ''}. ${isPinned ? 'Pinned favorite.' : ''} ${inP ? `In party slot ${displaySlot}.` : 'Not in party.'} ${isSelected ? 'Selected for Agent Chat.' : 'Not selected for Agent Chat.'}`}
       draggable={!missionRunning}
       onDragStart={handleDragStart}
       onClick={handleCardClick}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        selectAgent(agent.id, { toggle: true })
+      }}
       onContextMenu={handleContextMenu}
-      onPointerMove={handleCardPointerMove}
-      onPointerLeave={handleCardPointerLeave}
       className={[
         'agent-card-shell agent-card-pro agent-card-3d agent-card-modern relative flex h-full cursor-pointer border p-0 select-none overflow-visible',
         listMode ? 'flex-row' : 'flex-col',
@@ -175,7 +158,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 src={portraitSrc}
                 alt={agent.name}
                 className="agent-card-portrait-img h-full w-full object-cover"
-                style={{ objectPosition: agent.portraitFocusY != null ? `center ${agent.portraitFocusY}%` : 'center 38%' }}
+                style={{ '--agent-portrait-focus': `center ${agent.portraitFocusY ?? 38}%` } as React.CSSProperties}
                 loading="lazy"
                 onError={() => setFailedPortraitSrc(portraitSrc || null)}
               />
@@ -219,8 +202,11 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       <div className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <span className="agent-card-kicker">{BEHAVIOR_LABELS[agent.behaviorProfile] ?? 'Agent'} · {agent.className}</span>
-            <h3 className={`agent-card-name mt-1.5 ${listMode ? 'truncate' : 'line-clamp-2'} text-[18px] font-black leading-tight text-slate-50`}>
+            <span className="agent-card-kicker" title={`${BEHAVIOR_LABELS[agent.behaviorProfile] ?? 'Agent'} · ${agent.className}`}>
+              <span>{BEHAVIOR_LABELS[agent.behaviorProfile] ?? 'Agent'}</span>
+              <span className="agent-card-specialty">{agent.className}</span>
+            </span>
+            <h3 title={agent.name} className={`agent-card-name mt-1.5 ${listMode ? 'truncate' : 'line-clamp-2'} text-[18px] font-black leading-tight text-slate-50`}>
               {agent.name}
             </h3>
             <p
@@ -236,7 +222,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
         {listMode && (
           <div className="agent-card-list-details" aria-label="Agent runtime and configuration summary">
             {listDetailItems.map((item) => (
-              <div key={item.label}>
+              <div key={item.label} data-field={item.label}>
                 <span>{item.label}</span>
                 <strong className={item.label === 'Model' ? 'agent-card-model-value' : undefined} title={item.value}>{item.value}</strong>
               </div>
@@ -265,7 +251,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
         {denseMode && (
           <div className="agent-card-details" aria-label="Detailed agent configuration">
             {detailItems.map((item) => (
-              <div key={item.label}>
+              <div key={item.label} data-field={item.label}>
                 <span>{item.label}</span>
                 <strong className={item.label === 'Model' ? 'agent-card-model-value' : undefined} title={item.value}>{item.value}</strong>
               </div>
@@ -278,7 +264,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             type="button"
             aria-label={inP ? `Remove ${agent.name} from active party` : `Deploy ${agent.name} to active party`}
             onClick={(e) => { e.stopPropagation(); togglePartyMember(agent.id) }}
-            disabled={!!missionRunning && !inP}
+            disabled={!!missionRunning || (!inP && partyFull)}
+            title={missionRunning ? 'Party locked during active mission' : !inP && partyFull ? 'All six party slots are occupied' : inP ? 'Remove from active party' : 'Add to active party'}
             className="agent-card-action-primary inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
           >
             <span aria-hidden="true" className="agent-card-action-icon">{inP ? '-' : '+'}</span>

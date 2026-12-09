@@ -14,6 +14,8 @@ import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
 import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
+import { GatewayStartupIndicator } from '../layout/GatewayStartupIndicator'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { Fragment, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
@@ -994,6 +996,9 @@ const ResponseMessages = memo(function ResponseMessages({
 })
 
 interface AgentResponseConsoleProps {
+  onOpenNavigation?: () => void
+  navigationOpen?: boolean
+  gatewayStarting?: boolean
   quickLinksOpen: boolean
   onToggleQuickLinks: () => void
   isActive: boolean
@@ -1035,7 +1040,7 @@ function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onO
   )
 }
 
-export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isActive }: AgentResponseConsoleProps) {
+export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
   const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
@@ -2762,6 +2767,18 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px" />
         <div className="dy-command-console__header-inner">
           <div className="dy-command-console__title-row min-w-0">
+            {onOpenNavigation && !isFullScreen && <IconButton
+              className="dy-command-console__navigation-toggle"
+              onClick={onOpenNavigation}
+              aria-label="Open navigation"
+              aria-controls="nexus-navigation"
+              aria-expanded={navigationOpen || false}
+              aria-haspopup="dialog"
+              variant="quiet"
+              size="compact"
+              icon={<ListIcon className="dy-phosphor" aria-hidden="true" />}
+            />}
+            <GatewayStartupIndicator active={gatewayStarting} inline />
             <span className="dy-command-console__mark" aria-hidden="true">
               <svg
                 className="dy-command-console__mark-icon"

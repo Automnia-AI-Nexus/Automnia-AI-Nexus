@@ -1,0 +1,32 @@
+{
+  "sources": {
+    "icon.png": "5499ecfb0b4f24f06ffd99e2c5f6591020cee042e0c0f3634192b149ec6746ac",
+    "trayTemplate.svg": "dd576863cf43740297a829da2f4daa77164771a33ee8bda0fef97da92cf7e721"
+  },
+  "files": {
+    "icon.ico": "1014584796e8bde6733a58d88bcc6f464025f3ba0669511af7cfcaa813f0a26a",
+    "icon.icns": "50b05746124ac2ff4f72b47beb9838fb500a7be9eff3f373613df89ce828602e",
+    "trayTemplate.png": "0ad88a6d2db0ed10c2b04d84cc65560414d082b72793120172708174e9c41ef3",
+    "trayTemplate@2x.png": "9628f686948750ad34fc14f123f35cf137d33d8160081903076dab8df0966084",
+    "appx/StoreLogo.png": "f5a8fe9b9e4577c059c1650d8021093b54cf9905740af29ecb8c1cc9e3ac9626",
+    "appx/StoreLogo.scale-200.png": "5c09313ffebc9778b9ef14cda032d7612dc674fe8c2078842dc970a4aa82400e",
+    "appx/Square44x44Logo.png": "f31063c98e89689b69bc8005d2c5a3cf0680db5dc4e8723c5fdbf92edadbefb9",
+    "appx/Square44x44Logo.scale-200.png": "b2351844453e07f5ea609f9bf4e554bd33938ac35e1a7fc92db27d310b8a3a57",
+    "appx/Square150x150Logo.png": "37de9b97086433b2aa578475d8e177b817a13dd3271e0226567d31ee0ff641db",
+    "appx/Square150x150Logo.scale-200.png": "c9a6b9a392f01d35a4636bf82332c22839e2d4f472cf904aba106ecc5191b685",
+    "appx/Wide310x150Logo.png": "c49d74ec45943ebf462ce2d0bb34b4c5c38b35f82279f5ff5ed8fb3921b2dba2",
+    "appx/Wide310x150Logo.scale-200.png": "a2909b897c7b25d33e4da7a7101db04e7767963130549b5e8bd7e306aac0c8e7",
+    "appx/Square44x44Logo.targetsize-16.png": "2aee34afb328a035fd27b71e6f1f14169291312c70ee2dc6b8064c8cdc2bbc1f",
+    "appx/Square44x44Logo.targetsize-16_altform-unplated.png": "2aee34afb328a035fd27b71e6f1f14169291312c70ee2dc6b8064c8cdc2bbc1f",
+    "appx/Square44x44Logo.targetsize-24.png": "6eaa337efb9d11d2c1afaa38e60eecda35799510505ff5cd5fe3d6f4006d94d1",
+    "appx/Square44x44Logo.targetsize-24_altform-unplated.png": "6eaa337efb9d11d2c1afaa38e60eecda35799510505ff5cd5fe3d6f4006d94d1",
+    "appx/Square44x44Logo.targetsize-32.png": "4685de812b913f2e0d93566732faae2b9a438ee48da00589ab12a4db88b538d0",
+    "appx/Square44x44Logo.targetsize-32_altform-unplated.png": "4685de812b913f2e0d93566732faae2b9a438ee48da00589ab12a4db88b538d0",
+    "appx/Square44x44Logo.targetsize-48.png": "b876f18750c446873ae430c401a3ca76c5c0d57d4aaca3709d01093535952ba4",
+    "appx/Square44x44Logo.targetsize-48_altform-unplated.png": "b876f18750c446873ae430c401a3ca76c5c0d57d4aaca3709d01093535952ba4",
+    "appx/Square44x44Logo.targetsize-64.png": "9cc5b3b9eeab9d287843fa82908753f17a42196768ef39c88777dab5ab033a8a",
+    "appx/Square44x44Logo.targetsize-64_altform-unplated.png": "9cc5b3b9eeab9d287843fa82908753f17a42196768ef39c88777dab5ab033a8a",
+    "appx/Square44x44Logo.targetsize-256.png": "9b686594919a65447b5c7f948806ae2f68ff45a459de2e8a022f97e7482b39c4",
+    "appx/Square44x44Logo.targetsize-256_altform-unplated.png": "9b686594919a65447b5c7f948806ae2f68ff45a459de2e8a022f97e7482b39c4"
+  }
+}

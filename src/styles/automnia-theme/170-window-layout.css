@@ -1,0 +1,226 @@
+/* A single shell geometry at every width. Keep chat flush with the window;
+   content spacing belongs inside the workspace, never on a black outer mat.
+   Rem breakpoints are intentional: the build compacts pixel dimensions. */
+html.dui-pro-overhaul.dui-cohesive-ui {
+  --dui-window-rail: 4.1rem;
+  --dui-rail: var(--dui-window-rail);
+  --dui-shell-gutter: 0rem;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui,
+html.dui-pro-overhaul.dui-cohesive-ui body,
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-tab-content {
+  background: var(--surface-0) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main {
+  box-sizing: border-box !important;
+  width: calc(100% - var(--dui-window-rail)) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 100dvh !important;
+  margin: 0 0 0 var(--dui-window-rail) !important;
+  padding: .75rem !important;
+  background: var(--surface-0) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="chat"] {
+  height: 100dvh !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat,
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-chat-workspace {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[data-chat-panel="true"][data-chat-design="modern"],
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"].dy-command-console--fullscreen {
+  border: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: var(--surface-0) !important;
+  box-shadow: none !important;
+}
+
+.dy-navigation-layer { display: contents; }
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail {
+  box-sizing: border-box !important;
+  position: fixed !important;
+  inset: 0 auto 0 0 !important;
+  width: var(--dui-window-rail) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  border: 0 !important;
+  border-right: 1px solid var(--border-soft) !important;
+  border-radius: 0 !important;
+  background: var(--surface-rail) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-rail-navigation > .dy-human-nav {
+  padding-top: .75rem !important;
+}
+
+.dy-gateway-startup {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  visibility: hidden;
+  transition: height 520ms cubic-bezier(.22, 1, .36, 1), opacity 320ms ease, visibility 0s 520ms;
+}
+
+.dy-gateway-startup[data-active="true"] {
+  height: 3.5rem;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.dy-gateway-startup__reveal {
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  flex: none;
+  place-items: center;
+  background: radial-gradient(ellipse, rgb(130 223 210 / .12), transparent 70%);
+  transform: translateY(-.4rem) scale(.92);
+  transition: transform 520ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.dy-gateway-startup[data-active="true"] .dy-gateway-startup__reveal { transform: none; }
+
+.dy-gateway-startup img {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  opacity: .78;
+  filter: saturate(.45) drop-shadow(0 0 .25rem rgb(137 228 215 / .25));
+}
+
+.dy-gateway-startup[data-active="true"] img { animation: dy-gateway-startup-glow 2800ms ease-in-out infinite alternate; }
+
+@keyframes dy-gateway-startup-glow {
+  from { opacity: .65; filter: saturate(.45) drop-shadow(0 0 .2rem rgb(137 228 215 / .15)); }
+  to { opacity: .95; filter: saturate(.6) drop-shadow(0 0 .45rem rgb(137 228 215 / .45)); }
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .dy-command-console__navigation-toggle,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .dy-gateway-startup--inline { display: none !important; }
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] > .dy-app-main[data-workspace="chat"] {
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-human-rail {
+  z-index: 48 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translateX(-100%) !important;
+  transition: transform 280ms cubic-bezier(.22, 1, .36, 1), visibility 0s 280ms;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"][data-compact-navigation="open"] .dy-human-rail {
+  visibility: visible !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  transition-delay: 0s;
+  box-shadow: 1rem 0 2rem rgb(0 0 0 / .18) !important;
+}
+
+.dy-compact-navigation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  border: 0;
+  background: rgb(10 14 16 / .3);
+}
+
+.dy-compact-navigation-close {
+  display: grid;
+  width: 100%;
+  height: 3rem;
+  min-height: 3rem;
+  flex: none;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+.dy-compact-navigation-close svg { width: 1.2rem; height: 1.2rem; }
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-command-console .dy-command-console__navigation-toggle {
+  display: inline-flex !important;
+  width: 2rem !important;
+  height: 2rem !important;
+  min-width: 2rem !important;
+  flex: 0 0 2rem !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-command-console .dy-gateway-startup--inline {
+  display: grid !important;
+  width: 0;
+  height: 2rem;
+  transition-property: width, opacity, visibility;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-command-console .dy-gateway-startup--inline[data-active="true"] { width: 2rem; }
+
+.dy-gateway-startup--inline .dy-gateway-startup__reveal { width: 2rem; height: 2rem; }
+.dy-gateway-startup--inline img { width: 1.75rem; height: 1.75rem; }
+
+/* Match the compact-chat subscription without scaling this threshold during
+   the build. The chat remains in place, preserving drafts and active turns. */
+@media (max-width: 45rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui { --dui-window-rail: 3.25rem; }
+
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[data-chat-panel="true"][data-chat-design="modern"],
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"].dy-command-console--fullscreen {
+    & .dy-command-console__header-inner { padding: .75rem .875rem !important; gap: .5rem !important; }
+    & .dy-command-console__title-row { gap: .5rem !important; }
+    & .dy-command-console__action-stack { width: 100% !important; min-width: 0 !important; }
+    & .dy-command-console__meta { flex-wrap: wrap !important; gap: .375rem !important; justify-content: flex-start !important; }
+    & .dy-chat-agent-picker { flex: 1 1 8rem !important; width: auto !important; min-width: 0 !important; max-width: 100% !important; }
+    & .dy-command-console__action, & .dy-command-console__clear { flex: 0 0 auto !important; }
+    & .dy-command-console__quick-links-row { gap: .375rem !important; }
+    & .dy-chat-profiles { flex-wrap: nowrap !important; grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: 4.5rem !important; justify-content: start !important; max-height: 6rem; padding: .5rem .625rem !important; overflow-x: auto !important; overflow-y: hidden !important; }
+    & .dy-chat-profile { max-width: none !important; min-width: 0 !important; }
+    & .dy-command-target-bar { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; padding: .5rem .875rem !important; }
+    & .dy-command-targets { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
+    & .dy-command-messages { padding: .875rem !important; }
+    & .dy-command-composer { padding: .5rem .875rem max(.75rem, env(safe-area-inset-bottom)) !important; }
+    & .dy-command-composer__row { min-height: 6.5rem !important; border-radius: 1rem !important; }
+    & .dy-chat-starters { grid-template-columns: minmax(0, 1fr) !important; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-gateway-startup,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-gateway-startup__reveal,
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-human-rail { transition: none !important; }
+  .dy-gateway-startup[data-active="true"] img { animation: none !important; }
+}
+
+html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dy-gateway-startup, .dy-gateway-startup__reveal, .dy-human-rail) { transition: none !important; }
+html.dui-pro-overhaul[data-dui-motion="reduced"] .dy-gateway-startup[data-active="true"] img { animation: none !important; }

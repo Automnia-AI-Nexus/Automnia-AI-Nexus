@@ -13,8 +13,9 @@ const microphonePermissions = createMicrophonePermissions({ platform: process.pl
 const { restoreWindowPlacement, restoreZoom } = require('./window-placement.cjs')
 const { readBoundedRegularFile } = require('./bounded-file-read.cjs')
 const { createLatestScheduler } = require('./latest-scheduler.cjs')
-const { bindWindowFocus, presentWindow } = require('./window-focus.cjs')
+const { bindWindowFocus, presentWindow, hideWindow } = require('./window-focus.cjs')
 const { openArtifact } = require('./open-artifact.cjs')
+const { createAppIcons } = require('./app-icons.cjs')
 
 // A packaged Windows app can be launched from a short-lived shell (including
 // the branded launcher). Once that parent closes, writing diagnostic output to
@@ -66,6 +67,9 @@ function detectPackagedRuntime() {
   return fs.existsSync(path.join(process.resourcesPath || '', 'dist-server', 'index.cjs'))
 }
 const isDev = !detectPackagedRuntime()
+const appIcons = createAppIcons({ app, nativeImage, isPackaged: !isDev })
+appIcons.setAppIdentity()
+app.on('browser-window-created', (_event, win) => appIcons.applyWindowIcon(win))
 const HOME_DIR = process.env.USERPROFILE || process.env.HOME || app.getPath('home')
 const AUTOMNIA_USER_DATA_DIR = path.resolve(process.env.AUTOMNIA_USER_DATA_DIR || path.join(HOME_DIR, '.automnia-control-center'))
 app.setPath('userData', AUTOMNIA_USER_DATA_DIR)
@@ -484,9 +488,10 @@ function createQuickAgentWindow() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    skipTaskbar: true,
+    skipTaskbar: process.platform !== 'darwin',
     hasShadow: false,
     alwaysOnTop: true,
+    ...(resolveAppIcon() ? { icon: resolveAppIcon() } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'quick-agent-preload.cjs'),
       contextIsolation: true,
@@ -502,7 +507,11 @@ function createQuickAgentWindow() {
   // The global hook recognizes a stationary press over its bounds and opens the UI.
   win.setIgnoreMouseEvents(true, { forward: true })
   win.setFocusable(false)
-  if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  if (process.platform === 'darwin') {
+    // Keep the cursor agent available over fullscreen apps without switching
+    // the whole app into a UI element and briefly removing its Dock entry.
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  }
   win.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault()
@@ -1922,11 +1931,7 @@ async function resolveOpenClawRuntime() {
 }
 
 function resolveAppIcon() {
-  return [
-    resourcePath('icon.png'),
-    path.join(appRoot(), 'build', 'icon.png'),
-    path.join(appRoot(), 'build', 'icon-graphite.png'),
-  ].find((c) => fs.existsSync(c))
+  return appIcons.resolveAppIcon()
 }
 
 function resolveOpenClawHomeDir() {
@@ -2764,11 +2769,7 @@ async function prepareManagedPortsForStartup() {
 }
 
 function createTrayIcon() {
-  const iconPath = resolveAppIcon()
-  if (!iconPath) return nativeImage.createEmpty()
-  const image = nativeImage.createFromPath(iconPath)
-  if (image.isEmpty() || process.platform !== 'win32') return image
-  return image.resize({ width: 16, height: 16 })
+  return appIcons.createTrayIcon()
 }
 
 function appendGatewayLog(stream, text) {
@@ -3502,7 +3503,7 @@ function createMainWindow() {
     height: placement.height,
     minWidth: placement.minWidth,
     minHeight: placement.minHeight,
-    backgroundColor: '#050607', title: 'Automnia', show: false,
+    backgroundColor: '#191d1f', title: 'Automnia', show: false,
     paintWhenInitiallyHidden: true,
     acceptFirstMouse: true,
     ...(resolveAppIcon() ? { icon: resolveAppIcon() } : {}),
@@ -3599,8 +3600,7 @@ function createMainWindow() {
       return
     }
     if (START_HIDDEN && TRAY_ENABLED) {
-      win.hide()
-      win.setSkipTaskbar(true)
+      hideWindow(win)
       appendDesktopDiagnostic('renderer-kept-hidden', { reason })
       updateTrayMenu()
       return
@@ -3888,8 +3888,7 @@ function createMainWindow() {
     if (!TRAY_ENABLED) return
     if (isQuitting) return
     event.preventDefault()
-    win.hide()
-    win.setSkipTaskbar(true)
+    hideWindow(win)
     updateTrayMenu()
   })
   win.on('show', () => {
@@ -3940,8 +3939,7 @@ function openFrontend() {
 function hideFrontend() {
   if (!mainWindow || mainWindow.isDestroyed()) return
   if (!TRAY_ENABLED) return
-  mainWindow.hide()
-  mainWindow.setSkipTaskbar(true)
+  hideWindow(mainWindow)
   updateTrayMenu()
 }
 
@@ -4735,6 +4733,9 @@ async function runElectronE2eTraySelfTest(win) {
 
   win.close()
   await waitForElectronE2e(() => !win.isDestroyed() && !win.isVisible(), 'main window to hide after close')
+  if (process.platform === 'darwin') {
+    await waitForElectronE2e(() => app.dock.isVisible(), 'Dock icon to remain visible while the main window is hidden')
+  }
   updateTrayMenu()
   assertElectronE2e(menuHas('Show UI'), 'hidden window tray menu must offer Show UI')
   logE2e('tray-hide-on-close-ok')
@@ -4774,6 +4775,10 @@ app.whenReady().then(async () => {
   logE2e('startup-begin')
 
   try {
+    if (process.platform === 'darwin') {
+      appIcons.applyDockIcon()
+      await app.dock.show()
+    }
     // Set env vars before launching the server child process.
     const staticDir = resolveStaticDir()
     const openclawStateDir = resolveOpenClawHomeDir()

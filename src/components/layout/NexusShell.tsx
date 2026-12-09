@@ -3,6 +3,10 @@ import { BackgroundNotifications } from './BackgroundNotifications'
 import { ToolApprovals } from './ToolApprovals'
 import { FirstSuccessGuide } from './FirstSuccessGuide'
 import { NavigationTooltip } from './NavigationTooltip'
+import { GatewayStartupIndicator } from './GatewayStartupIndicator'
+import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
+import { useDialogFocus } from '../ui/Dialog'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AppTab } from '../../store/nexusStore'
@@ -120,8 +124,6 @@ function AgentEditorLoadingFallback() {
 }
 
 
-const AUTOMNIA_LOCKUP_SRC = '/brand/automnia-ai-nexus-logo-transparent-cropped.png'
-const AUTOMNIA_BRAND_LABEL = 'Automnia AI Nexus'
 const RECRUIT_ICON_SRC = '/icons/nav-flat/nav-recruit.png'
 const SETTINGS_ICON_SRC = '/icons/nav-flat/nav-settings.png'
 const HELP_ICON_SRC = '/icons/nav-flat/nav-help.png'
@@ -186,6 +188,22 @@ function PanelLoader({ workspace = 'console' }: { workspace?: AppTab | 'console'
 export function NexusShell() {
   const [approvalsAvailable, setApprovalsAvailable] = useState(true)
   const tab = useNexusStore((s) => s.tab)
+  const compactChatLayout = useCompactChatLayout()
+  const compactChat = compactChatLayout && tab === 'chat'
+  const [compactNavigationOpen, setCompactNavigationOpen] = useState(false)
+  const navigationLayerRef = useRef<HTMLDivElement>(null)
+  const navigationPanelRef = useRef<HTMLElement>(null)
+  const closeCompactNavigation = useCallback(() => setCompactNavigationOpen(false), [])
+  useEffect(() => {
+    window.addEventListener('resize', closeCompactNavigation)
+    return () => window.removeEventListener('resize', closeCompactNavigation)
+  }, [closeCompactNavigation])
+  useDialogFocus({
+    open: compactChat && compactNavigationOpen,
+    rootRef: navigationLayerRef,
+    panelRef: navigationPanelRef,
+    onClose: closeCompactNavigation,
+  })
   const workspaceScrollRoot = useRef<HTMLDivElement>(null)
   useWorkspaceScroll(tab, workspaceScrollRoot)
   const setTab = useNexusStore((s) => s.setTab)
@@ -245,6 +263,13 @@ export function NexusShell() {
     || 'OpenClaw is applying startup migrations.'
   const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
   const gatewayStarting = !gatewayOnline && !gatewayRecovering && gateway?.state === 'starting'
+  const showGatewayStartup = !runtimeError && !gatewayOnline && Boolean(gatewayStarting || gatewayRecovering || gatewayMigration)
+  useEffect(() => {
+    if (!showGatewayStartup) return
+    // Track readiness promptly during startup, then return to quiet polling.
+    const timer = window.setInterval(refreshRuntimeStatus, 1500)
+    return () => window.clearInterval(timer)
+  }, [showGatewayStartup, refreshRuntimeStatus])
   const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
     : runtimeError ? 'UNKNOWN'
       : gatewayOnline ? 'ON'
@@ -358,6 +383,7 @@ export function NexusShell() {
   const pendingTabRef = useRef<AppTab | null>(null)
   const tabFrameRef = useRef<number | null>(null)
   const selectTab = useCallback((nextTab: AppTab) => {
+    setCompactNavigationOpen(false)
     const currentTab = useNexusStore.getState().tab
     if (nextTab === currentTab && pendingTabRef.current == null) return
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('automnia:workspace-leaving'))
@@ -541,7 +567,7 @@ export function NexusShell() {
     return () => window.removeEventListener('automnia:console-ready', focusConsole)
   }, [focusCommandConsole, tab])
   return (
-    <div className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
+    <div data-compact-chat={compactChat ? 'true' : 'false'} data-compact-navigation={compactNavigationOpen ? 'open' : 'closed'} className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
       <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', overflow: 'hidden' }}>
         <defs><filter id="automnia-generated-icon-ink" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
           <feComponentTransfer result="shape"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 1" /></feComponentTransfer>
@@ -552,22 +578,20 @@ export function NexusShell() {
       <div className="pointer-events-none fixed inset-0 grid-overlay" />
       <a className="dy-skip-link" href="#automnia-main">Skip to workspace</a>
 
-      <aside className="dy-human-rail fixed z-40 flex flex-col overflow-hidden" aria-label="Automnia AI Nexus navigation">
-        <div className="dy-human-rail-head dy-human-rail-head--lockup flex items-center" aria-label={AUTOMNIA_BRAND_LABEL}>
-          <img
-            className="dy-human-rail-app-icon"
-            src="/brand/automnia-ai-nexus-emblem-v2.png"
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-          />
-          <img
-            className="dy-human-rail-lockup"
-            src={AUTOMNIA_LOCKUP_SRC}
-            alt={AUTOMNIA_BRAND_LABEL}
-            draggable={false}
-          />
-        </div>
+      <div ref={navigationLayerRef} className="dy-navigation-layer">
+      {compactChat && compactNavigationOpen && <button type="button" className="dy-compact-navigation-backdrop" aria-label="Close navigation" tabIndex={-1} onClick={closeCompactNavigation} />}
+      <aside
+        id="nexus-navigation"
+        ref={navigationPanelRef}
+        className="dy-human-rail fixed z-40 flex flex-col overflow-hidden"
+        aria-label="Automnia AI Nexus navigation"
+        role={compactChat && compactNavigationOpen ? 'dialog' : undefined}
+        aria-modal={compactChat && compactNavigationOpen || undefined}
+        inert={compactChat && !compactNavigationOpen}
+        tabIndex={-1}
+      >
+        {compactChat && compactNavigationOpen && <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><XIcon aria-hidden="true" /></button>}
+        <GatewayStartupIndicator active={showGatewayStartup} />
 
         <div className="dy-human-rail-navigation">
           <nav className="dy-human-nav flex flex-col" aria-label="Primary navigation">
@@ -576,7 +600,7 @@ export function NexusShell() {
             className="dy-human-nav-action flex items-center gap-3 text-left"
             data-tone="recruit"
             data-nav-label="Recruit" aria-label="Recruit"
-            onClick={() => setRecruitOpen(true)}
+            onClick={() => { closeCompactNavigation(); setRecruitOpen(true) }}
             leadingIcon={(
               <span className="dy-human-nav-icon">
                 <img className="dy-human-nav-icon-img" src={RECRUIT_ICON_SRC} alt="" />
@@ -638,7 +662,7 @@ export function NexusShell() {
               data-tone="help"
               className="dy-human-nav-utility flex items-center gap-3 text-left"
               data-nav-label="Help" aria-label="Open Automnia Assistant help"
-              onClick={() => setHelpOpen(true)}
+              onClick={() => { closeCompactNavigation(); setHelpOpen(true) }}
               leadingIcon={(
                 <span className="dy-human-nav-icon dy-human-nav-icon--help" aria-hidden="true">
                   <img className="dy-human-nav-icon-img" src={HELP_ICON_SRC} alt="" />
@@ -654,6 +678,7 @@ export function NexusShell() {
         </div>
 
       </aside>
+      </div>
 
       <main id="automnia-main" tabIndex={-1} data-workspace={tab} className="dy-app-main mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8">
         {tab === 'chat' && gatewayWarning && !gatewayStarting && (
@@ -662,7 +687,7 @@ export function NexusShell() {
           </div>
         )}
         {/* Workspace header */}
-        {tab !== 'chat' && <section className="dy-workspace-context" data-workspace={tab} aria-labelledby="automnia-workspace-title">
+        {tab !== 'chat' && <section className="dy-workspace-context" data-workspace={tab} data-status-style="inline" aria-labelledby="automnia-workspace-title">
           <div className="dy-workspace-context__copy">
             <h1
               id="automnia-workspace-title"
@@ -741,10 +766,10 @@ export function NexusShell() {
                   void requestClearCronJobs()
                 }}
               >
+                <span className="dy-status-label">Cron</span>
                 <span className="dy-status-value">
                   {cronClearBusy ? '...' : runtimeStatus ? cronStatusUnavailable ? '—' : activeCronCount : '-'}
                 </span>
-                <span className="dy-status-label">Cron</span>
               </button>
               <StatusChip
                 className="badge dy-status-chip"
@@ -849,12 +874,15 @@ export function NexusShell() {
                 quickLinksOpen={isQuickLinksOpen}
                 onToggleQuickLinks={() => setQuickLinksOpen((open) => !open)}
                 isActive={tab === 'chat'}
+                onOpenNavigation={() => setCompactNavigationOpen(true)}
+                navigationOpen={compactChat && compactNavigationOpen}
+                gatewayStarting={compactChat && showGatewayStartup}
               />
             </Suspense>
           </div>
 
           {tab === 'agents' && (
-            <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false">
+            <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
               <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
               <div className="agent-registry-pane min-h-0"><StablePartySelector /></div>
             </div>

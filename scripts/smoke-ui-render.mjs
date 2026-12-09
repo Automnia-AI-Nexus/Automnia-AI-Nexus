@@ -266,6 +266,7 @@ function startStaticServer() {
     direction: index % 2 ? 'outbound' : 'inbound',
     message: index === 0 ? 'Your morning briefing is ready. Revenue is up 12% this week, all scheduled checks passed, and there are three items waiting for review.\n\nOpen the workspace report for the full breakdown.' : index === 1 ? 'telegram sendRichMessage ok chat=[redacted] message=4956' : index === 65 ? 'Quarterly revenue report: the archived update is ready for review.' : ['Please summarize today’s priority updates.', 'The scheduled workspace health check finished successfully.', 'The report has been saved and shared with your connected channel.', 'Inbox review completed. No urgent items need attention.'][index % 4],
   }))
+  let responsiveGatewayState = 'running'
   let approvalPending = process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1'
   const approvalRace = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
   let approvalPollCount = 0
@@ -449,7 +450,19 @@ function startStaticServer() {
         return
       }
       if (requestPath === '/api/openclaw/runtime/status' || requestPath === '/api/openclaw/runtime/summary') {
-        sendJson(response, 200, uiSmokeRuntimeStatus())
+        const status = uiSmokeRuntimeStatus()
+        if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1') {
+          status.gateway.state = responsiveGatewayState
+          status.gateway.healthy = responsiveGatewayState === 'running'
+          status.gateway.restartScheduled = responsiveGatewayState === 'restarting'
+        }
+        sendJson(response, 200, status)
+        return
+      }
+      if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1' && requestPath === '/api/ui-smoke/responsive-gateway') {
+        const state = requestUrl.searchParams.get('state')
+        if (['running', 'starting', 'restarting', 'stopped'].includes(state)) responsiveGatewayState = state
+        sendJson(response, 200, { state: responsiveGatewayState })
         return
       }
       if (requestPath === '/api/openclaw/runtime/activity') {
@@ -635,6 +648,13 @@ function startStaticServer() {
         })
         response.write(': connected\n\n')
         response.write('event: status\ndata: {"transport":"gateway-chat","mode":"progress","label":"OpenClaw session","message":"UI smoke accepted the live chat run.","agent":"hn-commander","sessionKey":"agent:hn-commander:control-center:ui-smoke","runId":"ui-smoke-run","liveTokens":true}\n\n')
+        if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1') {
+          const reply = 'Your compact workspace is ready.\n\n' + 'The conversation stays readable as the window narrows. '.repeat(12)
+            + '\n\n```text\n' + 'long-line-'.repeat(24) + '\n```'
+          response.write(`event: delta\ndata: ${JSON.stringify({ text: reply })}\n\n`)
+          response.end(`event: final\ndata: ${JSON.stringify({ ok: true, code: 0, reply, streaming: { transport: 'gateway-chat', liveTokens: true } })}\n\n`)
+          return
+        }
         if (chatModelMenuFixture || process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') {
           response.write('event: delta\ndata: {"text":"Partial answer."}\n\n')
           response.write('event: final\ndata: {"ok":true,"reply":"Complete answer from final.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
@@ -1301,15 +1321,16 @@ async function inspectScrollOnly(window, viewport) {
     "  const stayedInHistory = list.scrollTop < 5",
     "  const latest = document.querySelector('.dy-command-jump-latest button') || document.querySelector('button.dy-command-jump-latest')",
     "  const transcript = list.getBoundingClientRect(); const latestBounds = latest?.getBoundingClientRect(); const overlaysTranscript = latestBounds && latestBounds.top >= transcript.top && latestBounds.bottom <= transcript.bottom",
+    "  const composerBounds = document.querySelector('.dy-command-composer__row')?.getBoundingClientRect(); const centeredAboveComposer = Boolean(latestBounds && composerBounds && Math.abs((latestBounds.left + latestBounds.right - composerBounds.left - composerBounds.right) / 2) < 1 && latestBounds.bottom <= composerBounds.top)",
     "  document.documentElement.dataset.duiMotion='reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied')); await wait(75)",
     "  const reducedMotion = latest?.closest('.dy-command-jump-latest')?.dataset.reducedMotion === 'true'",
     "  latest?.click(); await wait(2200)",
     "  const returnedToLatest = list.scrollHeight - list.clientHeight - list.scrollTop < 4",
-    "  const focusedTranscript = document.activeElement === list; const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, reducedMotion, overlaysTranscript, focusedTranscript, scrollTop, maxScrollTop }",
+    "  const focusedTranscript = document.activeElement === list; const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, reducedMotion, overlaysTranscript, centeredAboveComposer, focusedTranscript, scrollTop, maxScrollTop }",
     '})()',
   ].join('\n'))
   window.destroy()
-  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest && result.reducedMotion && result.overlaysTranscript && result.focusedTranscript), ...result }
+  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest && result.reducedMotion && result.overlaysTranscript && result.centeredAboveComposer && result.focusedTranscript), ...result }
 }
 
 async function inspectApprovalOnly(window, viewport) {
@@ -2427,6 +2448,14 @@ async function inspectViewport(viewport) {
   if (process.env.AUTOMNIA_UI_GATEWAY_WORKSPACE === '1') {
     const { inspectGatewayWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/gateway-workspace-smoke.cjs'))})
     return inspectGatewayWorkspace(window, { outputDir, viewport })
+  }
+  if (process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') {
+    const { inspectAgentsWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/agents-workspace-smoke.cjs'))})
+    return inspectAgentsWorkspace(window, { outputDir, viewport })
+  }
+  if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1') {
+    const { inspectResponsiveChat } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/responsive-chat-smoke.cjs'))})
+    return inspectResponsiveChat(window, { outputDir, targetUrl })
   }
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') return inspectApprovalOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') return inspectClawTalkFailure(window, viewport)

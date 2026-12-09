@@ -16,6 +16,7 @@
   },
   "type": "module",
   "main": "electron/main.cjs",
+  "desktopName": "ai.automnia.nexus.desktop",
   "scripts": {
     "dev": "concurrently --kill-others-on-fail \"npm:dev:server\" \"npm:dev:client\"",
     "dev:client": "vite --host 127.0.0.1 --port 5173 --strictPort",
@@ -50,7 +51,8 @@
     "smoke:release-signing": "tsx scripts/smoke-release-signing.ts",
     "smoke:release-lifecycle": "tsx scripts/smoke-release-lifecycle.ts",
     "smoke:release-validation": "tsx scripts/smoke-release-validation.ts && node scripts/smoke-update-stage-macos-metadata.cjs",
-    "smoke:electron-e2e": "tsx scripts/smoke-electron-e2e.ts",
+    "smoke:electron-e2e": "npm run smoke:app-icons && tsx scripts/smoke-electron-e2e.ts",
+    "smoke:app-icons": "node scripts/smoke-app-icons.cjs",
     "smoke:packaged-electron-launch": "tsx scripts/smoke-packaged-electron-launch.ts",
     "smoke:packaged-openclaw-gateway": "tsx scripts/smoke-packaged-openclaw-gateway.ts",
     "smoke:fresh-checkout": "tsx scripts/smoke-fresh-checkout-setup.ts",
@@ -135,6 +137,8 @@
     "test:ci": "npm run lint && npm run typecheck && npm run test:unit && npm run notices:check && npm run smoke:server-architecture && npm run smoke:route-inventory && npm run smoke:shell-production-ui && npm run smoke:interactive-controls && npm run smoke:ledger && npm run smoke:control-center-state && npm run smoke:mission-verification && npm run smoke:mission-report && npm run smoke:mission-report-service && npm run smoke:mission-recovery && npm run smoke:mission-restart-recovery && npm run smoke:mission-team-sync && npm run smoke:mission-durable-state && npm run smoke:mission-idempotency && npm run smoke:mission-cron-reconciliation && npm run smoke:mission-scheduler && npm run smoke:mission-cancellation && npm run smoke:mission-runtime-references && npm run smoke:mission-gateway-reconciliation && npm run smoke:mission-lifecycle-projection && npm run smoke:mission-backend-owned && npm run smoke:api-envelope && npm run smoke:api-error-redaction && npm run smoke:control-plane-errors && npm run smoke:api-integration && npm run smoke:runtime-recovery-soak && npm run smoke:error-boundary && npm run smoke:skills-control-plane && npm run smoke:plugins-control-plane && npm run smoke:plugin-inventory-service && npm run smoke:plugin-install-service && npm run smoke:plugin-diagnostics-service && npm run smoke:plugin-runtime-service && npm run smoke:openclaw-command-control-plane && npm run smoke:openclaw && npm run smoke:party-coordination-control-plane && npm run smoke:team-sync-control-plane && npm run smoke:agent-turn-control-plane && npm run smoke:provider-first-output && npm run smoke:runtime-status-control-plane && npm run smoke:runtime-actions-control-plane && npm run smoke:shifts-control-plane && npm run smoke:filesystem-control-plane && npm run smoke:command-console-files && npm run smoke:renderer-store-boundary && npm run smoke:nexus-control-plane && npm run smoke:misc-control-plane && npm run smoke:config-save && npm run smoke:auth && npm run smoke:auth-provider-model && npm run smoke:model-catalog-service && npm run smoke:provider-auth-service && npm run smoke:oauth-callback-service && npm run smoke:provider-setup-service && npm run smoke:provider-auth-beta && npm run smoke:security && npm run smoke:gcloud-infra && npm run smoke:production-security-delta && npm run smoke:session-tokens && npm run smoke:gateway-auth-hardening && npm run smoke:gateway-lifecycle && npm run smoke:gateway-diagnostics && npm run smoke:gateway-logs && npm run smoke:gateway-chat && npm run secret:scan && npm run smoke:runtime-reproducibility && npm run smoke:release-evidence && npm run smoke:release-signing && npm run smoke:release-validation && npm run smoke:release-lifecycle && npm run smoke:packaged-beta-screenshots-contract && npm run smoke:ci-workflow",
     "desktop": "npm run build:standalone && npm run prepare:openclaw-vendor && electron .",
     "prepare:runtime-bundles": "node scripts/prepare-runtime-bundles.cjs",
+    "icons:generate": "node scripts/generate-app-icons.cjs",
+    "icons:check": "node scripts/generate-app-icons.cjs --check",
     "prepare:openclaw-vendor": "node scripts/prepare-openclaw-vendor.cjs",
     "release:update-manifest": "node scripts/generate-update-manifest.cjs",
     "release:update-verify": "node scripts/verify-update-manifest.cjs",
@@ -221,6 +225,18 @@
         "to": "icon.png"
       },
       {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "build/trayTemplate.png",
+        "to": "trayTemplate.png"
+      },
+      {
+        "from": "build/trayTemplate@2x.png",
+        "to": "trayTemplate@2x.png"
+      },
+      {
         "from": "vendor/openclaw",
         "to": "openclaw"
       },
@@ -242,6 +258,8 @@
       }
     ],
     "linux": {
+      "icon": "build/icon.png",
+      "syncDesktopName": true,
       "target": [
         "AppImage",
         "deb"
@@ -252,6 +270,7 @@
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "mac": {
+      "icon": "build/icon.icns",
       "target": [
         "dmg",
         "zip"
@@ -269,12 +288,16 @@
       "notarize": true
     },
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ],
       "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
     },
     "nsis": {
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "perMachine": false,
@@ -282,6 +305,12 @@
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true
+    },
+    "dmg": {
+      "icon": "build/icon.icns"
+    },
+    "appx": {
+      "backgroundColor": "transparent"
     },
     "asarUnpack": [
       "node_modules/node-pty/**",
@@ -343,6 +372,8 @@
     "js-yaml": "^4.1.0",
     "jsdom": "^31.0.1",
     "postcss": "^8.5.6",
+    "resedit": "1.7.2",
+    "sharp": "0.35.5",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3",

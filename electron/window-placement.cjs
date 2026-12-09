@@ -21,7 +21,7 @@ function restoreWindowPlacement(saved, displays, primaryId) {
     if (overlap > largestOverlap) { largestOverlap = overlap; display = current }
   }
   const area = display.workArea
-  const minWidth = Math.min(880, area.width)
+  const minWidth = Math.min(420, area.width)
   const minHeight = Math.min(600, area.height)
   const width = Math.round(Math.min(area.width, Math.max(minWidth, bounds?.width || Math.min(1440, area.width - 48))))
   const height = Math.round(Math.min(area.height, Math.max(minHeight, bounds?.height || Math.min(960, area.height - 48))))
