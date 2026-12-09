@@ -12,6 +12,7 @@ import { MDSValidator } from '../engine/MDSValidator'
 import { DEFAULT_MISSION_DRAFT, SKILL_TREE, makeDormantState } from '../data/seeds'
 import { apiErrorMessage } from '../api/client'
 import { resolveCommandConsoleThinking } from './commandConsoleRuntimePolicy'
+import { upsertAgentNarrative } from './agentNarrative'
 import {
   bufferedFromTurnPayload,
   modelIdFromParts,
@@ -2086,24 +2087,14 @@ export const useNexusStore = create<NexusState>()(
               }
               return
             }
-            if (event === 'commentary') {
-              const text = typeof data.text === 'string' ? redactActivityText(data.text, 4000) : ''
-              if (!text) return
+            if (event === 'commentary' || event === 'reasoning_summary') {
+              const next = upsertAgentNarrative(liveActivityEvents, event, data, () => crypto.randomUUID(), new Date().toISOString())
+              if (next === liveActivityEvents) return
               ensureLiveStarted('')
-              const itemId = typeof data.itemId === 'string' && data.itemId ? data.itemId.slice(0, 200) : 'preamble'
-              const dedupeKey = `commentary:${itemId}`
-              const existingIndex = liveActivityEvents.findIndex((entry) => entry.dedupeKey === dedupeKey)
-              if (existingIndex >= 0) {
-                liveActivityEvents = liveActivityEvents.map((entry, index) => index === existingIndex ? { ...entry, label: text } : entry)
-              } else {
-                const commentary: AgentActivityEvent = {
-                  id: crypto.randomUUID(), type: 'message.block', label: text,
-                  rawSource: 'gateway.agent.preamble', timestamp: new Date().toISOString(),
-                  severity: 'info', surface: 'chat', collapsed: false, dedupeKey,
-                }
-                liveActivityEvents = [...liveActivityEvents, commentary].slice(-MAX_ACTIVITY_EVENTS)
-              }
-              upsertLiveResponse('', true, Date.now() - start, true)
+              liveActivityEvents = next
+              // Coalesce token-speed narration using the same scheduler as
+              // answer deltas. Final/error settlement still flushes immediately.
+              streamResponseScheduler.push(accumulated)
               return
             }
             if (event === 'delta') {

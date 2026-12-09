@@ -391,6 +391,7 @@ export type AgentActivityType =
   | 'message.partial'
   | 'message.block'
   | 'message.preview'
+  | 'message.reasoning'
   | 'message.final'
   | 'tool.started'
   | 'tool.progress'

@@ -248,7 +248,7 @@ export function NexusShell() {
   const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
     : runtimeError ? 'UNKNOWN'
       : gatewayOnline ? 'ON'
-        : gatewayRecovering ? 'RECOVERING'
+        : gatewayRecovering ? 'RESTARTING'
           : gatewayStarting ? 'STARTING'
             : gatewayWaiting ? 'WAIT'
               : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
@@ -707,18 +707,18 @@ export function NexusShell() {
                 value={busyAgentCount}
                 showDot={false}
               />
-              {!gatewayStarting && <StatusChip
+              <StatusChip
                 className={gatewayWarning ? 'badge badge--warn dy-status-chip' : gatewayOnline ? 'badge badge--success dy-status-chip' : 'badge dy-status-chip'}
                 data-indicator="gateway"
                 data-tone={gatewayWarning ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayRecovering ? 'restarting' : gatewayStarting ? 'starting' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
                 tone={gatewayWarning || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
                 value={gatewayStatusLabel}
                 title={gatewayWarning ? gatewayStatusMessage : undefined}
                 live
                 showDot={false}
-              />}
+              />
               <button
                 type="button"
                 className={activeCronCount && !cronStatusUnavailable ? 'badge badge--live dy-status-chip' : 'badge dy-status-chip'}

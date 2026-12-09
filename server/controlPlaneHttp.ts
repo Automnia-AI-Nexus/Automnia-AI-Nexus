@@ -51,6 +51,7 @@ export type ApiErrorCode =
   | 'folder_list_failed'
   | 'folder_picker_failed'
   | 'image_picker_failed'
+  | 'image_preview_unavailable'
   | 'invalid_json'
   | 'invalid_payload'
   | 'invalid_token'

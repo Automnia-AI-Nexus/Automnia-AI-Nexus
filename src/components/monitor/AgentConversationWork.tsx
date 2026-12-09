@@ -7,6 +7,7 @@ import { WrenchIcon } from '@phosphor-icons/react/dist/csr/Wrench'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { clearChatActivity, readChatActivity, saveChatActivity } from '../../store/chatActivityHistory'
 import { AgentResponseActivityTimeline, WorkStep } from './AgentResponseActivityTimeline'
+import { AgentReasoningSummary } from './AgentReasoningSummary'
 import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, type WorkGroup } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { useStreamedReplyText, useTypedWorkCommand } from './chatTextMotion'
@@ -31,22 +32,23 @@ function groupLabel(group: WorkGroup, active: boolean) {
   return `${active ? 'Using' : 'Used'} ${count} tools`
 }
 
-const InlineWorkGroup = memo(function InlineWorkGroup({ group }: { group: WorkGroup }) {
+const InlineWorkGroup = memo(function InlineWorkGroup({ group, streaming }: { group: WorkGroup; streaming: boolean }) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const onStepOpenChange = useCallback((id: string, next: boolean) => {
     setExpanded(current => Boolean(current[id]) === next ? current : { ...current, [id]: next })
   }, [])
-  const active = group.items.some(item => !item.finished)
+  const active = streaming && group.items.some(item => !item.finished)
   const failed = group.items.filter(item => item.failed).length
   const otherOutcomes = group.items.filter(item => item.outcome === 'cancelled' || item.outcome === 'skipped').length
   const Icon = icons[group.kind]
   const commandItems = group.kind === 'commands' ? [...group.items].reverse() : []
   const commandItem = commandItems.find(item => !item.finished) || commandItems.find(item => item.command)
   const subject = commandItem?.command || (group.items.length === 1 ? group.items[0].target : '')
-  const animatedLabel = useStreamedReplyText(group.kind === 'commands' ? '' : groupLabel(group, active), active)
+  const label = !streaming && group.items.some(item => !item.finished) ? 'Activity without a confirmed result' : groupLabel(group, active)
+  const animatedLabel = useStreamedReplyText(group.kind === 'commands' ? '' : label, active)
   return <details className="dy-conversation-tool dy-work-timeline--polished" open={open} data-active={active} data-kind={group.kind} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="dy-conversation-tool__summary" aria-label={`${groupLabel(group, active)}${subject ? `: ${subject}` : ''}`}>
+    <summary className="dy-conversation-tool__summary" aria-label={`${label}${subject ? `: ${subject}` : ''}`}>
       <Icon className="dy-conversation-tool__icon" aria-hidden="true" />
       {group.kind !== 'commands' && <span className="dy-conversation-tool__label">{animatedLabel}</span>}
       {subject && (group.kind === 'commands'
@@ -57,7 +59,7 @@ const InlineWorkGroup = memo(function InlineWorkGroup({ group }: { group: WorkGr
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
     {open && <ol className="dy-conversation-tool__steps" aria-label={`${groupLabel(group, active)} details`}>
-      {group.items.map(item => <li key={item.id}><WorkStep item={item} kind={group.kind} streaming open={Boolean(expanded[item.id])} onOpenChange={onStepOpenChange} /></li>)}
+      {group.items.map(item => <li key={item.id}><WorkStep item={item} kind={group.kind} streaming={streaming} open={Boolean(expanded[item.id])} onOpenChange={onStepOpenChange} /></li>)}
     </ol>}
   </details>
 })
@@ -85,19 +87,16 @@ export const AgentConversationWork = memo(function AgentConversationWork({ event
   }, [])
   const parts = useMemo(() => buildWorkParts(events), [events])
   const updates = useMemo(() => statusUpdatesForWork(events, progressLines), [events, progressLines])
-  // Bound the live projection; the disclosure retains the complete ordered history.
-  const currentCommand = [...parts].reverse().find(part => part.kind === 'group' && part.group.kind === 'commands' && part.group.items.some(item => !item.finished))
-  const recentParts = parts.slice(-5)
-  const liveParts = currentCommand ? [currentCommand, ...recentParts.filter(part => part !== currentCommand)].slice(0, 5) : recentParts
   const narration = statusWithoutAgentName(updates.at(-1) || '', agentName)
   const liveLabel = writing ? 'Writing response' : narration || (parts.length ? 'Working' : 'Thinking')
   return <div className="dy-conversation-work" data-streaming={streaming}>
-    {streaming && liveParts.length > 0 && <div className="dy-conversation-work__feed" aria-label={`${agentName} live activity`}>
-      {liveParts.map((part, index) => part.kind === 'commentary'
-        ? <div className="dy-conversation-work__narration" key={part.id}><StreamedResponseMarkdown text={part.text} streaming={index === liveParts.length - 1} /></div>
-        : <InlineWorkGroup group={part.group} key={part.id} />)}
-      {parts.length > liveParts.length && <span className="dy-conversation-work__earlier">Earlier steps are in activity history</span>}
+    {parts.length > 0 && <div className="dy-conversation-work__feed" aria-label={`${agentName} activity`}>
+      {parts.map((part, index) => part.kind === 'commentary'
+        ? <div className="dy-conversation-work__narration" key={part.id}><StreamedResponseMarkdown text={part.text} streaming={streaming && !part.complete && index === parts.length - 1} />{part.truncated && <p className="dy-reasoning-summary__note">This update was shortened.</p>}</div>
+        : part.kind === 'reasoning'
+          ? <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete && index === parts.length - 1} truncated={part.truncated} />
+          : <InlineWorkGroup group={part.group} streaming={streaming} key={part.id} />)}
     </div>}
-    <AgentResponseActivityTimeline events={events} progressLines={progressLines} streaming={streaming} writing={writing} agentName={agentName} elapsed={elapsed} liveLabel={liveLabel} />
+    <AgentResponseActivityTimeline events={events} progressLines={progressLines} streaming={streaming} writing={writing} agentName={agentName} elapsed={elapsed} liveLabel={liveLabel} summaryOnly={parts.length > 0} />
   </div>
 })

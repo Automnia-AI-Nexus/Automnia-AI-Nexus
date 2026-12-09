@@ -3,7 +3,8 @@ import type { AgentActivityEvent } from '../../types/nexus'
 export type WorkOutcome = 'active' | 'done' | 'failed' | 'cancelled' | 'skipped'
 export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
 export type WorkGroup = { kind: 'commands' | 'files' | 'browser' | 'approvals' | 'tools'; items: WorkItem[] }
-export type WorkPart = { kind: 'commentary'; id: string; text: string } | { kind: 'group'; id: string; group: WorkGroup }
+type NarrativePart = { id: string; text: string; complete: boolean; truncated: boolean }
+export type WorkPart = ({ kind: 'commentary' } & NarrativePart) | ({ kind: 'reasoning' } & NarrativePart) | { kind: 'group'; id: string; group: WorkGroup }
 
 const WORK_EVENT_PREFIXES = ['tool.', 'command.', 'file.', 'browser.']
 
@@ -132,9 +133,10 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     if (event.id && seenEventIds.has(event.id)) continue
     if (event.id) seenEventIds.add(event.id)
     const type = event.type.toLowerCase()
-    if (type === 'message.block' || type === 'message.preview') {
+    if (type === 'message.block' || type === 'message.preview' || type === 'message.reasoning') {
       const text = event.label.trim()
-      if (text && !isSetupStatus(text)) parts.push({ kind: 'commentary', id: event.id, text })
+      const authored = event.rawSource === 'gateway.agent.preamble' || event.payload?.narrativeKind === 'commentary'
+      if (text && (authored || type === 'message.reasoning' || !isSetupStatus(text))) parts.push({ kind: type === 'message.reasoning' ? 'reasoning' : 'commentary', id: event.id, text, complete: event.payload?.phase === 'complete', truncated: event.payload?.truncated === true })
       continue
     }
     if (!/^(tool|command|file|browser|approval)\./.test(type)) continue
@@ -188,7 +190,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
 export function filterWorkParts(parts: WorkPart[], failuresOnly: boolean): WorkPart[] {
   if (!failuresOnly) return parts
   return parts.flatMap((part): WorkPart[] => {
-    if (part.kind === 'commentary') return []
+    if (part.kind !== 'group') return []
     const items = part.group.items.filter((item) => item.failed)
     return items.length ? [{ ...part, group: { ...part.group, items } }] : []
   })

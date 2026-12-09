@@ -112,7 +112,7 @@ test('hides transport narration and routine pre-work acknowledgements', () => {
     event('dispatch', 'message.block', {}, 'Dispatching directly through Gateway'),
     event('ack', 'message.preview', {}, "I'll get started"),
     event('useful', 'message.preview', {}, 'Checking the existing test coverage'),
-  ]).map(part => part.kind === 'commentary' ? part.text : part.group.kind), ['Checking the existing test coverage'])
+  ]).map(part => part.kind !== 'group' ? part.text : part.group.kind), ['Checking the existing test coverage'])
 })
 
 test('describes live command and file work and extracts a safe file target for the inline step', () => {

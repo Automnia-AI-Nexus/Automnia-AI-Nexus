@@ -16,6 +16,7 @@ import { ResponseCodeBlock } from './ResponseCodeBlock'
 import { usePacedWorkStatus } from './chatTextMotion'
 import { viewedImagePaths } from './viewedImagePaths'
 import { ViewedImagePreviews } from './ViewedImagePreviews'
+import { AgentReasoningSummary } from './AgentReasoningSummary'
 import './agent-work-polish.css'
 
 const groupLabels = { commands: 'Commands', files: 'Files', browser: 'Browser', approvals: 'Approvals', tools: 'Tools' }
@@ -77,7 +78,7 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
   </details>{imagePaths.length > 0 && <ViewedImagePreviews paths={imagePaths} />}</>
 })
 
-export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events = noEvents, progressLines = noProgress, streaming, writing, agentName, elapsed, liveLabel }: {
+export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events = noEvents, progressLines = noProgress, streaming, writing, agentName, elapsed, liveLabel, summaryOnly = false }: {
   events?: AgentActivityEvent[]
   progressLines?: string[]
   streaming: boolean
@@ -85,6 +86,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   agentName: string
   elapsed: number
   liveLabel?: string
+  summaryOnly?: boolean
 }) {
   const [{ open, visited }, setDisclosure] = useState({ open: false, visited: false })
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({})
@@ -122,6 +124,11 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const visibleStatus = streaming ? liveStatus : finishedStatus
   const animatedStatus = usePacedWorkStatus(visibleStatus, streaming)
   if (!streaming && !parts.length) return duration ? <p className="dy-work-timeline__finished dy-work-timeline__static">{finishedStatus}</p> : null
+  if (summaryOnly) return <div className="dy-conversation-work__status" role={streaming ? 'status' : undefined} aria-live={streaming ? 'polite' : undefined} aria-atomic="true">
+    <span>{streaming ? liveStatus : finishedStatus}</span>
+    {!!count && <span>{count} {count === 1 ? 'step' : 'steps'}</span>}
+    {!!failed && <span className="dy-work-timeline__failure">{failed} failed</span>}
+  </div>
 
   return <details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={(event) => { const next = event.currentTarget.open; setDisclosure((current) => ({ open: next, visited: current.visited || next })) }} data-phase={working ? working.kind : writing ? 'writing' : 'thinking'}>
     <summary className="dy-work-timeline__heading" {...focusProps} data-focus-visible={isFocusVisible || undefined}>
@@ -140,6 +147,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       {!parts.length && <p className="dy-work-timeline__empty">Tool activity will appear here.</p>}
       {parts.map((part) => {
         if (part.kind === 'commentary') return <div className="dy-work-timeline__commentary" key={part.id}><ResponseMarkdown text={part.text} /></div>
+        if (part.kind === 'reasoning') return <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete} truncated={part.truncated} />
         const GroupIcon = workIcons[part.group.kind]
         return <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
           <h3 className="dy-work-group__heading"><GroupIcon aria-hidden="true" />{groupLabels[part.group.kind]}<span className="dy-work-group__count">{part.group.items.length} {part.group.items.length === 1 ? 'step' : 'steps'}</span></h3>
@@ -152,5 +160,6 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   </details>
 }, (before, after) => before.streaming === after.streaming && before.writing === after.writing
   && before.liveLabel === after.liveLabel
+  && before.summaryOnly === after.summaryOnly
   && before.agentName === after.agentName && before.elapsed === after.elapsed
   && shallow(before.events, after.events) && shallow(before.progressLines, after.progressLines))
