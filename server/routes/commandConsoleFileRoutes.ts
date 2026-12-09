@@ -2,6 +2,7 @@ import express, { type Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { ControlFileConflict, controlFileRevision, type ControlFilesService } from '../services/controlFilesService'
+import { readViewedImagePreview } from '../services/filesystem/viewedImagePreview'
 
 type CommandConsoleFileRoutesOptions = {
   controlFiles: ControlFilesService
@@ -46,6 +47,21 @@ export function registerCommandConsoleFileRoutes(app: Express, options: CommandC
 
   app.get('/api/files', (_req, res) => {
     return apiSuccess(res, { files: controlFiles.files })
+  })
+
+  app.post('/api/files/viewed-image', async (req, res) => {
+    const parsed = z.object({ path: z.string().min(1).max(4096) }).safeParse(req.body)
+    if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid image path.')
+    try {
+      const { bytes, mime } = await readViewedImagePreview(parsed.data.path)
+      res.setHeader('Content-Type', mime)
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+      return res.send(bytes)
+    } catch {
+      return apiFailure(res, 404, 'image_preview_unavailable', 'Image preview is unavailable.')
+    }
   })
 
   app.post('/api/files/upload', express.raw({

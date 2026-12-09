@@ -1,39 +1,10 @@
 :root {
   color-scheme: dark;
-  --dui-gray-0: #050607;
-  --dui-gray-1: #101316;
-  --dui-gray-2: #181d21;
-  --dui-gray-accent: #9ca3aa;
-  --dui-bg: var(--dui-gray-0);
-  --dui-canvas: var(--dui-gray-1);
-  --dui-panel: var(--dui-gray-1);
-  --dui-panel-2: var(--dui-gray-2);
-  --dui-panel-3: var(--dui-gray-2);
-  --dui-line: color-mix(in srgb, var(--dui-gray-accent) 16%, transparent);
-  --dui-line-strong: color-mix(in srgb, var(--dui-gray-accent) 28%, transparent);
-  --dui-text: #f3f5f6;
-  --dui-text-2: #cfd4d8;
-  --dui-muted: #9aa0a7;
-  --dui-faint: #62686f;
-  --dui-accent: var(--dui-gray-accent);
-  --dui-amber: #e7bd54;
   --dui-rail: 224px;
   --dui-r: 8px;
   --dui-font-body: var(--font-body);
   --dui-font-display: var(--font-display);
   --dui-font-mono: var(--font-mono);
-  --ink-0: var(--dui-bg);
-  --ink-1: var(--dui-canvas);
-  --ink-2: var(--dui-panel);
-  --text-0: var(--dui-text);
-  --text-1: var(--dui-text-2);
-  --text-2: var(--dui-muted);
-  --text-3: var(--dui-faint);
-  --text-4: var(--dui-faint);
-  --accent-cy: var(--dui-accent);
-  --accent-bl: var(--dui-accent);
-  --accent-vl: var(--dui-accent);
-  --accent-em: var(--dui-accent);
 }
 
 /* Final Gateway resize and flat-panel polish pass. */
@@ -123,11 +94,14 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list {
 html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button {
   min-width: 0 !important;
   justify-content: center !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) {
   background: var(--dui-canvas) !important;
   border-color: transparent !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button[data-active="true"] {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"] {
   background: color-mix(in srgb, var(--dui-panel-2) 84%, transparent) !important;
   color: #f3f7f9 !important;
   box-shadow: inset 0 -2px 0 rgba(72, 224, 255, .46) !important;
@@ -339,18 +313,21 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.d
 }
 
 html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.dy-monitor-tab-list button, .dy-monitor-tool-button) {
+  border-radius: 7px !important;
+  letter-spacing: 0 !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)), .dy-monitor-tool-button) {
   border: 1px solid rgba(226, 232, 238, .095) !important;
   border-left: 1px solid rgba(226, 232, 238, .095) !important;
-  border-radius: 7px !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .024), rgba(255, 255, 255, .006)),
     rgba(16, 18, 21, .38) !important;
   color: #aeb8c0 !important;
-  letter-spacing: 0 !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.dy-monitor-tab-list button:hover, .dy-monitor-tab-list button[data-active="true"], .dy-monitor-tool-button:hover, .dy-monitor-tool-button:focus-visible) {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)):hover, .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"], .dy-monitor-tool-button:hover, .dy-monitor-tool-button:focus-visible) {
   border-color: rgba(226, 232, 238, .22) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .070), rgba(255, 255, 255, .014)),
@@ -359,7 +336,7 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] :is(.d
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .070) !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] .dy-monitor-tab-list button::after {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))::after {
   background: rgba(226, 232, 238, .62) !important;
   box-shadow: none !important;
 }
@@ -669,6 +646,10 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tools {
 html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button,
 html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tool-button {
   border-radius: 7px !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tool-button {
   border-color: rgba(226, 232, 238, .095) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .024), rgba(255, 255, 255, .006)),
@@ -677,8 +658,8 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tool-button {
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:hover,
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button[data-active="true"],
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
 html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tool-button:hover {
   border-color: rgba(226, 232, 238, .22) !important;
   background:
@@ -690,6 +671,9 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tool-button:hover {
 
 html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button::after {
   height: 2px !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))::after {
   background: rgba(226, 232, 238, .62) !important;
   box-shadow: none !important;
 }
@@ -1106,13 +1090,16 @@ html.dui-pro-overhaul .dy-command-composer__field {
 html.dui-pro-overhaul textarea.dy-command-textarea {
   min-height: 40px !important;
   padding: 10px 7px 8px !important;
-  color: #eef3f5 !important;
   font-size: 13px !important;
   font-weight: 560 !important;
   line-height: 1.42 !important;
 }
 
-html.dui-pro-overhaul textarea.dy-command-textarea::placeholder {
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea {
+  color: #eef3f5 !important;
+}
+
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea::placeholder {
   color: #7f8990 !important;
 }
 
@@ -1214,21 +1201,24 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button {
   min-width: 0 !important;
   min-height: 42px !important;
   overflow: hidden !important;
-  border: 0 !important;
-  border-left: 1px solid rgba(178, 196, 212, .10) !important;
   border-radius: var(--dy-gateway-square) !important;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .030), rgba(255, 255, 255, .006)),
-    rgba(8, 11, 14, .52) !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:first-child {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) {
+  border: 0 !important;
+  border-left: 1px solid rgba(178, 196, 212, .10) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .030), rgba(255, 255, 255, .006)),
+    rgba(8, 11, 14, .52) !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)):first-child {
   border-left: 0 !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button[data-active="true"] {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"] {
   background:
     linear-gradient(180deg, rgba(92, 165, 255, .22), rgba(92, 165, 255, .065)),
     rgba(15, 31, 55, .72) !important;
@@ -1391,20 +1381,23 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button {
   min-width: 0 !important;
   min-height: 42px !important;
   overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) {
   border: 0 !important;
   border-left: 1px solid rgba(178, 196, 212, .10) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .030), rgba(255, 255, 255, .006)),
     rgba(8, 11, 14, .52) !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:first-child {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)):first-child {
   border-left: 0 !important;
 }
 
-html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button[data-active="true"] {
+html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"] {
   background:
     linear-gradient(180deg, rgba(92, 165, 255, .22), rgba(92, 165, 255, .065)),
     rgba(15, 31, 55, .72) !important;
@@ -1593,14 +1586,17 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   min-height: 54px;
   padding: 10px 12px;
   overflow: hidden;
-  border: 1px solid rgba(184, 188, 190, .09);
   border-radius: var(--dui-r);
+  isolation: isolate;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+}
+
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)) {
+  border: 1px solid rgba(184, 188, 190, .09);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .024), transparent 36px),
     rgba(255, 255, 255, .012);
   color: var(--dui-text-2);
-  isolation: isolate;
-  transition: background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
 }
 
 .dy-human-nav button::before {
@@ -1609,8 +1605,11 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   inset: 8px auto 8px 0;
   width: 3px;
   border-radius: 0 999px 999px 0;
-  background: transparent;
   transition: background-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out;
+}
+
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))::before {
+  background: transparent;
 }
 
 .dy-human-nav button::after {
@@ -1618,27 +1617,33 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background:
-    radial-gradient(circle at 12% 50%, rgba(255, 255, 255, .04), transparent 36%),
-    linear-gradient(90deg, rgba(255, 255, 255, .045), transparent 76%);
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
 
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))::after {
+  background:
+    radial-gradient(circle at 12% 50%, rgba(255, 255, 255, .04), transparent 36%),
+    linear-gradient(90deg, rgba(255, 255, 255, .045), transparent 76%);
+}
+
 .dy-human-nav button:hover {
+  transform: translateY(-1px);
+}
+
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)):hover {
   border-color: rgba(184, 188, 190, .2);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .035), transparent 36px),
     var(--dui-panel-2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 12px 28px -24px rgba(255, 255, 255, .18);
-  transform: translateY(-1px);
 }
 
 .dy-human-nav button:hover::after {
   opacity: 1;
 }
 
-.dy-human-nav button.is-active {
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   color: var(--dui-text);
   border-color: rgba(120, 231, 245, .24);
   background:
@@ -1649,7 +1654,7 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
     0 16px 34px -30px rgba(120, 231, 245, .68);
 }
 
-.dy-human-nav button.is-active::before {
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active::before {
   background: var(--dui-cyan, #78e7f5);
   box-shadow: 0 0 14px rgba(120, 231, 245, .52);
 }
@@ -1682,7 +1687,7 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   transition: opacity 150ms ease-out, filter 150ms ease-out, transform 150ms ease-out;
 }
 
-.dy-human-nav button:hover .dy-human-nav-icon {
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)):hover .dy-human-nav-icon {
   border-color: rgba(184, 188, 190, .22);
   color: var(--dui-text);
 }
@@ -1692,7 +1697,7 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   filter: saturate(1) brightness(1);
 }
 
-.dy-human-nav button.is-active .dy-human-nav-icon {
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active .dy-human-nav-icon {
   color: #dceff2;
   border-color: rgba(120, 231, 245, .28);
   background:
@@ -1722,7 +1727,7 @@ html.dui-pro-overhaul .app-bg > .mx-auto {
   line-height: 1;
 }
 
-.dy-human-nav button.is-active .dy-human-nav-copy span {
+.dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active .dy-human-nav-copy span {
   color: #aeb6bc;
 }
 
@@ -1818,26 +1823,30 @@ html.dui-pro-overhaul small {
 html.dui-pro-overhaul :where(input, textarea, select),
 html.dui-pro-overhaul :where(button, [role="button"]):not([data-agent-card] *):not(.agent-card-shell *) {
   border-radius: var(--dui-r) !important;
+}
+
+html.dui-pro-overhaul :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul :where(button:where(:not(.dui-button):not(.dui-icon-button)), [role="button"]):not([data-agent-card] *):not(.agent-card-shell *) {
   border-color: rgba(184, 188, 190, .18) !important;
   background: #151617 !important;
   color: #cbcbcb !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul :where(button, [role="button"]):not([data-agent-card] *):not(.agent-card-shell *):hover {
+html.dui-pro-overhaul :where(button:where(:not(.dui-button):not(.dui-icon-button)), [role="button"]):not([data-agent-card] *):not(.agent-card-shell *):hover {
   border-color: rgba(184, 188, 190, .28) !important;
   background: #191a1c !important;
   color: #e4e6e6 !important;
 }
 
-html.dui-pro-overhaul input::placeholder,
-html.dui-pro-overhaul textarea::placeholder {
+html.dui-pro-overhaul input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
   color: var(--dui-faint) !important;
 }
 
-html.dui-pro-overhaul input:focus,
-html.dui-pro-overhaul textarea:focus,
-html.dui-pro-overhaul select:focus {
+html.dui-pro-overhaul input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+html.dui-pro-overhaul select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   border-color: rgba(184, 188, 190, .46) !important;
   box-shadow: 0 0 0 3px rgba(154, 160, 163, .12) !important;
 }
@@ -2161,21 +2170,6 @@ html.dui-pro-overhaul ::-webkit-scrollbar-thumb {
 
 /* Pro Max polish layer: sharper hierarchy, calmer contrast, better card readability. */
 html.dui-pro-overhaul {
-  --dui-bg: var(--dui-gray-0);
-  --dui-canvas: color-mix(in srgb, var(--dui-gray-0) 64%, var(--dui-gray-1));
-  --dui-panel: var(--dui-gray-1);
-  --dui-panel-2: var(--dui-gray-2);
-  --dui-panel-3: var(--dui-gray-2);
-  --dui-line: color-mix(in srgb, var(--dui-gray-accent) 14%, transparent);
-  --dui-line-strong: color-mix(in srgb, var(--dui-gray-accent) 23%, transparent);
-  --dui-text: #f5f7f8;
-  --dui-text-2: #d4d8dc;
-  --dui-muted: #9ba0a7;
-  --dui-faint: #636a72;
-  --dui-accent: var(--dui-gray-accent);
-  --dui-cyan: #78e7f5;
-  --dui-violet: #b5a7ff;
-  --dui-green: #89e6b3;
   --dui-card-shadow: 0 18px 50px rgba(0, 0, 0, .34);
   --dui-inner-line: inset 0 1px 0 rgba(255, 255, 255, .055);
 }
@@ -2295,14 +2289,14 @@ html.dui-pro-overhaul .dy-human-nav {
   gap: 8px;
 }
 
-html.dui-pro-overhaul .dy-human-nav button {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)) {
   border-color: rgba(214, 219, 224, .08);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .024), transparent 36px),
     rgba(255, 255, 255, .012);
 }
 
-html.dui-pro-overhaul .dy-human-nav button:hover {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)):hover {
   border-color: rgba(214, 219, 224, .18);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .04), transparent 36px),
@@ -2312,7 +2306,7 @@ html.dui-pro-overhaul .dy-human-nav button:hover {
     0 14px 30px -26px rgba(120, 231, 245, .36);
 }
 
-html.dui-pro-overhaul .dy-human-nav button.is-active {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   border-color: rgba(120, 231, 245, .28);
   background:
     radial-gradient(circle at 100% 50%, rgba(120, 231, 245, .1), transparent 46%),
@@ -2322,12 +2316,12 @@ html.dui-pro-overhaul .dy-human-nav button.is-active {
     0 16px 34px -30px rgba(120, 231, 245, .72) !important;
 }
 
-html.dui-pro-overhaul .dy-human-nav button.is-active::before {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active::before {
   background: var(--dui-cyan);
   box-shadow: 0 0 14px rgba(120, 231, 245, .52);
 }
 
-html.dui-pro-overhaul .dy-human-nav button.is-active .dy-human-nav-icon {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button)).is-active .dy-human-nav-icon {
   color: #dceff2;
   border-color: rgba(120, 231, 245, .28);
   background:
@@ -2339,7 +2333,7 @@ html.dui-pro-overhaul .dy-human-nav button.is-active .dy-human-nav-icon {
     0 10px 20px -18px rgba(120, 231, 245, .85);
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="amber"].is-active {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="amber"].is-active {
   border-color: rgba(231, 189, 84, .3);
   background:
     radial-gradient(circle at 100% 50%, rgba(231, 189, 84, .09), transparent 46%),
@@ -2349,12 +2343,12 @@ html.dui-pro-overhaul .dy-human-nav button[data-tone="amber"].is-active {
     0 16px 34px -30px rgba(231, 189, 84, .68) !important;
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="amber"].is-active::before {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="amber"].is-active::before {
   background: var(--dui-amber);
   box-shadow: 0 0 14px rgba(231, 189, 84, .46);
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="amber"].is-active .dy-human-nav-icon {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="amber"].is-active .dy-human-nav-icon {
   color: #f7e5ad;
   border-color: rgba(231, 189, 84, .28);
   background:
@@ -2362,7 +2356,7 @@ html.dui-pro-overhaul .dy-human-nav button[data-tone="amber"].is-active .dy-huma
     #211e16;
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="green"].is-active {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="green"].is-active {
   border-color: rgba(137, 230, 179, .28);
   background:
     radial-gradient(circle at 100% 50%, rgba(137, 230, 179, .08), transparent 46%),
@@ -2372,12 +2366,12 @@ html.dui-pro-overhaul .dy-human-nav button[data-tone="green"].is-active {
     0 16px 34px -30px rgba(137, 230, 179, .62) !important;
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="green"].is-active::before {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="green"].is-active::before {
   background: var(--dui-green);
   box-shadow: 0 0 14px rgba(137, 230, 179, .44);
 }
 
-html.dui-pro-overhaul .dy-human-nav button[data-tone="green"].is-active .dy-human-nav-icon {
+html.dui-pro-overhaul .dy-human-nav button:where(:not(.dui-button):not(.dui-icon-button))[data-tone="green"].is-active .dy-human-nav-icon {
   color: #cdf7dd;
   border-color: rgba(137, 230, 179, .28);
   background:
@@ -2479,6 +2473,9 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:nth-child(2) {
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] input {
   min-height: 42px;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .018), transparent),
     #0d0f12 !important;
@@ -2533,19 +2530,22 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] inpu
   min-height: 44px !important;
   padding-left: 42px !important;
   padding-right: 38px !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   border-color: rgba(214, 219, 224, .15) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .018), transparent),
     #090b0e !important;
   color: #eef2f4 !important;
-  font-size: 12px !important;
-  font-weight: 650 !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .045),
     inset 0 -1px 0 rgba(0, 0, 0, .28) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   border-color: rgba(120, 231, 245, .44) !important;
   background:
     linear-gradient(180deg, rgba(120, 231, 245, .045), transparent),
@@ -2558,12 +2558,15 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] inpu
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button {
   width: 26px !important;
   height: 26px !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)) {
   border: 0 !important;
   background: transparent !important;
   color: #7d8790 !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:hover {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover {
   background: rgba(255, 255, 255, .055) !important;
   color: #edf2f5 !important;
 }
@@ -2751,14 +2754,18 @@ html.dui-pro-overhaul [data-agent-card="true"] button,
 html.dui-pro-overhaul .agent-card-shell button {
   min-height: 34px !important;
   border-radius: 8px !important;
+}
+
+html.dui-pro-overhaul [data-agent-card="true"] button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul .agent-card-shell button:where(:not(.dui-button):not(.dui-icon-button)) {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .028), transparent),
     var(--dui-panel-2) !important;
   color: #d8dde1 !important;
 }
 
-html.dui-pro-overhaul [data-agent-card="true"] button:hover,
-html.dui-pro-overhaul .agent-card-shell button:hover {
+html.dui-pro-overhaul [data-agent-card="true"] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+html.dui-pro-overhaul .agent-card-shell button:where(:not(.dui-button):not(.dui-icon-button)):hover {
   border-color: rgba(120, 231, 245, .28) !important;
   color: #f3fbfd !important;
   background:
@@ -2777,6 +2784,9 @@ html.dui-pro-overhaul [data-chat-panel="true"] h2 {
 
 html.dui-pro-overhaul [data-chat-panel="true"] textarea {
   min-height: 52px !important;
+}
+
+html.dui-pro-overhaul [data-chat-panel="true"] textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   background: #0d0f12 !important;
 }
 
@@ -2790,8 +2800,11 @@ html.dui-pro-overhaul [data-chat-panel="true"] [class*="border-dashed"] {
 }
 
 html.dui-pro-overhaul :where(button, a, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid rgba(120, 231, 245, .72) !important;
   outline-offset: 2px !important;
+}
+
+html.dui-pro-overhaul :where(button:where(:not(.dui-button):not(.dui-icon-button)), a, input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), [tabindex]):focus-visible {
+  outline: 2px solid rgba(120, 231, 245, .72) !important;
   box-shadow:
     0 0 0 4px rgba(120, 231, 245, .12),
     var(--dui-inner-line) !important;
@@ -3149,6 +3162,9 @@ html.dui-pro-overhaul .agent-card-pro button {
   min-height: 38px !important;
   border-radius: 8px !important;
   font-size: 10px !important;
+}
+
+html.dui-pro-overhaul .agent-card-pro button:where(:not(.dui-button):not(.dui-icon-button)) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045);
 }
 

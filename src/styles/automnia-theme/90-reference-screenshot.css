@@ -11,49 +11,14 @@ html.dy-human-ui {
   --dui-rail: 210px;
   --dui-shell-gutter: 14px;
   --dui-shell-radius: 14px;
-  --dui-bg: #030913;
-  --dui-canvas: #050d18;
-  --dui-panel: #07111e;
-  --dui-panel-2: #091727;
-  --dui-panel-3: #0c1c30;
   --dui-panel-glass: rgba(8, 19, 32, .82);
   --dui-panel-deep: rgba(3, 9, 17, .92);
-  --dui-line: rgba(114, 150, 179, .18);
   --dui-line-soft: rgba(100, 139, 168, .12);
-  --dui-line-strong: rgba(86, 224, 255, .32);
-  --dui-cyan: #00eaff;
-  --dui-cyan-soft: #66f3ff;
-  --dui-blue: #168dff;
-  --dui-blue-soft: #5ab8ff;
   --dui-purple: #a855f7;
   --dui-purple-soft: #ce8bff;
   --dui-pink: #ff4eea;
-  --dui-amber: #ffc857;
   --dui-orange: #ff9d32;
-  --dui-green: #35f2a4;
-  --dui-rose: #ff4c7d;
-  --dui-text: #f4f8ff;
-  --dui-text-2: #c4d2e4;
-  --dui-muted: #8393a8;
-  --dui-faint: #536174;
-  --dui-shadow: 0 22px 68px rgba(0, 0, 0, .52);
-  --dui-glow-cyan: 0 0 34px rgba(0, 234, 255, .16);
-  --dui-glow-blue: 0 0 34px rgba(22, 141, 255, .18);
   --dui-glow-purple: 0 0 34px rgba(168, 85, 247, .18);
-  --ink-0: var(--dui-bg);
-  --ink-1: var(--dui-canvas);
-  --ink-2: var(--dui-panel);
-  --text-0: var(--dui-text);
-  --text-1: var(--dui-text-2);
-  --text-2: var(--dui-muted);
-  --text-3: var(--dui-faint);
-  --text-4: var(--dui-faint);
-  --accent-cy: var(--dui-cyan);
-  --accent-bl: var(--dui-blue);
-  --accent-vl: var(--dui-purple);
-  --accent-em: var(--dui-cyan);
-  --accent-am: var(--dui-amber);
-  --accent-ro: var(--dui-rose);
 }
 
 html.dui-pro-overhaul,
@@ -129,15 +94,20 @@ html.dui-pro-overhaul :is(button, input, select, textarea) {
 html.dui-pro-overhaul :is(button, input, select, textarea):focus-visible,
 html.dui-pro-overhaul [role="button"]:focus-visible,
 html.dui-pro-overhaul [role="tab"]:focus-visible {
-  outline: 1px solid rgba(0, 234, 255, .76) !important;
   outline-offset: 2px !important;
+}
+
+html.dui-pro-overhaul :is(button:where(:not(.dui-button):not(.dui-icon-button)), input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))):focus-visible,
+html.dui-pro-overhaul [role="button"]:focus-visible,
+html.dui-pro-overhaul [role="tab"]:focus-visible {
+  outline: 1px solid rgba(0, 234, 255, .76) !important;
   box-shadow: 0 0 0 4px rgba(0, 234, 255, .13) !important;
 }
 
-html.dui-pro-overhaul select option,
-html.dui-pro-overhaul select optgroup {
-  background: #07111e !important;
-  color: var(--dui-text-2) !important;
+html.dui-pro-overhaul select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) option,
+html.dui-pro-overhaul select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) optgroup {
+  background: var(--surface-field) !important;
+  color: var(--text-primary) !important;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -225,15 +195,18 @@ html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-
   position: relative;
   width: 100%;
   min-height: 58px !important;
-  border: 1px solid rgba(120, 170, 205, .24) !important;
   border-radius: 11px !important;
   padding: 0 12px !important;
-  background: transparent !important;
-  color: var(--dui-text-2) !important;
-  outline: 1px solid rgba(120, 170, 205, .12) !important;
   outline-offset: -1px;
   overflow: hidden;
   transition: border-color .18s ease, background .18s ease, box-shadow .18s ease, transform .18s ease, color .18s ease !important;
+}
+
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility) {
+  border: 1px solid rgba(120, 170, 205, .24) !important;
+  background: transparent !important;
+  color: var(--dui-text-2) !important;
+  outline: 1px solid rgba(120, 170, 205, .12) !important;
 }
 
 html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility)::before {
@@ -241,15 +214,18 @@ html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background:
-    radial-gradient(circle at 8% 50%, rgba(0, 234, 255, .15) 18%, transparent 44%),
-    radial-gradient(circle at 8% 50%, color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 18%, transparent), transparent 44%),
-    linear-gradient(90deg, color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 8%, transparent), transparent 60%);
   opacity: 0;
   transition: opacity .18s ease;
 }
 
-html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):hover {
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility)::before {
+  background:
+    radial-gradient(circle at 8% 50%, rgba(0, 234, 255, .15) 18%, transparent 44%),
+    radial-gradient(circle at 8% 50%, color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 18%, transparent), transparent 44%),
+    linear-gradient(90deg, color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 8%, transparent), transparent 60%);
+}
+
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):hover {
   border-color: rgba(92, 143, 178, .18) !important;
   background: rgba(255, 255, 255, .025) !important;
   color: #f1f8ff !important;
@@ -268,6 +244,12 @@ html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-
   bottom: 12px;
   width: 0;
   border-radius: 0 999px 999px 0;
+  opacity: 0;
+  transition: width .18s ease, opacity .18s ease !important;
+  pointer-events: none;
+}
+
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility)::after {
   background: linear-gradient(
     180deg,
     rgba(0, 217, 255, .78),
@@ -280,18 +262,18 @@ html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-
   );
   box-shadow: 0 0 14px rgba(0, 217, 255, .26);
   box-shadow: 0 0 14px color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 38%, transparent);
-  opacity: 0;
-  transition: width .18s ease, opacity .18s ease !important;
-  pointer-events: none;
 }
 
 html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility).is-active::after {
   width: 4px;
   opacity: 1;
+}
+
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility).is-active::after {
   background: linear-gradient(180deg, #00d9ff, #8f6dff) !important;
 }
 
-html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility).is-active {
+html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility).is-active {
   border-color: rgba(127, 225, 255, .68) !important;
   border-color: color-mix(in srgb, var(--nav-tone, var(--dui-cyan)) 50%, rgba(255,255,255,.12)) !important;
   outline: 1px solid rgba(127, 225, 255, .44) !important;
@@ -636,18 +618,21 @@ html.dui-pro-overhaul :where(
 }
 
 html.dui-pro-overhaul :where(input, textarea, select, .dui-control) {
-  border: 1px solid rgba(84, 133, 167, .22) !important;
   border-radius: 7px !important;
+}
+
+html.dui-pro-overhaul :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), .dui-control) {
+  border: 1px solid rgba(84, 133, 167, .22) !important;
   background: rgba(3, 10, 19, .72) !important;
   color: #edf6ff !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.035) !important;
 }
 
-html.dui-pro-overhaul :where(input, textarea, select, .dui-control)::placeholder {
+html.dui-pro-overhaul :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), .dui-control)::placeholder {
   color: #5f6e82 !important;
 }
 
-html.dui-pro-overhaul :where(input, textarea, select, .dui-control):focus {
+html.dui-pro-overhaul :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), .dui-control):focus {
   border-color: rgba(0, 234, 255, .54) !important;
   background: rgba(5, 16, 29, .90) !important;
   box-shadow: 0 0 0 3px rgba(0, 234, 255, .09), inset 0 1px 0 rgba(255,255,255,.045) !important;
@@ -722,6 +707,9 @@ html.dui-pro-overhaul [data-dui-panel="active-party"] .active-party-head p {
 html.dui-pro-overhaul .active-party-actions :is(button, .dy-console-toggle) {
   min-height: 32px !important;
   border-radius: 7px !important;
+}
+
+html.dui-pro-overhaul .active-party-actions :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-console-toggle) {
   border-color: rgba(0, 234, 255, .22) !important;
   background: rgba(0, 234, 255, .06) !important;
   color: #c8f9ff !important;
@@ -873,11 +861,16 @@ html.dui-pro-overhaul [data-agent-control],
 html.dui-pro-overhaul [data-agent-overlay-control] {
   height: 38px !important;
   border-radius: 7px !important;
+  font-size: 11px !important;
+  font-weight: 620 !important;
+}
+
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul [data-agent-control],
+html.dui-pro-overhaul [data-agent-overlay-control] {
   border-color: rgba(83, 132, 167, .22) !important;
   background: rgba(3, 10, 19, .72) !important;
   color: #cfddec !important;
-  font-size: 11px !important;
-  font-weight: 620 !important;
 }
 
 html.dui-pro-overhaul [data-agent-controls] {
@@ -1170,7 +1163,7 @@ html.dui-pro-overhaul .dy-command-upload-preview {
 }
 
 html.dui-pro-overhaul .dy-command-send,
-html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"] {
+html.dui-pro-overhaul [data-chat-panel="true"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-label="Send message"] {
   border-color: rgba(0, 234, 255, .34) !important;
   background:
     radial-gradient(circle at 20% 0%, rgba(255,255,255,.16), transparent 45%),
@@ -1219,19 +1212,25 @@ html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"]
   width: 38px !important;
   height: 38px !important;
   border-radius: 9px !important;
+  backdrop-filter: blur(10px) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.15) !important;
+}
+
+html.dui-pro-overhaul .dy-command-console .dy-command-icon-button,
+html.dui-pro-overhaul .dy-command-console .dy-command-send,
+html.dui-pro-overhaul [data-chat-panel="true"] .dy-command-console .dy-command-send,
+html.dui-pro-overhaul [data-chat-panel="true"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-label="Send message"] {
   border-color: rgba(120, 173, 212, .22) !important;
   background:
     linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.010)),
     rgba(6, 18, 30, .42) !important;
-  backdrop-filter: blur(10px) saturate(1.15) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(1.15) !important;
   color: #c3e8ff !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 10px 18px -16px rgba(0,0,0,.8) !important;
 }
 
 html.dui-pro-overhaul .dy-command-console .dy-command-icon-button:hover,
 html.dui-pro-overhaul .dy-command-console .dy-command-send:hover,
-html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"]:hover {
+html.dui-pro-overhaul [data-chat-panel="true"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-label="Send message"]:hover {
   border-color: rgba(170, 228, 255, .42) !important;
   color: #f7fdff !important;
   background:
@@ -1252,9 +1251,12 @@ html.dui-pro-overhaul .dy-command-console .dy-command-composer__field {
 
 html.dui-pro-overhaul .dy-command-console textarea.dy-command-textarea {
   min-height: 42px !important;
-  border: 0 !important;
   border-radius: 8px !important;
   padding: 10px 7px 9px !important;
+}
+
+html.dui-pro-overhaul .dy-command-console textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea {
+  border: 0 !important;
   background: transparent !important;
   color: #eff4fb !important;
   box-shadow: none !important;
@@ -1319,14 +1321,17 @@ html.dui-pro-overhaul .dy-monitor-tab-list button {
   min-height: 54px !important;
   justify-content: center !important;
   border-radius: 0 !important;
+}
+
+html.dui-pro-overhaul .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) {
   border: 0 !important;
   border-right: 1px solid rgba(80, 132, 168, .14) !important;
   background: transparent !important;
   color: #aab9cb !important;
 }
 
-html.dui-pro-overhaul .dy-monitor-tab-list button[data-active="true"],
-html.dui-pro-overhaul .dy-monitor-tab-list button[aria-selected="true"] {
+html.dui-pro-overhaul .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
+html.dui-pro-overhaul .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button))[aria-selected="true"] {
   color: #35f2a4 !important;
   background: linear-gradient(180deg, rgba(53, 242, 164, .11), rgba(53, 242, 164, .030)) !important;
   box-shadow: inset 0 -2px 0 #35f2a4, 0 0 22px rgba(53, 242, 164, .14) !important;
@@ -1334,8 +1339,12 @@ html.dui-pro-overhaul .dy-monitor-tab-list button[aria-selected="true"] {
 
 html.dui-pro-overhaul .dy-monitor-tab-list button svg,
 html.dui-pro-overhaul .dy-monitor-tab-list button svg * {
-  color: #35f2a4 !important;
   stroke: #35f2a4 !important;
+}
+
+html.dui-pro-overhaul .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) svg,
+html.dui-pro-overhaul .dy-monitor-tab-list button:where(:not(.dui-button):not(.dui-icon-button)) svg * {
+  color: #35f2a4 !important;
 }
 
 html.dui-pro-overhaul .dy-gateway-layout {
@@ -1411,26 +1420,26 @@ html.dui-pro-overhaul .dy-plugins-panel button {
   border-radius: 7px !important;
 }
 
-html.dui-pro-overhaul .dy-plugins-panel button:not(:disabled) {
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)):not(:disabled) {
   border-color: rgba(0, 234, 255, .24) !important;
   background: rgba(0, 234, 255, .055) !important;
   color: #c6fbff !important;
 }
 
-html.dui-pro-overhaul .dy-plugins-panel button:not(:disabled):hover {
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)):not(:disabled):hover {
   border-color: rgba(0, 234, 255, .46) !important;
   background: rgba(0, 234, 255, .10) !important;
   box-shadow: 0 0 22px rgba(0, 234, 255, .15) !important;
 }
 
-html.dui-pro-overhaul .dy-plugins-panel button:is(.dy-plugin-row-power, .dy-plugin-row-action).is-stop,
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)):is(.dy-plugin-row-power, .dy-plugin-row-action).is-stop,
 html.dui-pro-overhaul .dy-plugin-row-power.is-stop {
   border-color: rgba(255, 76, 125, .34) !important;
   background: rgba(255, 76, 125, .07) !important;
   color: #ffc1d1 !important;
 }
 
-html.dui-pro-overhaul .dy-plugins-panel button:is(.dy-plugin-row-manage),
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)):is(.dy-plugin-row-manage),
 html.dui-pro-overhaul .dy-plugin-row-manage {
   border-color: rgba(22, 141, 255, .28) !important;
   background: rgba(22, 141, 255, .08) !important;
@@ -1626,11 +1635,6 @@ html.dui-pro-overhaul .dui-type-grid--organized {
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
 }
 
-html.dui-pro-overhaul .dui-textarea {
-  min-height: 118px !important;
-  resize: vertical !important;
-}
-
 html.dui-pro-overhaul .dui-agent-row {
   border: 1px solid rgba(80, 132, 168, .18) !important;
   border-radius: 10px !important;
@@ -1822,13 +1826,13 @@ html.dui-pro-overhaul .app-bg::after {
 }
 
 /* Neutralize blue form chrome while keeping page accents intact. */
-html.dui-pro-overhaul :is(input, select, textarea),
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
 html.dui-pro-overhaul .dui-control,
-html.dui-pro-overhaul [data-agent-search] input,
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
 html.dui-pro-overhaul [data-agent-control],
 html.dui-pro-overhaul [data-agent-overlay-control],
-html.dui-pro-overhaul .dy-plugins-panel :is(input, select, textarea),
-html.dui-pro-overhaul .dy-command-console :is(input, select, textarea) {
+html.dui-pro-overhaul .dy-plugins-panel :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul .dy-command-console :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))) {
   border-color: rgba(180, 190, 204, .14) !important;
   background:
     linear-gradient(180deg, rgba(255,255,255,.026), rgba(255,255,255,.006)),
@@ -1837,24 +1841,24 @@ html.dui-pro-overhaul .dy-command-console :is(input, select, textarea) {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.035) !important;
 }
 
-html.dui-pro-overhaul .dy-command-console textarea.dy-command-textarea {
+html.dui-pro-overhaul .dy-command-console textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea {
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul :is(input, select, textarea)::placeholder,
-html.dui-pro-overhaul [data-agent-search] input::placeholder,
-html.dui-pro-overhaul .dy-command-console :is(input, textarea)::placeholder {
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)))::placeholder,
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul .dy-command-console :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)))::placeholder {
   color: rgba(153, 164, 178, .68) !important;
 }
 
-html.dui-pro-overhaul :is(input, select, textarea):is(:focus, :focus-visible),
+html.dui-pro-overhaul :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))):is(:focus, :focus-visible),
 html.dui-pro-overhaul .dui-control:is(:focus, :focus-visible),
-html.dui-pro-overhaul [data-agent-search] input:is(:focus, :focus-visible),
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):is(:focus, :focus-visible),
 html.dui-pro-overhaul [data-agent-control]:is(:focus, :focus-visible),
 html.dui-pro-overhaul [data-agent-overlay-control]:is(:focus, :focus-visible),
-html.dui-pro-overhaul .dy-command-console :is(input, select, textarea):is(:focus, :focus-visible) {
+html.dui-pro-overhaul .dy-command-console :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))):is(:focus, :focus-visible) {
   border-color: rgba(222, 231, 242, .24) !important;
   outline-color: rgba(222, 231, 242, .28) !important;
   box-shadow:
@@ -1876,8 +1880,8 @@ html.dui-pro-overhaul .dy-command-console form {
 }
 
 html.dui-pro-overhaul [data-agent-view-option],
-html.dui-pro-overhaul .dy-plugins-panel button,
-html.dui-pro-overhaul .dy-command-console button {
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)) {
   border-color: rgba(180, 190, 204, .13) !important;
 }
 
@@ -1889,8 +1893,8 @@ html.dui-pro-overhaul [data-agent-view-option][aria-pressed="true"] {
 }
 
 html.dui-pro-overhaul [data-agent-view-option]:not([data-active="true"]):hover,
-html.dui-pro-overhaul .dy-command-console button:hover,
-html.dui-pro-overhaul .dy-plugins-panel button:not(:disabled):hover {
+html.dui-pro-overhaul .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+html.dui-pro-overhaul .dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)):not(:disabled):hover {
   border-color: rgba(222, 231, 242, .22) !important;
   background: rgba(255,255,255,.06) !important;
   box-shadow: none !important;
@@ -1913,55 +1917,22 @@ html.dui-pro-overhaul .dy-command-console ::-webkit-scrollbar-thumb {
 html.dui-pro-overhaul[data-dui-accent-mode="no-blue"],
 html.dui-pro-overhaul.dui-no-blue-forms,
 html.dui-pro-overhaul:not([data-dui-accent-mode]) {
-  --dui-cyan: #c6cad2;
-  --dui-cyan-soft: #eef1f6;
-  --dui-blue: #8f97a3;
-  --dui-blue-soft: #c2c8d1;
-  --dui-line-strong: rgba(210, 216, 225, .24);
-  --dui-glow-cyan: none;
-  --dui-glow-blue: none;
-  --accent-cy: #d7dce4;
-  --accent-bl: #9aa3af;
-  --accent-em: #d7dce4;
 }
 
 html.dui-pro-overhaul[data-dui-accent-mode="ember"] {
-  --dui-cyan: #f2c46d;
-  --dui-cyan-soft: #ffe1a0;
-  --dui-blue: #b07835;
-  --dui-blue-soft: #e2a955;
-  --accent-cy: #f2c46d;
-  --accent-bl: #b07835;
-  --accent-em: #f2c46d;
 }
 
 html.dui-pro-overhaul[data-dui-accent-mode="green"] {
-  --dui-cyan: #63e6a7;
-  --dui-cyan-soft: #a7f5ce;
-  --dui-blue: #3a9b72;
-  --dui-blue-soft: #75dcb0;
-  --accent-cy: #63e6a7;
-  --accent-bl: #3a9b72;
-  --accent-em: #63e6a7;
 }
 
 html.dui-pro-overhaul[data-dui-form-chrome="obsidian"] {
-  --dui-form-bg: rgba(2, 3, 5, .94);
-  --dui-form-bg-2: rgba(8, 9, 11, .88);
-  --dui-form-border: rgba(210, 216, 225, .12);
 }
 
 html.dui-pro-overhaul[data-dui-form-chrome="graphite"],
 html.dui-pro-overhaul:not([data-dui-form-chrome]) {
-  --dui-form-bg: rgba(8, 10, 13, .92);
-  --dui-form-bg-2: rgba(13, 15, 19, .86);
-  --dui-form-border: rgba(210, 216, 225, .16);
 }
 
 html.dui-pro-overhaul[data-dui-form-chrome="warm"] {
-  --dui-form-bg: rgba(13, 10, 7, .92);
-  --dui-form-bg-2: rgba(20, 15, 10, .86);
-  --dui-form-border: rgba(226, 195, 145, .18);
 }
 
 html.dui-pro-overhaul.dui-no-blue-forms .dy-workspace-context,
@@ -2000,29 +1971,29 @@ html.dui-pro-overhaul.dui-no-blue-forms .dy-workspace-context::after {
   filter: grayscale(1) saturate(.1) !important;
 }
 
-html.dui-pro-overhaul.dui-no-blue-forms :is(input, select, textarea),
-html.dui-pro-overhaul:not([data-dui-accent-mode]) :is(input, select, textarea),
-html.dui-pro-overhaul.dui-no-blue-forms :is(button, [role="button"]):where([class*="toggle"], [class*="control"], [class*="filter"], [class*="action"], [class*="button"]),
-html.dui-pro-overhaul:not([data-dui-accent-mode]) :is(button, [role="button"]):where([class*="toggle"], [class*="control"], [class*="filter"], [class*="action"], [class*="button"]),
-html.dui-pro-overhaul.dui-no-blue-forms [data-agent-toolbar] button,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-toolbar] button,
-html.dui-pro-overhaul.dui-no-blue-forms [data-agent-toolbar] select,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-toolbar] select,
-html.dui-pro-overhaul.dui-no-blue-forms [data-agent-search] input,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-search] input,
-html.dui-pro-overhaul.dui-no-blue-forms .dy-command-console button,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) .dy-command-console button,
-html.dui-pro-overhaul.dui-no-blue-forms .dy-command-console :is(input, textarea, select),
-html.dui-pro-overhaul:not([data-dui-accent-mode]) .dy-command-console :is(input, textarea, select),
+html.dui-pro-overhaul.dui-no-blue-forms :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul.dui-no-blue-forms :is(button:where(:not(.dui-button):not(.dui-icon-button)), [role="button"]):where([class*="toggle"], [class*="control"], [class*="filter"], [class*="action"], [class*="button"]),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) :is(button:where(:not(.dui-button):not(.dui-icon-button)), [role="button"]):where([class*="toggle"], [class*="control"], [class*="filter"], [class*="action"], [class*="button"]),
+html.dui-pro-overhaul.dui-no-blue-forms [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul.dui-no-blue-forms [data-agent-toolbar] select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-toolbar] select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-no-blue-forms [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-no-blue-forms .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul.dui-no-blue-forms .dy-command-console :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) .dy-command-console :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))),
 html.dui-pro-overhaul.dui-no-blue-forms .dy-console-toggle,
 html.dui-pro-overhaul:not([data-dui-accent-mode]) .dy-console-toggle,
-html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel button,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel button,
-html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel select,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel select,
-html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel input,
-html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel input,
-html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel textarea {
+html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul:not([data-dui-accent-mode]) .dui-settings-panel input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-no-blue-forms .dui-settings-panel textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   border-color: var(--dui-form-border) !important;
   background:
     linear-gradient(180deg, rgba(255,255,255,.030), rgba(255,255,255,.007)),
@@ -2041,8 +2012,8 @@ html.dui-pro-overhaul.dui-no-blue-forms [class*="sky"] {
   --tw-bg-opacity: 1 !important;
 }
 
-html.dui-pro-overhaul.dui-no-blue-forms :is(input, select, textarea):is(:focus, :focus-visible),
-html.dui-pro-overhaul.dui-no-blue-forms button:is(:focus, :focus-visible),
+html.dui-pro-overhaul.dui-no-blue-forms :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))):is(:focus, :focus-visible),
+html.dui-pro-overhaul.dui-no-blue-forms button:where(:not(.dui-button):not(.dui-icon-button)):is(:focus, :focus-visible),
 html.dui-pro-overhaul.dui-no-blue-forms [role="button"]:is(:focus, :focus-visible) {
   border-color: rgba(235, 239, 246, .30) !important;
   outline-color: rgba(235, 239, 246, .26) !important;
@@ -2085,8 +2056,8 @@ html.dui-pro-overhaul.dui-no-blue-forms ::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, rgba(170, 176, 186, .46), rgba(92, 97, 108, .38)) !important;
 }
 
-html.dui-pro-overhaul[data-dui-control-glow="false"] :is(input, select, textarea, button),
-html.dui-pro-overhaul:not([data-dui-control-glow="true"]) :is(input, select, textarea, button) {
+html.dui-pro-overhaul[data-dui-control-glow="false"] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button))),
+html.dui-pro-overhaul:not([data-dui-control-glow="true"]) :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button))) {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.035) !important;
 }
 
@@ -2265,13 +2236,16 @@ html.dui-pro-overhaul .dui-settings-toggle i::after {
   transition: transform .16s ease, background .16s ease;
 }
 
-html.dui-pro-overhaul .dui-settings-toggle input:checked + i {
+html.dui-pro-overhaul .dui-settings-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked + i {
   border-color: rgba(96, 226, 166, .26);
   background: rgba(96, 226, 166, .10);
 }
 
 html.dui-pro-overhaul .dui-settings-toggle input:checked + i::after {
   transform: translateX(22px);
+}
+
+html.dui-pro-overhaul .dui-settings-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked + i::after {
   background: #72e5aa;
 }
 
@@ -2296,7 +2270,7 @@ html.dui-pro-overhaul .dui-settings-actions button {
   text-transform: uppercase;
 }
 
-html.dui-pro-overhaul .dui-settings-actions button.is-danger {
+html.dui-pro-overhaul .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)).is-danger {
   border-color: rgba(255, 103, 129, .28) !important;
   color: #ffc5ce !important;
 }
@@ -2344,20 +2318,6 @@ html.dui-pro-overhaul .dui-settings-metrics strong {
 html.dui-pro-overhaul,
 html.dui-pro-overhaul.dui-no-blue-forms,
 html.dui-pro-overhaul[data-dui-accent-mode="no-blue"] {
-  --dui-bg: #030406;
-  --dui-bg-2: #030406;
-  --dui-panel: #030406;
-  --dui-panel-2: #030406;
-  --dui-panel-3: #030406;
-  --dui-line: rgba(232, 234, 238, 0.10);
-  --dui-line-strong: rgba(232, 234, 238, 0.18);
-  --dui-text: #f3f4f6;
-  --dui-muted: #9298a3;
-  --dui-dim: #6f7580;
-  --dui-cyan: #d9dde3;
-  --dui-blue: #8d949e;
-  --dui-cyan-rgb: 217, 221, 227;
-  --dui-blue-rgb: 141, 148, 158;
 }
 
 html.dui-pro-overhaul .dy-workspace-context::after {
@@ -2477,11 +2437,9 @@ html.dui-pro-overhaul label {
   color: #9aa0aa !important;
 }
 
-html.dui-pro-overhaul input,
-html.dui-pro-overhaul select,
-html.dui-pro-overhaul textarea,
-html.dui-pro-overhaul .dui-input,
-html.dui-pro-overhaul .dui-select,
+html.dui-pro-overhaul input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
 html.dui-pro-overhaul [role="combobox"],
 html.dui-pro-overhaul [class*="bg-blue"],
 html.dui-pro-overhaul [class*="bg-cyan"],
@@ -2489,20 +2447,19 @@ html.dui-pro-overhaul [class*="from-blue"],
 html.dui-pro-overhaul [class*="from-cyan"],
 html.dui-pro-overhaul [class*="to-blue"],
 html.dui-pro-overhaul [class*="to-cyan"] {
-  background: linear-gradient(180deg, rgba(14, 14, 16, 0.98), rgba(5, 5, 6, 1)) !important;
-  background-color: #080809 !important;
-  border-color: rgba(232, 234, 238, 0.14) !important;
-  color: #f1f2f4 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 12px 26px rgba(0, 0, 0, 0.30) !important;
+  background: var(--surface-field) !important;
+  background-color: var(--surface-field) !important;
+  border-color: var(--border-default) !important;
+  color: var(--text-primary) !important;
+  box-shadow: none !important;
 }
 
-html.dui-pro-overhaul select option {
-  background: #080809 !important;
-  color: #f1f2f4 !important;
+html.dui-pro-overhaul select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) option {
+  background: var(--surface-overlay) !important;
+  color: var(--text-primary) !important;
 }
 
-html.dui-pro-overhaul button,
-html.dui-pro-overhaul .dui-button,
+html.dui-pro-overhaul button:where(:not(.dui-button):not(.dui-icon-button)),
 html.dui-pro-overhaul [class*="border-blue"],
 html.dui-pro-overhaul [class*="border-cyan"] {
   border-color: rgba(232, 234, 238, 0.16) !important;
@@ -2689,12 +2646,12 @@ html.dui-pro-overhaul [data-dui-panel="active-party"] .dy-party-slot.is-empty {
 html.dui-pro-overhaul [data-dui-panel="active-party"] [data-slot-card] .party-slot-content,
 html.dui-pro-overhaul [data-dui-panel="active-party"] .party-rarity-badge,
 html.dui-pro-overhaul [data-dui-panel="active-party"] .dy-party-slot.is-filled::before,
-html.dui-pro-overhaul [data-agent-search] input,
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
 html.dui-pro-overhaul [data-agent-control],
 html.dui-pro-overhaul [data-agent-overlay-control],
 html.dui-pro-overhaul [data-agent-view-option],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button, span),
-html.dui-pro-overhaul .active-party-actions :is(button, .dy-console-toggle) {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button:where(:not(.dui-button):not(.dui-icon-button)), span),
+html.dui-pro-overhaul .active-party-actions :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-console-toggle) {
   background:
     linear-gradient(180deg, #08090c, #08090c) !important;
   border-color: rgba(128, 140, 154, .14) !important;
@@ -2716,8 +2673,8 @@ html.dui-pro-overhaul.dui-no-blue-forms [data-agent-view-option][aria-pressed="t
 
 html.dui-pro-overhaul [data-agent-view-option]:not([data-active="true"]):hover,
 html.dui-pro-overhaul [data-agent-control]:hover,
-html.dui-pro-overhaul [data-agent-search] input:hover,
-html.dui-pro-overhaul .active-party-actions :is(button, .dy-console-toggle):hover {
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+html.dui-pro-overhaul .active-party-actions :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-console-toggle):hover {
   background:
     linear-gradient(180deg, #08090c, #08090c) !important;
   border-color: rgba(164, 174, 187, .17) !important;
@@ -2823,11 +2780,6 @@ html.dui-pro-overhaul [data-dui-panel="active-party"] .active-party-grid {
    Inner elements (cards, buttons, badges, agent cards, plugin rows, etc.)
    keep their own existing styling — this only touches background containers. */
 
-html.dui-pro-overhaul {
-  --dui-bg: #030406 !important;
-  --dui-canvas: #030406 !important;
-}
-
 html.dui-pro-overhaul :where(
   body,
   .app-bg,
@@ -2898,11 +2850,19 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-cont
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input,
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-overlay-control] {
+  caret-color: var(--dui-agent-toolbar-cyan) !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control],
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control],
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-control],
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-overlay-control] {
   background-color: var(--dui-agent-toolbar-bg) !important;
   background-image: none !important;
   border-color: var(--dui-agent-toolbar-border) !important;
   color: var(--dui-agent-toolbar-cyan) !important;
-  caret-color: var(--dui-agent-toolbar-cyan) !important;
   text-shadow: 0 0 10px rgba(103, 232, 249, .12) !important;
   box-shadow:
     inset 0 1px 0 rgba(103, 232, 249, .08),
@@ -2918,24 +2878,24 @@ html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-
   background-position: right 8px center !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder,
-html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
   color: var(--dui-agent-toolbar-cyan-soft) !important;
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] svg,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button,
-html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] button {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)) {
   color: var(--dui-agent-toolbar-cyan) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:focus,
-html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:is(:hover, :focus, :focus-visible),
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):is(:hover, :focus, :focus-visible),
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-control]:is(:hover, :focus, :focus-visible),
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-overlay-control]:is(:hover, :focus, :focus-visible) {
   background-color: var(--dui-agent-toolbar-bg) !important;
@@ -2983,26 +2943,34 @@ html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-
   color: var(--dui-agent-toolbar-cyan) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input, select, button, svg),
-html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input, select, button, svg) {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button)), svg),
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button)), svg) {
   color: var(--dui-agent-toolbar-cyan) !important;
   text-shadow: 0 0 10px rgba(103, 232, 249, .14) !important;
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] input::placeholder,
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] input::placeholder {
-  color: var(--dui-agent-toolbar-cyan) !important;
   opacity: .86 !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: var(--dui-agent-toolbar-cyan) !important;
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select[data-agent-control], select[data-agent-overlay-control]),
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select[data-agent-control], select[data-agent-overlay-control]) {
-  color: var(--dui-agent-toolbar-cyan) !important;
   -webkit-text-fill-color: var(--dui-agent-toolbar-cyan) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select[data-agent-control], select[data-agent-overlay-control]) option,
-html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select[data-agent-control], select[data-agent-overlay-control]) option {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-control], select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-overlay-control]),
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-control], select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-overlay-control]) {
+  color: var(--dui-agent-toolbar-cyan) !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-control], select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-overlay-control]) option,
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-control], select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[data-agent-overlay-control]) option {
   background-color: var(--dui-agent-toolbar-bg) !important;
   color: var(--dui-agent-toolbar-cyan) !important;
 }
@@ -3078,9 +3046,13 @@ html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder,
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder {
-  color: var(--dui-agent-toolbar-cyan) !important;
   -webkit-text-fill-color: var(--dui-agent-toolbar-cyan) !important;
   opacity: 1 !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: var(--dui-agent-toolbar-cyan) !important;
 }
 
 /* Last-mile registry toolbar lock: do not let reference/no-blue grey passes recolor it. */
@@ -3102,18 +3074,25 @@ html.dui-pro-overhaul [data-agent-toolbar] *::after {
 
 html.dui-pro-overhaul [data-agent-toolbar] :is(input, select, button),
 html.dui-pro-overhaul [data-agent-toolbar] :is(input, select, button):is(:hover, :focus, :focus-visible) {
-  background-color: var(--dy-toolbar-bg) !important;
-  color: var(--dy-toolbar-cyan) !important;
   -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
-  border-color: rgba(103, 232, 249, .16) !important;
-  outline-color: rgba(103, 232, 249, .16) !important;
   opacity: 1 !important;
 }
 
-html.dui-pro-overhaul [data-agent-toolbar] input::placeholder {
+html.dui-pro-overhaul [data-agent-toolbar] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button))),
+html.dui-pro-overhaul [data-agent-toolbar] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button))):is(:hover, :focus, :focus-visible) {
+  background-color: var(--dy-toolbar-bg) !important;
   color: var(--dy-toolbar-cyan) !important;
+  border-color: rgba(103, 232, 249, .16) !important;
+  outline-color: rgba(103, 232, 249, .16) !important;
+}
+
+html.dui-pro-overhaul [data-agent-toolbar] input::placeholder {
   -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
   opacity: 1 !important;
+}
+
+html.dui-pro-overhaul [data-agent-toolbar] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: var(--dy-toolbar-cyan) !important;
 }
 
 html.dui-pro-overhaul [data-agent-toolbar] [data-agent-search] svg,
@@ -3201,24 +3180,33 @@ html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registr
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-overlay-control],
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option] {
+  -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
+  caret-color: var(--dy-toolbar-cyan) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-control],
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-overlay-control],
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option] {
   background-color: var(--dy-toolbar-bg) !important;
   border-color: rgba(103, 232, 249, .16) !important;
   color: var(--dy-toolbar-cyan) !important;
-  -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
-  caret-color: var(--dy-toolbar-cyan) !important;
   text-shadow: 0 0 8px rgba(103, 232, 249, .12) !important;
   box-shadow: inset 0 1px 0 rgba(103, 232, 249, .08) !important;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input {
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   background-image:
     linear-gradient(180deg, rgba(103, 232, 249, .035), rgba(103, 232, 249, .006)) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input::placeholder {
-  color: var(--dy-toolbar-cyan) !important;
   -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
   opacity: .90 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: var(--dy-toolbar-cyan) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-control],
@@ -3245,10 +3233,17 @@ html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registr
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] button,
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] svg,
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] svg * {
-  color: var(--dy-toolbar-cyan) !important;
   stroke: currentColor !important;
   -webkit-text-fill-color: var(--dy-toolbar-cyan) !important;
   opacity: 1 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] svg,
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] svg *,
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] svg,
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] svg * {
+  color: var(--dy-toolbar-cyan) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option],
@@ -3265,12 +3260,18 @@ html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registr
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option][aria-pressed="true"],
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][data-active="true"],
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][aria-pressed="true"] {
+  -webkit-text-fill-color: var(--dy-toolbar-cyan-hot) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option][data-active="true"],
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-view-option][aria-pressed="true"],
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][data-active="true"],
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][aria-pressed="true"] {
   background:
     linear-gradient(180deg, rgba(103, 232, 249, .16), rgba(103, 232, 249, .045)),
     var(--dy-toolbar-bg) !important;
   border-color: rgba(165, 243, 252, .34) !important;
   color: var(--dy-toolbar-cyan-hot) !important;
-  -webkit-text-fill-color: var(--dy-toolbar-cyan-hot) !important;
   box-shadow:
     inset 0 0 0 1px rgba(165, 243, 252, .22),
     0 0 12px rgba(103, 232, 249, .10) !important;
@@ -3291,8 +3292,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] {
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] svg,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control],
@@ -3301,30 +3302,30 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-count,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button, span) {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button:where(:not(.dui-button):not(.dui-icon-button)), span) {
   background-color: #08090c !important;
   background-image: none !important;
   border-color: rgba(184, 188, 190, .14) !important;
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input, select, button, svg),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] :is(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), button:where(:not(.dui-button):not(.dui-icon-button)), svg),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)) {
   color: var(--dui-agent-toolbar-cyan) !important;
   background-color: #08090c !important;
   background-image: none !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][data-active="true"],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][aria-pressed="true"],
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][data-active="true"],
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][aria-pressed="true"],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:focus,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus-visible {
@@ -3343,8 +3344,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-co
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] svg,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-controls],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control],
@@ -3355,13 +3356,13 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:focus,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus-visible {
@@ -3372,8 +3373,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-bt
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option][data-active="true"],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option][aria-pressed="true"],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][data-active="true"],
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button[data-agent-view-option][aria-pressed="true"] {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][data-active="true"],
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option][aria-pressed="true"] {
   background: #08090c !important;
   background-image: none !important;
   box-shadow: none !important;
@@ -3417,29 +3418,34 @@ html.dui-pro-overhaul .dy-command-console .dy-command-composer__row {
 }
 
 html.dui-pro-overhaul .dy-command-console .dy-command-composer__field,
-html.dui-pro-overhaul .dy-command-console textarea.dy-command-textarea,
-html.dui-pro-overhaul textarea.dy-command-textarea {
-  background: #08090c !important;
-  border-color: transparent !important;
+html.dui-pro-overhaul .dy-command-console textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea,
+html.dui-pro-overhaul textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)).dy-command-textarea {
+  background: var(--surface-field) !important;
+  border-color: var(--border-default) !important;
   box-shadow: none !important;
-  color: #eff4fb !important;
+  color: var(--text-primary) !important;
 }
 
 html.dui-pro-overhaul .dy-command-console .dy-command-icon-button,
 html.dui-pro-overhaul .dy-command-console .dy-command-send,
 html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"] {
+  backdrop-filter: blur(10px) saturate(1.06) !important;
+}
+
+html.dui-pro-overhaul .dy-command-console .dy-command-icon-button,
+html.dui-pro-overhaul .dy-command-console .dy-command-send,
+html.dui-pro-overhaul [data-chat-panel="true"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-label="Send message"] {
   border-color: rgba(184, 188, 190, .24) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, .010)),
     rgba(8, 9, 12, .45) !important;
   color: #d5dde3 !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06) !important;
-  backdrop-filter: blur(10px) saturate(1.06) !important;
 }
 
 html.dui-pro-overhaul .dy-command-console .dy-command-icon-button:hover,
 html.dui-pro-overhaul .dy-command-console .dy-command-send:hover,
-html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"]:hover {
+html.dui-pro-overhaul [data-chat-panel="true"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-label="Send message"]:hover {
   border-color: rgba(184, 188, 190, .42) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .085), rgba(255, 255, 255, .018)),
@@ -3453,12 +3459,12 @@ html.dui-pro-overhaul [data-chat-panel="true"] button[aria-label="Send message"]
 /* Agent Registry shell + controls: force obsidian tone end-to-end. */
 html.dui-pro-overhaul [data-dui-panel="agent-registry"],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button, span),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button:where(:not(.dui-button):not(.dui-icon-button)), span),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] *,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] *,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-controls],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control],
@@ -3475,17 +3481,17 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-status] {
   color: var(--dui-agent-toolbar-cyan-soft) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus-visible,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:focus,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   background: #08090c !important;
   background-image: none !important;
   border-color: rgba(184, 188, 190, .20) !important;
@@ -3505,8 +3511,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"],
 html.dui-cohesive-ui [data-dui-panel="agent-registry"],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child,
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] > div:first-child,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button, span),
-html.dui-cohesive-ui [data-dui-panel="agent-registry"] > div:first-child :is(button, span),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] > div:first-child :is(button:where(:not(.dui-button):not(.dui-icon-button)), span),
+html.dui-cohesive-ui [data-dui-panel="agent-registry"] > div:first-child :is(button:where(:not(.dui-button):not(.dui-icon-button)), span),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar],
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-toolbar],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] *,
@@ -3543,8 +3549,8 @@ html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-status] {
   color: var(--dui-agent-toolbar-cyan-soft) !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input,
-html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-control],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control],
@@ -3553,16 +3559,16 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-view-option],
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn,
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] .agent-registry-pager-btn,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)) {
   background: #08090c !important;
   background-color: #08090c !important;
   background-image: none !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
-html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:focus,
-html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:focus,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-control]:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-control]:hover,
@@ -3573,8 +3579,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-overlay-cont
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-overlay-control]:focus,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-view-option]:hover,
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-view-option]:hover,
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:hover,
-html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] button:hover,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+html.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:hover,
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] .agent-registry-pager-btn:hover,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] .agent-registry-pager-btn:focus,
@@ -3599,8 +3605,8 @@ html.dui-cohesive-ui [data-dui-panel="agent-registry"] {
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] :is(
   [data-agent-toolbar],
   [data-agent-search],
-  [data-agent-search] input,
-  [data-agent-search] button,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)),
   [data-agent-control],
   [data-agent-overlay-control],
   [data-agent-view-toggle],
@@ -3612,8 +3618,8 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] :is(
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] :is(
   [data-agent-toolbar],
   [data-agent-search],
-  [data-agent-search] input,
-  [data-agent-search] button,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)),
   [data-agent-control],
   [data-agent-overlay-control],
   [data-agent-view-toggle],
@@ -3626,33 +3632,33 @@ html.dui-cohesive-ui [data-dui-panel="agent-registry"] :is(
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] :is(
-  [data-agent-search] input:hover,
-  [data-agent-search] input:focus,
-  [data-agent-search] input:focus-visible,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus-visible,
   [data-agent-control]:hover,
   [data-agent-overlay-control]:hover,
   [data-agent-control]:focus,
   [data-agent-overlay-control]:focus,
-  [data-agent-search] button:hover,
-  [data-agent-search] button:focus-visible,
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):focus-visible,
   [data-agent-view-option]:hover,
-  [data-agent-toolbar] button[data-agent-view-option]:hover,
+  [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option]:hover,
   .agent-registry-pager-btn:hover,
   .agent-registry-pager-btn:focus,
   .agent-registry-pager-btn:focus-visible
 ),
 html.dui-cohesive-ui [data-dui-panel="agent-registry"] :is(
-  [data-agent-search] input:hover,
-  [data-agent-search] input:focus,
-  [data-agent-search] input:focus-visible,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):hover,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+  [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus-visible,
   [data-agent-control]:hover,
   [data-agent-overlay-control]:hover,
   [data-agent-control]:focus,
   [data-agent-overlay-control]:focus,
-  [data-agent-search] button:hover,
-  [data-agent-search] button:focus-visible,
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+  [data-agent-search] button:where(:not(.dui-button):not(.dui-icon-button)):focus-visible,
   [data-agent-view-option]:hover,
-  [data-agent-toolbar] button[data-agent-view-option]:hover,
+  [data-agent-toolbar] button:where(:not(.dui-button):not(.dui-icon-button))[data-agent-view-option]:hover,
   .agent-registry-pager-btn:hover,
   .agent-registry-pager-btn:focus,
   .agent-registry-pager-btn:focus-visible
@@ -3675,9 +3681,18 @@ html.dui-pro-overhaul [data-agent-toolbar] input::placeholder,
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder,
 html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input::placeholder,
 html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input::placeholder {
-  color: var(--dui-agent-toolbar-cyan-soft) !important;
   -webkit-text-fill-color: var(--dui-agent-toolbar-cyan-soft) !important;
   opacity: 1 !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-toolbar] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul [data-agent-toolbar] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-cohesive-ui body section[data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul.dui-no-blue-forms [data-dui-panel="agent-registry"] [data-agent-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: var(--dui-agent-toolbar-cyan-soft) !important;
 }
 
 html.dui-pro-overhaul [data-dui-panel="active-party"] [data-slot-card][data-rarity="legendary"],
@@ -4042,8 +4057,29 @@ html.dui-pro-overhaul :where(
   position: relative !important;
   isolation: isolate !important;
   overflow: hidden !important;
-  border: 1px solid rgba(var(--dui-action-rgb), 0.18) !important;
   border-radius: 8px !important;
+  transform: translateY(0) !important;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    color 160ms ease,
+    transform 160ms ease !important;
+}
+html.dui-pro-overhaul :where(
+  [data-dui-panel="missions"] button:where(:not(.dui-button):not(.dui-icon-button)):not(.dui-template-tile):not(.dui-option),
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+  [data-dui-panel="monitor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([role="tab"]),
+  .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)),
+  .dui-recruit-primary,
+  .dui-recruit-secondary,
+  .dui-recruit-auto-button,
+  [data-dui-modal="agent-editor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([data-editor-tab]):not([data-editor-portrait]):not(.dy-agent-editor-preset),
+  .agent-card-action-primary,
+  .agent-card-action-secondary,
+  .dy-error-boundary__button
+) {
+  border: 1px solid rgba(var(--dui-action-rgb), 0.18) !important;
   background:
     radial-gradient(circle at 50% 0%, rgba(var(--dui-action-rgb), 0.10), transparent 58%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.030), rgba(255, 255, 255, 0.006)),
@@ -4053,13 +4089,6 @@ html.dui-pro-overhaul :where(
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.045),
     inset 0 0 0 1px rgba(255, 255, 255, 0.018) !important;
-  transform: translateY(0) !important;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    color 160ms ease,
-    transform 160ms ease !important;
 }
 
 html.dui-pro-overhaul :where(
@@ -4175,6 +4204,22 @@ html.dui-pro-overhaul :where(
   .agent-card-action-secondary,
   .dy-error-boundary__button
 ):not(:disabled):hover {
+  transform: translateY(-1px) !important;
+}
+
+html.dui-pro-overhaul :where(
+  [data-dui-panel="missions"] button:where(:not(.dui-button):not(.dui-icon-button)):not(.dui-template-tile):not(.dui-option),
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+  [data-dui-panel="monitor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([role="tab"]),
+  .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)),
+  .dui-recruit-primary,
+  .dui-recruit-secondary,
+  .dui-recruit-auto-button,
+  [data-dui-modal="agent-editor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([data-editor-tab]):not([data-editor-portrait]):not(.dy-agent-editor-preset),
+  .agent-card-action-primary,
+  .agent-card-action-secondary,
+  .dy-error-boundary__button
+):not(:disabled):hover {
   border-color: rgba(var(--dui-action-rgb), 0.42) !important;
   background:
     radial-gradient(circle at 50% 0%, rgba(var(--dui-action-rgb), 0.18), transparent 60%),
@@ -4185,15 +4230,14 @@ html.dui-pro-overhaul :where(
     0 11px 24px rgba(var(--dui-action-rgb), 0.13),
     inset 0 -2px 0 rgba(var(--dui-action-rgb), 0.58),
     inset 0 1px 0 rgba(255, 255, 255, 0.070) !important;
-  transform: translateY(-1px) !important;
 }
 
 html.dui-pro-overhaul :where(
   [data-dui-panel="missions"] .dui-primary-button,
   [data-dui-panel="missions"] .dui-steer-button,
-  [data-dui-panel="plugins"].dy-plugins-panel button[aria-pressed="true"],
-  [data-dui-panel="plugins"].dy-plugins-panel button[data-active="true"],
-  [data-dui-panel="monitor"] button[aria-pressed="true"],
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button))[aria-pressed="true"],
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
+  [data-dui-panel="monitor"] button:where(:not(.dui-button):not(.dui-icon-button))[aria-pressed="true"],
   .dui-recruit-primary,
   .agent-card-action-primary,
   .dy-error-boundary__button--primary
@@ -4218,11 +4262,26 @@ html.dui-pro-overhaul :where(
   .agent-card-action-secondary,
   .dy-error-boundary__button
 ):not(:disabled):active {
+  transform: translateY(0) !important;
+}
+
+html.dui-pro-overhaul :where(
+  [data-dui-panel="missions"] button:where(:not(.dui-button):not(.dui-icon-button)):not(.dui-template-tile):not(.dui-option),
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+  [data-dui-panel="monitor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([role="tab"]),
+  .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)),
+  .dui-recruit-primary,
+  .dui-recruit-secondary,
+  .dui-recruit-auto-button,
+  [data-dui-modal="agent-editor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([data-editor-tab]):not([data-editor-portrait]):not(.dy-agent-editor-preset),
+  .agent-card-action-primary,
+  .agent-card-action-secondary,
+  .dy-error-boundary__button
+):not(:disabled):active {
   box-shadow:
     0 7px 16px rgba(var(--dui-action-rgb), 0.10),
     inset 0 -1px 0 rgba(var(--dui-action-rgb), 0.46),
     inset 0 1px 0 rgba(255, 255, 255, 0.050) !important;
-  transform: translateY(0) !important;
 }
 
 html.dui-pro-overhaul :where(
@@ -4242,6 +4301,21 @@ html.dui-pro-overhaul :where(
   opacity: 0.48 !important;
   filter: saturate(0.72) !important;
   transform: none !important;
+}
+
+html.dui-pro-overhaul :where(
+  [data-dui-panel="missions"] button:where(:not(.dui-button):not(.dui-icon-button)):not(.dui-template-tile):not(.dui-option),
+  [data-dui-panel="plugins"].dy-plugins-panel button:where(:not(.dui-button):not(.dui-icon-button)),
+  [data-dui-panel="monitor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([role="tab"]),
+  .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)),
+  .dui-recruit-primary,
+  .dui-recruit-secondary,
+  .dui-recruit-auto-button,
+  [data-dui-modal="agent-editor"] button:where(:not(.dui-button):not(.dui-icon-button)):not([data-editor-tab]):not([data-editor-portrait]):not(.dy-agent-editor-preset),
+  .agent-card-action-primary,
+  .agent-card-action-secondary,
+  .dy-error-boundary__button
+):disabled {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.028),
     inset 0 0 0 1px rgba(255, 255, 255, 0.012) !important;
@@ -4409,15 +4483,19 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-searc
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input,
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-select] {
   height: 34px !important;
-  border: 1px solid rgba(76, 181, 209, .38) !important;
   border-radius: 7px !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-select] {
+  border: 1px solid rgba(76, 181, 209, .38) !important;
   outline: 0 !important;
   background-color: #08090c !important;
   color: #cfe7ee !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input {
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   background-image: none !important;
 }
 
@@ -4429,11 +4507,14 @@ html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-selec
 }
 
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input::placeholder {
-  color: rgba(199, 232, 241, .76) !important;
   opacity: 1 !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input:is(:hover, :focus, :focus-visible),
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: rgba(199, 232, 241, .76) !important;
+}
+
+html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-search] input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):is(:hover, :focus, :focus-visible),
 html.dui-pro-overhaul [data-dui-panel="agent-registry"] [data-agent-filter-select]:is(:hover, :focus, :focus-visible) {
   border-color: rgba(103, 232, 249, .62) !important;
   outline: 0 !important;
@@ -4665,24 +4746,31 @@ html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets
   align-items: center;
   min-width: 0;
   min-height: 50px;
-  border: 1px solid rgb(207 225 218 / .10);
   border-radius: 10px;
   padding: 7px;
-  background: rgb(0 0 0 / .17);
-  color: var(--settings-copy);
   text-align: left;
   transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
 }
 
+html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:where(:not(.dui-button):not(.dui-icon-button)) {
+  border: 1px solid rgb(207 225 218 / .10);
+  background: rgb(0 0 0 / .17);
+  color: var(--settings-copy);
+}
+
 html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:hover,
 html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:focus-visible {
-  border-color: rgb(var(--settings-accent) / .42);
-  background: rgb(var(--settings-accent) / .085);
-  outline: 0;
   transform: translateY(-1px);
 }
 
-html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button[data-target="true"] {
+html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:where(:not(.dui-button):not(.dui-icon-button)):hover,
+html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:where(:not(.dui-button):not(.dui-icon-button)):focus-visible {
+  border-color: rgb(var(--settings-accent) / .42);
+  background: rgb(var(--settings-accent) / .085);
+  outline: 0;
+}
+
+html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-agent-targets > button:where(:not(.dui-button):not(.dui-icon-button))[data-target="true"] {
   border-color: rgb(var(--settings-accent) / .48);
   background: linear-gradient(135deg, rgb(var(--settings-accent) / .15), rgb(var(--settings-accent) / .045));
 }
@@ -4699,7 +4787,7 @@ html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-clear-targets
   text-underline-offset: 3px;
 }
 
-html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-actions button:first-child:not(.is-danger) {
+html.dui-pro-overhaul [data-ui-revision="agent-ops"] .dui-settings-actions button:where(:not(.dui-button):not(.dui-icon-button)):first-child:not(.is-danger) {
   border-color: rgb(var(--settings-accent) / .31) !important;
   background: rgb(var(--settings-accent) / .09) !important;
   color: #edfff9 !important;

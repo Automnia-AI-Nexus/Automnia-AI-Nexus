@@ -10,7 +10,7 @@ export async function telegramRuntimeRepairFiles(activeRoot: string): Promise<st
   return entries
     .filter((entry) => {
       const lowerName = entry.name.toLowerCase()
-      return entry.isFile() && (
+      return entry.isFile() && /\.(?:mjs|cjs|js)$/.test(lowerName) && (
         lowerName.includes('telegram') ||
         lowerName.startsWith('bot-message-') ||
         lowerName.startsWith('transport-status-')

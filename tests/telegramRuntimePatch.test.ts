@@ -171,7 +171,8 @@ test('the bundled OpenClaw shape exposes the routing and native-command insertio
   assert.match(telegramCommandBundle, /const registerTelegramNativeCommands =/)
   assert.match(telegramCommandBundle, /buildPluginTelegramMenuCommands/)
   assert.match(telegramCommandBundle, /for \(const \w+ of \w+\.selectedCommands\) \w+\.command\(/)
-  assert.doesNotMatch(patchedTelegramCommandBundle, /runAutomniaTelegramAgentsCommand/)
+  assert.match(patchedTelegramCommandBundle, /AUTOMNIA_TELEGRAM_AGENTS_COMMAND_PATCH/)
+  assert.match(patchedTelegramCommandBundle, /resolveTelegramAgentsCommandResponse\(\{/)
 })
 
 test('Telegram status helper serializes safe phase updates and leaves a final status message', async () => {

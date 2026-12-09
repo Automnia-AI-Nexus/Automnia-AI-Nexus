@@ -331,8 +331,13 @@ try {
   const expectedOpenClawVersion = String(JSON.parse(readFileSync(path.join(root, 'vendor', 'openclaw', 'package.json'), 'utf8')).version || '').trim()
   const writableRuntimePackage = JSON.parse(readFileSync(path.join(writableRuntimeRoot, 'package.json'), 'utf8'))
   assert.equal(writableRuntimePackage.version, expectedOpenClawVersion, 'packaged Gateway must run the OpenClaw version pinned by this release')
+  const writableExtensionsRoot = path.join(writableRuntimeRoot, 'dist', 'extensions')
+  for (const extension of readdirSync(writableExtensionsRoot, { withFileTypes: true })) {
+    if (!extension.isDirectory()) continue
+    const extensionRoot = path.join(writableExtensionsRoot, extension.name)
+    assert.ok(!lstatSync(extensionRoot).isSymbolicLink(), `bundled plugin root ${extension.name} must remain inside the writable runtime package boundary`)
+  }
   const writableOpenAiExtension = path.join(writableRuntimeRoot, 'dist', 'extensions', 'openai')
-  assert.ok(!lstatSync(writableOpenAiExtension).isSymbolicLink(), 'bundled plugin roots must remain inside the writable runtime package boundary')
   assert.ok(existsSync(path.join(writableOpenAiExtension, 'provider-policy-api.js')), 'staged bundled plugins must include their public surface artifacts')
   const writableCodexCli = path.join(writableRuntimeRoot, codexCliRelative)
   assert.ok(existsSync(writableCodexCli), 'staged runtime must include the Codex plugin entry that failed with EPERM')

@@ -1,7 +1,7 @@
 /* Extend the gray gradient over the entire Agent Chat surface. */
 html.dui-pro-overhaul.dui-cohesive-ui
   .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] {
-  --dui-readable-chat-response: calc(var(--dui-readable-body, 15px) - 1px);
+  --dui-readable-chat-response: var(--dui-readable-body, 15px);
   border: 1px solid transparent !important;
   background:
     linear-gradient(135deg, #202428 0%, #191d21 52%, #14181b 100%) padding-box,
@@ -15,6 +15,7 @@ html.dui-pro-overhaul.dui-cohesive-ui
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
+  box-shadow: none !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui

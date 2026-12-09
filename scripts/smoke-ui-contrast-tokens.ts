@@ -30,8 +30,16 @@ for (let index = 0; index < requiredImports.length - 1; index += 1) {
 }
 
 const variables = new Map<string, string>()
-for (const match of tokens.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+for (const match of tokens.matchAll(/--([a-z0-9-]+):\s*([^;{}]+)\s*;/g)) {
   if (!variables.has(match[1])) variables.set(match[1], match[2])
+}
+
+function resolveColor(name: string, seen = new Set<string>()): string | undefined {
+  assert.ok(!seen.has(name), `cyclic color alias --${name}`)
+  seen.add(name)
+  const value = variables.get(name)?.trim()
+  const alias = value?.match(/^var\(--([a-z0-9-]+)\)$/)
+  return alias ? resolveColor(alias[1], seen) : value
 }
 for (const match of missionCss.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
   if (!variables.has(match[1])) variables.set(match[1], match[2])
@@ -77,6 +85,8 @@ const requiredPairs: [string, string, number][] = [
   ['focus-ring', 'surface-0', 3],
   ['focus-ring', 'surface-1', 3],
   ['focus-ring', 'surface-2', 3],
+  ['accent-primary-ink', 'accent-primary', 4.5],
+  ['text-secondary', 'surface-overlay', 4.5],
   ['mission-faint', 'mission-canvas', 4.5],
   ['mission-faint', 'mission-surface', 4.5],
   ['mission-muted', 'mission-canvas', 4.5],
@@ -84,8 +94,8 @@ const requiredPairs: [string, string, number][] = [
 
 const failures: string[] = []
 for (const [foregroundToken, backgroundToken, minimum] of requiredPairs) {
-  const foreground = variables.get(foregroundToken)
-  const background = variables.get(backgroundToken)
+  const foreground = resolveColor(foregroundToken)
+  const background = resolveColor(backgroundToken)
   assert.ok(foreground, `missing --${foregroundToken}`)
   assert.ok(background, `missing --${backgroundToken}`)
   const ratio = contrast(foreground, background)

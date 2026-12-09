@@ -7,18 +7,18 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
   max-width: 1120px !important;
   height: min(820px, calc(100dvh - 48px)) !important;
   max-height: calc(100dvh - 48px) !important;
-  border: 1px solid #373e44 !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 4px !important;
-  background: #202428 !important;
+  background: var(--surface-1) !important;
   box-shadow: 0 24px 90px #0008 !important;
-  color: #e6e9ed !important;
+  color: var(--text-primary) !important;
   color-scheme: dark !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] {
   padding: 22px 28px 0 !important;
-  background: #202428 !important;
-  border-bottom: 1px solid #373e44 !important;
+  background: var(--surface-1) !important;
+  border-bottom: 1px solid var(--border-default) !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] > .flex {
@@ -41,7 +41,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ey
   margin: 0 0 3px !important;
   font-size: 12px !important;
   font-weight: 500 !important;
-  color: #b6bec5 !important;
+  color: var(--text-secondary) !important;
   letter-spacing: 0 !important;
 }
 
@@ -79,10 +79,10 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-au
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-action="done"] {
   min-height: 38px !important;
   padding: 8px 18px !important;
-  border: 1px solid #59626a !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 3px !important;
-  background: #30363b !important;
-  color: #f0f2f4 !important;
+  background: var(--border-default) !important;
+  color: var(--text-primary) !important;
   font-size: 13px !important;
   font-weight: 600 !important;
   letter-spacing: 0 !important;
@@ -111,7 +111,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: #b6bec5 !important;
+  color: var(--text-secondary) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   letter-spacing: 0 !important;
@@ -121,8 +121,8 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-tab][data-active="true"] {
   background: transparent !important;
-  border-color: #62d9d0 !important;
-  color: #f0f5f4 !important;
+  border-color: var(--accent-primary) !important;
+  color: var(--text-primary) !important;
   box-shadow: none !important;
 }
 
@@ -134,7 +134,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-body] {
   min-height: 0 !important;
   padding: 26px clamp(20px, 3vw, 36px) 36px !important;
-  background: #202428 !important;
+  background: var(--surface-1) !important;
   overscroll-behavior: contain !important;
   scrollbar-gutter: stable !important;
 }
@@ -155,14 +155,14 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-se
   line-height: 1.3 !important;
   font-weight: 600 !important;
   letter-spacing: -.025em !important;
-  color: #f0f2f5 !important;
+  color: var(--text-primary) !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-section-heading] p {
   max-width: 62ch !important;
   font-size: 13px !important;
   line-height: 1.7 !important;
-  color: #b6bec5 !important;
+  color: var(--text-secondary) !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] {
@@ -183,7 +183,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pa
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :is(p, small) {
   line-height: 1.65 !important;
-  color: #aab2bd !important;
+  color: var(--text-muted) !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :is(h3, label) {
@@ -203,9 +203,9 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pa
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > :is(.border, [data-editor-card]),
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > .grid > label {
   padding: 20px !important;
-  border: 1px solid #373e44 !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 3px !important;
-  background: #1b1e21 !important;
+  background: var(--surface-0) !important;
   background-image: none !important;
   box-shadow: none !important;
 }
@@ -221,10 +221,10 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pa
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :where(input:not([type="range"]):not([type="checkbox"]):not([type="file"]), select, textarea) {
   min-width: 0 !important;
   min-height: 42px !important;
-  border: 1px solid #454b51 !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 3px !important;
   padding: 10px 12px !important;
-  background: #15181b !important;
+  background: var(--surface-0) !important;
   color: #e5e9ef !important;
   box-shadow: none !important;
   line-height: 1.5 !important;
@@ -247,12 +247,12 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pa
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh :is(button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid #a9d4cd !important;
+  outline: 2px solid var(--accent-primary) !important;
   outline-offset: 3px !important;
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-toggle]:focus-within {
-  outline: 2px solid #a9d4cd !important;
+  outline: 2px solid var(--accent-primary) !important;
   outline-offset: 3px !important;
 }
 
@@ -266,8 +266,8 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-po
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-preset] {
   min-height: 38px !important;
   padding: 8px !important;
-  border: 1px solid #454b51 !important;
-  background: #252a2e !important;
+  border: 1px solid var(--border-strong) !important;
+  background: var(--surface-2) !important;
   color: #bec6d1 !important;
 }
 
@@ -294,9 +294,9 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh .dy-agent-range
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel="files"] textarea {
   min-height: 330px !important;
-  background: #15181b !important;
+  background: var(--surface-0) !important;
   color: #dbe1ea !important;
-  border-color: #454b51 !important;
+  border-color: var(--border-strong) !important;
   line-height: 1.75 !important;
 }
 
@@ -315,8 +315,8 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-model-pic
 }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-model-picker] label > span:has(select) {
-  background: #15181b !important;
-  border-color: #454b51 !important;
+  background: var(--surface-0) !important;
+  border-color: var(--border-strong) !important;
   border-radius: 3px !important;
 }
 
@@ -358,9 +358,9 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > div:has(> h3) {
   padding: 20px !important;
-  border: 1px solid #373e44 !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 3px !important;
-  background: #1b1e21 !important;
+  background: var(--surface-0) !important;
   box-shadow: none !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-model-picker] label {
@@ -386,18 +386,18 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-tab][data-active="true"] {
   background: #293237 !important;
-  border-bottom-color: #62d9d0 !important;
+  border-bottom-color: var(--accent-primary) !important;
   color: #d8f8f4 !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > :is(.border, [data-editor-card]),
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > div:has(> h3),
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > .grid > label {
-  background: #1b1e21 !important;
-  border-color: #373e44 !important;
+  background: var(--surface-0) !important;
+  border-color: var(--border-default) !important;
   border-radius: 3px !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :is(p, small) {
-  color: #b6bec5 !important;
+  color: var(--text-secondary) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :is(input, select, textarea) {
   color-scheme: dark !important;
@@ -406,7 +406,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pr
   border-color: #62bfb6 !important;
   background: #273d3d !important;
   color: #e4faf6 !important;
-  box-shadow: inset 0 -2px #62d9d0 !important;
+  box-shadow: inset 0 -2px var(--accent-primary) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-preset="reasoning"][data-selected="true"] {
   border-color: #ac91df !important;
@@ -421,7 +421,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pr
   box-shadow: inset 0 -2px #cba66c !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-action="done"]:hover {
-  border-color: #89939b !important;
+  border-color: var(--text-subtle) !important;
   background: #3a4248 !important;
   color: #fff !important;
 }

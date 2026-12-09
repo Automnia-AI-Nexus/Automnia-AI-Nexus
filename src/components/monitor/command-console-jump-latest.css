@@ -1,31 +1,56 @@
-.dy-command-jump-latest {
+html.dui-pro-overhaul .dy-chat-transcript {
+  position: relative;
   display: flex;
-  flex: 0 0 auto;
-  min-height: 42px;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+}
+
+html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest {
+  position: absolute;
+  z-index: 2;
+  inset: auto 16px 10px;
+  display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding-inline: var(--space-3);
+  justify-content: center;
+  min-height: 36px;
+  max-width: none;
+  padding: 0;
 }
 
-html.dui-pro-overhaul .dy-command-console .dy-command-jump-latest .dy-command-jump-latest__button {
-  width: 34px !important;
-  min-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
-  border-color: transparent !important;
-  border-radius: 50% !important;
-  background: transparent !important;
-  color: var(--text-muted) !important;
+html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button {
+  border: 1px solid #44534f !important;
+  border-radius: 999px !important;
+  background: #26312e !important;
+  color: #e5f4ed !important;
+  box-shadow: 0 2px 12px #0005 !important;
 }
 
-html.dui-pro-overhaul .dy-command-console .dy-command-jump-latest .dy-command-jump-latest__button:hover:not(:disabled) {
-  border-color: transparent !important;
-  background: rgb(255 255 255 / 6%) !important;
-  color: var(--text-primary) !important;
+.dy-chat-jump-reply {
+  display: flex;
+  max-width: calc(100% - 112px);
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: #d8e5df;
+  font-size: var(--dui-readable-caption, 12px);
+  line-height: 1.4;
+  box-shadow: none;
+  text-align: center;
+  text-wrap: pretty;
 }
 
-.dy-command-jump-latest__button svg {
-  width: 16px;
-  height: 16px;
+html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  flex: none;
+  min-height: 32px;
+  padding-inline: 11px;
+  transform: translateY(-50%);
+}
+
+html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button:hover {
+  background: #344540 !important;
 }

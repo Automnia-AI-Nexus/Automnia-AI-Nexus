@@ -70,6 +70,7 @@ function createHarness(options: {
   compactResult?: unknown
   connectErrorOnStart?: () => Error | undefined
   onReconnectImmediately?: () => void
+  reasoningPreferenceError?: Error
 } = {}) {
   const requests: RequestLog[] = []
   const finishes: FinishLog[] = []
@@ -157,6 +158,10 @@ function createHarness(options: {
         },
         request: async (method, params, requestOptions) => {
           requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs, signal: requestOptions?.signal })
+          if (method === 'sessions.patch') {
+            if (options.reasoningPreferenceError) throw options.reasoningPreferenceError
+            return { ok: true }
+          }
           if (method === 'sessions.compact') return options.compactResult ?? { ok: true, compacted: true }
           if (method === 'chat.send') {
             options.onChatSend?.()
@@ -322,6 +327,17 @@ test('compactSession uses the canonical Gateway session key', async () => {
   const request = harness.requests.find((entry) => entry.method === 'sessions.compact')
   assert.equal(isRecord(request?.params) && request.params.key, 'agent:agent-alpha:control-center:console')
   assert.equal(isRecord(request?.params) && request.params.agentId, 'agent-alpha')
+  harness.service.stopClient('test complete')
+})
+
+test('a stale session key cannot route a selected agent to another agent', async () => {
+  const harness = createHarness({ compactResult: { ok: true, compacted: true } })
+  await harness.service.compactSession({
+    agentId: 'agent-alpha', sessionId: 'session-compact',
+    requestedSessionKey: 'agent:agent-other:control-center:console',
+  })
+  const request = harness.requests.find((entry) => entry.method === 'sessions.compact')
+  assert.equal(isRecord(request?.params) && request.params.key, 'agent:agent-alpha:control-center:console')
   harness.service.stopClient('test complete')
 })
 
@@ -2109,9 +2125,54 @@ test('forwards public preamble snapshots and does not expose other item streams'
     kind: 'reasoning', itemId: 'item-2', progressText: 'private reasoning',
   } } })
   const commentary = events.filter((entry) => entry.event === 'commentary')
-  assert.deepEqual(commentary.map((entry) => entry.data), [{ text: 'I will inspect it. ', itemId: 'item-1' }])
+  assert.deepEqual(commentary.map((entry) => entry.data), [{ text: 'I will inspect it.', itemId: 'item-1', phase: 'update', sequence: 1, truncated: false, runId, agent: 'agent-commentary', sessionKey: isRecord(send?.params) ? send.params.sessionKey : '' }])
   assert.equal(harness.service.abortRun(runId, 'test complete'), true)
   await assert.rejects(turn, /stopped by operator/)
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('provider summaries and commentary stay ordered, scoped to their run, and outside final answer tokens', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const events: Array<{ event: string; data: Record<string, unknown> }> = []
+  const stream = harness.service.registerStreamObserver((event, data) => events.push({ event, data }))
+  const turn = harness.service.runTurn({ agentId: 'narrator', message: 'inspect', sessionId: 'narrative', thinking: 'low', timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id })
+  await waitUntil(() => harness.requests.some(request => request.method === 'chat.send'))
+  const send = harness.requests.find(request => request.method === 'chat.send')!
+  assert.ok(isRecord(send.params))
+  const runId = String(send.params.idempotencyKey)
+  assert.deepEqual(harness.requests.find(request => request.method === 'sessions.patch')?.params, { key: send.params.sessionKey, agentId: 'narrator', reasoningLevel: 'on' })
+  const emit = (stream: string, data: Record<string, unknown>, eventRunId = runId) => harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId: eventRunId, stream, data } })
+  emit('thinking', { itemId: 'thought-1', text: 'Do not show another run.' }, 'unrelated-run')
+  emit('item', { kind: 'preamble', itemId: 'intro', progressText: 'I will inspect the configuration.' })
+  emit('thinking', { itemId: 'thought-1', text: 'Compare configuration and logs. secret-token' })
+  emit('thinking', { itemId: 'thought-1', text: 'Compare configuration and logs. secret-token' })
+  emit('tool', { phase: 'start', toolCallId: 'read-1', name: 'read' })
+  emit('thinking', { itemId: 'thought-1', phase: 'persisted', messageId: 'saved-message' })
+  emit('item', { kind: 'preamble', itemId: 'after', phase: 'end', progressText: 'The configuration is valid.' })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'Final answer.' } } })
+  const result = await turn
+  assert.equal(JSON.parse(result.stdout).text, 'Final answer.')
+  const narratives = events.filter(event => event.event === 'commentary' || event.event === 'reasoning_summary')
+  assert.deepEqual(narratives.map(event => [event.event, event.data.itemId, event.data.phase]), [
+    ['commentary', 'intro', 'update'], ['reasoning_summary', 'thought-1', 'update'], ['reasoning_summary', 'thought-1', 'complete'], ['commentary', 'after', 'complete'],
+  ])
+  assert.doesNotMatch(JSON.stringify(narratives), /secret-token|another run/)
+  assert.ok(events.findIndex(event => event.event === 'commentary') < events.findIndex(event => event.event === 'progress' && event.data.toolName === 'read'))
+  assert.doesNotMatch(JSON.stringify(events.filter(event => event.event === 'delta')), /configuration|Compare/)
+  emit('thinking', { itemId: 'late', text: 'Late event after completion.' })
+  assert.equal(events.filter(event => event.event === 'reasoning_summary').length, 2)
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('unsupported reasoning visibility does not prevent a streamed agent turn from completing', async () => {
+  const harness = createHarness({ reasoningPreferenceError: new Error('unsupported preference') })
+  const stream = harness.service.registerStreamObserver(() => {})
+  const result = await harness.service.runTurn({ agentId: 'narrator', message: 'hello', sessionId: 'old-gateway', thinking: 'low', timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id })
+  assert.equal(result.code, 0)
+  assert.equal(harness.requests.filter(request => request.method === 'chat.send').length, 1)
+  assert.ok(harness.logs.some(log => /summaries are unavailable/.test(log.message)))
   stream.dispose()
   harness.service.stopClient('test complete')
 })

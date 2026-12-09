@@ -5,11 +5,11 @@ import { LicenseServiceError, type LicenseService } from '../services/license/li
 
 export function registerLicenseRoutes(app: Express, options: {
   licenseService: LicenseService
-  synchronizeOpenClawBillingRoute?: (allowRestart?: boolean) => Promise<void>
+  synchronizeOpenClawBillingRoute?: (confirmRoute?: boolean) => Promise<void>
   pushGatewayLog?: (stream: 'lifecycle' | 'stderr' | 'stdout' | 'gateway' | 'channel', message: string, level?: string) => void
 }) {
-  const synchronizeOpenClawBillingRoute = async (allowRestart = false) => {
-    await options.synchronizeOpenClawBillingRoute?.(allowRestart)
+  const synchronizeOpenClawBillingRoute = async (confirmRoute = false) => {
+    await options.synchronizeOpenClawBillingRoute?.(confirmRoute)
   }
 
   app.get('/api/license/status', (_req, res) => apiSuccess(res, options.licenseService.getStatus()))

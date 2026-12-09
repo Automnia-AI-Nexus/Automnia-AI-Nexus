@@ -1515,16 +1515,19 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-sea
   width: 100%;
   min-width: 0;
   min-height: 32px;
-  border: 1px solid rgba(216, 226, 233, .14);
   border-radius: 8px;
-  background: rgba(4, 8, 10, .72);
-  color: #dce8eb;
   padding: 0 10px;
   font-size: 12px;
+}
+
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
+  border: 1px solid rgba(216, 226, 233, .14);
+  background: rgba(4, 8, 10, .72);
+  color: #dce8eb;
   outline: none;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search input:focus {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   border-color: rgba(53, 213, 206, .42);
   box-shadow: 0 0 0 2px rgba(53, 213, 206, .12);
 }
@@ -1536,13 +1539,16 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-sea
   height: 32px !important;
   min-height: 32px !important;
   place-items: center !important;
-  border: 1px solid rgba(216, 226, 233, .14) !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, .035) !important;
-  color: #aebbc2 !important;
   padding: 0 !important;
   font-size: 12px !important;
   font-weight: 800 !important;
+}
+
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search button:where(:not(.dui-button):not(.dui-icon-button)) {
+  border: 1px solid rgba(216, 226, 233, .14) !important;
+  background: rgba(255, 255, 255, .035) !important;
+  color: #aebbc2 !important;
 }
 
 /* Recruit modal graphite finish: one neutral accent system for this dialog. */
@@ -1586,15 +1592,15 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-setting-grou
   background-color: #111213 !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] :where(input, select, textarea, .dui-recruit-choice-trigger, .dui-recruit-static-value) {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), .dui-recruit-choice-trigger, .dui-recruit-static-value) {
   border-color: rgba(198, 202, 205, .15) !important;
   background-color: #070808 !important;
   color: #e6e8ea !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] :where(input, select, textarea, .dui-recruit-choice-trigger):focus,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] :where(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), textarea:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)), .dui-recruit-choice-trigger):focus,
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-field[data-open="true"] .dui-recruit-choice-trigger,
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search input:focus {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-search input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   border-color: rgba(226, 229, 231, .34) !important;
   box-shadow:
     0 0 0 1px rgba(226, 229, 231, .11),
@@ -1647,11 +1653,11 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-menu 
     #0b0c0d !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-menu button:hover:not(:disabled),
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-menu button[data-active="true"],
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-menu button:where(:not(.dui-button):not(.dui-icon-button)):hover:not(:disabled),
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-choice-menu button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-reset:hover:not(:disabled),
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-category-chips button:hover:not(:disabled),
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-category-chips button[data-active="true"],
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-category-chips button:where(:not(.dui-button):not(.dui-icon-button)):hover:not(:disabled),
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-category-chips button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-card:hover:not(:disabled),
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-template-card[data-active="true"] {
   border-color: rgba(226, 229, 231, .26) !important;
@@ -1680,13 +1686,20 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs bu
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button.is-active[data-md-tone],
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth-scale button[data-active="true"],
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-code-expand[aria-pressed="true"] {
+  outline-offset: -1px !important;
+}
+
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)).is-active,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active[data-md-tone],
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth-scale button:where(:not(.dui-button):not(.dui-icon-button))[data-active="true"],
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-code-expand[aria-pressed="true"] {
   border-color: rgba(226, 229, 231, .34) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .070), rgba(255, 255, 255, .012)),
     #202123 !important;
   color: #ffffff !important;
   outline: 1px solid rgba(226, 229, 231, .13) !important;
-  outline-offset: -1px !important;
 }
 
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button[data-md-tone] {
@@ -1695,8 +1708,8 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs bu
   --dui-md-file-border: rgba(195, 200, 204, .22);
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button[data-md-tone]::before,
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button.is-active[data-md-tone]::after {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button))[data-md-tone]::before,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active[data-md-tone]::after {
   background: #c3c8cc !important;
   box-shadow: none !important;
 }
@@ -1720,7 +1733,7 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-auto-button 
 
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-primary:hover:not(:disabled),
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-auto-button:hover:not(:disabled),
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-add button:hover:not(:disabled),
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-file-add button:where(:not(.dui-button):not(.dui-icon-button)):hover:not(:disabled),
 html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-secondary:hover:not(:disabled) {
   border-color: rgba(240, 242, 243, .40) !important;
   background:
@@ -1728,20 +1741,20 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-secondary:ho
     #252628 !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability input::after,
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle input::after {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::after,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::after {
   border-color: #080909 !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability input:checked,
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle input:checked {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked,
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked {
   border-color: rgba(240, 242, 243, .72) !important;
   background:
     linear-gradient(180deg, #e0e3e5, #aeb4b8) !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability:has(input:checked),
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle:has(input:checked) {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-capability:has(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked),
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-toggle:has(input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked) {
   border-color: rgba(226, 229, 231, .24) !important;
   background: rgba(255, 255, 255, .040) !important;
 }
@@ -1755,14 +1768,14 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-
   accent-color: #c3c8cc !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-webkit-slider-runnable-track {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[type="range"]::-webkit-slider-runnable-track {
   border-color: rgba(198, 202, 205, .16) !important;
   background:
     linear-gradient(90deg, #c3c8cc 0 var(--dy-range-value), rgba(255, 255, 255, .085) var(--dy-range-value) 100%),
     #050607 !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-webkit-slider-thumb {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[type="range"]::-webkit-slider-thumb {
   border-color: rgba(245, 246, 247, .84) !important;
   background: radial-gradient(circle at 35% 28%, #ffffff, #cbd0d4 48%, #555b60) !important;
   box-shadow:
@@ -1770,11 +1783,11 @@ html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-
     0 0 12px rgba(195, 200, 204, .16) !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-moz-range-progress {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[type="range"]::-moz-range-progress {
   background: #c3c8cc !important;
 }
 
-html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-moz-range-thumb {
+html.dui-pro-overhaul [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))[type="range"]::-moz-range-thumb {
   border-color: rgba(245, 246, 247, .84) !important;
   background: #cbd0d4 !important;
 }

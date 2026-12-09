@@ -248,7 +248,7 @@ export function NexusShell() {
   const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
     : runtimeError ? 'UNKNOWN'
       : gatewayOnline ? 'ON'
-        : gatewayRecovering ? 'RECOVERING'
+        : gatewayRecovering ? 'RESTARTING'
           : gatewayStarting ? 'STARTING'
             : gatewayWaiting ? 'WAIT'
               : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
@@ -282,10 +282,9 @@ export function NexusShell() {
       .map((agentId) => agentsById.get(agentId))
       .find((agent) => Boolean(agent))
   }, [activeMission, activePartyIds, agents, missionRunning])
-  // Reconnect is a transient transport detail. Keep the workspace header quiet
-  // while the Gateway recovers instead of adding a second status chip beneath
-  // the header metrics.
-  const workspaceState = gatewayReconnecting
+  // Startup and reconnect are transient. Keep the workspace header quiet
+  // instead of adding a second status message beneath the header metrics.
+  const workspaceState = gatewayReconnecting || gatewayStarting
     ? null
     : gatewayWaiting && !gatewayMigration
     ? 'Gateway starting'
@@ -657,7 +656,7 @@ export function NexusShell() {
       </aside>
 
       <main id="automnia-main" tabIndex={-1} data-workspace={tab} className="dy-app-main mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8">
-        {tab === 'chat' && gatewayWarning && (
+        {tab === 'chat' && gatewayWarning && !gatewayStarting && (
           <div className="dy-workspace-context__state" data-state={gatewayStarting || gatewayRecovering ? 'active' : 'offline'} role="status">
             {gatewayStatusMessage}
           </div>
@@ -713,7 +712,7 @@ export function NexusShell() {
                 data-indicator="gateway"
                 data-tone={gatewayWarning ? 'warn' : gatewayOnline ? 'success' : 'neutral'}
                 label="Gateway"
-                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
+                state={gatewayMigration ? 'migrating' : gatewayOnline ? 'online' : gatewayRecovering ? 'restarting' : gatewayStarting ? 'starting' : gatewayWaiting ? 'reconnecting' : gateway?.state || 'loading'}
                 tone={gatewayWarning || gatewayWaiting ? 'warning' : gatewayOnline ? 'success' : 'neutral'}
                 value={gatewayStatusLabel}
                 title={gatewayWarning ? gatewayStatusMessage : undefined}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration } from '../src/components/monitor/agentWorkTimeline'
+import { buildWorkParts, filterWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration, workEventOutcome } from '../src/components/monitor/agentWorkTimeline'
 import type { AgentActivityEvent } from '../src/types/nexus'
 
 function event(id: string, type: string, payload: Record<string, unknown> = {}, label = id): AgentActivityEvent {
@@ -113,13 +113,14 @@ test('hides transport narration and routine pre-work acknowledgements', () => {
     'Dispatching directly through Gateway',
     "I'll take a look.",
     'Checking the existing test coverage',
+    'Preparing Gateway chat message.',
   ]
   assert.deepEqual(statusUpdatesForWork([], lines), ['Checking the existing test coverage'])
   assert.deepEqual(buildWorkParts([
     event('dispatch', 'message.block', {}, 'Dispatching directly through Gateway'),
     event('ack', 'message.preview', {}, "I'll get started"),
     event('useful', 'message.preview', {}, 'Checking the existing test coverage'),
-  ]).map(part => part.kind === 'commentary' ? part.text : part.group.kind), ['Checking the existing test coverage'])
+  ]).map(part => part.kind !== 'group' ? part.text : part.group.kind), ['Checking the existing test coverage'])
 })
 
 test('describes live command and file work and extracts a safe file target for the inline step', () => {
@@ -132,4 +133,61 @@ test('describes live command and file work and extracts a safe file target for t
   assert.equal(parts[1].kind, 'group')
   assert.equal(parts[1].kind === 'group' && parts[1].group.items[0].action, 'Reading file')
   assert.equal(parts[1].kind === 'group' && parts[1].group.items[0].target, 'src/App.tsx')
+})
+
+test('retains structured input, output and scalar results and extracts commands from arguments', () => {
+  const parts = buildWorkParts([
+    event('shell', 'tool.started', { toolId: 'shell', args: { cmd: 'npm test' } }),
+    event('shell-result', 'tool.finished', { toolId: 'shell', result: { passed: 12, errors: [] } }),
+    event('file', 'file.reading', { toolInput: { file_path: 'src/App.tsx' } }),
+    event('zero', 'tool.finished', { result: 0 }),
+    event('false', 'tool.finished', { result: false }),
+  ])
+  const items = parts.flatMap((part) => part.kind === 'group' ? part.group.items : [])
+  assert.equal(parts[0].kind === 'group' && parts[0].group.kind, 'commands')
+  assert.equal(items[0].command, 'npm test')
+  assert.deepEqual(JSON.parse(items[0].output), { passed: 12, errors: [] })
+  assert.equal(items[1].target, 'src/App.tsx')
+  assert.equal(items[2].output, '0')
+  assert.equal(items[3].output, 'false')
+})
+
+test('recognizes cancellations, skipped work, denied approvals and nonzero process exits', () => {
+  assert.equal(workEventOutcome(event('cancel', 'tool.cancelled')), 'cancelled')
+  assert.equal(workEventOutcome(event('abort', 'tool.update', { phase: 'aborted' })), 'cancelled')
+  assert.equal(workEventOutcome(event('skip', 'tool.skipped')), 'skipped')
+  assert.equal(workEventOutcome(event('denied', 'approval.denied')), 'failed')
+  assert.equal(workEventOutcome(event('exit', 'command.finished', { exitCode: 1 })), 'failed')
+  assert.equal(workEventOutcome(event('exit', 'command.finished', { exit_code: 0 })), 'done')
+})
+
+test('late start frames cannot overwrite a terminal result and earlier timestamps restore duration', () => {
+  const start = { ...event('start', 'tool.started', { toolId: 'a', command: 'npm test', output: 'Starting…' }), timestamp: '2026-11-27T00:00:01Z' }
+  const finish = { ...event('finish', 'tool.finished', { toolId: 'a', output: 'Passed' }), timestamp: '2026-11-27T00:00:03Z' }
+  const parts = buildWorkParts([finish, start])
+  assert.equal(parts[0].kind, 'group')
+  if (parts[0].kind !== 'group') return
+  const item = parts[0].group.items[0]
+  assert.equal(item.outcome, 'done')
+  assert.equal(item.output, 'Passed')
+  assert.equal(item.timestamp, start.timestamp)
+  assert.equal(item.finishedAt, finish.timestamp)
+})
+
+test('setup-only progress does not mask useful event narration', () => {
+  assert.deepEqual(statusUpdatesForWork([event('real', 'agent.progress', {}, 'Reviewing the implementation')], ['Preparing agent workspace']), ['Reviewing the implementation'])
+})
+
+test('failed filtering shows failed work without mutating the full history', () => {
+  const parts = buildWorkParts([
+    event('note', 'message.block', {}, 'Reviewing build coverage'),
+    event('ok', 'command.finished', { command: 'npm test', output: 'All checks passed' }),
+    event('error', 'command.finished', { command: 'npm build', exitCode: 1, output: 'Missing config file' }),
+  ])
+  const original = JSON.stringify(parts)
+  const filtered = filterWorkParts(parts, true)
+  assert.equal(filtered.length, 1)
+  assert.deepEqual(filtered[0].kind === 'group' && filtered[0].group.items.map((item) => item.id), ['error'])
+  assert.equal(filterWorkParts(parts, false), parts)
+  assert.equal(JSON.stringify(parts), original)
 })

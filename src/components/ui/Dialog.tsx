@@ -73,7 +73,8 @@ export function useDialogFocus({ open, rootRef, panelRef, onClose, preventClose 
       && node.getClientRects().length > 0
       && node.getAttribute('aria-hidden') !== 'true'
       && window.getComputedStyle(node).visibility !== 'hidden'
-      && !node.closest('[inert]'))
+      && !node.matches(':disabled')
+      && !node.closest('[inert], [hidden], [aria-hidden="true"]'))
     const focusFirst = () => (focusables()[0] || panel).focus({ preventScroll: true })
     const frame = window.requestAnimationFrame(() => { if (isTop() && !isInside(document.activeElement || document.body)) focusFirst() })
     const onKeyDown = (event: KeyboardEvent) => {

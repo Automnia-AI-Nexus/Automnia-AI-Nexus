@@ -34,12 +34,12 @@ jobs:
       AUTOMNIA_UPDATE_CHANNEL: stable-x64
     steps:
       - name: Check out release source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
@@ -165,10 +165,10 @@ jobs:
       AUTOMNIA_PLATFORM_SIGNING_REQUIRED: ${{ github.event_name == 'push' && !((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')) && '1' || '0' }}
     steps:
       - name: Check out release source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
@@ -298,10 +298,10 @@ jobs:
       AUTOMNIA_PLATFORM_SIGNING_REQUIRED: ${{ github.event_name == 'push' && !((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')) && '1' || '0' }}
     steps:
       - name: Check out release source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
@@ -429,10 +429,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out release source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
@@ -661,7 +661,7 @@ jobs:
 
   publish-updates:
     name: Publish verified desktop update channel to Google Cloud
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && github.ref_type == 'tag') }}
     needs: [windows, macos, macos-arm64, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -679,10 +679,10 @@ jobs:
       AUTOMNIA_UPDATE_TRUSTED_KEY_SHA256: ${{ vars.AUTOMNIA_UPDATE_TRUSTED_KEY_SHA256 }}
     steps:
       - name: Check out release source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           cache: npm
@@ -691,25 +691,25 @@ jobs:
         run: npm ci
 
       - name: Download Windows release
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-windows-public-release
           path: release-downloads/windows
 
       - name: Download macOS release
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-macos-public-release
           path: release-downloads/macos
 
       - name: Download Apple silicon macOS release
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-macos-arm64-public-release
           path: release-downloads/macos-arm64
 
       - name: Download Linux release
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-linux-public-release
           path: release-downloads/linux

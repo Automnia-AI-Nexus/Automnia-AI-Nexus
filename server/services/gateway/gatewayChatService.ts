@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import { GatewayNarrativeStream } from './gatewayNarrativeStream'
 
 export type GatewayChatFailureKind =
   | 'timeout'
@@ -134,6 +135,7 @@ type GatewayChatRunWaiter = {
   sessionKey: string
   startedAt: number
   toolEventCount: number
+  narrative: GatewayNarrativeStream
   execStartupTimers: Map<string, NodeJS.Timeout>
   streamObserverId?: string
   streamedText: string
@@ -1359,18 +1361,19 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (!waiter) return
     if (eventName === 'session.tool' || eventName === 'agent') {
       const data = isLooseRecord(payload.data) ? payload.data : payload
-      // Agents API exposes user-facing commentary as preamble item snapshots.
-      // Other item and reasoning streams are intentionally not projected here.
-      if (eventName === 'agent' && payload.stream === 'item' && data.kind === 'preamble' && typeof data.progressText === 'string') {
-        const text = options.redactHiddenReasoningAndSecrets(data.progressText).slice(0, 4000)
-        if (text.trim()) streamObserver(waiter.streamObserverId)?.emit('commentary', {
-          text,
-          itemId: typeof data.itemId === 'string' ? data.itemId.slice(0, 200) : '',
+      // Keep provider-visible thinking separate from final answer tokens and
+      // operational logs. Generic/private item payloads are not narration.
+      if (eventName === 'agent' && (payload.stream === 'thinking' || (payload.stream === 'item' && data.kind === 'preamble'))) {
+        const observer = streamObserver(waiter.streamObserverId)
+        const narrative = observer ? waiter.narrative.consume(payload.stream, data) : null
+        if (narrative) observer?.emit(narrative.event, {
+          ...narrative.data, runId, agent: waiter.agentId, sessionKey: waiter.sessionKey,
         })
         return
       }
       const toolId = typeof data.toolCallId === 'string' ? data.toolCallId : ''
       const toolName = data.name ?? data.toolName
+      if ((eventName === 'session.tool' || payload.stream === 'tool') && /^(?:start|started|begin|running)$/.test(String(data.phase || data.state || ''))) waiter.narrative.boundary()
       if (toolId && toolName === 'exec') {
         const prior = waiter.execStartupTimers.get(toolId)
         if (prior) clearTimeout(prior)
@@ -1976,7 +1979,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   function gatewayChatSessionKey(agentId: string, sessionId: string, requestedSessionKey?: string | null, freshSession = false) {
     const requested = requestedSessionKey?.trim()
     if (requested) {
-      const base = requested.startsWith('agent:') ? requested : `agent:${agentId}:${requested}`
+      // Gateway routes by the agent prefix in the key, not by the separate
+      // agentId argument. Never let a stale key select another agent's folder.
+      const scoped = requested.replace(/^agent:[^:]+:/i, '')
+      const base = `agent:${agentId}:${scoped}`
       const current = requestedSessionGenerations.get(base)
       if (current?.sessionId === sessionId) return current.key
       // A reset changes the generation, not just the first message's route.
@@ -2058,6 +2064,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         sessionKey: params.sessionKey,
         startedAt: nowMs(),
         toolEventCount: 0,
+        narrative: new GatewayNarrativeStream((text) => options.redactSensitiveText(options.redactHiddenReasoningAndSecrets(text))),
         execStartupTimers: new Map(),
         streamObserverId: params.streamObserverId,
         streamedText: '',
@@ -2218,6 +2225,22 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         gatewaySessionKey: sessionKey,
       })
     }
+    if (streamObserver(params.streamObserverId)) {
+      try {
+        // Some native providers request a reasoning summary only when session
+        // reasoning visibility is enabled. Scope this to the selected chat;
+        // keep model effort and every agent/global default untouched.
+        await state.client.request('sessions.patch', { key: sessionKey, agentId: params.agentId, reasoningLevel: 'on' }, {
+          timeoutMs: requestTimeoutMs, signal: params.signal,
+        })
+      } catch {
+        params.signal?.throwIfAborted()
+        // Older Gateways may not support this preference. A missing summary
+        // must never block an otherwise usable conversation or trigger replay.
+        options.pushGatewayLog('gateway', 'Provider reasoning summaries are unavailable for this chat; agent commentary remains available.', 'warning')
+      }
+    }
+    params.signal?.throwIfAborted()
     const runRecord = options.beginGatewayChatRun({
       runId,
       agentId: params.agentId,

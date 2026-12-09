@@ -23,6 +23,8 @@ export function Button({
   loading = false,
   fullWidth = false,
   disabled,
+  'aria-disabled': ariaDisabled,
+  onClick,
   className,
   children,
   ...props
@@ -41,8 +43,13 @@ export function Button({
       )}
       disabled={isDisabled}
       aria-busy={loading ? 'true' : undefined}
+      aria-disabled={ariaDisabled}
       data-loading={loading ? 'true' : undefined}
       {...props}
+      onClick={(event) => {
+        if (ariaDisabled === true || ariaDisabled === 'true') { event.preventDefault(); event.stopPropagation(); return }
+        onClick?.(event)
+      }}
     >
       {loading ? <span className="dui-button__spinner" aria-hidden="true" /> : null}
       {leadingIcon ? <span className="dui-button__icon" aria-hidden="true">{leadingIcon}</span> : null}

@@ -1,0 +1,68 @@
+/* Interaction adaptations from https://github.com/guanmo-ai/ui-moments
+   (a82d4693aa965034e676f0abf3bd4fcbdac8243c); see THIRD_PARTY_UI_MOMENTS.txt. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch] i {
+  overflow: hidden;
+  isolation: isolate;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+/* Ink Switch: a quiet fill spreads under the existing, keyboard-focusable input. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch] i::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #59636b;
+  clip-path: circle(0 at 8px 50%);
+  transition: clip-path 280ms ease;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch] input:checked + i::before {
+  clip-path: circle(42px at 26px 50%);
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch] i::after {
+  z-index: 1;
+  transition: transform 280ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch] input:indeterminate + i::after {
+  transform: translateX(8px);
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle[data-moment-switch]:hover:not([data-disabled="true"]) i::after {
+  box-shadow: 0 0 0 2px #ffffff1c;
+}
+
+/* Leaf Tabs and Notch Slider: retain native controls and their existing semantics. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-segmented button {
+  transition: color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-segmented button:active {
+  transform: scale(.98);
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-field input[type="range"]::-webkit-slider-thumb {
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-field input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px #ffffff26;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-field input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+/* Copy Button and Ink Switch feedback in Agent Chat. */
+html.dui-pro-overhaul .dy-chat-user-icon[data-moment-copy="copied"] svg {
+  animation: automnia-moment-copy 240ms ease-out;
+}
+html.dui-pro-overhaul .dy-chat-parallel-toggle__thumb {
+  transition: transform 280ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
+}
+@keyframes automnia-moment-copy {
+  from { opacity: .35; transform: scale(.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.dui-pro-overhaul :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button, .dy-chat-parallel-toggle__thumb) { transition: none !important; }
+  html.dui-pro-overhaul .dui-settings-field input[type="range"]::-webkit-slider-thumb { transition: none !important; }
+  html.dui-pro-overhaul .dy-chat-user-icon[data-moment-copy="copied"] svg { animation: none !important; }
+}
+html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button, .dy-chat-parallel-toggle__thumb) { transition: none !important; }
+html.dui-pro-overhaul[data-dui-motion="reduced"] .dui-settings-field input[type="range"]::-webkit-slider-thumb { transition: none !important; }
+html.dui-pro-overhaul[data-dui-motion="reduced"] .dy-chat-user-icon[data-moment-copy="copied"] svg { animation: none !important; }

@@ -176,7 +176,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'account', label: 'Account', description: 'Profile, security and billing', keywords: 'account plan license credits key email tier balance provider oauth usage priority automnia fallback' },
   { id: 'appearance', label: 'Appearance', description: 'Text size, colors and motion', keywords: 'theme color accent contrast glow motion forms scrollbar interface display font text size readability' },
   { id: 'workspace', label: 'Workspace', description: 'Layout and notifications', keywords: 'agents registry cards grid list sort filter console width drafts layout' },
-  { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot right click system wide desktop overlay' },
+  { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
   { id: 'missions', label: 'Missions', description: 'Defaults and collaboration', keywords: 'mission objective duration risk complexity collaboration evidence build test' },
   { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous' },
@@ -291,9 +291,19 @@ function SettingGroup({ label, hint, children }: { label: string; hint?: string;
   )
 }
 
+const momentSwitchLabels = new Set([
+  'High contrast', 'Reduced glow', 'Selection glow', 'Neutral scrollbars',
+  'Use rarity colors', 'Remember unfinished messages', 'Enable cursor agent',
+  'Include current clipboard content', 'Stop after a pause', 'Allow microphone use in Automnia',
+  'Noise suppression', 'Echo cancellation', 'Automatic gain',
+  'Work on separate requests at the same time', 'Stay ready between tasks',
+  'Automatic recovery', 'Allow parallel work', 'Require a bot mention in groups',
+  'Allow settings changes from Telegram',
+])
+
 function ToggleField({ label, hint, checked, mixed, disabled, onChange }: { label: string; hint?: string; checked: boolean; mixed?: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="dui-settings-toggle" data-setting-label={label} data-setting-hint={hint} data-disabled={disabled ? 'true' : 'false'}>
+    <label className="dui-settings-toggle" data-moment-switch={momentSwitchLabels.has(label) ? '' : undefined} data-setting-label={label} data-setting-hint={hint} data-disabled={disabled ? 'true' : 'false'}>
       <span><strong>{label}</strong>{hint && <small>{hint}</small>}</span>
       <input ref={(element) => { if (element) element.indeterminate = Boolean(mixed) }} type="checkbox" aria-checked={mixed ? 'mixed' : checked} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <i aria-hidden="true" />
@@ -870,7 +880,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderCursorAgent = () => (
     <div className="dui-settings-section" id="settings-section-cursorAgent">
       <SectionHeader section="cursorAgent" />
-      <SettingsCard title="Cursor agent" description="Show a small Automnia mark by your pointer while the main window is hidden. Double-click the mark to open a quick chat.">
+      <SettingsCard title="Cursor agent" description="Show a small Automnia mark by your pointer while the main window is hidden. Press and hold the left mouse button on the mark to open a quick chat.">
         <Field label="Agent for the pointer" hint="Quick chat messages go directly to this agent.">
           <select value={cursorAgentSettings.agentId} onChange={(event) => updateCursorAgentSettings({ agentId: event.target.value, enabled: cursorAgentSettings.enabled && Boolean(event.target.value) })}>
             <option value="">Choose an agent</option>

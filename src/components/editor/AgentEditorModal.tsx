@@ -8,6 +8,7 @@ import type { CSSProperties } from 'react'
 import { useDialogFocus } from '../ui/Dialog'
 import { navigateTabList } from '../ui/tabNavigation'
 import { apiErrorMessage, apiRequest, type ApiResult } from '../../api/client'
+import { AGENT_TOOL_ACCESS_OPTIONS, saveAgentToolAccess } from '../../api/agentToolAccess'
 import { clawHubInstallConfirmationPrompt, parseClawHubInstallConfirmation } from '../../utils/clawHubInstallConfirmation'
 import type { AgentEditorTab } from '../../store/nexusUiState'
 import {
@@ -96,6 +97,12 @@ let modelsCache: TimedEditorCache<AvailableModel[]> | null = null
 let modelsRequest: Promise<AvailableModel[]> | null = null
 let authProvidersCache: TimedEditorCache<AuthProviderStatus[]> | null = null
 const agentConfigCache = new Map<string, TimedEditorCache<AgentConfigPayload>>()
+if (typeof window !== 'undefined') {
+  window.addEventListener('automnia:agent-tool-access-changed', (event) => {
+    const agentId = (event as CustomEvent<{ agentId?: string }>).detail?.agentId
+    if (agentId) agentConfigCache.delete(agentId)
+  })
+}
 const skillsCache = new Map<string, TimedEditorCache<AgentSkillEntry[]>>()
 
 const isOpenAiCodexSubscriptionModel = (modelId: string) => {
@@ -439,6 +446,7 @@ export function AgentEditorModal() {
   const configPatchRef = useRef<AgentConfigPatch|null>(null)
   const configPatchAgentIdRef = useRef('')
   const configPatchTimerRef = useRef<number|null>(null)
+  const configPatchSaveQueueRef = useRef(createSerialSaveQueue())
   const configLoadSeqRef = useRef(0)
   const dirtyConfigSectionsRef = useRef<Set<AgentConfigDirtySection>>(new Set())
   const authRefreshKeyRef = useRef('')
@@ -455,7 +463,9 @@ export function AgentEditorModal() {
 
   const [tAllow,setTAllow] = useState(''); const [tDeny,setTDeny] = useState('')
   const [ps,setPs] = useState(false); const [psStatus,setPsStatus] = useState('')
-  const [pendingToolAccessSave,setPendingToolAccessSave] = useState<{mode:string;previousMode:string}|null>(null)
+  const [pendingToolAccessSave,setPendingToolAccessSave] = useState<string|null>(null)
+  const [toolAccessRevision,setToolAccessRevision] = useState(0)
+  const toolAccessSaveRef = useRef<Promise<boolean>|null>(null)
   const policySaveTimerRef = useRef<number|null>(null)
   const policySaveQueueRef = useRef<Promise<void>>(Promise.resolve())
   const policyRevisionRef = useRef(0)
@@ -523,27 +533,37 @@ export function AgentEditorModal() {
       window.clearTimeout(configPatchTimerRef.current)
       configPatchTimerRef.current = null
     }
-    const patch = configPatchRef.current
-    const agentId = configPatchAgentIdRef.current
-    configPatchRef.current = null
-    configPatchAgentIdRef.current = ''
-    if(!patch||!agentId)return
-    setAutosavePhase('saving')
-    setAutosaveMessage('Saving changes…')
-    const result = await apiRequest<{ok?:boolean;error?:string;detail?:unknown}>(`/api/party/agent/${encodeURIComponent(agentId)}/config`,{
-      method:'POST',
-      timeoutMs:18_000,
-      body:patch,
+    return configPatchSaveQueueRef.current(async () => {
+      const patch = configPatchRef.current
+      const agentId = configPatchAgentIdRef.current
+      configPatchRef.current = null
+      configPatchAgentIdRef.current = ''
+      if(!patch||!agentId)return
+      setAutosavePhase('saving')
+      setAutosaveMessage('Saving changes…')
+      try {
+        const result = await apiRequest(`/api/party/agent/${encodeURIComponent(agentId)}/config`,{
+          method:'POST',
+          timeoutMs:18_000,
+          body:patch,
+        })
+        if(!result.ok) throw new Error(apiErrorMessage(result.error))
+      } catch (error) {
+        if(!configPatchAgentIdRef.current || configPatchAgentIdRef.current===agentId){
+          configPatchRef.current = mergeAgentConfigPatch(patch,configPatchRef.current||{})
+          configPatchAgentIdRef.current = agentId
+        }
+        setAutosavePhase('error')
+        setAutosaveMessage(`Autosave failed: ${errorMessage(error)}`)
+        throw error
+      }
+      agentConfigCache.delete(agentId)
+      const pendingSections = patchDirtySections(configPatchRef.current || {})
+      clearConfigDirty(...patchDirtySections(patch).filter(section => !pendingSections.includes(section)))
+      if(configPatchRef.current)return
+      setAutosavePhase('saved')
+      setAutosaveMessage('All changes saved')
     })
-    if(!result.ok){
-      setAutosavePhase('error')
-      setAutosaveMessage(`Autosave failed: ${apiErrorMessage(result.error)}`)
-      throw new Error(apiErrorMessage(result.error))
-    }
-    agentConfigCache.delete(agentId)
-    clearConfigDirty(...patchDirtySections(patch))
-    setAutosavePhase('saved')
-    setAutosaveMessage('All changes saved')
   },[clearConfigDirty,patchDirtySections])
 
   const scheduleConfigPatch = useCallback((agentId:string,patch:AgentConfigPatch)=>{
@@ -636,6 +656,7 @@ export function AgentEditorModal() {
       if(portraitSaveTimerRef.current){window.clearTimeout(portraitSaveTimerRef.current);portraitSaveTimerRef.current=null;await CommitPortraitDraft()}
       if(modelSaveTimerRef.current){window.clearTimeout(modelSaveTimerRef.current);modelSaveTimerRef.current=null;await SvM(primary,fallbacks)}
       else if(pendingModelSaveRef.current?.agentId===agent?.id){await retryPendingModelSave()}
+      if(toolAccessSaveRef.current && !await toolAccessSaveRef.current)return
       await flushPolicySave()
       if(workspaceSaveTimerRef.current){window.clearTimeout(workspaceSaveTimerRef.current);workspaceSaveTimerRef.current=null;await SvW(wsPath,workspaceSaveSeqRef.current)}
       else await workspaceSaveQueueRef.current(async()=>undefined)
@@ -888,7 +909,7 @@ export function AgentEditorModal() {
     if(!agentId)return
     const cached=agentConfigCache.get(agentId)
     if(!force&&cached&&cached.expiresAt>Date.now()){
-      applyAgentConfigPayload(agentId,cached.value)
+      applyAgentConfigPayload(agentId,cached.value,{skipDirty:true})
       return
     }
     const seq = ++configLoadSeqRef.current
@@ -896,7 +917,7 @@ export function AgentEditorModal() {
     if(seq!==configLoadSeqRef.current)return
     if(result.ok&&result.data.config){
       agentConfigCache.set(agentId,{expiresAt:Date.now()+EDITOR_CONFIG_CACHE_MS,value:result.data.config})
-      applyAgentConfigPayload(agentId,result.data.config)
+      applyAgentConfigPayload(agentId,result.data.config,{skipDirty:true})
     }
   },[agent?.id,applyAgentConfigPayload])
   const SvP = (draft:PolicyDraft={allow:tAllow,deny:tDeny}) => {
@@ -966,6 +987,44 @@ export function AgentEditorModal() {
   const changeEditorTab = (next:EditorTab) => {
     if(tab !== 'policy') { setTab(next); return }
     void flushPolicySave().then(() => setTab(next)).catch(() => undefined)
+  }
+  const saveToolAccess = (mode:string, stopActiveTurns=false) => {
+    if(!agent || (mode !== 'ask' && mode !== 'full') || toolAccessSaveRef.current)return
+    const agentId=agent.id
+    const save = async () => {
+      try {
+        await flushPolicySave()
+      } catch { return false }
+      configLoadSeqRef.current += 1
+      setPendingToolAccessSave(null)
+      setPs(true)
+      setPsStatus(stopActiveTurns ? 'Stopping active work and saving permissions…' : 'Saving permissions…')
+      try {
+        const result = await saveAgentToolAccess(agentId, mode, stopActiveTurns)
+        if (!result.ok) {
+          if(result.error.code==='agent_turn_still_running'){
+            setPendingToolAccessSave(mode)
+            setPsStatus(apiErrorMessage(result.error))
+          }else{
+            setPsStatus(`Save failed: ${apiErrorMessage(result.error)}`)
+          }
+          return false
+        }
+        setToolAccess(result.data.mode)
+        setToolAccessRevision(revision => revision + 1)
+        setPsStatus('Permissions saved.')
+        return true
+      } catch (error) {
+        setPsStatus(`Save failed: ${errorMessage(error)}`)
+        return false
+      } finally {
+        setPs(false)
+        agentConfigCache.delete(agentId)
+        void LdP(true).catch(() => undefined)
+      }
+    }
+    const pending = save().finally(() => { toolAccessSaveRef.current = null })
+    toolAccessSaveRef.current = pending
   }
 
   const LdW = useCallback(async ()=>{
@@ -1591,7 +1650,7 @@ export function AgentEditorModal() {
     if(normalizedPrimary!==primary)setPrimary(normalizedPrimary)
     if(normalizedFallbacks.length!==fallbacks.length)setFallbacks(normalizedFallbacks)
   },[isOpen,automniaCreditsOnlyRoute,entitlement.automniaFrontierAllowed,primary,fallbacks])
-  useEffect(()=>{if(isOpen&&agent?.id&&(tab==='model'||tab==='heartbeat'||tab==='policy'))void LdP()},[isOpen,agent?.id,tab,LdP])
+  useEffect(()=>{if(isOpen&&agent?.id&&(tab==='model'||tab==='heartbeat'||tab==='policy'))void LdP(tab==='policy')},[isOpen,agent?.id,tab,LdP])
   useEffect(()=>{if(isOpen&&tab==='model'){void LdM();void LdAuth()}},[isOpen,tab,LdM,LdAuth])
   useEffect(()=>{
     if(!isOpen||tab!=='model'||!primary||!selectedPrimaryProviderForAuthRefresh)return
@@ -1971,99 +2030,34 @@ export function AgentEditorModal() {
                 {tab==='policy'&&(
                   <div data-editor-panel="policy" className="space-y-4">
                     <label className="block text-sm">Permissions
-                      <select value={toolAccess} disabled={ps} className="ml-3 rounded bg-slate-900 p-2" onChange={async (event) => {
-                        const mode = event.target.value
-                        if (!agent || !mode) return
-                        try { await flushPolicySave() } catch { return }
-                        const previousMode = toolAccess
-                        setPs(true)
-                        setToolAccess(mode)
-                        setPsStatus('Checking briefly for active turns before saving permissions…')
-                        try {
-                          const result = await apiRequest<{ mode?: string; interrupted?: number }>(`/api/party/agent/${encodeURIComponent(agent.id)}/tool-access`, { method: 'POST', body: { mode }, timeoutMs: 60_000 })
-                          if (result.ok) {
-                            agentConfigCache.delete(agent.id)
-                            setPendingToolAccessSave(null)
-                            setPsStatus('Command permissions saved. Refreshing agent settings…')
-                            // The tool-access endpoint is authoritative for this save. A follow-up
-                            // config read is only a UI refresh and must not make a successful save
-                            // appear stuck or failed when the Gateway is recovering.
-                            void LdP(true).catch(() => undefined)
-                          } else {
-                            if (result.error.code === 'agent_turn_still_running') {
-                              setPendingToolAccessSave({ mode, previousMode })
-                              setPsStatus(apiErrorMessage(result.error))
-                            } else {
-                              setPendingToolAccessSave(null)
-                              setToolAccess(previousMode)
-                              setPsStatus(`Save failed: ${apiErrorMessage(result.error)}`)
-                              agentConfigCache.delete(agent.id)
-                              void LdP(true).catch(() => undefined)
-                            }
-                          }
-                        } catch (error) {
-                          setPendingToolAccessSave(null)
-                          setToolAccess(previousMode)
-                          setPsStatus(`Save failed: ${errorMessage(error)}. Check Runtime Monitor and retry when Gateway is connected.`)
-                        } finally {
-                          setPs(false)
-                        }
-                      }}>
+                      <select value={toolAccess} disabled={ps || Boolean(pendingToolAccessSave)} className="ml-3 rounded bg-slate-900 p-2" onChange={event => saveToolAccess(event.target.value)}>
                         <option value="" disabled>Use current configuration</option>
-                        <option value="ask">Ask for approval</option>
-                        <option value="full">Full access — tools on demand</option>
+                        {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}{value === 'full' ? ' — tools on demand' : ''}</option>)}
                       </select>
                     </label>
                     <p className="text-xs text-slate-400">Tools load on demand. Full access grants the available catalog and host commands without approval prompts. OS permissions and service logins still apply.</p>
-                    <AgentWebSearchStatus agentId={agent.id} revision={psStatus} />
+                    <AgentWebSearchStatus key={agent.id} agentId={agent.id} revision={toolAccessRevision} />
                     {pendingToolAccessSave && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                       <p className="flex-1 text-xs text-amber-100">The agent is still working. You can leave it running and save again later, or stop its active work to apply these permissions now.</p>
-                      <button type="button" disabled={ps} onClick={async () => {
-                        if (!agent || !pendingToolAccessSave) return
-                        const { mode, previousMode } = pendingToolAccessSave
-                        setPs(true)
-                        setPsStatus('Stopping active work and saving permissions…')
-                        try {
-                          const result = await apiRequest<{ mode?: string; interrupted?: number }>(`/api/party/agent/${encodeURIComponent(agent.id)}/tool-access`, { method: 'POST', body: { mode, stopActiveTurns: true }, timeoutMs: 60_000 })
-                          if (result.ok) {
-                            agentConfigCache.delete(agent.id)
-                            setPendingToolAccessSave(null)
-                            setPsStatus('Command permissions saved. Any interrupted task can be sent again. Refreshing agent settings…')
-                            void LdP(true).catch(() => undefined)
-                          } else {
-                            setToolAccess(previousMode)
-                            setPendingToolAccessSave(null)
-                            setPsStatus(`Save failed: ${apiErrorMessage(result.error)}`)
-                            agentConfigCache.delete(agent.id)
-                            void LdP(true).catch(() => undefined)
-                          }
-                        } catch (error) {
-                          setToolAccess(previousMode)
-                          setPendingToolAccessSave(null)
-                          setPsStatus(`Save failed: ${errorMessage(error)}. Check Runtime Monitor and retry when Gateway is connected.`)
-                        } finally {
-                          setPs(false)
-                        }
-                      }} className="rounded-md border border-amber-200/30 bg-amber-200/[0.1] px-3 py-2 text-xs font-semibold text-amber-50 disabled:opacity-50">Stop active work and save</button>
+                      <button type="button" disabled={ps} onClick={() => saveToolAccess(pendingToolAccessSave,true)} className="rounded-md border border-amber-200/30 bg-amber-200/[0.1] px-3 py-2 text-xs font-semibold text-amber-50 disabled:opacity-50">Stop active work and save</button>
                       <button type="button" disabled={ps} onClick={() => {
-                        setToolAccess(pendingToolAccessSave.previousMode)
                         setPendingToolAccessSave(null)
                         setPsStatus('')
                       }} className="rounded-md border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 disabled:opacity-50">Keep current permissions</button>
                     </div>}
-                    {toolAccess !== 'full' && <>
-                    <AgentToolPicker key={agent.id} agentId={agent.id} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
+                    <AgentToolPicker key={agent.id} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
+                    {toolAccess !== 'full' &&
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <label className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Allow</label>
-                        <input type="text" value={tAllow} onChange={(e)=>{const next=e.target.value;setTAllow(next);schedulePolicyAutosave({allow:next})}} placeholder="read, write, edit" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <input type="text" value={tAllow} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTAllow(next);schedulePolicyAutosave({allow:next})}} placeholder="read, write, edit" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                       <div className="space-y-1">
                         <label className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Deny</label>
-                        <input type="text" value={tDeny} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, browser" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <input type="text" value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, browser" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                     </div>
-                    </>}
+                    }
                     {psStatus && <div data-editor-autosave="section" data-phase={psStatus.toLowerCase().includes('fail')?'error':ps||pendingToolAccessSave?'saving':'saved'} role={psStatus.toLowerCase().includes('fail')?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{psStatus}</span></div>}
                   </div>
                 )}

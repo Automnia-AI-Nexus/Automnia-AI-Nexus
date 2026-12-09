@@ -13,7 +13,7 @@ function section(source: string, start: string, end: string) {
   return source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)))
 }
 
-test('packaged OpenClaw staging links immutable plugin trees and copies repair targets', async () => {
+test('packaged OpenClaw staging materializes plugin roots, links immutable nested trees, and copies repair targets', async () => {
   const stagingSource = section(main, 'const collectWritableDistFiles = async', 'const copyBundledDist = async')
   assert.ok(stagingSource, 'desktop startup must retain its writable runtime staging functions')
   const createStager = vm.runInContext(
@@ -44,7 +44,8 @@ test('packaged OpenClaw staging links immutable plugin trees and copies repair t
     await stageWritableDistOverlay(source, target)
 
     const immutablePlugin = path.join(target, 'extensions', 'unmodified-plugin')
-    assert.ok(lstatSync(immutablePlugin).isSymbolicLink(), 'unchanged bundled extensions should remain a directory link')
+    assert.equal(lstatSync(immutablePlugin).isSymbolicLink(), false, 'bundled plugin package roots must remain inside the writable runtime boundary')
+    assert.ok(lstatSync(path.join(immutablePlugin, 'assets')).isSymbolicLink(), 'unchanged nested plugin assets should remain directory links')
     assert.equal(
       readFileSync(path.join(immutablePlugin, 'assets', 'catalog-149.js'), 'utf8'),
       'bundled',

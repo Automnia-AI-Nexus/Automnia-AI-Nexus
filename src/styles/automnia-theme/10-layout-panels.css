@@ -573,13 +573,17 @@ html.dui-pro-overhaul .dui-recruit-field input,
 html.dui-pro-overhaul .dui-recruit-field select {
   width: 100%;
   min-height: 38px;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-field input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-field select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   border-color: rgba(184, 188, 190, .16) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .028), rgba(255, 255, 255, .010)),
     #0d0f10 !important;
   color: #e5e7e8 !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-field small[data-tone="error"] {
@@ -602,25 +606,34 @@ html.dui-pro-overhaul .dui-recruit-behaviors button {
   align-content: start;
   padding: 10px !important;
   text-align: left;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) {
   border-color: rgba(184, 188, 190, .12) !important;
   background: rgba(255, 255, 255, .014) !important;
   color: var(--dui-text-2) !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-behaviors button strong {
-  color: var(--dui-text);
   font-size: 12px;
   font-weight: 900;
 }
 
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) strong {
+  color: var(--dui-text);
+}
+
 html.dui-pro-overhaul .dui-recruit-behaviors button span {
-  color: var(--dui-muted) !important;
   font-size: 10px;
   font-weight: 650;
   line-height: 1.35;
 }
 
-html.dui-pro-overhaul .dui-recruit-behaviors button.is-active {
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) span {
+  color: var(--dui-muted) !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   border-color: rgba(120, 231, 245, .32) !important;
   background:
     linear-gradient(180deg, rgba(120, 231, 245, .11), rgba(120, 231, 245, .025)),
@@ -1308,6 +1321,11 @@ html.dui-pro-overhaul .dui-recruit-field input,
 html.dui-pro-overhaul .dui-recruit-field select,
 html.dui-pro-overhaul .dui-recruit-file-add input {
   border-radius: var(--dui-recruit-control-radius) !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-field input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-field select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-file-add input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
   border-color: rgba(214, 219, 224, .13) !important;
   background: #0b0d0f !important;
   color: #e8ecef !important;
@@ -1400,14 +1418,17 @@ html.dui-pro-overhaul .dui-recruit-behaviors button {
   min-height: 30px !important;
   justify-content: center !important;
   padding: 0 6px !important;
+  border-radius: 0 !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) {
   border: 0 !important;
   border-right: 1px solid rgba(214, 219, 224, .08) !important;
-  border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul .dui-recruit-behaviors button:last-child {
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)):last-child {
   border-right: 0 !important;
 }
 
@@ -1421,8 +1442,11 @@ html.dui-pro-overhaul .dui-recruit-behaviors button span {
 }
 
 html.dui-pro-overhaul .dui-recruit-behaviors button.is-active {
-  border-right-color: rgba(120, 231, 245, .18) !important;
   border-radius: 2px !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
+  border-right-color: rgba(120, 231, 245, .18) !important;
   background: #132023 !important;
   color: #e0fbff !important;
   box-shadow: inset 0 0 0 1px rgba(120, 231, 245, .24) !important;
@@ -1504,18 +1528,22 @@ html.dui-pro-overhaul .dui-recruit-file-add button {
   flex: 0 0 auto;
   min-height: 31px !important;
   border-radius: var(--dui-recruit-control-radius) !important;
+  font-size: 10px !important;
+  font-weight: 850 !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul .dui-recruit-file-add button:where(:not(.dui-button):not(.dui-icon-button)) {
   border-color: rgba(214, 219, 224, .12) !important;
   background: rgba(255, 255, 255, .018) !important;
   color: #aeb7bf !important;
-  font-size: 10px !important;
-  font-weight: 850 !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-file-tabs button {
   padding: 0 9px !important;
 }
 
-html.dui-pro-overhaul .dui-recruit-file-tabs button.is-active {
+html.dui-pro-overhaul .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   border-color: rgba(120, 231, 245, .30) !important;
   background:
     linear-gradient(180deg, rgba(120, 231, 245, .11), rgba(120, 231, 245, .035)),
@@ -1802,17 +1830,22 @@ html.dui-pro-overhaul .dui-recruit-field select,
 html.dui-pro-overhaul .dui-recruit-file-add input {
   width: 100%;
   min-height: 40px !important;
-  border: 1px solid rgba(165, 184, 199, .20) !important;
   border-radius: var(--dui-recruit-control-radius) !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  line-height: 40px !important;
+  padding: 0 14px !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-field input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-field select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-file-add input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
+  border: 1px solid rgba(165, 184, 199, .20) !important;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, .022), rgba(255, 255, 255, .006)),
     var(--dui-recruit-field) !important;
   color: #f3f7fa !important;
-  font-size: 15px !important;
-  font-weight: 700 !important;
-  line-height: 40px !important;
   outline: none !important;
-  padding: 0 14px !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035) !important;
 }
 
@@ -1823,13 +1856,17 @@ html.dui-pro-overhaul .dui-recruit-field select {
 
 html.dui-pro-overhaul .dui-recruit-field input::placeholder,
 html.dui-pro-overhaul .dui-recruit-file-add input::placeholder {
-  color: #77818b !important;
   font-weight: 700;
 }
 
-html.dui-pro-overhaul .dui-recruit-field input:focus,
-html.dui-pro-overhaul .dui-recruit-field select:focus,
-html.dui-pro-overhaul .dui-recruit-file-add input:focus {
+html.dui-pro-overhaul .dui-recruit-field input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder,
+html.dui-pro-overhaul .dui-recruit-file-add input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea))::placeholder {
+  color: #77818b !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-field input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+html.dui-pro-overhaul .dui-recruit-field select:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus,
+html.dui-pro-overhaul .dui-recruit-file-add input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):focus {
   border-color: rgba(77, 232, 225, .88) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, .05),
@@ -1977,30 +2014,36 @@ html.dui-pro-overhaul .dui-recruit-behaviors button {
   min-height: 36px !important;
   place-items: center;
   padding: 0 8px !important;
+  border-radius: 0 !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) {
   border: 0 !important;
   border-right: 1px solid rgba(164, 182, 197, .17) !important;
-  border-radius: 0 !important;
   background: transparent !important;
   color: #f0f4f6 !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul .dui-recruit-behaviors button:last-child {
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)):last-child {
   border-right: 0 !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-behaviors button strong {
-  color: inherit !important;
   font-size: 13px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
+}
+
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)) strong {
+  color: inherit !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-behaviors button span {
   display: none !important;
 }
 
-html.dui-pro-overhaul .dui-recruit-behaviors button.is-active {
+html.dui-pro-overhaul .dui-recruit-behaviors button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   background:
     linear-gradient(180deg, rgba(76, 230, 224, .28), rgba(33, 136, 132, .38)),
     #123839 !important;
@@ -2043,13 +2086,17 @@ html.dui-pro-overhaul .dui-recruit-toggle input {
   flex: 0 0 auto;
   margin: 0 !important;
   appearance: none;
-  border: 1px solid rgba(159, 173, 188, .46);
   border-radius: 3px;
+}
+
+html.dui-pro-overhaul .dui-recruit-capability input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)),
+html.dui-pro-overhaul .dui-recruit-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)) {
+  border: 1px solid rgba(159, 173, 188, .46);
   background: rgba(25, 29, 38, .82);
 }
 
-html.dui-pro-overhaul .dui-recruit-capability input:checked,
-html.dui-pro-overhaul .dui-recruit-toggle input:checked {
+html.dui-pro-overhaul .dui-recruit-capability input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked,
+html.dui-pro-overhaul .dui-recruit-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked {
   border-color: rgba(104, 247, 242, .9);
   background: linear-gradient(180deg, #75f4ef, #25bfb8);
 }
@@ -2062,9 +2109,13 @@ html.dui-pro-overhaul .dui-recruit-toggle input:checked::after {
   top: 1px;
   width: 6px;
   height: 10px;
-  border: solid #062326;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+html.dui-pro-overhaul .dui-recruit-capability input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked::after,
+html.dui-pro-overhaul .dui-recruit-toggle input:where(:not(.dui-input):not(.dui-select):not(.dui-textarea)):checked::after {
+  border: solid #062326;
 }
 
 html.dui-pro-overhaul .dui-recruit-capability > span {
@@ -2130,16 +2181,20 @@ html.dui-pro-overhaul .dui-recruit-file-add button {
   justify-content: center;
   flex: 0 0 auto;
   min-height: 40px !important;
-  border: 1px solid rgba(158, 176, 192, .18) !important;
   border-radius: var(--dui-recruit-control-radius) !important;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012)),
-    #121a22 !important;
-  color: #c5ced7 !important;
   font-size: 14px !important;
   font-weight: 900 !important;
   line-height: 1 !important;
   white-space: nowrap;
+}
+
+html.dui-pro-overhaul .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)),
+html.dui-pro-overhaul .dui-recruit-file-add button:where(:not(.dui-button):not(.dui-icon-button)) {
+  border: 1px solid rgba(158, 176, 192, .18) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012)),
+    #121a22 !important;
+  color: #c5ced7 !important;
 }
 
 html.dui-pro-overhaul .dui-recruit-file-tabs button {
@@ -2147,7 +2202,7 @@ html.dui-pro-overhaul .dui-recruit-file-tabs button {
   padding: 0 18px !important;
 }
 
-html.dui-pro-overhaul .dui-recruit-file-tabs button.is-active {
+html.dui-pro-overhaul .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active {
   border-color: rgba(81, 229, 223, .24) !important;
   background:
     linear-gradient(180deg, rgba(78, 232, 225, .10), rgba(78, 232, 225, .035)),
@@ -2162,6 +2217,9 @@ html.dui-pro-overhaul .dui-recruit-file-tabs button.is-active::after {
   right: 0;
   bottom: -1px;
   height: 3px;
+}
+
+html.dui-pro-overhaul .dui-recruit-file-tabs button:where(:not(.dui-button):not(.dui-icon-button)).is-active::after {
   background: var(--dui-recruit-cyan-strong);
   box-shadow: 0 0 12px rgba(36, 214, 207, .42);
 }

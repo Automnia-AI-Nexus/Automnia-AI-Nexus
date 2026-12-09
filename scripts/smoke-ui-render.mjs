@@ -263,6 +263,12 @@ function startStaticServer() {
   let staleApprovalPollReleased = false
   let approvalFailureRemaining = process.env.AUTOMNIA_UI_APPROVAL_RACE_FAILURE === '1'
   const agentTurnStreamStats = { opened: 0, closed: 0 }
+  const chatModelMenuFixture = process.env.AUTOMNIA_UI_CHAT_MODEL_MENU_FIXTURE === '1'
+  const chatModelAgents = [
+    { id: 'chat-model-openai', name: 'OpenAI Fixture', isDefault: true, model: { primary: 'openai/gpt-6.2-sol', fallbacks: ['openai/gpt-6.2-astra'] } },
+    { id: 'hn-researcher', name: 'Gemini Fixture', model: { primary: 'google/gemini-4-hydrogen', fallbacks: [] } },
+  ]
+  let chatModelMenuTurn = null
   let activityFixtureStream = null
   const runtimeMonitorClearStats = { calls: 0, failures: 0, failNext: false }
   const gatewayRestartStats = { calls: 0 }
@@ -303,6 +309,35 @@ function startStaticServer() {
         const stream = activityFixtureStream
         activityFixtureStream = null
         stream.end('event: final\ndata: {"ok":true,"reply":"Fixture completed.","code":0,"streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_RESPONSE_POLISH === '1' && requestPath === '/api/ui-smoke/response-polish') {
+        if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
+          sendJson(response, 503, { ok: false })
+          return
+        }
+        const stream = activityFixtureStream
+        const phase = requestUrl.searchParams.get('phase')
+        const longValue = 'readable code '.repeat(12).trimEnd()
+        const patch = ['--- a/src/client.ts', '+++ b/src/client.ts', '@@ -8,2 +8,2 @@', ' const enabled = true', '-const title = "Draft"', `+const title = "${longValue}"`].join('\n')
+        const answer = process.env.AUTOMNIA_UI_CHAT_REFERENCE_FIXTURE === '1'
+          ? 'The layout and response flow are ready.\n\n- Progress and tool calls stay in conversation order.\n- Command output opens beneath the selected step.\n- Completed work stays in the activity history.\n\nThe checks passed. You can inspect the command and file change above.'
+          : `Updated the client title. ✅${' The change is scoped to the title.'.repeat(22)}\n\n\`\`\`diff\n-old title\n+new title\n\`\`\``
+        const write = (event, payload) => stream.write(`event: ${event}\ndata: ${JSON.stringify({ transport: 'gateway-chat', runId: 'ui-smoke-run', liveTokens: true, ...payload })}\n\n`)
+        if (phase === 'tools') {
+          if (process.env.AUTOMNIA_UI_CHAT_REFERENCE_FIXTURE === '1') write('commentary', { itemId: 'reference-intro', text: 'I’m checking the layout and response flow, then I’ll verify the result.' })
+          write('status', { message: 'Executing command: npm run lint', activityType: 'command.started', toolId: 'lint', toolName: 'exec', command: 'npm run lint', toolInput: JSON.stringify({ command: 'npm run lint' }) })
+          write('status', { message: 'Editing src/client.ts', activityType: 'file.patching', toolId: 'edit', toolName: 'apply_patch', toolInput: JSON.stringify({ patch }) })
+        } else if (phase === 'delta') {
+          write('status', { message: 'Lint finished', activityType: 'command.finished', toolId: 'lint', toolName: 'exec', state: 'completed', toolOutput: JSON.stringify({ status: 'Lint passed', warnings: 0 }) })
+          write('status', { message: 'Edit finished', activityType: 'tool.finished', toolId: 'edit', toolName: 'apply_patch', state: 'completed' })
+          write('delta', { text: 'Updated the client title. ✅' })
+        } else if (phase === 'final') {
+          write('final', { ok: true, code: 0, reply: answer, streaming: { transport: 'gateway-chat', liveTokens: true } })
+          activityFixtureStream = null
+          stream.end()
+        }
         sendJson(response, 200, { ok: true })
         return
       }
@@ -364,10 +399,10 @@ function startStaticServer() {
           active: true,
           email: 'ui-smoke@example.com',
           tier: 'pro',
-          mode: 'hosted_credits',
+          mode: chatModelMenuFixture ? 'byok' : 'hosted_credits',
           byokAllowed: true,
           subscriptionStatus: 'active',
-          usagePriority: 'automnia_first',
+          usagePriority: chatModelMenuFixture ? 'byok_only' : 'automnia_first',
           creditBalance: 1000,
           creditBalanceUpdatedAt: new Date().toISOString(),
           activatedAt: new Date().toISOString(),
@@ -380,7 +415,27 @@ function startStaticServer() {
         return
       }
       if (requestPath === '/api/party/overview') {
-        sendJson(response, 200, { party: [] })
+        sendJson(response, 200, { party: chatModelMenuFixture ? chatModelAgents : [] })
+        return
+      }
+      if (chatModelMenuFixture && requestPath === '/api/models/available') {
+        const models = [
+          ['openai/gpt-6.2-sol', 'openai', 'GPT-6.2 Sol'],
+          ['openai/gpt-6.2-astra', 'openai', 'GPT-6.2 Astra'],
+          ['google/gemini-4-hydrogen', 'google', 'Gemini 4 Hydrogen'],
+          ['google/gemini-4-carbon', 'google', 'Gemini 4 Carbon'],
+        ].map(([id, provider, name]) => ({ id, provider, name, alias: name }))
+        sendJson(response, 200, { models })
+        return
+      }
+      const chatModelAgent = chatModelMenuFixture && chatModelAgents.find((agent) => requestPath === `/api/party/agent/${agent.id}/model`)
+      if (chatModelAgent && request.method === 'POST') {
+        chatModelAgent.model = JSON.parse(await readRequestBody(request))
+        sendJson(response, 200, { ok: true, model: chatModelAgent.model })
+        return
+      }
+      if (chatModelMenuFixture && requestPath === '/api/ui-smoke/chat-model-menu') {
+        sendJson(response, 200, { turn: chatModelMenuTurn, model: chatModelAgents[0].model })
         return
       }
       if (requestPath === '/api/openclaw/runtime/status' || requestPath === '/api/openclaw/runtime/summary') {
@@ -491,6 +546,10 @@ function startStaticServer() {
       }
       if (requestPath === '/api/openclaw/agent-turn/stream') {
         const requestBody = await readRequestBody(request)
+        if (chatModelMenuFixture) {
+          const { agent, thinking } = JSON.parse(requestBody)
+          chatModelMenuTurn = { agent, thinking }
+        }
         if (/redacted failed command/i.test(requestBody)) {
           const redactedFailure = 'Gateway transport error: simulated Command Console failure. Gateway unavailable while dispatching the command. api_key=[redacted] Authorization=[redacted] [redacted-email] [redacted-phone] %USERPROFILE%\\AppData\\Local\\Automnia\\secret.txt Cookie=[redacted]'
           response.writeHead(200, {
@@ -526,7 +585,7 @@ function startStaticServer() {
         })
         response.write(': connected\n\n')
         response.write('event: status\ndata: {"transport":"gateway-chat","mode":"progress","label":"OpenClaw session","message":"UI smoke accepted the live chat run.","agent":"hn-commander","sessionKey":"agent:hn-commander:control-center:ui-smoke","runId":"ui-smoke-run","liveTokens":true}\n\n')
-        if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') {
+        if (chatModelMenuFixture || process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') {
           response.write('event: delta\ndata: {"text":"Partial answer."}\n\n')
           response.write('event: final\ndata: {"ok":true,"reply":"Complete answer from final.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
           response.write('event: delta\ndata: {"text":" Late text must be ignored."}\n\n')
@@ -751,6 +810,75 @@ async function inspectActivityNameBoundary(window, viewport) {
   return { label: viewport.label, ok: Boolean(result.attempted && result.prefixSent && result.emptySent && result.prefixPreserved && result.fallbackVisible), activityName: result }
 }
 
+async function inspectChatModelMenu(window, viewport) {
+  window.webContents.setBackgroundThrottling(false)
+  const thinking = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  const profile = [...document.querySelectorAll('.dy-chat-profile')].find(button => button.textContent.includes('OpenAI Fixture'))",
+    "  if (profile?.getAttribute('aria-pressed') !== 'true') profile?.click()",
+    '  await wait(150)',
+    "  document.querySelector('button[aria-label=\"Open full-screen chat\"]')?.click(); await wait(150)",
+    "  const trigger = document.querySelector('button[aria-label=\"Model and thinking level for OpenAI Fixture\"]'); trigger?.click(); await wait(150)",
+    "  const panel = document.querySelector('[aria-label=\"Thinking level\"][role=dialog]'); const slider = panel?.querySelector('input[type=range]')",
+    "  if (!slider) return { ok: false, reason: 'missing thinking slider' }",
+    "  const openedFirst = !document.querySelector('[aria-label=\"Select model\"][role=dialog]') && !panel.closest('[inert]') && slider.getAttribute('aria-valuetext') === 'Automatic'",
+    "  const setLevel = async value => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, String(value)); slider.dispatchEvent(new Event('input', { bubbles: true })); await wait(20); panel.querySelectorAll('.dy-chat-model-menu__ticks span').forEach(dot => getComputedStyle(dot).boxShadow); await wait(180) }",
+    '  const dotChecks = []',
+    '  for (const index of [0, Number(slider.max), 2, 5]) {',
+    '    await setLevel(index)',
+    "    const dots = [...panel.querySelectorAll('.dy-chat-model-menu__ticks span')]",
+    "    dotChecks.push(dots.length === Number(slider.max) + 1 && dots.every((dot, i) => dot.dataset.state === (i === index ? 'current' : i < index ? 'passed' : 'pending') && (i <= index ? getComputedStyle(dot).boxShadow !== 'none' : getComputedStyle(dot).boxShadow === 'none')))",
+    '  }',
+    "  const sliderStyle = getComputedStyle(slider); const transparentSlider = sliderStyle.backgroundColor === 'rgba(0, 0, 0, 0)' && sliderStyle.backgroundImage === 'none' && sliderStyle.boxShadow === 'none'",
+    "  const gray = getComputedStyle(panel).backgroundColor === 'rgb(51, 54, 55)'",
+    "  return { ok: openedFirst && gray && transparentSlider && dotChecks.every(Boolean) && slider.getAttribute('aria-valuetext') === 'High', openedFirst, gray, transparentSlider, dotChecks, value: slider.getAttribute('aria-valuetext') }",
+    '})()',
+  ].join('\n'))
+  await window.webContents.invalidate()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  fs.writeFileSync(path.join(outputDir, 'chat-thinking-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  const openAi = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('.dy-chat-model-menu__switch')?.click(); await wait(150)",
+    "  const list = document.querySelector('[aria-label=\"Select model\"][role=dialog]'); if (!list) return { ok: false, reason: 'missing model list' }",
+    "  for (let i = 0; i < 25 && list.querySelector('[aria-busy=true]'); i++) await wait(100)",
+    "  const choices = [...list.querySelectorAll('.dy-chat-model-menu__list button')].map(button => button.textContent.trim())",
+    "  const selectedRow = list.querySelector('button[aria-pressed=true]'); const selected = selectedRow?.textContent.trim()",
+    "  const grayRow = selectedRow && getComputedStyle(selectedRow).backgroundColor === 'rgb(72, 77, 76)'",
+    "  const bounds = list.getBoundingClientRect(); const fits = bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight",
+    "  return { ok: choices.join('|') === 'GPT-6.2 Sol|GPT-6.2 Astra' && selected === 'GPT-6.2 Sol' && fits && grayRow, choices, selected, fits, grayRow }",
+    '})()',
+  ].join('\n'))
+  await window.webContents.invalidate()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  fs.writeFileSync(path.join(outputDir, 'chat-models-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  const geminiAndSend = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('.dy-chat-model-menu__list button[title=\"openai/gpt-6.2-astra\"]')?.click(); await wait(175)",
+    "  const hint = document.querySelector('.dy-chat-composer-hint'); const saved = /astra/i.test(hint?.textContent || '') && hint.textContent.includes('High') && hint.getAttribute('aria-expanded') === 'false'",
+    "  const draft = document.querySelector('.dy-command-textarea'); const send = document.querySelector('button[aria-label=\"Send message\"]')",
+    "  if (!draft || !send) return { ok: false, reason: 'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(draft, 'Thinking menu fixture')",
+    "  draft.dispatchEvent(new Event('input', { bubbles: true })); await wait(150); send.click()",
+    "  let posted; for (let i = 0; i < 35; i++) { posted = await fetch('/api/ui-smoke/chat-model-menu').then(r => r.json()); if (posted.turn) break; await wait(100) }",
+    "  const other = [...document.querySelectorAll('.dy-chat-profile')].find(button => button.textContent.includes('Gemini Fixture')); other?.click(); await wait(150)",
+    "  document.querySelector('button[aria-label=\"Model and thinking level for Gemini Fixture\"]')?.click(); await wait(150)",
+    "  const independent = document.querySelector('.dy-chat-model-menu input')?.getAttribute('aria-valuetext') === 'Automatic'",
+    "  document.querySelector('.dy-chat-model-menu__switch')?.click(); await wait(175)",
+    "  const choices = [...document.querySelectorAll('.dy-chat-model-menu__list button')].map(button => button.textContent.trim())",
+    "  document.querySelector('button[aria-label=\"Back to thinking level\"]')?.click(); await wait(100)",
+    "  const wentBack = Boolean(document.querySelector('.dy-chat-model-menu input[type=range]'))",
+    "  return { ok: Boolean(saved && independent && wentBack && choices.join('|') === 'Gemini 4 Hydrogen|Gemini 4 Carbon' && posted.turn?.agent === 'chat-model-openai' && posted.turn.thinking === 'high' && posted.model.primary === 'openai/gpt-6.2-astra' && posted.model.fallbacks.length === 0), saved, independent, wentBack, choices, posted }",
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label: viewport.label, ok: thinking.ok && openAi.ok && geminiAndSend.ok, thinking, openAi, geminiAndSend }
+}
+
 async function inspectAgentFinalOnStalledStream(window, viewport) {
   const result = await window.webContents.executeJavaScript([
     '(async () => {',
@@ -764,12 +892,66 @@ async function inspectAgentFinalOnStalledStream(window, viewport) {
     "  textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
     "  let message; for (let i = 0; i < 70; i++) { message = [...document.querySelectorAll('.dy-command-message')].find(node => node.textContent.includes('Complete answer from final.')); if (message) break; await wait(100) }",
     "  const body = message?.querySelector('.dy-command-message-body')?.textContent || ''",
+    "  const header = message?.querySelector('.dy-command-message-header')",
+    "  const replyHeader = { agentName: header?.querySelector('.dy-command-agent-name')?.textContent.trim() || '', timestamp: header?.querySelector('time')?.dateTime || '', hasCopyButton: Boolean(header?.querySelector('button.dy-response-copy')) }",
     "  const visibleResponses = [...document.querySelectorAll('.dy-command-message')].map(node => ({ state: node.dataset.messageState || '', body: node.querySelector('.dy-command-message-body')?.textContent || '' }))",
-    "  return { attempted:true, found: Boolean(message), state: message?.dataset.messageState || '', body, stopped: !document.querySelector('.dy-command-stop-run'), visibleResponses }",
+    "  return { attempted:true, found: Boolean(message), state: message?.dataset.messageState || '', body, stopped: !document.querySelector('.dy-command-stop-run'), visibleResponses, replyHeader }",
     '})()',
   ].join('\n'))
+  const bookmarks = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const button = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent.trim() === label)",
+    "  const save = document.querySelector('.dy-command-message[data-message-state=complete] button[aria-pressed=false][aria-label^=Bookmark]')",
+    "  const trigger = document.querySelector('.dy-command-console__quick-links-row button[aria-haspopup=dialog]')",
+    "  if (!save || !trigger) return { ok: false, reason: 'missing bookmark controls' }",
+    '  save.closest(\'details\').open = true; save.click(); await wait(100); trigger.focus(); trigger.click(); await wait(100)',
+    "  const dialog = [...document.querySelectorAll('[role=dialog]')].find(node => node.textContent.includes('Saved bookmarks'))",
+    "  if (!dialog) return { ok: false, reason: 'bookmark dialog did not open' }",
+    "  const search = dialog.querySelector('input[aria-label=\"Search bookmarks\"]'); const type = dialog.querySelector('select[aria-label=\"Bookmark type\"]'); const searchFocused = document.activeElement === search",
+    "  type.value = 'mission'; type.dispatchEvent(new Event('change', { bubbles: true })); await wait(75)",
+    "  const filtered = dialog.textContent.includes('0 of 1 bookmark') && dialog.textContent.includes('No bookmarks match these filters.')",
+    "  button(dialog, 'Clear filters')?.click(); await wait(75); const cleared = type.value === '' && document.activeElement === search",
+    "  dialog.querySelector('.bookmark-card')?.click(); await wait(75); const detailFocused = document.activeElement === dialog.querySelector('h3') && dialog.textContent.includes('Complete answer from final.')",
+    "  const note = dialog.querySelector('textarea'); if (!note) return { ok: false, searchFocused, filtered, cleared, detailFocused }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(note, '  Follow up tomorrow  '); note.dispatchEvent(new Event('input', { bubbles: true })); await wait(75)",
+    "  button(dialog, 'Save note')?.click(); await wait(75); const noteSaved = note.value === 'Follow up tomorrow' && button(dialog, 'Save note')?.disabled && dialog.textContent.includes('Note saved.')",
+    "  button(dialog, 'Back to bookmarks')?.click(); await wait(75); const rowFocused = document.activeElement === dialog.querySelector('.bookmark-card')",
+    "  dialog.querySelector('.bookmark-card')?.click(); await wait(75); button(dialog, 'Remove bookmark')?.click(); await wait(75); const removed = !dialog.querySelector('.bookmark-card')",
+    "  button(dialog, 'Undo removal')?.click(); await wait(75); const restored = Boolean(dialog.querySelector('.bookmark-card')) && JSON.parse(localStorage.getItem('automnia-bookmarks-v1') || '[]').some(entry => entry.note === 'Follow up tomorrow')",
+    "  dialog.querySelector('[aria-label=\"Close dialog\"]')?.click(); await wait(75); const triggerFocused = document.activeElement === trigger",
+    '  save.click(); await wait(75)',
+    '  return { ok: searchFocused && filtered && cleared && detailFocused && noteSaved && rowFocused && removed && restored && triggerFocused, searchFocused, filtered, cleared, detailFocused, noteSaved, rowFocused, removed, restored, triggerFocused }',
+    '})()',
+  ].join('\n'))
+  const chatRefinements = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  document.querySelector('button[aria-label=\"Open full-screen chat\"]')?.click(); await wait(200)",
+    "  const chat = document.querySelector('[data-chat-fullscreen=true]'); const draft = chat?.querySelector('.dy-command-textarea'); const trigger = chat?.querySelector('button[aria-label=\"Recent prompts\"]')",
+    "  if (!draft || !trigger || trigger.disabled) return { ok: false, reason: 'missing prompt history controls' }",
+    "  const setValue = (element, value) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, value); element.dispatchEvent(new Event('input', { bubbles: true })) }",
+    "  const key = (element, key, options = {}) => element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }))",
+    "  const dated = Boolean(chat.querySelector('.dy-chat-day time')?.dateTime && chat.querySelector('.dy-chat-reply-time')?.dateTime)",
+    "  setValue(draft, 'Preserve this draft'); await wait(75)",
+    "  key(draft, 'ArrowUp', { altKey: true }); await wait(75); const recalled = draft.value === 'Final on stalled stream test'",
+    "  key(draft, 'ArrowDown', { altKey: true }); await wait(75); const restored = draft.value === 'Preserve this draft'",
+    "  const nativeUndo = key(draft, 'z', { ctrlKey: true }) && draft.value === 'Preserve this draft'",
+    "  trigger.focus(); trigger.click(); await wait(100)",
+    "  const dialog = document.querySelector('.dy-chat-recent-dialog'); const search = dialog?.querySelector('input'); const focused = search && document.activeElement === search && !dialog.closest('[inert]')",
+    "  if (!focused) return { ok: false, dated, recalled, restored, nativeUndo, reason: 'history search did not receive focus' }",
+    "  setValue(search, 'Fínal'); await wait(75); const entries = [...dialog.querySelectorAll('.dy-chat-recent-item')]; const matched = entries.length === 1 && entries[0].textContent.includes('Final on stalled stream test')",
+    "  const bounds = dialog.getBoundingClientRect(); const fits = bounds.left >= 0 && bounds.right <= innerWidth + 1 && bounds.top >= 0 && bounds.bottom <= innerHeight + 1",
+    "  entries[0]?.click(); await wait(120); const insertedText = draft.value.split(String.fromCharCode(10)).join('|') === 'Preserve this draft||Final on stalled stream test'; const insertionFocus = document.activeElement === draft; const closed = !dialog.isConnected",
+    "  return { ok: !!(dated && recalled && restored && nativeUndo && matched && closed && insertedText && insertionFocus && fits), dated, recalled, restored, nativeUndo, matched, closed, insertedText, insertionFocus, fits }",
+    '})()',
+  ].join('\n'))
+  await window.webContents.invalidate()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  fs.writeFileSync(path.join(outputDir, 'agent-chat-polish-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
   window.destroy()
-  return { label: viewport.label, ok: Boolean(result.attempted && result.found && result.state === 'complete' && result.stopped && !result.body.includes('Late text')), agentFinalOnStalledStream: result }
+  const replyHeaderOk = Boolean(result.replyHeader?.agentName && result.replyHeader.timestamp && !result.replyHeader.hasCopyButton)
+  return { label: viewport.label, ok: Boolean(result.attempted && result.found && result.state === 'complete' && result.stopped && !result.body.includes('Late text') && replyHeaderOk && bookmarks.ok && chatRefinements.ok), agentFinalOnStalledStream: result, bookmarks, chatRefinements }
 }
 
 async function inspectClawTalkFailure(window, viewport) {
@@ -804,7 +986,7 @@ async function inspectActivityAnnouncement(window, viewport) {
     "  if (!response.ok) return { attempted:false, reason:'fixture stream missing', status:response.status }",
     "  for (let i=0; i<30 && !document.querySelector('.dy-work-timeline__announcement'); i++) await wait(50)",
     "  const announcement = document.querySelector('.dy-work-timeline__announcement')",
-    "  const thinking = document.querySelector('.dy-work-timeline__thinking')",
+    "  const thinking = document.querySelector('.dy-work-timeline--live .dy-work-timeline__signal')",
     "  if (!announcement) return { attempted:false, reason:'activity announcement missing' }",
     '  await wait(120)',
     "  const initialAnnouncement = announcement.textContent.trim()",
@@ -836,7 +1018,7 @@ async function inspectActivityAnnouncement(window, viewport) {
     "    const appStandardResumed = announcement.textContent.trim().endsWith('is checking the completed changes carefully.')",
     '    motion = { appReducedCurrent, appReducedNext, appStandardResumed }',
     '  }',
-    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, initialFull, thinkingVisible:Boolean(thinking && thinking.textContent.includes('Thinking')), firstAnnouncementStable, finalAnnouncement, changes, motion }",
+    "  return { attempted:true, progressSent:response.ok, initialAnnouncement, initialFull, thinkingVisible:Boolean(thinking), firstAnnouncementStable, finalAnnouncement, changes, motion }",
     '})()',
   ].join('\n'))
   if (result.initialReduced) {
@@ -882,6 +1064,150 @@ async function inspectActivityAnnouncement(window, viewport) {
   return { label: viewport.label, ok: Boolean(ok), activityAnnouncement: result }
 }
 
+async function inspectThemeConsistency(window, viewport) {
+  window.webContents.setBackgroundThrottling(false)
+  const results = []
+  for (const [page, selector] of [
+    ['chat', '.dy-command-console[data-chat-panel=true]'],
+    ['agents', '[data-dui-panel=agent-registry]'],
+    ['monitor', '[data-dui-panel=monitor]'],
+    ['plugins', '[data-dui-panel=plugins]'],
+    ['settings', '[data-ui-revision=settings-v2]'],
+    ['chat', '.dy-command-console[data-chat-panel=true]'],
+  ]) {
+    const result = await window.webContents.executeJavaScript([
+      '(async () => {',
+      '  const page = ' + JSON.stringify(page) + '; const selector = ' + JSON.stringify(selector),
+      '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+      "  document.getElementById('nexus-nav-' + page)?.click()",
+      '  let root; for (let i=0; i<70 && !root; i++) { await wait(50); root = document.querySelector(selector) }',
+      "  if (!root) return { page, ok:false, reason:'missing workspace' }",
+      '  await wait(150)',
+      "  const host = document.createElement('div'); host.style.cssText='position:absolute;left:-10000px;top:0;pointer-events:none'; root.append(host)",
+      "  host.innerHTML = '<button class=\"dui-button dui-button--variant-quiet\">Quiet</button><button class=\"dui-icon-button dui-icon-button--variant-quiet\" aria-label=\"Quiet icon\">+</button><button class=\"dui-button dui-button--variant-primary\">Primary</button><input class=\"dui-input\" aria-label=\"Theme field\" />'",
+      "  const [quiet, icon, primary, field] = host.children; const styles = [...host.children].map(element => { const style=getComputedStyle(element); return { background:style.backgroundColor, image:style.backgroundImage, color:style.color } })",
+      "  const transparent = [quiet,icon].every(element => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(element).backgroundImage === 'none')",
+      "  const mintPrimary = getComputedStyle(primary).backgroundColor === 'rgb(164, 212, 197)' && getComputedStyle(primary).color === 'rgb(21, 50, 42)'",
+      "  const neutralField = getComputedStyle(field).backgroundColor === 'rgb(37, 43, 45)' && getComputedStyle(field).backgroundImage === 'none'",
+      "  const tokens = getComputedStyle(document.documentElement); const singlePalette = tokens.getPropertyValue('--horizon-text').trim() === tokens.getPropertyValue('--text-primary').trim() && tokens.getPropertyValue('--dui-bg').trim() === tokens.getPropertyValue('--surface-0').trim()",
+      '  host.remove(); return { page, ok:transparent && mintPrimary && neutralField && singlePalette, transparent, mintPrimary, neutralField, singlePalette, styles }',
+      '})()',
+    ].join('\n'))
+    results.push(result)
+    window.webContents.invalidate()
+    await new Promise(resolve => setTimeout(resolve, 180))
+    fs.writeFileSync(path.join(outputDir, 'theme-' + page + '-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  }
+  const preferences = await window.webContents.executeJavaScript([
+    '(() => {',
+    '  const root = document.documentElement; const previous = {...root.dataset}; const checks = []',
+    "  const primary = document.createElement('button'); primary.className='dui-button dui-button--variant-primary'; primary.style.setProperty('transition','none','important'); document.body.append(primary)",
+    "  for (const [mode, color] of [['reference','rgb(164, 212, 197)'], ['no-blue','rgb(194, 204, 199)'], ['ember','rgb(224, 191, 136)'], ['green','rgb(161, 212, 179)']]) { root.dataset.duiAccentMode=mode; checks.push({mode, ok:getComputedStyle(primary).backgroundColor===color}) }",
+    "  primary.remove(); const field=document.createElement('input'); field.className='dui-input'; field.style.setProperty('transition','none','important'); document.body.append(field)",
+    "  for (const [mode,color] of [['graphite','rgb(37, 43, 45)'], ['obsidian','rgb(22, 26, 28)'], ['warm','rgb(48, 43, 38)']]) { root.dataset.duiFormChrome=mode; checks.push({mode,ok:getComputedStyle(field).backgroundColor===color}) }",
+    "  root.dataset.duiHighContrast='true'; checks.push({mode:'high-contrast',ok:getComputedStyle(root).getPropertyValue('--surface-1').trim()==='#171b1d'})",
+    '  field.remove(); for (const key of Object.keys(root.dataset)) if (!(key in previous)) delete root.dataset[key]; Object.assign(root.dataset,previous)',
+    '  return checks',
+    '})()',
+  ].join('\n'))
+  window.destroy()
+  return { label:viewport.label, ok:results.every(result => result.ok) && preferences.every(result => result.ok), theme:results, preferences }
+}
+
+async function inspectChatReference(window, viewport) {
+  window.webContents.setBackgroundThrottling(false)
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    '  const until = async probe => { for (let i=0;i<100;i++) { const value=probe(); if(value) return value; await wait(50) } }',
+    "  const phase = name => fetch('/api/ui-smoke/response-polish?phase='+name,{method:'POST'})",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(400); document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(200)",
+    "  const input=document.querySelector('.dy-command-textarea'); if(!input) return {ok:false,reason:'missing composer'}",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(input,'Verify the conversation response flow'); input.dispatchEvent(new Event('input',{bubbles:true})); await wait(100); document.querySelector('button[aria-label=\"Send message\"]')?.click()",
+    "  if(!await until(()=>document.querySelector('.dy-work-timeline--live'))) return {ok:false,reason:'missing live turn'}",
+    "  await phase('tools'); const feed=await until(()=>document.querySelector('.dy-conversation-work__feed')); if(!feed) return {ok:false,reason:'missing live feed'}",
+    "  const chronological=feed.children.length===3 && feed.firstElementChild.classList.contains('dy-conversation-work__narration') && feed.children[1].dataset.kind==='commands' && feed.children[2].dataset.kind==='files'",
+    "  const command=feed.querySelector('.dy-conversation-tool[data-kind=commands]'); command.querySelector('summary').click(); await wait(100); command.querySelector('.dy-work-step > summary').click(); await wait(100)",
+    "  await phase('delta'); const output=await until(()=>command.querySelector('[aria-label=Output]')); const outputVisible=Boolean(output?.textContent.includes('Lint passed')); const settled=command.dataset.active==='false'",
+    "  const fits=document.documentElement.scrollWidth<=innerWidth; return {ok:chronological&&outputVisible&&settled&&fits,chronological,outputVisible,settled,fits}",
+    '})()',
+  ].join('\n'))
+  window.showInactive()
+  await window.webContents.executeJavaScript("document.querySelector('.dy-command-message')?.scrollIntoView({block:'start'})")
+  window.webContents.invalidate()
+  await new Promise(resolve=>setTimeout(resolve,350))
+  fs.writeFileSync(path.join(outputDir,'reference-live-'+viewport.label+'.png'),(await window.webContents.capturePage()).toPNG())
+  const completed = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve=>setTimeout(resolve,ms))',
+    "  await fetch('/api/ui-smoke/response-polish?phase=final',{method:'POST'})",
+    "  for(let i=0;i<100 && !document.querySelector('.dy-command-message[data-message-state=complete]');i++) await wait(50)",
+    "  const entry=document.querySelector('.dy-command-message[data-message-state=complete]'); if(!entry) return {ok:false,reason:'missing final'}",
+    "  const feedSettled=!entry.querySelector('.dy-conversation-work__feed'); const history=entry.querySelector('.dy-work-timeline'); const compact=!history.open; history.querySelector('summary').click(); await wait(150)",
+    "  const tools=history.querySelectorAll('.dy-work-step').length; const narration=history.querySelectorAll('.dy-work-timeline__commentary').length; const saved=Boolean(sessionStorage.getItem('automnia:chat-activity-history:v1')); return {ok:feedSettled&&compact&&tools===2&&narration===1&&saved,feedSettled,compact,tools,narration,saved}",
+    '})()',
+  ].join('\n'))
+  await window.webContents.executeJavaScript("document.querySelector('.dy-command-message[data-message-state=complete]')?.scrollIntoView({block:'start'})")
+  window.webContents.invalidate()
+  await new Promise(resolve=>setTimeout(resolve,350))
+  fs.writeFileSync(path.join(outputDir,'reference-history-'+viewport.label+'.png'),(await window.webContents.capturePage()).toPNG())
+  window.destroy()
+  return {label:viewport.label,ok:result.ok&&completed.ok,live:result,completed}
+}
+
+async function inspectResponsePolish(window, viewport) {
+  window.webContents.setBackgroundThrottling(false)
+  const result = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    '  const until = async probe => { for (let i = 0; i < 65; i++) { const value = probe(); if (value) return value; await wait(40) } }',
+    "  const phase = name => fetch('/api/ui-smoke/response-polish?phase=' + name, { method:'POST' })",
+    "  document.querySelector('#nexus-nav-chat')?.click(); await wait(400); document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(200)",
+    "  const textarea = document.querySelector('.dy-command-textarea'); const send = document.querySelector('button[aria-label=\"Send message\"]'); if (!textarea || !send) return { reason:'missing composer' }",
+    "  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'Response presentation fixture'); textarea.dispatchEvent(new Event('input', { bubbles:true })); await wait(150); send.click()",
+    "  const live = await until(() => document.querySelector('.dy-work-timeline--live')); if (!live) return { reason:'missing live timeline' }; live.querySelector('summary').click()",
+    "  if (!(await phase('tools')).ok) return { reason:'tool frames unavailable' }",
+    "  const diff = await until(() => document.querySelector('.dy-reply-file .dy-reply-diff')); if (!diff) return { reason:'tool diff missing', timeline:live.textContent.slice(0, 250) }",
+    "  const added = diff.querySelector('[data-kind=add]'); const removed = diff.querySelector('[data-kind=remove]'); const style = node => node ? getComputedStyle(node).backgroundColor : ''; const numbered = [...added?.querySelectorAll('.dy-reply-diff__line') || []].some(node => node.textContent === '9')",
+    "  const signs = added?.querySelector('.dy-reply-diff__sign')?.textContent === '+' && removed?.querySelector('.dy-reply-diff__sign')?.textContent === '−' && style(added) !== style(removed) && numbered",
+    "  const pending = Boolean(document.querySelector('.dy-reply-file .dy-code-changes__action[data-change=active]'))",
+    "  const command = live.querySelector('.dy-work-group[data-kind=commands] .dy-work-step'); command?.querySelector('summary')?.click(); await wait(100)",
+    "  const commandReady = Boolean(command?.open && command.querySelector('[aria-label=\"Copy command\"]') && command.textContent.includes('npm run lint'))",
+    "  const controls = [...command?.querySelectorAll('.dy-reply-wrap, .dy-reply-copy-detail') || []]; const transparentControls = controls.length >= 2 && controls.every(button => { const css = getComputedStyle(button); return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.backgroundImage === 'none' && css.boxShadow === 'none' && parseFloat(css.fontSize) <= 11.5 })",
+    "  const compactCode = parseFloat(getComputedStyle(command.querySelector('.dy-reply-code__text code')).fontSize) <= 11.5",
+    "  if (!(await phase('delta')).ok) return { reason:'delta unavailable' }",
+    "  const partial = await until(() => document.querySelector('.dy-command-response-markdown[data-streaming=true]')); const liveText = Boolean(partial?.textContent.includes('Updated the client title. ✅') && live.textContent.includes('Writing response'))",
+    "  const output = command?.querySelector('[aria-label=Output]'); const commandDone = Boolean(command?.open && command.dataset.status === 'done' && output?.textContent.includes('Lint passed') && output.textContent.includes(String.fromCharCode(10)) && command.querySelector('[aria-label=\"Copy output\"]'))",
+    "  const applied = Boolean(document.querySelector('.dy-reply-file .dy-code-changes__action[data-change=modified]'))",
+    "  const lastParagraph = partial?.querySelector('p'); const typingAnimation = Boolean(lastParagraph && getComputedStyle(lastParagraph).animationName === 'dy-reply-text-in')",
+    "  document.documentElement.dataset.duiMotion = 'reduced'; await wait(80); const motionOff = Boolean(lastParagraph && getComputedStyle(lastParagraph, '::after').animationName === 'none' && getComputedStyle(lastParagraph).animationName === 'none')",
+    "  if (!(await phase('final')).ok) return { reason:'final unavailable' }",
+    "  const final = await until(() => document.querySelector('.dy-command-message[data-message-state=complete]')); const finalDiff = final?.querySelector('.dy-reply-markdown .dy-reply-diff__row[data-kind=add]'); const completed = !!finalDiff && finalDiff.textContent.includes('new title') && final.textContent.includes('The change is scoped to the title.') && !final.querySelector('.dy-command-response-markdown[data-streaming=true]')",
+    "  const keptOpen = live.isConnected && live.open && command?.open && !live.classList.contains('dy-work-timeline--live'); const bounded = diff.scrollWidth > diff.clientWidth && document.documentElement.scrollWidth <= innerWidth + 1",
+    "  const measure = selector => document.querySelector(selector)?.getBoundingClientRect()",
+    "  const main = measure('.dy-command-console__fullscreen-main'), row = measure('.dy-command-composer__row'), turn = measure('.dy-chat-turn'), day = measure('.dy-chat-day')",
+    "  const aligned = Boolean(row && turn && day && final && [turn, day, final.getBoundingClientRect()].every(rect => Math.abs(rect.left - row.left) < 2 && Math.abs(rect.right - row.right) < 2))",
+    "  const responsive = Boolean(main && row && row.width >= (main.width > 1100 ? Math.min(900, main.width * 0.56) : main.width * 0.66) && row.width <= main.width - 16 && Math.abs((row.left - main.left) - (main.right - row.right)) < 2)",
+    "  const setDraft = value => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, value); textarea.dispatchEvent(new Event('input', { bubbles:true })) }",
+    "  const emptyHeight = textarea.clientHeight; setDraft(Array(40).fill('A line in a long draft').join(String.fromCharCode(10))); await wait(100)",
+    "  const longHeight = textarea.clientHeight; const draftScrolls = longHeight > emptyHeight && textarea.scrollHeight > longHeight && getComputedStyle(textarea).overflowY === 'auto'",
+    "  setDraft(''); await wait(100); const clearedHeight = textarea.clientHeight; const draftShrinks = Math.abs(clearedHeight - emptyHeight) <= 1",
+    "  const widths = Object.fromEntries(Object.entries({ main, row, turn, day, reply: final?.getBoundingClientRect(), scroll: measure('.dy-command-messages') }).map(([key, rect]) => [key, { left: rect?.left, width: rect?.width }]))",
+    "  const wrap = final?.querySelector('.dy-reply-file button[aria-label=\"Wrap diff lines\"]'); wrap?.click(); await wait(100)",
+    "  const wrappedDiff = Boolean(wrap?.getAttribute('aria-pressed') === 'true' && diff.scrollWidth <= diff.clientWidth + 1 && getComputedStyle(diff.querySelector('.dy-reply-diff__row code')).whiteSpace === 'pre-wrap')",
+    "  const identity = final?.querySelector('.dy-command-message-identity')?.getBoundingClientRect(); const clock = final?.querySelector('.dy-command-message-runtime')?.getBoundingClientRect(); const header = final?.querySelector('.dy-command-message-header')?.getBoundingClientRect(); const context = final?.querySelector('.dy-command-agent-context')",
+    "  const groupedHeader = Boolean(identity && clock && header && context && clock.top >= header.top - 1 && clock.bottom <= header.bottom + 1 && identity.right <= clock.left + 1 && parseFloat(getComputedStyle(context).fontSize) >= 12)",
+    "  const timestamp = final?.querySelector('.dy-chat-reply-time'); const tidyTime = Boolean(timestamp?.dateTime && timestamp.title && parseFloat(getComputedStyle(timestamp).fontSize) <= 11.5 && getComputedStyle(timestamp).fontVariantNumeric.includes('tabular-nums'))",
+    '  return { ok: Boolean(signs && pending && commandReady && transparentControls && compactCode && tidyTime && typingAnimation && liveText && commandDone && applied && motionOff && completed && keptOpen && bounded && aligned && responsive && draftScrolls && draftShrinks && wrappedDiff && groupedHeader), signs, pending, commandReady, transparentControls, compactCode, tidyTime, typingAnimation, liveText, commandDone, applied, motionOff, completed, keptOpen, bounded, aligned, responsive, draftScrolls, draftShrinks, wrappedDiff, groupedHeader, widths, emptyHeight, longHeight, clearedHeight }',
+    '})()',
+  ].join('\n'))
+  window.showInactive()
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  fs.writeFileSync(path.join(outputDir, 'response-polish-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  window.destroy()
+  return { label: viewport.label, ...result }
+}
+
 async function inspectScrollOnly(window, viewport) {
   const result = await window.webContents.executeJavaScript([
     '(async () => {',
@@ -903,13 +1229,16 @@ async function inspectScrollOnly(window, viewport) {
     "  await wait(1100); filler.style.height='2000px'; await wait(350)",
     "  const stayedInHistory = list.scrollTop < 5",
     "  const latest = document.querySelector('.dy-command-jump-latest button') || document.querySelector('button.dy-command-jump-latest')",
-    "  document.documentElement.dataset.duiMotion='reduced'; latest?.click(); await wait(2200)",
+    "  const transcript = list.getBoundingClientRect(); const latestBounds = latest?.getBoundingClientRect(); const overlaysTranscript = latestBounds && latestBounds.top >= transcript.top && latestBounds.bottom <= transcript.bottom",
+    "  document.documentElement.dataset.duiMotion='reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied')); await wait(75)",
+    "  const reducedMotion = latest?.closest('.dy-command-jump-latest')?.dataset.reducedMotion === 'true'",
+    "  latest?.click(); await wait(2200)",
     "  const returnedToLatest = list.scrollHeight - list.clientHeight - list.scrollTop < 4",
-    "  const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, hasLatestButton:Boolean(latest), scrollTop, maxScrollTop }",
+    "  const focusedTranscript = document.activeElement === list; const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, reducedMotion, overlaysTranscript, focusedTranscript, scrollTop, maxScrollTop }",
     '})()',
   ].join('\n'))
   window.destroy()
-  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest), ...result }
+  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest && result.reducedMotion && result.overlaysTranscript && result.focusedTranscript), ...result }
 }
 
 async function inspectApprovalOnly(window, viewport) {
@@ -1194,7 +1523,7 @@ async function inspectWorkspaceNavigation(window) {
     "    const commandConsole = panel ? panel.querySelector('[data-dui-panel=\"command-console\"]') : null",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea') : null",
     "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
-    "    const attachButton = commandConsole ? commandConsole.querySelector('button[title=\"Upload files from your computer\"]') : null",
+    "    const attachButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Add files\"]') : null",
     "    const stopButton = commandConsole ? commandConsole.querySelector('button.dy-command-stop-run') : null",
     "    const busyIndicator = commandConsole ? commandConsole.querySelector('.dy-command-busy') : null",
     "    const busyStatus = commandConsole ? commandConsole.querySelector('.dy-command-busy-status') : null",
@@ -1321,7 +1650,10 @@ async function inspectWorkspaceNavigation(window) {
     "    await wait(150)",
     "    const performancePanel = document.getElementById('monitor-panel-performance')",
     "    const performanceOpenAgentsButton = Array.from(performancePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'Open Agents')",
-    "    if (performanceTab) performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton)",
+    "    const reportsButton = Array.from(performancePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'View mission reports')",
+    "    reportsButton?.click()",
+    "    const report = await waitFor(() => performancePanel?.querySelector('[data-dui-panel=\"mission-report\"]'), 2000)",
+    "    if (performanceTab) { performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton); performanceTab.reportBrowserAvailable = Boolean(report?.querySelector('button[aria-haspopup=\"dialog\"]') && report.textContent.includes('No completed missions yet.')) }",
     "    document.querySelector('#monitor-tab-heartbeat')?.click()",
     "    await wait(150)",
     "    const schedulePanel = document.getElementById('monitor-panel-heartbeat')",
@@ -1977,6 +2309,7 @@ async function inspectViewport(viewport) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1',
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
@@ -2022,8 +2355,12 @@ async function inspectViewport(viewport) {
   await new Promise((resolve) => setTimeout(resolve, 1200))
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') return inspectApprovalOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') return inspectClawTalkFailure(window, viewport)
+  if (process.env.AUTOMNIA_UI_CHAT_MODEL_MENU_FIXTURE === '1') return inspectChatModelMenu(window, viewport)
+  if (process.env.AUTOMNIA_UI_THEME_FIXTURE === '1') return inspectThemeConsistency(window, viewport)
   if (process.env.AUTOMNIA_UI_AGENT_FINAL_STALL_FIXTURE === '1') return inspectAgentFinalOnStalledStream(window, viewport)
   if (activityFixture && process.env.AUTOMNIA_UI_ACTIVITY_NAME_FIXTURE === '1') return inspectActivityNameBoundary(window, viewport)
+  if (activityFixture && process.env.AUTOMNIA_UI_CHAT_REFERENCE_FIXTURE === '1') return inspectChatReference(window, viewport)
+  if (activityFixture && process.env.AUTOMNIA_UI_RESPONSE_POLISH === '1') return inspectResponsePolish(window, viewport)
   if (activityFixture) return inspectActivityAnnouncement(window, viewport)
   if (process.env.AUTOMNIA_UI_SCROLL_ONLY === '1') return inspectScrollOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_LAYOUT_ONLY === '1') return inspectLayoutOnly(window, viewport)
@@ -2203,34 +2540,57 @@ async function inspectViewport(viewport) {
     "  const picker = panel?.querySelector('#agent-chat-target-picker'); const parallel = panel?.querySelector('.dy-chat-parallel-toggle'); const pickerRect = picker?.getBoundingClientRect(); const parallelRect = parallel?.getBoundingClientRect()",
     "  const quick = panel?.querySelector('#agent-chat-quick-links-trigger')?.getBoundingClientRect(); const actionRects = icons.map(icon => icon.closest('button').getBoundingClientRect()); const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top",
     "  const compactHeaderFits = innerWidth > 560 || Boolean(pickerRect && pickerRect.width >= 150 && pickerRect.right <= innerWidth + 1 && parallelRect && parallelRect.width > 0 && parallelRect.left >= 0 && quick && !actionRects.some(rect => overlaps(rect, quick)))",
-    "  const composerButtons = [panel?.querySelector('button[title=\"Upload files from your computer\"]'), panel?.querySelector('button[title=\"Choose and preview attachments\"]'), panel?.querySelector('.dui-project-folder-control__compact-trigger')]; const composerFits = composerButtons.every(button => { if (!button) return false; const rect = button.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 && button.scrollWidth <= button.clientWidth + 1 && Boolean(button.querySelector('svg.dy-phosphor')) })",
-    '  return { ok: icons.length >= 3 && visible === icons.length && compactHeaderFits && composerFits, total: icons.length, visible, compactHeaderFits, composerFits, pickerWidth: pickerRect?.width, parallelWidth: parallelRect?.width }',
+    "  const addFiles = panel?.querySelector('button[aria-label=\"Add files\"]'); const project = panel?.querySelector('.dui-project-folder-control__compact-trigger'); const composerFits = addFiles?.nextElementSibling?.contains(project) && !panel.querySelector('button[title=\"Choose and preview attachments\"]') && [addFiles, project].every(button => { const rect = button.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 && button.scrollWidth <= button.clientWidth + 1 && Boolean(button.querySelector('svg.dy-phosphor')) })",
+    "  const composer = panel?.querySelector('.dy-command-composer__row')?.getBoundingClientRect()",
+    "  const transcript = panel?.querySelector('.dy-command-messages')?.getBoundingClientRect()",
+    "  const turn = panel?.querySelector('.dy-chat-turn')?.getBoundingClientRect()",
+    '  const centered = rect => rect && rect.left > 0 && rect.right < innerWidth && Math.abs((rect.left + rect.right) / 2 - innerWidth / 2) < 24',
+    '  const aligned = composer && turn && Math.abs(composer.left - turn.left) < 2 && Math.abs(composer.right - turn.right) < 2',
+    '  const hasSideSpacing = centered(composer) && centered(turn)',
+    '  const readableWidth = innerWidth >= 1000',
+    '    ? [composer, turn].every(rect => rect && transcript && rect.width >= Math.min(740, transcript.width * 0.55) && rect.width <= 1100)',
+    '    : Boolean(composer && turn && transcript && composer.width >= innerWidth * 0.8 && turn.width >= transcript.width * 0.8)',
+    '  return { ok: icons.length >= 3 && visible === icons.length && compactHeaderFits && composerFits, columnFits: Boolean(aligned && hasSideSpacing && readableWidth), composerWidth: composer?.width, turnWidth: turn?.width, total: icons.length, visible, compactHeaderFits, composerFits, pickerWidth: pickerRect?.width, parallelWidth: parallelRect?.width }',
     '})()',
   ].join('\n'))
-  if (viewport.label === 'desktop' || viewport.label === 'mobile') {
-    await window.webContents.executeJavaScript([
-      '(async () => {',
-      '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
-      "  document.querySelector('button[title=\"Choose and preview attachments\"]')?.click()",
-      "  for (let i = 0; i < 80 && !document.querySelector('.dy-attachment-picker .uppy-Dashboard-inner'); i++) await pause(50)",
-      '})()',
-    ].join('\n'))
-    await new Promise((resolve) => setTimeout(resolve, 150))
-    fs.writeFileSync(path.join(outputDir, 'ui-attachment-picker-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
-    await window.webContents.executeJavaScript("document.querySelector('.dy-attachment-picker .dui-dialog__close')?.click()")
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  const projectPopover = await window.webContents.executeJavaScript([
+  const projectPanelOpen = await window.webContents.executeJavaScript([
     '(async () => {',
     '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
     "  const trigger = document.querySelector('[data-chat-fullscreen=\"true\"] .dui-project-folder-control__compact-trigger'); if (!trigger) return { ok: false, reason: 'missing project trigger' }; trigger.click()",
     "  let panel; for (let i = 0; i < 80 && !panel; i++) { await pause(50); panel = document.querySelector('.dui-project-folder-control__panel.is-floating') }",
     "  if (!panel) return { ok: false, reason: 'project panel did not open' }",
-    "  const available = !panel.closest('[inert]') && panel.contains(document.activeElement); const button = panel.querySelector('button:not(:disabled)'); button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(150)",
-    "  const closed = !document.querySelector('.dui-project-folder-control__panel.is-floating'); const restored = document.activeElement === trigger; const fullscreen = Boolean(document.querySelector('[data-chat-fullscreen=\"true\"]'))",
-    '  return { ok: available && closed && restored && fullscreen, available, closed, restored, fullscreen }',
+    "  await pause(100); const available = !panel.closest('[inert]') && panel.contains(document.activeElement); window.dispatchEvent(new Event('resize')); await pause(100)",
+    "  const rect = panel.getBoundingClientRect(); const survivesResize = panel.isConnected && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1",
+    "  const workspace = Boolean(panel.querySelector('.dui-project-folder-control__path') && panel.querySelector('select'))",
+    "  const transparent = element => { const style = getComputedStyle(element); return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none' }",
+    "  const controls = Array.from(document.querySelectorAll('[data-chat-fullscreen=\"true\"] :is(.dy-chat-agent-picker, .dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger)'))",
+    "  const transparentControls = controls.length >= 4 && controls.every(transparent)",
+    "  const fields = Array.from(panel.querySelectorAll('button, select')); const neutralSurface = getComputedStyle(panel).backgroundColor === 'rgb(51, 54, 55)' && fields.every(transparent)",
+    "  const surfaces = fields.filter(element => !transparent(element)).map(element => ({ tag: element.tagName, label: element.textContent.trim().slice(0, 60), background: getComputedStyle(element).background, shadow: getComputedStyle(element).boxShadow }))",
+    '  return { ok: available && survivesResize && workspace && transparentControls && neutralSurface, available, survivesResize, workspace, transparentControls, neutralSurface, surfaces }',
     '})()',
   ].join('\n'))
+  if (projectPanelOpen.ok) fs.writeFileSync(path.join(outputDir, 'ui-project-workspace-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  const projectPermissionsOpen = await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    "  const panel = document.querySelector('.dui-project-folder-control__panel.is-floating'); const permissions = Array.from(panel?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Permissions'); permissions?.click()",
+    '  await pause(100)',
+    "  const [mode, scope] = panel?.querySelectorAll('select') || []; if (!mode || !scope) return false",
+    "  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; setter.call(mode, 'full'); mode.dispatchEvent(new Event('change', { bubbles: true })); setter.call(scope, 'custom'); scope.dispatchEvent(new Event('change', { bubbles: true })); await pause(50)",
+    "  Array.from(panel.querySelectorAll('input[type=checkbox]')).slice(0, 2).forEach(checkbox => checkbox.click()); await pause(100)",
+    "  const action = panel.querySelector('.dui-project-folder-control__footer button'); const rect = panel.getBoundingClientRect(); return mode.value === 'full' && !action?.disabled && action?.textContent.includes('2 agents') && panel.textContent.includes('without approval prompts') && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1",
+    '})()',
+  ].join('\n'))
+  if (projectPermissionsOpen) fs.writeFileSync(path.join(outputDir, 'ui-project-permissions-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+  const projectPanelClosed = await window.webContents.executeJavaScript([
+    '(async () => {',
+    "  const trigger = document.querySelector('[data-chat-fullscreen=\"true\"] .dui-project-folder-control__compact-trigger'); const button = document.querySelector('.dui-project-folder-control__panel.is-floating button'); button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise(resolve => setTimeout(resolve, 150))",
+    "  const closed = !document.querySelector('.dui-project-folder-control__panel.is-floating'); const restored = document.activeElement === trigger; const fullscreen = Boolean(document.querySelector('[data-chat-fullscreen=\"true\"]'))",
+    '  return { ok: closed && restored && fullscreen, closed, restored, fullscreen }',
+    '})()',
+  ].join('\n'))
+  const projectPopover = { ...projectPanelOpen, ...projectPanelClosed, permissions: projectPermissionsOpen, ok: projectPanelOpen.ok && projectPermissionsOpen && projectPanelClosed.ok }
   const quickLinksBounds = await window.webContents.executeJavaScript([
     '(async () => {',
     '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
@@ -2247,10 +2607,13 @@ async function inspectViewport(viewport) {
     "  const clear = menu.querySelector('button[aria-label=\"Clear quick links search\"]'); const count = menu.querySelector('[role=status]')?.textContent || ''; clear?.click(); await pause(100)",
     '  const searchCleared = Boolean(clear && input.value === "" && document.activeElement === input && /^[1-9]/.test(count)); const diagnostics = { active: document.activeElement?.outerHTML?.slice(0, 200), menuInert: Boolean(menu.closest("[inert]")), inertAncestor: menu.closest("[inert]")?.outerHTML?.slice(0, 180), inputInert: Boolean(input?.closest("[inert]")), ownerExpanded: trigger.getAttribute("aria-expanded"), modalCount: document.querySelectorAll("[aria-modal=true]").length, count, clear: Boolean(clear) }',
     '  const fits = rect.left >= -1 && rect.right <= innerWidth + 1 && rect.top >= -1 && rect.bottom <= innerHeight + 1',
+    "  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true })); await pause(75); const imeStayedOpen = menu.isConnected",
     "  input?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
     '  await pause(100)',
     '  const closed = !document.querySelector("[data-quick-links-menu]"); const fullscreen = Boolean(document.querySelector("[data-chat-fullscreen=\\\"true\\\"]")); const backgroundInert = document.getElementById("root")?.inert === true',
-    '  return { ok: fits && focused && searchCleared && closed && fullscreen && backgroundInert, fits, focused, searchCleared, closed, fullscreen, backgroundInert, diagnostics, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }',
+    "  trigger.click(); await pause(100); const reopened = document.querySelector('[data-quick-links-menu] input'); reopened?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })); await pause(100)",
+    "  const tabRestored = Boolean(reopened && !document.querySelector('[data-quick-links-menu]') && document.activeElement === trigger)",
+    '  return { ok: fits && focused && searchCleared && imeStayedOpen && closed && tabRestored && fullscreen && backgroundInert, fits, focused, searchCleared, imeStayedOpen, closed, tabRestored, fullscreen, backgroundInert, diagnostics, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }',
     '})()',
   ].join('\n'))
   const conversationSearchPromise = window.webContents.executeJavaScript([
@@ -2280,30 +2643,21 @@ async function inspectViewport(viewport) {
   const attachmentPicker = viewport.label === 'desktop' ? await window.webContents.executeJavaScript([
     '(async () => {',
     "  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))",
-    "  const trigger = document.querySelector('button[title=\"Choose and preview attachments\"]')",
-    '  if (!trigger) return { ok: false, reason: "missing picker button" }',
-    '  trigger.click()',
-    '  let input',
-    "  for (let i = 0; i < 80 && !input; i++) { await pause(50); input = document.querySelector('.uppy-Dashboard-input[type=file]') }",
-    '  if (!input) return { ok: false, reason: "picker did not open" }',
+    "  const composer = document.querySelector('[data-chat-fullscreen=\"true\"] .dy-command-composer'); const trigger = composer?.querySelector('button[aria-label=\"Add files\"]'); const input = composer?.querySelector('input[type=file][multiple]')",
+    '  if (!trigger || !input) return { ok: false, reason: "missing Add files control" }',
+    '  let opened = false; input.click = () => { opened = true }; try { trigger.click() } finally { delete input.click }',
+    '  if (!opened) return { ok: false, reason: "Add files did not open the native picker" }',
     "  const transfer = new DataTransfer(); transfer.items.add(new File(['hello'], 'ui-smoke-attachment.txt', { type: 'text/plain', lastModified: 1 })); transfer.items.add(new File(['world'], 'ui-smoke-second.txt', { type: 'text/plain', lastModified: 2 }))",
     "  input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }))",
-    "  await pause(100); const oversized = new DataTransfer(); oversized.items.add(new File([new Uint8Array(26 * 1024 * 1024)], 'ui-smoke-too-large.bin')); input.files = oversized.files; input.dispatchEvent(new Event('change', { bubbles: true })); await pause(100); const restrictionShown = Boolean(document.querySelector('.dy-attachment-picker__error[role=alert]'))",
-    '  let add',
-    "  for (let i = 0; i < 80 && !add; i++) { await pause(50); add = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Add 2 files' && !button.disabled) }",
-    '  if (!add) return { ok: false, reason: "selection was not reflected" }',
-    '  add.click()',
+    "  await pause(100); const oversized = new DataTransfer(); oversized.items.add(new File([new Uint8Array(26 * 1024 * 1024)], 'ui-smoke-too-large.bin')); input.files = oversized.files; input.dispatchEvent(new Event('change', { bubbles: true })); await pause(100); const restrictionShown = Boolean(document.querySelector('.dy-command-upload-error[role=alert]')?.textContent.includes('25 MB'))",
     '  let remove',
     "  for (let i = 0; i < 80 && !remove; i++) { await pause(50); remove = document.querySelector('button[aria-label=\"Remove attached file ui-smoke-attachment.txt\"]') }",
     '  if (!remove) return { ok: false, reason: "file did not reach draft" }',
-    '  trigger.click(); let remaining = false',
-    "  for (let i = 0; i < 80 && !remaining; i++) { await pause(50); remaining = document.body.textContent.includes('6 file slots available') }",
-    "  const cancel = Array.from(document.querySelectorAll('[role=dialog] button')).find(button => button.textContent.trim() === 'Cancel'); cancel?.click(); await pause(100)",
-    "  remove.click(); await pause(50); const composer = document.querySelector('.dy-command-composer'); const draft = composer.querySelector('textarea'); const originalDraft = draft.value; const draftSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; draftSetter.call(draft, 'Preserve this draft'); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50); const tray = composer.querySelector('.dy-attachment-tray'); const oneRemaining = tray?.textContent.includes('Attachments 1'); const removeAll = Array.from(tray?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Remove all'); removeAll?.click(); await pause(50); const bulkRemoved = Boolean(oneRemaining && removeAll && !composer.querySelector('.dy-attachment-tray') && draft.value === 'Preserve this draft'); draftSetter.call(draft, originalDraft); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50)",
+    "  remove.click(); await pause(50); const draft = composer.querySelector('textarea'); const originalDraft = draft.value; const draftSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; draftSetter.call(draft, 'Preserve this draft'); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50); const tray = composer.querySelector('.dy-attachment-tray'); const oneRemaining = tray?.textContent.includes('Attachments 1'); const removeAll = Array.from(tray?.querySelectorAll('button') || []).find(button => button.textContent.trim() === 'Remove all'); removeAll?.click(); await pause(50); const bulkRemoved = Boolean(oneRemaining && removeAll && !composer.querySelector('.dy-attachment-tray') && draft.value === 'Preserve this draft'); draftSetter.call(draft, originalDraft); draft.dispatchEvent(new Event('input', { bubbles: true })); await pause(50)",
     "  composer.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer: transfer })); await pause(50)",
     "  const dragFeedback = composer.getAttribute('data-file-drag-active') === 'true' && composer.textContent.includes('Drop files to add them to this draft.')",
     "  composer.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: transfer })); await pause(50); const cleared = composer.getAttribute('data-file-drag-active') === 'false'",
-    '  return { ok: restrictionShown && remaining && Boolean(cancel) && bulkRemoved && dragFeedback && cleared, restrictionShown, remaining, bulkRemoved, dragFeedback, cleared }',
+    '  return { ok: opened && restrictionShown && bulkRemoved && dragFeedback && cleared, opened, restrictionShown, bulkRemoved, dragFeedback, cleared }',
     '})()',
   ].join('\n')) : { ok: true, skipped: true }
   await window.webContents.executeJavaScript("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
@@ -2421,6 +2775,7 @@ async function inspectViewport(viewport) {
   const monitorEmptyStateNavigationOk = monitorNavItem?.monitorTabs?.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsPresent === true
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsNavigates === true
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsPresent === true
+    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.reportBrowserAvailable === true
   const gatewayRestartButtonOk = Boolean(gatewayMonitorTab?.gatewayRestartButtonPresent)
     && gatewayMonitorTab.gatewayRestartButtonDisabled === false
     && /Restart the OpenClaw Gateway/.test(gatewayMonitorTab.gatewayRestartButtonTitle)
@@ -2449,6 +2804,7 @@ async function inspectViewport(viewport) {
   if (!settingsIcons.ok) failures.push('Settings icons: ' + (settingsIcons.reason || 'icons or category navigation failed'))
   if (!monitorIcons.ok) failures.push('Monitor icons: assets are missing or not rendered')
   if (!chatIcons.ok) failures.push('Agent Chat icons: assets are missing or not rendered')
+  if (!chatIcons.columnFits) failures.push('Fullscreen Agent Chat: transcript and composer should share a centered column with side spacing')
   if (!projectPopover.ok) failures.push('Project folder popover: ' + (projectPopover.reason || 'focus or close interaction failed'))
   if (!quickLinksBounds.ok) failures.push('Quick Links: ' + (quickLinksBounds.reason || 'menu is outside the viewport or did not close'))
   if (!conversationSearch.ok) failures.push('Conversation search: ' + (conversationSearch.reason || 'search or focus interaction failed'))

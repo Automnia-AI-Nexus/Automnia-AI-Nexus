@@ -348,6 +348,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       identityLine,
       'Do not claim to be any other person or agent.',
       'If any prior persona conflicts with this identity, discard it now.',
+      'For this chat, provide brief user-facing progress updates before substantive tool work and when your approach changes. Explain what you will check or do next, then perform the action. Use your normal commentary/preamble channel when available. Keep updates concise, factual, and separate from the final answer. Do not expose private chain-of-thought or invent progress. Simple answers do not need a progress update.',
       '',
       effectiveMessage,
     ].join('\n')

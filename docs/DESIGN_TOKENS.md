@@ -4,7 +4,11 @@ The interface uses a dark, restrained command-center system. The shared tokens i
 
 ## Colors
 
-The application starts with a neutral graphite canvas and high-legibility light text. Cyan is reserved for intentional action and live information; green, amber, and red communicate success, attention, and failure. The Horizon Command Center layer (`99-horizon-command-center.css`) adds a calm action treatment while leaving the token-level semantic colors intact.
+The application uses neutral graphite surfaces, light text, and one muted mint action accent. Green, amber, and red communicate success, attention, and failure. Agent artwork, rarity, provider identity, and data visualizations retain their semantic colors.
+
+`src/styles/tokens.css` owns the palette. The legacy `--dui-*`, `--ink-*`, and `--horizon-*` color names are aliases to those tokens. Theme layers must not redefine the palette on bare `html` or `:root` selectors. Explicit appearance preferences and component state tokens remain scoped to their settings or component.
+
+Use `--surface-0` for the lower canvas, `--surface-1` for workspace surfaces, `--surface-2` for raised sections, and `--surface-overlay` for dialogs and popovers. Fields use `--surface-field`. Borders use the soft, default, and strong border tokens. Avoid introducing nearly identical gray literals.
 
 Use `--text-primary` for critical content, `--text-secondary` for normal support copy, and `--text-muted` or `--text-subtle` only for information that is safely de-emphasized. Status should never be communicated by color alone. Each selected rail destination may use its own restrained identity hue across its icon, surface, border, and a compact right-side dot. The selected rail item never uses a colored left marker or a left-edge chip.
 
@@ -32,4 +36,8 @@ Every interactive control retains a visible keyboard focus ring. Text and surfac
 
 ## CSS Ownership
 
-Shared tokens and application-shell behavior belong in the ordered theme cascade. New layout-specific visual work should be component-owned CSS whenever it does not need to affect another feature. The final global layers, `99-horizon-command-center.css` and `100-operator-experience.css`, are reserved for system-wide visual rules; do not add a later global override without updating the smoke contracts and this document.
+Shared tokens and application-shell behavior belong in the ordered theme cascade. New layout-specific visual work should be component-owned CSS whenever it does not need to affect another feature. `99-horizon-command-center.css` and `100-operator-experience.css` retain layout compatibility. They must not give shared primitives a second control skin.
+
+The Button, IconButton, Field, Panel, and Dialog styles own their shared visual roles. Quiet actions stay transparent, primary actions use mint with dark text, and destructive actions retain red cues. Legacy native-control skins exclude these shared classes while retaining their layout rules. Keep keyboard focus, disabled states, high contrast, and reduced motion intact.
+
+Run `node scripts/check-theme-ownership.mjs`, `npm run smoke:ui-contrast`, and the rendered UI smoke checks when changing shared theme behavior.

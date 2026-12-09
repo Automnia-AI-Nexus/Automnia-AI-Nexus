@@ -1,3 +1,9 @@
+.bookmark-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 8px;
+}
+
 .bookmark-card {
   display: block;
   width: 100%;

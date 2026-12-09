@@ -49,7 +49,10 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
   const [active, setActive] = useState(0)
   const [anchorPosition, setAnchorPosition] = useState<{ top: number; right: number; maxHeight: number } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const clear = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const revealSelection = useRef(false)
   const listId = useId()
   const motionReduced = useSyncExternalStore(subscribeMotion, reducedMotion, serverMotion)
   const { contains } = useFilter({ sensitivity: 'base' })
@@ -60,6 +63,11 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
   const execute = (target: HelpNavigationTarget) => {
     onClose()
     onNavigate(target)
+  }
+  const updateQuery = (value: string) => {
+    if (list.current) list.current.scrollTop = 0
+    setQuery(value)
+    setActive(0)
   }
 
   useLayoutEffect(() => {
@@ -99,10 +107,10 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       onClose()
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       onClose()
-      requestAnimationFrame(() => document.getElementById(anchorId)?.focus())
+      requestAnimationFrame(() => document.getElementById(anchorId)?.focus({ preventScroll: true }))
     }
     document.addEventListener('pointerdown', closeOnOutsidePointer)
     document.addEventListener('keydown', closeOnEscape)
@@ -112,8 +120,16 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
     }
   }, [anchorId, onClose])
 
-  useEffect(() => {
-    document.getElementById(`${listId}-${selected}`)?.scrollIntoView({ block: 'nearest' })
+  useLayoutEffect(() => {
+    if (!revealSelection.current) return
+    revealSelection.current = false
+    const option = document.getElementById(`${listId}-${selected}`)
+    const viewport = list.current
+    if (!option || !viewport) return
+    const bounds = viewport.getBoundingClientRect()
+    const row = option.getBoundingClientRect()
+    if (row.top < bounds.top) viewport.scrollTop += row.top - bounds.top
+    else if (row.bottom > bounds.bottom) viewport.scrollTop += row.bottom - bounds.bottom
   }, [listId, selected])
 
   const content = (
@@ -125,6 +141,12 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       aria-label="Quick links"
       style={{ ...entrance, ...(placement === 'anchored' && anchorPosition ? anchorPosition : {}) }}
       className="fixed right-4 top-20 z-[9999] flex max-h-[min(70dvh,34rem)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1b1e21] shadow-2xl shadow-black/50"
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || (clear.current && (event.shiftKey ? event.target === clear.current : event.target === input.current))) return
+        event.preventDefault()
+        onClose()
+        requestAnimationFrame(() => document.getElementById(anchorId)?.focus({ preventScroll: true }))
+      }}
     >
       <div className="border-b border-white/[0.08] px-3 pb-3 pt-3">
         <div className="mb-2 flex items-center justify-between gap-3">
@@ -142,24 +164,28 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
           aria-controls={listId}
           aria-activedescendant={filtered.length ? `${listId}-${selected}` : undefined}
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setActive(0) }}
+          onChange={(event) => updateQuery(event.target.value)}
           className="w-full rounded-lg border border-white/10 bg-black/20 py-2 pl-9 pr-10 text-[13px] text-slate-100 placeholder:text-slate-500 focus-visible:border-cyan-300/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"
           placeholder="Search links..."
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
-              if (filtered.length) setActive((selected + (event.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
+              if (filtered.length > 1) {
+                revealSelection.current = true
+                setActive((selected + (event.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
+              }
             } else if (event.key === 'Enter' && filtered[selected]) {
               event.preventDefault()
-              execute(filtered[selected].target)
+              if (!event.repeat) execute(filtered[selected].target)
             }
           }}
         />
-        {query && <button type="button" aria-label="Clear quick links search" onClick={() => { setQuery(''); setActive(0); input.current?.focus() }} className="absolute right-1 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}
+        {query && <button ref={clear} type="button" aria-label="Clear quick links search" onClick={() => { updateQuery(''); input.current?.focus({ preventScroll: true }) }} className="absolute right-1 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate-400 hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}
         </div>
         <p role="status" aria-live="polite" className="mt-2 text-[11px] text-slate-400">{filtered.length} {filtered.length === 1 ? 'result' : 'results'}</p>
       </div>
-      <div id={listId} role="listbox" aria-label="Quick links" className="min-h-0 overflow-y-auto p-1.5">
+      <div ref={list} id={listId} role="listbox" aria-label="Quick links" className="min-h-0 overflow-y-auto overscroll-contain p-1.5">
         {filtered.map((link, index) => (
           <div
             key={link.target}
@@ -174,8 +200,8 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
             {link.label}
           </div>
         ))}
-        {!filtered.length && <p className="px-3 py-4 text-[13px] text-slate-400">No quick links match that search. Clear the search to see all links.</p>}
       </div>
+      {!filtered.length && <p className="px-4 py-4 text-[13px] text-slate-400">No quick links match that search. Clear the search to see all links.</p>}
     </animated.div>
   )
   const fullscreenPanel = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-chat-fullscreen="true"]')

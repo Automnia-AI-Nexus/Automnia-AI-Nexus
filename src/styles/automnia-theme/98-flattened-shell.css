@@ -1,14 +1,4 @@
 /* Desktop shell flattening: the rail and workspace now share one continuous surface. */
-html.dui-pro-overhaul,
-html.dui-pro-overhaul.dui-cohesive-ui {
-  --dy-flat-shell-bg: #030406;
-  --dy-flat-shell-panel: #050608;
-  --dy-flat-shell-panel-2: #07090c;
-  --dy-flat-shell-line: rgba(232, 234, 238, .13);
-  --dy-flat-shell-line-soft: rgba(232, 234, 238, .08);
-  --dy-flat-nav-blue: #149dff;
-  --dy-flat-nav-blue-rgb: 20, 157, 255;
-}
 
 @media (min-width: 901px) {
   html.dui-pro-overhaul,
@@ -97,16 +87,20 @@ html.dui-pro-overhaul.dui-cohesive-ui {
     gap: 12px !important;
     min-height: 60px !important;
     padding: 0 20px !important;
+    border-radius: 0 !important;
+    outline-offset: 0 !important;
+    transform: none !important;
+    contain: paint !important;
+  }
+
+  html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility),
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility) {
     border: 0 !important;
     border-bottom: 1px solid var(--dy-flat-shell-line-soft) !important;
-    border-radius: 0 !important;
     outline: 0 !important;
-    outline-offset: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
     color: #b6c4d2 !important;
-    transform: none !important;
-    contain: paint !important;
   }
 
   html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility) > .dui-button__icon,
@@ -149,8 +143,8 @@ html.dui-pro-overhaul.dui-cohesive-ui {
     content: none !important;
   }
 
-  html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):hover,
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):hover {
+  html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):hover,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):hover {
     border-color: var(--dy-flat-shell-line-soft) !important;
     outline: 0 !important;
     background:
@@ -158,8 +152,8 @@ html.dui-pro-overhaul.dui-cohesive-ui {
     color: #f3f8ff !important;
   }
 
-  html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]),
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]) {
+  html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]),
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):is(.is-active, [aria-current="page"]) {
     border-color: var(--dy-flat-shell-line-soft) !important;
     outline: 0 !important;
     background:
@@ -181,8 +175,8 @@ html.dui-pro-overhaul.dui-cohesive-ui {
     box-shadow: none !important;
   }
 
-  html.dui-pro-overhaul .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(:hover, .is-active, [aria-current="page"]) .dy-human-nav-icon,
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button, .dy-human-nav-action, .dy-human-nav-utility):is(:hover, .is-active, [aria-current="page"]) .dy-human-nav-icon {
+  html.dui-pro-overhaul .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):is(:hover, .is-active, [aria-current="page"]) .dy-human-nav-icon,
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-human-nav :is(button:where(:not(.dui-button):not(.dui-icon-button)), .dy-human-nav-action, .dy-human-nav-utility):is(:hover, .is-active, [aria-current="page"]) .dy-human-nav-icon {
     border-color: rgba(var(--dy-flat-nav-blue-rgb), .42) !important;
     background: rgba(var(--dy-flat-nav-blue-rgb), .12) !important;
   }
@@ -473,10 +467,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button.dy-command-targ
   min-height: 16px !important;
   place-items: center !important;
   padding: 0 !important;
-  border: 0 !important;
   border-radius: 999px !important;
-  background: transparent !important;
-  box-shadow: none !important;
   font-size: 13px !important;
   font-weight: 780 !important;
   line-height: 1 !important;
@@ -488,16 +479,29 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button.dy-command-targ
     transform 140ms ease !important;
 }
 
+html.dui-pro-overhaul .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 html.dui-pro-overhaul .dy-command-console button.dy-command-target-remove:hover,
 html.dui-pro-overhaul .dy-command-console button.dy-command-target-remove:focus-visible,
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button.dy-command-target-remove:hover,
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button.dy-command-target-remove:focus-visible {
+  transform: scale(1.05);
+}
+
+html.dui-pro-overhaul .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove:hover,
+html.dui-pro-overhaul .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove:focus-visible,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove:hover,
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console button:where(:not(.dui-button):not(.dui-icon-button)).dy-command-target-remove:focus-visible {
   background: rgba(248, 113, 113, .12) !important;
   box-shadow:
     inset 0 0 0 1px rgba(248, 113, 113, .30),
     0 0 12px rgba(248, 113, 113, .46) !important;
   color: #ff8a8a !important;
-  transform: scale(1.05);
 }
 
 @media (max-width: 520px) {

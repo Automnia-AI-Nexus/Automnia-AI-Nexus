@@ -15,7 +15,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"]),
 html.dui-pro-overhaul.dui-cohesive-ui .dy-app-main:has([data-dui-panel="settings"]),
 html.dui-pro-overhaul.dui-cohesive-ui .dy-tab-content:has([data-dui-panel="settings"]),
 html.dui-pro-overhaul.dui-cohesive-ui #automnia-main:has([data-dui-panel="settings"]) {
-  background: #202428 !important;
+  background: var(--surface-1) !important;
   background-image: none !important;
 }
 
@@ -31,29 +31,29 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"]) .
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="settings"][data-ui-revision="settings-v2"] {
-  --settings-line: #30363b;
-  --settings-line-strong: #59626a;
-  --settings-surface: #1b1e21;
-  --settings-surface-raised: #252a2e;
-  --settings-muted: #aeb6be;
-  --settings-accent: #c4cbd0;
+  --settings-line: var(--border-default);
+  --settings-line-strong: var(--border-strong);
+  --settings-surface: var(--surface-0);
+  --settings-surface-raised: var(--surface-2);
+  --settings-muted: var(--text-muted);
+  --settings-accent: var(--text-secondary);
   width: 100% !important;
   max-width: none !important;
   min-width: 0 !important;
   min-height: max(680px, calc(100dvh - 196px)) !important;
   margin: 0 !important;
   padding: 0 0 20px !important;
-  border: 1px solid #30363b !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 0 !important;
-  background: #202428 !important;
+  background: var(--surface-1) !important;
   background-image: none !important;
-  color: #d5d9dc !important;
+  color: var(--text-secondary) !important;
   box-shadow: none !important;
   font-family: var(--font-body, 'Geist Variable', Inter, sans-serif) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(h2, h3, h4) {
-  color: #f0f2f4 !important;
+  color: var(--text-primary) !important;
   font-family: var(--font-display, 'Sora Variable', var(--font-body, sans-serif)) !important;
   letter-spacing: -.02em !important;
   text-transform: none !important;
@@ -67,15 +67,15 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   gap: 22px;
   padding: 16px clamp(20px, 2.4vw, 36px);
   border: 0;
-  border-bottom: 1px solid #30363b;
+  border-bottom: 1px solid var(--border-default);
   border-radius: 0;
-  background: #202428;
+  background: var(--surface-1);
   background-image: none;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-topbar h2 {
   margin: 0;
-  color: #f0f2f4;
+  color: var(--text-primary);
   font-size: clamp(22px, 1.6vw, 26px);
   font-weight: 650;
   line-height: 1.15;
@@ -88,46 +88,46 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   grid-template-columns: 18px minmax(0, 1fr) auto;
   gap: 9px;
   padding: 0 12px;
-  border: 1px solid #373e44;
+  border: 1px solid var(--border-default);
   border-radius: 0;
-  background: #171a1d;
+  background: var(--surface-0);
   box-shadow: none;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search:focus-within {
-  border-color: #68737c;
+  border-color: var(--text-disabled);
   box-shadow: 0 0 0 2px rgb(226 232 236 / 7%);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search svg {
-  color: #aeb6be;
+  color: var(--text-muted);
   stroke: none;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search input {
   min-height: 36px !important;
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-control) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search input::placeholder {
-  color: #8e979e !important;
+  color: var(--text-subtle) !important;
   opacity: 1;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-search button {
   border-radius: 0;
-  color: #c4cbd0;
+  color: var(--text-secondary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-status {
   min-height: 38px;
   padding: 8px clamp(20px, 2.4vw, 36px) !important;
-  border-color: #30363b !important;
+  border-color: var(--border-default) !important;
   border-top: 0 !important;
   border-radius: 0 !important;
-  background: #1b1e21 !important;
-  color: #c4cbd0 !important;
+  background: var(--surface-0) !important;
+  color: var(--text-secondary) !important;
   font-size: var(--dui-readable-body) !important;
 }
 
@@ -143,7 +143,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"].dui-setti
   border: 0;
   border-top: 0;
   border-radius: 0;
-  background: #202428;
+  background: var(--surface-1);
   overflow: visible;
 }
 
@@ -159,9 +159,9 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"].dui-setti
   gap: 4px;
   padding: 14px 10px;
   border: 0;
-  border-right: 1px solid #30363b;
+  border-right: 1px solid var(--border-default);
   border-radius: 0;
-  background: #1b1e21;
+  background: var(--surface-0);
   background-image: none;
   box-shadow: none;
 }
@@ -179,7 +179,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"].dui-setti
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: #aeb6be;
+  color: var(--text-muted);
   text-align: left;
   box-shadow: none;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
@@ -187,16 +187,16 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"].dui-setti
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button:hover,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button:focus-visible {
-  border-color: #373e44;
-  background: #252a2e;
-  color: #f0f2f4;
+  border-color: var(--border-default);
+  background: var(--surface-2);
+  color: var(--text-primary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button[data-active="true"] {
-  border-color: #454b51;
-  border-left: 2px solid #aeb6be;
-  background: #252a2e;
-  color: #f0f2f4;
+  border-color: var(--border-strong);
+  border-left: 2px solid var(--text-muted);
+  background: var(--surface-2);
+  color: var(--text-primary);
   box-shadow: none;
 }
 
@@ -206,16 +206,16 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   width: 24px;
   height: 24px;
   place-items: center;
-  border: 1px solid #373e44;
+  border: 1px solid var(--border-default);
   border-radius: 0;
-  background: #252a2e;
-  color: #c4cbd0;
+  background: var(--surface-2);
+  color: var(--text-secondary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button[data-active="true"] > span {
-  border-color: #59626a;
-  background: #2d3338;
-  color: #f0f2f4;
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-primary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-nav > button > span svg,
@@ -262,7 +262,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-content {
   min-width: 0;
   padding: clamp(22px, 2.4vw, 38px) clamp(20px, 2.7vw, 42px) 42px;
-  background: #202428;
+  background: var(--surface-1);
   background-image: none;
 }
 
@@ -281,14 +281,14 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-section__icon {
   width: 38px;
   height: 38px;
-  border-color: #373e44;
-  background: #252a2e;
-  color: #d5d9dc;
+  border-color: var(--border-default);
+  background: var(--surface-2);
+  color: var(--text-secondary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-section__head h3 {
   margin: 0;
-  color: #f0f2f4;
+  color: var(--text-primary);
   font-size: clamp(24px, 1.8vw, 30px) !important;
   font-weight: 620;
   line-height: 1.2;
@@ -296,7 +296,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-section__head p {
   margin: 4px 0 0;
-  color: #aeb6be;
+  color: var(--text-muted);
   font-size: var(--dui-readable-body) !important;
   line-height: 1.45;
 }
@@ -304,16 +304,16 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-card {
   margin: 0 0 14px !important;
   padding: 0 !important;
-  border: 1px solid #30363b !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 0 !important;
-  background: #1b1e21 !important;
+  background: var(--surface-0) !important;
   background-image: none !important;
   box-shadow: none !important;
   overflow: hidden;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] #settings-section-workspace > section[aria-label="Named workspace profiles"] {
-  background: #1b1e21 !important;
+  background: var(--surface-0) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-card::before {
@@ -326,8 +326,8 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   min-height: 0 !important;
   margin: 0 !important;
   padding: 15px 18px 13px !important;
-  border-bottom: 1px solid #30363b;
-  background: #1b1e21;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--surface-0);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-card__head :is(strong, small) {
@@ -335,7 +335,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-card__head strong {
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-body) !important;
   font-weight: 600 !important;
   line-height: 1.35;
@@ -343,7 +343,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-card__head small {
   margin-top: 4px;
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
   font-weight: 400;
   line-height: 1.45;
@@ -362,7 +362,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
   margin: 0 !important;
   padding: 12px 0 !important;
   border: 0 !important;
-  border-bottom: 1px solid #2d3338 !important;
+  border-bottom: 1px solid var(--surface-3) !important;
   border-radius: 0 !important;
   background: transparent !important;
 }
@@ -380,7 +380,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-field, .dui-settings-toggle) > span strong {
-  color: #d5d9dc !important;
+  color: var(--text-secondary) !important;
   font-size: var(--dui-readable-control) !important;
   font-weight: 560 !important;
   line-height: 1.4;
@@ -388,7 +388,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-field, .dui-settings-toggle) > span small {
   margin-top: 4px;
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
   font-weight: 400;
   line-height: 1.5;
@@ -409,22 +409,22 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   min-width: 0 !important;
   min-height: 36px !important;
   padding: 6px 10px !important;
-  border: 1px solid #373e44 !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 0 !important;
-  background: #15181b !important;
-  color: #e4e7e9 !important;
+  background: var(--surface-0) !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-control) !important;
   line-height: 1.4;
   box-shadow: none !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(input, select, textarea)::placeholder {
-  color: #8e979e !important;
+  color: var(--text-subtle) !important;
   opacity: 1;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(input, select, textarea):focus-visible {
-  border-color: #68737c !important;
+  border-color: var(--text-disabled) !important;
   outline: 2px solid rgb(226 232 236 / 8%) !important;
   outline-offset: 0 !important;
   box-shadow: none !important;
@@ -441,7 +441,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] input[typ
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
-  accent-color: #b6bec4;
+  accent-color: var(--text-secondary);
   box-shadow: none !important;
 }
 
@@ -458,9 +458,9 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   min-height: 36px;
   gap: 2px;
   padding: 3px;
-  border: 1px solid #373e44;
+  border: 1px solid var(--border-default);
   border-radius: 0;
-  background: #15181b;
+  background: var(--surface-0);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-segmented button {
@@ -470,16 +470,16 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   border: 1px solid transparent;
   border-radius: 0;
   background: transparent;
-  color: #aeb6be;
+  color: var(--text-muted);
   font-size: var(--dui-readable-control) !important;
   font-weight: 520;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-segmented button[aria-pressed="true"] {
-  border-color: #454b51;
-  background: #2d3338;
-  color: #f0f2f4;
-  box-shadow: inset 0 -2px #aeb6be;
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px var(--text-muted);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle {
@@ -505,9 +505,9 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   width: 36px !important;
   height: 20px !important;
   justify-self: center;
-  border: 1px solid #59626a !important;
+  border: 1px solid var(--border-strong) !important;
   border-radius: 2px !important;
-  background: #252a2e !important;
+  background: var(--surface-2) !important;
   box-shadow: none !important;
 }
 
@@ -518,24 +518,24 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   width: 14px;
   height: 14px;
   border-radius: 1px;
-  background: #aeb6be;
+  background: var(--text-muted);
   box-shadow: none;
   content: '';
   transition: transform 150ms ease, background-color 150ms ease;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle input:checked + i {
-  border-color: #89939b !important;
-  background: #454b51 !important;
+  border-color: var(--text-subtle) !important;
+  background: var(--border-strong) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle input:checked + i::after {
   transform: translateX(16px);
-  background: #f0f2f4;
+  background: var(--text-primary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-toggle input:focus-visible + i {
-  outline: 2px solid #68737c;
+  outline: 2px solid var(--text-disabled);
   outline-offset: 2px;
 }
 
@@ -543,11 +543,11 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-account-password__submit, .dui-settings-account-password__connect, .dui-settings-account-action, .dui-settings-jobs__refresh, .dui-plan-card button) {
   min-height: 36px;
   padding: 8px 12px;
-  border: 1px solid #373e44 !important;
+  border: 1px solid var(--border-default) !important;
   border-radius: 0 !important;
-  background: #252a2e !important;
+  background: transparent !important;
   background-image: none !important;
-  color: #d5d9dc !important;
+  color: var(--text-secondary) !important;
   font-size: var(--dui-readable-control) !important;
   font-weight: 540 !important;
   box-shadow: none !important;
@@ -556,24 +556,25 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-actions, .dui-settings-recovery, .dui-settings-empty) button:hover:not(:disabled),
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-account-password__submit, .dui-settings-account-password__connect, .dui-settings-account-action, .dui-settings-jobs__refresh, .dui-plan-card button):hover:not(:disabled) {
-  border-color: #59626a !important;
-  background: #2d3338 !important;
-  color: #f0f2f4 !important;
+  border-color: var(--border-strong) !important;
+  background: var(--surface-hover) !important;
+  color: var(--text-primary) !important;
   box-shadow: none !important;
   transform: none;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-actions, .dui-settings-recovery) button.is-primary,
+html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-action.is-primary,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-account-password__submit, .dui-settings-account-password__connect) {
-  border-color: #59626a !important;
-  background: #2d3338 !important;
-  color: #f0f2f4 !important;
+  border-color: transparent !important;
+  background: var(--accent-primary) !important;
+  color: var(--accent-primary-ink) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-actions, .dui-settings-recovery) button.is-danger,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-action.is-danger {
   border-color: rgb(224 125 137 / 24%) !important;
-  background: #252a2e !important;
+  background: var(--surface-2) !important;
   color: #e5a0a7 !important;
 }
 
@@ -607,9 +608,9 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(
   .dui-channel-activity-preferences,
   .automnia-update-version-row > div
 ) {
-  border-color: #30363b !important;
+  border-color: var(--border-default) !important;
   border-radius: 0 !important;
-  background: #1b1e21 !important;
+  background: var(--surface-0) !important;
   background-image: none !important;
   box-shadow: none !important;
 }
@@ -621,7 +622,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-hero span,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-targeting__head > div:first-child span,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-billing-summary__head span {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
   font-weight: 550;
   letter-spacing: .04em;
@@ -629,19 +630,19 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-hero strong {
-  color: #f0f2f4 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-body) !important;
   font-weight: 600;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-account-hero small, .dui-settings-account-password__intro p, .dui-settings-account-action em, .dui-settings-account-actions__head > small, .dui-settings-billing-summary__head small, .dui-settings-job__head span, .dui-settings-jobs__toolbar small) {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-body) !important;
   line-height: 1.5;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-account-actions__head strong, .dui-settings-account-action strong, .dui-settings-job__head strong, .dui-settings-jobs__toolbar strong, .dui-settings-jobs__empty strong) {
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-control) !important;
 }
 
@@ -652,7 +653,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
   margin: 0 !important;
   padding: 14px 0 !important;
   border: 0 !important;
-  border-top: 1px solid #2d3338 !important;
+  border-top: 1px solid var(--surface-3) !important;
   border-radius: 0 !important;
   background: transparent !important;
   text-align: left !important;
@@ -666,7 +667,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-password__intro > span {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
   font-weight: 550;
   letter-spacing: .04em;
@@ -686,13 +687,13 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-password__field {
   justify-items: stretch !important;
-  color: #d5d9dc !important;
+  color: var(--text-secondary) !important;
   text-align: left !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-password__field span {
   min-height: 0 !important;
-  color: #c4cbd0 !important;
+  color: var(--text-secondary) !important;
   font-size: var(--dui-readable-control) !important;
   text-align: left;
 }
@@ -713,28 +714,28 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-plan-card,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card.is-pro,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card.is-current {
-  border-color: #373e44 !important;
-  background: #1b1e21 !important;
+  border-color: var(--border-default) !important;
+  background: var(--surface-0) !important;
   background-image: none !important;
   box-shadow: none !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card :is(h4, p, li, .dui-plan-card__credits) {
-  color: #d5d9dc !important;
+  color: var(--text-secondary) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card__head :is(span, b),
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card__credits small {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-plan-card__head b,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-billing-summary__head b,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-job__head b {
-  border-color: #454b51 !important;
+  border-color: var(--border-strong) !important;
   border-radius: 0 !important;
-  background: #252a2e !important;
-  color: #d5d9dc !important;
+  background: var(--surface-2) !important;
+  color: var(--text-secondary) !important;
   font-size: var(--dui-readable-caption) !important;
   font-weight: 550;
   letter-spacing: normal;
@@ -742,7 +743,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-metrics > div > span, .dui-settings-job__meta dt, .dui-activity-log__hero-status small, .dui-activity-log__filters b, .dui-activity-log__identity > span, .dui-activity-log__identity em, .dui-activity-log__meta span) {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
   letter-spacing: normal;
   line-height: 1.45;
@@ -750,7 +751,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-metrics > div > strong, .dui-settings-job__meta dd, .dui-activity-log__hero-status strong, .dui-activity-log__identity strong, .dui-activity-log__row-head time) {
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-control) !important;
   line-height: 1.45;
   letter-spacing: normal;
@@ -758,46 +759,46 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-agent-targets > button[data-target="true"] {
-  border-color: #59626a !important;
-  background: #2d3338 !important;
-  color: #f0f2f4 !important;
+  border-color: var(--border-strong) !important;
+  background: var(--surface-3) !important;
+  color: var(--text-primary) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-agent-targets > button > span,
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-account-action > b {
-  border: 1px solid #373e44;
+  border: 1px solid var(--border-default);
   border-radius: 0;
-  background: #252a2e;
-  color: #d5d9dc;
+  background: var(--surface-2);
+  color: var(--text-secondary);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-results {
   margin: 0 0 18px;
   padding: 13px 15px;
-  border: 1px solid #30363b;
+  border: 1px solid var(--border-default);
   border-radius: 0;
-  background: #1b1e21;
-  color: #aeb6be;
+  background: var(--surface-0);
+  color: var(--text-muted);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-results strong {
-  color: #e4e7e9;
+  color: var(--text-primary);
   font-size: var(--dui-readable-body);
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-empty, .dui-settings-jobs__empty, .dui-activity-log__empty) {
-  border-color: #373e44 !important;
-  color: #aeb6be !important;
+  border-color: var(--border-default) !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-body) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-empty strong, .dui-settings-jobs__empty strong, .dui-activity-log__empty strong) {
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-body) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-empty span, .dui-settings-jobs__empty span, .dui-activity-log__empty span) {
-  color: #aeb6be !important;
+  color: var(--text-muted) !important;
   font-size: var(--dui-readable-caption) !important;
 }
 
@@ -812,14 +813,14 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-settings-targeting__head > div:first-child strong {
   margin-top: 4px;
-  color: #e4e7e9 !important;
+  color: var(--text-primary) !important;
   font-size: var(--dui-readable-control) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-settings-jobs__notice, .dui-settings-account-password__error, .dui-settings-account-billing [role="alert"]) {
   border: 1px solid rgb(224 125 137 / 24%);
   border-radius: 0;
-  background: #252a2e;
+  background: var(--surface-2);
   color: #e5a0a7 !important;
   font-size: var(--dui-readable-body) !important;
   line-height: 1.5;
@@ -869,7 +870,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] :is(.dui-
     gap: 5px;
     padding: 9px 10px;
     border-right: 0;
-    border-bottom: 1px solid #30363b;
+    border-bottom: 1px solid var(--border-default);
     overflow-x: auto;
     overscroll-behavior-x: contain;
   }
@@ -928,29 +929,29 @@ html[data-dui-motion="reduced"] [data-ui-revision="settings-v2"] * {
 /* The polished settings layer has important declarations on the shell. Keep
    its layout constraints in sync with the graphite workspace. */
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="settings"].dui-settings-panel.dui-settings-polished {
-  --polish-bg: #202428;
-  --polish-card: #1b1e21;
-  --polish-input: #15181b;
-  --polish-line: #30363b;
+  --polish-bg: var(--surface-1);
+  --polish-card: var(--surface-0);
+  --polish-input: var(--surface-0);
+  --polish-line: var(--border-default);
   min-height: calc(100dvh - 160px) !important;
-  background: #202428 !important;
-  & .dui-settings-topbar { min-height: 82px !important; padding: 16px 24px !important; background: #202428 !important; }
-  & .dui-settings-layout { min-height: calc(100dvh - 242px) !important; background: #202428 !important; }
-  & .dui-settings-nav { background: #1b1e21 !important; border-right: 1px solid #30363b !important; padding: 14px 10px !important; }
+  background: var(--surface-1) !important;
+  & .dui-settings-topbar { min-height: 82px !important; padding: 16px 24px !important; background: var(--surface-1) !important; }
+  & .dui-settings-layout { min-height: calc(100dvh - 242px) !important; background: var(--surface-1) !important; }
+  & .dui-settings-nav { background: var(--surface-0) !important; border-right: 1px solid var(--border-default) !important; padding: 14px 10px !important; }
   & .dui-settings-nav > button { min-height: 38px !important; border-radius: 0 !important; }
-  & .dui-settings-nav > button[data-active="true"] { background: #2d3338 !important; border-color: #59626a !important; color: #f0f2f4 !important; }
-  & .dui-settings-content { min-width: 0; padding: 24px !important; background: #202428 !important; }
+  & .dui-settings-nav > button[data-active="true"] { background: var(--surface-3) !important; border-color: var(--border-strong) !important; color: var(--text-primary) !important; }
+  & .dui-settings-content { min-width: 0; padding: 24px !important; background: var(--surface-1) !important; }
   & .dui-settings-content > div + div { margin-top: 0 !important; }
   & .dui-settings-section { width: 100% !important; max-width: none !important; margin: 0 !important; }
-  & .dui-settings-card { border-radius: 0 !important; background: #1b1e21 !important; }
-  & .dui-settings-section__icon { border-radius: 0 !important; border-color: #373e44 !important; background: #252a2e !important; color: #d5d9dc !important; }
-  & .dui-settings-search { border-radius: 0 !important; background: #171a1d !important; }
+  & .dui-settings-card { border-radius: 0 !important; background: var(--surface-0) !important; }
+  & .dui-settings-section__icon { border-radius: 0 !important; border-color: var(--border-default) !important; background: var(--surface-2) !important; color: var(--text-secondary) !important; }
+  & .dui-settings-search { border-radius: 0 !important; background: var(--surface-0) !important; }
 }
 
 @media (max-width: 920px) {
   html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="settings"].dui-settings-panel.dui-settings-polished {
     & .dui-settings-layout { display: flex !important; flex-direction: column; }
-    & .dui-settings-nav { border-right: 0 !important; border-bottom: 1px solid #30363b !important; }
+    & .dui-settings-nav { border-right: 0 !important; border-bottom: 1px solid var(--border-default) !important; }
   }
 }
 

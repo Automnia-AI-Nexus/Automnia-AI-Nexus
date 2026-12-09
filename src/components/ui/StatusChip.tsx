@@ -26,7 +26,8 @@ export function StatusChip({
   ...props
 }: StatusChipProps) {
   const visibleValue = value ?? state ?? label
-  const accessibleLabel = ariaLabel ?? `${label}: ${typeof visibleValue === 'string' || typeof visibleValue === 'number' ? visibleValue : state ?? tone}`
+  const showValue = visibleValue !== label
+  const accessibleLabel = ariaLabel ?? (showValue ? `${label}: ${typeof visibleValue === 'string' || typeof visibleValue === 'number' ? visibleValue : state ?? tone}` : label)
 
   return (
     <span
@@ -34,13 +35,15 @@ export function StatusChip({
       data-state={state}
       role={live ? 'status' : undefined}
       aria-live={live ? 'polite' : undefined}
+      aria-atomic={live ? true : undefined}
       aria-label={accessibleLabel}
+      title={accessibleLabel}
       {...props}
     >
       {showDot ? <span className="dui-status-chip__dot" aria-hidden="true" /> : null}
       {icon ? <span className="dui-status-chip__icon" aria-hidden="true">{icon}</span> : null}
       <span className="dui-status-chip__label dy-status-label">{label}</span>
-      <span className="dui-status-chip__value dy-status-value tabular-nums" style={typeof visibleValue === 'number' ? { minWidth: '3ch', textAlign: 'right' } : undefined}>{visibleValue}</span>
+      {showValue && <span className="dui-status-chip__value dy-status-value tabular-nums" style={typeof visibleValue === 'number' ? { minWidth: '3ch', textAlign: 'right' } : undefined}>{visibleValue}</span>}
     </span>
   )
 }

@@ -278,9 +278,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail :is(button, a) { pointer-ev
 .dy-work-timeline__thinking-dots i:nth-child(2) { animation-delay: .14s; }
 .dy-work-timeline__thinking-dots i:nth-child(3) { animation-delay: .28s; }
 .dy-work-type-caret { display: inline-block; width: 1px; height: 1em; margin-left: 2px; background: currentColor; vertical-align: -2px; animation: dy-work-status-caret 780ms steps(2, end) infinite; }
-.dy-work-timeline__chevron { display: inline-flex; width: 12px; height: 12px; flex: 0 0 auto; align-items: center; justify-content: center; color: #7f8f87; font-size: 0; line-height: 1; }
-.dy-work-timeline__chevron::before { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; content: ""; transform: rotate(-45deg); transition: transform .15s ease; }
-[open] > summary > .dy-work-timeline__chevron { color: #bdd8ca; }
+.dy-work-timeline__chevron { display: inline-flex; width: 12px; height: 12px; flex: 0 0 auto; align-items: center; justify-content: center; color: #7f8f87; font-size: 0; line-height: 1; background: transparent; box-shadow: none; filter: none; text-shadow: none; }
+.dy-work-timeline__chevron::before { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; background: transparent; box-shadow: none; filter: none; content: ""; transform: rotate(-45deg); transition: transform .15s ease; }
 [open] > summary > .dy-work-timeline__chevron::before { transform: rotate(45deg); }
 .dy-work-timeline__body { display: grid; gap: 10px; padding: 6px 0 2px; }
 .dy-work-timeline__commentary { color: #e0e7e3; font-size: var(--dui-readable-chat-response, 14px); line-height: 1.55; overflow-wrap: anywhere; }

@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { EventEmitter } = require('node:events')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
@@ -10,23 +11,27 @@ function composer() {
     append(...children) { this.children.push(...children) }
     replaceChildren(...children) { this.children = children }
     querySelectorAll(tag) { return this.children.flatMap((child) => [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]) }
-    setAttribute() {}
+    setAttribute(name, value) { (this.attributes ||= {})[name] = value }
+    getAttribute(name) { return this.attributes?.[name] }
+    removeAttribute(name) { delete this.attributes?.[name] }
     focus() {}
     contains() { return false }
   }
-  const ids = Object.fromEntries(['quick-agent', 'prompt', 'quick-agent-form', 'file-input', 'file-list', 'clipboard-context', 'quick-agent-status', 'send-button', 'agent-name', 'automnia-mark'].map((id) => [id, new Element()]))
+  const ids = Object.fromEntries(['quick-agent', 'prompt', 'quick-agent-form', 'file-input', 'file-list', 'clipboard-context', 'quick-agent-status', 'send-button', 'send-label', 'agent-name', 'automnia-mark', 'composer-meter', 'refresh-context', 'image-preview', 'preview-image', 'close-preview'].map((id) => [id, new Element()]))
+  ids['image-preview'].hidden = true
   const selectors = Object.fromEntries(['.quick-agent__bubble', '.quick-agent__add', '.quick-agent__close', '.quick-agent__logo'].map((key) => [key, new Element()]))
   const callbacks = {}
   let payload
+  const fileDialogStates = []
   const bridge = {
     onOpen: (f) => { callbacks.open = f }, onContext: (f) => { callbacks.context = f }, onLogo() {}, onFade: (f) => { callbacks.fade = f }, onCollapse: (f) => { callbacks.collapse = f },
-    submit: async (p) => { payload = p; return { ok: false, message: 'Retry this draft' } }, close: async () => true, setFileDialogOpen() {},
+    submit: async (p) => { payload = p; return { ok: false, message: 'Retry this draft' } }, close: async () => true, setFileDialogOpen: (state) => fileDialogStates.push(state),
   }
   const window = { automniaQuickAgent: bridge, setTimeout: (f) => { f(); return 1 }, clearTimeout() {}, requestAnimationFrame: (f) => f(), addEventListener() {} }
   const document = { getElementById: (id) => ids[id], querySelector: (s) => selectors[s], createElement: (tag) => new Element(tag) }
   const URL = { createObjectURL: () => 'blob:preview', revokeObjectURL() {} }
   vm.runInNewContext(fs.readFileSync('electron/quick-agent.js', 'utf8'), { window, document, URL, Blob, ArrayBuffer, Uint8Array, Error })
-  return { ids, callbacks, getPayload: () => payload }
+  return { ids, callbacks, bridge, getPayload: () => payload, fileDialogStates }
 }
 
 test('quick composer waits for file reads, previews images, and retains a failed draft', async () => {
@@ -43,7 +48,7 @@ test('quick composer waits for file reads, previews images, and retains a failed
   finishRead(data)
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(ui.ids['send-button'].disabled, false)
-  assert.equal(ui.ids['file-list'].children[0].children[0].tag, 'img')
+  assert.equal(ui.ids['file-list'].children[0].children[0].children[0].tag, 'img')
   ui.ids.prompt.value = 'Describe the image'
   await ui.ids['quick-agent-form'].listeners.submit({ preventDefault() {} })
   assert.equal(ui.getPayload().attachments[0].data.byteLength, 3)
@@ -68,6 +73,354 @@ test('quick composer does not submit while an input method is composing', () => 
   keydown({ key: 'Enter', preventDefault() { prevented += 1 } })
   assert.equal(submissions, 1)
   assert.equal(prevented, 1)
+})
+
+test('reopening keeps the typed draft and discards earlier captured text and Explorer files', async () => {
+  const ui = composer()
+  ui.callbacks.open({
+    text: 'Previous selection',
+    attachments: [{ name: 'previous.txt', data: new Uint8Array([1]).buffer }],
+  })
+  ui.ids.prompt.value = 'Keep this draft'
+  ui.callbacks.collapse()
+  ui.callbacks.open({ contextPending: true })
+  assert.equal(ui.ids['send-button'].disabled, true)
+  ui.callbacks.context({ text: 'Current selection' })
+  assert.equal(ui.ids['send-button'].disabled, false)
+  await ui.ids['quick-agent-form'].listeners.submit({ preventDefault() {} })
+  const payload = ui.getPayload()
+  assert.equal(payload.prompt, 'Keep this draft')
+  assert.equal(payload.clipboardText, 'Current selection')
+  assert.equal(payload.attachments.length, 0)
+})
+
+test('the eighth manual attachment takes priority over a late clipboard image', async () => {
+  const ui = composer()
+  ui.callbacks.open({ contextPending: true })
+  const data = new Uint8Array([1]).buffer
+  const files = Array.from({ length: 8 }, (_, index) => ({
+    name: `file-${index}.txt`, type: 'text/plain', size: 1, lastModified: 1, arrayBuffer: async () => data,
+  }))
+  ui.ids['quick-agent'].listeners.drop({ preventDefault() {}, dataTransfer: { files } })
+  await new Promise((resolve) => setImmediate(resolve))
+  ui.callbacks.context({ text: 'Current selection', image: { name: 'clipboard.png', mimeType: 'image/png', size: 1, data } })
+  await ui.ids['quick-agent-form'].listeners.submit({ preventDefault() {} })
+  const payload = ui.getPayload()
+  assert.equal(payload.attachments.length, 8)
+  assert.equal(payload.clipboardText, 'Current selection')
+  assert.equal(payload.clipboardImage, undefined)
+})
+
+test('canceling the file picker releases the native dismissal guard', () => {
+  const ui = composer()
+  ui.ids['file-input'].listeners.cancel()
+  assert.deepEqual(ui.fileDialogStates, [false])
+})
+
+const imageContext = (name, size = 1) => ({ name, mimeType: 'image/png', size, data: new Uint8Array(size).buffer })
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+const submit = (ui) => ui.ids['quick-agent-form'].listeners.submit({ preventDefault() {} })
+
+test('new screenshots replace the old screenshot at the eight-attachment boundary', async () => {
+  const ui = composer()
+  ui.callbacks.open({ image: imageContext('old.png') })
+  const files = Array.from({ length: 7 }, (_, i) => ({ name: `${i}.txt`, type: 'text/plain', size: 1, lastModified: 1, arrayBuffer: async () => new Uint8Array([1]).buffer }))
+  ui.ids['quick-agent'].listeners.drop({ preventDefault() {}, dataTransfer: { files } })
+  await settle()
+  ui.callbacks.context({ image: imageContext('new.png'), replaceCapture: true })
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardImage.name, 'new.png')
+  assert.equal(ui.getPayload().attachments.length, 7)
+})
+
+test('text replaces screenshots and successive text captures replace each other', async () => {
+  const ui = composer()
+  ui.callbacks.open({ image: imageContext('old.png'), captureRevision: 1 })
+  ui.callbacks.context({ text: 'First copy', replaceCapture: true, captureRevision: 2 })
+  ui.callbacks.context({ text: 'Latest copy', replaceCapture: true, captureRevision: 3 })
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardText, 'Latest copy')
+  assert.equal(ui.getPayload().clipboardImage, undefined)
+})
+
+test('late context cannot overwrite a newer capture or reblock Send', async () => {
+  const ui = composer()
+  ui.callbacks.open({ text: 'Newest', captureRevision: 5 })
+  ui.callbacks.context({ text: 'Old', captureRevision: 4, contextPending: true })
+  assert.equal(ui.ids['send-button'].disabled, false)
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardText, 'Newest')
+})
+
+test('clipboard clear removes old context while preserving the typed draft', async () => {
+  const ui = composer()
+  ui.callbacks.open({ image: imageContext('old.png') })
+  ui.ids.prompt.value = 'Keep this'
+  ui.callbacks.context({ replaceCapture: true })
+  assert.equal(ui.ids['clipboard-context'].hidden, true)
+  await submit(ui)
+  assert.equal(ui.getPayload().prompt, 'Keep this')
+  assert.equal(ui.getPayload().clipboardImage, undefined)
+})
+
+test('a file read completed after collapse never enters the reopened draft', async () => {
+  const ui = composer()
+  ui.callbacks.open({})
+  let finish
+  ui.ids['quick-agent'].listeners.drop({ preventDefault() {}, dataTransfer: { files: [{ name: 'late.txt', type: 'text/plain', size: 1, arrayBuffer: () => new Promise((resolve) => { finish = resolve }) }] } })
+  ui.callbacks.collapse()
+  ui.callbacks.open({ text: 'New capture' })
+  assert.equal(ui.ids['send-button'].disabled, false, 'a canceled old read must not block the new composer')
+  finish(new Uint8Array([1]).buffer)
+  await settle()
+  await submit(ui)
+  assert.equal(ui.getPayload().attachments.length, 0)
+})
+
+test('pasting copied text avoids sending the same text as context twice', async () => {
+  const ui = composer()
+  ui.callbacks.open({ text: 'Copied words' })
+  ui.ids.prompt.listeners.paste({ clipboardData: { files: [], getData: () => 'Copied words' } })
+  ui.ids.prompt.value = 'Copied words'
+  ui.ids.prompt.listeners.input()
+  ui.callbacks.context({ text: 'Copied words', replaceCapture: true })
+  await submit(ui)
+  assert.equal(ui.getPayload().prompt, 'Copied words')
+  assert.equal(ui.getPayload().clipboardText, '')
+})
+
+test('repeated image pastes keep only the latest pasted screenshot', async () => {
+  const ui = composer()
+  ui.callbacks.open({})
+  const paste = (name) => ui.ids.prompt.listeners.paste({ preventDefault() {}, clipboardData: { files: [{ name, type: 'image/png', size: 1, arrayBuffer: async () => new Uint8Array([1]).buffer }] } })
+  paste('first.png')
+  await settle()
+  paste('second.png')
+  await settle()
+  await submit(ui)
+  assert.equal(ui.getPayload().attachments.length, 1)
+  assert.equal(ui.getPayload().attachments[0].name, 'second.png')
+})
+
+test('a new automatic capture replaces the pasted screenshot as well', async () => {
+  const ui = composer()
+  ui.callbacks.open({})
+  ui.ids.prompt.listeners.paste({ preventDefault() {}, clipboardData: { files: [{ name: 'pasted.png', type: 'image/png', size: 1, arrayBuffer: async () => new Uint8Array([1]).buffer }] } })
+  await settle()
+  ui.callbacks.context({ image: imageContext('new.png'), replaceCapture: true })
+  await submit(ui)
+  assert.equal(ui.getPayload().attachments.length, 0)
+  assert.equal(ui.getPayload().clipboardImage.name, 'new.png')
+})
+
+test('capture removal and image preview controls operate independently', async () => {
+  const ui = composer()
+  ui.callbacks.open({ text: 'Keep the text', image: imageContext('image.png') })
+  const buttons = ui.ids['clipboard-context'].querySelectorAll('button')
+  const enlarge = buttons.find((button) => button.title === 'Enlarge image')
+  enlarge.listeners.click()
+  assert.equal(ui.ids['image-preview'].hidden, false)
+  ui.ids['close-preview'].listeners.click()
+  assert.equal(ui.ids['image-preview'].hidden, true)
+  buttons.find((button) => button.title === 'Remove captured image').listeners.click()
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardText, 'Keep the text')
+  assert.equal(ui.getPayload().clipboardImage, undefined)
+})
+
+test('clipboard refresh failures release the busy state and retain the draft', async () => {
+  const ui = composer()
+  ui.callbacks.open({ text: 'Keep this context' })
+  ui.bridge.refresh = async () => { throw new Error('Clipboard busy') }
+  ui.ids['refresh-context'].listeners.click()
+  await settle()
+  assert.equal(ui.ids['send-button'].disabled, false)
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardText, 'Keep this context')
+})
+
+test('rarity and accessibility updates do not discard captured content', async () => {
+  const ui = composer()
+  ui.callbacks.open({ text: 'Keep this context' })
+  ui.callbacks.context({ appearanceOnly: true, agentRarity: 'legendary', appearance: { motion: 'reduced', highContrast: true } })
+  assert.equal(ui.ids['quick-agent'].getAttribute('data-rarity'), 'legendary')
+  assert.equal(ui.ids['quick-agent'].getAttribute('data-motion'), 'reduced')
+  await submit(ui)
+  assert.equal(ui.getPayload().clipboardText, 'Keep this context')
+})
+
+test('the popup stays inside a secondary display work area and the marker can reach the display edge', () => {
+  const source = fs.readFileSync('electron/main.cjs', 'utf8')
+  const start = source.indexOf('function quickAgentOverlayBounds(')
+  const end = source.indexOf('\nfunction quickAgentIsInBackground()', start)
+  assert.ok(start >= 0 && end > start)
+  const bounds = { x: -800, y: -20, width: 800, height: 600 }
+  const workArea = { ...bounds, height: 560 }
+  const screen = { getDisplayNearestPoint: () => ({ bounds, workArea }) }
+  const { overlay, origin } = new Function('screen', `${source.slice(start, end)}; return { overlay: quickAgentOverlayBounds, origin: quickAgentPopupOrigin };`)(screen)
+  const point = { x: -1, y: 579 }
+  const popup = overlay(point, true)
+  assert.equal(popup.x + popup.width, -4)
+  assert.equal(popup.y + popup.height, 536)
+  assert.deepEqual(origin(point, popup), { x: '482px', y: '388px' })
+  const marker = overlay(point, false)
+  assert.equal(marker.x + marker.width, 0)
+  assert.equal(marker.y + marker.height, 580)
+})
+
+function desktopGesture() {
+  const source = fs.readFileSync('electron/main.cjs', 'utf8')
+  const start = source.indexOf('async function openQuickAgentBubble(')
+  const end = source.indexOf('\nfunction startQuickAgentHook()', start)
+  const timingStart = source.indexOf('const QUICK_AGENT_HOLD_MS')
+  const timingEnd = source.indexOf('\nconst quickAgentMoveScheduler', timingStart)
+  assert.ok(start >= 0 && end > start && timingStart >= 0 && timingEnd > timingStart)
+
+  const hook = new EventEmitter()
+  const actions = []
+  const timers = new Map()
+  const origin = { x: 80, y: 120 }
+  let pointer = origin
+  let time = 0
+  let resolveSelection
+  const selection = new Promise((resolve) => { resolveSelection = resolve })
+  const win = {
+    setBounds: () => actions.push('resize'),
+    setIgnoreMouseEvents() {},
+    setFocusable() {},
+    show: () => actions.push('show'),
+    showInactive: () => actions.push('show inactive'),
+    focus: () => actions.push('focus'),
+    isDestroyed: () => false,
+  }
+  const context = vm.createContext({
+    hook,
+    quickAgentSettings: { enabled: true, includeClipboard: false },
+    quickAgentHookStarted: true,
+    quickAgentHookListenersBound: false,
+    quickAgentFileDialogOpen: false,
+    quickAgentPopupOpen: false,
+    quickAgentPopupOpening: false,
+    quickAgentOpenGeneration: 0,
+    quickAgentCaptureRevision: 0,
+    quickAgentClipboardImageMonitorGeneration: 0,
+    quickAgentCollapseTimer: null,
+    quickAgentHold: null,
+    quickAgentWaitingForRelease: false,
+    quickAgentLastPoint: origin,
+    quickAgentWindow: win,
+    quickAgentMoveScheduler: { push() {} },
+    quickAgentIsInBackground: () => context.background,
+    background: true,
+    quickAgentEventPoint: (event) => ({ x: event.x, y: event.y }),
+    isQuickAgentPointInsideMarker: () => true,
+    isQuickAgentPointInsideBubble: () => false,
+    collapseQuickAgentBubble: () => {
+      context.quickAgentOpenGeneration += 1
+      context.quickAgentPopupOpening = false
+      context.quickAgentPopupOpen = false
+      context.quickAgentWaitingForRelease = false
+      actions.push('collapse')
+    },
+    readWindowsExplorerSelectedPaths: () => selection,
+    buildQuickAgentOpenContext: async () => ({}),
+    appendDesktopDiagnostic: (_name, data) => actions.push(data.message),
+    createQuickAgentWindow: () => win,
+    quickAgentOverlayBounds: () => ({}),
+    quickAgentPopupOrigin: (point) => point,
+    quickAgentSendToOverlay: () => true,
+    screen: { getCursorScreenPoint: () => pointer },
+    setTimeout(callback, delay) {
+      timers.set(callback, time + delay)
+      return callback
+    },
+    clearTimeout(callback) { timers.delete(callback) },
+  })
+  vm.runInContext(`${source.slice(timingStart, timingEnd)}\n${source.slice(start, end)}\nbindQuickAgentHookListeners(hook)`, context)
+  return {
+    actions,
+    toggleBackground: (background) => { context.background = background },
+    press: (modifiers) => hook.emit('mousedown', { ...origin, button: 1, ...modifiers }),
+    release: () => hook.emit('mouseup', { ...pointer, button: 1 }),
+    move: (dx, dy) => {
+      pointer = { x: origin.x + dx, y: origin.y + dy }
+      hook.emit('mousemove', pointer)
+    },
+    completeSelection: async () => {
+      resolveSelection([])
+      await new Promise((resolve) => setImmediate(resolve))
+    },
+    tick(ms) {
+      time += ms
+      for (const [callback, due] of timers) {
+        if (due > time) continue
+        timers.delete(callback)
+        callback()
+      }
+    },
+  }
+}
+
+test('holding the pointer opens the popup and focus waits for the left button release', async () => {
+  const ui = desktopGesture()
+  await ui.completeSelection()
+  ui.press()
+  ui.move(2, 1)
+  ui.tick(449)
+  assert.deepEqual(ui.actions, [])
+  ui.tick(1)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(ui.actions, ['resize', 'show inactive'])
+  ui.release()
+  assert.deepEqual(ui.actions, ['resize', 'show inactive', 'show', 'focus'])
+})
+
+test('releasing after recognition lets the popup focus as soon as foreground capture completes', async () => {
+  const ui = desktopGesture()
+  ui.press()
+  ui.tick(450)
+  ui.release()
+  assert.deepEqual(ui.actions, [])
+  await ui.completeSelection()
+  assert.deepEqual(ui.actions, ['resize', 'show', 'focus'])
+})
+
+test('starting a drag after the hold delay cancels the pending popup before it can take focus', async () => {
+  const ui = desktopGesture()
+  ui.press()
+  ui.tick(450)
+  ui.move(8, 0)
+  ui.release()
+  await ui.completeSelection()
+  assert.deepEqual(ui.actions, ['collapse'])
+})
+
+test('quick clicks, drags, modified clicks, and showing Automnia cancel hold activation', async () => {
+  const ui = desktopGesture()
+  await ui.completeSelection()
+  ui.press()
+  ui.tick(100)
+  ui.release()
+  ui.press()
+  ui.tick(100)
+  ui.release()
+  ui.tick(500)
+
+  ui.press()
+  ui.move(8, 0)
+  ui.move(0, 0)
+  ui.tick(500)
+  ui.release()
+
+  ui.press({ shiftKey: true })
+  ui.tick(500)
+  ui.release()
+
+  ui.press()
+  ui.toggleBackground(false)
+  ui.tick(500)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(ui.actions, [])
 })
 
 test('image worker preserves transparency-capable formats', async () => {

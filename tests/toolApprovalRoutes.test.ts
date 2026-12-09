@@ -45,24 +45,29 @@ test('tool catalog reads report an offline Gateway without invoking auto-start',
 
 test('tool catalog reads use the existing Gateway without requesting a lifecycle start', async () => {
   const app = express()
-  const calls: string[] = []
+  const catalogRequests: boolean[] = []
   registerToolApprovalRoutes(app, {
     validAgent: () => true, configure: async () => {}, interruptAgent: async () => 0, resetAgentContext: () => {},
-    request: async (method) => { calls.push(`auto:${method}`); throw new Error('unexpected auto-start request') },
+    request: async () => { assert.fail('unexpected auto-start request') },
     requestIfGatewayHealthy: async (method, params) => {
-      calls.push(`passive:${method}`)
-      assert.deepEqual(params, { agentId: 'brandon', includePlugins: true })
-      return { groups: [{ id: 'core', tools: [] }] }
+      assert.equal(method, 'tools.catalog')
+      assert.equal(params.agentId, 'brandon')
+      catalogRequests.push(Boolean(params.includePlugins))
+      return { groups: [{ id: 'core', tools: [] }, ...(params.includePlugins ? [{ id: 'plugin', tools: [] }] : [])] }
     },
   })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   try {
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-catalog`)
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/party/agent/brandon/tool-catalog`
+    const response = await fetch(url)
     assert.equal(response.status, 200)
     const result = await response.json()
     assert.deepEqual(result.data.catalog.groups, [{ id: 'core', tools: [] }])
-    assert.deepEqual(calls, ['passive:tools.catalog'])
+    const expanded = await fetch(`${url}?includePlugins=true`)
+    assert.equal(expanded.status, 200)
+    assert.deepEqual((await expanded.json()).data.catalog.groups.map((group: { id: string }) => group.id), ['core', 'plugin'])
+    assert.deepEqual(catalogRequests, [false, true])
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
@@ -344,7 +349,7 @@ test('approvals validate decisions, preserve other agents, and synchronize host 
     assert.equal((await fetch(base + '/api/tool-approvals')).status, 200)
     assert.equal((await fetch(base + '/api/party/agent/missing/tool-catalog')).status, 404)
     assert.equal((await fetch(base + '/api/party/agent/brandon/tool-catalog')).status, 200)
-    assert.deepEqual(calls.at(-1), { method: 'tools.catalog', params: { agentId: 'brandon', includePlugins: true } })
+    assert.deepEqual(calls.at(-1), { method: 'tools.catalog', params: { agentId: 'brandon', includePlugins: false } })
     assert.equal((await post('/api/tool-approvals/pending-1/resolve', { decision: 'arbitrary' })).status, 400)
     assert.equal(calls.some((c) => c.method === 'exec.approval.resolve'), false)
     for (const decision of ['allow-once', 'allow-always', 'deny']) {

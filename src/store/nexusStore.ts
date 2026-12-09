@@ -11,7 +11,8 @@ import { CoordinationBus } from '../engine/CoordinationBus'
 import { MDSValidator } from '../engine/MDSValidator'
 import { DEFAULT_MISSION_DRAFT, SKILL_TREE, makeDormantState } from '../data/seeds'
 import { apiErrorMessage } from '../api/client'
-import { resolveInteractiveConsoleThinking } from './commandConsoleRuntimePolicy'
+import { resolveCommandConsoleThinking } from './commandConsoleRuntimePolicy'
+import { upsertAgentNarrative } from './agentNarrative'
 import {
   bufferedFromTurnPayload,
   modelIdFromParts,
@@ -1511,7 +1512,9 @@ export const useNexusStore = create<NexusState>()(
 
       const resolveRunPolicy = (aid: string, options: PromptRunOptions, promptText = '') => {
         const policy = get().agents.find((agent) => agent.id === aid)?.runtimePolicy
-        const thinking = options.thinking ?? (options.forceOpenClawRuntime === true ? resolveInteractiveConsoleThinking(promptText) : policy?.thinkingDefault ?? FAST_THINKING)
+        const thinking = options.forceOpenClawRuntime === true
+          ? resolveCommandConsoleThinking(aid, promptText, options.thinking)
+          : options.thinking ?? policy?.thinkingDefault ?? FAST_THINKING
         const fastMode = options.fastMode ?? policy?.fastModeDefault ?? FAST_MODE_DEFAULT
         const configuredTimeout = options.timeoutSeconds
           ?? (isLongWorkPrompt(promptText) ? Math.max(policy?.timeoutSeconds ?? 0, MISSION_DEFAULT_TIMEOUT_SECONDS) : policy?.timeoutSeconds)
@@ -2084,24 +2087,14 @@ export const useNexusStore = create<NexusState>()(
               }
               return
             }
-            if (event === 'commentary') {
-              const text = typeof data.text === 'string' ? redactActivityText(data.text, 4000) : ''
-              if (!text) return
+            if (event === 'commentary' || event === 'reasoning_summary') {
+              const next = upsertAgentNarrative(liveActivityEvents, event, data, () => crypto.randomUUID(), new Date().toISOString())
+              if (next === liveActivityEvents) return
               ensureLiveStarted('')
-              const itemId = typeof data.itemId === 'string' && data.itemId ? data.itemId.slice(0, 200) : 'preamble'
-              const dedupeKey = `commentary:${itemId}`
-              const existingIndex = liveActivityEvents.findIndex((entry) => entry.dedupeKey === dedupeKey)
-              if (existingIndex >= 0) {
-                liveActivityEvents = liveActivityEvents.map((entry, index) => index === existingIndex ? { ...entry, label: text } : entry)
-              } else {
-                const commentary: AgentActivityEvent = {
-                  id: crypto.randomUUID(), type: 'message.block', label: text,
-                  rawSource: 'gateway.agent.preamble', timestamp: new Date().toISOString(),
-                  severity: 'info', surface: 'chat', collapsed: false, dedupeKey,
-                }
-                liveActivityEvents = [...liveActivityEvents, commentary].slice(-MAX_ACTIVITY_EVENTS)
-              }
-              upsertLiveResponse('', true, Date.now() - start, true)
+              liveActivityEvents = next
+              // Coalesce token-speed narration using the same scheduler as
+              // answer deltas. Final/error settlement still flushes immediately.
+              streamResponseScheduler.push(accumulated)
               return
             }
             if (event === 'delta') {

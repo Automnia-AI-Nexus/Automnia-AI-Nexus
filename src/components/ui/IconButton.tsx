@@ -20,6 +20,8 @@ export function IconButton({
   className,
   title,
   'aria-label': ariaLabel,
+  'aria-disabled': ariaDisabled,
+  onClick,
   ...props
 }: IconButtonProps) {
   return (
@@ -29,6 +31,11 @@ export function IconButton({
       aria-label={ariaLabel}
       title={title ?? ariaLabel}
       {...props}
+      aria-disabled={ariaDisabled}
+      onClick={(event) => {
+        if (ariaDisabled === true || ariaDisabled === 'true') { event.preventDefault(); event.stopPropagation(); return }
+        onClick?.(event)
+      }}
     >
       <span className="dui-icon-button__glyph" aria-hidden="true">{icon}</span>
     </button>
