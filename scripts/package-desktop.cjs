@@ -2,8 +2,10 @@ const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { checkAppIconAssets } = require('./generate-app-icons.cjs')
 
 const root = path.resolve(__dirname, '..')
+checkAppIconAssets(root)
 const cacheRoot = path.join(root, '.cache')
 const electronCache = path.join(cacheRoot, 'electron')
 const builderCache = path.join(cacheRoot, 'electron-builder')
@@ -142,7 +144,7 @@ const requiredSigningArgs = platformSigningRequired
   : []
 const signingOverrideArgs = unsignedDirectoryPackage
   ? [
-      '--config.win.signAndEditExecutable=false',
+      '--config.win.signExecutable=false',
       ...(forwardedArgs.includes('--mac') ? ['--config.mac.identity=null', '--config.mac.notarize=false'] : []),
     ]
   : []

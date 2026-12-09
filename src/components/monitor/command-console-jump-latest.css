@@ -11,8 +11,10 @@ html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest {
   z-index: 2;
   inset: auto 16px 10px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   min-height: 36px;
   max-width: none;
   padding: 0;
@@ -28,7 +30,7 @@ html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button {
 
 .dy-chat-jump-reply {
   display: flex;
-  max-width: calc(100% - 112px);
+  max-width: 100%;
   align-items: center;
   justify-content: center;
   border: 0;
@@ -42,13 +44,11 @@ html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button {
 }
 
 html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button {
-  position: absolute;
-  top: 50%;
-  right: 0;
+  position: static;
   flex: none;
   min-height: 32px;
   padding-inline: 11px;
-  transform: translateY(-50%);
+  transform: none;
 }
 
 html.dui-pro-overhaul .dy-chat-transcript .dy-command-jump-latest__button:hover {

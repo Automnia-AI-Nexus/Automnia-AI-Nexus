@@ -14,7 +14,8 @@
 .dui-first-success li { display: flex; align-items: center; gap: .5rem; font-size: .875rem; color: #b7c2d1; }
 .dui-first-success li[data-complete=true] > span:first-child { color: var(--dui-status-success); }
 .dui-first-success li button { min-height: 2.5rem; text-align: start; text-decoration: underline; text-underline-offset: .2em; }
-.dui-navigation-tooltip { position: fixed; z-index: 10000; width: max-content; max-width: min(200px, calc(100vw - 16px)); padding: .65rem .8rem; color: #f1f5f9; background: #20262e; border: 1px solid #697789; border-radius: var(--dui-radius-control); box-shadow: 0 4px 16px #0008; pointer-events: none; font-size: .875rem; }
+.dui-navigation-tooltip { position: fixed; z-index: 10000; width: max-content; max-width: min(200px, calc(100vw - 16px)); padding: .5rem .85rem; color: #f1f5f9; background: #1b1e21; border: 1px solid #363b40; border-radius: 999px; box-shadow: 0 4px 16px #0008; pointer-events: none; font-size: .875rem; line-height: 1.35; }
+html.dui-pro-overhaul .dui-navigation-tooltip { border-radius: 999px !important; }
 .dui-empty-state { padding: 1.25rem; text-align: center; border: 1px solid rgb(255 255 255 / .13); border-radius: var(--dui-radius-panel); background: rgb(255 255 255 / .025); }
 .dui-empty-state > strong { display: block; color: #e2e8f0; font-size: .9375rem; }
 .dui-empty-state > p { margin-top: .5rem; color: #aebdce; font-size: .875rem; line-height: 1.6; }

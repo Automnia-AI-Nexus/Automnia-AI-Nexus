@@ -8,6 +8,13 @@ build/
 build/*
 !build/icon*.png
 !build/icon*.svg
+!build/icon.ico
+!build/icon.icns
+!build/icon-assets.json
+!build/trayTemplate.svg
+!build/trayTemplate.png
+!build/trayTemplate@2x.png
+!build/appx/
 !build/entitlements.mac.plist
 dist/
 dist-server/

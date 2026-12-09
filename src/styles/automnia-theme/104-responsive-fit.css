@@ -183,11 +183,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recr
     height: 100dvh !important;
   }
 
-  html.dui-pro-overhaul .dui-navigation-tooltip,
-  html.dui-pro-overhaul.dui-cohesive-ui .dui-navigation-tooltip {
-    display: none !important;
-  }
-
   html.dui-pro-overhaul .dy-agents-workspace.is-console-visible,
   html.dui-pro-overhaul.dui-cohesive-ui .dy-agents-workspace.is-console-visible {
     grid-template-columns:

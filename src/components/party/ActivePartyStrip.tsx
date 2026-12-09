@@ -91,9 +91,9 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
       <p className="sr-only" role="status" aria-live="polite">{partyAnnouncement}</p>
       <div className="active-party-head flex flex-wrap items-center justify-between gap-3 bg-white/[0.02] px-4 py-3">
         <div>
-          <h3 className="text-[13px] font-bold tracking-[-0.01em] text-slate-100">Active Party</h3>
+          <h3 className="text-[13px] font-bold tracking-[-0.01em] text-slate-100">Active Party <span className="active-party-count">{activePartyIds.length} / {PARTY_SLOT_COUNT}</span></h3>
           <p className="mt-0.5 text-[10px] font-medium text-slate-500/80">
-            Drag agents to add / reorder slots
+            Drag agents to arrange your team
           </p>
         </div>
         <div className="active-party-actions flex flex-wrap items-center gap-2">
@@ -127,6 +127,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                 <path d="m8 12 2.5 2.5L16.5 9" />
               </svg>
             )}
+            <span>{missionRunning ? 'Locked' : 'Confirm'}</span>
           </Button>
         </div>
       </div>
@@ -146,6 +147,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
               data-slot-card
               data-slot-index={slot}
               data-slot-state={agent ? 'occupied' : 'empty'}
+              data-drag-over={dragOverSlot === slot ? 'true' : undefined}
               data-rarity={agent?.rarity || 'empty'}
               data-dy-rarity={agent?.rarity || 'empty'}
               data-dy-slot-number={slot + 1}
@@ -202,7 +204,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                   className="party-slot-remove"
                   title={`Remove ${agent.name}`}
                 >
-                  x
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
                 </button>
               )}
 
@@ -239,8 +241,8 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                       <img
                         src={portraitSrc}
                         alt={agent.name}
-                        className="h-full w-full object-cover"
-                        style={agent.portraitFocusY != null ? { objectPosition: `center ${agent.portraitFocusY}%` } : { objectPosition: 'center 38%' }}
+                        className="party-portrait-image h-full w-full"
+                        style={{ objectPosition: `35% ${agent.portraitFocusY ?? 38}%` }}
                         onError={() => {
                           if (!portraitKey) return
                           setFailedPortraitKeys((current) => {
@@ -254,11 +256,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                       <AvatarFallback name={agent.name} />
                     )}
                   </div>
-                  <span className="party-agent-divider" aria-hidden="true" />
                   <div className="party-agent-info min-w-0">
-                    <span className="party-agent-kicker truncate" title={`${agent.behaviorProfile} · ${agent.className}`}>
-                      {agent.behaviorProfile} · {agent.className}
-                    </span>
                     <p className="party-agent-name truncate" title={agent.name}>{agent.name}</p>
                     <p className="party-agent-role truncate" title={agent.role} aria-label={`Role: ${agent.role}`}>{agent.role}</p>
                     <p className="party-agent-model truncate" title={modelDetails?.title || 'Model not configured'}>
@@ -266,11 +264,11 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                     </p>
                     <div className="party-agent-footer">
                       {agent.rarity && (
-                        <span className={`party-rarity-badge ${rarityClass}`}>
-                          {agent.rarity === 'legendary' ? '★ ' : ''}{agent.rarity}{agent.rarity === 'legendary' ? ' ★' : ''}
+                        <span className={`party-rarity-badge ${rarityClass}`} title={agent.rarity} aria-label={agent.rarity}>
+                          <span aria-hidden="true" />
                         </span>
                       )}
-                      <span className="party-agent-level">Lv {agent.level} · {agent.unlockedSkills.length} skills</span>
+                      <span className="party-agent-level">Lv. {agent.level} · {agent.unlockedSkills.length} skill{agent.unlockedSkills.length === 1 ? '' : 's'}</span>
                       <span className="party-agent-slot-number" aria-label={`Party slot ${slot + 1}`} title={`Party slot ${slot + 1}`}>
                         {slot + 1}
                       </span>
@@ -284,7 +282,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
                       Slot {slot + 1}
                     </p>
                     <p className="mt-1 text-[10px] font-medium text-slate-600">
-                      {dragOverSlot === slot ? 'Drop here' : 'Open'}
+                      {dragOverSlot === slot ? 'Drop agent here' : 'Available'}
                     </p>
                   </div>
                 </div>

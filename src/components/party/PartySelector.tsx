@@ -34,8 +34,8 @@ const gridClassByMode: Record<AgentDisplayMode, string> = {
 
 const FLOW_GRID_MODES = new Set<AgentDisplayMode>(['grid8', 'grid10'])
 const EXTERNAL_CHANNEL_RUNNING_WINDOW_MS = 90_000
-const CYAN_SELECT_CHEVRON_STYLE = {
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 24 24' fill='none' stroke='%2367e8f9' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
+const SELECT_CHEVRON_STYLE = {
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%239aa9a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
   backgroundRepeat: 'no-repeat',
   backgroundPosition: 'right 8px center',
 } as const
@@ -200,7 +200,7 @@ export function PartySelector() {
   const deferredSearchQuery = useDeferredValue(searchQuery)
   const [sortKey, setSortKey] = useState<SortKey>(prefs.sortKey || 'party')
   const [pinnedAgentIds, setPinnedAgentIds] = useState<string[]>(prefs.pinnedAgentIds)
-  const [pinnedOnly, setPinnedOnly] = useState(false)
+  const [pinnedFilterRequested, setPinnedOnly] = useState(false)
   const [rarityFilter, setRarityFilter] = useState<AgentRarity | 'all'>(prefs.rarityFilter || 'all')
   const [displayMode, setDisplayMode] = useState<AgentDisplayMode>(prefs.displayMode || 'grid8')
   const [overlayPreset, setOverlayPreset] = useState<AgentOverlayPreset>(prefs.overlayPreset)
@@ -223,6 +223,7 @@ export function PartySelector() {
   const selectedAgentSet = useMemo(() => new Set(selectedAgentIds), [selectedAgentIds])
   const pinnedAgentSet = useMemo(() => new Set(pinnedAgentIds), [pinnedAgentIds])
   const pinnedAgentCount = useMemo(() => agents.filter((agent) => pinnedAgentSet.has(agent.id)).length, [agents, pinnedAgentSet])
+  const pinnedOnly = pinnedFilterRequested && pinnedAgentCount > 0
   const busyAgentSet = useMemo(() => new Set([
     ...busyAgentIds,
     ...activeExternalChannelAgentIds(runtimeStatus),
@@ -300,8 +301,8 @@ export function PartySelector() {
     [filtered, pageSize, safePage],
   )
   const agentCountLabel = filtered.length === agents.length
-    ? `${filtered.length} agents`
-    : `${filtered.length}/${agents.length} agents`
+    ? `${filtered.length} agent${filtered.length === 1 ? '' : 's'}`
+    : `${filtered.length} of ${agents.length} agents`
 
   useEffect(() => {
     saveRegistryPreferences({ displayMode, overlayPreset, rarityColorsEnabled, rarityFilter, sortKey, pinnedAgentIds })
@@ -311,7 +312,8 @@ export function PartySelector() {
     setPinnedAgentIds((current) => current.includes(agentId)
       ? current.filter((id) => id !== agentId)
       : [...current, agentId])
-  }, [])
+    if (pinnedAgentSet.has(agentId) && pinnedAgentCount === 1) setPinnedOnly(false)
+  }, [pinnedAgentCount, pinnedAgentSet])
 
   useEffect(() => {
     const syncPreferences = (event?: Event) => {
@@ -410,8 +412,8 @@ export function PartySelector() {
         title="Agent Registry"
         className="flex min-h-0 flex-col"
         action={
-          <div className="agent-registry-pager flex translate-y-2 items-center gap-1.5">
-            <button
+          <div className="agent-registry-pager flex items-center gap-1.5">
+            {totalPages > 1 && <button
               type="button"
               aria-label="Previous page"
               disabled={safePage <= 0}
@@ -419,11 +421,12 @@ export function PartySelector() {
               className="agent-registry-pager-btn inline-flex size-7 items-center justify-center rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] text-xs text-cyan-200 transition hover:border-[#4cb5d1]/55 hover:bg-[#08090c] disabled:cursor-not-allowed disabled:opacity-25"
             >
               ◂
-            </button>
+            </button>}
             <span className="agent-registry-pager-count rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-cyan-100 tabular-nums">
               {agentCountLabel}
+              {totalPages > 1 && <span className="agent-registry-page-position"> · {safePage + 1} / {totalPages}</span>}
             </span>
-            <button
+            {totalPages > 1 && <button
               type="button"
               aria-label="Next page"
               disabled={safePage >= totalPages - 1}
@@ -431,7 +434,7 @@ export function PartySelector() {
               className="agent-registry-pager-btn inline-flex size-7 items-center justify-center rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] text-xs text-cyan-200 transition hover:border-[#4cb5d1]/55 hover:bg-[#08090c] disabled:cursor-not-allowed disabled:opacity-25"
             >
               ▸
-            </button>
+            </button>}
           </div>
         }
       >
@@ -455,7 +458,7 @@ export function PartySelector() {
               aria-label="Search agents"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by name, role, keyword…"
+              placeholder="Search agents by name or role…"
               spellCheck={false}
               className="w-full py-2 pl-9 pr-8 text-[11px] font-medium outline-none transition"
             />
@@ -493,11 +496,11 @@ export function PartySelector() {
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as SortKey)}
               className="px-2.5 py-1.5 pr-7 text-[10px] font-semibold outline-none transition cursor-pointer appearance-none"
-              style={CYAN_SELECT_CHEVRON_STYLE}
+              style={SELECT_CHEVRON_STYLE}
             >
-              <option value="party">Party First</option>
-              <option value="level">Level ↓</option>
-              <option value="name">A–Z</option>
+              <option value="party">Party first</option>
+              <option value="level">Highest level</option>
+              <option value="name">Name A–Z</option>
               <option value="rarity">Rarity</option>
             </select>
 
@@ -507,16 +510,16 @@ export function PartySelector() {
               value={rarityFilter}
               onChange={(e) => setRarityFilter(e.target.value as AgentRarity | 'all')}
               className="px-2.5 py-1.5 pr-7 text-[10px] font-semibold outline-none transition cursor-pointer appearance-none"
-              style={CYAN_SELECT_CHEVRON_STYLE}
+              style={SELECT_CHEVRON_STYLE}
             >
-              <option value="all">All</option>
+              <option value="all">All rarities</option>
               <option value="legendary">Legendary</option>
               <option value="epic">Epic</option>
               <option value="rare">Rare</option>
               <option value="common">Common</option>
             </select>
 
-            <div data-agent-view-switch className="flex">
+            <div data-agent-view-switch className="flex" role="group" aria-label="Agent display mode">
               {DISPLAY_MODES.map((mode) => (
                 <button
                   key={mode.id}
@@ -526,12 +529,6 @@ export function PartySelector() {
                   type="button"
                   title={mode.hint}
                   onClick={() => setDisplayMode(mode.id)}
-                  onPointerUp={(event) => {
-                    if (event.button === 0) setDisplayMode(mode.id)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') setDisplayMode(mode.id)
-                  }}
                   className={`px-2.5 py-1.5 text-[9px] font-black uppercase tracking-[0.10em] transition ${
                     displayMode === mode.id
                       ? 'text-cyan-100'
@@ -547,7 +544,7 @@ export function PartySelector() {
         </div>
 
         {/* Status line */}
-        <p data-agent-status className="mb-3 text-[10px] font-medium text-cyan-300/80 tracking-[0.02em]">
+        {(searchQuery || rarityFilter !== 'all' || pinnedOnly) && <p data-agent-status role="status" className="mb-3 text-[10px] font-medium text-cyan-300/80 tracking-[0.02em]">
           {searchQuery ? (
             <>
               {filtered.length} match{filtered.length !== 1 ? 'es' : ''} for "{searchQuery}"
@@ -558,12 +555,15 @@ export function PartySelector() {
             </>
           )}
           {pinnedOnly && <span className="ml-2 text-amber-100/75">Pinned favorites</span>}
-        </p>
+        </p>}
 
         {/* Empty state */}
         {filtered.length === 0 ? (
-          <div className="grid h-32 place-items-center rounded-xl border border-dashed border-white/[0.06] bg-white/[0.01]">
-            <p className="text-center text-[11px] font-medium text-slate-500">{pinnedOnly ? 'No pinned agents match these filters. Use the star on an agent card to pin a favorite.' : 'No agents match your search'}</p>
+          <div className="agent-registry-empty grid h-32 place-items-center rounded-xl border border-dashed border-white/[0.06] bg-white/[0.01]">
+            <div>
+              <p>{pinnedOnly ? 'No pinned agents match these filters.' : 'No agents match your search.'}</p>
+              <button type="button" onClick={() => { setSearchQuery(''); setRarityFilter('all'); setPinnedOnly(false) }}>Clear filters</button>
+            </div>
           </div>
         ) : (
           <div

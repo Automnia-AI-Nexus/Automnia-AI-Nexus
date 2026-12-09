@@ -48,8 +48,9 @@ const operatorExperience = read('src/styles/automnia-theme/100-operator-experien
 assert.match(shell, /className="dy-skip-link" href="#automnia-main"/, 'shell should expose a keyboard skip link')
 assert.match(shell, /<main id="automnia-main" tabIndex=\{-1\}/, 'workspace should use a focusable main landmark')
 assert.match(shell, /<nav className="dy-human-nav flex flex-col" aria-label="Primary navigation">/, 'primary navigation should be named')
-assert.match(shell, /dy-human-rail-head--lockup/, 'sidebar should host the full Automnia logo lockup')
-assert.match(shell, /className="dy-human-rail-lockup"/, 'sidebar logo should use the full lockup image')
+assert.match(shell, /<GatewayStartupIndicator active=\{showGatewayStartup\}/, 'sidebar should show the brand only for gateway startup')
+assert.doesNotMatch(shell, /dy-human-rail-head--lockup/, 'sidebar should not reserve a permanent logo header')
+assert.match(read('src/components/layout/GatewayStartupIndicator.tsx'), /automnia-ai-nexus-emblem-v2\.png/, 'startup activity should use the Automnia emblem')
 assert.match(shell, /id=\{`nexus-nav-\$\{t\.id\}`\}/, 'workspace navigation should expose stable ids for automation')
 const primaryRailBlock = shell.slice(
   shell.indexOf('<nav className="dy-human-nav flex flex-col" aria-label="Primary navigation">'),
@@ -117,7 +118,6 @@ assert.match(polish, /\.dy-workspace-context\[data-workspace="missions"\]/, 'mis
 assert.match(polish, /\.dy-workspace-context__state\[data-state="offline"\]/, 'offline runtime state should remain visually distinct')
 assert.match(polish, /\.app-bg > \.dy-app-main[\s\S]*width: 100vw !important/, 'desktop shell should fill the available viewport width')
 assert.doesNotMatch(polish, /\.app-bg > \.dy-app-main[\s\S]*width: min\(100%, 1780px\)/, 'desktop shell should not cap wide windows')
-assert.match(polish, /\.dy-human-rail-head--lockup[\s\S]*min-height: 98px/, 'sidebar lockup should reserve space for the full logo')
 assert.match(polish, /\.dy-workspace-context__meta[\s\S]*flex-direction: column/, 'workspace status controls should live in the tab header')
 assert.ok(theme.includes(productionPolishImport), 'production polish must remain in the theme cascade')
 assert.ok(theme.includes(referenceScreenshotImport), 'reference screenshot polish must remain in the theme cascade')
@@ -211,6 +211,8 @@ assert.deepEqual(layersAfterTypography, [
   { order: 167, name: 'phosphor-controls' },
   { order: 168, name: 'ui-moments' },
   { order: 169, name: 'ui-moments-workspaces' },
+  { order: 171, name: 'agents-refinement' },
+  { order: 170, name: 'window-layout' },
 ], 'global automnia theme layers should remain in the reviewed cascade order')
 assert.doesNotMatch(theme, /99-mission-quiet-redesign/, 'mission quiet redesign should no longer be a global late layer')
 assert.ok(
@@ -232,8 +234,8 @@ assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImpo
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
 assert.ok(
-  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/169-ui-moments-workspaces.css';",
-  'UI Moments workspace polish must remain the final shared theme layer',
+  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/170-window-layout.css';",
+  'window geometry must follow the shared workspace theme layers',
 )
 assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
 assert.match(responseActivityTimeline, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/162-agent-response-activity\.css['"]/, 'agent activity styles should load with the deferred chat timeline')
