@@ -186,6 +186,13 @@ test('structured Telegram messages keep long bodies and may mention internal UI 
   assert.equal(service.summarizeGatewayActivity([entry!]).events.length, 1)
 })
 
+test('history normalization redacts legacy credentials without truncating stored message bodies', () => {
+  const { service } = createService()
+  const entry = service.normalizeGatewayLedgerEntry({ id: 44, timestamp: new Date(fixedNow).toISOString(), stream: 'channel', channel: 'telegram', direction: 'inbound', message: `${'Full report details. '.repeat(100)} token=secret-legacy` }, 0)
+  assert.ok(entry && entry.message.length > 640)
+  assert.doesNotMatch(entry.message, /secret-legacy/u)
+})
+
 test('pushGatewayLog suppresses routine approval polling diagnostics', () => {
   const { ledger, service } = createService()
 

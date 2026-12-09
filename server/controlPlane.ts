@@ -4545,10 +4545,17 @@ const gatewayActivityFeedService = createGatewayActivityFeedService({
   readGatewayLedgerSnapshot: readRuntimeGatewayLedgerSnapshot,
   dedupeGatewayLogEntries,
   isRuntimeMonitorEntryVisible,
-  readChannelHistory: (limit, query) => runtimeLedgerStore.readGatewayChannelHistory(limit, {
-    ...query,
-    ...(runtimeMonitorClearedAtMs > 0 ? { since: new Date(runtimeMonitorClearedAtMs).toISOString() } : {}),
-  }),
+  readChannelHistory: async (limit, query) => {
+    const page = await runtimeLedgerStore.readGatewayChannelHistory(limit, {
+      ...query,
+      ...(runtimeMonitorClearedAtMs > 0 ? { since: new Date(runtimeMonitorClearedAtMs).toISOString() } : {}),
+    })
+    return {
+      ...page,
+      entries: page.entries.map((entry, index) => gatewayLogService.normalizeGatewayLedgerEntry(entry, index))
+        .filter((entry): entry is GatewayLogEntry => Boolean(entry)),
+    }
+  },
   syncChannelHistory: async () => {
     const [gatewayEntries, channelEntries] = await Promise.all([
       gatewayLogService.readExternalGatewayLogEntries(1000),
