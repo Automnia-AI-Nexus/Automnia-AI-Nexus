@@ -1,3 +1,4 @@
+import '../../styles/automnia-theme/137-agent-settings.css'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { AgentToolPicker } from './AgentToolPicker'
 import { AgentWebSearchStatus } from './AgentWebSearchStatus'

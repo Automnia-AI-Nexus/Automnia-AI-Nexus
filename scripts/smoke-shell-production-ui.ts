@@ -137,6 +137,8 @@ assert.ok(theme.includes(agentCard3dImport), 'Agent Card 3D must remain in the t
 assert.ok(theme.includes(runtimeNoticesImport), 'Runtime notices must remain in the theme cascade')
 assert.ok(theme.includes(responsiveViewportImport), 'Responsive viewport accommodations must remain in the theme cascade')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card treatment must remain in the theme cascade')
+assert.match(theme, /@layer agent-settings;/, 'agent settings layer priority must be established before the editor loads')
+assert.match(agentEditorModal, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/137-agent-settings\.css['"]/, 'agent settings styles must load with the editor')
 const themeLayerImports = [...theme.matchAll(/@import '\.\/styles\/automnia-theme\/(\d+)-([^']+)\.css';/g)]
 const layersAfterTypography = themeLayerImports
   .map((match) => ({ order: Number(match[1]), name: match[2] }))
@@ -181,7 +183,6 @@ assert.deepEqual(layersAfterTypography, [
   { order: 134, name: 'settings-missions-polish' },
   { order: 135, name: 'agent-card-surface' },
   { order: 136, name: 'product-usability' },
-  { order: 137, name: 'agent-settings' },
   { order: 138, name: 'agent-card-modern' },
   { order: 139, name: 'agent-chat-modern' },
   { order: 140, name: 'active-party-graphite' },
@@ -231,7 +232,7 @@ assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImpo
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
 assert.ok(
-  theme.trimEnd().endsWith("@import './styles/automnia-theme/169-ui-moments-workspaces.css';"),
+  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/169-ui-moments-workspaces.css';",
   'UI Moments workspace polish must remain the final shared theme layer',
 )
 assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
