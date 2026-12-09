@@ -24,6 +24,7 @@ import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } f
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { CopyResponseButton } from './CopyResponseButton'
 import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
+import { buildWorkParts, type WorkPart } from './agentWorkTimeline'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
@@ -560,6 +561,11 @@ const ResponseMessage = memo(function ResponseMessage({
   const isWorkingStatus = /\bworking\b/i.test(statusText)
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
   const hasActivity = (entry.activity || []).some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
+  const activityParts = useMemo(() => buildWorkParts(entry.activity || []), [entry.activity])
+  const latestProgressUpdate = useMemo<WorkPart | undefined>(
+    () => [...activityParts].reverse().find((part) => part.kind === 'commentary'),
+    [activityParts],
+  )
   const responseDetailsTitle = [
     firstTokenLabel ? `First output: ${firstTokenLabel}` : '',
     entry.tokenCountEstimate && entry.tokenCountEstimate > 0 ? 'Usage metered in Automnia credits' : '',
@@ -627,6 +633,16 @@ const ResponseMessage = memo(function ResponseMessage({
           {hasContent && <CopyResponseButton text={replyText} />}
         </div>
       </div>
+
+      {entry.streaming && !hasContent && latestProgressUpdate?.kind === 'commentary' && (
+        <div className="dy-work-timeline__commentary" aria-label={`${displayName} latest progress`}>
+          <StreamedResponseMarkdown
+            text={latestProgressUpdate.text}
+            animate={false}
+            streaming={latestProgressUpdate === activityParts.at(-1)}
+          />
+        </div>
+      )}
 
       {!entry.streaming && workedMs > 0 ? (
         <details className="dy-work-duration">

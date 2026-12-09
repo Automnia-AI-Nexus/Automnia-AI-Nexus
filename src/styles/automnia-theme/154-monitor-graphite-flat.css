@@ -1,4 +1,14 @@
 /* Match Monitor's menu and workspace surfaces to the flat graphite Agent Chat UI. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="monitor"] .dy-cron-panel-header {
+  flex-wrap: wrap !important; gap: 10px !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="monitor"] .dy-cron-panel-summary {
+  min-width: 0; max-width: 100%; flex-wrap: wrap !important; justify-content: flex-start !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="monitor"] .dy-cron-panel-summary > * {
+  flex-shrink: 0;
+}
+
 html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] {
   color: #d5d9dc !important;
 }

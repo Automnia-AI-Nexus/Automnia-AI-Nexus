@@ -120,8 +120,9 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
       existing.timestamp ||= event.timestamp
       existing.command ||= command
       existing.input ||= value(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
-      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
-      existing.output = value(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
+      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
+      // Late start/replay frames must not replace a terminal result with stale output.
+      if (!existing.finished || finished) existing.output = detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
       existing.failed ||= failed
       existing.finished ||= finished
       existing.truncated ||= payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandOutputTruncated === true || payload.commandTruncated === true

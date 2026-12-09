@@ -1670,7 +1670,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   return (
     <section ref={settingsRoot} data-dui-panel="settings" data-ui-revision="settings-v2" className="dui-settings-panel dui-settings-redesign dui-settings-polished">
       <header className="dui-settings-topbar">
-        <div><h2>Settings</h2></div>
+        <div><h2>Preferences</h2></div>
         <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
       </header>
 
@@ -1695,7 +1695,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <div data-workspace-scroll="settings" className="dui-settings-content">
           {normalizedSearch && <div className="dui-settings-results"><strong>Search all settings</strong><span>Results for “{searchQuery.trim()}”</span></div>}
           <SettingsSearchMatches query={searchQuery} root={settingsRoot} />
-          {visibleSections.length ? visibleSections.map((section) => <div key={section} data-search-section-name={section} data-search-section-keywords={SETTINGS_SECTIONS.find((entry) => entry.id === section)?.keywords}>{renderSection(section)}</div>) : <div className="dui-settings-empty"><SettingsGlyph name="appearance" /><strong>No settings found</strong><span>Try “voice”, “chat”, “mission”, “contrast”, or “agents”.</span><button type="button" onClick={() => setSearchQuery('')}>Clear search</button></div>}
+          {visibleSections.length ? visibleSections.map((section) => <div key={section} data-search-section-name={section} data-search-section-label={SETTINGS_SECTIONS.find((entry) => entry.id === section)?.label} data-search-section-keywords={SETTINGS_SECTIONS.find((entry) => entry.id === section)?.keywords}>{renderSection(section)}</div>) : <div className="dui-settings-empty"><SettingsGlyph name="appearance" /><strong>No settings found</strong><span>Try “voice”, “chat”, “mission”, “contrast”, or “agents”.</span><button type="button" onClick={() => setSearchQuery('')}>Clear search</button></div>}
         </div>
       </div>
     </section>

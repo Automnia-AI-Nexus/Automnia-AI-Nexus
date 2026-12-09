@@ -84,6 +84,14 @@ test('marks a tool complete from its result frame while other tools stay active'
   assert.equal(parts[0].group.items[0].output, 'Contents')
 })
 
+test('result frames retain file_path targets when the start frame has none', () => {
+  const parts = buildWorkParts([
+    event('start', 'file.started', { toolId: 'read' }),
+    event('finish', 'file.finished', { toolId: 'read', file_path: 'src/App.tsx', output: 'Contents' }),
+  ])
+  assert.equal(parts[0].kind === 'group' && parts[0].group.items[0].target, 'src/App.tsx')
+})
+
 test('filters Gateway setup chatter but retains agent progress and actual work', () => {
   const events = [
     event('gateway', 'gateway.admission', {}, 'Gateway admission: preparing Gateway runtime'),

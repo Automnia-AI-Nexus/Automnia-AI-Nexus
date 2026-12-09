@@ -24,6 +24,6 @@ test('model autosave retains drafts through auth refresh and retries after OAuth
   assert.match(source, /const retryPendingModelSave = async \(\) =>/)
   assert.match(source, /await retryPendingModelSave\(\)/)
   assert.match(source, /agent\.model\?\.primary/)
-  assert.match(source, /applyAgentConfigPayload\(agentId,cached\.value\)/)
-  assert.match(source, /applyAgentConfigPayload\(agentId,result\.data\.config\)/)
+  assert.match(source, /applyAgentConfigPayload\(agentId,cached\.value,\{skipDirty:true\}\)/)
+  assert.match(source, /applyAgentConfigPayload\(agentId,result\.data\.config,\{skipDirty:true\}\)/)
 })

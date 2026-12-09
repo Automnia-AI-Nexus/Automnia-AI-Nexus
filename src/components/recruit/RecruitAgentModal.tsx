@@ -1053,6 +1053,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
   const authRefreshKeyRef = useRef('')
   const templateRequestIdRef = useRef(0)
+  const initializedOpenRef = useRef(false)
+  const closeTimerRef = useRef<number | undefined>(undefined)
 
   const [name, setName] = useState('')
   const [agentId, setAgentId] = useState('')
@@ -1260,7 +1262,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   })
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      initializedOpenRef.current = false
+      return
+    }
+    // Live roster updates must never wipe an in-progress recruitment draft.
+    if (initializedOpenRef.current) return
+    initializedOpenRef.current = true
     const option = behaviorOption('executor')
     setName('')
     setAgentId('')
@@ -1295,8 +1303,11 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setResourceFiles(defaultRecruitResourceFiles())
     setStatus('')
     setStatusTone('neutral')
-    window.setTimeout(() => nameRef.current?.focus(), 40)
+    const focusTimer = window.setTimeout(() => nameRef.current?.focus(), 40)
+    return () => window.clearTimeout(focusTimer)
   }, [activePartyIds.length, isOpen])
+
+  useEffect(() => () => window.clearTimeout(closeTimerRef.current), [isOpen])
 
   useEffect(() => {
     if (!isOpen || filesTouched) return
@@ -1819,7 +1830,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       toolsPolicy: policy.mode === 'full'
         ? { profile: 'full', allow: [], deny: [] }
         : { profile: 'full', allow: policyToolList(policy.allow), deny: policyToolList(policy.deny) },
-      addToParty,
+      addToParty: addToParty && partyRoom,
       templateId: selectedTemplate?.id,
       templateName: selectedTemplate?.name,
       templateSource: selectedTemplate?.relativePath,
@@ -1843,7 +1854,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       const warnings = [...result.warnings, ...(avatarWarning ? [avatarWarning] : [])]
       setStatusTone(warnings.length ? 'neutral' : 'success')
       setStatus(warnings.length ? `Created ${result.agentId}. ${warnings.join(' ')}` : `Created ${result.agentId} with ${fileOrder.length} markdown files.`)
-      window.setTimeout(onClose, warnings.length ? 1500 : 800)
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = window.setTimeout(onClose, warnings.length ? 1500 : 800)
     } catch (error) {
       setStatusTone('error')
       setStatus(error instanceof Error ? error.message : String(error))
@@ -2112,7 +2124,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                             </section>
                           </div>
                         </section>
-                        <section className="dui-recruit-section"><SectionTitle icon="capabilities" label="Capabilities and party" meta={`${enabledCapabilities.length} enabled`} /><div className="dui-recruit-capability-grid">{CAPABILITY_OPTIONS.map((option) => <label key={option.key} className="dui-recruit-capability" title={option.detail}><input type="checkbox" aria-label={`${option.label}. ${option.detail}`} checked={capabilities[option.key]} onChange={(event) => setCapabilities((current) => ({ ...current, [option.key]: event.target.checked }))} /><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}</div><label className="dui-recruit-toggle"><input type="checkbox" checked={addToParty} disabled={!partyRoom} onChange={(event) => setAddToParty(event.target.checked)} /><span>{partyRoom ? 'Add to active party' : 'Active party is full'}</span></label></section>
+                        <section className="dui-recruit-section"><SectionTitle icon="capabilities" label="Capabilities and party" meta={`${enabledCapabilities.length} enabled`} /><div className="dui-recruit-capability-grid">{CAPABILITY_OPTIONS.map((option) => <label key={option.key} className="dui-recruit-capability" title={option.detail}><input type="checkbox" aria-label={`${option.label}. ${option.detail}`} checked={capabilities[option.key]} onChange={(event) => setCapabilities((current) => ({ ...current, [option.key]: event.target.checked }))} /><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}</div><label className="dui-recruit-toggle"><input type="checkbox" checked={addToParty && partyRoom} disabled={!partyRoom} onChange={(event) => setAddToParty(event.target.checked)} /><span>{partyRoom ? 'Add to active party' : 'Active party is full'}</span></label></section>
                         <div className="dui-recruit-lane-summary"><span><small>Template</small><strong>{selectedTemplate?.name || 'Blank defaults'}</strong></span><span><small>Permissions</small><strong>{policy.mode === 'full' ? 'Full access' : 'Ask for approval'}</strong></span><span><small>Files ready</small><strong>{fileOrder.length} markdown files</strong></span></div>
                       </div>
                     )}
