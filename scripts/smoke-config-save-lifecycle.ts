@@ -13,6 +13,7 @@ const store = read('src/store/nexusStore.ts')
 const runtimeProjectionState = read('src/store/runtimeProjectionState.ts')
 const editor = read('src/components/editor/AgentEditorModal.tsx')
 const modelSelector = read('src/components/party/ModelSelectorModal.tsx')
+const modelSelectorCatalog = read('src/components/party/modelSelectorCatalog.ts')
 const providerAuth = read('src/components/auth/ProviderAuthModal.tsx')
 const packageJson = JSON.parse(read('package.json')) as { scripts?: Record<string, string> }
 
@@ -71,7 +72,8 @@ assert.match(editor, /expectedRevision:resourceRevisionsRef/, 'agent file saves 
 assert.match(providerAuthApi, /export function saveProviderApiKey/, 'provider auth API module must expose provider key saves')
 assert.match(providerAuthApi, /apiRequest\(`\/api\/auth\/providers\/\$\{encodeURIComponent\(provider\)\}`/, 'provider auth API module saves must use the canonical API client')
 assert.match(editor, /saveProviderApiKey\(authModalProvider\.provider, apiKey\)/, 'agent editor provider auth saves must use the provider auth API module')
-assert.match(modelSelector, /apiRequest/, 'model selector requests must use the canonical API client')
+assert.match(modelSelector, /fetchModelSelectorModels/, 'model selector requests must use the shared catalog reader')
+assert.match(modelSelectorCatalog, /apiRequest/, 'model catalog requests must use the canonical API client')
 assert.doesNotMatch(modelSelector, /fetch\(/, 'model selector must not bypass the canonical API client')
 assert.match(providerAuthApi, /fetchProviderAuthStatuses[\s\S]*apiRequest<ProviderAuthStatusesPayload>/, 'provider auth status requests must use the canonical API client')
 assert.match(providerAuth, /fetchProviderAuthStatuses/, 'provider auth modal requests must use the provider auth API module')
