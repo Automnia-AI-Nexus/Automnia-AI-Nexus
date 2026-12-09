@@ -1,4 +1,5 @@
 import type { AgentActivityEvent } from '../../types/nexus'
+import { formatPublicProgress } from '../../utils/publicAgentProgress'
 
 export type WorkOutcome = 'active' | 'done' | 'failed' | 'cancelled' | 'skipped'
 export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
@@ -27,10 +28,19 @@ function isStatusEvent(type: string) {
 }
 
 function isSetupStatus(value: string) {
-  return /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent started working|tool work started)\.?$/i.test(value)
+  return isInternalWorkStatus(value) || /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent session is preparing|agent started working|tool work started)\.?$/i.test(value)
     || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b/i.test(value)
     || /^(?:i(?:'ll| will) (?:get started|take a look|look into that|begin|start working)|let me (?:get started|take a look|look into that|begin|start))\.?$/i.test(value)
     || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat|gateway (?:turn )?admission|preparing (?:the )?(?:agent )?workspace|preparing (?:the )?gateway runtime|gateway.{0,80}(?:startup|turn admission|admission|initiali[sz](?:e|ing|ation)|preparing))\b/i.test(value)
+}
+
+function isInternalWorkStatus(text: string) {
+  return /\b(?:run_status|(?:is )?working in (?:usage|assistant|item|lifecycle|heartbeat))\b/i.test(text)
+}
+
+function isTelemetryEvent(event: AgentActivityEvent) {
+  const stream = event.payload?.stream
+  return typeof stream === 'string' && ['usage', 'run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(stream.toLowerCase())
 }
 
 function isToolNarration(value: string) {
@@ -44,13 +54,46 @@ export function statusUpdatesForWork(events: AgentActivityEvent[], progressLines
   const meaningfulProgress = progress.filter((line) => !isSetupStatus(line))
   const source = meaningfulProgress.length
     ? meaningfulProgress
-    : events.filter((event) => isStatusEvent(event.type.toLowerCase())).map((event) => event.label.trim()).filter(Boolean)
+    : events.filter((event) => isStatusEvent(event.type.toLowerCase()) && !isTelemetryEvent(event)).map((event) => event.label.trim()).filter(Boolean)
   const updates = source.filter((line) => !isSetupStatus(line) && !isToolNarration(line))
   return updates.filter((line, index) => index === 0 || line !== updates[index - 1]).slice(-12)
 }
 
 export function latestWorkStatus(events: AgentActivityEvent[], progressLines: string[]): string {
   return statusUpdatesForWork(events, progressLines).at(-1) || 'The agent is working on your request.'
+}
+
+function compactStatus(text: string, limit = 500) {
+  const plain = text.replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/\[([^\]\n]+)\]\([^\s)]+\)/g, '$1').replace(/\s+/g, ' ').trim()
+  return plain.length > limit ? `${plain.slice(0, limit - 1).trimEnd()}…` : plain
+}
+
+/** The live heading describes public intent; protocol telemetry never becomes narration. */
+export function currentWorkStatus(parts: WorkPart[], updates: string[], writing: boolean, agentName: string, liveLabel = '') {
+  const commentary = parts.slice().reverse().find(part => part.kind === 'commentary')
+  let pending: { item: WorkItem; kind: WorkGroup['kind'] } | undefined
+  let approval: typeof pending
+  for (const part of parts) {
+    if (part.kind !== 'group') continue
+    for (const item of part.group.items) {
+      if (item.finished) continue
+      pending = { item, kind: part.group.kind }
+      if (part.group.kind === 'approvals') approval = pending
+    }
+  }
+  const work = approval || pending
+  const phase = work?.kind || (writing ? 'writing' : 'thinking')
+  if (approval) return { text: 'Waiting for approval', kind: 'approval', phase }
+  if (writing) return { text: 'Writing response', kind: 'writing', phase }
+  if (commentary?.kind === 'commentary') return { text: compactStatus(formatPublicProgress(commentary.text)), kind: 'commentary', phase, narrativeId: commentary.id }
+  if (work) {
+    const subject = work.item.command || work.item.target
+    return { text: compactStatus(`${work.item.action}${subject ? ` · ${subject}` : ''}`, 180), kind: 'work', phase }
+  }
+  const status = statusWithoutAgentName(updates.at(-1) || liveLabel, agentName)
+  if (status && !isSetupStatus(status)) return { text: compactStatus(formatPublicProgress(status)), kind: 'status', phase }
+  return { text: parts.length ? 'Working' : 'Thinking', kind: 'thinking', phase }
 }
 
 function value(payload: Record<string, unknown>, ...keys: string[]) {
@@ -62,7 +105,7 @@ export function workEventOutcome(event: AgentActivityEvent): WorkOutcome {
   const type = event.type.toLowerCase()
   const state = value(event.payload || {}, 'state', 'status', 'phase').toLowerCase()
   const exitCode = event.payload?.exitCode ?? event.payload?.exit_code
-  if (event.severity === 'error' || event.payload?.ok === false || (typeof exitCode === 'number' && exitCode !== 0) || /\.(?:error|fail|failed|failure|blocked|denied)$/.test(type) || /^(?:error|fail|failed|failure|blocked|denied)$/.test(state)) return 'failed'
+  if (event.severity === 'error' || event.payload?.ok === false || event.payload?.isError === true || (typeof exitCode === 'number' && exitCode !== 0) || /\.(?:error|fail|failed|failure|blocked|denied)$/.test(type) || /^(?:error|fail|failed|failure|blocked|denied)$/.test(state)) return 'failed'
   if (/\.(?:cancelled|canceled|aborted)$/.test(type) || /^(?:cancelled|canceled|aborted)$/.test(state)) return 'cancelled'
   if (/\.skipped$/.test(type) || state === 'skipped') return 'skipped'
   if (/\.(?:finished|complete|completed|done|succeeded|success|allowed)$/.test(type) || /^(?:done|complete|completed|finished|success|successful|succeeded|ok|result|end|allowed)$/.test(state)) return 'done'
@@ -144,12 +187,17 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     const name = value(payload, 'toolName', 'tool', 'name')
     const input = detailValue(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
     const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand') || inputCommand(input)
-    const kind: WorkGroup['kind'] = command || type.startsWith('command.') || /(^|[._-])(exec|shell|command)($|[._-])/i.test(name)
-      ? 'commands' : type.startsWith('file.') || /^(read|write|edit|apply_patch)$/i.test(name) ? 'files' : type.startsWith('browser.') || /browser/i.test(name) ? 'browser' : type.startsWith('approval.') ? 'approvals' : 'tools'
+    const kind: WorkGroup['kind'] = type.startsWith('approval.') ? 'approvals'
+      : command || type.startsWith('command.') || /(^|[._-])(exec|shell|command)($|[._-])/i.test(name)
+        ? 'commands' : type.startsWith('file.') || /^(read|write|edit|apply_patch)$/i.test(name) ? 'files' : type.startsWith('browser.') || /browser/i.test(name) ? 'browser' : 'tools'
     // parentId identifies the containing activity, not this tool invocation.
     // Using it as a fallback merges unrelated calls from the same parent.
     const toolId = value(payload, 'toolId', 'toolCallId')
-    const existing = toolId ? byId.get(toolId) : undefined
+    // Approval settlement is separate from command completion, even when both
+    // refer to the same tool call. Granting approval must not finish the tool.
+    const identity = kind === 'approvals' ? value(payload, 'approvalId', 'requestId') || toolId : toolId
+    const itemKey = identity ? `${kind === 'approvals' ? 'approval' : 'tool'}:${identity}` : ''
+    const existing = itemKey ? byId.get(itemKey) : undefined
     const outcome = workEventOutcome(event)
     const failed = outcome === 'failed'
     const finished = outcome !== 'active'
@@ -178,7 +226,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
       output: detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result'), failed, finished, outcome,
       truncated: payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandOutputTruncated === true || payload.commandTruncated === true,
     }
-    if (toolId) byId.set(toolId, item)
+    if (itemKey) byId.set(itemKey, item)
     const previous = parts.at(-1)
     if (previous?.kind === 'group' && previous.group.kind === kind) previous.group.items.push(item)
     else parts.push({ kind: 'group', id: event.id, group: { kind, items: [item] } })

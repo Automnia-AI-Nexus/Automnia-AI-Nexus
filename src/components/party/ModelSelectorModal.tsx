@@ -15,7 +15,7 @@ import {
 } from '../../api/providerAuth'
 import { ModelPicker } from '../models/ModelPicker'
 import {
-  AUTOMNIA_CREDITS_MODEL_ID,
+  AUTOMNIA_DEFAULT_MODEL_ID,
   isAutomniaCreditsModelSelectionRoute,
   isAutomniaFrontierEligibleTier,
   resolveAgentRoutePresentation,
@@ -48,10 +48,10 @@ function modelBrief(modelId: string): { title: string; description: string; tone
     return { title: 'Automnia Pro reasoning', description: 'Automnia Pro is powered by Google Gemini 4 Neon for demanding reasoning, coding, and agent work.', tone: 'cyan' }
   }
   if (normalized.includes('automnia-cloud/gemini-4-hydrogen')) {
-    return { title: 'Automnia Balanced reasoning', description: 'Automnia Balanced uses Google Gemini 4 Hydrogen as the default hosted model for strong everyday reasoning and agent work.', tone: 'emerald' }
+    return { title: 'Automnia Balanced reasoning', description: 'Automnia Balanced uses Google Gemini 4 Hydrogen for strong everyday reasoning and agent work.', tone: 'emerald' }
   }
   if (normalized.includes('automnia-cloud/gemini-3.8-flash')) {
-    return { title: 'Automnia Swift execution', description: 'Automnia Swift uses Google Gemini 3.8 Flash for fast, efficient hosted tasks.', tone: 'amber' }
+    return { title: 'Automnia Swift execution', description: 'Automnia Swift uses Google Gemini 3.8 Flash, the default for fast, efficient hosted tasks.', tone: 'amber' }
   }
   if (normalized.includes('gpt-6.2-astra')) {
     return { title: 'Frontier reasoning and coding', description: 'OpenAI’s most capable GPT-6.2 flagship model for complex reasoning, coding, computer use, and agent projects.', tone: 'cyan' }
@@ -141,10 +141,10 @@ export function ModelSelectorModal({
       const models = await fetchModelSelectorModels()
       setModels(models)
       if (creditsOnly) {
-        setSelectedPrimary(isAllowedAutomniaHostedModel(currentModel, frontierAllowed) ? currentModel : AUTOMNIA_CREDITS_MODEL_ID)
+        setSelectedPrimary(isAllowedAutomniaHostedModel(currentModel, frontierAllowed) ? currentModel : AUTOMNIA_DEFAULT_MODEL_ID)
         setSelectedFallbacks(currentFallbacks.filter((modelId) => isAllowedAutomniaHostedModel(modelId, frontierAllowed)))
       } else if (!frontierAllowed && isAutomniaPaidTierModel(currentModel)) {
-        setSelectedPrimary(AUTOMNIA_CREDITS_MODEL_ID)
+        setSelectedPrimary(AUTOMNIA_DEFAULT_MODEL_ID)
         setSelectedFallbacks(currentFallbacks.filter((modelId) => !isAutomniaPaidTierModel(modelId)))
       } else if (!currentModel && models.length) {
         setSelectedPrimary(models[0].id)
@@ -181,9 +181,9 @@ export function ModelSelectorModal({
   useEffect(() => {
     if (!isOpen) return
     setSelectedPrimary(creditsOnly && !isAllowedAutomniaHostedModel(currentModel, frontierAllowed)
-      ? AUTOMNIA_CREDITS_MODEL_ID
+      ? AUTOMNIA_DEFAULT_MODEL_ID
       : !frontierAllowed && isAutomniaPaidTierModel(currentModel)
-        ? AUTOMNIA_CREDITS_MODEL_ID
+        ? AUTOMNIA_DEFAULT_MODEL_ID
         : currentModel)
     setSelectedFallbacks(creditsOnly
       ? currentFallbacks.filter((modelId) => isAllowedAutomniaHostedModel(modelId, frontierAllowed))
@@ -214,7 +214,7 @@ export function ModelSelectorModal({
       return
     }
     if (creditsOnly && !isAllowedAutomniaHostedModel(selectedPrimary, frontierAllowed)) {
-      setSelectedPrimary(AUTOMNIA_CREDITS_MODEL_ID)
+      setSelectedPrimary(AUTOMNIA_DEFAULT_MODEL_ID)
       setSelectedFallbacks([])
       setStatus(frontierAllowed
         ? 'Choose an Automnia hosted model.'
@@ -222,7 +222,7 @@ export function ModelSelectorModal({
       return
     }
     if (!frontierAllowed && isAutomniaPaidTierModel(selectedPrimary)) {
-      setSelectedPrimary(AUTOMNIA_CREDITS_MODEL_ID)
+      setSelectedPrimary(AUTOMNIA_DEFAULT_MODEL_ID)
       setSelectedFallbacks((current) => current.filter((modelId) => !isAutomniaPaidTierModel(modelId)))
       setStatus('Automnia Pro and Frontier models require a Pro, Enterprise, or Automnia Frontier entitlement.')
       return

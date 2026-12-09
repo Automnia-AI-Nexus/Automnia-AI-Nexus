@@ -63,6 +63,7 @@ function createHarness(options: {
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startError?: () => Error | undefined
   holdFirstHello?: boolean
+  readyTimeoutMs?: number
   now?: () => number
   deltaText?: string
   execStartupTimeoutMs?: number
@@ -134,7 +135,7 @@ function createHarness(options: {
       logs.push({ stream, message, level })
     },
     now: options.now,
-    readyTimeoutMs: 100,
+    readyTimeoutMs: options.readyTimeoutMs ?? 100,
     requestTimeoutMs: 100,
     finalExtraTimeoutMs: 25,
     execStartupTimeoutMs: options.execStartupTimeoutMs,
@@ -292,7 +293,7 @@ test('an explicit turn recovers if its shared passive Gateway connection fails',
 })
 
 test('cancelling one Gateway connection wait leaves shared startup alive and records the receipt', async () => {
-  const harness = createHarness({ holdFirstHello: true })
+  const harness = createHarness({ holdFirstHello: true, readyTimeoutMs: 1_000 })
   const controller = new AbortController()
   const cancelledConnection = harness.service.ensureClient(controller.signal)
   await waitUntil(() => harness.clientStarts === 1)
@@ -1085,7 +1086,7 @@ test('an uncertain chat.send remains recoverable when the idempotent resend is r
   harness.service.stopClient('test complete')
 })
 
-test('runTurn sends Gateway chat payloads and uses a visible terminal reply without a history round trip', async () => {
+test('runTurn sends Gateway chat payloads and preserves its visible reply when tool-history ownership is unavailable', async () => {
   const harness = createHarness({
     attachments: [{ type: 'image', content: 'abc', mimeType: 'image/png' }],
     finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Terminal final' } }),
@@ -1125,7 +1126,7 @@ test('runTurn sends Gateway chat payloads and uses a visible terminal reply with
   assert.equal(isRecord(send.params) && 'suppressCommandInterpretation' in send.params, false)
   assert.equal(Array.isArray(isRecord(send.params) && send.params.attachments), true)
 
-  assert.equal(harness.requests.some((request) => request.method === 'chat.history'), false)
+  assert.equal(harness.requests.some((request) => request.method === 'chat.history'), true)
 
   const parsed = JSON.parse(result.stdout) as Record<string, unknown>
   assert.equal(result.code, 0)
@@ -1134,10 +1135,38 @@ test('runTurn sends Gateway chat payloads and uses a visible terminal reply with
   assert.equal(parsed.toolEventCount, 1)
   assert.equal(harness.finishes.at(-1)?.status, 'completed')
   assert.equal(harness.finishes.at(-1)?.output.stdout, 'Terminal final')
-  assert.equal(events.some((entry) => entry.event === 'delta' && entry.data.text === 'Live '), true)
+  assert.equal(events.some((entry) => entry.event === 'delta' && entry.data.text === 'Live '), false, 'Generic chat snapshots are not final-answer tokens')
+  assert.deepEqual(events.filter(entry => entry.event === 'delta').map(entry => entry.data.text), ['Terminal final'])
   assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.text === 'Marcus is using files.search.'), true)
   assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.agentName === 'Marcus'), true)
   assert.equal(events.some((entry) => entry.event === 'progress' && /Gateway agent event/.test(String(entry.data.text))), false)
+})
+
+test('Gateway receipts distinguish usage metadata from possible tool activity', async () => {
+  for (const [stream, data, expected] of [
+    ['usage', { inputTokens: 12 }, 0],
+    ['tool', { phase: 'start', name: 'exec', toolCallId: 'call-1' }, 1],
+    ['unknown', { phase: 'start' }, 1],
+    ['lifecycle', { toolName: 'exec' }, 1],
+    ['assistant', { kind: 'toolCall' }, 1],
+    ['assistant', { message: { content: [{ type: 'toolCall' }] } }, 1],
+  ] as const) {
+    const harness = createHarness({ suppressFinal: true })
+    const pending = harness.service.runTurn({
+      agentId: 'agent-alpha', message: 'check files', sessionId: `session-${stream}`,
+      timeoutMs: 1000, cwd: process.cwd(),
+    })
+    await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
+    const send = harness.requests.find((request) => request.method === 'chat.send')!
+    const runId = String((send.params as { idempotencyKey: string }).idempotencyKey)
+    harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream, data } })
+    harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'Done' } } })
+    const receipt = JSON.parse((await pending).stdout)
+    assert.equal(receipt.toolEventCount, 1)
+    assert.equal(receipt.possibleActionEventCount, expected)
+    assert.equal(receipt.eventStreamMayBeIncomplete, false)
+    harness.service.stopClient('test complete')
+  }
 })
 
 test('tool stream forwards command input and output with its call identity', async () => {
@@ -1235,7 +1264,7 @@ test('Gateway command activity redacts diagnostic text before it becomes a visib
   harness.service.stopClient('test complete')
 })
 
-test('Gateway run_status protocol events never appear as agent progress text', async () => {
+test('Gateway usage and lifecycle telemetry never appear as agent progress text', async () => {
   const harness = createHarness({ suppressFinal: true })
   const events: Array<{ event: string; data: Record<string, unknown> }> = []
   const stream = harness.service.registerStreamObserver((event, data) => events.push({ event, data }))
@@ -1253,13 +1282,13 @@ test('Gateway run_status protocol events never appear as agent progress text', a
   await waitUntil(() => harness.requests.some((request) => request.method === 'chat.send'))
   const send = harness.requests.find((request) => request.method === 'chat.send')
   const runId = isRecord(send?.params) && typeof send.params.idempotencyKey === 'string' ? send.params.idempotencyKey : ''
-  harness.clientOptions?.onEvent?.({
-    event: 'agent',
-    payload: { runId, data: { stream: 'run_status', status: 'running' } },
-  })
+  for (const name of ['run_status', 'usage', 'heartbeat', 'lifecycle']) {
+    harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: name, data: { status: 'running', inputTokens: 12 } } })
+    harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, data: { stream: name, status: 'running', inputTokens: 12 } } })
+  }
 
   assert.equal(runId.length > 0, true)
-  assert.equal(events.some((entry) => /working in run_status/i.test(String(entry.data.text))), false)
+  assert.equal(events.some((entry) => /working in (?:run_status|usage|heartbeat|lifecycle)/i.test(String(entry.data.text))), false)
   assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.activityType === 'agent.working'), false)
 
   assert.equal(harness.service.abortRun(runId, 'test complete'), true)
@@ -2174,5 +2203,191 @@ test('unsupported reasoning visibility does not prevent a streamed agent turn fr
   assert.equal(harness.requests.filter(request => request.method === 'chat.send').length, 1)
   assert.ok(harness.logs.some(log => /summaries are unavailable/.test(log.message)))
   stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('hosted text and tool calls become chronological public progress without repeating parallel tools', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const events: Array<{ event: string; data: Record<string, unknown> }> = []
+  const stream = harness.service.registerStreamObserver((event, data) => events.push({ event, data }))
+  const turn = harness.service.runTurn({ agentId: 'swift', message: 'inspect', sessionId: 'public-tools', thinking: 'off', timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id })
+  await waitUntil(() => harness.requests.some(request => request.method === 'chat.send'))
+  const send = harness.requests.find(request => request.method === 'chat.send')!
+  assert.ok(isRecord(send.params))
+  const runId = String(send.params.idempotencyKey)
+  const emit = (stream: string, data: Record<string, unknown>) => harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream, data } })
+  emit('assistant', { itemId: 'a', text: 'I will inspect the files.' })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'delta', message: { text: 'I will inspect the files.' } } })
+  emit('tool', { phase: 'start', toolCallId: 'ls', name: 'exec', args: { command: 'ls' } })
+  emit('tool', { phase: 'start', toolCallId: 'read', name: 'read', args: { path: 'README.md' } })
+  emit('assistant', { itemId: 'b', text: 'Now I will run the checks.' })
+  emit('tool', { phase: 'start', toolCallId: 'test', name: 'exec', args: { command: 'npm test' } })
+  emit('tool', { phase: 'result', toolCallId: 'test', name: 'exec', isError: true, result: { content: [{ type: 'text', text: 'Tests failed' }], isError: true } })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'I will inspect the files.\nNow I will run the checks.\n\nOne check failed.' } } })
+  const result = await turn
+  assert.equal(result.code, 0)
+  assert.equal(JSON.parse(result.stdout).text, 'One check failed.', 'The API final answer excludes public progress already emitted beside tools')
+  const publicEvents = events.filter(event => event.event === 'commentary')
+  assert.deepEqual(publicEvents.map(event => event.data.text), ['I will inspect the files.', 'Now I will run the checks.'])
+  assert.ok(events.indexOf(publicEvents[0]) < events.findIndex(event => event.event === 'progress' && event.data.toolId === 'ls'))
+  assert.ok(events.indexOf(publicEvents[1]) < events.findIndex(event => event.event === 'progress' && event.data.toolId === 'test'))
+  assert.ok(events.some(event => event.event === 'progress' && event.data.toolId === 'test' && event.data.activityType === 'tool.error' && event.data.ok === false))
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('explicit progress is recorded even without a live stream observer', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const turn = harness.service.runTurn({ agentId: 'narrator', message: 'inspect', sessionId: 'no-observer', timeoutMs: 1000, cwd: process.cwd() })
+  await waitUntil(() => harness.requests.some(request => request.method === 'chat.send'))
+  const send = harness.requests.find(request => request.method === 'chat.send')!
+  assert.ok(isRecord(send.params))
+  const runId = String(send.params.idempotencyKey)
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'item', data: { kind: 'preamble', itemId: 'one', progressText: 'I will inspect the files.' } } })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'I will inspect the files.\n\nThe check passed.' } } })
+  const result = await turn
+  assert.equal(JSON.parse(result.stdout).text, 'The check passed.')
+  harness.service.stopClient('test complete')
+})
+
+test('progress matches final transcript after the same redaction is applied', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const stream = harness.service.registerStreamObserver(() => {})
+  const turn = harness.service.runTurn({ agentId: 'narrator', message: 'inspect', sessionId: 'redacted-progress', timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id })
+  await waitUntil(() => harness.requests.some(request => request.method === 'chat.send'))
+  const send = harness.requests.find(request => request.method === 'chat.send')!
+  assert.ok(isRecord(send.params))
+  const runId = String(send.params.idempotencyKey)
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'assistant', data: { itemId: 'one', text: 'I will inspect secret-example.' } } })
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'tool', data: { phase: 'start', toolCallId: 'read', name: 'read' } } })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'I will inspect secret-example.\n\nThe check passed.' } } })
+  const result = await turn
+  assert.equal(JSON.parse(result.stdout).text, 'The check passed.')
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('a terminal transcript containing only tool progress is not reported as a final answer', async () => {
+  const harness = createHarness({ suppressFinal: true })
+  const stream = harness.service.registerStreamObserver(() => {})
+  const turn = harness.service.runTurn({ agentId: 'narrator', message: 'inspect', sessionId: 'progress-only', timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id })
+  await waitUntil(() => harness.requests.some(request => request.method === 'chat.send'))
+  const send = harness.requests.find(request => request.method === 'chat.send')!
+  assert.ok(isRecord(send.params))
+  const runId = String(send.params.idempotencyKey)
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'assistant', data: { itemId: 'one', text: 'I will inspect the files.' } } })
+  harness.clientOptions?.onEvent?.({ event: 'agent', payload: { runId, stream: 'tool', data: { phase: 'start', toolCallId: 'read', name: 'read' } } })
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId, state: 'final', message: { text: 'I will inspect the files.' } } })
+  const result = await turn
+  assert.equal(result.code, 1)
+  assert.equal(JSON.parse(result.stdout).text, '')
+  assert.match(result.stderr, /without a visible assistant transcript/)
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
+test('typed thoughts and flattened reasoning cannot enter the streamed or stored final answer', async () => {
+  const harness = createHarness({ finalPayload: runId => ({ runId, state: 'final', message: {
+    role: 'assistant', text: 'PRIVATE_FLATTENED_TRACE The check passed.',
+    content: [
+      { type: 'thinking', text: 'PRIVATE_THINKING_TRACE' },
+      { type: 'reasoning', text: 'PRIVATE_REASONING_TRACE' },
+      { type: 'text', channel: 'analysis', text: 'PRIVATE_ANALYSIS_TRACE' },
+      { type: 'text', thought: true, text: 'PRIVATE_THOUGHT_TRACE' },
+      { type: 'text', display: false, text: 'PRIVATE_HIDDEN_TRACE' },
+      { type: 'text', text: 'The check passed.' },
+    ],
+  } }) })
+  const events: Array<{event: string; data: Record<string, unknown>}> = []
+  const stream = harness.service.registerStreamObserver((event, data) => events.push({event, data}))
+  const result = await harness.service.runTurn({agentId:'narrator',message:'check',sessionId:'typed-final',timeoutMs:1000,cwd:process.cwd(),streamObserverId:stream.observer.id})
+  assert.equal(JSON.parse(result.stdout).text, 'The check passed.')
+  assert.equal(harness.finishes.at(-1)?.output.stdout, 'The check passed.')
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE_/)
+  stream.dispose(); harness.service.stopClient('test complete')
+})
+
+test('long tool runs publish the owned final message once without streaming their cumulative work transcript', async () => {
+  let runId = ''
+  const answer = 'The requested tests passed. The workspace is clean.'
+  const harness = createHarness({suppressFinal:true,history:() => ({messages:[
+    {role:'assistant',__openclaw:{runId:'previous-run'},text:'An unrelated previous answer.'},
+    {role:'assistant',__openclaw:{runId},stopReason:'stop',content:[{type:'text',text:answer}]},
+    {role:'assistant',__openclaw:{runId:'queued-other-run'},text:'An unrelated queued answer.'},
+  ]})})
+  const events: Array<{event:string;data:Record<string,unknown>}> = []
+  const stream = harness.service.registerStreamObserver((event,data) => events.push({event,data}))
+  const turn = harness.service.runTurn({agentId:'narrator',message:'test',sessionId:'long-final',timeoutMs:5000,cwd:process.cwd(),streamObserverId:stream.observer.id})
+  await waitUntil(() => harness.requests.some(request=>request.method==='chat.send'))
+  const send=harness.requests.find(request=>request.method==='chat.send')!
+  assert.ok(isRecord(send.params)); runId=String(send.params.idempotencyKey)
+  const emit=(event:string,payload:Record<string,unknown>)=>harness.clientOptions?.onEvent?.({event,payload:{runId,...payload}})
+  const updates=Array.from({length:100},(_,index)=>['Searching the workspace','Polling the test process','Waiting for command output','Checking if the test exists'][index%4]+` (${index}).`)
+  for(const [index,text] of updates.entries()) {
+    emit('agent',{stream:'assistant',data:{itemId:'shared-native-id',occurrenceId:String(index),text}})
+    emit('chat',{state:'delta',message:{text:updates.slice(0,index+1).join('\n')}})
+    emit('agent',{stream:'tool',data:{phase:'start',toolCallId:`call-${index}`,name:'read'}})
+    emit('agent',{stream:'tool',data:{phase:'result',toolCallId:`call-${index}`,name:'read',result:{content:[{type:'text',text:'Checked.'}]}}})
+  }
+  assert.equal(events.filter(event=>event.event==='delta').length,0,'Tool progress never enters the answer body while the run is active')
+  assert.equal(events.filter(event=>event.event==='commentary').length,100)
+  emit('chat',{state:'final',message:{text:`${updates.join('\n')}\nAn unrecorded provider planning fragment.\n${answer}`}})
+  const result=await turn
+  assert.equal(JSON.parse(result.stdout).text,answer)
+  assert.equal(harness.finishes.at(-1)?.output.stdout,answer,'Restored console receipts contain only the final answer')
+  assert.deepEqual(events.filter(event=>event.event==='delta').map(event=>[event.data.text,event.data.replace]),[[answer,true]])
+  stream.dispose(); harness.service.stopClient('test complete')
+})
+
+test('canonical final lookup respects a current input marker and stops before a queued user turn', async () => {
+  let runId=''
+  const answer='Current turn complete.'
+  const harness=createHarness({suppressFinal:true,history:()=>({messages:[
+    {role:'user',idempotencyKey:runId,text:'Current input'},
+    {role:'assistant',stopReason:'toolUse',text:'Working on the current input.'},
+    {role:'assistant',stopReason:'stop',text:answer},
+    {role:'user',idempotencyKey:'next-input',text:'Queued input'},
+    {role:'assistant',text:'Queued answer must not replace the current one.'},
+  ]})})
+  const turn=harness.service.runTurn({agentId:'narrator',message:'test',sessionId:'scoped-final',timeoutMs:1000,cwd:process.cwd()})
+  await waitUntil(()=>harness.requests.some(request=>request.method==='chat.send'))
+  const send=harness.requests.find(request=>request.method==='chat.send')!
+  assert.ok(isRecord(send.params));runId=String(send.params.idempotencyKey)
+  harness.clientOptions?.onEvent?.({event:'agent',payload:{runId,stream:'item',data:{kind:'preamble',itemId:'intro',progressText:'Checking the current input.'}}})
+  harness.clientOptions?.onEvent?.({event:'chat',payload:{runId,state:'final',message:{text:'Checking the current input.\nAn unrecorded progress fragment.\n'+answer}}})
+  assert.equal(JSON.parse((await turn).stdout).text,answer)
+  harness.service.stopClient('test complete')
+})
+
+test('tool activity verifies the owned final message even when all public progress events were lost', async () => {
+  let runId=''
+  const answer='The two checks passed.'
+  const harness=createHarness({suppressFinal:true,history:()=>({messages:[{role:'assistant',__openclaw:{runId},stopReason:'stop',text:answer}]})})
+  const events: Array<{event:string;data:Record<string,unknown>}> = []
+  const stream=harness.service.registerStreamObserver((event,data)=>events.push({event,data}))
+  const turn=harness.service.runTurn({agentId:'narrator',message:'check',sessionId:'lost-progress-final',timeoutMs:1000,cwd:process.cwd(),streamObserverId:stream.observer.id})
+  await waitUntil(()=>harness.requests.some(request=>request.method==='chat.send'))
+  const send=harness.requests.find(request=>request.method==='chat.send')!
+  assert.ok(isRecord(send.params));runId=String(send.params.idempotencyKey)
+  harness.clientOptions?.onEvent?.({event:'agent',payload:{runId,stream:'tool',data:{phase:'start',toolCallId:'check',name:'read'}}})
+  harness.clientOptions?.onEvent?.({event:'chat',payload:{runId,state:'delta',message:{text:'Searching files.\nPolling a process.\nWaiting for output.'}}})
+  assert.equal(events.filter(event=>event.event==='delta').length,0)
+  harness.clientOptions?.onEvent?.({event:'chat',payload:{runId,state:'final',message:{text:'Searching files.\nPolling a process.\nWaiting for output.\n'+answer}}})
+  const result=await turn
+  assert.equal(JSON.parse(result.stdout).text,answer)
+  assert.equal(harness.finishes.at(-1)?.output.stdout,answer)
+  assert.deepEqual(events.filter(event=>event.event==='delta').map(event=>event.data.text),[answer])
+  stream.dispose();harness.service.stopClient('test complete')
+})
+
+test('a text-only final answer settles without an unnecessary history lookup', async () => {
+  const harness=createHarness({suppressFinal:true})
+  const turn=harness.service.runTurn({agentId:'narrator',message:'hello',sessionId:'simple-final',timeoutMs:1000,cwd:process.cwd()})
+  await waitUntil(()=>harness.requests.some(request=>request.method==='chat.send'))
+  const send=harness.requests.find(request=>request.method==='chat.send')!
+  assert.ok(isRecord(send.params))
+  harness.clientOptions?.onEvent?.({event:'chat',payload:{runId:String(send.params.idempotencyKey),state:'final',message:{text:'Hello.'}}})
+  assert.equal(JSON.parse((await turn).stdout).text,'Hello.')
+  assert.equal(harness.requests.some(request=>request.method==='chat.history'),false)
   harness.service.stopClient('test complete')
 })

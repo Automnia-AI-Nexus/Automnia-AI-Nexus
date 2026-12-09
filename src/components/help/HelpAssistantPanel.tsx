@@ -65,17 +65,17 @@ const HELP_TOPICS: HelpTopic[] = [
   },
   {
     icon: 'mail',
-    title: 'Manage email with an agent',
+    title: 'Manage email',
     question: 'How do I set up safe email management with an Automnia agent using Gog and Google Workspace? Start with an agent-first prompt, explain Google Cloud OAuth, read-only Gmail triage, drafts, approvals, and the exact manual controls.',
   },
   {
     icon: 'clawtalk',
-    title: 'Give an agent a phone number',
+    title: 'Add a phone number',
     question: 'How do I give an Automnia agent a phone number through ClawTalk? Walk me through the exact Plugins controls, account requirements, secure setup, safe test, and what an agent can complete for me.',
   },
   {
     icon: 'telegram',
-    title: 'Set up Telegram with an agent',
+    title: 'Connect Telegram',
     question: 'Help me set up Telegram for an Automnia agent using agent-first setup. Start with a ready-to-paste Command Console prompt for my configured primary agent, explain the secure BotFather token handoff, pairing, group safety, and testing, then give the exact manual Plugins path if I want to do it myself.',
   },
   {
@@ -453,19 +453,18 @@ export function HelpAssistantPanel({ isOpen, onClose, onNavigate }: HelpAssistan
               <img src="/icons/nav-help-teal.png" alt="" draggable={false} />
             </span>
             <div>
-              <span>Product support</span>
               <h2 id="automnia-help-title">Automnia Assistant</h2>
-              <p>Outcome-based setup, prompts, controls, and safe next steps</p>
             </div>
           </div>
           <div className="dui-help-panel__actions">
-            <span className="dui-help-panel__status"><i aria-hidden="true" /> {busy ? 'Searching product knowledge' : error ? 'Answer unavailable' : 'Product guide'}</span>
-            <button type="button" className="dui-help-panel__new" onClick={resetConversation} disabled={busy || !hasConversation}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              <span>New chat</span>
-            </button>
+            {hasConversation && (
+              <button type="button" className="dui-help-panel__new" onClick={resetConversation} disabled={busy}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span>New chat</span>
+              </button>
+            )}
             <button type="button" className="dui-help-panel__close" onClick={onClose} aria-label="Close Automnia Assistant">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="m6 6 12 12M18 6 6 18" />
@@ -480,13 +479,11 @@ export function HelpAssistantPanel({ isOpen, onClose, onNavigate }: HelpAssistan
               {!hasConversation && (
                 <section className="dui-help-welcome" aria-label="Start a help conversation">
                   <h3>How can we help?</h3>
-                  <p>Choose a topic or ask your own question.</p>
                   <div id="help-topic-list" className="dui-help-suggestions" aria-label="Suggested questions">
                     {(showAllTopics ? HELP_TOPICS : HELP_TOPICS.slice(0, 4)).map((topic) => (
                       <button key={topic.question} type="button" onClick={() => void askQuestion(topic.question)} disabled={busy}>
                         <span><TopicIcon name={topic.icon} /></span>
                         <strong>{topic.title}</strong>
-                        <i aria-hidden="true">↗</i>
                       </button>
                     ))}
                   </div>
@@ -497,7 +494,7 @@ export function HelpAssistantPanel({ isOpen, onClose, onNavigate }: HelpAssistan
                     aria-expanded={showAllTopics}
                     aria-controls="help-topic-list"
                   >
-                    {showAllTopics ? 'Show fewer topics' : `View all ${HELP_TOPICS.length} topics`}
+                    {showAllTopics ? 'Show fewer topics' : 'View all topics'}
                   </button>
                 </section>
               )}
@@ -562,7 +559,7 @@ export function HelpAssistantPanel({ isOpen, onClose, onNavigate }: HelpAssistan
                       void askQuestion()
                     }
                   }}
-                  placeholder="Ask about setup, Google Workspace, agents, plugins, skills, or troubleshooting…"
+                  placeholder="Ask a question…"
                   aria-label="Ask Automnia Assistant"
                   rows={1}
                   maxLength={5_000}
@@ -574,14 +571,6 @@ export function HelpAssistantPanel({ isOpen, onClose, onNavigate }: HelpAssistan
                     <path d="m21 3-7.5 18-3.5-7-7-3.5L21 3Z" /><path d="M10 14 21 3" />
                   </svg>
                 </button>
-              </div>
-              <div className="dui-help-composer-meta">
-                <span className="dui-help-composer-meta__privacy">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="5" y="10" width="14" height="10" rx="2" /><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" />
-                  </svg>
-                  Don’t share secrets
-                </span>
               </div>
             </div>
           </main>

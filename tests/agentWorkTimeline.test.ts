@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildWorkParts, filterWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration, workEventOutcome } from '../src/components/monitor/agentWorkTimeline'
+import { buildWorkParts, currentWorkStatus, filterWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration, workEventOutcome } from '../src/components/monitor/agentWorkTimeline'
 import type { AgentActivityEvent } from '../src/types/nexus'
 
 function event(id: string, type: string, payload: Record<string, unknown> = {}, label = id): AgentActivityEvent {
@@ -104,7 +104,7 @@ test('filters Gateway setup chatter but retains agent progress and actual work',
     'Preparing agent workspace',
     'is working in usage',
   ])
-  assert.deepEqual(updates, ['is working in usage'])
+  assert.deepEqual(updates, [])
   assert.deepEqual(buildWorkParts([events[0], event('setup-message', 'message.preview', {}, 'Preparing agent workspace')]), [])
 })
 
@@ -190,4 +190,56 @@ test('failed filtering shows failed work without mutating the full history', () 
   assert.deepEqual(filtered[0].kind === 'group' && filtered[0].group.items.map((item) => item.id), ['error'])
   assert.equal(filterWorkParts(parts, false), parts)
   assert.equal(JSON.stringify(parts), original)
+})
+
+test('live status uses the latest public update over command details and legacy usage telemetry', () => {
+  const text = 'I will print user messages from sequence 8 onwards.'
+  const events = [
+    event('intro', 'message.block', { narrativeKind: 'commentary' }, 'I will inspect the database.'),
+    event('first', 'tool.finished', { toolId: 'a', toolName: 'exec', command: 'sqlite3 inspect.sqlite' }),
+    event('next', 'message.block', { narrativeKind: 'commentary' }, text),
+    event('second', 'tool.started', { toolId: 'b', toolName: 'exec', command: 'python3 inspect.py' }),
+    event('usage', 'agent.working', { stream: 'usage' }, 'Elena is working in usage.'),
+  ]
+  const parts = buildWorkParts(events)
+  const updates = statusUpdatesForWork(events, ['Elena is working in usage.'])
+  assert.deepEqual(updates, [])
+  const status = currentWorkStatus(parts, updates, false, 'Elena')
+  assert.equal(status.text, 'Printing user messages from sequence 8 onwards.')
+  assert.equal(status.narrativeId, 'next')
+  assert.equal(status.kind, 'commentary')
+  assert.equal(status.phase, 'commands')
+  assert.deepEqual(parts.map(part => part.kind), ['commentary', 'group', 'commentary', 'group'])
+  assert.equal(currentWorkStatus(parts, updates, true, 'Elena').text, 'Writing response')
+})
+
+test('status keeps approvals visible and falls back honestly when no public update exists', () => {
+  const parts = buildWorkParts([
+    event('intent', 'message.block', {}, 'I will check the result.'),
+    event('approval', 'approval.pending', { command: 'npm run deploy' }),
+  ])
+  assert.equal(currentWorkStatus(parts, [], false, 'Elena').text, 'Waiting for approval')
+  assert.equal(currentWorkStatus([], ['is working in usage.'], false, 'Elena').text, 'Thinking')
+  assert.equal(currentWorkStatus([], ['Agent session is preparing.'], false, 'Elena').text, 'Thinking')
+  assert.equal(currentWorkStatus([], ['Checking usage limits with the billing API.'], false, 'Elena').text, 'Checking usage limits with the billing API.')
+  const command = buildWorkParts([event('command', 'command.started', { command: 'pwd' })])
+  assert.equal(currentWorkStatus(command, [], false, 'Elena').text, 'Executing command · pwd')
+})
+
+test('public status removes Markdown syntax while retaining the full progress text in its train', () => {
+  const text = 'I will check **user messages** in session `ed6d881b` and [the report](https://example.com).'
+  const parts = buildWorkParts([event('public', 'message.block', { narrativeKind: 'commentary' }, text)])
+  assert.equal(currentWorkStatus(parts, [], false, 'Elena').text, 'Checking user messages in session ed6d881b and the report.')
+  assert.equal(parts[0].kind === 'commentary' && parts[0].text, text)
+})
+
+test('approval updates sharing a tool ID do not hide waiting or prematurely finish its command', () => {
+  const start = event('start', 'tool.started', { toolId: 'call', toolName: 'exec', command: 'npm test' })
+  const pending = event('approval', 'approval.pending', { toolId: 'call', command: 'npm test' })
+  const waiting = buildWorkParts([start, pending])
+  assert.equal(currentWorkStatus(waiting, [], false, 'Elena').text, 'Waiting for approval')
+  const approved = buildWorkParts([start, pending, event('allowed', 'approval.allowed', { toolId: 'call' })])
+  assert.equal(currentWorkStatus(approved, [], false, 'Elena').text, 'Executing command · npm test')
+  assert.equal(approved[0].kind === 'group' && approved[0].group.items[0].finished, false)
+  assert.equal(approved[1].kind === 'group' && approved[1].group.items[0].finished, true)
 })

@@ -29,8 +29,8 @@ test('Vertex SSE parser forwards split text deltas and reconstructs usage and fi
 
 test('Vertex SSE parser never forwards thought text and buffers tool arguments to completion', async () => {
   const wire = [
-    'data: {"candidates":[{"content":{"parts":[{"text":"private thought","thought":true},{"text":"Visible"},{"functionCall":{"name":"search","args":{"query":"hel"}}}]}}]}\n\n',
-    'data: {"candidates":[{"content":{"parts":[{"text":"still private","thought":true},{"text":" answer"},{"functionCall":{"name":"search","args":{"query":"hello"}}}]},"finishReason":"STOP"}]}\n\n',
+    'data: {"candidates":[{"content":{"parts":[{"text":"private thought","thought":true},{"text":"Visible"},{"functionCall":{"id":"search-1","name":"search","args":{"query":"hel"}}}]}}]}\n\n',
+    'data: {"candidates":[{"content":{"parts":[{"text":"still private","thought":true},{"text":" answer"},{"functionCall":{"id":"search-1","name":"search","args":{"query":"hello"}}}]},"finishReason":"STOP"}]}\n\n',
   ].join('');
   const deltas = [];
   const result = await collectVertexGenerateContentStream(readableFromChunks([wire]), (delta) => deltas.push(delta));
@@ -40,6 +40,39 @@ test('Vertex SSE parser never forwards thought text and buffers tool arguments t
     { text: 'Visible answer' },
     { functionCall: { name: 'search', args: { query: 'hello' } } },
   ]);
+});
+
+test('Vertex SSE parser preserves a tool call streamed after text at the same part index', async () => {
+  const wire = [
+    'data: {"candidates":[{"content":{"parts":[{"text":"I will check the workspace."}]}}]}\n\n',
+    'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"exec","args":{"command":"pwd"}},"thoughtSignature":"sig-1"}]},"finishReason":"STOP"}]}\n\n',
+  ].join('');
+  const deltas = [];
+  const result = await collectVertexGenerateContentStream(readableFromChunks([wire]), (delta) => deltas.push(delta));
+
+  assert.deepEqual(deltas, ['I will check the workspace.']);
+  assert.deepEqual(result.candidates[0].content.parts, [
+    { text: 'I will check the workspace.' },
+    { functionCall: { name: 'exec', args: { command: 'pwd' } }, thoughtSignature: 'sig-1' },
+  ]);
+});
+
+test('Vertex SSE parser retains distinct calls emitted at the same index in separate chunks', async () => {
+  const wire = [
+    'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{"path":"first.txt"}}}]}}]}\n\n',
+    'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read","args":{"path":"second.txt"}}}]},"finishReason":"STOP"}]}\n\n',
+  ].join('');
+  const result = await collectVertexGenerateContentStream(readableFromChunks([wire]));
+
+  assert.deepEqual(result.candidates[0].content.parts, [
+    { functionCall: { name: 'read', args: { path: 'first.txt' } } },
+    { functionCall: { name: 'read', args: { path: 'second.txt' } } },
+  ]);
+});
+
+test('Vertex SSE parser rejects unsupported partial function arguments', async () => {
+  const wire = 'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"exec","partialArgs":[{"jsonPath":"$.command","stringValue":"pw"}],"willContinue":true}}]}}]}\n\n';
+  await assert.rejects(collectVertexGenerateContentStream(readableFromChunks([wire])), /partial function arguments/i);
 });
 
 test('Vertex SSE parser preserves structured upstream errors', async () => {

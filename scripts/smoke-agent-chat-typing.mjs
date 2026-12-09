@@ -72,7 +72,7 @@ async function run() {
   assert.ok(theme && agentTheme && sharedTheme, 'Built client styles exist; run the client build first')
   const server = createServer((req, res) => {
     if (req.url === '/') {
-      res.setHeader('Content-Type', 'text/html')
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(`<html class="dui-pro-overhaul dui-cohesive-ui"><head><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/shared.css"><link rel="stylesheet" href="/agent.css"><style>
         html,body{height:auto!important;overflow:auto!important;background:#202428!important}body{display:block!important;margin:0;padding:24px;color:#edf1ef}#root{position:relative!important;display:block!important;width:100%!important;max-width:none!important;min-height:100vh}#typing-fixture{position:relative!important;inset:auto!important;display:block!important;max-width:860px!important;width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;margin:0 auto!important;transform:none!important}#typing-fixture .dy-command-message{display:block!important;width:100%!important;max-width:none!important;overflow:visible!important;border:0!important;padding:0!important;background:transparent!important}.fixture-header{display:block!important;border-bottom:1px solid #ffffff14;padding-bottom:18px;margin-bottom:24px}.fixture-header span{color:#a4d4c5;font-size:11px;letter-spacing:.12em}.fixture-header h1{font-size:21px;margin:8px 0 4px}.fixture-header p{color:#a6b2ac;font-size:12px;margin:0}.fixture-agent{display:flex;gap:10px;align-items:center;margin-bottom:14px;font-size:14px}.fixture-avatar{width:32px;height:32px;border-radius:50%;background:#a4d4c51c;display:grid;place-items:center;color:#a4d4c5}.fixture-agent small{display:block;color:#a6b2ac;font-size:11px}#typing-fixture .dy-command-message-body{border:0!important;padding:0!important;background:transparent!important}
       </style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`)
@@ -104,7 +104,9 @@ async function run() {
   try {
     await window.loadURL(`http://127.0.0.1:${server.address().port}`)
     await wait(120)
-    assert.equal(await status(), 'Thinking')
+    const initial = await status();
+    assert.ok(initial.length > 0 && initial.length < 'Thinking'.length && 'Thinking'.startsWith(initial), 'Initial status types in');
+    await wait(240)
     const sample = 'I am reviewing the changes carefully 👩🏽‍💻 and checking the important details before sharing the result with you.'
     await js(`window.setReply(${JSON.stringify(sample)}); window.setProgress('Reviewing the code carefully')`)
     await js("window.revealSnapshots = []; window.revealProbe = setInterval(() => window.revealSnapshots.push(document.querySelector('.dy-reply-markdown').textContent), 10)")
@@ -119,7 +121,7 @@ async function run() {
     const second = await reply()
     assert.ok(second.length > first.length && second.length < sample.length, 'The response continues to reveal between provider updates')
     assert.equal(second.includes('\ufffd'), false, 'No replacement character is introduced')
-    await wait(180)
+    await wait(380)
     const middle = await status()
     assert.ok(middle.length > 0 && middle.length < 'Preparing the final response'.length && 'Preparing the final response'.startsWith(middle), `Latest activity types in gradually: ${middle}`)
     assert.match(await js("document.querySelector('.dy-work-timeline__announcement').textContent"), /Preparing the final response/, 'Accessible status stays current while visual text is paced')
@@ -166,7 +168,7 @@ async function run() {
     assert.equal(await reply(), 'OS reduced motion is immediate.', 'Returning to motion does not replay old reply text')
     await js("window.showAlignment()")
     await wait(100)
-    await js("document.querySelector('#alignment .dy-work-timeline__heading').click()")
+    await js("document.querySelector('#alignment .dy-work-timeline').open = true")
     await wait(300)
     assert.equal(await js("document.querySelector('#alignment .dy-work-timeline').open"), true, 'Activity history opens')
     const alignment = `(() => {

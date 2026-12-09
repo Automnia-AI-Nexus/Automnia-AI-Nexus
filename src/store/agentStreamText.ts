@@ -1,4 +1,6 @@
 import type { AgentTurnPayload } from '../api/agentTurns'
+import type { AgentActivityEvent } from '../types/nexus'
+import { withoutPublicProgress } from '../utils/publicAgentProgress'
 
 export function isValidStreamFinal(value: unknown): value is AgentTurnPayload {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { ok?: unknown }).ok === 'boolean')
@@ -15,8 +17,9 @@ export function invalidStreamFinal(): AgentTurnPayload {
 }
 
 /** Keep interrupted output visible while putting the actionable failure first. */
-export function streamFailureText(partial: string, detail: string): string {
-  const text = partial.trim()
+export function streamFailureText(partial: string, detail: string, activity: readonly Pick<AgentActivityEvent, 'type' | 'label'>[] = []): string {
+  const updates = activity.filter(event => event.type === 'message.block' || event.type === 'message.preview').map(event => event.label)
+  const text = withoutPublicProgress(partial, updates, { recoverMissingPrefix: activity.length >= 80 }).trim()
   const message = detail.trim() || 'The agent stream ended before completion.'
   if (!text || text === message || message.endsWith(`Partial response:\n${text}`)) return message
   if (text.includes(message)) return text

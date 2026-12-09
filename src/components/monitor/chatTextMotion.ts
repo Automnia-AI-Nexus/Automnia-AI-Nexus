@@ -115,31 +115,51 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
 }
 
 /** Pace the compact activity label, coalescing rapid changes to the latest event. */
-export function usePacedWorkStatus(status: string, streaming: boolean) {
+export function usePacedWorkStatus(status: string, streaming: boolean, narrativeId = status) {
   const reduced = useChatReducedMotion(streaming)
-  const target = useRef(status)
-  const [visual, setVisual] = useState({ text: status, typing: false })
+  const target = useRef({ text: status, id: narrativeId })
+  const presented = useRef(!streaming || reduced)
+  const [visual, setVisual] = useState({ text: streaming && !reduced ? '' : status, typing: streaming && !reduced })
 
-  useEffect(() => { target.current = status }, [status])
+  useEffect(() => { target.current = { text: status, id: narrativeId } }, [status, narrativeId])
   useEffect(() => {
-    if (!streaming || reduced) return
-    let current = target.current
+    if (!streaming || reduced) { presented.current = true; return }
+    let current = target.current.text
+    let currentId = target.current.id
     let characters = graphemes(current)
-    let count = characters.length
+    let count = presented.current ? characters.length : 0
+    presented.current = true
     let completedAt = performance.now()
     let startedAt = completedAt
-    const sync = window.setTimeout(() => setVisual({ text: current, typing: false }), 0)
+    const sync = window.setTimeout(() => setVisual({ text: count ? current : '', typing: count < characters.length }), 0)
     const timer = window.setInterval(() => {
       const now = performance.now()
-      if (count === characters.length && current !== target.current && now - completedAt >= 500) {
-        current = target.current
+      const next = target.current
+      // A growing snapshot of the same public update extends the reveal;
+      // it must not erase and retype the sentence with every provider chunk.
+      if (currentId === next.id && current !== next.text) {
+        const append = next.text.startsWith(current)
+        current = next.text
+        characters = graphemes(current)
+        if (!append) {
+          count = characters.length
+          completedAt = now
+          setVisual({ text: current, typing: false })
+          return
+        }
+        const duration = Math.min(1000, Math.max(280, characters.length * 25))
+        startedAt = now - count / Math.max(1, characters.length) * duration
+      }
+      if (count === characters.length && currentId !== next.id && now - completedAt >= 500) {
+        current = next.text
+        currentId = next.id
         characters = graphemes(current)
         count = 0
         startedAt = now
       }
       if (count >= characters.length) return
       const duration = Math.min(1000, Math.max(280, characters.length * 25))
-      const nextCount = Math.min(characters.length, Math.max(1, Math.floor((now - startedAt) / duration * characters.length)))
+      const nextCount = Math.min(characters.length, Math.max(count, 1, Math.floor((now - startedAt) / duration * characters.length)))
       if (nextCount === count) return
       count = nextCount
       if (count === characters.length) completedAt = now

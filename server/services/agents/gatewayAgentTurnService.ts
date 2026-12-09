@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from './contextOverflowRecovery'
 import { gatewayChatAbortError } from '../gateway/gatewayChatService'
+import { isDirectActionProgress } from '../../../src/utils/publicAgentProgress'
 
 export type AgentTurnThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type AgentTurnFastModePreference = 'auto' | 'on' | 'off'
@@ -141,6 +142,27 @@ function canSafelyReplayGatewayTurn(result: GatewayAgentTurnResult) {
   } catch {
     return false
   }
+}
+
+function canSafelyContinueWithoutRepeatingAction(result: GatewayAgentTurnResult) {
+  if (result.code !== 0) return false
+  try {
+    const payload = JSON.parse(result.stdout) as Record<string, unknown>
+    return payload.possibleActionEventCount === 0 && payload.eventStreamMayBeIncomplete === false
+  } catch {
+    return false
+  }
+}
+
+function isPromiseOnlyToolReply(intent: string, reply: string) {
+  const requestedToolWork = /\b(?:tools?|tool\s*calls?|commands?|terminal|shell|workspace|files?|folders?|director(?:y|ies)|permissions?|repos?(?:itor(?:y|ies))?|code|project|browser|tests?|logs?)\b/i.test(intent)
+    && /\b(?:run|use|call|check|inspect|review|read|search|find|list|open|edit|update|fix|build|create|execute|perform|work|do|make|verify|continue)\b/i.test(intent)
+  if (!requestedToolWork) return false
+  const text = reply.trim().replace(/\s+/g, ' ')
+  if (!text || text.length > 360 || /\?|[.!]\s+\S/.test(text)) return false
+  if (/\b(?:cannot|can['’]t|unable|need(?:s)? (?:your |an? )?(?:approval|permission)|requires? (?:your |an? )?(?:approval|permission)|once you|after you|if you|please (?:approve|provide|confirm))\b/i.test(text)) return false
+  return /^(?:(?:sure|okay|ok|certainly)[,!:.]?\s+)?(?:i\s+(?:will|am going to)|i['’](?:ll|m going to)|let me)\s+(?:(?:first|now|quickly|start by)\s+)*(?:check|inspect|review|look|run|execute|open|read|search|find|list|test|verify|examine|investigate|work|use|call|perform|start|update|fix|edit|build|create)\b/i.test(text)
+    || isDirectActionProgress(text)
 }
 
 function isGatewayNoReplyResult(result: GatewayAgentTurnResult) {
@@ -348,7 +370,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       identityLine,
       'Do not claim to be any other person or agent.',
       'If any prior persona conflicts with this identity, discard it now.',
-      'For this chat, provide brief user-facing progress updates before substantive tool work and when your approach changes. Explain what you will check or do next, then perform the action. Use your normal commentary/preamble channel when available. Keep updates concise, factual, and separate from the final answer. Do not expose private chain-of-thought or invent progress. Simple answers do not need a progress update.',
+      'For this chat, provide brief user-facing progress updates before substantive tool work and when your approach changes. Lead with a concrete action phrase describing the work you are starting, such as "Checking offsets 85–93 in the session", "Inspecting the test script and output", or "Running verification". Choose a specific verb that fits the actual action: checking, inspecting, reading, comparing, tracing, testing, fixing, or verifying. Avoid repetitive openings like "I will", "I’ll", "I am going to", and "Let me". Include the useful target or purpose, and briefly mention a finding when it explains a change in approach. Then perform the action, respecting permissions. Use your normal commentary/preamble channel when available. Keep updates concise, factual, and separate from the final answer. Describe planned work as planned and waiting as waiting; never imply an action has started or succeeded without evidence. Do not expose private chain-of-thought or invent progress. Simple answers do not need a progress update.',
       '',
       effectiveMessage,
     ].join('\n')
@@ -638,15 +660,49 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       }
     }
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during context recovery')
+    let incompleteToolAction = false
+    if (
+      /^automnia-cloud\//i.test(agentPrimaryModelId)
+      && isPromiseOnlyToolReply(intentText, reply)
+      && canSafelyContinueWithoutRepeatingAction(result)
+    ) {
+      const continuation = 'Continue the user’s original request now. Your last reply only described an intended next step. Perform the work already authorized by the user using available tools, while respecting all stated restrictions. If a necessary tool or permission is unavailable, explain the blocker instead of claiming the action occurred.'
+      emitGatewayStage('Continuing the requested work.', 'recovery', { retry: 'promise-only-response' })
+      await queuePromptDump({
+        route: routeOptions.route, agent, sessionId, thinking: effectiveThinking,
+        fastMode: effectiveFastMode, timeoutSeconds: effectiveTimeoutSeconds,
+        cwd: runCwd, requestMessage: rawMessage, intentMessage,
+        finalMessage: continuation,
+        note: `${routeOptions.note}; continue a promise-only response without replaying the original request`,
+      }, signal)
+      if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before continuing the request')
+      result = await options.runGatewayChatTurn({
+        agentId: agent, agentName, message: continuation,
+        sessionId, requestedSessionKey, freshSession: false,
+        thinking: effectiveThinking, fastMode: effectiveFastMode,
+        timeoutMs: openClawTimeoutMs, cwd: runCwd, streamObserverId, signal,
+        turnElapsedMs: elapsedMs,
+      })
+      if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted while continuing the request')
+      reply = options.extractAgentReply(result.stdout, result.stderr)
+      if (isPromiseOnlyToolReply(intentText, reply) && canSafelyContinueWithoutRepeatingAction(result)) {
+        incompleteToolAction = true
+        reply = `${reply}\n\nNo tool action was recorded, so the requested work has not been completed.`
+      }
+      if (reply) streamObserver?.emit('delta', { text: reply, replace: true, transport: 'gateway-chat' })
+    }
     const contextOverflow = isContextOverflowResult(result, reply)
-    const ok = result.code === 0 && !contextOverflow
+    const ok = result.code === 0 && !contextOverflow && !incompleteToolAction
+    const missingFinalAnswer = result.code !== 0 && /without a visible assistant transcript/i.test(result.stderr)
     return {
       ok,
-      reply: reply || (ok ? 'No response returned.' : result.stderr || 'Agent turn failed.'),
+      reply: missingFinalAnswer
+        ? 'The agent finished without returning a final answer. Review its activity before retrying.'
+        : reply || (ok ? 'No response returned.' : result.stderr || 'Agent turn failed.'),
       stdout: result.stdout,
       stderr: result.stderr,
-      code: contextOverflow ? (result.code || 1) : result.code,
-      ...(contextOverflow ? { failureKind: 'context_overflow' } : {}),
+      code: contextOverflow || incompleteToolAction ? (result.code || 1) : result.code,
+      ...(contextOverflow ? { failureKind: 'context_overflow' } : incompleteToolAction ? { failureKind: 'unknown' } : {}),
       modelId: agentPrimaryModelId,
       runtimeTransport: 'gateway-chat',
       sessionId,

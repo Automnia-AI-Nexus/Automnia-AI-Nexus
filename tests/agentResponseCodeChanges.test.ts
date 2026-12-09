@@ -68,3 +68,25 @@ test('an errored patch stays a preview and a read command never becomes a change
   assert.equal(view.queryByText('src/other.ts'), null)
   cleanup()
 })
+
+test('a confirmed cleanup replaces the stale modified badge for the same file', () => {
+  const base = edits(1)[0]
+  const events = [
+    { ...base, type: 'tool.finished', payload: { toolId: 'write', toolName: 'write', toolInput: { path: '.tool_test.txt' } } },
+    { ...base, id: 'cleanup', type: 'tool.started', payload: { toolId: 'cleanup', toolName: 'exec', command: 'rm .tool_test.txt && ls -la .tool_test.txt 2>&1 || true' } },
+    { ...base, id: 'cleaned', type: 'tool.finished', payload: { toolId: 'cleanup', toolName: 'exec' } },
+  ]
+  const view = render(React.createElement(AgentResponseCodeChanges, { events }))
+  assert.ok(view.getByText('Deleted'))
+  assert.equal(view.queryByText('Modified'), null)
+  assert.equal(view.getAllByRole('listitem').length, 1)
+  cleanup()
+})
+
+test('echoed rm commands, wildcard deletions, and shell substitutions do not invent file changes', () => {
+  for (const command of ['echo "rm fake.ts"', 'rm *.ts', 'rm $(find .)', 'rm file.ts & other']) {
+    const view = render(React.createElement(AgentResponseCodeChanges, { events: [{ ...edits(1)[0], type: 'command.finished', payload: { command } }] }))
+    assert.equal(view.container.querySelector('.dy-code-changes'), null, command)
+    cleanup()
+  }
+})

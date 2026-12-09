@@ -20,3 +20,22 @@ test('code and unsafe credential-bearing addresses are not linked', () => {
   assert.match(html, /<code[^>]*>https:\/\/example\.com<\/code>/)
   assert.doesNotMatch(html, /<a\b/)
 })
+
+test('tool reports render tables, alignment, dividers, and code nested in bold safely', () => {
+  const html = renderToStaticMarkup(React.createElement(ResponseMarkdown, { text: 'Observed results:\n\n| Tool | Result |\n| :--- | ---: |\n| **`exec` (Shell)** | `a || b` |\n| read \\| write | <script>bad()</script> |\n\n---\n\nFinished.' }))
+  assert.match(html, /<table/)
+  assert.match(html, /<th[^>]*scope="col"/)
+  assert.match(html, /text-align:right/)
+  assert.match(html, /<strong[^>]*><code[^>]*>exec<\/code> \(Shell\)<\/strong>/)
+  assert.match(html, /a \|\| b<\/code>/)
+  assert.match(html, /read \| write/)
+  assert.match(html, /<hr/)
+  assert.doesNotMatch(html, /<script>/)
+  assert.match(html, /&lt;script&gt;/)
+})
+
+test('unmatched table delimiters and code fences stay literal', () => {
+  const html = renderToStaticMarkup(React.createElement(ResponseMarkdown, { text: '| One | Two |\n| --- |\n\n```text\n| Tool | Result |\n| --- | --- |\n---\n```' }))
+  assert.doesNotMatch(html, /<table|<hr/)
+  assert.match(html, /Tool \| Result/)
+})

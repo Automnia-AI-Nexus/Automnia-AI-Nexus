@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('automniaDesktop', {
   pickDirectory: (options = {}) => ipcRenderer.invoke('automnia:pick-directory', {
     startPath: typeof options.startPath === 'string' ? options.startPath : '',
   }),
+  ...(supportsMainIpcV2 ? { openArtifact: (input = {}) => ipcRenderer.invoke('automnia:open-artifact', {
+    path: typeof input.path === 'string' ? input.path : '',
+    mode: input.mode === 'default' ? 'default' : 'editor',
+    line: Number.isSafeInteger(input.line) ? input.line : undefined,
+    column: Number.isSafeInteger(input.column) ? input.column : undefined,
+  }) } : {}),
   bootstrapControlCenterSession: () => ipcRenderer.invoke('automnia:bootstrap-control-center-session'),
   ...(supportsMainIpcV2 ? { cursorAgent: {
     setSettings: (settings = {}) => ipcRenderer.invoke('automnia:cursor-agent-set-settings', {

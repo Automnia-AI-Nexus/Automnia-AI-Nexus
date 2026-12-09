@@ -1,17 +1,42 @@
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
 
 import {
   AUTOMNIA_GEMINI_4_HYDROGEN_OPENAI_REASONING_COMPAT,
   AUTOMNIA_GEMINI_4_OPENAI_REASONING_COMPAT,
   AUTOMNIA_GEMINI_37_OPENAI_REASONING_COMPAT,
   AUTOMNIA_GEMINI_37_OPENCLAW_THINKING_LEVEL_MAP,
+  automniaHostedRuntimeParams,
   automniaThinkingDefaultForModel,
   thinkingForAutomniaGeminiRuntimeModel,
 } from '../server/services/providers/automniaGeminiThinking'
 import {
   geminiThinkingConfigFromOpenAiRequest,
 } from '../infra/gcloud/service/geminiThinking.js'
+
+test('hosted model requests retain tools while using complete relay responses', async () => {
+  const dist = path.resolve('vendor/openclaw/node_modules/@openclaw/ai/dist')
+  const name = readdirSync(dist).find((entry) => /^openai-completions-transport-.*\.mjs$/.test(entry))
+  assert.ok(name)
+  const transport = await import(pathToFileURL(path.join(dist, name)).href)
+  const model = {
+    id: 'gemini-4-hydrogen', name: 'Automnia', provider: 'automnia-cloud',
+    api: 'openai-completions', baseUrl: 'https://api.automnia.app/v1',
+    reasoning: true, input: ['text'], contextWindow: 100000, maxTokens: 4096,
+    params: automniaHostedRuntimeParams('automnia-cloud/gemini-4-hydrogen'),
+  }
+  const context = {
+    messages: [{ role: 'user', content: 'Read the file.', timestamp: 1 }],
+    tools: [{ name: 'read', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } }],
+  }
+  const request = transport.c(model, context, {})
+  assert.equal(request.stream, false)
+  assert.deepEqual(request.tools.map((tool: { function: { name: string } }) => tool.function.name), ['read'])
+  assert.equal(model.params.thinking, 'high')
+})
 
 test('Automnia Gemini runtime clamps app choices to supported thinking levels', () => {
   assert.equal(thinkingForAutomniaGeminiRuntimeModel('automnia-cloud/gemini-4-hydrogen', 'off'), 'low')

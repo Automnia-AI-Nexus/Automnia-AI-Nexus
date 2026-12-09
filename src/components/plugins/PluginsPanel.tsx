@@ -415,9 +415,6 @@ function PluginRow({
               <h3>{plugin.name}</h3>
               <span className="dy-plugin-state-dot" data-tone={signalTone} aria-hidden="true" />
             </div>
-            <Badge className="dy-plugin-state-badge" tone={pluginStateTone(statusState.tone)} size="micro" data-plugin-state={statusState.key}>
-              {statusState.label}
-            </Badge>
           </div>
           <div className="dy-plugin-card-meta">
             {plugin.kind && plugin.kind.toLowerCase() !== 'plugin' && <span>{plugin.kind}</span>}
@@ -436,6 +433,9 @@ function PluginRow({
       </div>
 
       <div className="dy-plugin-card-stats" aria-label={`${plugin.name} runtime details`}>
+        <Badge className="dy-plugin-state-badge" tone={pluginStateTone(statusState.tone)} size="micro" data-plugin-state={statusState.key} title={statusState.label}>
+          {statusState.label}
+        </Badge>
         <div className="dy-plugin-card-stat">
           <span>Surfaces</span>
           <strong>{compactList(surfaceValues, 'None')}</strong>

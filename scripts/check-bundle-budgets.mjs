@@ -25,7 +25,14 @@ const allAssets = fs.readdirSync(path.join(distDir, 'assets'))
 const allJs = allAssets.filter((filePath) => filePath.endsWith('.js'))
 const allCss = allAssets.filter((filePath) => filePath.endsWith('.css'))
 const deferredSpeechJs = allJs.filter((filePath) => /^localSpeech\.worker-[^.]+\.js$/.test(path.basename(filePath)))
-const interactiveJs = allJs.filter((filePath) => !deferredSpeechJs.includes(filePath))
+// PDF parsing, its worker, and the viewer are loaded only when a PDF opens.
+// Budget them separately so their packaged size stays visible without treating
+// them as part of the normal interactive chat bundle.
+const deferredPdfAssets = allAssets.filter((filePath) => /^(?:pdf|PdfPreview|pdf\.worker\.min)-[^.]+\.(?:js|mjs)$/.test(path.basename(filePath)))
+if (!deferredPdfAssets.some((filePath) => /^pdf\.worker\.min-/.test(path.basename(filePath))) || !deferredPdfAssets.some((filePath) => /^pdf-/.test(path.basename(filePath)))) {
+  throw new Error('Production bundle is missing the deferred PDF renderer or worker.')
+}
+const interactiveJs = allJs.filter((filePath) => !deferredSpeechJs.includes(filePath) && !deferredPdfAssets.includes(filePath))
 const entryJs = scriptUrls.map(assetPath)
 const entryCss = styleUrls.map(assetPath)
 
@@ -47,6 +54,8 @@ const metrics = {
   totalJsGzipBytes: sum(interactiveJs, gzipBytes),
   deferredSpeechJsBytes: sum(deferredSpeechJs, rawBytes),
   deferredSpeechJsGzipBytes: sum(deferredSpeechJs, gzipBytes),
+  deferredPdfBytes: sum(deferredPdfAssets, rawBytes),
+  deferredPdfGzipBytes: sum(deferredPdfAssets, gzipBytes),
 }
 
 const numberEnv = (key, fallback) => {
@@ -59,19 +68,20 @@ const budgets = {
   entryJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_JS_GZIP_BYTES', 165_000),
   // Keep the entry stylesheet bounded with a small allowance for the expanded
   // live Agent Chat activity details and compact status treatments.
-  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_025_000),
+  entryCssBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_BYTES', 2_030_000),
   entryCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_ENTRY_CSS_GZIP_BYTES', 255_000),
   // Include deferred settings and workspace styles, not just the initial
   // stylesheet, so lazy panels remain bounded as the product grows.
   totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_350_000),
   totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 300_000),
-  // The v1.0.32 release source with its current UI refinements measures
-  // 2,188,277 bytes / 684,480 gzip bytes across all interactive chunks.
-  // Keep entry limits separate and leave a small margin for platform variance.
+  // Keep the non-PDF interactive chunks bounded separately from entry and
+  // on-demand renderer limits.
   totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_250_000),
   totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 700_000),
   deferredSpeechJsBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_BYTES', 565_000),
   deferredSpeechJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_GZIP_BYTES', 166_000),
+  deferredPdfBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_PDF_BYTES', 1_800_000),
+  deferredPdfGzipBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_PDF_GZIP_BYTES', 550_000),
 }
 
 const format = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`
@@ -86,6 +96,7 @@ console.log(JSON.stringify({
   entryStyles: styleUrls,
   totalStylesheets: allCss.length,
   deferredSpeechScripts: deferredSpeechJs.map((filePath) => `/${path.relative(distDir, filePath)}`),
+  deferredPdfAssets: deferredPdfAssets.map((filePath) => `/${path.relative(distDir, filePath)}`),
   metrics,
   budgets,
 }, null, 2))

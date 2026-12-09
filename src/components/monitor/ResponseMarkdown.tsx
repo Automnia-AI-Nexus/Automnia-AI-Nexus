@@ -4,21 +4,41 @@ import { safeMarkdownUrl } from '../../utils/markdownUrl'
 import { ResponseCodeBlock } from './ResponseCodeBlock'
 import { diffPreview, patchFiles, type DiffRow } from './responseDiff'
 import { useStreamedReplyText } from './chatTextMotion'
+import { ArtifactLink, InlineArtifactImage } from './ArtifactPreview'
+import { ArtifactAgentContext } from './artifactContext'
+import { artifactReference, looksLikeFilePath } from './artifactReference'
 
-function inline(text: string): ReactNode {
-  if (text.length > 16_384) return text
+function isImagePath(path: string) {
+  return /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(artifactReference(path)?.path || '')
+}
+
+function inline(text: string, depth = 0): ReactNode {
+  if (text.length > 16_384 || depth > 4) return text
   const parts: ReactNode[] = []
-  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|\[([^\]\n]{1,200})\]\(([^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})/gi
+  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[([^\]\n]{1,200})\]\((<[^>\n]{1,2048}>|[^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|((?:[a-z]:[\\/]|~[\\/]|\/|\.{1,2}[\\/])?[\w.@-]+(?:[\\/][\w.@-]+)+\.[a-z][a-z0-9]{0,14}(?::\d+(?::\d+)?)?)/gi
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) parts.push(text.slice(offset, match.index))
-    if (match[1]) parts.push(<code key={match.index} className="rounded border border-white/10 bg-white/5 px-1 font-mono text-[0.92em]">{match[1]}</code>)
-    else if (match[2]) parts.push(<strong key={match.index} className="font-semibold text-slate-100">{match[2]}</strong>)
-    else if (match[3]) {
-      const href = safeMarkdownUrl(match[4])
-      parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[3]}</a> : match[0])
-    } else {
-      const raw = match[5]
+    if (match[1]) {
+      const code = <code key={match.index} className="dy-reply-inline-code rounded border border-white/10 px-1 font-mono text-[0.92em]">{match[1]}</code>
+      parts.push(looksLikeFilePath(match[1]) ? <span key={match.index}><ArtifactLink path={match[1]}>{code}</ArtifactLink>{isImagePath(match[1]) && <InlineArtifactImage key={match[1]} path={match[1]} alt={match[1]} />}</span> : code)
+    }
+    else if (match[2]) parts.push(<strong key={match.index} className="font-semibold text-slate-100">{inline(match[2], depth + 1)}</strong>)
+    else if (match[4]) {
+      const target = match[5].replace(/^<([^<>]+)>$/, '$1')
+      const href = safeMarkdownUrl(target)
+      if (match[3] && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={match[4]} />)
+      else if (match[3] && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={match[4]} />)
+      else if (href) {
+        const isImage = /^https:/i.test(href) && /\.(?:png|jpe?g|gif|webp|bmp)(?:[?#]|$)/i.test(href)
+        parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[4]}</a>{isImage && <InlineArtifactImage key={href} path={href} alt={match[4]} />}</span>)
+      }
+      else if (artifactReference(target)) {
+        parts.push(<span key={match.index}><ArtifactLink path={target}>{match[4]}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage key={target} path={target} alt={match[4]} />}</span>)
+      }
+      else parts.push(match[0])
+    } else if (match[6]) {
+      const raw = match[6]
       let end = raw.length
       while (end > 0 && /[.,!?;:]/.test(raw[end - 1])) end -= 1
       for (const [open, close] of [['(', ')'], ['[', ']'], ['{', '}']]) {
@@ -30,7 +50,7 @@ function inline(text: string): ReactNode {
       const urlText = raw.slice(0, end)
       const href = safeMarkdownUrl(urlText)
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
-    }
+    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{match[7]}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage key={match[7]} path={match[7]} alt={match[7]} />}</span>)
     offset = match.index + match[0].length
   }
   parts.push(text.slice(offset))
@@ -64,6 +84,36 @@ function readList(lines: string[], start: number, depth = 0): { block: ReactNode
 
 const fencePattern = /^\s*(`{3,}|~{3,})([\w+-]*)\s*$/
 const headingPattern = /^(#{1,6})\s+(.+)$/
+const rulePattern = /^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/
+
+// Pipes inside code spans or escaped with a backslash belong to the cell.
+function tableCells(line: string): string[] | null {
+  const cells: string[] = []
+  let cell = '', ticks = 0, pipes = 0
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index]
+    if (char === '\\' && line[index + 1] === '|') { cell += '|'; index++; continue }
+    if (char === '`') {
+      let run = 1
+      while (line[index + run] === '`') run++
+      ticks = ticks === run ? 0 : ticks || run
+      cell += '`'.repeat(run); index += run - 1
+    } else if (char === '|' && !ticks) { cells.push(cell.trim()); cell = ''; pipes++ }
+    else cell += char
+  }
+  if (!pipes || cells.length > 64) return null
+  cells.push(cell.trim())
+  if (line.trimStart().startsWith('|')) cells.shift()
+  if (line.trimEnd().endsWith('|')) cells.pop()
+  return cells
+}
+
+function tableHeader(lines: string[], index: number) {
+  const header = tableCells(lines[index] || '')
+  const divider = tableCells(lines[index + 1] || '')
+  if (!header?.length || !divider || header.length !== divider.length || !divider.every(cell => /^:?-{3,}:?$/.test(cell))) return null
+  return { header, align: divider.map(cell => cell.endsWith(':') ? cell.startsWith(':') ? 'center' as const : 'right' as const : 'left' as const) }
+}
 
 function isFenceEnd(line: string, marker: string) {
   const trimmed = line.trim()
@@ -74,7 +124,7 @@ const MarkdownLine = memo(function MarkdownLine({ text, separator }: { text: str
   return <span>{separator && '\n'}{inline(text)}</span>
 })
 
-export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text: string }) {
+export const ResponseMarkdown = memo(function ResponseMarkdown({ text, agentId }: { text: string; agentId?: string }) {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   if (lines.length > 2000) return <div className="whitespace-pre-wrap break-words">{text}</div>
   const blocks: ReactNode[] = []
@@ -98,6 +148,19 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text:
     }
     const heading = line.match(headingPattern)
     if (heading) { blocks.push(<div key={key} role="heading" aria-level={Math.min(6, heading[1].length + 2)} className="mb-2 mt-4 font-semibold text-slate-100">{inline(heading[2])}</div>); index += 1; continue }
+    if (rulePattern.test(line)) { blocks.push(<hr key={key} className="dy-reply-divider" />); index++; continue }
+    const table = tableHeader(lines, index)
+    if (table) {
+      index += 2
+      const rows: string[][] = []
+      let cells: string[] | null
+      while (index < lines.length && lines[index].trim() && (cells = tableCells(lines[index]))) { rows.push(cells); index++ }
+      blocks.push(<div key={key} className="dy-reply-table-wrap" role="region" aria-label="Response table" tabIndex={0}><table className="dy-reply-table">
+        <thead><tr>{table.header.map((cell, column) => <th key={column} scope="col" style={{ textAlign: table.align[column] }}>{inline(cell)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, at) => <tr key={at}>{table.header.map((_, column) => <td key={column} style={{ textAlign: table.align[column] }}>{inline(row[column] || '')}</td>)}</tr>)}</tbody>
+      </table></div>)
+      continue
+    }
     if (listLine(line)) {
       const list = readList(lines, index)
       blocks.push(list.block)
@@ -107,19 +170,21 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text }: { text:
     if (line.startsWith('> ')) { blocks.push(<blockquote key={key} className="my-2 border-l-2 border-cyan-300/30 pl-3 text-slate-400">{inline(line.slice(2))}</blockquote>); index += 1; continue }
     const paragraph = [line]
     index += 1
-    while (index < lines.length && lines[index].trim() && !fencePattern.test(lines[index]) && !headingPattern.test(lines[index]) && !listLine(lines[index]) && !lines[index].startsWith('> ')) paragraph.push(lines[index++])
+    while (index < lines.length && lines[index].trim() && !fencePattern.test(lines[index]) && !headingPattern.test(lines[index]) && !rulePattern.test(lines[index]) && !tableHeader(lines, index) && !listLine(lines[index]) && !lines[index].startsWith('> ')) paragraph.push(lines[index++])
     blocks.push(<p key={key} className="my-2 whitespace-pre-wrap break-words">{paragraph.map((part, offset) => <MarkdownLine key={offset} text={part} separator={offset > 0} />)}</p>)
   }
-  return <div className="dy-reply-markdown min-w-0 whitespace-normal [overflow-wrap:anywhere]">{blocks}</div>
+  return <ArtifactAgentContext.Provider value={agentId}><div className="dy-reply-markdown min-w-0 whitespace-normal [overflow-wrap:anywhere]">{blocks}</div></ArtifactAgentContext.Provider>
 })
 
 export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
   text,
   streaming,
+  agentId,
 }: {
   text: string
   streaming: boolean
+  agentId?: string
 }) {
   const visibleText = useStreamedReplyText(text, streaming)
-  return <div className="dy-command-response-markdown" data-streaming={streaming}><ResponseMarkdown text={visibleText} /></div>
+  return <div className="dy-command-response-markdown" data-streaming={streaming}><ResponseMarkdown text={visibleText} agentId={agentId} /></div>
 })

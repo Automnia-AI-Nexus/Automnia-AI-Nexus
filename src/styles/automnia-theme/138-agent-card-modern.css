@@ -197,6 +197,13 @@ html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro.agent-car
   color: var(--agent-card-rarity) !important;
 }
 
+html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro.agent-card-modern[data-agent-card="true"][data-agent-card-theme][data-agent-rarity] .agent-card-action-primary > .agent-card-action-icon {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+
 html.dui-pro-overhaul.dui-cohesive-ui .agent-card-shell.agent-card-pro.agent-card-modern[data-agent-card="true"][data-agent-card-theme][data-agent-rarity] .agent-card-actions button:hover:not(:disabled) {
   background: rgba(var(--agent-card-rarity-rgb),.16) !important;
   border-color: rgba(var(--agent-card-rarity-rgb),.45) !important;

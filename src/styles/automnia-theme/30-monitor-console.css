@@ -1900,7 +1900,7 @@ html.dui-pro-overhaul [data-dui-panel="missions"] select:where(:not(.dui-input):
     linear-gradient(180deg, rgba(255, 255, 255, .044), rgba(255, 255, 255, .012)),
     #15233a !important;
   box-shadow:
-    0 0 0 1px rgba(0, 234, 255, .24) !important,
+    0 0 0 1px rgba(0, 234, 255, .24),
     0 0 0 3px rgba(0, 234, 255, .16) !important;
 }
 

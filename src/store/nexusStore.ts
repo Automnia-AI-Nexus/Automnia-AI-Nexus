@@ -2140,7 +2140,7 @@ export const useNexusStore = create<NexusState>()(
                 refresh: true,
               })
               const failureKind = typeof data.failureKind === 'string' ? data.failureKind : inferFailureKind(displayMessage)
-              upsertLiveResponse(streamFailureText(accumulated, displayMessage), false, Date.now() - start, false, liveResponseModelId, failureKind)
+              upsertLiveResponse(streamFailureText(accumulated, displayMessage, liveActivityEvents), false, Date.now() - start, false, liveResponseModelId, failureKind)
               return
             }
             if (event === 'final') {
@@ -2180,7 +2180,7 @@ export const useNexusStore = create<NexusState>()(
             const extracted = extractOutput(payload)
             const finalText = payload.ok
               ? completedStreamText(accumulated, extracted, Array.isArray(payload.sseCompactedFields) && payload.sseCompactedFields.includes('reply') && !(Array.isArray(payload.runtimeLogsFilteredFields) && payload.runtimeLogsFilteredFields.includes('reply')))
-              : streamFailureText(accumulated, extracted)
+              : streamFailureText(accumulated, extracted, liveActivityEvents)
             liveResponseModelId = modelIdFromTurnPayload(payload) || liveResponseModelId
             liveTransport = transportFromTurnPayload(payload) || liveTransport
             liveBuffered = bufferedFromTurnPayload(payload) || liveBuffered
@@ -2462,7 +2462,7 @@ export const useNexusStore = create<NexusState>()(
               ].join('\n')
             : 'Try request again.'
           if (liveResponseCreated) {
-            finalizeLiveResponse(streamFailureText(liveResponseText, output), false, Date.now() - start, cancelledByOperator ? 'aborted' : inferFailureKind(output, timedOut))
+            finalizeLiveResponse(streamFailureText(liveResponseText, output, liveActivityEvents), false, Date.now() - start, cancelledByOperator ? 'aborted' : inferFailureKind(output, timedOut))
           } else {
             recordResponse(
               aid,

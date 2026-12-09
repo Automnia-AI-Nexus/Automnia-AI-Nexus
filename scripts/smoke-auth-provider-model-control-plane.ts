@@ -213,7 +213,7 @@ for (const [name, content] of [
 assert(editor.includes('const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: string[], creditsOnly = false, frontierAllowed = false)'), 'AgentEditorModal should distinguish normal provider catalogs from locked Automnia-credit catalogs')
 assert(editor.includes('return mergeSelectedModelOptions(routeModels, routeSelectedModelIds, true, entitlement.automniaFrontierAllowed)'), 'AgentEditorModal should keep the Automnia-only catalog tier-aware so eligible accounts can select Frontier')
 assert(editor.includes('const isAllowedAutomniaHostedModel = (modelId: string, frontierAllowed: boolean)'), 'AgentEditorModal should centralize the tier-aware Automnia hosted-model boundary')
-assert(editor.includes('const normalizedPrimary=isAllowedAutomniaHostedModel(primary, entitlement.automniaFrontierAllowed)?primary:AUTOMNIA_CREDITS_MODEL_ID'), 'AgentEditorModal should replace a stale non-Automnia selection while preserving eligible Frontier selections')
+assert(editor.includes('const normalizedPrimary=isAllowedAutomniaHostedModel(primary, entitlement.automniaFrontierAllowed)?primary:AUTOMNIA_DEFAULT_MODEL_ID'), 'AgentEditorModal should replace a stale non-Automnia selection while preserving eligible Frontier selections')
 assert(editor.includes('<AgentModelPicker'), 'AgentEditorModal should own provider, primary, and fallback model selection')
 assert(!settings.includes('Provider model\n'), 'SettingsPanel should not expose a duplicate account-level provider-model selector')
 assert(settings.includes('agent’s Model selection'), 'SettingsPanel should direct model choice to the agent model editor')

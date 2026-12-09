@@ -8,7 +8,6 @@ import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
@@ -24,6 +23,8 @@ import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
+import { readChatActivity } from '../../store/chatActivityHistory'
+import { withoutPublicProgress } from '../../utils/publicAgentProgress'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
@@ -88,8 +89,8 @@ import type { BadgeTone } from '../ui'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
 import { ChatModelMenu } from './ChatModelMenu'
 import { CONSOLE_THINKING_LABELS, readConsoleThinking, saveConsoleThinking, subscribeToConsoleThinking, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
-import { BookmarkButton, Bookmarks } from '../bookmarks/Bookmarks'
-import { ChatJumpToLatest, ChatPromptHistory } from './ChatNavigationControls'
+import { Bookmarks } from '../bookmarks/Bookmarks'
+import { ChatJumpToLatest } from './ChatNavigationControls'
 import './command-console-jump-latest.css'
 import './agent-chat-refinements.css'
 import './attachment-tray.css'
@@ -109,7 +110,7 @@ const RARITY_RING: Record<string, string> = {
 const AUTOMNIA_RUNTIME_MARK_SRC = '/brand/automnia-ai-nexus-logo-transparent-cropped.png'
 const MESSAGE_RENDER_LIMIT = 60
 const PROMPT_HISTORY_STORAGE_KEY = 'automnia:command-console-prompt-history'
-const MAX_PROMPT_HISTORY = 80
+const MAX_PROMPT_HISTORY = 36
 const DRAFTS_DISPOSED = 'console-drafts-disposed'
 const LANE_DIAGNOSTIC_WARN_MS = 10 * 60 * 1000
 const LANE_DIAGNOSTIC_STALLED_MS = 30 * 60 * 1000
@@ -130,9 +131,18 @@ function readPromptHistory(): string[] {
   if (typeof window === 'undefined') return []
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(PROMPT_HISTORY_STORAGE_KEY) || '[]')
-    return Array.isArray(parsed)
-      ? parsed.filter((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim())).slice(0, MAX_PROMPT_HISTORY)
-      : []
+    if (!Array.isArray(parsed)) return []
+    const history = parsed
+      .filter((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim()))
+      .slice(0, MAX_PROMPT_HISTORY)
+    if (history.length < parsed.length) {
+      try {
+        window.localStorage.setItem(PROMPT_HISTORY_STORAGE_KEY, JSON.stringify(history))
+      } catch {
+        // Keep the in-memory limit even when local storage is unavailable.
+      }
+    }
+    return history
   } catch {
     return []
   }
@@ -538,7 +548,12 @@ const ResponseMessage = memo(function ResponseMessage({
   const displayAvatar = avatar
   const rarity = meta?.rarity || 'common'
   const avatarRing = RARITY_RING[rarity] ?? RARITY_RING.common
-  const replyText = entry.response
+  const restoredActivity = useMemo(() => readChatActivity(entry.id, entry.agentId), [entry.id, entry.agentId])
+  const activity = entry.activity?.length ? entry.activity : restoredActivity
+  const replyText = useMemo(() => withoutPublicProgress(entry.response, activity
+    .filter((event) => event.type === 'message.block' || event.type === 'message.preview')
+    // The live activity buffer retains 80 events, so long runs can lose an intro.
+    .map((event) => event.label), { recoverMissingPrefix: activity.length >= 80 }), [entry.response, activity])
   const hasContent = replyText.trim().length > 0
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
@@ -553,17 +568,16 @@ const ResponseMessage = memo(function ResponseMessage({
   const terminalStop = !entry.streaming && /\b(?:stopped|cancelled|canceled)\b/i.test(statusText)
   const isWorkingStatus = /\bworking\b/i.test(statusText)
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
-  const hasActivity = (entry.activity || []).some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
+  const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
     firstTokenLabel ? `First output: ${firstTokenLabel}` : '',
     entry.tokenCountEstimate && entry.tokenCountEstimate > 0 ? 'Usage metered in Automnia credits' : '',
     transport ? `Transport: ${transport}` : '',
   ].filter(Boolean).join(' / ')
-  const responseTimeLabel = messageClock(entry.timestamp)
   const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(replyText) : replyText.trim()
   const startupStatusOnly = hasContent && !visibleReplyText
   const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
-  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming ? '' : entry.ok ? 'No output' : 'Request failed'
+  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Request failed'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
   const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : entry.ok ? 'empty' : 'blocked'
   // eslint-disable-next-line react-hooks/purity -- Limit entrance motion to newly arrived messages.
@@ -615,7 +629,7 @@ const ResponseMessage = memo(function ResponseMessage({
       <AgentConversationWork
         responseId={entry.id}
         agentId={entry.agentId}
-        events={entry.activity}
+        events={activity}
         progressLines={entry.progressLines}
         streaming={entry.streaming === true}
         writing={Boolean(entry.streaming && displayText)}
@@ -631,18 +645,18 @@ const ResponseMessage = memo(function ResponseMessage({
               data-body-state={bodyState}
               aria-live="off"
             >
-              <StreamedResponseMarkdown text={displayText} streaming={entry.streaming === true && hasContent} />
+              <StreamedResponseMarkdown text={displayText} streaming={entry.streaming === true && hasContent} agentId={entry.agentId} />
             </div>
           </div>
         </div>
-      ) : !entry.streaming && (
+      ) : !entry.streaming && !entry.ok && (
         <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
           <span className="h-1 w-1 rounded-full bg-slate-600" />
           {entry.ok ? 'No output' : 'Request failed'}
         </div>
       )}
 
-      {entry.activity?.length ? <AgentResponseCodeChanges events={entry.activity} streaming={entry.streaming === true} /> : null}
+      {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
 
       {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
       {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
@@ -740,12 +754,6 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
       </div>
-
-      {!entry.streaming && entry.ok && entry.transport !== 'command-console-queue' && visibleReplyText && (
-        <div className="dy-chat-response-bookmark">
-          <BookmarkButton kind="response" sourceId={entry.id} title={`${displayName} · ${responseTimeLabel}`} text={visibleReplyText} />
-        </div>
-      )}
       </details>
 
       {cta && (
@@ -1310,7 +1318,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const promptHistory = useMemo(() => {
     const seen = new Set<string>()
     const history: string[] = []
-    for (const value of [...responses.map((entry) => entry.prompt), ...storedPromptHistory]) {
+    for (const value of [...storedPromptHistory, ...responses.map((entry) => entry.prompt)]) {
       const trimmed = value.trim()
       if (!trimmed || seen.has(trimmed)) continue
       seen.add(trimmed)
@@ -1319,7 +1327,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     }
     return history
   }, [responses, storedPromptHistory])
-  const [recentPromptsOpen, setRecentPromptsOpen] = useState(false)
   const composerHintId = useId()
   const promptHistoryRef = useRef<{ index: number; draft: string; entries: string[] } | null>(null)
   const pendingPromptCaret = useRef<number | null>(null)
@@ -1356,11 +1363,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   useLayoutEffect(() => {
     const textarea = textareaRef.current
     const caret = pendingPromptCaret.current
-    if (!textarea || caret === null || recentPromptsOpen) return
+    if (!textarea || caret === null) return
     pendingPromptCaret.current = null
     textarea.focus({ preventScroll: true })
     textarea.setSelectionRange(caret, caret)
-  }, [prompt, recentPromptsOpen])
+  }, [prompt])
   const restorePromptHistoryEntry = (value: string) => {
     pendingPromptCaret.current = value.length
     setPrompt(value)
@@ -1371,12 +1378,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     if (index === history.index) return
     promptHistoryRef.current = index < 0 ? null : { ...history, index }
     restorePromptHistoryEntry(index < 0 ? history.draft : history.entries[index])
-  }
-  const insertRecentPrompt = (value: string) => {
-    promptHistoryRef.current = null
-    setRecentPromptsOpen(false)
-    const current = prompt.trimEnd()
-    restorePromptHistoryEntry(current ? `${current}\n\n${value}` : value)
   }
   const rememberPrompt = (value: string) => {
     const trimmed = value.trim()
@@ -1491,10 +1492,10 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     return [...names].filter(Boolean)
   }, [agentById, chatHistoryResponses])
   const replyBelowLabel = replyingAgentNames.length === 1
-    ? `${replyingAgentNames[0]} is writing a reply below`
+    ? `${replyingAgentNames[0]} · New activity below`
     : replyingAgentNames.length === 2
-      ? `${replyingAgentNames[0]} and ${replyingAgentNames[1]} are writing replies below`
-      : `${replyingAgentNames.length} agents are writing replies below`
+      ? `${replyingAgentNames[0]} and ${replyingAgentNames[1]} · New activity below`
+      : `${replyingAgentNames.length} agents · New activity below`
   const followToLatest = useCallback(() => {
     const list = listRef.current
     if (!list || !stickToBottomRef.current || userScrollActiveRef.current || scrollbarDragActiveRef.current || smoothFollowFrameRef.current !== null) return
@@ -3388,7 +3389,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               value={prompt}
               aria-label="Command console message"
               aria-describedby={composerHintId}
-              aria-keyshortcuts="Enter Alt+ArrowUp Alt+ArrowDown"
+              aria-keyshortcuts="Enter ArrowUp ArrowDown"
               onChange={(e) => {
                 promptHistoryRef.current = null
                 pendingPromptCaret.current = null
@@ -3398,10 +3399,17 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 // Enter can commit an input-method composition; it must not
                 // submit the message while the user is still choosing text.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && promptHistory.length) {
-                  e.preventDefault()
-                  navigatePromptHistory(e.key === 'ArrowUp' ? 1 : -1)
-                  return
+                if (!e.ctrlKey && !e.metaKey && !e.shiftKey && promptHistory.length) {
+                  const historyNavigationActive = promptHistoryRef.current !== null
+                  const textarea = e.currentTarget
+                  const caretIsOnFirstLine = textarea.selectionStart === textarea.selectionEnd
+                    && !textarea.value.slice(0, textarea.selectionStart).includes('\n')
+                  if ((e.key === 'ArrowUp' && (historyNavigationActive || caretIsOnFirstLine || e.altKey))
+                    || (e.key === 'ArrowDown' && (historyNavigationActive || e.altKey))) {
+                    e.preventDefault()
+                    navigatePromptHistory(e.key === 'ArrowUp' ? 1 : -1)
+                    return
+                  }
                 }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
@@ -3419,8 +3427,6 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             <div className="dy-command-composer__tools">
               <IconButton aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={16} weight="bold" />} />
               <ProjectFolderControl compact targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
-              <IconButton aria-label="Recent prompts" aria-haspopup="dialog" aria-expanded={recentPromptsOpen} title="Recent prompts (Alt+↑ / Alt+↓)" size="compact" variant="quiet" className="dy-chat-recent-trigger" disabled={!promptHistory.length || isUploading} onClick={() => setRecentPromptsOpen(true)} icon={<ClockCounterClockwiseIcon className="dy-phosphor" aria-hidden="true" />} />
-              {recentPromptsOpen && <ChatPromptHistory entries={promptHistory} onClose={() => setRecentPromptsOpen(false)} onInsert={insertRecentPrompt} />}
               <input
                 ref={fileInputRef}
                 type="file"

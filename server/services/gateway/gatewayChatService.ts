@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GatewayNarrativeStream } from './gatewayNarrativeStream'
+import { GatewayPublicProgress } from './gatewayPublicProgress'
 
 export type GatewayChatFailureKind =
   | 'timeout'
@@ -135,7 +136,9 @@ type GatewayChatRunWaiter = {
   sessionKey: string
   startedAt: number
   toolEventCount: number
+  possibleActionEventCount: number
   narrative: GatewayNarrativeStream
+  publicProgress: GatewayPublicProgress
   execStartupTimers: Map<string, NodeJS.Timeout>
   streamObserverId?: string
   streamedText: string
@@ -708,15 +711,25 @@ function gatewayPayloadRunId(payload: unknown): string {
 function gatewayChatMessageText(message: unknown): string {
   if (typeof message === 'string') return message.trim()
   if (!isLooseRecord(message)) return ''
-  const directText = typeof message.text === 'string' ? message.text.trim() : ''
-  if (directText) return directText
+  const hidden = (part: Record<string, unknown>) => part.thought === true || part.display === false || part.visibility === 'hidden'
+    || /^(?:thinking|reasoning|analysis|redacted_thinking|reasoning_summary|reasoning_content|commentary)$/.test(String(part.type || '').toLowerCase())
+    || /^(?:analysis|thinking|reasoning|commentary)$/.test(String(part.channel || '').toLowerCase())
+  if (hidden(message)) return ''
+  if (typeof message.role === 'string' && !/^(?:assistant|model)$/i.test(message.role)) return ''
   const content = message.content
+  // Structured content is authoritative. A convenience `text` field can be
+  // a flattened copy containing provider reasoning alongside the real answer.
+  if (!Array.isArray(content) || !content.length) {
+    const directText = typeof message.text === 'string' ? message.text.trim() : ''
+    if (directText) return directText
+  }
   if (typeof content === 'string') return content.trim()
   if (!Array.isArray(content)) return ''
   return content
     .map((block) => {
       if (typeof block === 'string') return block
       if (!isLooseRecord(block)) return ''
+      if (hidden(block)) return ''
       if (typeof block.text === 'string') return block.text
       return ''
     })
@@ -1060,6 +1073,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       ...(state ? { state } : {}),
       ...(phase ? { phase } : {}),
       ...(status ? { status } : {}),
+      ...(payload.isError === true || (isLooseRecord(toolOutput) && toolOutput.isError === true) ? { ok: false, isError: true } : {}),
       ...(stream ? { stream } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolId ? { toolId: trimText(toolId, 200) } : {}),
@@ -1075,6 +1089,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   function gatewayActivityType(eventName: string, payload: Record<string, unknown>) {
+    const result = isLooseRecord(payload.result) ? payload.result : null
+    const details = result && isLooseRecord(result.details) ? result.details : null
+    const exitCode = payload.exitCode ?? payload.exit_code ?? details?.exitCode
+    if ((eventName === 'session.tool' || payload.stream === 'tool') && (payload.isError === true || result?.isError === true || payload.ok === false || (typeof exitCode === 'number' && exitCode !== 0))) return 'tool.error'
     const state = [payload.state, payload.status, payload.phase, payload.type]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
       ?.trim()
@@ -1090,9 +1108,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       return 'tool.progress'
     }
     if (eventName === 'agent') {
-      // run_status is Gateway protocol telemetry, not a tool action or useful
-      // progress. Projecting it as agent.working created phantom chat activity.
-      if (['run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(stream)) return ''
+      // Usage and lifecycle streams are protocol telemetry. Keep metering and
+      // recovery accounting without projecting them as agent progress.
+      if (['usage', 'run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(stream)) return ''
       if (/command|exec|shell/.test(stream)) {
         if (/\b(error|failed|failure)\b/.test(state)) return 'command.failed'
         if (/\b(done|complete|completed|finished|success|successful|succeeded|ok|result|end)\b/.test(state)) return 'command.finished'
@@ -1128,7 +1146,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const normalizedToolAction = toolAction.toLowerCase()
     const isStarting = /\b(start|started|begin|running|pending|call)\b/.test(normalizedState)
     const isFinished = /\b(done|complete|completed|finished|success|successful|succeeded|ok|result|end)\b/.test(normalizedState)
-    const isFailed = /\b(error|failed|failure|blocked|denied)\b/.test(normalizedState)
+    const isFailed = /\b(error|failed|failure|blocked|denied)\b/.test(normalizedState) || gatewayActivityType(eventName, payload) === 'tool.error'
     const hasStateLikeToolAction = /\b(start|started|begin|running|pending|call|done|complete|completed|finished|success|successful|succeeded|ok|result|end|error|failed|failure|blocked|denied)\b/.test(normalizedToolAction)
     const actionSuffix = toolAction && !hasStateLikeToolAction ? ` to ${toolAction}` : ''
     if (eventName === 'session.tool') {
@@ -1143,7 +1161,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (eventName === 'agent') {
       const stream = pick('stream', 'phase', 'type')
       const normalizedStream = stream.toLowerCase()
-      if (['run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(normalizedStream)) return ''
+      if (['usage', 'run_status', 'assistant', 'item', 'lifecycle', 'heartbeat'].includes(normalizedStream)) return ''
       // Gateway event text can contain tool output and provider diagnostics.
       // The structured activity payload is redacted below; use the same path
       // for the short live label so the UI never reintroduces a secret through
@@ -1171,7 +1189,6 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           : `${displayName} is using ${subject}.`
       }
       if (message) return `${displayName}: ${trimText(message, 180)}`
-      if (stream || state) return `${displayName} is working${stream ? ` in ${stream}` : ''}.`
       return `${displayName} is working.`
     }
     return ''
@@ -1224,17 +1241,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     return { text: '', replace: false }
   }
 
-  function emitGatewayChatDelta(waiter: GatewayChatRunWaiter, payload: Record<string, unknown>) {
-    const delta = gatewayChatDeltaFromPayload(waiter, payload)
-    const observer = streamObserver(waiter.streamObserverId)
-    if (!observer) return
-    if (!delta.text) return
-    observer.textStreamed = true
-    observer.emit('delta', {
-      ...gatewayStreamPayload(waiter, 'chat', payload),
-      text: delta.text,
-      ...(delta.replace ? { replace: true } : {}),
-    })
+  function captureGatewayChatSnapshot(waiter: GatewayChatRunWaiter, payload: Record<string, unknown>) {
+    // Gateway chat snapshots combine intermediate assistant messages across
+    // tool calls. Keep them for progress projection/recovery, but never send
+    // that cumulative transcript to the answer body. The settled run below
+    // publishes the verified final answer once; commentary streams separately.
+    gatewayChatDeltaFromPayload(waiter, payload)
   }
 
   function emitGatewayChatStart(waiter: GatewayChatRunWaiter) {
@@ -1365,7 +1377,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // operational logs. Generic/private item payloads are not narration.
       if (eventName === 'agent' && (payload.stream === 'thinking' || (payload.stream === 'item' && data.kind === 'preamble'))) {
         const observer = streamObserver(waiter.streamObserverId)
-        const narrative = observer ? waiter.narrative.consume(payload.stream, data) : null
+        const narrative = waiter.narrative.consume(payload.stream, data)
+        if (narrative?.event === 'commentary') waiter.publicProgress.preamble(String(narrative.data.itemId), String(narrative.data.text))
         if (narrative) observer?.emit(narrative.event, {
           ...narrative.data, runId, agent: waiter.agentId, sessionKey: waiter.sessionKey,
         })
@@ -1373,7 +1386,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       }
       const toolId = typeof data.toolCallId === 'string' ? data.toolCallId : ''
       const toolName = data.name ?? data.toolName
-      if ((eventName === 'session.tool' || payload.stream === 'tool') && /^(?:start|started|begin|running)$/.test(String(data.phase || data.state || ''))) waiter.narrative.boundary()
+      if (eventName === 'agent' && payload.stream === 'assistant') waiter.publicProgress.assistant(data)
+      if ((eventName === 'session.tool' || payload.stream === 'tool') && /^(?:start|started|begin)$/.test(String(data.phase || data.state || ''))) {
+        const text = waiter.publicProgress.boundary(waiter.streamedText)
+        if (text) {
+          const narrative = waiter.narrative.consume('item', { kind: 'preamble', itemId: `public-tool-${toolId || randomUUID()}`, phase: 'complete', progressText: text })
+          if (narrative) streamObserver(waiter.streamObserverId)?.emit(narrative.event, { ...narrative.data, runId, agent: waiter.agentId, sessionKey: waiter.sessionKey })
+        }
+        waiter.narrative.boundary()
+      }
       if (toolId && toolName === 'exec') {
         const prior = waiter.execStartupTimers.get(toolId)
         if (prior) clearTimeout(prior)
@@ -1408,17 +1429,31 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         }
       }
       waiter.toolEventCount = Math.min(MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT, waiter.toolEventCount + 1)
+      // Keep the existing conservative event count for replay decisions. A
+      // separate count lets a promise-only reply continue when the stream
+      // contained only known metadata, never when an action may have occurred.
+      const stream = typeof payload.stream === 'string' ? payload.stream.toLowerCase() : ''
+      const actionKind = [data.kind, data.type, data.event].some((value) =>
+        typeof value === 'string' && /tool|function|exec|command|action/i.test(value))
+      const metadataOnly = eventName === 'agent'
+        && ['usage', 'run_status', 'lifecycle', 'assistant', 'heartbeat'].includes(stream)
+        && !actionKind
+        && !['toolCallId', 'toolId', 'toolName', 'tool', 'name', 'command', 'functionCall', 'toolCall', 'tool_calls', 'actions'].some((key) => data[key] != null)
+        && !['item', 'message', 'content', 'payload'].some((key) => data[key] != null && typeof data[key] === 'object')
+      if (!metadataOnly) {
+        waiter.possibleActionEventCount = Math.min(MAX_GATEWAY_CHAT_TOOL_EVENT_COUNT, waiter.possibleActionEventCount + 1)
+      }
       emitGatewayProgress(waiter, eventName, payload)
       return
     }
     if (eventName !== 'chat') return
     const state = gatewayPayloadChatState(payload)
     if (state === 'delta') {
-      emitGatewayChatDelta(waiter, payload)
+      captureGatewayChatSnapshot(waiter, payload)
       return
     }
     if (!state) return
-    if (state === 'final' && isVisibleGatewayAssistantText(gatewayChatMessageText(payload.message)) && !isGatewayProtocolStatusText(gatewayChatMessageText(payload.message))) emitGatewayChatDelta(waiter, payload)
+    if (state === 'final' && isVisibleGatewayAssistantText(gatewayChatMessageText(payload.message)) && !isGatewayProtocolStatusText(gatewayChatMessageText(payload.message))) captureGatewayChatSnapshot(waiter, payload)
     removeGatewayChatRunWaiter(runId)
     clearTimeout(waiter.timer)
     waiter.resolve(payload)
@@ -1442,6 +1477,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       if (gatewayHistoryRunId(message) !== runId) continue
       const metadata = isLooseRecord(message.__openclaw) ? message.__openclaw : {}
       const stopReason = String(message.stopReason || message.stop_reason || metadata.stopReason || metadata.phase || '').toLowerCase()
+      if (/^tool[_-]?(?:use|calls?)$/.test(stopReason)) continue
       const state = /abort|cancel/.test(stopReason) ? 'aborted' : /error|fail/.test(stopReason) ? 'error' : 'final'
       return {
         runId,
@@ -1954,13 +1990,31 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     prewarmTimer.unref?.()
   }
 
-  function gatewayChatHistoryReply(history: unknown): GatewayHistoryReply {
+  function gatewayChatHistoryReply(history: unknown, currentRunIds: string[] = []): GatewayHistoryReply {
     if (!isLooseRecord(history) || !Array.isArray(history.messages)) return { text: '', messageId: '', placeholder: false }
-    for (const message of [...history.messages].reverse()) {
+    let messages = history.messages
+    if (currentRunIds.length) {
+      // Prefer explicit run ownership. Older Gateway histories identify only
+      // the user input; then the following messages belong to that input up
+      // until the next user. Never borrow a previous or queued turn's answer.
+      let start = -1
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index]
+        if (isLooseRecord(message) && String(message.role).toLowerCase() === 'user' && currentRunIds.includes(gatewayHistoryInputRunId(message))) { start = index; break }
+      }
+      if (start >= 0) {
+        messages = messages.slice(start + 1)
+        const end = messages.findIndex(message => isLooseRecord(message) && String(message.role).toLowerCase() === 'user')
+        if (end >= 0) messages = messages.slice(0, end)
+        messages = messages.filter(message => !isLooseRecord(message) || !gatewayHistoryRunId(message) || currentRunIds.includes(gatewayHistoryRunId(message)))
+      } else messages = messages.filter(message => isLooseRecord(message) && String(message.role).toLowerCase() === 'assistant' && currentRunIds.includes(gatewayHistoryRunId(message)))
+    }
+    for (const message of [...messages].reverse()) {
       if (!isLooseRecord(message)) continue
       const role = typeof message.role === 'string' ? message.role.trim().toLowerCase() : ''
       if (role === 'user') break
       if (role !== 'assistant') continue
+      if (/^tool[_-]?(?:use|calls?)$/i.test(String(message.stopReason || message.stop_reason || ''))) continue
       const text = gatewayChatMessageText(message)
       if (isVisibleGatewayAssistantText(text)) {
         const sanitized = options.sanitizeUserVisibleRuntimeText(text)
@@ -2045,7 +2099,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     streamObserverId?: string
     message: string
     signal?: AbortSignal
-  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; streamedText: string; recoveredFromTranscript: boolean; eventStreamMayBeIncomplete: boolean }> {
+  }): Promise<{ payload: Record<string, unknown>; toolEventCount: number; possibleActionEventCount: number; streamedText: string; publicProgress: GatewayPublicProgress; recoveredFromTranscript: boolean; eventStreamMayBeIncomplete: boolean }> {
     if (params.signal?.aborted) {
       return Promise.reject(Object.assign(new Error('gateway chat run aborted'), { name: 'AbortError' }))
     }
@@ -2064,7 +2118,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         sessionKey: params.sessionKey,
         startedAt: nowMs(),
         toolEventCount: 0,
+        possibleActionEventCount: 0,
         narrative: new GatewayNarrativeStream((text) => options.redactSensitiveText(options.redactHiddenReasoningAndSecrets(text))),
+        publicProgress: new GatewayPublicProgress((text) => options.redactSensitiveText(options.sanitizeUserVisibleRuntimeText(options.redactHiddenReasoningAndSecrets(text)))),
         execStartupTimers: new Map(),
         streamObserverId: params.streamObserverId,
         streamedText: '',
@@ -2083,7 +2139,9 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           resolve({
             payload,
             toolEventCount: waiter.toolEventCount,
+            possibleActionEventCount: waiter.possibleActionEventCount,
             streamedText: waiter.streamedText,
+            publicProgress: waiter.publicProgress,
             recoveredFromTranscript: waiter.recoveredFromTranscript,
             eventStreamMayBeIncomplete: waiter.eventStreamMayBeIncomplete,
           })
@@ -2431,16 +2489,17 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // present. Keep chat.history as a bounded recovery path for older or
       // partial terminal payloads, where it supplies the display-normalized
       // transcript entry and a possible chat.message.get expansion.
-      const shouldReadHistory = !finalTextIsVisible
+      const verifyFinalMessage = finalState === 'final' && (final.publicProgress.hasUpdates() || final.toolEventCount > 0 || final.possibleActionEventCount > 0)
+      const shouldReadHistory = !finalTextIsVisible || verifyFinalMessage
       const history = shouldReadHistory
         ? await state.client.request('chat.history', {
             sessionKey,
             agentId: params.agentId,
             limit: historyLimit,
             maxChars: historyMaxChars,
-          }, { timeoutMs: 10_000 }).catch(() => null)
+          }, { timeoutMs: finalTextIsVisible ? 2_000 : 10_000 }).catch(() => null)
         : null
-      const historyReply = gatewayChatHistoryReply(history)
+      const historyReply = gatewayChatHistoryReply(history, finalTextIsVisible ? [runId, gatewayPayloadRunId(finalPayload)].filter(Boolean) : [])
       const fullHistoryText = historyReply.placeholder || !historyReply.text
         ? await readGatewayChatMessageText({
             client: state.client,
@@ -2456,7 +2515,17 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const errorMessage = typeof finalPayload.errorMessage === 'string' ? options.redactSensitiveText(finalPayload.errorMessage) : ''
       const streamedReply = finalState === 'final' && isVisibleGatewayAssistantText(final.streamedText) && !isGatewayProtocolStatusText(final.streamedText)
         ? final.streamedText : ''
-      const reply = options.redactSensitiveText(options.sanitizeUserVisibleRuntimeText(historyText || finalReplyText || streamedReply || (finalState === 'error' ? errorMessage : '')))
+      // A stored terminal assistant message is already separate from its tool
+      // preambles. Preserve it even when a finding repeats an earlier update;
+      // only the Gateway's cumulative fallback needs prefix cleanup.
+      const reply = historyText
+        ? options.redactSensitiveText(options.redactHiddenReasoningAndSecrets(historyText))
+        : final.publicProgress.finalText(options.redactSensitiveText(options.sanitizeUserVisibleRuntimeText(finalReplyText || streamedReply || (finalState === 'error' ? errorMessage : ''))))
+      const observer = streamObserver(params.streamObserverId)
+      if (reply && observer && !observer.closed) {
+        observer.textStreamed = true
+        observer.emit('delta', { text: reply, replace: true, runId, agent: params.agentId, sessionKey })
+      }
       const completedWithoutAssistant = finalState === 'final' && !reply
       const ok = finalState !== 'error' && finalState !== 'aborted' && !completedWithoutAssistant
       const stderr = ok
@@ -2483,6 +2552,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           ack: redactedGatewayDiagnosticValue(ack),
           final: redactedGatewayDiagnosticValue(finalPayload),
           toolEventCount: final.toolEventCount,
+          possibleActionEventCount: final.possibleActionEventCount,
           eventStreamMayBeIncomplete: final.eventStreamMayBeIncomplete,
           toolsEffective: { status: options.toolsEffectiveDiagnostic ? 'deferred' : 'skipped' },
         }),

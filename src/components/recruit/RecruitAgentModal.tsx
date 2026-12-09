@@ -1,5 +1,7 @@
 import '../../styles/automnia-theme/166-recruit-graphite.css'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { Select } from '@base-ui/react/select'
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
@@ -23,10 +25,13 @@ import { useNexusStore } from '../../store/nexusStore'
 import type { RecruitAgentInput } from '../../store/nexusStore'
 import type { BehaviorProfile, CapabilityKey } from '../../types/nexus'
 import { isSelectableModelId } from '../../utils/modelGrouping'
-import { AUTOMNIA_CREDITS_MODEL_ID, isAutomniaCreditsModelId, isCreditsOnlyEntitlement } from '../../utils/licenseEntitlement'
+import { AUTOMNIA_DEFAULT_MODEL_ID, automniaRelayModelLabel, isAutomniaCreditsModelId, isCreditsOnlyEntitlement } from '../../utils/licenseEntitlement'
 import { ProviderAuthModal } from '../auth/ProviderAuthModal'
 import { ModelPicker } from '../models/ModelPicker'
 import { useLicense } from '../../context/useLicense'
+import { RecruitGuideText } from './RecruitGuideText'
+import { validateRecruitProfile, type RecruitProfileIssue } from './recruitValidation'
+import './recruit-guided.css'
 
 type AvailableModel = {
   id: string
@@ -364,11 +369,11 @@ const AGENCY_TEMPLATE_CATEGORY_ORDER = [
 const DEFAULT_RECRUIT_TEMPLATE_DIVISION = ''
 
 const PERSONALITY_DEPTH_OPTIONS = [
-  { value: 1, label: 'Basic', detail: 'Lean' },
-  { value: 2, label: 'Guided', detail: 'Traits' },
-  { value: 3, label: 'Detailed', detail: 'Voice' },
-  { value: 4, label: 'Signature', detail: 'Cadence' },
-  { value: 5, label: 'Max', detail: 'Full' },
+  { value: 1, label: 'Basic', detail: 'Concise, task-focused instructions.' },
+  { value: 2, label: 'Guided', detail: 'Adds consistent working preferences.' },
+  { value: 3, label: 'Detailed', detail: 'Defines character, voice, and boundaries.' },
+  { value: 4, label: 'Signature', detail: 'Adds distinctive tone and examples.' },
+  { value: 5, label: 'Full', detail: 'A complete, expressive persona.' },
 ]
 
 const DEFAULT_PERSONALITY_DEPTH = 3
@@ -377,158 +382,40 @@ const TAB_INSERT = '  '
 
 type RecruitWizardStep = 1 | 2 | 3 | 4
 
+type RecruitDraft = {
+  name: string; agentId: string; idTouched: boolean; behaviorProfile: BehaviorProfile
+  className: string; role: string; level: number; personalityDepth: number; policy: RecruitPolicyDraft
+  avatarFile: File | null; primaryModel: string; capabilities: Record<CapabilityKey, boolean>; addToParty: boolean
+  selectedTemplateId: string; selectedTemplate: RecruitAgentTemplate | null; templateToolAccess: string[]
+  fileOrder: string[]; resourceFiles: Record<string, string>; activeFile: string; filesTouched: boolean
+  currentStep: RecruitWizardStep; furthestStep: RecruitWizardStep
+}
+// Keep unfinished work when the lazy modal closes; credentials never enter this draft.
+let recruitDraftCache: RecruitDraft | null = null
+
 const RECRUIT_WIZARD_STEPS: Array<{ id: RecruitWizardStep; number: string; label: string; eyebrow: string; title: string; copy: string }> = [
-  { id: 1, number: '01', label: 'Template', eyebrow: 'Step 1 of 4', title: 'Choose a starting point.', copy: 'Use a focused template or begin clean.' },
-  { id: 2, number: '02', label: 'Identity', eyebrow: 'Step 2 of 4', title: 'Define the agent.', copy: 'Set its name, profile picture, role, and working style.' },
-  { id: 3, number: '03', label: 'Runtime', eyebrow: 'Step 3 of 4', title: 'Set the operating lane.', copy: 'Choose the model, permissions, and capabilities.' },
-  { id: 4, number: '04', label: 'Review', eyebrow: 'Step 4 of 4', title: 'Review and recruit.', copy: 'Check the operating files before adding the agent.' },
+  { id: 1, number: '01', label: 'Template', eyebrow: 'Step 1 of 4', title: 'Start with the right teammate.', copy: 'Choose a specialist to personalize, or start from scratch. Everything can be adjusted as you go.' },
+  { id: 2, number: '02', label: 'Profile', eyebrow: 'Step 2 of 4', title: 'Give your agent a purpose.', copy: 'Choose a name, explain the job, and pick how your agent approaches the work.' },
+  { id: 3, number: '03', label: 'Tools', eyebrow: 'Step 3 of 4', title: 'Choose how it works.', copy: 'Pick a model and the abilities it needs. Command approval is on by default.' },
+  { id: 4, number: '04', label: 'Review', eyebrow: 'Step 4 of 4', title: 'Meet your new teammate.', copy: 'Review the setup, make any final changes, then add your agent to the team.' },
 ]
 
-type RecruitIntroPhase = 'default' | 'fade-out' | 'typing' | 'complete'
-
-function RecruitStepIntro({
-  step,
-  template,
-}: {
+function RecruitStepIntro({ step, template }: {
   step: (typeof RECRUIT_WIZARD_STEPS)[number]
   template: RecruitAgentTemplateSummary | null
 }) {
-  const hasTemplate = step.id === 1 && Boolean(template)
-  const templateTitle = template
-    ? `${template.emoji ? `${template.emoji} ` : ''}${template.name}`
-    : ''
-  const templateCopy = template?.description || template?.defaults.role || ''
-  const titleCharacters = Array.from(templateTitle)
-  const copyCharacters = Array.from(templateCopy)
-  const [phase, setPhase] = useState<RecruitIntroPhase>('default')
-  const [displayTitle, setDisplayTitle] = useState(step.title)
-  const [displayCopy, setDisplayCopy] = useState(step.copy)
-  const [displayTemplateId, setDisplayTemplateId] = useState('')
-  const [titleCharacterCount, setTitleCharacterCount] = useState(Array.from(step.title).length)
-  const [copyCharacterCount, setCopyCharacterCount] = useState(Array.from(step.copy).length)
-
-  useEffect(() => {
-    const timers: number[] = []
-    const schedule = (callback: () => void, delay: number) => {
-      timers.push(window.setTimeout(callback, delay))
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      if (!hasTemplate) {
-        setPhase('default')
-        setDisplayTitle(step.title)
-        setDisplayCopy(step.copy)
-        setDisplayTemplateId('')
-        setTitleCharacterCount(Array.from(step.title).length)
-        setCopyCharacterCount(Array.from(step.copy).length)
-        return
-      }
-
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        setDisplayTitle(templateTitle)
-        setDisplayCopy(templateCopy)
-        setDisplayTemplateId(template?.id || '')
-        setTitleCharacterCount(titleCharacters.length)
-        setCopyCharacterCount(copyCharacters.length)
-        setPhase('complete')
-        return
-      }
-
-      setPhase('fade-out')
-      schedule(() => {
-        setDisplayTitle(templateTitle)
-        setDisplayCopy(templateCopy)
-        setDisplayTemplateId(template?.id || '')
-        setTitleCharacterCount(0)
-        setCopyCharacterCount(0)
-        setPhase('typing')
-
-        let titleIndex = 0
-        let copyIndex = 0
-        const revealCopy = () => {
-          const revealNextCopyCharacter = () => {
-            copyIndex += 1
-            setCopyCharacterCount(copyIndex)
-            if (copyIndex < copyCharacters.length) schedule(revealNextCopyCharacter, 12)
-            else setPhase('complete')
-          }
-
-          if (copyCharacters.length > 0) schedule(revealNextCopyCharacter, 180)
-          else setPhase('complete')
-        }
-
-        const revealNextTitleCharacter = () => {
-          titleIndex += 1
-          setTitleCharacterCount(titleIndex)
-          if (titleIndex < titleCharacters.length) schedule(revealNextTitleCharacter, 28)
-          else revealCopy()
-        }
-
-        if (titleCharacters.length > 0) schedule(revealNextTitleCharacter, 24)
-        else revealCopy()
-      }, 180)
-    })
-
-    return () => {
-      window.cancelAnimationFrame(frame)
-      timers.forEach((timer) => window.clearTimeout(timer))
-    }
-  }, [copyCharacters.length, hasTemplate, step.copy, step.title, template?.id, templateCopy, templateTitle, titleCharacters.length])
-
-  const isChangingTemplate = hasTemplate && displayTemplateId !== template?.id
-  const visiblePhase = isChangingTemplate ? 'fade-out' : phase
-  const visibleTitle = hasTemplate
-    ? isChangingTemplate
-      ? displayTitle
-      : titleCharacters.slice(0, titleCharacterCount).join('')
-    : step.title
-  const visibleCopy = hasTemplate
-    ? isChangingTemplate
-      ? displayCopy
-      : copyCharacters.slice(0, copyCharacterCount).join('')
-    : step.copy
-  const titleIsTyping = hasTemplate && visiblePhase === 'typing' && titleCharacterCount < titleCharacters.length
-  const copyIsTyping = hasTemplate && visiblePhase === 'typing' && titleCharacterCount >= titleCharacters.length && copyCharacterCount < copyCharacters.length
-
-  return (
-    <div
-      className="dui-recruit-step-intro"
-      data-has-template={hasTemplate ? 'true' : 'false'}
-      data-template-phase={hasTemplate ? visiblePhase : 'default'}
-      data-template-copy-started={!hasTemplate || visiblePhase === 'fade-out' || copyCharacterCount > 0 ? 'true' : 'false'}
-    >
-      <span>{step.eyebrow}</span>
-      <h3 aria-label={hasTemplate ? templateTitle : undefined}>
-        {hasTemplate ? (
-          <>
-            <span aria-hidden="true">{visibleTitle}</span>
-            {titleIsTyping ? <span className="dui-recruit-intro-caret" aria-hidden="true" /> : null}
-          </>
-        ) : step.title}
-      </h3>
-      <p aria-label={hasTemplate ? templateCopy : undefined}>
-        {hasTemplate ? (
-          <>
-            <span aria-hidden="true">{visibleCopy}</span>
-            {copyIsTyping ? <span className="dui-recruit-intro-caret" aria-hidden="true" /> : null}
-          </>
-        ) : step.copy}
-      </p>
-    </div>
-  )
+  const copy = template ? `${template.name} is selected. Next, personalize the name and role to fit your team.` : step.copy
+  return <div className="dui-recruit-step-intro">
+    <span>{step.eyebrow}</span>
+    <h3 tabIndex={-1}>{step.title}</h3>
+    <p><RecruitGuideText key={`${step.id}:${template?.id || 'blank'}`} text={copy} /></p>
+  </div>
 }
 
 const CLASS_OPTIONS = Array.from(new Set(BEHAVIOR_OPTIONS.map((option) => option.className)))
 
 const personalityDepthOption = (value: number) =>
   PERSONALITY_DEPTH_OPTIONS.find((option) => option.value === value) || PERSONALITY_DEPTH_OPTIONS[DEFAULT_PERSONALITY_DEPTH - 1]
-
-const clampPersonalityDepth = (value: number) =>
-  Math.min(PERSONALITY_DEPTH_OPTIONS.length, Math.max(1, Math.round(value) || DEFAULT_PERSONALITY_DEPTH))
-
-const personalityDepthFillStyle = (value: number) => ({
-  '--dy-range-value': `${((clampPersonalityDepth(value) - 1) / (PERSONALITY_DEPTH_OPTIONS.length - 1)) * 100}%`,
-}) as CSSProperties
 
 type RecruitIconName = 'identity' | 'role' | 'runtime' | 'policy' | 'capabilities' | 'markdown' | 'status' | 'rocket' | 'close' | 'add' | 'expand' | 'chevron'
 
@@ -1043,6 +930,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const agents = useNexusStore((s) => s.agents)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const nameRef = useRef<HTMLInputElement | null>(null)
+  const agentIdRef = useRef<HTMLInputElement | null>(null)
+  const roleRef = useRef<HTMLTextAreaElement | null>(null)
   const editorTextRef = useRef<HTMLTextAreaElement | null>(null)
   const editorPreviewRef = useRef<HTMLPreElement | null>(null)
   const editorGutterRef = useRef<HTMLDivElement | null>(null)
@@ -1054,7 +943,6 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const authRefreshKeyRef = useRef('')
   const templateRequestIdRef = useRef(0)
   const initializedOpenRef = useRef(false)
-  const closeTimerRef = useRef<number | undefined>(undefined)
 
   const [name, setName] = useState('')
   const [agentId, setAgentId] = useState('')
@@ -1068,7 +956,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreviewSrc, setAvatarPreviewSrc] = useState('')
   const [avatarPreviewFailed, setAvatarPreviewFailed] = useState(false)
-  const [primaryModel, setPrimaryModel] = useState('')
+  const [primaryModel, setPrimaryModel] = useState(AUTOMNIA_DEFAULT_MODEL_ID)
   const [capabilities, setCapabilities] = useState<Record<CapabilityKey, boolean>>({ ...DEFAULT_CAPABILITIES })
   const [addToParty, setAddToParty] = useState(true)
   const [models, setModels] = useState<AvailableModel[]>([])
@@ -1096,6 +984,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const [editorExpanded, setEditorExpanded] = useState(false)
   const [cursorStatus, setCursorStatus] = useState({ line: 1, column: 1, selectionLength: 0 })
   const [currentStep, setCurrentStep] = useState<RecruitWizardStep>(1)
+  const [furthestStep, setFurthestStep] = useState<RecruitWizardStep>(1)
+  const [profileAttempted, setProfileAttempted] = useState(false)
+  const [profileAdvancedOpen, setProfileAdvancedOpen] = useState(false)
+  const [modelOptionsOpen, setModelOptionsOpen] = useState(false)
+  const [instructionsOpen, setInstructionsOpen] = useState(false)
+  const [draftResumed, setDraftResumed] = useState(false)
+  const [createdAgent, setCreatedAgent] = useState<{ id: string; name: string; warnings: string[]; inParty: boolean } | null>(null)
 
   const existingIds = useMemo(() => new Set(agents.map((agent) => agent.id)), [agents])
   const trimmedName = name.trim()
@@ -1122,9 +1017,10 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       .map((option) => ({ value: option, label: option }))
   }, [className])
   const trimmedTemplateSearch = templateSearchQuery.trim()
+  const deferredTemplateSearch = useDeferredValue(templateSearchQuery)
   const normalizedTemplateSearch = useMemo(
-    () => normalizeRecruitTemplateSearch(templateSearchQuery),
-    [templateSearchQuery],
+    () => normalizeRecruitTemplateSearch(deferredTemplateSearch),
+    [deferredTemplateSearch],
   )
   const searchedTemplates = useMemo(
     () => templates.filter((template) => templateMatchesSearch(template, normalizedTemplateSearch)),
@@ -1194,6 +1090,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   )
   const templatePickerMeta = templatesLoading
     ? 'loading'
+    : deferredTemplateSearch !== templateSearchQuery
+      ? 'Updating results…'
     : trimmedTemplateSearch
       ? `${visibleTemplateCount} matches for "${trimmedTemplateSearch}"`
       : selectedTemplateDivision
@@ -1208,13 +1106,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     : ''
   const selectedProviderAuth = !creditsOnly && selectedProvider ? authStatusForProvider(authProviders, selectedProvider) : undefined
   const selectedPersonalityDepth = personalityDepthOption(personalityDepth)
+  const profileIssue = validateRecruitProfile({ name, agentId, role }, existingIds)
+  const modelLabel = primaryModel ? selectedModel?.name || selectedModel?.alias || automniaRelayModelLabel(primaryModel) || primaryModel : 'Workspace default'
+  const joinsParty = addToParty && partyRoom
   const autoForgeVisible = Boolean(trimmedName && className.trim() && role.trim())
   const autoForgeControlsVisible = autoForgeVisible
-  const autoForgeModelLabel = selectedModel
-    ? `${selectedModel.provider} / ${selectedModel.name || selectedModel.alias}`
-    : primaryModel.trim()
   const canAutoForge = Boolean(autoForgeVisible && primaryModel.trim() && !autoForging && !submitting && !templateApplying)
-  const canSubmit = Boolean(trimmedName && trimmedId && !idError && !submitting && !autoForging)
+  const canSubmit = Boolean(!profileIssue && !submitting && !autoForging && !templateApplying && !createdAgent)
   const canPreviewAvatar = Boolean(avatarPreviewSrc && !avatarPreviewFailed)
   const activeMarkdownContent = safeString(resourceFiles[activeFile])
   const deferredMarkdownContent = useDeferredValue(activeMarkdownContent)
@@ -1236,6 +1134,22 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     : null
 
   const readTextDrafts = useCallback(() => ({ name, agentId, role, newFileName }), [agentId, name, newFileName, role])
+
+  const clearProfileError = () => {
+    if (statusTone === 'error') { setStatus(''); setStatusTone('neutral') }
+  }
+
+  const requestClose = () => {
+    if (submitting || autoForging) return
+    templateRequestIdRef.current += 1
+    recruitDraftCache = createdAgent ? null : {
+      name, agentId, idTouched, behaviorProfile, className, role, level, personalityDepth, policy,
+      avatarFile, primaryModel, capabilities, addToParty, selectedTemplateId: templateApplying ? selectedTemplate?.id || '' : selectedTemplateId, selectedTemplate, templateToolAccess,
+      fileOrder, resourceFiles, activeFile, filesTouched, currentStep, furthestStep,
+    }
+    setTemplateApplying(false)
+    onClose()
+  }
 
   useEffect(() => {
     setAvatarPreviewFailed(false)
@@ -1264,11 +1178,33 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   useEffect(() => {
     if (!isOpen) {
       initializedOpenRef.current = false
+      templateRequestIdRef.current += 1
       return
     }
     // Live roster updates must never wipe an in-progress recruitment draft.
     if (initializedOpenRef.current) return
     initializedOpenRef.current = true
+    setCreatedAgent(null)
+    setProfileAttempted(false)
+    setProfileAdvancedOpen(false)
+    setModelOptionsOpen(false)
+    setInstructionsOpen(false)
+    setStatus('')
+    setStatusTone('neutral')
+    const draft = recruitDraftCache
+    if (draft) {
+      setName(draft.name); setAgentId(draft.agentId); setIdTouched(draft.idTouched)
+      setBehaviorProfile(draft.behaviorProfile); setClassName(draft.className); setRole(draft.role)
+      setLevel(draft.level); setPersonalityDepth(draft.personalityDepth); setPolicy(draft.policy)
+      setAvatarFile(draft.avatarFile); setCapabilities(draft.capabilities); setAddToParty(draft.addToParty)
+      setPrimaryModel(creditsOnly && !isAutomniaCreditsModelId(draft.primaryModel) ? AUTOMNIA_DEFAULT_MODEL_ID : draft.primaryModel)
+      setSelectedTemplateId(draft.selectedTemplateId); setSelectedTemplate(draft.selectedTemplate)
+      setTemplateToolAccess(draft.templateToolAccess); setFileOrder(draft.fileOrder); setResourceFiles(draft.resourceFiles)
+      setActiveFile(draft.activeFile); setFilesTouched(draft.filesTouched); setCurrentStep(draft.currentStep)
+      setFurthestStep(draft.furthestStep); setDraftResumed(true)
+      return
+    }
+    setDraftResumed(false)
     const option = behaviorOption('executor')
     setName('')
     setAgentId('')
@@ -1281,7 +1217,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setPolicy({ ...DEFAULT_RECRUIT_POLICY })
     setAvatarFile(null)
     setAvatarPreviewSrc('')
-    setPrimaryModel('')
+    setPrimaryModel(AUTOMNIA_DEFAULT_MODEL_ID)
     setCapabilities({ ...DEFAULT_CAPABILITIES })
     setAddToParty(activePartyIds.length < 6)
     setFileOrder(DEFAULT_MD_FILES)
@@ -1291,6 +1227,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setEditorExpanded(false)
     setCursorStatus({ line: 1, column: 1, selectionLength: 0 })
     setCurrentStep(1)
+    setFurthestStep(1)
     setAutoForging(false)
     setSelectedTemplateDivision(DEFAULT_RECRUIT_TEMPLATE_DIVISION)
     setSelectedTemplateId('')
@@ -1303,11 +1240,17 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setResourceFiles(defaultRecruitResourceFiles())
     setStatus('')
     setStatusTone('neutral')
-    const focusTimer = window.setTimeout(() => nameRef.current?.focus(), 40)
-    return () => window.clearTimeout(focusTimer)
-  }, [activePartyIds.length, isOpen])
+  }, [activePartyIds.length, creditsOnly, isOpen])
 
-  useEffect(() => () => window.clearTimeout(closeTimerRef.current), [isOpen])
+  useEffect(() => {
+    if (!isOpen) return
+    const frame = window.requestAnimationFrame(() => {
+      if (recruitBodyRef.current) recruitBodyRef.current.scrollTop = 0
+      const heading = recruitFormRef.current?.querySelector<HTMLElement>('h3')
+      heading?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [currentStep, isOpen])
 
   useEffect(() => {
     if (!isOpen || filesTouched) return
@@ -1436,8 +1379,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const handleBehaviorChange = (next: BehaviorProfile) => {
     const option = behaviorOption(next)
     setBehaviorProfile(next)
-    setClassName(option.className)
-    setRole(option.role)
+    setClassName(current => BEHAVIOR_OPTIONS.some(entry => entry.className === current) ? option.className : current)
+    setRole(current => BEHAVIOR_OPTIONS.some(entry => entry.role === current) ? option.role : current)
     setCapabilities((current) => ({
       ...current,
       research: next === 'researcher' || current.research,
@@ -1534,22 +1477,12 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setFilesTouched(true)
     setActiveFile(nextOrder.find((file) => file.toLowerCase() === 'identity.md') || nextOrder[0] || 'IDENTITY.md')
     setStatusTone('success')
-    setStatus(`Loaded ${template.name} with ${nextOrder.length} markdown files and ${(defaults.tools || []).length} tools.`)
+    setStatus(`${template.name} is ready to personalize.`)
     window.setTimeout(() => updateEditorCursor(), 0)
   }, [existingIds, updateEditorCursor])
 
   const handleTemplateDivisionChange = (nextDivision: string) => {
     setSelectedTemplateDivision(nextDivision)
-    const selectedSummary = selectedTemplateId
-      ? templates.find((template) => template.id === selectedTemplateId)
-      : undefined
-    if (nextDivision && selectedSummary && selectedSummary.division !== nextDivision) {
-      templateRequestIdRef.current += 1
-      setSelectedTemplateId('')
-      setSelectedTemplate(null)
-      setTemplateToolAccess([])
-      setTemplateApplying(false)
-    }
     const category = nextDivision
       ? templateCategories.find((entry) => entry.division === nextDivision)
       : undefined
@@ -1569,8 +1502,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       setSelectedTemplate(null)
       setTemplateToolAccess([])
       setTemplateApplying(false)
+      const option = behaviorOption('executor')
+      setName(''); setAgentId(''); setIdTouched(false)
+      setBehaviorProfile('executor'); setClassName(option.className); setRole(option.role); setLevel(18)
+      setCapabilities({ ...DEFAULT_CAPABILITIES }); setFileOrder(DEFAULT_MD_FILES)
+      setResourceFiles(defaultRecruitResourceFiles()); setFilesTouched(false); setActiveFile('IDENTITY.md')
       setStatusTone('neutral')
-      setStatus('Blank recruit defaults ready.')
+      setStatus('A fresh starter is ready to personalize.')
       return
     }
 
@@ -1590,8 +1528,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     } catch (error) {
       if (templateRequestIdRef.current !== requestId) return
       const message = error instanceof Error ? error.message : String(error)
-      setSelectedTemplate(null)
-      setTemplateToolAccess([])
+      setSelectedTemplate(selectedTemplate)
+      setSelectedTemplateId(selectedTemplate?.id || '')
       setTemplatesError(message)
       setStatusTone('error')
       setStatus(message)
@@ -1602,7 +1540,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
   const handlePrimaryModelChange = (next: string) => {
     if (creditsOnly && !isAutomniaCreditsModelId(next)) {
-      setPrimaryModel(AUTOMNIA_CREDITS_MODEL_ID)
+      setPrimaryModel(AUTOMNIA_DEFAULT_MODEL_ID)
       return
     }
     setPrimaryModel(next)
@@ -1617,6 +1555,12 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   }
 
   const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Escape' && !editorExpanded) {
+      event.preventDefault()
+      event.stopPropagation()
+      recruitFilesRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+      return
+    }
     if (event.key !== 'Tab') return
     event.preventDefault()
     const input = event.currentTarget
@@ -1642,41 +1586,43 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     }
   }
 
+  const showProfileIssue = (issue: RecruitProfileIssue) => {
+    setProfileAttempted(true)
+    setCurrentStep(2)
+    if (issue.field === 'agentId') setProfileAdvancedOpen(true)
+    setStatusTone('error')
+    setStatus(issue.message)
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const field = issue.field === 'name' ? nameRef.current : issue.field === 'agentId' ? agentIdRef.current : roleRef.current
+      field?.focus()
+      field?.scrollIntoView({ block: 'center' })
+    }))
+  }
+
+  const goToRecruitStep = (next: RecruitWizardStep) => {
+    if (submitting || autoForging || templateApplying || createdAgent) return
+    if (next > 2) {
+      const issue = validateRecruitProfile(readTextDrafts(), existingIds)
+      if (issue) { showProfileIssue(issue); return }
+    }
+    if (next === 4 && selectedProviderAuth && !selectedProviderAuth.configured) {
+      setStatusTone('error')
+      setStatus(`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} to use this model, or choose Automnia Swift.`)
+      setAuthModalProvider(selectedProviderAuth)
+      return
+    }
+    setStatus('')
+    setStatusTone('neutral')
+    setCurrentStep(next)
+    setFurthestStep(previous => Math.max(previous, next) as RecruitWizardStep)
+  }
+
   const goToPreviousRecruitStep = () => {
-    if (currentStep > 1) setCurrentStep((step) => (step - 1) as RecruitWizardStep)
+    if (currentStep > 1) goToRecruitStep((currentStep - 1) as RecruitWizardStep)
   }
 
   const goToNextRecruitStep = () => {
-    if (currentStep === 1) {
-      setCurrentStep(2)
-      return
-    }
-    if (currentStep === 2) {
-      const draft = readTextDrafts()
-      const nextName = draft.name.trim()
-      const nextId = draft.agentId.trim()
-      const nextIdError = !nextId
-        ? 'Add an agent ID before continuing.'
-        : !/^[a-z0-9-]{3,60}$/.test(nextId)
-          ? 'Use 3-60 lowercase letters, numbers, and hyphens.'
-          : existingIds.has(nextId)
-            ? 'That agent ID is already in the roster.'
-            : ''
-      if (!nextName || nextIdError) {
-        setStatusTone('error')
-        setStatus(nextIdError || 'Add a name before continuing.')
-        return
-      }
-      setStatusTone('neutral')
-      setStatus('Identity looks good. Set the runtime lane next.')
-      setCurrentStep(3)
-      return
-    }
-    if (currentStep === 3) {
-      setStatusTone('neutral')
-      setStatus('Runtime lane ready. Review the operating files before recruiting.')
-      setCurrentStep(4)
-    }
+    if (currentStep < 4) goToRecruitStep((currentStep + 1) as RecruitWizardStep)
   }
 
   const addMarkdownFile = () => {
@@ -1703,19 +1649,19 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     if (!autoName || !className.trim() || !autoRole) return
     if (!primaryModel.trim()) {
       setStatusTone('error')
-      setStatus('Select a model before running Auto Forge.')
+      setStatus('Choose a model to generate instructions.')
       return
     }
     if (selectedProviderAuth && !selectedProviderAuth.configured) {
       setStatusTone('error')
-      setStatus(`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} before running Auto Forge.`)
+      setStatus(`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} before generating instructions.`)
       setAuthModalProvider(selectedProviderAuth)
       return
     }
 
     setAutoForging(true)
     setStatusTone('neutral')
-    setStatus(`Auto Forge is generating ${selectedPersonalityDepth.label.toLowerCase()} persona markdown with ${autoForgeModelLabel || primaryModel.trim()}...`)
+    setStatus(`Creating ${selectedPersonalityDepth.label.toLowerCase()} instructions with ${modelLabel}…`)
 
     try {
       const result = await apiRequest<AutoForgeApiResponse>('/api/party/recruit/auto-markdown', {
@@ -1753,7 +1699,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
           content: safeString(entry.content),
         }))
         .filter((entry) => entry.file && entry.content.trim())
-      if (!generatedFiles.length) throw new Error('Auto Forge returned no markdown files.')
+      if (!generatedFiles.length) throw new Error('No instructions were returned. Try generating them again.')
 
       const nextOrder = [...fileOrder]
       for (const entry of generatedFiles) {
@@ -1772,12 +1718,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       })
       setFilesTouched(true)
       setActiveFile(generatedFiles[0].file)
+      setInstructionsOpen(true)
       setEditorExpanded(false)
       setStatusTone('success')
       const generatedDepth = typeof payload.personalityDepth === 'number' && Number.isFinite(payload.personalityDepth)
         ? personalityDepthOption(payload.personalityDepth).label
         : selectedPersonalityDepth.label
-      setStatus(`Auto Forge generated ${generatedFiles.length} markdown files at ${generatedDepth} depth with ${safeString(payload.modelId, autoForgeModelLabel)}. Review, then recruit.`)
+      setStatus(`${generatedDepth} instructions are ready. Review them below, then recruit.`)
       window.setTimeout(() => updateEditorCursor(), 0)
     } catch (error) {
       setStatusTone('error')
@@ -1789,22 +1736,23 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // The wizard's final action is intentionally gated behind the Operating
-    // Files review step. This also protects against an implicit form submit
+    // The wizard's final action is intentionally gated behind the review
+    // step. This also protects against an implicit form submit
     // from an input or browser keyboard shortcut on an earlier step.
+    if (createdAgent) return
     if (currentStep !== 4) {
-      setCurrentStep(4)
+      goToRecruitStep((Math.min(4, currentStep + 1)) as RecruitWizardStep)
       setStatusTone('neutral')
-      setStatus('Review the operating files before recruiting this agent.')
+      setStatus('Complete the setup steps before recruiting this agent.')
       return
     }
     const draft = readTextDrafts()
     const submitName = draft.name.trim()
     const submitId = draft.agentId.trim()
     const submitRole = draft.role.trim()
-    const submitInvalidId = Boolean(submitId && !/^[a-z0-9-]{3,60}$/.test(submitId))
-    const submitDuplicateId = Boolean(submitId && existingIds.has(submitId))
-    if (!submitName || !submitId || submitInvalidId || submitDuplicateId || submitting || autoForging) return
+    const issue = validateRecruitProfile(draft, existingIds)
+    if (issue) { showProfileIssue(issue); return }
+    if (submitting || autoForging || templateApplying) return
     if (selectedProviderAuth && !selectedProviderAuth.configured) {
       setStatusTone('error')
       setStatus(`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} before recruiting with this model.`)
@@ -1813,7 +1761,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     }
     setSubmitting(true)
     setStatusTone('neutral')
-    setStatus('Creating agent and markdown files...')
+    setStatus('Recruiting your teammate…')
 
     const defaults = buildDefaults(fileOrder, draft)
     const payload: RecruitAgentInput = {
@@ -1837,7 +1785,11 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       toolAccess: templateToolAccess,
       resourceFiles: fileOrder.map((file) => ({
         file,
-        content: safeString(resourceFiles[file], defaults[file as keyof typeof defaults] || `# ${file}\n\n`),
+        // Untouched starter files use the current profile immediately, even
+        // when the debounced editor preview has not refreshed yet.
+        content: !filesTouched && defaults[file as keyof typeof defaults]
+          ? defaults[file as keyof typeof defaults]
+          : safeString(resourceFiles[file], defaults[file as keyof typeof defaults] || `# ${file}\n\n`),
       })),
     }
 
@@ -1854,8 +1806,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       const warnings = [...result.warnings, ...(avatarWarning ? [avatarWarning] : [])]
       setStatusTone(warnings.length ? 'neutral' : 'success')
       setStatus(warnings.length ? `Created ${result.agentId}. ${warnings.join(' ')}` : `Created ${result.agentId} with ${fileOrder.length} markdown files.`)
-      window.clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = window.setTimeout(onClose, warnings.length ? 1500 : 800)
+      recruitDraftCache = null
+      setCreatedAgent({ id: result.agentId, name: submitName, warnings, inParty: useNexusStore.getState().activePartyIds.includes(result.agentId) })
     } catch (error) {
       setStatusTone('error')
       setStatus(error instanceof Error ? error.message : String(error))
@@ -1864,7 +1816,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     }
   }
 
-  useDialogFocus({ open: isOpen, rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose: () => { if (editorExpanded) setEditorExpanded(false); else onClose() }, preventClose: submitting || autoForging })
+  useDialogFocus({ open: isOpen, rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose: () => { if (editorExpanded) setEditorExpanded(false); else requestClose() }, preventClose: submitting || autoForging })
 
   const renderMarkdownEditor = (expanded = false) => (
     <div
@@ -1899,7 +1851,9 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
           onSelect={(event) => updateEditorCursor(event.currentTarget)}
           onScroll={syncEditorScroll}
           spellCheck
+          data-dialog-escape-handler={!expanded ? 'markdown' : undefined}
           aria-label={`Edit ${activeFile}`}
+          title="Tab inserts spaces. Press Escape to return to the file tabs."
         />
       </div>
       <div className="dui-recruit-code-status">
@@ -1938,7 +1892,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
           ref={dialogRootRef}
           className="dui-recruit-backdrop fixed inset-0 z-[60] grid place-items-center p-3"
           onClick={(event) => {
-            if (event.target === event.currentTarget && !submitting && !autoForging) onClose()
+            if (event.target === event.currentTarget && !submitting && !autoForging) requestClose()
           }}
         >
           <section
@@ -1948,6 +1902,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
             aria-modal="true"
             aria-labelledby="recruit-agent-title"
             data-dui-modal="recruit-agent"
+            data-recruit-design="guided"
             data-markdown-editor="open"
             data-markdown-editor-expanded={editorExpanded ? 'true' : 'false'}
             className="dui-recruit-modal w-full overflow-hidden"
@@ -1960,31 +1915,36 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                 <div className="dui-recruit-title-block">
                   <span className="dui-recruit-header-eyebrow">Automnia</span>
                   <h2 id="recruit-agent-title">Recruit agent</h2>
-                  <p className="dui-recruit-copy">Create a focused agent.</p>
+                  <p className="dui-recruit-copy">{draftResumed ? 'Your draft, ready to continue.' : 'A new specialist for your team.'}</p>
                 </div>
                 <div className="dui-recruit-step-rail" aria-label="Recruit setup progress">
                   {RECRUIT_WIZARD_STEPS.map((step) => (
                     <button
                       key={step.id}
                       type="button"
-                      data-state={currentStep === step.id ? 'active' : currentStep > step.id ? 'done' : 'upcoming'}
+                      data-state={createdAgent || currentStep > step.id ? 'done' : currentStep === step.id ? 'active' : 'upcoming'}
                       aria-current={currentStep === step.id ? 'step' : undefined}
                       onClick={() => {
-                        if (step.id <= currentStep) setCurrentStep(step.id)
+                        if (step.id <= furthestStep) goToRecruitStep(step.id)
                       }}
-                      disabled={step.id > currentStep || submitting || autoForging}
+                      disabled={step.id > furthestStep || submitting || autoForging || templateApplying || Boolean(createdAgent)}
                     >
-                      <small>{step.number}</small>
+                      <small>{createdAgent || currentStep > step.id ? <CheckIcon aria-hidden="true" /> : step.number}</small>
                       <strong>{step.label}</strong>
                     </button>
                   ))}
                 </div>
-                <button type="button" className="dui-recruit-close" onClick={onClose} disabled={submitting || autoForging} aria-label="Close recruit agent" title="Close recruit menu">
+                <button type="button" className="dui-recruit-close" onClick={requestClose} disabled={submitting || autoForging} aria-label="Close recruit agent" title={createdAgent ? 'Close recruit agent' : 'Save draft and close'}>
                   <RecruitIcon type="close" />
                 </button>
               </div>
 
-              <div ref={recruitBodyRef} className="dui-recruit-body min-h-0 overflow-y-auto">
+              {createdAgent ? <div className="dui-recruit-created" role="status">
+                <span className="dui-recruit-created__check"><CheckIcon aria-hidden="true" /></span>
+                <span>Ready for the team</span><h3>{createdAgent.name} is recruited.</h3>
+                <p>{createdAgent.inParty ? 'Your agent has joined the active party.' : 'Your agent is in the roster, ready when you need it.'}</p>
+                {createdAgent.warnings.length > 0 && <div className="dui-recruit-created__warnings"><strong>Created with a few things to check</strong>{createdAgent.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</div>}
+              </div> : <div ref={recruitBodyRef} className="dui-recruit-body min-h-0 overflow-y-auto">
                 <div className="dui-recruit-wizard" data-step={currentStep}>
                   <div ref={recruitFormRef} className="dui-recruit-step-window" data-step={currentStep} key={currentStep}>
                     <RecruitStepIntro step={activeWizardStep} template={currentStep === 1 ? selectedTemplateIntro : null} />
@@ -2015,9 +1975,9 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                             ))}
                           </div>
                           <div className="dui-recruit-template-cards" aria-label="Agent templates">
-                            <button type="button" className="dui-recruit-template-card dui-recruit-template-card-blank" data-active={!selectedTemplateId} disabled={templateApplying || submitting || autoForging} onClick={() => handleTemplateSelect('')}>
-                              <strong>Blank recruit defaults</strong>
-                              <small>Clean starter agent with prepared markdown.</small>
+                            <button type="button" className="dui-recruit-template-card dui-recruit-template-card-blank" data-active={!selectedTemplateId} aria-pressed={!selectedTemplateId} disabled={templateApplying || submitting || autoForging} onClick={() => handleTemplateSelect('')}>
+                              <strong>Start from scratch</strong>
+                              <small>A fresh agent with ready-to-use instructions.</small>
                             </button>
                             {templatesError ? <p className="dui-recruit-template-empty" data-tone="error">{templatesError}</p> : null}
                             {!templatesError && templatesLoading ? <p className="dui-recruit-template-empty">Loading templates...</p> : null}
@@ -2027,7 +1987,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                                 <div className="dui-recruit-template-group-head"><span className="dui-recruit-template-group-mark" aria-hidden="true" /><strong>{group.label}</strong><small>{group.templates.length}</small></div>
                                 <div className="dui-recruit-template-group-grid">
                                   {group.templates.map((template) => (
-                                    <button key={template.id} type="button" className="dui-recruit-template-card" data-active={selectedTemplateId === template.id} disabled={templateApplying || submitting || autoForging} onClick={() => handleTemplateSelect(template.id)}>
+                                    <button key={template.id} type="button" className="dui-recruit-template-card" data-template-id={template.id} data-active={selectedTemplateId === template.id} aria-pressed={selectedTemplateId === template.id} disabled={templateApplying || submitting || autoForging} onClick={() => handleTemplateSelect(template.id)}>
                                       <strong>{template.emoji ? `${template.emoji} ` : ''}{template.name}</strong>
                                       <small>{template.defaults.behaviorProfile} · {(template.defaults.tools || []).length} tools</small>
                                       <span>{template.description}</span>
@@ -2044,7 +2004,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                             <span className="dui-recruit-template-meta"><span>{selectedTemplate.divisionLabel}</span><span>{(selectedTemplate.documents || []).length} files</span><span>{templateToolAccess.length} tools</span></span>
                           </div>
                         ) : (
-                          <div className="dui-recruit-template-preview is-blank"><div><strong>Blank recruit defaults</strong><p>A flexible operator profile with a complete starter playbook.</p></div><span className="dui-recruit-template-meta"><span>Customizable</span><span>{DEFAULT_MD_FILES.length} files</span></span></div>
+                          <div className="dui-recruit-template-preview is-blank"><div><strong>Start from scratch</strong><p>Build a role around your team’s needs. Starter instructions are already prepared.</p></div><span className="dui-recruit-template-meta"><span>Customizable</span><span>{DEFAULT_MD_FILES.length} files</span></span></div>
                         )}
                       </section>
                     )}
@@ -2052,38 +2012,28 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                     {currentStep === 2 && (
                       <div className="dui-recruit-step-content dui-recruit-profile-step">
                         <section className="dui-recruit-section dui-recruit-section-primary">
-                          <SectionTitle icon="identity" label="Identity" meta={trimmedId || 'new-agent'} />
-                          <div className="dui-recruit-grid two">
-                            <label className="dui-recruit-field"><span>Name</span><input ref={nameRef} type="text" value={name} onChange={(event) => { const next = event.target.value; setName(next); if (!idTouched) setAgentId(slugifyAgentId(next)) }} placeholder="Nova Builder" maxLength={80} required /></label>
-                            <label className="dui-recruit-field"><span>Agent ID</span><input type="text" value={agentId} onChange={(event) => { setIdTouched(true); setAgentId(normalizeAgentIdInput(event.target.value)) }} placeholder="nova-builder" maxLength={60} required />{idError && <small data-tone="error">{idError}</small>}</label>
-                          </div>
-                          <div className="dui-recruit-avatar-row">
-                            <button type="button" className="dui-recruit-portrait-preview" onClick={() => avatarInputRef.current?.click()} aria-label="Choose profile picture" title="Choose profile picture">
+                          <SectionTitle icon="identity" label="Name and purpose" />
+                          <div className="dui-recruit-profile-name">
+                            <button type="button" className="dui-recruit-portrait-preview" onClick={() => avatarInputRef.current?.click()} aria-label="Choose profile picture" title="Add an optional profile picture">
                               {canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{trimmedName.charAt(0).toUpperCase() || 'A'}</span>}
                             </button>
-                            <input ref={avatarInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; handleAvatarFileChange(file) }} />
-                            <div className="dui-recruit-avatar-actions">
-                              <span>Profile picture</span>
-                              <div><button type="button" className="dui-recruit-avatar-browse" onClick={() => avatarInputRef.current?.click()}>{avatarFile ? 'Replace image' : 'Choose image'}</button>{avatarFile ? <button type="button" className="dui-recruit-avatar-clear" onClick={() => setAvatarFile(null)}>Clear</button> : null}</div>
-                              <small>{avatarFile?.name || 'Optional — saved when this agent is recruited.'}</small>
-                            </div>
+                            <label className="dui-recruit-field"><span>Name <small>Required</small></span><input ref={nameRef} type="text" value={name} onChange={(event) => { const next = event.target.value; clearProfileError(); setName(next); if (!idTouched) setAgentId(slugifyAgentId(next)) }} placeholder="Nova Builder" maxLength={80} aria-invalid={profileAttempted && !trimmedName || undefined} required />{profileAttempted && !trimmedName && <small data-tone="error">Give your agent a name.</small>}</label>
                           </div>
+                          <input ref={avatarInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; handleAvatarFileChange(file) }} />
+                          <div className="dui-recruit-photo-actions"><button type="button" onClick={() => avatarInputRef.current?.click()}>{avatarFile ? 'Change photo' : 'Add a photo'}</button>{avatarFile && <button type="button" onClick={() => setAvatarFile(null)}>Remove</button>}<span>Optional</span></div>
+                          <label className="dui-recruit-field dui-recruit-purpose"><span>What should this agent do? <small>Required</small></span><textarea ref={roleRef} rows={3} value={role} onChange={(event) => { clearProfileError(); setRole(event.target.value) }} placeholder="Review code, check for regressions, and explain what needs to change." maxLength={180} aria-invalid={profileAttempted && !role.trim() || undefined} /><small>{profileAttempted && !role.trim() ? 'Describe what this agent should do.' : 'Give it one clear responsibility. You can refine this later.'}</small></label>
+                          <details className="dui-recruit-advanced" open={profileAdvancedOpen} onToggle={event => setProfileAdvancedOpen(event.currentTarget.open)}>
+                            <summary>Profile details <span>Agent ID, specialty, and level</span><RecruitIcon type="chevron" /></summary>
+                            {profileAdvancedOpen && <div className="dui-recruit-advanced__body"><label className="dui-recruit-field"><span>Agent ID</span><input ref={agentIdRef} type="text" value={agentId} onChange={(event) => { clearProfileError(); setIdTouched(true); setAgentId(normalizeAgentIdInput(event.target.value)) }} placeholder="nova-builder" maxLength={60} aria-invalid={Boolean(idError) || undefined} />{idError && <small data-tone="error">{idError}</small>}<small>Used to identify this agent. Generated from its name.</small></label><div className="dui-recruit-grid two"><RecruitChoiceField label="Specialty" value={className} options={classChoiceOptions} placeholder="Choose specialty" onChange={setClassName} /><label className="dui-recruit-field"><span>Experience level</span><input type="number" min={1} max={99} value={level} onChange={(event) => setLevel(Math.min(99, Math.max(1, Number(event.target.value) || 1)))} /></label></div></div>}
+                          </details>
                         </section>
-
                         <section className="dui-recruit-section">
-                          <SectionTitle icon="role" label="Working style" meta={selectedBehavior.label} />
-                          <div className="dui-recruit-behaviors" role="radiogroup" aria-label="Behavior profile">
-                            {BEHAVIOR_OPTIONS.map((option) => <button key={option.id} type="button" role="radio" aria-checked={behaviorProfile === option.id} className={behaviorProfile === option.id ? 'is-active' : ''} onClick={() => handleBehaviorChange(option.id)} title={option.brief} aria-label={`${option.label}. ${option.brief}`}><strong>{option.label}</strong><span>{option.brief}</span></button>)}
+                          <SectionTitle icon="role" label="Working style" />
+                          <p className="dui-recruit-section-note">How it approaches the job. Your custom purpose stays unchanged.</p>
+                          <div className="dui-recruit-behaviors" role="radiogroup" aria-label="Working style">
+                            {BEHAVIOR_OPTIONS.map(option => <label key={option.id} className={`dui-recruit-behavior-choice${behaviorProfile === option.id ? ' is-active' : ''}`}><input type="radio" name={`${dialogId}-behavior`} value={option.id} checked={behaviorProfile === option.id} onChange={() => handleBehaviorChange(option.id)} /><span className="dui-recruit-choice-check" aria-hidden="true">{behaviorProfile === option.id && <CheckIcon />}</span><span><strong>{option.label}</strong><small>{option.brief}</small></span></label>)}
                           </div>
-                          <div className="dui-recruit-style-settings" data-recruit-settings="agent-profile" aria-label="Agent profile settings">
-                            <div className="dui-recruit-style-settings-head"><div><span>Configuration</span><strong>Agent profile</strong><small>Set the role and the amount of personality this recruit should bring to the room.</small></div><span className="dui-recruit-settings-ready" data-ready={canSubmit ? 'true' : 'false'}><i aria-hidden="true" />{canSubmit ? 'Ready to continue' : 'Profile in progress'}</span></div>
-                            <div className="dui-recruit-settings-overview" aria-label="Agent profile summary"><span data-tone="profile"><small>Behavior</small><strong>{selectedBehavior.label}</strong></span><span data-tone="role"><small>Role level</small><strong>{className} · {level}</strong></span><span data-tone="runtime"><small>Runtime lane</small><strong>{primaryModel ? autoForgeModelLabel : 'System default'}</strong></span><span data-tone="access"><small>Access</small><strong>{enabledCapabilities.length} capabilities</strong></span></div>
-                            <div className="dui-recruit-settings-content">
-                              <section className="dui-recruit-setting-group"><SectionTitle icon="role" label="Role and seniority" meta={`Level ${level}`} /><div className="dui-recruit-grid three"><RecruitChoiceField label="Class" value={className} options={classChoiceOptions} placeholder="Choose class" onChange={setClassName} /><label className="dui-recruit-field"><span>Role</span><input type="text" value={role} onChange={(event) => setRole(event.target.value)} maxLength={180} /></label><label className="dui-recruit-field"><span>Level</span><input type="number" min={1} max={99} value={level} onChange={(event) => setLevel(Math.min(99, Math.max(1, Number(event.target.value) || 1)))} /></label></div>
-                                <div className="dui-recruit-personality-depth"><span className="dui-recruit-personality-depth-head"><strong>Persona detail</strong><em>{selectedPersonalityDepth.label}</em></span><input type="range" min={1} max={PERSONALITY_DEPTH_OPTIONS.length} step={1} value={personalityDepth} onChange={(event) => setPersonalityDepth(clampPersonalityDepth(Number(event.target.value)))} style={personalityDepthFillStyle(personalityDepth)} aria-label="Auto Forge persona detail" /><div className="dui-recruit-personality-depth-scale" aria-label="Persona detail presets">{PERSONALITY_DEPTH_OPTIONS.map((option) => <button key={option.value} type="button" data-active={option.value === personalityDepth} aria-pressed={option.value === personalityDepth} aria-label={`${option.label} persona detail`} title={`${option.label}: ${option.detail} persona detail`} onClick={() => setPersonalityDepth(option.value)}>{option.detail}</button>)}</div></div>
-                              </section>
-                            </div>
-                          </div>
+                          <div className="dui-recruit-personality-depth"><div className="dui-recruit-personality-depth-head"><strong>Personality detail</strong><span>{selectedPersonalityDepth.label}</span></div><div className="dui-recruit-personality-depth-scale" aria-label="Persona detail presets">{PERSONALITY_DEPTH_OPTIONS.map(option => <button key={option.value} type="button" data-active={option.value === personalityDepth} aria-pressed={option.value === personalityDepth} aria-label={`${option.label} persona detail`} onClick={() => setPersonalityDepth(option.value)}>{option.label}</button>)}</div><p>{selectedPersonalityDepth.detail}</p><small>Sets the detail used when you generate personalized instructions in Review.</small></div>
                         </section>
                       </div>
                     )}
@@ -2091,47 +2041,36 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                     {currentStep === 3 && (
                       <div className="dui-recruit-step-content dui-recruit-runtime-step">
                         <section className="dui-recruit-section dui-recruit-section-primary">
-                          <SectionTitle icon="runtime" label="Runtime lane" meta={primaryModel ? 'Model selected' : 'System default'} />
-                          <div className="dui-recruit-runtime-grid">
-                              <div className="dui-recruit-model-field">
-                                <ModelPicker mode="primary" models={selectableModels} selectedIds={primaryModel ? [primaryModel] : []} emptyOption={{ label: 'Use system default', detail: creditsOnly ? 'Starter subscriptions use Automnia credits only.' : 'Follow the current runtime lane.' }} label="Model" disabled={modelsLoading} loading={modelsLoading} providerAuthStatusFor={(provider) => authStatusForProvider(authProviders, provider)} onProviderAuth={(_, providerStatus) => setAuthModalProvider(providerStatus)} onSelect={handlePrimaryModelChange} />
-                                {selectedProviderAuth && !selectedProviderAuth.configured && (
-                                  <div role="alert" className="dui-recruit-auth-notice">
-                                    <strong>Missing {selectedProviderAuth.label || selectedProviderAuth.provider} authentication.</strong>
-                                    <span>Connect this provider before using this model.</span>
-                                    <button
-                                      type="button"
-                                      title={`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} authentication`}
-                                      onClick={() => setAuthModalProvider(selectedProviderAuth)}
-                                    >
-                                      Connect provider
-                                    </button>
-                                  </div>
-                                )}
-                                <p className="dui-recruit-section-note">{creditsOnly ? 'Starter subscriptions are locked to Automnia credits. Provider credentials and BYOK are unavailable.' : 'Leave the model blank to follow the runtime default. Provider credentials can be connected inline when a model needs them.'}</p>
-                            </div>
-                            <section className="dui-recruit-policy-panel" aria-label="Agent policy settings">
-                              <SectionTitle icon="policy" label="Permissions" meta={policy.mode === 'full' ? 'Full access' : 'Approval required'} />
-                              <p className="dui-recruit-policy-intro">New agents start with basic tools and ask before running commands. You can change this later in Permissions.</p>
-                              <div className="dui-recruit-grid two dui-recruit-policy-grid">
-                                <RecruitChoiceField label="Command access" value={policy.mode} options={POLICY_MODE_OPTIONS} placeholder="Choose access" onChange={(value) => setPolicy((current) => ({ ...current, mode: value as RecruitCommandAccess }))} />
-                              </div>
-                              <div className="dui-recruit-policy-tools">
-                                <label className="dui-recruit-field"><span>Enabled tools</span><input value={policy.allow} onChange={(event) => setPolicy((current) => ({ ...current, allow: event.target.value }))} placeholder="read, write, edit" /></label>
-                                <label className="dui-recruit-field"><span>Blocked tools</span><input value={policy.deny} onChange={(event) => setPolicy((current) => ({ ...current, deny: event.target.value }))} placeholder="browser, automations" /></label>
-                              </div>
-                              <p className="dui-recruit-section-note">Tool selections are saved with the agent. Full access removes command prompts; it does not bypass OS permissions or service authentication.</p>
-                            </section>
-                          </div>
+                          <SectionTitle icon="runtime" label="Choose a model" meta={modelLabel} />
+                          <button type="button" className="dui-recruit-model-recommendation" aria-pressed={primaryModel === AUTOMNIA_DEFAULT_MODEL_ID} onClick={() => { handlePrimaryModelChange(AUTOMNIA_DEFAULT_MODEL_ID); setModelOptionsOpen(false) }}><span className="dui-recruit-choice-check" aria-hidden="true">{primaryModel === AUTOMNIA_DEFAULT_MODEL_ID && <CheckIcon />}</span><span><strong>Automnia Swift <em>Recommended</em></strong><small>A straightforward starting point for everyday agent work.</small></span></button>
+                          <button type="button" className="dui-recruit-model-options-toggle" aria-expanded={modelOptionsOpen} onClick={() => setModelOptionsOpen(!modelOptionsOpen)}>{modelOptionsOpen ? 'Hide model options' : primaryModel === AUTOMNIA_DEFAULT_MODEL_ID ? 'Choose another model' : 'Change model'}<RecruitIcon type="chevron" /></button>
+                          {modelOptionsOpen && <div className="dui-recruit-model-field"><ModelPicker mode="primary" models={selectableModels} selectedIds={primaryModel ? [primaryModel] : []} emptyOption={creditsOnly ? undefined : { label: 'Use workspace default', detail: 'Follow the model selected in your workspace.' }} label="Model" disabled={modelsLoading} loading={modelsLoading} providerAuthStatusFor={provider => authStatusForProvider(authProviders, provider)} onProviderAuth={(_, providerStatus) => setAuthModalProvider(providerStatus)} onSelect={handlePrimaryModelChange} /></div>}
+                          {selectedProviderAuth && !selectedProviderAuth.configured && <div role="alert" className="dui-recruit-auth-notice"><strong>Connect {selectedProviderAuth.label || selectedProviderAuth.provider}</strong><span>This model needs a connected account before it can be used.</span><button type="button" onClick={() => setAuthModalProvider(selectedProviderAuth)}>Connect provider</button></div>}
+                          <p className="dui-recruit-section-note">{creditsOnly ? 'Models use your Automnia credits. Your plan includes Automnia Swift and Balanced.' : 'Use Automnia credits or choose a model from a connected provider.'}</p>
                         </section>
-                        <section className="dui-recruit-section"><SectionTitle icon="capabilities" label="Capabilities and party" meta={`${enabledCapabilities.length} enabled`} /><div className="dui-recruit-capability-grid">{CAPABILITY_OPTIONS.map((option) => <label key={option.key} className="dui-recruit-capability" title={option.detail}><input type="checkbox" aria-label={`${option.label}. ${option.detail}`} checked={capabilities[option.key]} onChange={(event) => setCapabilities((current) => ({ ...current, [option.key]: event.target.checked }))} /><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}</div><label className="dui-recruit-toggle"><input type="checkbox" checked={addToParty && partyRoom} disabled={!partyRoom} onChange={(event) => setAddToParty(event.target.checked)} /><span>{partyRoom ? 'Add to active party' : 'Active party is full'}</span></label></section>
-                        <div className="dui-recruit-lane-summary"><span><small>Template</small><strong>{selectedTemplate?.name || 'Blank defaults'}</strong></span><span><small>Permissions</small><strong>{policy.mode === 'full' ? 'Full access' : 'Ask for approval'}</strong></span><span><small>Files ready</small><strong>{fileOrder.length} markdown files</strong></span></div>
+                        <section className="dui-recruit-section dui-recruit-policy-panel" aria-label="Agent policy settings">
+                          <SectionTitle icon="policy" label="Command permissions" meta={policy.mode === 'full' ? 'Without prompts' : 'Approval required'} />
+                          <p className="dui-recruit-policy-intro">Choose whether this agent should ask before running commands.</p>
+                          <RecruitChoiceField label="Command access" value={policy.mode} options={POLICY_MODE_OPTIONS} placeholder="Choose access" onChange={value => setPolicy(current => ({ ...current, mode: value as RecruitCommandAccess }))} />
+                          <p className="dui-recruit-section-note">{policy.mode === 'full' ? 'Commands run without approval prompts. All tools are enabled; OS permissions and connected accounts still apply.' : 'Command execution asks for approval. Tool access can be customized below.'}</p>
+                          <details className="dui-recruit-advanced"><summary>Customize tool access <span>Optional</span><RecruitIcon type="chevron" /></summary><div className="dui-recruit-advanced__body"><div className="dui-recruit-policy-tools"><label className="dui-recruit-field"><span>Enabled tools</span><textarea rows={2} value={policy.allow} disabled={policy.mode === 'full'} onChange={event => setPolicy(current => ({ ...current, allow: event.target.value }))} placeholder="read, write, edit" /></label><label className="dui-recruit-field"><span>Blocked tools</span><textarea rows={2} value={policy.deny} disabled={policy.mode === 'full'} onChange={event => setPolicy(current => ({ ...current, deny: event.target.value }))} placeholder="browser, automations" /></label></div><p className="dui-recruit-section-note">{policy.mode === 'full' ? 'Choose approval mode to apply specific tool lists.' : 'Separate tool names with commas. Blocked tools take precedence.'}</p></div></details>
+                        </section>
+                        <section className="dui-recruit-section"><SectionTitle icon="capabilities" label="Abilities" meta={`${enabledCapabilities.length} selected`} /><p className="dui-recruit-section-note">Choose the kinds of work this agent should focus on.</p><div className="dui-recruit-capability-grid">{CAPABILITY_OPTIONS.map(option => <label key={option.key} className="dui-recruit-capability"><input type="checkbox" checked={capabilities[option.key]} onChange={event => setCapabilities(current => ({ ...current, [option.key]: event.target.checked }))} /><span className="dui-recruit-choice-check" aria-hidden="true">{capabilities[option.key] && <CheckIcon />}</span><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}</div><label className="dui-recruit-toggle"><input type="checkbox" checked={joinsParty} disabled={!partyRoom} onChange={event => setAddToParty(event.target.checked)} /><span className="dui-recruit-choice-check" aria-hidden="true">{joinsParty && <CheckIcon />}</span><span><strong>Add to active party</strong><small>{partyRoom ? 'Ready to work alongside your current agents.' : 'The party is full. This agent will be added to the roster.'}</small></span></label></section>
                       </div>
                     )}
 
                     {currentStep === 4 && (
                       <div className="dui-recruit-step-content dui-recruit-files-step">
-                        <div className="dui-recruit-review-strip"><div className="dui-recruit-review-avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{trimmedName.charAt(0).toUpperCase() || 'A'}</span>}</div><div className="dui-recruit-review-main"><span>Recruit preview</span><strong>{trimmedName || 'Unnamed agent'}</strong><small>{className} · {selectedBehavior.label} · Level {level}</small></div><div className="dui-recruit-review-facts"><span><small>Runtime</small><strong>{primaryModel ? autoForgeModelLabel : 'System default'}</strong></span><span><small>Access</small><strong>{enabledCapabilities.length} capabilities</strong></span><span><small>Party</small><strong>{addToParty ? 'Join active party' : 'Roster only'}</strong></span></div></div>
+                        <section className="dui-recruit-review-overview" aria-label="Recruit setup summary">
+                          <div className="dui-recruit-review-strip"><div className="dui-recruit-review-avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{trimmedName.charAt(0).toUpperCase() || 'A'}</span>}</div><div className="dui-recruit-review-main"><span>Ready to recruit</span><strong>{trimmedName || 'Your agent'}</strong><small>{className} · {selectedBehavior.label}</small></div><button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(2)}>Edit profile</button></div>
+                          <p className="dui-recruit-review-purpose">{role}</p>
+                          <dl className="dui-recruit-review-facts"><div><dt>Model</dt><dd>{modelLabel}</dd></div><div><dt>Command access</dt><dd>{policy.mode === 'full' ? 'Run without prompts' : 'Ask for approval'}</dd></div><div><dt>Abilities</dt><dd>{enabledCapabilities.map(option => option.label).join(', ') || 'None selected'}</dd></div><div><dt>Placement</dt><dd>{joinsParty ? 'Join active party' : partyRoom ? 'Agent roster' : 'Roster · party is full'}</dd></div></dl>
+                          <button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(3)}>Change model, permissions, or abilities</button>
+                        </section>
+                        {autoForgeControlsVisible && <section className="dui-recruit-personalize"><div><strong>Make the instructions your own</strong><p>Generate a {selectedPersonalityDepth.label.toLowerCase()} persona from this agent’s purpose using {modelLabel}.</p></div><button type="button" className="dui-recruit-auto-button" disabled={!canAutoForge} onClick={handleAutoForge}>{autoForging ? 'Generating instructions…' : 'Generate with AI'}<RecruitIcon type="rocket" /></button><small>Optional. {primaryModel ? 'Uses the selected model and its normal usage allowance.' : 'Choose a model to generate instructions.'}</small></section>}
+                        <details className="dui-recruit-advanced dui-recruit-instructions" open={instructionsOpen} onToggle={event => setInstructionsOpen(event.currentTarget.open)}>
+                          <summary>Review instructions <span>{fileOrder.length} prepared files · Optional</span><RecruitIcon type="chevron" /></summary>
+                          {instructionsOpen && <div className="dui-recruit-advanced__body">
                         <div ref={recruitSideRef} className="dui-recruit-side">
                           <section ref={recruitFilesRef} className="dui-recruit-files" data-markdown-tone={activeMarkdownTone} aria-label="Agent markdown bootstrap files">
                             <SectionTitle icon="markdown" label="Operating files" meta={`${fileOrder.length} files`} />
@@ -2154,61 +2093,33 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                             {!editorExpanded ? renderMarkdownEditor() : null}
                           </section>
                         </div>
+                        </div>}
+                        </details>
                       </div>
                     )}
                   </div>
                 </div>
-              </div>
+                <aside className="dui-recruit-guide" aria-label="Your agent preview">
+                  <span className="dui-recruit-guide__eyebrow">{draftResumed ? 'Draft resumed' : 'Your new teammate'}</span>
+                  <div className="dui-recruit-guide__identity"><div className="dui-recruit-guide__avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" /> : trimmedName.charAt(0).toUpperCase() || 'A'}</div><div><strong>{trimmedName || 'Your agent'}</strong><span>{className || 'Choose a specialty'}</span></div></div>
+                  <p className="dui-recruit-guide__role">{role || 'Give your agent a clear purpose.'}</p>
+                  <dl><div><dt>Working style</dt><dd>{selectedBehavior.label}</dd></div><div><dt>Model</dt><dd>{modelLabel}</dd></div><div><dt>Commands</dt><dd>{policy.mode === 'full' ? 'Without prompts' : 'Ask for approval'}</dd></div><div><dt>Abilities</dt><dd>{enabledCapabilities.length} enabled</dd></div><div><dt>Placement</dt><dd>{joinsParty ? 'Active party' : 'Agent roster'}</dd></div></dl>
+                  <div className="dui-recruit-guide__hint"><RecruitIcon type={currentStep === 3 ? 'policy' : currentStep === 4 ? 'status' : 'identity'} /><p key={currentStep}><RecruitGuideText text={currentStep === 1 ? 'A template brings a role and prepared instructions. Make it your own in the next step.' : currentStep === 2 ? 'A specific job makes a more useful agent. Working style changes its approach, while your custom role stays intact.' : currentStep === 3 ? 'Choose only the abilities this agent needs. You can adjust its model and permissions later.' : 'The instructions are ready. You can review or personalize them before recruiting.'} /></p></div>
+                  <small className="dui-recruit-guide__draft">Close this window to keep your draft while Automnia is open.</small>
+                </aside>
+              </div>}
 
               <div className="dui-recruit-footer">
-                <p data-tone={statusTone}>
-                  <span className="dui-recruit-status-icon">
-                    <RecruitIcon type="status" />
-                  </span>
-                  {(idError && currentStep >= 2) ? idError : status || `Ready with ${fileOrder.length} prepared markdown files.`}
+                <p data-tone={statusTone} role={statusTone === 'error' ? 'alert' : 'status'}>
+                  <span className="dui-recruit-status-icon"><RecruitIcon type="status" /></span>
+                  {createdAgent ? `${createdAgent.name} is ready.` : (idError && currentStep >= 2) ? idError : status || (currentStep === 1 ? 'Next: personalize your agent.' : currentStep === 2 ? 'Next: choose its model and tools.' : currentStep === 3 ? 'Next: review your teammate.' : 'Everything is ready. Recruit when you are happy with the setup.')}
                 </p>
                 <div>
-                  {autoForgeControlsVisible && currentStep === 4 && (
-                    <span
-                      className="dui-recruit-auto-indicator"
-                      data-state={autoForging ? 'running' : !primaryModel.trim() ? 'missing-model' : selectedProviderAuth && !selectedProviderAuth.configured ? 'auth' : 'ready'}
-                    >
-                        {autoForging
-                          ? 'Inference running'
-                          : !primaryModel.trim()
-                            ? 'Select model for Auto'
-                            : selectedProviderAuth && !selectedProviderAuth.configured
-                              ? 'Auth needed for Auto'
-                              : `Inference ready: ${autoForgeModelLabel}`}
-                    </span>
-                  )}
-                  {autoForgeControlsVisible && currentStep === 4 && (
-                    <button
-                      type="button"
-                      className="dui-recruit-auto-button"
-                      disabled={!canAutoForge}
-                      onClick={handleAutoForge}
-                      title="Generate persona markdown from the selected model"
-                    >
-                        {autoForging ? 'Forging...' : 'Auto Forge'}
-                        <RecruitIcon type="rocket" />
-                    </button>
-                  )}
-                  <button type="button" className="dui-recruit-secondary" onClick={currentStep === 1 ? onClose : goToPreviousRecruitStep} disabled={submitting || autoForging} title={currentStep === 1 ? 'Cancel recruitment' : 'Go to the previous step'}>
-                    {currentStep === 1 ? 'Cancel' : 'Back'}
-                  </button>
-                  {/* Keep distinct DOM buttons so Continue cannot become a submit button during its click. */}
-                  {currentStep === 4 ? (
-                    <button key="recruit" type="submit" className="dui-recruit-primary" disabled={!canSubmit} title="Create this agent and bootstrap files">
-                      {submitting ? 'Creating...' : 'Recruit Agent'}
-                      <RecruitIcon type="rocket" />
-                    </button>
-                  ) : (
-                    <button key="continue" type="button" className="dui-recruit-primary" disabled={submitting || autoForging || templateApplying} onClick={goToNextRecruitStep} title="Continue to the next step">
-                      Continue
-                      <RecruitIcon type="chevron" />
-                    </button>
-                  )}
+                  {createdAgent ? <button type="button" className="dui-recruit-primary" onClick={requestClose}>Done<CheckIcon aria-hidden="true" /></button> : <>
+                    <button type="button" className="dui-recruit-secondary" onClick={currentStep === 1 ? requestClose : goToPreviousRecruitStep} disabled={submitting || autoForging}>{currentStep === 1 ? 'Save and close' : 'Back'}</button>
+                    {/* Distinct buttons prevent a Continue click from becoming a form submission. */}
+                    {currentStep === 4 ? <button key="recruit" type="submit" className="dui-recruit-primary" disabled={!canSubmit}>{submitting ? 'Recruiting…' : 'Recruit agent'}<RecruitIcon type="rocket" /></button> : <button key="continue" type="button" className="dui-recruit-primary" disabled={submitting || autoForging || templateApplying} onClick={goToNextRecruitStep}>{currentStep === 1 ? 'Personalize agent' : currentStep === 2 ? 'Choose tools' : 'Review agent'}<ArrowRightIcon aria-hidden="true" /></button>}
+                  </>}
                 </div>
               </div>
             </form>

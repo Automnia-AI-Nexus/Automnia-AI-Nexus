@@ -5,7 +5,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { AuthProviderStatus } from '../../api/providerAuth'
-import { AUTOMNIA_CREDITS_MODEL_ID, automniaRelayModelLabel } from '../../utils/licenseEntitlement'
+import { AUTOMNIA_DEFAULT_MODEL_ID, automniaRelayModelLabel } from '../../utils/licenseEntitlement'
 import { groupAvailableModels, isSelectableModelId, modelProviderLabel, type ModelOptionGroup } from '../../utils/modelGrouping'
 import { providerLogoKey, providerLogoSrc } from '../../utils/providerLogos'
 import { ModelShortcuts } from './ModelShortcuts'
@@ -276,8 +276,8 @@ export function ModelPicker({
                 if (isAutomniaProviderKey(nextProviderKey)) {
                   const defaultAutomniaModel = groups
                     .find((group) => group.key === nextProviderKey)
-                    ?.models.find((model) => model.id === AUTOMNIA_CREDITS_MODEL_ID)
-                  onSelect(defaultAutomniaModel?.id || AUTOMNIA_CREDITS_MODEL_ID)
+                    ?.models.find((model) => model.id === AUTOMNIA_DEFAULT_MODEL_ID)
+                  onSelect(defaultAutomniaModel?.id || AUTOMNIA_DEFAULT_MODEL_ID)
                 }
               }}
               className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"
@@ -352,8 +352,8 @@ export function ModelPicker({
                   onChange={(event) => {
                     const nextProviderKey = event.currentTarget.value
                     setFallbackProviderKey(nextProviderKey)
-                    if (isAutomniaProviderKey(nextProviderKey) && primaryModelId !== AUTOMNIA_CREDITS_MODEL_ID && !fallbackSet.has(AUTOMNIA_CREDITS_MODEL_ID)) {
-                      onToggleFallback(AUTOMNIA_CREDITS_MODEL_ID)
+                    if (isAutomniaProviderKey(nextProviderKey) && primaryModelId !== AUTOMNIA_DEFAULT_MODEL_ID && !fallbackSet.has(AUTOMNIA_DEFAULT_MODEL_ID)) {
+                      onToggleFallback(AUTOMNIA_DEFAULT_MODEL_ID)
                     }
                   }}
                   className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"

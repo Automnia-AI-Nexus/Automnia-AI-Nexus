@@ -38,7 +38,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   overflow: hidden;
   border: 1px solid var(--reply-code-border);
   border-radius: 9px;
-  background: var(--surface-code);
+  background: transparent;
   color: var(--text-secondary);
 }
 
@@ -51,7 +51,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   gap: 10px;
   border-bottom: 1px solid var(--reply-code-border);
   padding: 3px 8px 3px 12px;
-  background: var(--surface-1);
+  background: transparent;
   color: #c0cbc6;
   font: 600 var(--dui-readable-caption, 12px) / 1.35 var(--font-body, sans-serif);
 }
@@ -185,11 +185,11 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 
 .dy-command-message .dy-work-timeline { margin-block: 3px 10px; }
 .dy-command-message .dy-work-timeline .dy-work-timeline__heading {
-  display: flex;
-  width: fit-content;
+  display: grid;
+  width: 100%;
   max-width: 100%;
   min-height: 30px;
-  align-items: center;
+  align-items: start;
   gap: 7px;
   border-radius: 7px;
   padding: 3px 7px;
@@ -213,10 +213,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   opacity: .75;
 }
 .dy-work-timeline__static { margin-block: 3px 9px; font-size: var(--dui-readable-caption, 12px); }
-.dy-work-timeline__count, .dy-work-timeline__failure { flex: none; white-space: nowrap; color: #a7b9ae; }
-.dy-work-timeline__failure { color: #ffb1ad; }
+.dy-work-timeline__count { flex: none; white-space: nowrap; color: #a7b9ae; }
 .dy-work-timeline .dy-work-step > summary { align-items: center; padding: 5px 4px; border-radius: 5px; }
-.dy-work-timeline .dy-work-step > summary:hover { background: #ffffff0a; }
+.dy-work-timeline .dy-work-step > summary:hover { background: transparent; outline: 1px solid var(--border-default); }
 .dy-work-timeline .dy-work-step > summary svg, .dy-work-timeline .dy-work-group__heading svg { stroke: none; }
 .dy-work-step__status { text-transform: capitalize; }
 .dy-work-timeline .dy-work-step__command { font-variant-ligatures: none; }
@@ -266,10 +265,17 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 
   & .dy-work-step__time { min-width: 3.5ch; padding-inline-start: .375rem; text-align: end; }
   & .dy-work-step > summary { min-height: 1.75rem; gap: .5rem; padding-block: .25rem; }
-  & :is(.dy-work-step__label, .dy-work-group__heading, .dy-work-timeline__heading) {
+  & :is(.dy-work-step__label, .dy-work-group__heading),
+  & .dy-work-timeline:not(.dy-work-timeline--live) > .dy-work-timeline__heading {
     font-size: .75rem !important;
     font-weight: 500 !important;
   }
+  & .dy-work-timeline--live > .dy-work-timeline__heading {
+    font-size: var(--dui-readable-chat-response, 14px) !important;
+    font-weight: 400 !important;
+    line-height: 1.55 !important;
+  }
+  & .dy-work-timeline--live .dy-work-timeline__current { line-height: inherit; }
   & :is(.dy-work-step__status, .dy-work-timeline__count) { font-size: .6875rem !important; font-weight: 400 !important; }
   & .dy-work-step[data-status="done"] .dy-work-step__status { color: #a2b3aa; }
   & .dy-work-group__list { border-left-color: #ffffff14; }
@@ -310,3 +316,15 @@ html[data-dui-motion="reduced"] .dy-command-response-markdown[data-streaming="tr
   .dy-command-response-markdown[data-streaming="true"] .dy-reply-markdown :is(p, blockquote, li, [role="heading"])::after { animation: none !important; }
   .dy-reply-file > summary > svg { transition: none; }
 }
+
+/* Code and tool panels share the transcript surface; borders preserve structure. */
+.dy-command-message :is(.dy-reply-code, .dy-reply-code__header, .dy-reply-inline-code) { background: transparent !important; }
+.dy-work-step__raw { min-width: 0; color: var(--text-muted); font-size: .75rem; }
+.dy-work-step__raw > summary { width: fit-content; padding-block: 4px; text-decoration: underline; text-underline-offset: 3px; }
+.dy-reply-divider { margin-block: 20px; border: 0; border-block-start: 1px solid var(--border-default, #ffffff1c); }
+.dy-reply-table-wrap { max-width: 100%; overflow-x: auto; margin-block: 14px; border: 1px solid var(--border-default, #ffffff1c); border-radius: 6px; scrollbar-gutter: stable; }
+.dy-reply-table { width: 100%; border-collapse: collapse; text-align: start; font-size: .875em; line-height: 1.65; }
+.dy-reply-table :is(th, td) { min-width: 8rem; padding: 9px 12px; vertical-align: top; border-block-end: 1px solid var(--border-default, #ffffff1c); white-space: normal; overflow-wrap: anywhere; }
+.dy-reply-table th { font-weight: 600; color: var(--text-primary); }
+.dy-reply-table tr:last-child td { border-block-end: 0; }
+.dy-reply-table-wrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

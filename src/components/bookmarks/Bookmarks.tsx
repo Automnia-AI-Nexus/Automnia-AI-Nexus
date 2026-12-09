@@ -141,7 +141,7 @@ export function Bookmarks({ className }: { className?: string }) {
           </div>
         </article> : filtered.length ? <ul ref={list} className="space-y-2">{filtered.map((entry) => <li key={entry.id}><button type="button" className="bookmark-card" data-bookmark-id={entry.id} onClick={() => { returnToId.current = entry.id; setNotice(''); setSelectedId(entry.id) }}>
           <strong className="block break-words text-sm">{entry.title}</strong><span className="mt-1 block text-xs text-slate-400">{entry.kind === 'mission' ? 'Mission' : 'Response'} · {new Date(entry.savedAt).toLocaleDateString()}</span>
-        </button></li>)}</ul> : <p className="py-4 text-sm text-slate-300">{bookmarks.length ? 'No bookmarks match these filters.' : 'Use Bookmark on a finished response or mission report to keep it here.'}</p>}
+        </button></li>)}</ul> : <p className="py-4 text-sm text-slate-300">{bookmarks.length ? 'No bookmarks match these filters.' : 'Use Bookmark on a mission report to keep it here.'}</p>}
       </div>
       {notice && <p className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
     </Dialog>
