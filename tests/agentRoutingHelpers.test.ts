@@ -10,6 +10,10 @@ type AliasBuilder = (config: unknown, fallbackAgentId: string) => { aliases: unk
 type TelegramRouteResolver = (params: Record<string, unknown>) => {
   changed: boolean
   reason?: string
+  confirmation?: string
+  commitSelection?: () => void
+  rewriteBody?: boolean
+  rawBody?: string
   route: { agentId?: string; sessionKey?: string }
 }
 
@@ -95,6 +99,32 @@ test('Telegram traffic gate retries transient local failures and prefers the ref
   ])
 })
 
+test('Telegram traffic gate bounds an unavailable billed-route check to two short attempts', async () => {
+  let attempts = 0
+  const timerDelays: number[] = []
+  const statusResolver = new Function(
+    'process',
+    'fetch',
+    'setTimeout',
+    'clearTimeout',
+    `${TELEGRAM_AGENT_ROUTING_HELPER}\nreturn resolveTelegramTrafficGateStatus`,
+  )({
+    env: { CONTROL_CENTER_AGENT_TURN_STREAM_URL: 'http://127.0.0.1:4050/api/openclaw/agent-turn/stream' },
+  }, async () => {
+    attempts += 1
+    return { ok: false, status: 503, json: async () => ({}) }
+  }, (callback: () => void, delay: number) => {
+    timerDelays.push(delay)
+    callback()
+    return 0
+  }, () => undefined) as () => Promise<{ allowed: boolean; transient?: boolean; status?: number }>
+
+  const result = await statusResolver()
+  assert.deepEqual(result, { allowed: false, transient: true, status: 503 })
+  assert.equal(attempts, 2)
+  assert.deepEqual(timerDelays, [1200, 100, 1200])
+})
+
 test('Telegram recovery delivery retries a transient Telegram send failure', async () => {
   let sends = 0
   const sendRecovery = new Function(
@@ -156,7 +186,35 @@ test('Telegram routes slash and at commands with compact names and compact agent
   })
 })
 
-test('Telegram slash and at-routing both select the sticky agent for the chat', () => {
+test('Telegram singular /agent switch alias routes OpenAI agent names persistently', () => {
+  const resolveIntent = new Function(
+    `${TELEGRAM_AGENT_ROUTING_HELPER}\nreturn resolveTelegramAgentRouteIntent;`,
+  )() as (prompt: string, config: Record<string, unknown>, fallbackAgentId: string) => {
+    kind: string
+    parsed?: { mode: string; alias: string; agentId: string; prompt: string }
+  }
+  const openAiConfig = {
+    agents: {
+      defaults: { model: { primary: 'openai/gpt-6-luna' } },
+      list: [
+        { id: 'hn-coordinator', identity: { name: 'Sarah Cooper' }, model: { primary: 'openai/gpt-6-luna' } },
+        { id: 'hn-architect', identity: { name: 'Elena Vasquez' }, model: { primary: 'openai/gpt-6-sol' } },
+      ],
+    },
+  }
+
+  const intent = resolveIntent('/agent@AutomniaBot Elena Vasquez draft a short summary', openAiConfig, 'hn-coordinator')
+  assert.equal(intent.kind, 'route')
+  assert.deepEqual(intent.parsed, {
+    mode: '/',
+    alias: 'Elena Vasquez',
+    agentId: 'hn-architect',
+    prompt: 'draft a short summary',
+  })
+  assert.equal(resolveIntent('/agent reset', openAiConfig, 'hn-coordinator').kind, 'reset')
+})
+
+test('Telegram slash routing remains sticky while at-routing is a one-shot override', () => {
   const routeResolver = new Function(`
     function normalizeAccountId(value) { return String(value || 'default') }
     function normalizeLowercaseStringOrEmpty(value) { return String(value || '').trim().toLowerCase() }
@@ -230,6 +288,39 @@ test('Telegram slash and at-routing both select the sticky agent for the chat', 
   } finally {
     delete routeState.__openclawTelegramAgentRoutes
   }
+})
+
+test('a Telegram switch commits only after admission and keeps named accounts separate', () => {
+  const resolve = new Function(
+    'globalThis',
+    'process',
+    'normalizeAccountId',
+    `${TELEGRAM_AGENT_ROUTING_HELPER}\nreturn resolveTelegramAgentRouteForMessage;`,
+  )({}, { env: {} }, String) as TelegramRouteResolver
+  const cfg = { agents: { entries: { 'hn-architect': { name: 'Elena Vasquez' }, 'hn-crypto-lead': { name: 'Marcus Chen' } } } }
+  const base = { cfg, route: { agentId: 'hn-architect' }, chatId: '123', isGroup: false, deferPersistence: true }
+  const message = (accountId: string, rawBody: string) => resolve({ ...base, accountId, rawBody, bodyText: rawBody })
+
+  const pending = message('default', '/Marcus')
+  assert.equal(pending.confirmation, 'Telegram agent selected: Marcus Chen (hn-crypto-lead).')
+  assert.equal(message('default', 'next question').route.agentId, 'hn-architect')
+  assert.ok(pending.commitSelection)
+  pending.commitSelection()
+  const followUp = message('default', 'next question')
+  assert.equal(followUp.route.agentId, 'hn-crypto-lead')
+  assert.equal(followUp.rewriteBody, undefined)
+  assert.equal(message('marcus', 'next question').route.agentId, 'hn-architect')
+
+  const withPrompt = message('marcus', '/Marcus status report')
+  assert.equal(withPrompt.confirmation, '')
+  assert.equal(withPrompt.rewriteBody, true)
+  assert.equal(withPrompt.rawBody, 'status report')
+
+  const reset = message('default', '/default')
+  assert.equal(reset.confirmation, 'Telegram agent reset to Elena Vasquez (hn-architect).')
+  assert.ok(reset.commitSelection)
+  reset.commitSelection()
+  assert.equal(message('default', 'next question').route.agentId, 'hn-architect')
 })
 
 test('Telegram sticky agent selections survive a Gateway restart through the state file', () => {

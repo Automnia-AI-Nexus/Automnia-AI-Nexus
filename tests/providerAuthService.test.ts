@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -191,6 +193,90 @@ test('persists OpenAI Codex OAuth into OpenAI-compatible auth profile and remove
     assert.equal(status.oauth.accountId, 'acct_123')
     assert.equal(status.oauth.refreshAvailable, true)
     assert.doesNotMatch(JSON.stringify(status), /codex-access-token|codex-refresh-token/)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
+test('OpenAI auth persistence keeps Automnia auth data out of OpenClaw agent databases', async () => {
+  const harness = await createHarness({
+    config: { agents: { list: [{ id: 'first-codex-agent' }] }, plugins: { entries: {} } },
+  })
+  const mainAgentDir = path.join(harness.agentsRoot, 'main', 'agent')
+  const mainAgentDatabasePath = path.join(mainAgentDir, 'openclaw-agent.sqlite')
+  try {
+    await mkdir(mainAgentDir, { recursive: true })
+    const legacyDatabase = new DatabaseSync(mainAgentDatabasePath)
+    legacyDatabase.exec(`
+      CREATE TABLE schema_meta (
+        meta_key TEXT NOT NULL PRIMARY KEY,
+        role TEXT NOT NULL,
+        schema_version INTEGER NOT NULL,
+        agent_id TEXT,
+        app_version TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE auth_profile_store (
+        store_key TEXT NOT NULL PRIMARY KEY,
+        store_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO schema_meta VALUES ('primary', 'agent', 38, 'main', NULL, 1, 1);
+      PRAGMA user_version = 38;
+    `)
+    legacyDatabase.prepare(`
+      INSERT INTO auth_profile_store (store_key, store_json, updated_at)
+      VALUES ('primary', ?, 1)
+    `).run(JSON.stringify({
+      version: 1,
+      profiles: {
+        'deepseek:default': { type: 'api_key', provider: 'deepseek', key: 'legacy-deepseek-key' },
+      },
+    }))
+    legacyDatabase.close()
+
+    await harness.service.persistProviderOAuth('openai', {
+      accessToken: 'codex-access-token',
+      refreshToken: 'codex-refresh-token',
+      accountId: 'codex-account',
+    })
+
+    const mainDatabase = new DatabaseSync(mainAgentDatabasePath, { readOnly: true })
+    try {
+      const metadata = mainDatabase.prepare("SELECT schema_version FROM schema_meta WHERE meta_key = 'primary'").get() as { schema_version: number }
+      const userVersion = mainDatabase.prepare('PRAGMA user_version').get() as { user_version: number }
+      const legacyStoreRow = mainDatabase.prepare("SELECT store_json FROM auth_profile_store WHERE store_key = 'primary'").get() as { store_json: string }
+      assert.equal(metadata.schema_version, 38)
+      assert.equal(userVersion.user_version, 38)
+      assert.match(legacyStoreRow.store_json, /legacy-deepseek-key/)
+    } finally {
+      mainDatabase.close()
+    }
+
+    const firstAgentDir = path.join(harness.agentsRoot, 'first-codex-agent', 'agent')
+    const firstAgentOpenClawDatabase = path.join(firstAgentDir, 'openclaw-agent.sqlite')
+    const firstAgentAutomniaDatabase = path.join(firstAgentDir, 'automnia-auth-profiles.sqlite')
+    assert.equal(existsSync(firstAgentOpenClawDatabase), false)
+    assert.equal(existsSync(firstAgentAutomniaDatabase), true)
+
+    const isolatedDatabase = new DatabaseSync(firstAgentAutomniaDatabase, { readOnly: true })
+    try {
+      const storeRow = isolatedDatabase.prepare("SELECT store_json FROM auth_profile_store WHERE store_key = 'primary'").get() as { store_json: string }
+      const tables = isolatedDatabase.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>
+      const store = JSON.parse(storeRow.store_json) as { profiles: Record<string, { access?: string; refresh?: string }> }
+      assert.equal(store.profiles['openai:chatgpt-default'].access, 'codex-access-token')
+      assert.equal(store.profiles['openai:chatgpt-default'].refresh, 'codex-refresh-token')
+      assert.equal(tables.some((table) => table.name === 'schema_meta'), false)
+    } finally {
+      isolatedDatabase.close()
+    }
+
+    const persistedMainProfile = await readJson<{
+      profiles: Record<string, { key?: string; access?: string }>
+    }>(path.join(mainAgentDir, 'auth-profiles.json'))
+    assert.equal(persistedMainProfile.profiles['deepseek:default'].key, 'legacy-deepseek-key')
+    assert.equal(persistedMainProfile.profiles['openai:chatgpt-default'].access, 'codex-access-token')
   } finally {
     await harness.cleanup()
   }

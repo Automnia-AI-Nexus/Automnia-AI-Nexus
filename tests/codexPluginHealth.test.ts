@@ -9,6 +9,7 @@ import {
   codexProjectsNeedUpdate,
   evaluateCodexDoctorRouteCheck,
   newerInstalledCodexVersion,
+  primaryModelNeedsCodexRuntime,
   requireGatewayForCodexPreflight,
   selectedModelsNeedCodexRuntime,
   OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
@@ -160,6 +161,15 @@ test('does not require the Codex plugin for an agent routed only to hosted Gemin
   ), false)
 })
 
+test('does not block a Vertex primary because Codex is only an optional fallback', () => {
+  const options = { openAiProviderRuntime: 'codex' }
+  assert.equal(primaryModelNeedsCodexRuntime('google-vertex/gemini-4-hydrogen', options), false)
+  assert.equal(selectedModelsNeedCodexRuntime(
+    ['google-vertex/gemini-4-hydrogen', 'openai/gpt-6.2-astra'],
+    options,
+  ), true, 'the full route still records its Codex fallback for fallback health')
+})
+
 test('requires the Codex plugin for selected OpenAI Codex routes and fallbacks', () => {
   assert.equal(selectedModelsNeedCodexRuntime(
     ['openai/gpt-5.1-codex'],
@@ -176,11 +186,12 @@ test('keeps Codex package maintenance out of agent turn preparation', () => {
   const agentTurnRoutesSource = readFileSync(new URL('../server/routes/agentTurnRoutes.ts', import.meta.url), 'utf8')
   const pluginInstallSource = readFileSync(new URL('../server/services/plugins/pluginInstallService.ts', import.meta.url), 'utf8')
 
-  assert.match(controlPlaneSource, /const codexRuntimeRequired = agentUsesCodexRuntime\(config, agentId\)/)
-  assert.match(controlPlaneSource, /if \(codexRuntimeRequired && codexDisabled\) \{[\s\S]*?severity: 'warning'/)
+  assert.match(controlPlaneSource, /const codexRuntimeRequired = agentPrimaryModelUsesCodexRuntime\(config, agentId\)/)
   assert.match(controlPlaneSource, /const routeCheck = evaluateCodexDoctorRouteCheck\(doctor\)/)
-  assert.doesNotMatch(controlPlaneSource, /\b(?:ensureCodexPluginInstalledForOpenAiRuntime|pluginRuntimeCheck)\(/)
-  assert.match(pluginInstallSource, /if \(params.enable\) \{\s*postInstallRepair = await options\.repairCodexPluginPostInstallState\(/)
+  assert.match(controlPlaneSource, /await ensureCodexPluginInstalledForOpenAiRuntime\(config, agentId\)/)
+  assert.match(controlPlaneSource, /if \(!agentId \|\| !agentPrimaryModelUsesCodexRuntime\(config, agentId\)\) return/)
+  assert.match(controlPlaneSource, /force:\s*Boolean\(existing && needsRepair\) \|\| packageVersions\.length > 0/)
+  assert.match(controlPlaneSource, /function ensureOpenclawAgentRunConfigDefaults\(agentId\?: string\)[\s\S]*ensureCodexPluginInstalledForOpenAiRuntime\(config, agentId\)/)
   assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(streamAgent\)/)
   assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(agent\)/)
 })

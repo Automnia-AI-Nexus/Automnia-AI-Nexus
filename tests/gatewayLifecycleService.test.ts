@@ -895,7 +895,7 @@ test('fast startup skips optional maintenance but repairs Telegram bundles befor
   assert.match(harness.logs.map((entry) => entry.message).join('\n'), /maintenance disabled for fast start/i)
 })
 
-test('deferred startup maintenance waits for Gateway health before repairing runtime files', async () => {
+test('deferred startup prepares Telegram before spawning and waits for health before other maintenance', async () => {
   let healthCalls = 0
   let maintenanceStarted = 0
   let resolveStartupProbe!: (value: { healthy: boolean; payload: unknown }) => void
@@ -919,6 +919,7 @@ test('deferred startup maintenance waits for Gateway health before repairing run
     await new Promise((resolve) => setImmediate(resolve))
   }
   assert.equal(harness.spawnCalls, 1)
+  assert.equal(harness.telegramRepairCalls, 1, 'the Gateway has the Telegram patch when it starts')
   assert.equal(healthCalls, 2)
 
   await new Promise((resolve) => setTimeout(resolve, 1_600))
@@ -932,6 +933,7 @@ test('deferred startup maintenance waits for Gateway health before repairing run
 
   assert.equal(maintenanceStartedBeforeHealth, 0)
   assert.equal(maintenanceStarted, 1)
+  assert.equal(harness.telegramRepairCalls, 1, 'deferred maintenance reuses the Telegram repair result')
   assert.equal(healthCalls, 2, 'deferred maintenance shares startup health without another probe')
 })
 

@@ -100,7 +100,7 @@ function isSafeExternalAvatarUrl(rawUrl: string) {
   }
 }
 
-function fallbackConfigSafeAgentAvatar(rawAvatar: string | undefined, workspacePath: string) {
+function fallbackConfigSafeAgentAvatar(rawAvatar: string | undefined, workspacePath: string, persistentAvatarRoot?: string) {
   const avatar = (rawAvatar || '').trim()
   if (!avatar || avatar.includes('\0')) return ''
   if (/^https?:\/\//i.test(avatar)) {
@@ -109,8 +109,9 @@ function fallbackConfigSafeAgentAvatar(rawAvatar: string | undefined, workspaceP
   if (/^(?:data|file):/i.test(avatar) || isUncOrDeviceNamespacePath(avatar)) return ''
   const workspace = path.resolve(workspacePath)
   const candidate = path.isAbsolute(avatar) ? path.resolve(avatar) : path.resolve(workspace, avatar)
-  if (!isPathUnder(workspace, candidate)) return ''
-  return path.isAbsolute(avatar) ? candidate : avatar
+  if (isPathUnder(workspace, candidate)) return path.isAbsolute(avatar) ? candidate : avatar
+  if (persistentAvatarRoot && isPathUnder(persistentAvatarRoot, candidate)) return candidate
+  return ''
 }
 
 /**
@@ -215,23 +216,27 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
     if (hasNullOrControlChars(trimmed) || trimmed.startsWith('-') || isUncOrDeviceNamespacePath(trimmed)) {
       return {
         ok: false as const,
-        error: 'Avatar must be a safe workspace-relative image path or credential-free HTTP(S) URL.',
+        error: 'Avatar must be a safe image path or credential-free HTTP(S) URL.',
       }
     }
     const safe = configSafeAgentAvatar
-      ? configSafeAgentAvatar(trimmed, workspacePath)
-      : fallbackConfigSafeAgentAvatar(trimmed, workspacePath)
+      ? configSafeAgentAvatar(trimmed, workspacePath, agentId)
+      : fallbackConfigSafeAgentAvatar(
+          trimmed,
+          workspacePath,
+          agentId && canonicalDoctrineRoot ? path.join(canonicalDoctrineRoot(agentId), 'agent', 'avatars') : undefined,
+        )
     if (!safe) {
       return {
         ok: false as const,
-        error: 'Avatar must be a safe workspace-relative image path or credential-free HTTP(S) URL.',
+        error: 'Avatar must be a safe image path or credential-free HTTP(S) URL.',
       }
     }
     if (!/^https?:\/\//i.test(safe)) {
       if (isUncOrDeviceNamespacePath(safe) || hasWindowsReservedDeviceOrAdsPath(safe)) {
         return {
           ok: false as const,
-          error: 'Avatar must be a safe workspace-relative image path or credential-free HTTP(S) URL.',
+          error: 'Avatar must be a safe image path or credential-free HTTP(S) URL.',
         }
       }
       if (!isSupportedAvatarImagePath(safe)) {

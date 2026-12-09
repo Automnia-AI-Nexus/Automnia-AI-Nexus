@@ -129,11 +129,7 @@ function selectedModelMatchesConfigModel(selectedModelIds: string[], candidate: 
 /** Resolve whether this agent's selected primary or fallback model needs Codex. */
 export function selectedModelsNeedCodexRuntime(
   selectedModelIds: string[],
-  options: {
-    openAiProviderRuntime?: unknown
-    agentModelRuntimeMaps?: unknown[]
-    openAiModels?: unknown[]
-  } = {},
+  options: CodexModelRuntimeOptions = {},
 ) {
   const openAiSelectedModels = selectedModelIds.filter((modelId) => modelId.trim().toLowerCase().startsWith('openai/'))
   if (!openAiSelectedModels.length) return false
@@ -155,6 +151,17 @@ export function selectedModelsNeedCodexRuntime(
       selectedModelMatchesConfigModel(openAiSelectedModels, model[key])
     ))
   })
+}
+
+type CodexModelRuntimeOptions = {
+  openAiProviderRuntime?: unknown
+  agentModelRuntimeMaps?: unknown[]
+  openAiModels?: unknown[]
+}
+
+/** A non-Codex primary can run while an optional Codex fallback is unavailable. */
+export function primaryModelNeedsCodexRuntime(primaryModelId: string | undefined, options: CodexModelRuntimeOptions = {}) {
+  return selectedModelsNeedCodexRuntime(primaryModelId ? [primaryModelId] : [], options)
 }
 
 function compareCodexVersions(leftVersion: string, rightVersion: string): number | null {

@@ -1219,10 +1219,35 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   // conversation state, so only poll the fast Gateway summary while Chat is visible.
   const { status: runtimeSummaryStatus, refresh: refreshRuntimeSummary } = useRuntimeSummaryStatus(isActive ? 5_000 : 0)
   const gatewayStability = runtimeSummaryStatus?.gateway.stability ?? null
-  const gatewayStartupNotice = useMemo(
+  const rawGatewayStartupNotice = useMemo(
     () => buildGatewayStartupNotice(runtimeSummaryStatus),
     [runtimeSummaryStatus],
   )
+  const gatewayReadiness = runtimeSummaryStatus?.gateway.readiness
+  const readinessNoticeKey = rawGatewayStartupNotice?.phase === 'readiness'
+    ? [
+      runtimeSummaryStatus?.gateway.startup?.startedAt || runtimeSummaryStatus?.gateway.lastStartedAt || '',
+      gatewayReadiness?.reachable ? 'reachable' : 'unreachable',
+      gatewayReadiness?.ready ? 'ready' : 'not-ready',
+      gatewayReadiness?.degraded ? 'degraded' : 'healthy',
+      gatewayReadiness?.failing?.slice().sort().join(',') || '',
+    ].join('|')
+    : ''
+  const [dismissedReadinessNoticeKey, setDismissedReadinessNoticeKey] = useState('')
+  useEffect(() => {
+    if (!readinessNoticeKey) {
+      setDismissedReadinessNoticeKey('')
+      return
+    }
+
+    const timer = window.setTimeout(() => {
+      setDismissedReadinessNoticeKey(readinessNoticeKey)
+    }, 20_000)
+    return () => window.clearTimeout(timer)
+  }, [readinessNoticeKey])
+  const gatewayStartupNotice = readinessNoticeKey && readinessNoticeKey === dismissedReadinessNoticeKey
+    ? null
+    : rawGatewayStartupNotice
   const gatewayStabilityTitleText = useMemo(() => gatewayStabilityTitle(gatewayStability), [gatewayStability])
   const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents])
   const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
@@ -3096,6 +3121,18 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     </div>
                   )}
                 </div>
+                {readinessNoticeKey && gatewayStartupNotice && (
+                  <Button
+                    className="dy-automnia-runtime-stop shrink-0"
+                    onClick={() => setDismissedReadinessNoticeKey(readinessNoticeKey)}
+                    title="Dismiss Gateway readiness notice"
+                    aria-label="Dismiss Gateway readiness notice"
+                    variant="secondary"
+                    size="compact"
+                  >
+                    Dismiss
+                  </Button>
+                )}
                 {gatewayStartupRun && (
                   <Button
                     className="dy-automnia-runtime-stop"

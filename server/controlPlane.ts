@@ -265,6 +265,9 @@ import {
 } from './services/plugins/pluginRuntimeService'
 import {
   evaluateCodexDoctorRouteCheck,
+  newerInstalledCodexVersion,
+  primaryModelNeedsCodexRuntime,
+  requireGatewayForCodexPreflight,
   selectedModelsNeedCodexRuntime,
   OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
 } from './services/plugins/codexPluginHealth'
@@ -2120,14 +2123,24 @@ function openClawConfigNeedsCodexPlugin(config: OpenClawConfigFile) {
 function agentUsesCodexRuntime(config: OpenClawConfigFile, agentId: string) {
   const selectedModelIds = selectedModelIdsForAgent(config, agentId).map(canonicalAgentModelId)
   if (!selectedModelIds.length) return false
+  return selectedModelsNeedCodexRuntime(selectedModelIds, agentCodexRuntimeOptions(config, agentId))
+}
+
+function agentPrimaryModelUsesCodexRuntime(config: OpenClawConfigFile, agentId: string) {
+  const primaryModelId = selectedModelIdsForAgent(config, agentId).map(canonicalAgentModelId)[0]
+  if (!primaryModelId) return false
+  return primaryModelNeedsCodexRuntime(primaryModelId, agentCodexRuntimeOptions(config, agentId))
+}
+
+function agentCodexRuntimeOptions(config: OpenClawConfigFile, agentId: string) {
   const agent = (config.agents?.list || []).find((entry) => entry.id === agentId)
   const openAiProvider = config.models?.providers?.openai
   const agentModels = (agent as AgentConfigEntry & { models?: unknown } | undefined)?.models
-  return selectedModelsNeedCodexRuntime(selectedModelIds, {
+  return {
     openAiProviderRuntime: openAiProvider?.agentRuntime,
     agentModelRuntimeMaps: [config.agents?.defaults?.models, agentModels],
     openAiModels: Array.isArray(openAiProvider?.models) ? openAiProvider.models : [],
-  })
+  }
 }
 
 function codexPluginForceEnableRequested() {
@@ -5240,7 +5253,7 @@ function normalizeAgentToolsConfig(input?: AgentToolsConfig): AgentToolsConfig {
 function applyExecutionWorkspaceToLocalConfig(local: AgentLocalConfig, workspacePath: string) {
   const workspace = normalizeExecutionWorkspacePath(path.resolve(workspacePath || defaultAgentWorkspace(local.agent.id)))
   local.routing.workspace = workspace
-  local.identity.avatar = configSafeAgentAvatar(local.identity.avatar, workspace)
+  local.identity.avatar = configSafeAgentAvatar(local.identity.avatar, workspace, local.agent.id)
   local.memory = {
     ...(local.memory || { retentionDays: 180 }),
     journalDir: path.join(workspace, 'memory'),
@@ -5793,11 +5806,9 @@ function buildAgentRuntimePreflightChecks(agentId: string, config: OpenClawConfi
     })
   }
 
-  const codexRuntimeRequired = agentUsesCodexRuntime(config, agentId)
-  const codexDisabled = config.plugins?.enabled === false || deniedOrDisabledPluginIds(config).has('codex')
-  // The Gateway resolves the live harness and any model fallback at dispatch.
-  // Report explicit config blockers without probing or changing plugin state.
-  if (codexRuntimeRequired && codexDisabled) {
+  const codexRuntimeRequired = agentPrimaryModelUsesCodexRuntime(config, agentId)
+  const codexPluginEnabled = isCodexPluginExplicitlyEnabled(config)
+  if (codexRuntimeRequired && !codexPluginEnabled) {
     checks.push({
       id: 'plugin:codex',
       label: 'Codex plugin',
@@ -7534,11 +7545,14 @@ async function persistAgentAvatarBytes(agentId: string, bytes: Buffer, sourceNam
     defaultsSandbox: (config.agents?.defaults as { sandbox?: AgentSandboxConfig } | undefined)?.sandbox,
   })
   const workspace = normalizeExecutionWorkspacePath(local.routing.workspace || defaultAgentWorkspace(target.id))
-  const avatarDir = path.join(workspace, '.openclaw', 'avatars')
+  const avatarDir = path.join(openclawAgentFolder(target.id), 'avatars')
   await fs.mkdir(avatarDir, { recursive: true })
   const avatarPath = path.join(avatarDir, managedAvatarFileName(target.id, sourceName))
   await fs.writeFile(avatarPath, bytes)
-  const avatar = path.relative(workspace, avatarPath)
+  const workspaceAvatarPath = path.join(workspace, '.openclaw', 'avatars', path.basename(avatarPath))
+  await fs.mkdir(path.dirname(workspaceAvatarPath), { recursive: true })
+  await fs.writeFile(workspaceAvatarPath, bytes)
+  const avatar = avatarPath
 
   local.identity.avatar = avatar
   local.agent.updatedAt = new Date().toISOString()
@@ -7576,11 +7590,14 @@ async function persistAgentAvatarFromPath(agentId: string, sourcePath: string) {
     defaultsSandbox: (config.agents?.defaults as { sandbox?: AgentSandboxConfig } | undefined)?.sandbox,
   })
   const workspace = normalizeExecutionWorkspacePath(local.routing.workspace || defaultAgentWorkspace(target.id))
-  const avatarDir = path.join(workspace, '.openclaw', 'avatars')
+  const avatarDir = path.join(openclawAgentFolder(target.id), 'avatars')
   await fs.mkdir(avatarDir, { recursive: true })
   const avatarPath = path.join(avatarDir, managedAvatarFileName(target.id, selectedPath))
   await fs.copyFile(selectedPath, avatarPath)
-  const avatar = path.relative(workspace, avatarPath)
+  const workspaceAvatarPath = path.join(workspace, '.openclaw', 'avatars', path.basename(avatarPath))
+  await fs.mkdir(path.dirname(workspaceAvatarPath), { recursive: true })
+  await fs.copyFile(avatarPath, workspaceAvatarPath)
+  const avatar = avatarPath
 
   local.identity.avatar = avatar
   local.agent.updatedAt = new Date().toISOString()
@@ -9915,7 +9932,7 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
                   parsed.agents?.defaults?.workspace,
                 )
                 if (safeEntry.identity !== undefined) {
-                  safeEntry.identity = sanitizeLooseIdentityForOpenClaw(safeEntry.identity, workspace)
+                  safeEntry.identity = sanitizeLooseIdentityForOpenClaw(safeEntry.identity, workspace, agentId)
                   if (isLooseRecord(safeEntry.identity) && !Object.keys(safeEntry.identity).length) {
                     delete safeEntry.identity
                   }
@@ -11398,7 +11415,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
   const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
-    next = next.replace(routingHelperPattern, TELEGRAM_AGENT_ROUTING_HELPER)
+    next = next.replace(routingHelperPattern, () => TELEGRAM_AGENT_ROUTING_HELPER)
   } else if (!next.includes(routingPatchVersion)) {
     const helperMarkers = [
       '//#region extensions/telegram/src/group-config-helpers.ts',
@@ -11408,7 +11425,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const helperMarker = helperMarkers.find((marker) => next.includes(marker))
       || next.match(/^\/\/#region[^\r\n]*$/m)?.[0]
     if (helperMarker) {
-      next = next.replace(helperMarker, `${TELEGRAM_AGENT_ROUTING_HELPER}\n${helperMarker}`)
+      next = next.replace(helperMarker, () => `${TELEGRAM_AGENT_ROUTING_HELPER}\n${helperMarker}`)
     } else {
       console.warn('[plugins/telegram] agent route helper insertion skipped: no stable Telegram bundle marker found')
     }
@@ -11450,27 +11467,23 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const textPartsMatch = /\bconst\s+([\w$]+)\s*=\s*getTelegramTextParts\(([\w$]+)\);/u.exec(inboundBodySource)
     const configAlias = /\bcfg:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
     const routeAgentAlias = /\brouteAgentId:\s*([\w$]+)/u.exec(inboundBodySource)?.[1]
-    if (textPartsMatch && configAlias && routeAgentAlias) {
-      const routeCommandLine = `const automniaAgentRouteCommand = isTelegramAgentRouteCommand(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
-      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
-      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)resolveTelegramNativeCommandBody\(\{/u
-      const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.commandSource\s*\?\?)/u
-      const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
-      const alreadyPatched = inboundBodySource.includes(routeCommandLine)
-        && /const\s+[\w$]+\s*=\s*!automniaAgentRouteCommand\s*&&\s*hasControlCommand\(/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*resolveTelegramNativeCommandBody\(\{/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\?\s*void 0\s*:\s*[\w$]+\?\.commandSource\s*\?\?/u.test(inboundBodySource)
-        && /const\s+[\w$]+\s*=\s*automniaAgentRouteCommand\s*\|\|\s*[\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|/u.test(inboundBodySource)
-      if (!alreadyPatched) {
+    const inboundParamsAlias = /^function resolveTelegramInboundBody\(([\w$]+)\)/u.exec(inboundBodySource)?.[1]
+    if (textPartsMatch && configAlias && routeAgentAlias && inboundParamsAlias) {
+      const intentLine = `const automniaAgentRouteIntent = ${inboundParamsAlias}.automniaRouteIntent ?? resolveTelegramAgentRouteIntent(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
+      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
+      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?resolveTelegramNativeCommandBody\(\{/u
+      const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?([\w$]+\?\.commandSource\s*\?\?)/u
+      const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \|\| )?([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
+      if (!inboundBodySource.includes(intentLine)) {
         const patchable = hasControlCommandPattern.test(inboundBodySource)
           && nativeCommandPattern.test(inboundBodySource)
           && commandSourcePattern.test(inboundBodySource)
           && forceWasMentionedPattern.test(inboundBodySource)
         if (patchable) {
-          let patchedInboundBody = inboundBodySource
+          let patchedInboundBody = inboundBodySource.replace(/\n\tconst automniaAgentRouteCommand = isTelegramAgentRouteCommand\([^\n]+\);/u, '')
           const textPartsMarker = textPartsMatch[0]
-          patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${routeCommandLine}`)
-          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1!automniaAgentRouteCommand && hasControlCommand(')
+          patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${intentLine}\n\tconst automniaAgentRouteCommand = automniaAgentRouteIntent.kind !== "none";`)
+          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1isTelegramExplicitAgentRoute(automniaAgentRouteIntent) || hasControlCommand(')
           patchedInboundBody = patchedInboundBody.replace(nativeCommandPattern, '$1automniaAgentRouteCommand ? void 0 : resolveTelegramNativeCommandBody({')
           patchedInboundBody = patchedInboundBody.replace(commandSourcePattern, '$1automniaAgentRouteCommand ? void 0 : $2')
           patchedInboundBody = patchedInboundBody.replace(forceWasMentionedPattern, '$1automniaAgentRouteCommand || $2')
@@ -11489,7 +11502,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
     'if (!telegramTrafficGate.allowed) {',
     'const telegramTrafficGateMessage = telegramTrafficGate.blocked',
     '? "Automnia is connected to Telegram, but message access is currently paused for this account. Check your Automnia license or credits, then try again."',
-    ': "Automnia is connected to Telegram and is still starting its billed message route. Keep Automnia open; the message route will retry automatically.";',
+    ': "Automnia is connected to Telegram, but its billed message route is still starting. Please try again shortly.";',
     'await sendTelegramRecoveryMessage({',
     'bot,',
     'runtime,',
@@ -11553,7 +11566,11 @@ function patchedTelegramBotRuntimeSource(source: string) {
     ].join('\n\t')
     if (next.includes(bodyResultMarker)) {
       next = next.replace(bodyResultMarker, `${bodyResultMarker}\n\t${routeApplicationBlock}`)
-    } else {
+    } else if (!next.includes('const automniaTelegramRouteIntent = resolveTelegramAgentRouteIntent(')) {
+      // Replace the v24 hooks in place when repairing an already patched bundle.
+      next = next
+        .replace(/\n\tconst automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage\(\{[\s\S]*?\n\t\}\);\n\tif \(automniaTelegramAgentRoute\.changed\) [\w$]+ = automniaTelegramAgentRoute\.route;/u, '')
+        .replace(/(?:\n\tif \(automniaTelegramAgentRoute\.changed\) \{\n\t[\w$]+\.rawBody = automniaTelegramAgentRoute\.rawBody;\n\t[\w$]+\.bodyText = automniaTelegramAgentRoute\.bodyText;\n\t\}\n\t[\w$]+\.bodyText = withTelegramAgentRouteContext\(\{ config: [^\n]+)+/u, '')
       const messageContextStart = next.indexOf('const buildTelegramMessageContext = async (')
       const messageContextEnd = messageContextStart >= 0 ? next.indexOf('//#endregion', messageContextStart) : -1
       const messageContext = messageContextEnd > messageContextStart
@@ -11575,18 +11592,22 @@ function patchedTelegramBotRuntimeSource(source: string) {
       const currentBodyAlias = inboundBodyMatch?.[1]
       const currentConfigAlias = parameterAlias('cfg')
       const currentAccountAlias = parameterAlias('account')
-      const currentPrimaryContextAlias = parameterAlias('primaryCtx')
+      const currentAllMediaAlias = parameterAlias('allMedia')
+      const currentBotAlias = parameterAlias('bot')
+      const currentRuntimeAlias = parameterAlias('runtime')
       const currentChatAlias = baseAlias('chatId')
       const currentGroupAlias = baseAlias('isGroup')
       const currentThreadAlias = baseAlias('threadSpec')
       const currentResolvedThreadAlias = baseAlias('resolvedThreadId')
       const currentSenderAlias = baseAlias('senderId')
       const currentMessageAlias = baseAlias('msg')
+      const currentNativeAdmissionMatch = /(const\s+[\w$]+\s*=\s*)await resolveTelegramNativeCommandAdmission\(/u.exec(messageContext)
       const currentApplyTargetSessionMatch = /([\w$]+)\s*=\s*applyTelegramTargetSession\(\{\s*cfg:\s*([\w$]+),\s*route:\s*([\w$]+),\s*chatId:\s*([\w$]+),\s*isGroup:\s*([\w$]+),\s*senderId:\s*([\w$]+),\s*dmThreadId:\s*([\w$]+),\s*botHasTopicsEnabled:/u.exec(messageContext)
+      const currentProcessorResult = /if \(!([\w$]+)\) return \{ kind: "skipped" \};(?=\n\t\tif \(isTelegramForumTopicTitleUpdate)/u.exec(next)
       if (inboundBodyMatch && currentRouteAlias && currentConfigAlias && currentAccountAlias
-        && currentPrimaryContextAlias && currentChatAlias && currentGroupAlias
+        && currentAllMediaAlias && currentBotAlias && currentRuntimeAlias && currentChatAlias && currentGroupAlias
         && currentThreadAlias && currentResolvedThreadAlias && currentSenderAlias && currentMessageAlias
-        && dmThreadAlias && currentApplyTargetSessionMatch) {
+        && dmThreadAlias && currentApplyTargetSessionMatch && currentNativeAdmissionMatch && currentProcessorResult) {
         const [, , applyConfigAlias, applyRouteAlias, applyChatAlias, applyGroupAlias, applySenderAlias, applyDmThreadAlias] = currentApplyTargetSessionMatch
         if (applyRouteAlias !== currentRouteAlias) {
           console.warn('[plugins/telegram] agent route patch skipped: current route/session aliases diverged')
@@ -11601,31 +11622,40 @@ function patchedTelegramBotRuntimeSource(source: string) {
             `resolvedThreadId: ${currentResolvedThreadAlias},`,
             `dmThreadId: ${applyDmThreadAlias},`,
             `senderId: ${applySenderAlias},`,
-            `botHasTopicsEnabled: ${currentThreadAlias}.scope === "dm" && (${currentMessageAlias}.is_topic_message === true || isTelegramForumTopicTitleUpdate(${currentMessageAlias})) || resolveTelegramBotHasTopicsEnabled(${currentPrimaryContextAlias}.me),`,
-            `rawBody: getTelegramTextParts(${currentMessageAlias}).text,`,
-            `bodyText: getTelegramTextParts(${currentMessageAlias}).text`,
+            'intent: automniaTelegramRouteIntent,',
+            'deferPersistence: true,',
+            'rawBody: automniaTelegramRouteText,',
+            'bodyText: automniaTelegramRouteText',
             '});',
             `if (automniaTelegramAgentRoute.changed) ${currentRouteAlias} = automniaTelegramAgentRoute.route;`,
           ].join('\n\t')
           const currentApplyTargetSessionMarker = currentApplyTargetSessionMatch[0]
-          if (!next.includes('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')) {
-            next = next.replace(currentApplyTargetSessionMarker, `${currentInboundRoutePrelude}\n\t${currentApplyTargetSessionMarker}`)
-          }
           const currentInboundRouteBlock = [
-            'if (automniaTelegramAgentRoute.changed) {',
-            `${currentBodyAlias}.rawBody = automniaTelegramAgentRoute.rawBody;`,
-            `${currentBodyAlias}.bodyText = automniaTelegramAgentRoute.bodyText;`,
+            `if (isTelegramExplicitAgentRoute(automniaTelegramRouteIntent) && !${currentBodyAlias}.commandAuthorized) return null;`,
+            'automniaTelegramAgentRoute.commitSelection?.();',
+            'const automniaTelegramRouteConfirmation = automniaTelegramRouteIntent.kind === "agents"',
+            `? resolveTelegramAgentsCommandResponse({ cfg: ${currentConfigAlias}, accountId: ${currentAccountAlias}.accountId, chatId: ${currentChatAlias}, isGroup: ${currentGroupAlias}, resolvedThreadId: ${currentResolvedThreadAlias}, dmThreadId: ${dmThreadAlias}, routeAgentId: ${currentRouteAlias}.agentId, rawText: automniaTelegramRouteIntent.prompt })`,
+            `: !${currentAllMediaAlias}.length && !resolveTelegramPrimaryMedia(${currentMessageAlias}) ? automniaTelegramAgentRoute.confirmation : void 0;`,
+            'if (automniaTelegramRouteConfirmation) {',
+            `const sent = await sendTelegramRecoveryMessage({ bot: ${currentBotAlias}, runtime: ${currentRuntimeAlias}, chatId: ${currentChatAlias}, messageId: ${currentMessageAlias}.message_id, threadParams: buildTelegramThreadParams(${currentThreadAlias}), text: automniaTelegramRouteConfirmation });`,
+            'return sent ? { automniaRouteCommandHandled: true } : null;',
+            '}',
+            'if (automniaTelegramAgentRoute.rewriteBody) {',
+            `${currentBodyAlias}.bodyText = applyTelegramAgentRoutedText(${currentBodyAlias}.bodyText, automniaTelegramRouteText, automniaTelegramAgentRoute.rawBody);`,
+            `${currentBodyAlias}.rawBody = applyTelegramAgentRoutedText(${currentBodyAlias}.rawBody, automniaTelegramRouteText, automniaTelegramAgentRoute.rawBody);`,
             '}',
             `${currentBodyAlias}.bodyText = withTelegramAgentRouteContext({ config: ${applyConfigAlias}, agentId: ${currentRouteAlias}.agentId, sessionKey: ${currentRouteAlias}.sessionKey, prompt: ${currentBodyAlias}.bodyText });`,
           ].join('\n\t')
-          const currentInboundBodyGuard = inboundBodyMatch[0].slice(inboundBodyMatch[0].lastIndexOf('if (!'))
-          if (!next.includes(currentInboundRouteBlock)) {
-            next = next.replace(currentInboundBodyGuard, `${currentInboundBodyGuard}\n\t${currentInboundRouteBlock}`)
-          }
-          const duplicateInboundRouteBlock = `${currentInboundRouteBlock}\n\t${currentInboundRouteBlock}`
-          while (next.includes(duplicateInboundRouteBlock)) {
-            next = next.replace(duplicateInboundRouteBlock, currentInboundRouteBlock)
-          }
+          const patchedContext = messageContext
+            .replace(currentNativeAdmissionMatch[0], () => [
+              `const automniaTelegramRouteText = getTelegramTextParts(${currentMessageAlias}).text;`,
+              `const automniaTelegramRouteIntent = resolveTelegramAgentRouteIntent(automniaTelegramRouteText, ${currentConfigAlias}, ${currentRouteAlias}.agentId);`,
+              `${currentNativeAdmissionMatch[1]}!isTelegramExplicitAgentRoute(automniaTelegramRouteIntent) && await resolveTelegramNativeCommandAdmission(`,
+            ].join('\n\t'))
+            .replace(currentApplyTargetSessionMarker, () => `${currentInboundRoutePrelude}\n\t${currentApplyTargetSessionMarker}`)
+            .replace(inboundBodyMatch[0], () => `${inboundBodyMatch[0].replace('...', 'automniaRouteIntent: automniaTelegramRouteIntent,\n\t\t...')}\n\t${currentInboundRouteBlock}`)
+          next = next.replace(messageContext, () => patchedContext)
+          next = next.replace(currentProcessorResult[0], () => `${currentProcessorResult[0]}\n\t\tif (${currentProcessorResult[1]}.automniaRouteCommandHandled) return { kind: "completed" };`)
         }
       } else {
         console.warn('[plugins/telegram] agent route patch skipped: inbound body marker not found')
@@ -11949,16 +11979,21 @@ function patchedTelegramBotRuntimeSource(source: string) {
   const currentNativeCommandRegionEnd = currentNativeCommandRegionStart >= 0
     ? next.indexOf('//#endregion', currentNativeCommandRegionStart)
     : -1
-  const currentNativeCommandRegion = currentNativeCommandRegionEnd > currentNativeCommandRegionStart
+  const originalNativeCommandRegion = currentNativeCommandRegionEnd > currentNativeCommandRegionStart
     ? next.slice(currentNativeCommandRegionStart, currentNativeCommandRegionEnd)
     : ''
+  const currentNativeRoutingMarker = 'const shouldDispatchAutomniaTelegramRoute ='
+  const currentNativeCommandRegion = originalNativeCommandRegion
+    .replace(/\n\tvar AUTOMNIA_TELEGRAM_AGENTS_COMMAND_PATCH = true;\n\tconst runAutomniaTelegramAgentsCommand = [\s\S]*?\n\t\};(?=\n\tconst handleNativeCommand)/u, '')
+    .replace(/\n\t\t\tif \(normalizeTelegramCommandName\([\w$]+\.name\) === "agents"\) \{\n\t\t\tawait runAutomniaTelegramAgentsCommand\([\w$]+\);\n\t\t\treturn;\n\t\t\t\}/u, '')
+    .replace(/\n\tif \([^\n]+\.command\("agents", runAutomniaTelegramAgentsCommand\);/u, '')
   const currentNativeLoopPattern = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\)\s+([\w$]+)\.command\(normalizeTelegramCommandName\(\1\.name\),\s*async\s*\(([\w$]+),\s*([\w$]+)\)\s*=>\s*\{/u
   const currentNativeLoopMatch = currentNativeLoopPattern.exec(currentNativeCommandRegion)
+  const selectedPluginCommandLoopMatch = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\.selectedCommands\)\s+([\w$]+)\.command\(\1\.command,\s*async\s*\(([\w$]+)\)\s*=>\s*\{/u.exec(currentNativeCommandRegion)
   const currentNativeFunctionHeader = currentNativeCommandRegion.slice(0, currentNativeCommandRegion.indexOf('=> {'))
   const nativeParameterAlias = (property: string) => new RegExp(`\\b${property}:\\s*([\\w$]+)\\b`, 'u').exec(currentNativeFunctionHeader)?.[1]
-  const nativeLocalAlias = (property: string) => new RegExp(`\\b${property}:\\s*([\\w$]+)\\b`, 'u').exec(currentNativeCommandRegion)?.[1]
-  if (currentNativeLoopMatch && !next.includes(currentNativeAgentsPatchMarker)) {
-    const [loopMarker, nativeCommandAlias, , , commandContextAlias] = currentNativeLoopMatch
+  if (currentNativeLoopMatch && !next.includes(currentNativeRoutingMarker)) {
+    const [loopMarker, , , , commandContextAlias, commandNextAlias] = currentNativeLoopMatch
     const currentCfgAlias = nativeParameterAlias('cfg')
     const currentAccountAlias = nativeLocalAlias('accountId')
     const currentBotAlias = nativeLocalAlias('bot')
@@ -12038,8 +12073,9 @@ function patchedTelegramBotRuntimeSource(source: string) {
       console.warn('[plugins/telegram] agents command patch skipped: current native-command aliases not found')
     }
   }
-  const routePatchInserted = next.includes(routeApplicationMarker)
-  const nativeAgentsPatchInserted = next.includes(currentNativeAgentsPatchMarker) || next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')
+  const routePatchInserted = next.includes(routeApplicationMarker) || next.includes('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')
+  const nativeAgentsPatchInserted = next.includes(currentNativeAgentsPatchMarker) || next.includes(currentNativeRoutingMarker)
+    || next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')
   const modelSelectionCallbackPatchInserted = next.includes('onModelSelected: telegramModelSelected')
     || next.includes('\n\t\t\t\t\t\ttelegramModelSelected\n')
   if (next !== source && !routePatchInserted && !nativeAgentsPatchInserted && !modelSelectionCallbackPatchInserted) {
@@ -12996,6 +13032,123 @@ async function repairCodexPluginPostInstallState(options: {
 function isRealInstalledPluginEntry(plugin: PluginControlEntry | undefined) {
   if (!plugin) return false
   return !['config', 'managed'].includes(plugin.origin.trim().toLowerCase())
+}
+
+function isCodexPluginAvailableForRuntime(plugin: PluginControlEntry | undefined, bundledCodexSource = resolveBundledCodexPluginRoot()) {
+  return codexPluginAvailableForRuntime(plugin, bundledCodexSource)
+}
+
+async function installedCodexPackageVersions() {
+  const projectsRoot = path.join(OPENCLAW_STATE_ROOT, 'npm', 'projects')
+  const projects = await fs.readdir(projectsRoot, { withFileTypes: true }).catch(() => [])
+  const versions: string[] = []
+  for (const project of projects) {
+    if (!project.isDirectory()) continue
+    try {
+      const packageJson = JSON.parse(await fs.readFile(path.join(projectsRoot, project.name, 'node_modules', '@openclaw', 'codex', 'package.json'), 'utf8')) as { name?: unknown; version?: unknown }
+      if (packageJson.name === '@openclaw/codex' && typeof packageJson.version === 'string') {
+        versions.push(packageJson.version)
+      }
+    } catch { /* An incomplete or unrelated project has no readable Codex package. */ }
+  }
+  return versions
+}
+
+async function ensureCodexPluginInstalledForOpenAiRuntime(config: OpenClawConfigFile, agentId?: string): Promise<boolean> {
+  if (!shouldPrepareCodexPluginForRuntime(config)) return false
+  // A damaged Codex install must not hold up agents routed through Gemini or
+  // another provider. Only repair Codex in the context of a selected agent.
+  if (!agentId || !agentPrimaryModelUsesCodexRuntime(config, agentId)) return false
+  if (openclawCodexPluginAutoInstallReady) return false
+
+  if (!openclawCodexPluginAutoInstallPending) {
+    openclawCodexPluginAutoInstallPending = (async () => {
+      // A plugin cannot report runtime-loaded while the Gateway is still
+      // starting. Wait for the existing managed startup instead of treating
+      // that transient state as a damaged package and force-reinstalling it.
+      await requireGatewayForCodexPreflight({
+        isHealthy: () => isGatewayHealthy().catch(() => false),
+        waitForStartup: () => gatewayLifecycle.waitForGatewayStartupHealthIfStarting(),
+      })
+      const controls = await listPluginControls({ forceRefresh: true }).catch((error) => {
+        console.warn('[plugins/codex] failed to inspect plugin state before auto-install:', error)
+        return null
+      })
+      const existing = controls?.plugins.find((plugin) => plugin.id === 'codex')
+      const bundledCodexSource = resolveBundledCodexPluginRoot()
+      const packageVersions = await installedCodexPackageVersions()
+      let repairVersion = OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.slice(OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC.lastIndexOf('@') + 1)
+      if (bundledCodexSource) {
+        const bundledPackage = JSON.parse(await fs.readFile(path.join(bundledCodexSource, 'package.json'), 'utf8')) as { version?: unknown }
+        const bundledVersion = typeof bundledPackage.version === 'string' ? bundledPackage.version : ''
+        if (bundledVersion && codexPluginVersionNeedsUpdate(repairVersion, bundledVersion)) repairVersion = bundledVersion
+      }
+      const needsVersionUpgrade = codexProjectsNeedUpdate(packageVersions, repairVersion)
+      const needsRepair = codexPluginNeedsRepair(existing) || needsVersionUpgrade
+      if (isCodexPluginAvailableForRuntime(existing, bundledCodexSource) && !needsVersionUpgrade) {
+        await repairCodexPluginPostInstallState({
+          runCliEnable: Boolean(existing && existing.enabled !== true),
+          verifyRoutes: agentId ? agentUsesCodexRuntime(config, agentId) : openClawConfigNeedsCodexPlugin(config),
+          ...(bundledCodexSource ? { bundledSource: bundledCodexSource } : {}),
+        })
+        openclawCodexPluginAutoInstallReady = true
+        return
+      }
+
+      console.log(
+        needsRepair
+          ? `[plugins/codex] Codex plugin is degraded; repairing from ${bundledCodexSource || 'the pinned official package'}.`
+          : bundledCodexSource
+            ? `[plugins/codex] Codex plugin is enabled; installing bundled codex plugin from ${bundledCodexSource}.`
+          : `[plugins/codex] Codex plugin is enabled; installing ${OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC} with --pin.`,
+      )
+      try {
+        // A damaged or temporarily unloaded newer installation must never be
+        // silently replaced by the older package bundled with this checkout.
+        // Include incomplete projects: a missing dependency is one reason a
+        // package can need repair in the first place.
+        const newerVersion = newerInstalledCodexVersion(packageVersions, repairVersion)
+        if (newerVersion) {
+          throw new Error(`Codex ${newerVersion} is installed; automatic repair will not replace it with ${repairVersion || 'an unknown version'}. Repair or select the installed version in Plugins.`)
+        }
+        const result = await installOpenClawPlugin({
+          spec: bundledCodexSource || OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC,
+          pluginId: 'codex',
+          pin: !bundledCodexSource,
+          enable: true,
+          // A degraded entry can point at an older managed project whose
+          // manifest/dependency tree is still present. Force the replacement
+          // so startup cannot report a repaired plugin while leaving the stale
+          // 2026.7.x Codex package selected.
+          // An indexed package may already exist even when this OpenClaw
+          // runtime no longer exposes its plugin entry. Reuse OpenClaw's
+          // explicit replacement path instead of failing with "plugin already
+          // exists" on the first Codex turn.
+          force: Boolean(existing && needsRepair) || packageVersions.length > 0,
+          restart: false,
+        })
+        const installed = result.controls.plugins.find((plugin) => plugin.id === 'codex')
+        if (!isCodexPluginAvailableForRuntime(installed, bundledCodexSource)) {
+          throw new Error('Codex plugin install completed, but the plugin is still not available in OpenClaw.')
+        }
+        const installedVersions = await installedCodexPackageVersions()
+        if (!installedVersions.includes(repairVersion)) {
+          throw new Error(`Codex plugin install completed, but the managed npm projects do not contain the pinned ${repairVersion} package.`)
+        }
+        openclawCodexPluginAutoInstallReady = true
+      } catch (error) {
+        throw new Error(
+          `Codex plugin is enabled, but automatic repair did not complete. ` +
+            `Run "openclaw plugins install codex --pin" or use the Plugins panel to install Codex. ${String(error)}`,
+        )
+      }
+    })().finally(() => {
+      openclawCodexPluginAutoInstallPending = null
+    })
+  }
+
+  await openclawCodexPluginAutoInstallPending
+  return true
 }
 
 function pluginCommandString(args: string[]) {
@@ -14256,7 +14409,7 @@ function agentConfigWorkspaceForAvatar(agentId: string | undefined, workspacePat
   ))
 }
 
-function configSafeAgentAvatar(rawAvatar: string | undefined, workspacePath?: string) {
+function configSafeAgentAvatar(rawAvatar: string | undefined, workspacePath?: string, agentId?: string) {
   const avatar = (rawAvatar || '').trim()
   if (!avatar) return ''
   if (avatar.includes('\0')) return ''
@@ -14273,21 +14426,88 @@ function configSafeAgentAvatar(rawAvatar: string | undefined, workspacePath?: st
 
   const workspace = agentConfigWorkspaceForAvatar(undefined, workspacePath)
   const candidate = path.isAbsolute(avatar) ? path.resolve(avatar) : path.resolve(workspace, avatar)
-  if (!isPathInsideOrSame(workspace, candidate)) return ''
-  return path.isAbsolute(avatar) ? candidate : avatar
+  if (isPathInsideOrSame(workspace, candidate)) return path.isAbsolute(avatar) ? candidate : avatar
+  if (agentId) {
+    const persistentAvatarRoot = path.join(openclawAgentFolder(agentId), 'avatars')
+    if (isPathInsideOrSame(persistentAvatarRoot, candidate)) return candidate
+  }
+  return ''
 }
 
-function firstConfigSafeAgentAvatar(workspacePath: string, ...candidates: Array<string | undefined>) {
+function openClawConfigSafeAgentAvatar(rawAvatar: string | undefined, workspacePath: string, agentId?: string) {
+  const avatar = configSafeAgentAvatar(rawAvatar, workspacePath, agentId)
+  if (!avatar || /^https?:\/\//i.test(avatar)) return avatar
+
+  const workspace = agentConfigWorkspaceForAvatar(agentId, workspacePath)
+  const candidate = path.isAbsolute(avatar) ? path.resolve(avatar) : path.resolve(workspace, avatar)
+  if (isPathInsideOrSame(workspace, candidate)) return path.isAbsolute(avatar) ? candidate : avatar
+  if (!agentId) return ''
+
+  // Keep the durable copy in the managed agent state folder, but project a
+  // workspace-local mirror into OpenClaw because its config validator rejects
+  // identity.avatar values outside the agent workspace.
+  const persistentAvatarRoot = path.join(openclawAgentFolder(agentId), 'avatars')
+  if (!isPathInsideOrSame(persistentAvatarRoot, candidate) || !isSupportedAvatarImagePath(candidate)) return ''
+  const workspaceAvatarPath = path.join(workspace, '.openclaw', 'avatars', path.basename(candidate))
+  return path.relative(workspace, workspaceAvatarPath)
+}
+
+async function persistExistingAgentAvatar(agentId: string, rawAvatar: string | undefined, workspacePath: string) {
+  const safeAvatar = configSafeAgentAvatar(rawAvatar, workspacePath, agentId)
+  if (!safeAvatar || /^https?:\/\//i.test(safeAvatar)) return safeAvatar
+
+  const sourcePath = path.isAbsolute(safeAvatar)
+    ? path.resolve(safeAvatar)
+    : path.resolve(agentConfigWorkspaceForAvatar(agentId, workspacePath), safeAvatar)
+  const persistentAvatarRoot = path.join(openclawAgentFolder(agentId), 'avatars')
+  const sourceIsPersistent = isPathInsideOrSame(persistentAvatarRoot, sourcePath)
+  if (!isSupportedAvatarImagePath(sourcePath)) return safeAvatar
+
+  const resolvedSourcePath = await fs.realpath(sourcePath).catch(() => null)
+  if (!resolvedSourcePath) return safeAvatar
+  const allowedSourceRoots = [
+    agentConfigWorkspaceForAvatar(agentId, workspacePath),
+    WORKSPACE_ROOT,
+    defaultAgentWorkspace(agentId),
+    canonicalDoctrineRoot(agentId),
+    persistentAvatarRoot,
+  ].map((root) => path.resolve(root))
+  if (!allowedSourceRoots.some((root) => isPathInsideOrSame(root, resolvedSourcePath))) return safeAvatar
+
+  const bytes = await fs.readFile(resolvedSourcePath).catch(() => null)
+  if (!bytes) return safeAvatar
+  try {
+    assertAvatarUploadBytes(bytes, AVATAR_UPLOAD_LIMIT_BYTES)
+    assertAvatarImageUploadSignature(bytes, resolvedSourcePath)
+  } catch {
+    return safeAvatar
+  }
+
+  const extension = path.extname(resolvedSourcePath).toLowerCase()
+  const contentHash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+  const avatarPath = sourceIsPersistent
+    ? resolvedSourcePath
+    : path.join(persistentAvatarRoot, `${agentId}-profile-${contentHash}${extension}`)
+  await fs.mkdir(persistentAvatarRoot, { recursive: true })
+  if (!(await fileExists(avatarPath))) await fs.writeFile(avatarPath, bytes)
+  const workspaceRoot = agentConfigWorkspaceForAvatar(agentId, workspacePath)
+  const workspaceAvatarPath = path.join(workspaceRoot, '.openclaw', 'avatars', path.basename(avatarPath))
+  await fs.mkdir(path.dirname(workspaceAvatarPath), { recursive: true })
+  await fs.writeFile(workspaceAvatarPath, bytes)
+  return avatarPath
+}
+
+function firstConfigSafeAgentAvatar(workspacePath: string, agentId: string, ...candidates: Array<string | undefined>) {
   for (const candidate of candidates) {
-    const safe = configSafeAgentAvatar(candidate, workspacePath)
+    const safe = configSafeAgentAvatar(candidate, workspacePath, agentId)
     if (safe) return safe
   }
   return ''
 }
 
-function sanitizeAgentIdentityForOpenClaw(identity: AgentIdentity | undefined, workspacePath: string): AgentIdentity | undefined {
+function sanitizeAgentIdentityForOpenClaw(identity: AgentIdentity | undefined, workspacePath: string, agentId: string): AgentIdentity | undefined {
   if (!identity) return identity
-  const safeAvatar = configSafeAgentAvatar(identity.avatar, workspacePath)
+  const safeAvatar = openClawConfigSafeAgentAvatar(identity.avatar, workspacePath, agentId)
   const next: AgentIdentity = {
     ...(identity.name !== undefined ? { name: identity.name } : {}),
     ...(identity.emoji !== undefined ? { emoji: identity.emoji } : {}),
@@ -14297,10 +14517,10 @@ function sanitizeAgentIdentityForOpenClaw(identity: AgentIdentity | undefined, w
   return Object.keys(next).length ? next : undefined
 }
 
-function sanitizeLooseIdentityForOpenClaw(identity: unknown, workspacePath: string) {
+function sanitizeLooseIdentityForOpenClaw(identity: unknown, workspacePath: string, agentId?: string) {
   if (!isLooseRecord(identity)) return identity
   const next = { ...identity }
-  const safeAvatar = typeof next.avatar === 'string' ? configSafeAgentAvatar(next.avatar, workspacePath) : ''
+  const safeAvatar = typeof next.avatar === 'string' ? openClawConfigSafeAgentAvatar(next.avatar, workspacePath, agentId) : ''
   if (safeAvatar) next.avatar = safeAvatar
   else delete next.avatar
   return next
@@ -14312,7 +14532,7 @@ function sanitizeOpenClawConfigAgentAvatars(config: OpenClawConfigFile) {
   for (const entry of config.agents?.list || []) {
     const workspace = agentConfigWorkspaceForAvatar(entry.id, entry.workspace, defaultsWorkspace)
     const before = entry.identity?.avatar || ''
-    const nextIdentity = sanitizeAgentIdentityForOpenClaw(entry.identity, workspace)
+    const nextIdentity = sanitizeAgentIdentityForOpenClaw(entry.identity, workspace, entry.id)
     if (nextIdentity) entry.identity = nextIdentity
     else delete entry.identity
     if ((entry.identity?.avatar || '') !== before) changed = true
@@ -14953,7 +15173,7 @@ function agentEntryFromLocalConfig(agentId: string, local: AgentLocalConfig, def
     resolveWorkspacePath(defaultsWorkspace) ||
     defaultAgentWorkspace(agentId),
   ))
-  const avatar = configSafeAgentAvatar(local.identity?.avatar, workspace)
+  const avatar = openClawConfigSafeAgentAvatar(local.identity?.avatar, workspace, agentId)
   return applyNoBootstrapAgentConfig({
     id: agentId,
     name: local.identity?.name || local.agent?.displayName || agentId,
@@ -15620,6 +15840,7 @@ function buildDefaultAgentLocalConfig(params: {
   )
   const identityAvatar = firstConfigSafeAgentAvatar(
     workspace,
+    params.agentId,
     params.existing?.identity.avatar,
     params.entry?.identity?.avatar,
     profile.avatar,
@@ -15739,6 +15960,12 @@ async function ensureAgentLocalConfig(params: {
   const existing = await readAgentLocalConfigFromCandidates(agentLocalConfigPathCandidates(params.agentId)) || undefined
 
   const next = buildDefaultAgentLocalConfig({ ...params, existing })
+  const persistentAvatar = await persistExistingAgentAvatar(
+    params.agentId,
+    next.identity.avatar,
+    next.routing.workspace,
+  )
+  if (persistentAvatar) next.identity.avatar = persistentAvatar
   const serialized = `${JSON.stringify(next, null, 2)}\n`
   const current = await fs.readFile(filePath, 'utf-8').catch(() => null)
   if (current !== serialized) {
@@ -15767,7 +15994,7 @@ function applyLocalConfigToGlobal(
     resolveWorkspacePath(local.routing.canonicalFolder) ||
     resolveWorkspaceForAgent(target, agentId, config.agents?.defaults?.workspace)
   const normalizedExecutionWorkspace = normalizeExecutionWorkspacePath(path.resolve(executionWorkspace))
-  const avatar = configSafeAgentAvatar(local.identity.avatar, normalizedExecutionWorkspace)
+  const avatar = openClawConfigSafeAgentAvatar(local.identity.avatar, normalizedExecutionWorkspace, agentId)
   target.workspace = normalizedExecutionWorkspace
   target.agentDir = path.resolve(openclawAgentFolder(agentId))
   target.name = local.identity.name || local.agent.displayName || agentId
@@ -16426,6 +16653,7 @@ async function writeGoogleGeminiMinimalOpenClawConfig(params: {
       avatar: local?.identity?.avatar || '',
     },
     executionWorkspace,
+    params.agentId,
   )
 
   applyGoogleGeminiToolWritePolicyToGlobalTools(config)
