@@ -36,9 +36,9 @@ export async function collectVertexGenerateContentStream(body, onTextDelta = () 
 
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  const textByPart = new Map();
-  const otherParts = new Map();
-  const functionCalls = new Map();
+  let text = '';
+  const nonTextParts = [];
+  const functionCallsById = new Map();
   let candidate = null;
   let usageMetadata;
   let promptFeedback;
@@ -60,32 +60,49 @@ export async function collectVertexGenerateContentStream(body, onTextDelta = () 
     if (!content || !Array.isArray(content.parts)) return;
     if (typeof content.role === 'string') candidate.contentRole = content.role;
 
-    for (const [partIndex, part] of content.parts.entries()) {
+    for (const part of content.parts) {
       if (!isRecord(part)) continue;
       if (typeof part.text === 'string') {
         // Gemini streams text as deltas. Thought parts are intentionally kept
         // out of both the OpenAI stream and the reconstructed user transcript.
         if (part.thought === true) continue;
-        textByPart.set(partIndex, (textByPart.get(partIndex) || '') + part.text);
+        text += part.text;
         if (part.text) await onTextDelta(part.text);
         continue;
       }
 
       if (isRecord(part.functionCall)) {
-        const previous = functionCalls.get(partIndex) || { args: {} };
         const call = part.functionCall;
+        // Part indexes are local to each response chunk, not stable stream IDs.
+        // Streaming partial arguments is not requested by this relay; never
+        // execute an incomplete call if an upstream response enables it.
+        if (Array.isArray(call.partialArgs) || call.willContinue === true) {
+          throw new Error('Vertex AI returned unsupported partial function arguments.');
+        }
+        const id = typeof call.id === 'string' ? call.id.trim() : '';
+        const name = typeof call.name === 'string' ? call.name.trim() : '';
         const args = isRecord(call.args) ? call.args : {};
-        functionCalls.set(partIndex, {
-          name: typeof call.name === 'string' ? call.name : previous.name,
-          args: { ...previous.args, ...args },
-          thoughtSignature: typeof part.thoughtSignature === 'string' && part.thoughtSignature.trim()
-            ? part.thoughtSignature.trim()
-            : previous.thoughtSignature,
-        });
+        const signature = typeof part.thoughtSignature === 'string' ? part.thoughtSignature.trim() : '';
+        const previous = id ? functionCallsById.get(id) : null;
+        if (previous) {
+          if (name && previous.functionCall.name !== name) {
+            throw new Error('Vertex AI reused a function call ID for a different function.');
+          }
+          previous.functionCall.args = { ...previous.functionCall.args, ...args };
+          if (signature) previous.thoughtSignature = signature;
+        } else {
+          if (!name) throw new Error('Vertex AI returned a function call without a name.');
+          const entry = {
+            functionCall: { name, args: { ...args } },
+            ...(signature ? { thoughtSignature: signature } : {}),
+          };
+          nonTextParts.push(entry);
+          if (id) functionCallsById.set(id, entry);
+        }
         continue;
       }
 
-      otherParts.set(partIndex, part);
+      nonTextParts.push(part);
     }
   }
 
@@ -110,18 +127,7 @@ export async function collectVertexGenerateContentStream(body, onTextDelta = () 
   }
 
   if (!candidate) throw new Error('Vertex AI stream ended without an assistant candidate.');
-  const parts = [];
-  const partIndexes = new Set([...textByPart.keys(), ...otherParts.keys(), ...functionCalls.keys()]);
-  for (const partIndex of [...partIndexes].sort((left, right) => left - right)) {
-    if (textByPart.has(partIndex)) parts.push({ text: textByPart.get(partIndex) });
-    else if (functionCalls.has(partIndex)) {
-      const call = functionCalls.get(partIndex);
-      parts.push({
-        functionCall: { name: call.name, args: call.args },
-        ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
-      });
-    } else if (otherParts.has(partIndex)) parts.push(otherParts.get(partIndex));
-  }
+  const parts = [...(text ? [{ text }] : []), ...nonTextParts];
 
   const { content: _incomingContent, contentRole: role, ...candidateFields } = candidate;
   return {

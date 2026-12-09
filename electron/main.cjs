@@ -14,6 +14,7 @@ const { restoreWindowPlacement, restoreZoom } = require('./window-placement.cjs'
 const { readBoundedRegularFile } = require('./bounded-file-read.cjs')
 const { createLatestScheduler } = require('./latest-scheduler.cjs')
 const { bindWindowFocus, presentWindow } = require('./window-focus.cjs')
+const { openArtifact } = require('./open-artifact.cjs')
 
 // A packaged Windows app can be launched from a short-lived shell (including
 // the branded launcher). Once that parent closes, writing diagnostic output to
@@ -1429,6 +1430,11 @@ ipcMain.handle('automnia:copy-text', async (event, text) => {
   if (!isTrustedRendererSender(event)) throw new Error('Untrusted renderer origin')
   if (typeof text !== 'string') throw new TypeError('Clipboard text must be a string')
   await clipboard.writeText(text)
+})
+
+ipcMain.handle('automnia:open-artifact', async (event, input = {}) => {
+  if (!isTrustedRendererSender(event)) return { ok: false, error: 'Untrusted renderer origin.' }
+  return openArtifact(input, shell)
 })
 
 ipcMain.handle('automnia:microphone-request', async (event) => {

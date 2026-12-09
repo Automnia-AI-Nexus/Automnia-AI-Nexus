@@ -1862,7 +1862,7 @@ html.dui-pro-overhaul .dy-command-console :is(input:where(:not(.dui-input):not(.
   border-color: rgba(222, 231, 242, .24) !important;
   outline-color: rgba(222, 231, 242, .28) !important;
   box-shadow:
-    0 0 0 3px rgba(255,255,255,.045) !important,
+    0 0 0 3px rgba(255,255,255,.045),
     inset 0 1px 0 rgba(255,255,255,.045) !important;
 }
 
@@ -2018,7 +2018,7 @@ html.dui-pro-overhaul.dui-no-blue-forms [role="button"]:is(:focus, :focus-visibl
   border-color: rgba(235, 239, 246, .30) !important;
   outline-color: rgba(235, 239, 246, .26) !important;
   box-shadow:
-    0 0 0 3px rgba(255,255,255,.050) !important,
+    0 0 0 3px rgba(255,255,255,.050),
     inset 0 1px 0 rgba(255,255,255,.050) !important;
 }
 

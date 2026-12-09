@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { copyText } from '../../utils/copyText'
 import type { DiffPreview } from './responseDiff'
+import { HighlightedCode } from './HighlightedCode'
 import './response-details.css'
 
 export function CopyDetailButton({ text, label }: { text: string; label: string }) {
@@ -57,7 +58,7 @@ export function ResponseCodeBlock({ label, text, diff, copyLabel, showCounts = t
           <code>{row.kind === 'add' ? <span className="sr-only">Added: </span> : row.kind === 'remove' ? <span className="sr-only">Deleted: </span> : null}{row.text}</code>
         </div>)}
       </div>
-    </div> : <pre className="dy-reply-code__text" tabIndex={0} aria-label={label}><code>{text}</code></pre>}
+    </div> : <pre className="dy-reply-code__text" tabIndex={0} aria-label={label}><HighlightedCode text={text} language={label} /></pre>}
     {diff?.shortened && <p className="dy-reply-code__note">Diff preview shortened</p>}
   </div>
 }

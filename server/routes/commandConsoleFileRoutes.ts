@@ -3,12 +3,14 @@ import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { ControlFileConflict, controlFileRevision, type ControlFilesService } from '../services/controlFilesService'
 import { readViewedImagePreview } from '../services/filesystem/viewedImagePreview'
+import { readAgentArtifact, resolveAgentArtifact } from '../services/filesystem/agentArtifact'
 
 type CommandConsoleFileRoutesOptions = {
   controlFiles: ControlFilesService
   persistCommandConsoleUpload: (bytes: Buffer, sourceName: string | undefined, rawMimeType: string | undefined) => Promise<unknown>
   cleanupExpiredUploads?: () => Promise<unknown>
   uploadLimitBytes: number
+  resolveAgentArtifactWorkspace?: (agentId: string) => Promise<string | undefined>
 }
 
 const COMMAND_CONSOLE_UPLOAD_CONTENT_TYPES = [
@@ -61,6 +63,26 @@ export function registerCommandConsoleFileRoutes(app: Express, options: CommandC
       return res.send(bytes)
     } catch {
       return apiFailure(res, 404, 'image_preview_unavailable', 'Image preview is unavailable.')
+    }
+  })
+
+  const artifactRequest = z.object({ agentId: z.string().regex(/^[a-z0-9-]+$/).max(100), path: z.string().min(1).max(4096) })
+  app.post('/api/files/agent-artifact/:operation', async (req, res) => {
+    const parsed = artifactRequest.safeParse(req.body)
+    if (!parsed.success || !['preview', 'resolve'].includes(req.params.operation)) return apiFailure(res, 400, 'invalid_payload', 'Invalid file request.')
+    try {
+      const workspace = await options.resolveAgentArtifactWorkspace?.(parsed.data.agentId)
+      if (!workspace) throw new Error('Workspace unavailable')
+      const file = await resolveAgentArtifact(parsed.data.path, workspace)
+      if (req.params.operation === 'resolve') return apiSuccess(res, { path: file })
+      const { bytes, mime } = await readAgentArtifact(file)
+      res.setHeader('Content-Type', mime)
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")
+      return res.send(bytes)
+    } catch {
+      return apiFailure(res, 404, 'filesystem_operation_failed', 'File preview is unavailable. Check that the file exists in the workspace or your home folder.')
     }
   })
 

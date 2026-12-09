@@ -5,7 +5,7 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { useLicense } from '../../context/useLicense'
 import { CONSOLE_THINKING_LABELS, CONSOLE_THINKING_LEVELS, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
-import { AUTOMNIA_CREDITS_MODEL_ID, isAutomniaCreditsModelSelectionRoute, isAutomniaFrontierEligibleTier } from '../../utils/licenseEntitlement'
+import { AUTOMNIA_DEFAULT_MODEL_ID, isAutomniaCreditsModelSelectionRoute, isAutomniaFrontierEligibleTier } from '../../utils/licenseEntitlement'
 import { modelProviderForGrouping, modelProviderLabel } from '../../utils/modelGrouping'
 import { fetchModelSelectorModels, mergeSelectedModelOptions, type AvailableModel } from '../party/modelSelectorCatalog'
 
@@ -25,12 +25,13 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
   const [showModels, setShowModels] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [thinkingChanged, setThinkingChanged] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const sliderRef = useRef<HTMLInputElement>(null)
   const backButtonRef = useRef<HTMLButtonElement>(null)
   const creditsOnly = isAutomniaCreditsModelSelectionRoute(license)
   const frontierAllowed = isAutomniaFrontierEligibleTier(license?.tier)
-  const selected = creditsOnly ? effectiveModel || AUTOMNIA_CREDITS_MODEL_ID : model || effectiveModel
+  const selected = creditsOnly ? effectiveModel || AUTOMNIA_DEFAULT_MODEL_ID : model || effectiveModel
   const options = showModels ? mergeSelectedModelOptions(catalog ?? [], [selected], creditsOnly, frontierAllowed) : []
   const provider = creditsOnly ? 'automnia-cloud' : selected ? modelProviderForGrouping(options.find((entry) => entry.id === selected) ?? { id: selected }) : ''
   const models = options.filter((entry) => modelProviderForGrouping(entry) === provider)
@@ -148,9 +149,14 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
           <output htmlFor={`${id}-thinking`}>{CONSOLE_THINKING_LABELS[thinking]}</output>
           <input id={`${id}-thinking`} ref={sliderRef} type="range" min={0} max={max} step={1} value={sliderIndex} aria-valuetext={CONSOLE_THINKING_LABELS[thinking]}
             style={{ '--thinking-progress': `${sliderIndex / max * 100}%` } as CSSProperties}
-            onChange={(event) => onThinkingChange(CONSOLE_THINKING_LEVELS[event.currentTarget.valueAsNumber])} />
-          <div className="dy-chat-model-menu__ticks" aria-hidden="true">
-            {CONSOLE_THINKING_LEVELS.map((level, index) => <span key={level} data-state={index === sliderIndex ? 'current' : index < sliderIndex ? 'passed' : 'pending'} />)}
+            onChange={(event) => {
+              setThinkingChanged(true)
+              onThinkingChange(CONSOLE_THINKING_LEVELS[event.currentTarget.valueAsNumber])
+            }} />
+          <div className="dy-chat-model-menu__ticks" data-interacted={thinkingChanged} aria-hidden="true">
+            {CONSOLE_THINKING_LEVELS.map((level, index) => <span key={level}
+              data-state={index === sliderIndex ? 'current' : index < sliderIndex ? 'passed' : 'pending'}
+              style={{ '--thinking-dot-scale': 1.1 + index / max * 1.5 } as CSSProperties}><i /></span>)}
           </div>
         </div>
         <button className="dy-chat-model-menu__switch" type="button" aria-label={`Select model, current model ${modelLabel}`} onClick={() => changeModelView(true)}>

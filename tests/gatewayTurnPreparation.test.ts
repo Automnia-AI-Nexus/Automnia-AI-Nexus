@@ -165,6 +165,26 @@ function runTurn(
   }, 'observer', signal, { route, note: 'test' })
 }
 
+test('a completed tool run without a final answer reports the missing answer clearly', async () => {
+  let calls = 0
+  const service = createGatewayAgentTurnService(createTurnOptions({
+    runGatewayChatTurn: async () => {
+      calls++
+      return {
+        stdout: JSON.stringify({ status: 'error', text: '', toolEventCount: 1, eventStreamMayBeIncomplete: false }),
+        stderr: 'Gateway completed run without a visible assistant transcript.',
+        code: 1,
+      }
+    },
+    // The control-plane extractor falls back to the receipt's status here.
+    extractAgentReply: () => 'error',
+  }))
+  const result = await runTurn(service, 'missing-final-answer')
+  assert.equal(calls, 1)
+  assert.equal(result.ok, false)
+  assert.match(result.reply, /without (?:returning )?a final (?:answer|response)/i)
+})
+
 for (const failure of [
   {
     label: 'billing recovery',

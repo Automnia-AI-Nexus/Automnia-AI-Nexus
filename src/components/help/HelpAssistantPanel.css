@@ -92,17 +92,6 @@
 
 .dui-help-panel__glyph img { width: 28px; height: 28px; object-fit: contain; }
 
-.dui-help-panel__title > div > span,
-.dui-help-welcome__eyebrow {
-  display: block;
-  color: var(--help-accent);
-  font-size: 9px;
-  font-weight: 760;
-  letter-spacing: .15em;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
 .dui-help-panel__title h2 {
   margin: 3px 0 0;
   color: #f5f8f9;
@@ -150,30 +139,6 @@
 
 .dui-help-panel__actions .dui-help-panel__close svg { width: 18px; height: 18px; }
 .dui-help-panel__actions .dui-help-panel__close:hover:not(:disabled) { border-color: rgb(240 144 151 / .16); background: rgb(240 144 151 / .08); color: #fff1f2; }
-
-.dui-help-panel__status {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 7px;
-  margin-right: 2px;
-  padding: 5px 9px;
-  border: 1px solid rgb(111 217 178 / .11);
-  border-radius: 999px;
-  background: rgb(57 146 113 / .055);
-  color: #8fd5be;
-  font-size: 9px;
-  font-weight: 640;
-  white-space: nowrap;
-}
-
-.dui-help-panel__status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #65d5ad;
-  box-shadow: 0 0 10px rgb(102 215 178 / .65);
-}
 
 .dui-help-panel__workspace {
   display: flex;
@@ -257,14 +222,6 @@
   line-height: 1.12;
 }
 
-.dui-help-welcome > p {
-  max-width: 480px;
-  margin: 0 auto;
-  color: #899ca2;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
 .dui-help-suggestions {
   display: grid;
   margin-top: 28px;
@@ -327,9 +284,6 @@
 .dui-help-suggestions button > span svg { width: 16px; height: 16px; }
 .dui-help-suggestions strong { align-self: end; color: #dce8ea; font-size: 10.5px; font-weight: 700; }
 .dui-help-suggestions small { align-self: start; overflow: hidden; color: #71878d; font-size: 9px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.dui-help-suggestions i { grid-column: 3; grid-row: 1 / span 2; color: #52686e; font-size: 14px; font-style: normal; }
-.dui-help-suggestions button:hover i { color: #9beade; }
-
 .dui-help-message {
   display: flex;
   width: min(92%, 690px);
@@ -526,28 +480,6 @@
 .dui-help-composer button:hover:not(:disabled) { background: linear-gradient(180deg, #7bd9cc, #55b3aa); transform: translateY(-1px); }
 .dui-help-composer button:disabled { cursor: not-allowed; filter: saturate(.25); opacity: .35; box-shadow: none; }
 
-.dui-help-composer-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 8px 3px 0;
-  color: #596d74;
-  font-size: 8.5px;
-  line-height: 1.3;
-}
-
-.dui-help-composer-meta kbd {
-  border: 0;
-  background: transparent;
-  color: #7f9298;
-  font: inherit;
-  font-weight: 690;
-}
-
-.dui-help-composer-meta__privacy { display: inline-flex; align-items: center; gap: 5px; color: #69817f; white-space: nowrap; }
-.dui-help-composer-meta__privacy svg { width: 11px; height: 11px; }
-
 @keyframes dui-help-overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -573,8 +505,6 @@
   .dui-help-panel { width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; }
   .dui-help-panel__header { min-height: 70px; padding: 11px 12px 11px 14px; }
   .dui-help-panel__glyph { width: 38px; height: 38px; }
-  .dui-help-panel__title p { display: none; }
-  .dui-help-panel__status { display: none; }
   .dui-help-panel__workspace { min-height: 0; }
   .dui-help-conversation { height: 100%; }
   .dui-help-transcript { padding: 26px 18px 22px; }
@@ -584,12 +514,9 @@
   .dui-help-suggestions { margin-top: 22px; }
   .dui-help-message { width: 97%; }
   .dui-help-composer-dock { padding: 11px 12px 13px; }
-  .dui-help-composer-meta > span:first-child { display: none; }
-  .dui-help-composer-meta { justify-content: flex-end; }
 }
 
 @media (max-width: 440px) {
-  .dui-help-panel__title > div > span { display: none; }
   .dui-help-panel__title h2 { margin: 0; font-size: 15px; }
   .dui-help-panel__actions .dui-help-panel__new { width: 36px; padding: 0; }
   .dui-help-panel__new span { display: none; }
@@ -628,13 +555,13 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel {
   --help-panel-raised: #252a2e;
   --help-line: #373e44;
   width: min(960px, 100%);
-  height: min(760px, calc(100dvh - 36px));
+  height: min(700px, calc(100dvh - 40px));
   min-height: 0;
   margin: auto;
   border: 1px solid #454b51;
-  border-radius: 4px;
+  border-radius: 10px;
   background: #202428;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 42%);
   color: #e4e7e9;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel :is(.dui-help-panel__header, .dui-help-composer-dock) {
@@ -643,13 +570,10 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel :is(.dui-help-panel__heade
   background-image: none;
   box-shadow: none;
 }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__header { min-height: 72px; padding: 12px 18px; gap: 14px; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__header { min-height: 66px; padding: 11px 16px; gap: 14px; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__header::after { display: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__title { min-width: 0; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__title h2 { color: #f0f2f4; font-size: 19px; line-height: 1.25; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__title p { color: #aeb6be; font-size: 12px; line-height: 1.4; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__title > div > span,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome__eyebrow { color: #aeb6be; letter-spacing: .04em; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__title h2 { margin: 0; color: #f0f2f4; font-size: 19px; line-height: 1.25; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel :is(.dui-help-panel__glyph, .dui-help-welcome__orb, .dui-help-welcome__orb > span, .dui-help-message__avatar) {
   border: 1px solid #454b51;
   border-radius: 3px;
@@ -662,7 +586,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome__orb::before,
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome__orb::after { display: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__actions button {
   border-color: #454b51;
-  border-radius: 3px;
+  border-radius: 6px;
   background: #252a2e;
   color: #d5d9dc;
   box-shadow: none;
@@ -672,24 +596,23 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__actions button:hover:not(
   background: #30363b;
   color: #f0f2f4;
 }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel__status { border-color: #454b51; border-radius: 3px; background: #252a2e; color: #c4cbd0; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-conversation { background: #202428; background-image: none; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-transcript { padding: 28px clamp(20px, 3vw, 36px); gap: 16px; scrollbar-color: #59626a #202428; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome { width: 100%; max-width: none; margin: 0; padding: 0; text-align: left; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome h3 { margin: 0 0 5px; color: #f0f2f4; font-size: 22px; font-weight: 620; line-height: 1.25; letter-spacing: -.02em; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome > p { max-width: 78ch; margin: 0; color: #aeb6be; font-size: 13px; line-height: 1.5; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-transcript { padding: 22px clamp(20px, 3vw, 36px); gap: 16px; scrollbar-color: #59626a #202428; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome { width: 100%; max-width: 760px; margin: auto; padding: 0; text-align: left; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-welcome h3 { margin: 0; color: #f0f2f4; font-size: 23px; font-weight: 620; line-height: 1.25; letter-spacing: -.02em; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 20px; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button {
   min-width: 0;
-  min-height: 58px;
-  grid-template-columns: 28px minmax(0, 1fr) 16px;
-  gap: 8px 11px;
-  padding: 10px 11px;
+  min-height: 56px;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  gap: 0 11px;
+  padding: 10px 12px;
   background-image: none;
 }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button {
   border: 1px solid #373e44 !important;
-  border-radius: 3px !important;
+  border-radius: 7px !important;
   background: #252a2e !important;
   color: #e4e7e9 !important;
   box-shadow: none !important;
@@ -697,9 +620,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button {
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button::after { display: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button:hover:not(:disabled) { border-color: #59666f !important; background: #30363b !important; color: #f0f2f4 !important; box-shadow: none !important; transform: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button:focus-visible { outline: 2px solid rgb(141 164 181 / 38%) !important; outline-offset: 1px !important; border-color: #748692 !important; background: #30363b !important; box-shadow: none !important; transform: none; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button > span { width: 28px; height: 28px; border: 1px solid #454b51; border-radius: 2px; background: #1b1e21; color: #a9bdcc; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions strong { color: #e4e7e9; font-size: 13px; font-weight: 620; line-height: 1.3; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions i { color: #99aab5; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions button > span { width: 28px; height: 28px; grid-row: 1; border: 1px solid #454b51; border-radius: 5px; background: #1b1e21; color: #a9bdcc; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions strong { align-self: center; color: #e4e7e9; font-size: 13px; font-weight: 620; line-height: 1.3; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-topics-toggle { margin: 11px 0 0; padding: 3px 0; border: 0 !important; border-radius: 0 !important; background: transparent !important; color: #a9bdcc !important; box-shadow: none !important; font: inherit; font-size: 12px; font-weight: 560; cursor: pointer; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-topics-toggle:hover { border-color: transparent !important; background: transparent !important; color: #d8e4ec !important; text-decoration: underline; text-underline-offset: 3px; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-topics-toggle:focus-visible { outline: 2px solid rgb(141 164 181 / 38%) !important; outline-offset: 3px !important; }
@@ -708,18 +630,16 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-message__content > p { border-co
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-message--user .dui-help-message__content > p { border-color: #505960; background: #30363b; color: #f0f2f4; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-message__label,
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-message--user .dui-help-message__label { color: #aeb6be; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer-dock { padding: 14px 22px 16px; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer { border: 1px solid #454b51; border-radius: 3px; background: #171a1d; box-shadow: none; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer-dock { padding: 14px 22px; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer { border: 1px solid #454b51; border-radius: 8px; background: #171a1d; box-shadow: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer:focus-within { border-color: #748692; box-shadow: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer textarea { color: #e4e7e9; font-size: 14px; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer textarea::placeholder { color: #9aa3aa; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel .dui-help-composer textarea { border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel .dui-help-composer textarea:focus,
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel .dui-help-composer textarea:focus-visible { border: 0 !important; outline: 0 !important; background: transparent !important; box-shadow: none !important; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer button { border: 1px solid #505960; border-radius: 3px; background: #30363b; color: #f0f2f4; box-shadow: none; }
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer button { border: 1px solid #505960; border-radius: 6px; background: #30363b; color: #f0f2f4; box-shadow: none; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer button:hover:not(:disabled) { background: #3a4248; transform: none; }
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer-meta,
-html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer-meta__privacy { color: #aeb6be; font-size: 12px; }
 @media (max-width: 680px) {
   html.dui-pro-overhaul.dui-cohesive-ui .dui-help-overlay { padding: 0; }
   html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel { width: 100%; height: 100%; border-radius: 0; }

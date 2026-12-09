@@ -1,6 +1,7 @@
 export const AUTOMNIA_CREDITS_PROVIDER_ID = 'automnia-cloud'
 export const AUTOMNIA_SWIFT_MODEL_ID = `${AUTOMNIA_CREDITS_PROVIDER_ID}/gemini-3.8-flash`
 export const AUTOMNIA_CREDITS_MODEL_ID = `${AUTOMNIA_CREDITS_PROVIDER_ID}/gemini-4-hydrogen`
+export const AUTOMNIA_DEFAULT_MODEL_ID = AUTOMNIA_SWIFT_MODEL_ID
 export const AUTOMNIA_PRO_MODEL_ID = `${AUTOMNIA_CREDITS_PROVIDER_ID}/gemini-4-neon`
 export const AUTOMNIA_FRONTIER_MODEL_ID = `${AUTOMNIA_CREDITS_PROVIDER_ID}/gemini-4-carbon`
 
@@ -118,8 +119,8 @@ export function isAutomniaRelayModelId(value: unknown) {
 
 export function creditsOnlyModelSelection(): CreditsOnlyModelSelection {
   return {
-    primary: AUTOMNIA_CREDITS_MODEL_ID,
-    fallbacks: [...AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS],
+    primary: AUTOMNIA_DEFAULT_MODEL_ID,
+    fallbacks: AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS.filter((modelId) => modelId !== AUTOMNIA_DEFAULT_MODEL_ID),
   }
 }
 

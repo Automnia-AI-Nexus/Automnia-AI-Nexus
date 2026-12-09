@@ -31,6 +31,7 @@ declare global {
       openMicrophoneSettings?: () => Promise<boolean>
       getPathForFile?: (file: File) => string | Promise<string>
       pickDirectory?: (options?: { startPath?: string }) => Promise<{ ok?: boolean; cancelled?: boolean; error?: string; detail?: string; path?: string | null }>
+      openArtifact?: (input: { path: string; mode: 'editor' | 'default'; line?: number; column?: number }) => Promise<{ ok: boolean; error?: string }>
       bootstrapControlCenterSession?: () => Promise<string | null>
       cursorAgent?: {
         setSettings: (settings: CursorAgentDesktopSettings) => Promise<CursorAgentDesktopStatus>

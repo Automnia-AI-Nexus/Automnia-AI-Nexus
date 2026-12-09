@@ -33,7 +33,8 @@ function normalizeEvents(input: unknown): AgentActivityEvent[] {
     return [{
       id: event.id.slice(0, 256), type: event.type.slice(0, 100), label: applyDiagnosticRedactions(event.label).slice(0, /^(?:message\.block|message\.preview|message\.reasoning)$/.test(event.type) ? 12_000 : 4000),
       timestamp: event.timestamp, rawSource: 'chat.session-history', severity: ['error', 'warning', 'success'].includes(event.severity) ? event.severity : 'info',
-      surface: 'chat', collapsed: Boolean(event.collapsed), dedupeKey: event.id.slice(0, 256), ...(payload ? { payload } : {}),
+      surface: 'chat', collapsed: Boolean(event.collapsed), dedupeKey: typeof event.dedupeKey === 'string' ? event.dedupeKey.slice(0, 512) : event.id.slice(0, 256),
+      ...(typeof event.runId === 'string' ? { runId: event.runId.slice(0, 200) } : {}), ...(payload ? { payload } : {}),
     }]
   })
 }

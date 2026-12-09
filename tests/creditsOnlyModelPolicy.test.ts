@@ -5,6 +5,7 @@ import {
   migrateRetiredAutomniaChannelModels,
   AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS,
   AUTOMNIA_CREDITS_MODEL_ID,
+  AUTOMNIA_DEFAULT_MODEL_ID,
   AUTOMNIA_CREDITS_MODEL_IDS,
   AUTOMNIA_FRONTIER_MODEL_ID,
   AUTOMNIA_PRO_MODEL_ID,
@@ -31,9 +32,10 @@ test('migrates old hosted Argon channel bindings without changing other provider
 
 test('credits-only policy exposes a bounded Automnia-hosted fallback chain', () => {
   assert.deepEqual(creditsOnlyModelSelection(), {
-    primary: AUTOMNIA_CREDITS_MODEL_ID,
-    fallbacks: [...AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS],
+    primary: AUTOMNIA_DEFAULT_MODEL_ID,
+    fallbacks: [],
   })
+  assert.equal(AUTOMNIA_DEFAULT_MODEL_ID, AUTOMNIA_SWIFT_MODEL_ID)
   assert.equal(AUTOMNIA_CREDITS_MODEL_ID, 'automnia-cloud/gemini-4-hydrogen')
   assert.deepEqual(AUTOMNIA_CREDITS_MODEL_IDS, [AUTOMNIA_CREDITS_MODEL_ID, AUTOMNIA_SWIFT_MODEL_ID])
   assert.equal(isAutomniaCreditsModelId(AUTOMNIA_CREDITS_MODEL_ID), true)

@@ -22,6 +22,16 @@ export function automniaThinkingDefaultForModel(modelId: string): Exclude<Automn
   return AUTOMNIA_GEMINI_THINKING_DEFAULTS[parts.join('/')]
 }
 
+/** Use complete relay responses until the streaming tool-call fix is deployed. */
+export function automniaHostedRuntimeParams(modelId: string) {
+  const thinking = automniaThinkingDefaultForModel(modelId)
+  return {
+    transport: 'sse',
+    streaming: false,
+    ...(thinking ? { thinking } : {}),
+  }
+}
+
 /**
  * Gemini 3.8 Flash, Argon, and Carbon accept low, medium, and high thinking;
  * Hydrogen and Neon also accept xhigh. Map the app's wider controls to each model's

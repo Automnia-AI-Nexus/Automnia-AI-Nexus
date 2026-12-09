@@ -103,6 +103,7 @@ import {
   AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS,
   AUTOMNIA_CREDITS_MODEL_IDS,
   AUTOMNIA_CREDITS_MODEL_ID,
+  AUTOMNIA_DEFAULT_MODEL_ID,
   AUTOMNIA_CREDITS_PROVIDER_ID,
   AUTOMNIA_FRONTIER_MODEL_ACCESS_MESSAGE,
   AUTOMNIA_PRO_MODEL_ACCESS_MESSAGE,
@@ -141,7 +142,7 @@ import {
   type ModelProviderConfig,
 } from './services/providers/modelCatalogService'
 import {
-  automniaThinkingDefaultForModel,
+  automniaHostedRuntimeParams,
   AUTOMNIA_GEMINI_4_HYDROGEN_OPENAI_REASONING_COMPAT,
   AUTOMNIA_GEMINI_4_HYDROGEN_OPENCLAW_THINKING_LEVEL_MAP,
   AUTOMNIA_GEMINI_4_OPENAI_REASONING_COMPAT,
@@ -9994,7 +9995,7 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
 // before the Gateway starts, so a stale Telegram/ClawTalk process cannot keep
 // a direct provider as the active model after a hosted plan is selected.
 const AUTOMNIA_OPENCLAW_PROVIDER_ID = AUTOMNIA_CREDITS_PROVIDER_ID
-const AUTOMNIA_OPENCLAW_MODEL = AUTOMNIA_CREDITS_MODEL_ID
+const AUTOMNIA_OPENCLAW_MODEL = AUTOMNIA_DEFAULT_MODEL_ID
 const AUTOMNIA_HOSTED_MODEL_IDS = Array.from(new Set([
   ...AUTOMNIA_RELAY_MODEL_IDS,
   'automnia-cloud/gemini-4-argon',
@@ -10210,7 +10211,6 @@ function enforceActiveBillingRouteModelOrder(config: OpenClawConfigFile) {
   if (creditsOnly) {
     const existingAutomniaEntries = AUTOMNIA_CREDITS_MODEL_IDS.reduce<Record<string, OpenClawModelAllowlistEntry>>((entries, modelId) => {
       const existing = config.agents?.defaults?.models?.[modelId]
-      const thinkingDefault = automniaThinkingDefaultForModel(modelId)
       const existingParams = isLooseRecord(existing) && isLooseRecord(existing.params)
         ? existing.params
         : {}
@@ -10220,7 +10220,7 @@ function enforceActiveBillingRouteModelOrder(config: OpenClawConfigFile) {
           || (modelId === AUTOMNIA_OPENCLAW_MODEL ? 'Automnia credits' : 'Automnia hosted class'),
         params: {
           ...existingParams,
-          ...(thinkingDefault ? { thinking: thinkingDefault } : {}),
+          ...automniaHostedRuntimeParams(modelId),
         },
       }
       return entries
@@ -10401,14 +10401,10 @@ async function synchronizeOpenClawBillingRoute(configInput?: OpenClawConfigFile)
     if (!modelIdsForConfigSet.has(modelId)) delete config.agents.defaults.models[modelId]
   }
   for (const modelId of modelIdsForConfig) {
-    const thinkingDefault = automniaThinkingDefaultForModel(modelId)
     config.agents.defaults.models[modelId] = {
       alias: AUTOMNIA_RELAY_MODEL_LABELS[modelId]
         || (modelId === AUTOMNIA_OPENCLAW_MODEL ? 'Automnia credits' : 'Automnia hosted class'),
-      params: {
-        transport: 'sse',
-        ...(thinkingDefault ? { thinking: thinkingDefault } : {}),
-      },
+      params: automniaHostedRuntimeParams(modelId),
     }
   }
   await writeOpenclawConfig(config, { allowDuringAgentTurn: true })
@@ -15404,8 +15400,10 @@ function composeAgentDoctrinePrompt(
   doctrineWorkspace?: string,
   continuation = false,
 ) {
+  const artifactReplyGuidance = 'When reporting created or changed files, link their actual workspace-relative paths in Markdown, such as [file](src/file.ts). To show an image in chat, use ![description](relative/path.png). Do not invent paths.'
   if (continuation) return composeAutomniaContinuationPrompt([
     executionWorkspace ? `Project workspace: ${executionWorkspace}. Search and write project files there.` : '',
+    artifactReplyGuidance,
     message,
   ].filter(Boolean).join('\n'))
 
@@ -15432,6 +15430,7 @@ function composeAgentDoctrinePrompt(
       'Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
       'No hard character cap: make the artifact complete and polished, but keep the scope focused enough for one turn.',
       'Final reply: changed file path plus concise verification or blocker only.',
+      artifactReplyGuidance,
       '',
       `Compact task: ${compactTask}`,
     ].filter(Boolean).join('\n')
@@ -15454,6 +15453,7 @@ function composeAgentDoctrinePrompt(
       'For anything else, read the relevant local docs or skill file only when this task requires it; do not preload docs or workspace files.',
       'Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
       'Keep the turn focused on the current request and keep the final reply concise.',
+      artifactReplyGuidance,
       '',
       message,
     ].filter(Boolean).join('\n')
@@ -15482,6 +15482,7 @@ function composeAgentDoctrinePrompt(
       : '',
     executionWorkspace ? 'Search Workspace before asking for files; fix obvious filename typos and proceed.' : '',
     'Do concrete edits when asked. Do not role-play. Do not claim host actions without command/result evidence.',
+    artifactReplyGuidance,
     'Give concise, safe operational updates for visible work only: files read, commands run, browser actions, tool failures, retries, approvals, tests, and finalizing.',
     'Never reveal hidden reasoning, private prompts, cookies, bearer tokens, API keys, passwords, .env values, or full sensitive local paths in status or final output. Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
     'Do not report success until the relevant file, command, browser, or tool result has been observed. If verification cannot run, say why.',
@@ -19045,6 +19046,10 @@ registerCommandConsoleFileRoutes(app, {
   persistCommandConsoleUpload,
   cleanupExpiredUploads: () => commandConsoleUploadService.cleanupExpiredUploads(),
   uploadLimitBytes: COMMAND_CONSOLE_UPLOAD_LIMIT_BYTES,
+  resolveAgentArtifactWorkspace: async (agentId) => {
+    if (agentId !== 'main' && !(await getPartyMembers()).some((agent) => agent.id === agentId)) return undefined
+    return resolveAgentWorkspace(agentId)
+  },
 })
 
 registerOpenClawCommandRoutes(app, {

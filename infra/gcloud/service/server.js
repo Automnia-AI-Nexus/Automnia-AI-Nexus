@@ -8,6 +8,7 @@ import { classifyVertexError } from './vertexErrorPolicy.js';
 import { transientVertexEligibilityFailure } from './vertexRequestRouting.js';
 import { collectVertexGenerateContentStream } from './vertexStream.js';
 import { createOpenAiStreamEmitter } from './openAiStream.js';
+import { vertexCandidateResult } from './vertexCandidate.js';
 import { vertexApiHost } from './vertexEndpoint.js';
 import { groupVertexToolResponses } from './vertexToolTurns.js';
 import {
@@ -37,7 +38,7 @@ import {
 
 const app = express();
 const port = process.env.PORT || 8080;
-const serviceVersion = '2.10.8';
+const serviceVersion = '2.10.9';
 const schemaVersion = '2026-11-19.2';
 const secrets = (process.env.SHOPIFY_WEBHOOK_SECRETS || process.env.SHOPIFY_WEBHOOK_SECRET || '')
   .split(',')
@@ -2490,35 +2491,6 @@ function vertexToolConfigFromOpenAi(toolChoice) {
     return name ? { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [name] } } : undefined;
   }
   return undefined;
-}
-
-function vertexCandidateResult(payload) {
-  const candidate = payload?.candidates?.[0] || {};
-  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-  let text = parts.map((part) => typeof part?.text === 'string' ? part.text : '').filter(Boolean).join('');
-  const toolCalls = parts.flatMap((part, index) => {
-    const call = part?.functionCall;
-    const name = String(call?.name || '').trim();
-    if (!name) return [];
-    const thoughtSignature = typeof part?.thoughtSignature === 'string' && part.thoughtSignature.trim()
-      ? part.thoughtSignature.trim()
-      : '';
-    return [{
-      id: `call_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}_${index}`,
-      type: 'function',
-      function: {
-        name,
-        arguments: JSON.stringify(call?.args && typeof call.args === 'object' ? call.args : {}),
-        ...(thoughtSignature ? { thought_signature: thoughtSignature } : {}),
-      },
-    }];
-  });
-
-  const usage = payload?.usageMetadata || {};
-  const promptTokens = Math.max(0, Number(usage.promptTokenCount) || 0);
-  const completionTokens = Math.max(0, Number(usage.candidatesTokenCount) || 0);
-  const totalTokens = Math.max(0, Number(usage.totalTokenCount) || promptTokens + completionTokens);
-  return { text, toolCalls, promptTokens, completionTokens, totalTokens };
 }
 
 function hasVisibleVertexText(text) {

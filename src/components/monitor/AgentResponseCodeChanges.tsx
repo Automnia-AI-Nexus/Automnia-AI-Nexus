@@ -7,6 +7,7 @@ import type { AgentActivityEvent } from '../../types/nexus'
 import { workEventOutcome } from './agentWorkTimeline'
 import { DiffCounts, ResponseCodeBlock } from './ResponseCodeBlock'
 import { diffFromText, diffPreview, patchFiles, visibleDiffText, type PatchFile } from './responseDiff'
+import { ArtifactEditorButton, ArtifactLink } from './ArtifactPreview'
 
 type FileEdit = PatchFile & { outcome: ReturnType<typeof workEventOutcome> }
 const paths = ['path', 'filePath', 'filepath', 'file_path', 'filename', 'file', 'target']
@@ -29,7 +30,26 @@ function field(source: Record<string, unknown> | undefined, keys: string[]) {
 
 function cleanPath(value: string) {
   const path = value.trim().replace(/^['"`]|['"`,;]+$/g, '').replaceAll('\\', '/')
-  return path.length <= 240 && !/[\r\n]/.test(path) ? path : ''
+  return path.length <= 4096 && !/[\r\n]/.test(path) ? path : ''
+}
+
+// Recognize a literal leading rm command only. Never infer edits from echoed
+// commands, substitutions, wildcard paths, or arbitrary shell output.
+function removedPaths(command: string): string[] {
+  const first = command.split(/\s+&&\s+/)[0]
+  if (!/^(?:\/bin\/)?rm\s+/.test(first) || /[\n\r`$*?{}<>;|&\\]/.test(first)) return []
+  const tokens = first.match(/"[^"\n]*"|'[^'\n]*'|[^\s"']+/g)
+  if (!tokens || tokens.join(' ') !== first.trim().replace(/\s+/g, ' ')) return []
+  let options = true
+  const result: string[] = []
+  for (const token of tokens.slice(1)) {
+    if (options && token === '--') { options = false; continue }
+    if (options && /^-[A-Za-z]+$/.test(token)) continue
+    if (options && token.startsWith('-')) return []
+    const path = cleanPath(token)
+    if (path) result.push(path)
+  }
+  return result
 }
 
 function eventEdits(event: AgentActivityEvent): PatchFile[] {
@@ -38,7 +58,9 @@ function eventEdits(event: AgentActivityEvent): PatchFile[] {
   const input = record(rawInput)
   const rawOutput = payload.toolOutput ?? payload.commandOutput
   const output = record(rawOutput)
-  const command = field(payload, ['command']) || ''
+  const command = field(payload, ['command']) || field(input, ['command', 'cmd']) || ''
+  const removed = removedPaths(command)
+  if (/^(?:file|tool|command)\./i.test(event.type) && removed.length) return removed.map(path => ({ path, action: 'removed', diff: diffPreview([]) }))
   const operation = `${event.type} ${field(payload, ['toolAction']) || ''} ${field(payload, ['toolName']) || ''}`.toLowerCase()
   const mutates = /(?:^|[.\s_:-])(?:write|writing|edit|editing|patch|patching|create|created|update|updated|delete|deleted|remove|removed|rename|move)(?:$|[.\s_:-])/.test(operation)
   const writesCommand = /(?:\bgit\s+apply\b|\bapply_patch\b|\bpatch\s+-|\b(?:set-content|out-file|tee)\b)/i.test(command)
@@ -81,13 +103,14 @@ function collectFileEdits(events: readonly AgentActivityEvent[]) {
 
 const actionLabel = { added: 'Added', removed: 'Deleted', modified: 'Modified', changed: 'Changed' }
 
-function ChangedFileRow({ file, streaming, defaultOpen }: { file: FileEdit; streaming: boolean; defaultOpen: boolean }) {
+function ChangedFileRow({ file, streaming, defaultOpen, agentId }: { file: FileEdit; streaming: boolean; defaultOpen: boolean; agentId?: string }) {
   const [open, setOpen] = useState(defaultOpen)
   const hasDiff = file.diff.rows.length > 0
   const status = file.outcome === 'done' ? actionLabel[file.action] : file.outcome === 'failed' ? 'Failed' : file.outcome === 'cancelled' ? 'Cancelled' : file.outcome === 'skipped' ? 'Skipped' : streaming ? 'Pending' : 'Unconfirmed'
   const row = <>
-    <code title={file.path}>{file.path}</code>
+    {agentId && file.action !== 'removed' ? <ArtifactLink path={file.path} agentId={agentId}><code title={file.path}>{file.path}</code></ArtifactLink> : <code title={file.path}>{file.path}</code>}
     {hasDiff && <DiffCounts diff={file.diff} />}
+    {agentId && file.action !== 'removed' && <ArtifactEditorButton agentId={agentId} path={file.path} line={file.diff.rows.find(row => row.kind === 'add' && row.newLine)?.newLine} />}
     <span className="dy-code-changes__action" data-change={file.outcome === 'done' ? file.action : file.outcome}>{status}</span>
   </>
   return <li>
@@ -98,14 +121,14 @@ function ChangedFileRow({ file, streaming, defaultOpen }: { file: FileEdit; stre
   </li>
 }
 
-export const AgentResponseCodeChanges = memo(function AgentResponseCodeChanges({ events, streaming = false }: { events: readonly AgentActivityEvent[]; streaming?: boolean }) {
+export const AgentResponseCodeChanges = memo(function AgentResponseCodeChanges({ events, streaming = false, agentId }: { events: readonly AgentActivityEvent[]; streaming?: boolean; agentId?: string }) {
   const files = useMemo(() => collectFileEdits(events), [events])
   const [expanded, setExpanded] = useState(false)
   if (!files.length) return null
   const preview = files.length > 5 ? files.slice(0, 3) : files
   const remaining = files.slice(preview.length)
   const renderFiles = (items: FileEdit[]) => <ul className="dy-code-changes__files">
-    {items.map((file) => <ChangedFileRow key={file.path} file={file} streaming={streaming} defaultOpen={files.length === 1} />)}
+    {items.map((file) => <ChangedFileRow key={file.path} file={file} streaming={streaming} defaultOpen={files.length === 1} agentId={agentId} />)}
   </ul>
 
   return <div className="dy-code-changes" role="group" aria-label="Workspace changes">
@@ -120,4 +143,4 @@ export const AgentResponseCodeChanges = memo(function AgentResponseCodeChanges({
       </Collapsible.Root>}
     </div>
   </div>
-}, (before, after) => before.streaming === after.streaming && shallow(before.events, after.events))
+}, (before, after) => before.agentId === after.agentId && before.streaming === after.streaming && shallow(before.events, after.events))

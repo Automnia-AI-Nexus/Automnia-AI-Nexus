@@ -5,6 +5,13 @@ import { createSerialSaveQueue } from '../monitor/serialSaveQueue'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties } from 'react'
+import { BrainIcon } from '@phosphor-icons/react/dist/csr/Brain'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
+import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
+import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/csr/PuzzlePiece'
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
 import { useDialogFocus } from '../ui/Dialog'
 import { navigateTabList } from '../ui/tabNavigation'
 import { apiErrorMessage, apiRequest, type ApiResult } from '../../api/client'
@@ -24,7 +31,7 @@ import type { AgentSkillEntry, BehaviorProfile, FastModeDefault, HeartbeatConfig
 import { apiUrl } from '../../utils/apiUrl'
 import { isSelectableModelId } from '../../utils/modelGrouping'
 import {
-  AUTOMNIA_CREDITS_MODEL_ID,
+  AUTOMNIA_DEFAULT_MODEL_ID,
   AUTOMNIA_RELAY_MODEL_IDS,
   AUTOMNIA_RELAY_MODEL_LABELS,
   automniaRelayModelLabel,
@@ -200,6 +207,7 @@ function clawHubSkillReference(skill: ClawHubSkillResult) {
 }
 
 const EDITOR_TABS: EditorTab[] = ['profile', 'model', 'heartbeat', 'policy', 'workspace', 'skills', 'files']
+const EDITOR_COMPACT_QUERY = '(max-width: 47.5rem)'
 const EDITOR_TAB_LABEL: Record<EditorTab,string> = {
   profile: 'Profile',
   model: 'Model',
@@ -218,7 +226,26 @@ const EDITOR_TAB_HELP: Record<EditorTab,string> = {
   skills: 'Search, install, update, and enable agent skills.',
   files: 'View and edit the agent markdown resource files.',
 }
+const EDITOR_TAB_DETAIL: Record<EditorTab,string> = {
+  profile: 'Identity & working style',
+  model: 'Model & reasoning',
+  heartbeat: 'Wake & recovery',
+  policy: 'Tools & access',
+  workspace: 'Working directory',
+  skills: 'Installed capabilities',
+  files: 'Instructions & memory',
+}
+const EDITOR_TAB_ICON = {
+  profile: UserCircleIcon,
+  model: BrainIcon,
+  heartbeat: ClockIcon,
+  policy: ShieldCheckIcon,
+  workspace: FolderIcon,
+  skills: PuzzlePieceIcon,
+  files: FileTextIcon,
+} satisfies Record<EditorTab, typeof UserCircleIcon>
 const REASONING_EFFORT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly ThinkingLevel[]
+const REASONING_EFFORT_LABEL: Record<ThinkingLevel,string> = { off:'Off', minimal:'Minimal', low:'Low', medium:'Medium', high:'High', xhigh:'Extra high', max:'Maximum' }
 const BEHAVIOR_OPTIONS = ['executor','architect','auditor','researcher','hybrid'] as const satisfies readonly BehaviorProfile[]
 
 
@@ -385,6 +412,8 @@ export function AgentEditorModal() {
   const dialogId = useId()
   const dialogRootRef = useRef<HTMLDivElement>(null)
   const dialogPanelRef = useRef<HTMLDivElement>(null)
+  const editorBodyRef = useRef<HTMLDivElement>(null)
+  const editorTabsRef = useRef<HTMLDivElement>(null)
   const retireRootRef = useRef<HTMLDivElement>(null)
   const retirePanelRef = useRef<HTMLDivElement>(null)
   const { license } = useLicense()
@@ -407,6 +436,7 @@ export function AgentEditorModal() {
   const setAgentEnabledSkills = useNexusStore((s)=>s.setAgentEnabledSkills)
   const retireAgent = useNexusStore((s)=>s.retireAgent)
   const [tab,setTab] = useState<EditorTab>('profile')
+  const [wideEditorTabs,setWideEditorTabs] = useState(() => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia(EDITOR_COMPACT_QUERY).matches)
 
   const [nameDraft,setNameDraft] = useState('')
   const [roleDraft,setRoleDraft] = useState('')
@@ -1638,14 +1668,14 @@ export function AgentEditorModal() {
   },[isOpen,editingAgentId,requestedEditorTab,editorOpenRequest])
   useEffect(()=>{
     if(!isOpen||!automniaCreditsOnlyRoute)return
-    const normalizedPrimary=isAllowedAutomniaHostedModel(primary, entitlement.automniaFrontierAllowed)?primary:AUTOMNIA_CREDITS_MODEL_ID
+    const normalizedPrimary=isAllowedAutomniaHostedModel(primary, entitlement.automniaFrontierAllowed)?primary:AUTOMNIA_DEFAULT_MODEL_ID
     const normalizedFallbacks=fallbacks.filter((modelId)=>isAllowedAutomniaHostedModel(modelId, entitlement.automniaFrontierAllowed)&&modelId!==normalizedPrimary)
     if(normalizedPrimary!==primary)setPrimary(normalizedPrimary)
     if(normalizedFallbacks.length!==fallbacks.length)setFallbacks(normalizedFallbacks)
   },[isOpen,automniaCreditsOnlyRoute,entitlement.automniaFrontierAllowed,primary,fallbacks])
   useEffect(()=>{
     if(!isOpen||automniaCreditsOnlyRoute||entitlement.automniaFrontierAllowed)return
-    const normalizedPrimary=isAutomniaPaidTierModel(primary)?AUTOMNIA_CREDITS_MODEL_ID:primary
+    const normalizedPrimary=isAutomniaPaidTierModel(primary)?AUTOMNIA_DEFAULT_MODEL_ID:primary
     const normalizedFallbacks=fallbacks.filter((modelId)=>!isAutomniaPaidTierModel(modelId))
     if(normalizedPrimary!==primary)setPrimary(normalizedPrimary)
     if(normalizedFallbacks.length!==fallbacks.length)setFallbacks(normalizedFallbacks)
@@ -1669,6 +1699,19 @@ export function AgentEditorModal() {
   useEffect(()=>{if(isOpen&&agent?.id&&tab==='skills')void LdSharedSkills(agent.id)},[isOpen,agent?.id,tab,LdSharedSkills])
   useEffect(()=>{setPortraitPreviewFailed(false)},[pSrc])
   useEffect(()=>()=>{void flushPendingConfigPatch().catch(()=>{})},[flushPendingConfigPatch])
+  useEffect(()=>{
+    if(typeof window.matchMedia !== 'function')return
+    const media=window.matchMedia(EDITOR_COMPACT_QUERY)
+    const sync=()=>setWideEditorTabs(!media.matches)
+    sync()
+    media.addEventListener('change',sync)
+    return ()=>media.removeEventListener('change',sync)
+  },[])
+  useEffect(()=>{if(editorBodyRef.current)editorBodyRef.current.scrollTop=0},[tab])
+  useEffect(()=>{
+    if(!isOpen || wideEditorTabs)return
+    editorTabsRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  },[isOpen,tab,wideEditorTabs])
 
   useDialogFocus({ open: isOpen && Boolean(agent), rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose: () => { void closeWithHeartbeatFlush() } })
   useDialogFocus({ open: retireConfirmOpen, rootRef: retireRootRef, panelRef: retirePanelRef, onClose: () => setRetireConfirmOpen(false), preventClose: retiring })
@@ -1724,22 +1767,30 @@ export function AgentEditorModal() {
                   </div>
                 </div>
                 <div data-editor-header-actions>
-                  <span data-editor-autosave="global" data-phase={effectiveAutosavePhase} role={effectiveAutosavePhase==='error'?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{effectiveAutosaveMessage}</span></span>
+                  <span data-editor-autosave="global" data-phase={effectiveAutosavePhase} role={effectiveAutosavePhase==='error'?'alert':'status'} aria-live="polite" title={effectiveAutosaveMessage || 'Changes save automatically'}><i aria-hidden="true" /><span>{effectiveAutosaveMessage || 'Changes save automatically'}</span></span>
                   <button type="button" data-editor-action="done" onClick={()=>void closeWithHeartbeatFlush()} title="Close agent settings after pending autosaves finish" aria-label="Close agent settings" className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 transition hover:border-white/20 hover:text-white">Done</button>
                 </div>
               </div>
-              <div data-editor-tabs role="tablist" aria-label="Agent settings" className="mt-3 flex gap-0.5 rounded-lg border border-white/[0.06] bg-white/[0.02] p-0.5">
-                {EDITOR_TABS.map((t)=>(
-                  <button type="button" key={t} role="tab" id={`${dialogId}-tab-${t}`} aria-controls={`${dialogId}-panel`} aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={(event)=>navigateTabList(event, EDITOR_TABS, t, changeEditorTab)} data-editor-tab data-active={tab===t?'true':'false'} onClick={()=>changeEditorTab(t)} title={EDITOR_TAB_HELP[t]} aria-label={EDITOR_TAB_LABEL[t]} className={`flex-1 rounded-md px-1.5 py-2 text-[11px] font-semibold transition-all ${tab===t?'bg-gradient-to-r from-cyan-500/20 to-blue-500/15 text-cyan-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] border border-cyan-400/20':'text-slate-400 hover:text-slate-200'}`}>
-                    {EDITOR_TAB_LABEL[t]}
-                  </button>
-                ))}
-              </div>
             </div>
 
+            <div data-editor-layout>
+              <aside data-editor-navigation>
+                <p data-editor-nav-heading>Settings</p>
+                <div ref={editorTabsRef} data-editor-tabs role="tablist" aria-label="Agent settings" aria-orientation={wideEditorTabs?'vertical':'horizontal'}>
+                  {EDITOR_TABS.map((t)=>{
+                    const Icon=EDITOR_TAB_ICON[t]
+                    return <button type="button" key={t} role="tab" id={`${dialogId}-tab-${t}`} aria-controls={`${dialogId}-panel`} aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={(event)=>navigateTabList(event, EDITOR_TABS, t, changeEditorTab)} data-editor-tab data-active={tab===t?'true':'false'} onClick={()=>changeEditorTab(t)} title={EDITOR_TAB_HELP[t]} aria-label={EDITOR_TAB_LABEL[t]}>
+                      <Icon size={19} weight={tab===t?'fill':'regular'} aria-hidden="true" />
+                      <span data-editor-tab-copy><strong>{EDITOR_TAB_LABEL[t]}</strong><small>{EDITOR_TAB_DETAIL[t]}</small></span>
+                    </button>
+                  })}
+                </div>
+                <p data-editor-nav-note>Changes are saved as you go.</p>
+              </aside>
+
             {/* BODY */}
-            <div data-editor-body role="tabpanel" id={`${dialogId}-panel`} aria-labelledby={`${dialogId}-tab-${tab}`} tabIndex={0} className="flex-1 overflow-auto p-4">
-              <div data-editor-content className="mx-auto max-w-md">
+            <div ref={editorBodyRef} data-editor-body role="tabpanel" id={`${dialogId}-panel`} aria-labelledby={`${dialogId}-tab-${tab}`} tabIndex={0} className="flex-1 overflow-auto p-4">
+              <div key={tab} data-editor-content className="mx-auto max-w-md">
                 <div data-editor-section-heading>
                   <h3>{EDITOR_TAB_LABEL[tab]}</h3>
                   <p>{EDITOR_TAB_HELP[tab]}</p>
@@ -1755,6 +1806,7 @@ export function AgentEditorModal() {
                       <input ref={portraitRef} type="file" accept="image/*" className="hidden" onChange={(e)=>{const f=e.target.files?.[0];e.currentTarget.value='';if(f)void UploadPortraitFile(f)}}/>
                       <div className="min-w-0 flex-1 space-y-2">
                         <label htmlFor={`${dialogId}-portrait`}>Profile image</label>
+                        <p data-editor-field-help>Upload an image or enter an image URL or path.</p>
                         <input id={`${dialogId}-portrait`} type="text" value={portraitDraft} onChange={(e)=>{const next=e.target.value;setPortraitDraft(next);setPortraitPreviewSrc('');setPortraitPreviewFailed(false);SchedulePortraitAutosave(next)}} onBlur={()=>{if(portraitSaveTimerRef.current){window.clearTimeout(portraitSaveTimerRef.current);portraitSaveTimerRef.current=null}void CommitPortraitDraft()}} onKeyDown={(e)=>{if(e.key==='Enter')e.currentTarget.blur()}} placeholder="Portrait URL or path" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                         <div className="flex gap-1.5">
                           <button type="button" onClick={()=>void PickPortrait()} disabled={portraitPicking} title="Choose a portrait image file" className="rounded-md border border-cyan-400/20 bg-cyan-400/[0.05] px-3 py-1.5 text-[9px] font-bold text-cyan-300 hover:bg-cyan-400/[0.1] disabled:opacity-40">{portraitPicking?'Opening...':'Browse'}</button>
@@ -1764,23 +1816,8 @@ export function AgentEditorModal() {
                       </div>
                     </div>
 
-                    <div data-editor-card="inbound-routing" className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div>
-                          <p className="text-[11px] font-extrabold text-cyan-100">Inbound message leader</p>
-                          <p className="mt-0.5 text-[9px] text-slate-400">{agent.isDefault?'Primary assistant for unbound messages; custom routes can still target other agents.':'Choose this agent for unbound messages and Telegram DMs.'}</p>
-                        </div>
-                        {agent.isDefault ? (
-                          <span data-primary-assistant="true" role="status" className="shrink-0 rounded-md border border-emerald-300/25 bg-emerald-400/[0.08] px-2.5 py-1.5 text-[9px] font-bold text-emerald-200">Primary assistant</span>
-                        ) : (
-                          <button type="button" onClick={()=>void SetDefaultInboundAgent()} disabled={defaultAgentSaving} className="shrink-0 rounded-md border border-cyan-300/25 bg-cyan-400/[0.08] px-2.5 py-1.5 text-[9px] font-bold text-cyan-200 hover:bg-cyan-400/[0.14] disabled:opacity-50">
-                            {defaultAgentSaving?'Saving…':'Make default'}
-                          </button>
-                        )}
-                      </div>
-                      {defaultAgentStatus&&<p className="mt-2 text-[9px] text-cyan-300">{defaultAgentStatus}</p>}
-                    </div>
-
+                    <div data-editor-card="identity">
+                      <div data-editor-card-heading><h3>Identity</h3><p>Define how this agent appears and works.</p></div>
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       {[{l:'Name',v:nameDraft,s:(v:string)=>{setNameDraft(v);if(v.trim())PM({name:v.trim()})},b:()=>commitProfileDraft('name'),p:'Agent name'},
                         {l:'Role',v:roleDraft,s:(v:string)=>{setRoleDraft(v);PM({role:v.trim()})},b:()=>commitProfileDraft('role'),p:'e.g. Scope Commander'},
@@ -1794,11 +1831,29 @@ export function AgentEditorModal() {
                       ))}
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Working style</label>
-                      <select value={agent.behaviorProfile} onChange={(e)=>{const next=e.target.value;if(isOption(next,BEHAVIOR_OPTIONS))PM({behaviorProfile:next})}} className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-400/40">
+                      <label htmlFor={`${dialogId}-working-style`} className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Working style</label>
+                      <select id={`${dialogId}-working-style`} value={agent.behaviorProfile} onChange={(e)=>{const next=e.target.value;if(isOption(next,BEHAVIOR_OPTIONS))PM({behaviorProfile:next})}} className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-400/40">
                         <option value="executor">Executor</option><option value="architect">Architect</option><option value="auditor">Auditor</option><option value="researcher">Researcher</option><option value="hybrid">Hybrid</option>
                       </select>
                     </div>
+                    </div>
+                    <div data-editor-card="inbound-routing" className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-extrabold text-cyan-100">Default assistant</p>
+                          <p className="mt-0.5 text-[9px] text-slate-400">{agent.isDefault?'Primary assistant for unbound messages; custom routes can still target other agents.':'Choose this agent for unbound messages and Telegram DMs.'}</p>
+                        </div>
+                        {agent.isDefault ? (
+                          <span data-primary-assistant="true" role="status" className="shrink-0 rounded-md border border-emerald-300/25 bg-emerald-400/[0.08] px-2.5 py-1.5 text-[9px] font-bold text-emerald-200">Primary assistant</span>
+                        ) : (
+                          <button type="button" onClick={()=>void SetDefaultInboundAgent()} disabled={defaultAgentSaving} className="shrink-0 rounded-md border border-cyan-300/25 bg-cyan-400/[0.08] px-2.5 py-1.5 text-[9px] font-bold text-cyan-200 hover:bg-cyan-400/[0.14] disabled:opacity-50">
+                            {defaultAgentSaving?'Saving…':'Make default'}
+                          </button>
+                        )}
+                      </div>
+                      {defaultAgentStatus&&<p className="mt-2 text-[9px] text-cyan-300">{defaultAgentStatus}</p>}
+                    </div>
+
                   </div>
                 )}
 
@@ -1864,7 +1919,7 @@ export function AgentEditorModal() {
                               title={`Set reasoning effort to ${level}`}
                               className={`dy-agent-editor-preset rounded-md border px-1.5 py-1.5 text-[9px] font-bold capitalize transition ${selected?'border-violet-300/50 bg-violet-400/[0.14] text-violet-100':'border-white/[0.06] bg-white/[0.02] text-slate-500 hover:text-violet-200'}`}
                             >
-                              {level}
+                              {REASONING_EFFORT_LABEL[level]}
                             </button>
                           )
                         })}
@@ -1935,6 +1990,7 @@ export function AgentEditorModal() {
                         <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Wake Interval</label>
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(tick)}</span>
                       </div>
+                      <p data-editor-field-help>How often the agent checks for work.</p>
                       <input aria-label="Wake interval" type="range" min={1000} max={1800000} step={1000} value={tick}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'heartbeat');setTick(value);PH({tickIntervalMs:value})}}
                         onPointerUp={(e)=>PH({tickIntervalMs:Number(e.currentTarget.value)})}
@@ -1942,7 +1998,7 @@ export function AgentEditorModal() {
                         onBlur={(e)=>PH({tickIntervalMs:Number(e.currentTarget.value)})}
                         style={editorRangeStyle(tick,1000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
-                      <div className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
+                      <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
                         <span>1s</span><span>15m build loop</span><span>30m</span>
                       </div>
                     </div>
@@ -1953,6 +2009,7 @@ export function AgentEditorModal() {
                         <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Idle Timeout</label>
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(idle)}</span>
                       </div>
+                      <p data-editor-field-help>How long an inactive loop waits before yielding.</p>
                       <input aria-label="Idle timeout" type="range" min={5000} max={1800000} step={5000} value={idle}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'heartbeat');setIdle(value);PH({idleTimeoutMs:value})}}
                         onPointerUp={(e)=>PH({idleTimeoutMs:Number(e.currentTarget.value)})}
@@ -1960,7 +2017,7 @@ export function AgentEditorModal() {
                         onBlur={(e)=>PH({idleTimeoutMs:Number(e.currentTarget.value)})}
                         style={editorRangeStyle(idle,5000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
-                      <div className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
+                      <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
                         <span>5s</span><span>13m build idle</span><span>30m</span>
                       </div>
                     </div>
@@ -2036,7 +2093,7 @@ export function AgentEditorModal() {
                       </select>
                     </label>
                     <p className="text-xs text-slate-400">Tools load on demand. Full access grants the available catalog and host commands without approval prompts. OS permissions and service logins still apply.</p>
-                    <AgentWebSearchStatus key={agent.id} agentId={agent.id} revision={toolAccessRevision} />
+                    <AgentWebSearchStatus key={`web-search-${agent.id}`} agentId={agent.id} revision={toolAccessRevision} />
                     {pendingToolAccessSave && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                       <p className="flex-1 text-xs text-amber-100">The agent is still working. You can leave it running and save again later, or stop its active work to apply these permissions now.</p>
                       <button type="button" disabled={ps} onClick={() => saveToolAccess(pendingToolAccessSave,true)} className="rounded-md border border-amber-200/30 bg-amber-200/[0.1] px-3 py-2 text-xs font-semibold text-amber-50 disabled:opacity-50">Stop active work and save</button>
@@ -2045,7 +2102,7 @@ export function AgentEditorModal() {
                         setPsStatus('')
                       }} className="rounded-md border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 disabled:opacity-50">Keep current permissions</button>
                     </div>}
-                    <AgentToolPicker key={agent.id} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
+                    <AgentToolPicker key={`tool-picker-${agent.id}`} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
                     {toolAccess !== 'full' &&
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
@@ -2202,6 +2259,7 @@ export function AgentEditorModal() {
                   </div>
                 )}
               </div>
+            </div>
             </div>
           </div>
         </div>
