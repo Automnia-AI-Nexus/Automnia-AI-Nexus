@@ -28,6 +28,48 @@ async function withRuntimeLedgerStore<T>(
   }
 }
 
+test('channel history filters before paging and reads beyond a thousand diagnostics without losing repeated messages', async () => {
+  await withRuntimeLedgerStore('channel-history', async store => {
+    for (let index = 0; index < 135; index++) {
+      await store.appendGatewayEvent({ id: index, timestamp: new Date(Date.parse('2026-12-09T12:00:00Z') + Math.floor(index / 3) * 1000).toISOString(), stream: 'channel', channel: 'telegram', direction: 'inbound', message: 'Repeated operator message' }, { mirrorJsonl: false })
+    }
+    for (let index = 0; index < 1010; index++) {
+      await store.appendGatewayEvent({ id: 1000 + index, timestamp: '2026-12-09T13:00:00.000Z', stream: 'gateway', message: 'Runtime diagnostic' }, { mirrorJsonl: false })
+    }
+    const first = await store.readGatewayChannelHistory(50)
+    assert.equal(first.entries.length, 50)
+    assert.equal(first.entries[0].id, 134)
+    assert.ok(first.nextCursor)
+    // A late historical import and a new live message must not reorder the
+    // existing cursor boundary or make the next page skip timestamp ties.
+    await store.appendGatewayEvent({ id: 5000, timestamp: '2026-12-09T12:03:00.000Z', stream: 'channel', channel: 'telegram', direction: 'inbound', message: 'New live message' }, { mirrorJsonl: false })
+    const second = await store.readGatewayChannelHistory(50, { before: first.nextCursor! })
+    const third = await store.readGatewayChannelHistory(50, { before: second.nextCursor! })
+    assert.equal(third.entries.length, 35)
+    assert.equal(third.nextCursor, null)
+    const ids = [...first.entries, ...second.entries, ...third.entries].map(entry => entry.id)
+    assert.equal(new Set(ids).size, 135)
+    assert.deepEqual(ids, Array.from({ length: 135 }, (_, index) => 134 - index))
+    assert.equal((await store.readGatewayChannelHistory(10)).entries[0].id, 5000)
+  })
+})
+
+test('channel history searches literal text, applies direction and clear cutoffs, and excludes internal channels', async () => {
+  await withRuntimeLedgerStore('channel-history-filters', async store => {
+    for (const entry of [
+      { id: 1, channel: 'telegram', direction: 'inbound', timestamp: '2026-12-09T10:00:00.000Z', message: 'Invoice 50%_ready' },
+      { id: 2, channel: 'telegram', direction: 'outbound', timestamp: '2026-12-09T11:00:00.000Z', message: 'Invoice 50%_ready' },
+      { id: 3, channel: 'discord', direction: 'outbound', timestamp: '2026-12-09T11:00:00.000Z', message: 'Invoice 500ready' },
+      { id: 4, channel: 'webchat', direction: 'inbound', timestamp: '2026-12-09T11:00:00.000Z', message: 'Invoice 50%_ready' },
+      { id: 5, channel: 'telegram', direction: 'system', timestamp: '2026-12-09T11:00:00.000Z', message: 'Polling failed', level: 'error' },
+      { id: 6, channel: 'telegram', direction: 'system', timestamp: '2026-12-09T11:00:00.000Z', message: 'Listening for messages' },
+    ]) await store.appendGatewayEvent({ ...entry, stream: 'channel' }, { mirrorJsonl: false })
+    assert.deepEqual((await store.readGatewayChannelHistory(50, { channel: 'telegram', direction: 'outbound', query: '50%_', since: '2026-12-09T10:00:00.000Z' })).entries.map(entry => entry.id), [2])
+    assert.deepEqual((await store.readGatewayChannelHistory(50, { direction: 'system' })).entries.map(entry => entry.id), [5])
+    assert.equal((await store.readGatewayChannelHistory(50)).entries.length, 4)
+  })
+})
+
 test('runtime ledger store preserves JSONL fallback diagnostics', async () => {
   await withRuntimeLedgerStore('ledger-store-tail', async (store) => {
     await mkdir(path.dirname(store.paths.runtimeRunsJsonl), { recursive: true })

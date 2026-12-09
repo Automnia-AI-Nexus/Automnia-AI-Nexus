@@ -6,6 +6,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { reconcileLedgerRecords } from './services/filesystem/ledgerReconciliation'
 import { isRepeatedNodeFileDescriptorWarning } from './services/gateway/gatewayLogService'
+import { INTERNAL_CHANNEL_NAMES, readJsonlChannelHistory, type GatewayChannelHistoryQuery, type GatewayChannelHistoryPage } from './services/runtime/gatewayChannelHistory'
+import type { GatewayLogEntry } from './services/gateway/gatewayLogService'
 
 type SqliteStatement = {
   all: (...params: unknown[]) => Array<Record<string, unknown>>
@@ -343,6 +345,10 @@ function openDatabase(options: { retryUnavailable?: boolean } = {}) {
       );
       CREATE INDEX IF NOT EXISTS idx_gateway_events_recent
         ON gateway_events(timestamp, created_at_ms);
+      CREATE INDEX IF NOT EXISTS idx_gateway_events_channel_history
+        ON gateway_events(channel, timestamp DESC, rowid DESC) WHERE channel IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_gateway_events_history_order
+        ON gateway_events(timestamp DESC, rowid DESC);
 
       CREATE TABLE IF NOT EXISTS diagnostic_runs (
         id TEXT PRIMARY KEY,
@@ -1178,6 +1184,40 @@ export async function readGatewayEventLedgerTail<T>(limit: number, options: Ledg
   }
 
   return readJsonlLedgerTail<T>('gateway-events', currentPaths.gatewayEventsJsonl, limit)
+}
+
+/** Filter before limiting so busy runtime diagnostics cannot crowd messages out. */
+export async function readGatewayChannelEventPage(limit: number, query: GatewayChannelHistoryQuery = {}): Promise<GatewayChannelHistoryPage> {
+  const currentPaths = configuredPaths()
+  await appendQueues.get(currentPaths.gatewayEventsJsonl)
+  const pageSize = Math.max(1, Math.min(100, Math.round(limit) || 50))
+  if (query.before?.startsWith('j:')) return readJsonlChannelHistory(currentPaths.gatewayEventsJsonl, pageSize, query)
+  const db = openDatabase()
+  if (!db) return readJsonlChannelHistory(currentPaths.gatewayEventsJsonl, pageSize, query)
+  const conditions = [
+    `channel IS NOT NULL AND channel != ''`,
+    `lower(channel) NOT IN (${INTERNAL_CHANNEL_NAMES.map(() => '?').join(',')})`,
+    `direction IN ('inbound', 'outbound', 'system')`,
+    `(direction != 'system' OR lower(payload_json) LIKE '%error%' OR lower(message) LIKE '%warn%' OR lower(message) LIKE '%fail%')`,
+  ]
+  const values: unknown[] = [...INTERNAL_CHANNEL_NAMES]
+  if (query.before) {
+    const cursor = Number(query.before.slice(2))
+    const timestamp = preparedStatement(db, 'SELECT timestamp FROM gateway_events WHERE rowid = ?').get?.(cursor)?.timestamp
+    if (typeof timestamp !== 'string') return { entries: [], nextCursor: null }
+    conditions.push('(timestamp < ? OR (timestamp = ? AND rowid < ?))')
+    values.push(timestamp, timestamp, cursor)
+  }
+  if (query.since) { conditions.push('timestamp > ?'); values.push(query.since) }
+  if (query.channel) { conditions.push('lower(channel) = ?'); values.push(query.channel) }
+  if (query.direction) { conditions.push('direction = ?'); values.push(query.direction) }
+  if (query.query) { conditions.push('instr(lower(message), lower(?)) > 0'); values.push(query.query) }
+  const rows = preparedStatement(db, `SELECT rowid AS cursor, payload_json FROM gateway_events WHERE ${conditions.join(' AND ')} ORDER BY timestamp DESC, rowid DESC LIMIT ?`).all(...values, pageSize + 1)
+  const page = rows.slice(0, pageSize)
+  return {
+    entries: parsePayloadRows<GatewayLogEntry>(page),
+    nextCursor: rows.length > pageSize ? `s:${Number(page.at(-1)?.cursor)}` : null,
+  }
 }
 
 export async function readDiagnosticRunLedgerTail<T>(limit: number, options: LedgerReadOptions = {}): Promise<T[]> {

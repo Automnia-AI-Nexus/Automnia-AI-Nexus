@@ -215,7 +215,6 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       || /Gateway RPC completed:\s*exec\.approvals?\.(?:get|list)\b/iu.test(text)
       || /\bcodex agent harness session reset hook failed\b/iu.test(text)
       || /\bagent runtime plugins pre-warmed\b/iu.test(text)
-      || /\bsendRichMessage\s+ok\b/iu.test(text)
   }
 
   function displayDurationMs(ms: number) {
@@ -476,6 +475,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
         objectStringField(record, 'message')
         || objectStringField(record, '1')
         || objectStringField(record, 'msg')
+        || objectStringField(record, 'text')
         || objectStringField(record, '0')
         || trimmed
       ).replace(/^\{"subsystem":"[^"]+"\}\s*/u, '')
@@ -618,7 +618,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
     const text = stripAnsi(message || '').replace(/\s+/g, ' ').trim()
     if (isGatewayPollingIngressLifecycle(text)) return 'system'
     if (/\b(?:SMS|message|call|update)\s+received\b|\breceived\s+from\b|\binbound\b|\bincoming\b|\bwebhook\b|\bgetUpdates\b|\bCoreBridge:\s+running agent turn\b/i.test(text)) return 'inbound'
-    if (/\bSMS\s+(?:reply|sent)\b|\breply (?:sent|delivered|failed)\b|\bSending SMS\b|\bInitiating call\b|\boutbound\b|\bsent to\b|\bsend ok\b|\boutbound send ok\b|\bsendMessage\b|\bmessage sent\b|\bcall initiated\b/i.test(text)) return 'outbound'
+    if (/\bSMS\s+(?:reply|sent)\b|\breply (?:sent|delivered|failed)\b|\bSending SMS\b|\bInitiating call\b|\boutbound\b|\bsent to\b|\bsend ok\b|\boutbound send ok\b|\bsend(?:Rich)?Message\b|\bmessage sent\b|\bcall initiated\b/i.test(text)) return 'outbound'
     if (/^message processed:\s+channel=(?!cron\b|agent\b|chat\b)[a-z0-9_-]+\b/i.test(text)) return 'inbound'
     return 'system'
   }
@@ -653,7 +653,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
     return -Number.parseInt(digest, 16)
   }
 
-  function parseGatewayFileLogLine(line: string, source: string, index: number): GatewayLogEntry | null {
+  function parseGatewayFileLogLine(line: string, source: string): GatewayLogEntry | null {
     const trimmed = line.trim()
     if (!trimmed) return null
     if (isGatewayMonitorNoise(trimmed)) return null
@@ -665,7 +665,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       const display = normalizeGatewayLogDisplayMessage(bracket[3])
       const channel = gatewayChannelFromMessage(display.message)
       return {
-        id: gatewayLogEntryId(source, `${index}:${trimmed}`),
+        id: gatewayLogEntryId(source, trimmed),
         timestamp,
         stream: channel ? 'channel' : bracket[2].toLowerCase() as GatewayLogEntry['stream'],
         message: display.message,
@@ -687,15 +687,19 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       ).replace(/^\{"subsystem":"[^"]+"\}\s*/u, '')
       if (isGatewayMonitorNoise(rawMessage)) return null
       const display = normalizeGatewayLogDisplayMessage(rawMessage)
-      const message = display.message
       const time = objectStringField(record, 'time') || nestedMetaStringField(record, 'date')
       const timestamp = time && !Number.isNaN(new Date(time).getTime()) ? new Date(time).toISOString() : new Date(nowMs()).toISOString()
       const level = display.level || (objectStringField(record, 'level') || nestedMetaStringField(record, 'logLevelName')).toLowerCase() || undefined
       const subsystem = subsystemFromLogObject(record)
-      const channel = gatewayChannelFromLogObject(record, message, subsystem)
+      const channel = gatewayChannelFromLogObject(record, display.message, subsystem)
+      // Structured channel records can contain an actual message body. Keep
+      // that body beyond the compact diagnostic-preview budget.
+      const message = channel && (objectStringField(record, 'direction') || objectStringField(record, 'dir'))
+        ? compactGatewayLogMessage(objectStringField(record, 'text') || rawMessage, 16_000)
+        : display.message
       const direction = gatewayActivityDirectionFromRecord(record, message)
       return {
-        id: gatewayLogEntryId(source, `${index}:${trimmed}`),
+        id: gatewayLogEntryId(source, trimmed),
         timestamp,
         stream: channel || /channel/i.test(subsystem) ? 'channel' : 'gateway',
         level,
@@ -709,7 +713,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       const display = normalizeGatewayLogDisplayMessage(trimmed)
       const channel = gatewayChannelFromMessage(display.message)
       return {
-        id: gatewayLogEntryId(source, `${index}:${trimmed}`),
+        id: gatewayLogEntryId(source, trimmed),
         timestamp: new Date(nowMs()).toISOString(),
         stream: channel ? 'channel' : 'gateway',
         source,
@@ -877,8 +881,8 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
 
       const parsedEntries: GatewayLogEntry[] = []
       const lines = snapshot.raw.replace(/\r/g, '').split('\n').filter((line) => line.trim())
-      lines.slice(-Math.max(limit * 4, limit)).forEach((line, index) => {
-        const entry = parseGatewayFileLogLine(line, filePath, index)
+      lines.slice(-Math.max(limit * 4, limit)).forEach((line) => {
+        const entry = parseGatewayFileLogLine(line, filePath)
         if (entry) parsedEntries.push(entry)
       })
       if (readGeneration === runtimeMonitorHistoryGeneration) {
@@ -923,7 +927,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       return payload.lines
         .filter((line): line is string => typeof line === 'string' && line.trim().length > 0)
         .slice(-Math.max(limit * 4, limit))
-        .map((line, index) => parseGatewayFileLogLine(line, source, index))
+        .map((line) => parseGatewayFileLogLine(line, source))
         .filter((entry): entry is GatewayLogEntry => Boolean(entry))
         .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
         .slice(0, limit)
@@ -1044,10 +1048,24 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
 
   function isGatewayChannelActivity(entry: GatewayLogEntry) {
     const direction = entry.direction || gatewayActivityDirection(entry.message)
-    if (direction !== 'inbound' && direction !== 'outbound') return false
-    if (isInternalGatewayChannel(entry.channel || '') || /\b(?:control[- ]?ui|tui|webchat)\b/iu.test(entry.message)) return false
+    const channelError = entry.channel && /error|warn|fail/iu.test(`${entry.level || ''} ${entry.message}`)
+    if (direction !== 'inbound' && direction !== 'outbound' && !channelError) return false
+    if (isInternalGatewayChannel(entry.channel || '') || (!entry.channel && /\b(?:control[- ]?ui|tui|webchat)\b/iu.test(entry.message))) return false
     return Boolean(entry.channel || gatewayChannelFromMessage(entry.message) || entry.stream === 'channel')
-      && gatewayActivityLooksLikeChannelMessage(entry.message)
+      && (Boolean(entry.channel && entry.direction && (direction !== 'system' || channelError)) || gatewayActivityLooksLikeChannelMessage(entry.message))
+  }
+
+  const persistedChannelEntries = new Set<string>()
+  async function persistChannelActivityEntries(entries: GatewayLogEntry[]): Promise<void> {
+    for (const entry of entries) {
+      if (!isGatewayChannelActivity(entry)) continue
+      if (Date.parse(entry.timestamp) <= options.getRuntimeMonitorClearedAtMs()) continue
+      const key = `${entry.source || ''}|${entry.id}`
+      if (persistedChannelEntries.has(key)) continue
+      await options.appendGatewayLogEntry({ ...entry, message: redact(entry.message) })
+      persistedChannelEntries.add(key)
+      if (persistedChannelEntries.size > 4000) persistedChannelEntries.delete(persistedChannelEntries.values().next().value!)
+    }
   }
 
   function summarizeGatewayActivity(entries: GatewayLogEntry[], activeWindowMs = 10 * 60 * 1000): GatewayActivitySummary {
@@ -1272,6 +1290,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
     isGatewayInternalDiagnosticMessage,
     summarizeCronProcessedError,
     summarizeGatewayActivity,
+    persistChannelActivityEntries,
   }
 }
 

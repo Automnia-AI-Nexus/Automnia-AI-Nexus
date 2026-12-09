@@ -184,8 +184,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus [data-dui-panel="
    The overview changes only when a bounded status snapshot arrives, so no
    descendant should keep a compositor layer or animation alive between
    updates. */
-html.dy-fast-renderer .app-bg.dy-monitor-focus [data-dui-panel="monitor"].dy-monitor-shell .dy-gateway-panel,
-html.dy-fast-renderer .app-bg.dy-monitor-focus [data-dui-panel="monitor"].dy-monitor-shell .dy-gateway-panel * {
+html.dy-fast-renderer .app-bg.dy-monitor-focus [data-dui-panel="monitor"].dy-monitor-shell .dy-gateway-panel:not(.gw-gateway-panel),
+html.dy-fast-renderer .app-bg.dy-monitor-focus [data-dui-panel="monitor"].dy-monitor-shell .dy-gateway-panel:not(.gw-gateway-panel) * {
   animation: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

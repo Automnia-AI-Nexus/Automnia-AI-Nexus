@@ -256,6 +256,16 @@ async function readRequestBody(request) {
 }
 
 function startStaticServer() {
+  let gatewayFixtureJobs = uiSmokeRuntimeStatus().shifts.active
+  const gatewayFixtureEdits = []
+  const gatewayHistory = Array.from({ length: 150 }, (_, index) => ({
+    id: 9000 + index,
+    timestamp: new Date(Date.now() - index * 90_000).toISOString(),
+    stream: 'channel',
+    channel: index % 3 === 2 ? 'discord' : 'telegram',
+    direction: index % 2 ? 'outbound' : 'inbound',
+    message: index === 0 ? 'Your morning briefing is ready. Revenue is up 12% this week, all scheduled checks passed, and there are three items waiting for review.\n\nOpen the workspace report for the full breakdown.' : index === 1 ? 'telegram sendRichMessage ok chat=[redacted] message=4956' : index === 65 ? 'Quarterly revenue report: the archived update is ready for review.' : ['Please summarize today’s priority updates.', 'The scheduled workspace health check finished successfully.', 'The report has been saved and shared with your connected channel.', 'Inbox review completed. No urgent items need attention.'][index % 4],
+  }))
   let approvalPending = process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1'
   const approvalRace = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
   let approvalPollCount = 0
@@ -442,8 +452,48 @@ function startStaticServer() {
         sendJson(response, 200, uiSmokeRuntimeStatus())
         return
       }
+      if (requestPath === '/api/openclaw/runtime/activity') {
+        const scope = requestUrl.searchParams.get('scope')
+        let entries = scope === 'channels' ? gatewayHistory : uiSmokeRuntimeStatus().gateway.logs
+        for (const field of ['channel', 'direction']) { const value = requestUrl.searchParams.get(field); if (value) entries = entries.filter(entry => entry[field] === value) }
+        const query = requestUrl.searchParams.get('query')?.toLowerCase()
+        if (query) entries = entries.filter(entry => entry.message.toLowerCase().includes(query))
+        const limit = Math.max(1, Math.min(100, Number(requestUrl.searchParams.get('limit')) || 48))
+        const offset = Number((requestUrl.searchParams.get('before') || 's:0').slice(2)) || 0
+        sendJson(response, 200, { generatedAt: new Date().toISOString(), storage: 'durable-ledger', entries: entries.slice(offset, offset + limit), nextCursor: entries.length > offset + limit ? `s:${offset + limit}` : null })
+        return
+      }
+      if (requestPath === '/api/ui-smoke/gateway-workspace-reset') {
+        gatewayFixtureJobs = uiSmokeRuntimeStatus().shifts.active
+        gatewayFixtureEdits.length = 0
+        sendJson(response, 200, { ok: true })
+        return
+      }
+      if (requestPath === '/api/ui-smoke/gateway-workspace-edits') {
+        sendJson(response, 200, { edits: gatewayFixtureEdits })
+        return
+      }
+      if (requestPath === '/api/shifts/update' && request.method === 'POST') {
+        const patch = JSON.parse(await readRequestBody(request))
+        gatewayFixtureEdits.push(patch)
+        const job = gatewayFixtureJobs.find(entry => entry.id === patch.shiftId)
+        if (job) { for (const field of ['name', 'message', 'timezone', 'scheduleKind']) if (patch[field] !== undefined) job[field] = patch[field]; if (patch.schedule !== undefined) { job.every = patch.schedule; job.scheduleLabel = patch.schedule } }
+        sendJson(response, 200, { shiftId: patch.shiftId, cronId: job?.cronId, shift: job || null })
+        return
+      }
+      if (requestPath === '/api/shifts/run' && request.method === 'POST') {
+        const body = JSON.parse(await readRequestBody(request))
+        sendJson(response, 200, { shiftId: body.shiftId, status: 'completed' })
+        return
+      }
+      if (requestPath === '/api/shifts/stop' && request.method === 'POST') {
+        const body = JSON.parse(await readRequestBody(request))
+        gatewayFixtureJobs = gatewayFixtureJobs.filter(entry => entry.id !== body.shiftId)
+        sendJson(response, 200, { shiftId: body.shiftId })
+        return
+      }
       if (requestPath === '/api/shifts') {
-        sendJson(response, 200, { shifts: uiSmokeRuntimeStatus().shifts.active })
+        sendJson(response, 200, { shifts: gatewayFixtureJobs })
         return
       }
       if (requestPath === '/api/shifts/defaults') {
@@ -1632,9 +1682,9 @@ async function inspectWorkspaceNavigation(window) {
     "    for (const monitorTab of monitorTabs) {",
     "      monitorTab.click()",
     "      await wait(700)",
-    "      if (monitorTab.id === 'monitor-tab-gateway' && !document.querySelector('.dy-gateway-panel .dy-gateway-event-card')) {",
+    "      if (monitorTab.id === 'monitor-tab-gateway' && !document.querySelector('.dy-gateway-panel .gw-event')) {",
     "        document.querySelector('.dy-gateway-restart-button')?.click()",
-    "        await waitFor(() => document.querySelectorAll('.dy-gateway-panel .dy-gateway-event-card').length === 12, 5000)",
+    "        await waitFor(() => document.querySelectorAll('.dy-gateway-panel .gw-event').length === 50, 5000)",
     "      }",
     "      const controls = monitorTab.getAttribute('aria-controls')",
     "      const panel = controls ? document.getElementById(controls) : null",
@@ -1656,13 +1706,13 @@ async function inspectWorkspaceNavigation(window) {
     "        gatewayRuntimeStripText: document.querySelector('.dy-gateway-summary-card')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
     "        doctorFindingListPresent: Boolean(document.querySelector('.dy-doctor-report__finding-list')),",
     "        doctorFindingText: document.querySelector('.dy-doctor-report__finding-list')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
-    "        gatewayActivityRowCount: document.querySelectorAll('.dy-gateway-panel .dy-gateway-event-card').length,",
-    "        gatewayCronCardCount: document.querySelectorAll('.dy-gateway-panel .dy-cron-job-card').length,",
-    "        gatewayCronPageText: document.querySelector('.dy-gateway-panel .dy-cron-pagination')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
+    "        gatewayActivityRowCount: document.querySelectorAll('.dy-gateway-panel .gw-event').length,",
+    "        gatewayCronCardCount: document.querySelectorAll('.dy-gateway-panel [data-cron-job]').length,",
+    "        gatewayCronPageText: document.querySelector('.dy-gateway-panel .gw-page-indicator')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
     "        gatewayPanelAnimation: document.querySelector('.dy-gateway-panel') ? getComputedStyle(document.querySelector('.dy-gateway-panel')).animationName : '',",
     "        gatewayPanelFilter: document.querySelector('.dy-gateway-panel') ? getComputedStyle(document.querySelector('.dy-gateway-panel')).filter : '',",
     "        gatewayPanelBackdropFilter: document.querySelector('.dy-gateway-panel') ? getComputedStyle(document.querySelector('.dy-gateway-panel')).backdropFilter : '',",
-    "        gatewayLiveDotAnimation: document.querySelector('.dy-gateway-panel .dy-cron-active-count i') ? getComputedStyle(document.querySelector('.dy-gateway-panel .dy-cron-active-count i')).animationName : '',",
+    "        gatewayLiveDotAnimation: document.querySelector('.dy-gateway-panel .gw-live-state i') ? getComputedStyle(document.querySelector('.dy-gateway-panel .gw-live-state i')).animationName : '',",
       "      })",
     "    }",
     "    const scheduleTab = monitorResults.find((tab) => tab.id === 'monitor-tab-heartbeat')",
@@ -2374,6 +2424,10 @@ async function inspectViewport(viewport) {
     "  })()"
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
+  if (process.env.AUTOMNIA_UI_GATEWAY_WORKSPACE === '1') {
+    const { inspectGatewayWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/gateway-workspace-smoke.cjs'))})
+    return inspectGatewayWorkspace(window, { outputDir, viewport })
+  }
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') return inspectApprovalOnly(window, viewport)
   if (process.env.AUTOMNIA_UI_CLAWTALK_FAILURE_FIXTURE === '1') return inspectClawTalkFailure(window, viewport)
   if (process.env.AUTOMNIA_UI_CHAT_MODEL_MENU_FIXTURE === '1') return inspectChatModelMenu(window, viewport)
@@ -2804,7 +2858,7 @@ async function inspectViewport(viewport) {
   const gatewayRuntimeStripRemovedOk = Boolean(gatewayMonitorTab)
     && gatewayMonitorTab.gatewayRuntimeStripPresent === false
   const gatewayBoundedRendererOk = Boolean(gatewayMonitorTab)
-    && gatewayMonitorTab.gatewayActivityRowCount === 12
+    && gatewayMonitorTab.gatewayActivityRowCount === 50
     && gatewayMonitorTab.gatewayCronCardCount === 8
     && /Page 1 of 3/.test(gatewayMonitorTab.gatewayCronPageText)
     && gatewayMonitorTab.gatewayPanelAnimation === 'none'

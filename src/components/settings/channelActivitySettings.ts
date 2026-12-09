@@ -13,7 +13,7 @@ export type ChannelActivitySettings = {
 }
 
 export const DEFAULT_CHANNEL_ACTIVITY_SETTINGS: ChannelActivitySettings = {
-  retentionLimit: 25,
+  retentionLimit: 50,
   autoTrim: true,
 }
 

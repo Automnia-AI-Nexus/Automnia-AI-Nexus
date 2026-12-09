@@ -287,6 +287,7 @@ export type RuntimeCronJob = {
   status?: string
   scheduleKind?: string
   scheduleLabel?: string
+  timezone?: string
   payloadKind?: string
   systemOwned?: boolean
   lastError?: string | null
@@ -623,7 +624,7 @@ export async function stopCronShift(shiftId: string) {
   const result = await apiRequest<{ shiftId: string; cronId: string }>('/api/shifts/stop', {
     method: 'POST',
     body: { shiftId },
-    timeoutMs: RUNTIME_ACTION_TIMEOUT_MS,
+    timeoutMs: 50_000,
   })
   if (!result.ok) throw new Error(apiErrorMessage(result.error))
   invalidateCronShiftHydrationCache()
@@ -634,7 +635,7 @@ export async function runCronShift(shiftId: string) {
   const result = await apiRequest<{ shiftId: string; cronId: string; status: string }>('/api/shifts/run', {
     method: 'POST',
     body: { shiftId },
-    timeoutMs: 120_000,
+    timeoutMs: 140_000,
   })
   if (!result.ok) throw new Error(apiErrorMessage(result.error))
   invalidateCronShiftHydrationCache()
@@ -646,13 +647,14 @@ export async function updateCronShift(payload: {
   name?: string
   scheduleKind?: 'every' | 'cron' | 'at'
   schedule?: string
+  timezone?: string
   message?: string
   messageMode?: 'message' | 'system-event'
 }) {
   const result = await apiRequest<{ shiftId: string; cronId: string; shift: RuntimeCronJob | null }>('/api/shifts/update', {
     method: 'POST',
     body: payload,
-    timeoutMs: 60_000,
+    timeoutMs: 70_000,
   })
   if (!result.ok) throw new Error(apiErrorMessage(result.error))
   invalidateCronShiftHydrationCache()
@@ -675,51 +677,52 @@ export function useRuntimeCronJobs(intervalMs = 8_000) {
   const [jobs, setJobs] = useState<RuntimeCronJob[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
   const [ready, setReady] = useState(false)
-  const requestRef = useRef<Promise<void> | null>(null)
+  const requestRef = useRef<{ controller: AbortController; promise: Promise<void> } | null>(null)
 
-  const loadCronJobs = useCallback((showRefreshing = false) => {
-    if (requestRef.current) {
-      if (!showRefreshing) return requestRef.current
-      setRefreshing(true)
-      return requestRef.current.finally(() => setRefreshing(false))
-    }
-    if (showRefreshing) setRefreshing(true)
-
-    const request = listCronShifts({ timeoutMs: 20_000 })
-      .then((nextJobs) => {
+  const loadCronJobs = useCallback((force = false) => {
+    if (requestRef.current && !force) return requestRef.current.promise
+    // A post-mutation refresh must never reuse a pre-mutation list response.
+    requestRef.current?.controller.abort()
+    const controller = new AbortController()
+    setLoading(true)
+    const promise = listCronShifts({ timeoutMs: 20_000, signal: controller.signal })
+      .then(nextJobs => {
+        if (controller.signal.aborted) return
         setJobs(nextJobs)
         setError('')
         setReady(true)
       })
-      .catch((loadError) => {
+      .catch(loadError => {
+        if (controller.signal.aborted) return
         setError(loadError instanceof Error ? loadError.message : String(loadError))
         setReady(true)
       })
       .finally(() => {
+        if (requestRef.current?.controller !== controller) return
         setLoading(false)
-        setRefreshing(false)
         requestRef.current = null
       })
-
-    requestRef.current = request
-    return request
+    requestRef.current = { controller, promise }
+    return promise
   }, [])
-
   const refresh = useCallback(() => loadCronJobs(true), [loadCronJobs])
-
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void loadCronJobs(), 0)
-    if (intervalMs <= 0) return () => window.clearTimeout(initialLoad)
-    const timer = window.setInterval(() => void loadCronJobs(), Math.max(2_000, intervalMs))
+    const onVisible = () => { if (!document.hidden) void loadCronJobs() }
+    const timer = intervalMs > 0 ? window.setInterval(onVisible, Math.max(2_000, intervalMs)) : null
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
     return () => {
       window.clearTimeout(initialLoad)
-      window.clearInterval(timer)
+      if (timer !== null) window.clearInterval(timer)
+      requestRef.current?.controller.abort()
+      requestRef.current = null
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
     }
   }, [intervalMs, loadCronJobs])
-
-  return { jobs, error, loading: loading || refreshing, ready, refresh }
+  return { jobs, error, loading, ready, refresh }
 }
 
 let cachedCronShiftHydration: { loadedAt: number; shifts: RuntimeCronJob[] } | null = null

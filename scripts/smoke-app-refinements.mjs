@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -42,6 +42,14 @@ await build({
     createRoot(document.getElementById('root')).render(<Fixture/>);
   ` },
   bundle: true, outfile: path.join(output, 'fixture.js'), format: 'iife', jsx: 'automatic', define: { 'import.meta.env': '{}' },
+  plugins: [{ name: 'fixture-worker-url', setup(builder) {
+    builder.onResolve({ filter: /pdf\.worker\.min\.mjs\?url$/ }, () => ({ path: 'packaged-pdf-worker', namespace: 'fixture-url' }))
+    builder.onLoad({ filter: /.*/, namespace: 'fixture-url' }, () => {
+      const asset = readdirSync(path.resolve('dist/assets')).find(name => /^pdf\.worker\.min-.*\.mjs$/u.test(name))
+      if (!asset) throw new Error('Build the app before running the refinement fixture.')
+      return { contents: `export default ${JSON.stringify(`/assets/${asset}`)}`, loader: 'js' }
+    })
+  } }],
 })
 
 async function run() {
@@ -67,6 +75,9 @@ async function run() {
         if (shiftId === 'job-1') { res.statusCode = 500; res.end(JSON.stringify({error:{code:'fixture_pause_failed',message:'Fixture job cannot be paused'}})) }
         else { paused.add(shiftId); res.end(JSON.stringify({ok:true,shiftId,cronId:shiftId})) }
       })
+    } else if (req.url.startsWith('/api/openclaw/runtime/activity')) {
+      const entries=Array.from({length:13},(_,index)=>({id:index+1,timestamp:new Date().toISOString(),stream:'channel',channel:'telegram',direction:'outbound',level:index===0?'error':'info',message:index===0?'send failed':index===1?'message delivered':'Observed outbound activity'}))
+      res.setHeader('Content-Type','application/json');res.end(JSON.stringify({generatedAt:new Date().toISOString(),storage:'durable-ledger',entries,nextCursor:null}))
     } else if (req.url === '/api/shifts') {
       res.setHeader('Content-Type', 'application/json');res.end(JSON.stringify({shifts:jobs.filter(job=>!paused.has(job.id))}))
     } else if (req.url.startsWith('/api/')) {
@@ -178,13 +189,13 @@ async function run() {
     await click('[aria-label="Close recruit agent"]')
     window.setSize(1100,900)
     await js('window.showMonitor()')
-    await until("document.querySelectorAll('.dy-cron-job-card').length===3")
-    assert.match(await js("document.querySelector('.dy-channel-activity-card').textContent"), /latest 12 of 13 updates/, 'Internal traffic does not inflate the public feed count')
-    assert.equal(await js("document.querySelector('[data-direction=outbound] > span').textContent"), 'Sent', 'Observed traffic does not claim a delivery receipt')
-    assert.deepEqual(await js("[...document.querySelectorAll('.dy-gateway-direction-label')].slice(0,3).map(node=>node.textContent)"), ['Needs attention','Delivered','Sent'], 'Send failures, explicit receipts, and observed sends have distinct outcomes')
-    await click('.dy-cron-cancel-button')
+    await until("document.querySelectorAll('[data-cron-job]').length===3")
+    assert.match(await js("document.querySelector('.gw-traffic').textContent"), /13 events/, 'Internal traffic does not inflate the public feed count')
+    assert.equal(await js("document.querySelectorAll('.gw-event__status')[2].textContent"), 'Sent', 'Observed traffic does not claim a delivery receipt')
+    assert.deepEqual(await js("[...document.querySelectorAll('.gw-event__status')].slice(0,3).map(node=>node.textContent)"), ['Failed','Delivered','Sent'], 'Send failures, explicit receipts, and observed sends have distinct outcomes')
+    await click('.gw-heading-actions .gw-text-button')
     await click('[aria-label="Pause 3 scheduled runs"]')
-    await until("document.querySelectorAll('.dy-cron-job-card').length===1")
+    await until("document.querySelectorAll('[data-cron-job]').length===1")
     assert.match(await js("document.querySelector('.dy-gateway-panel').textContent"), /Paused 2 scheduled runs/)
     assert.match(await js("document.querySelector('.dy-gateway-panel [role=alert]').textContent"), /1 scheduled run could not be paused.*Fixture job 1/)
     assert.ok(await js('window.monitorRefreshes>0'))
