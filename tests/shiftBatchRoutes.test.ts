@@ -20,7 +20,8 @@ async function withShiftTestServer<T>(
     activeShifts?: Map<string, Shift>
     extraListedJobs?: RuntimeCronJobSummary[]
     onCreateShift?: (input: StartShiftPayload) => void
-    onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number }
+    onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number } | Promise<{ stdout: string; stderr: string; code: number }>
+    onSweep?: () => Promise<unknown>
     isValidAgentId?: (agentId: string) => boolean
   },
   run: (baseUrl: string, state: { created: Shift[]; attempted: string[]; inputs: StartShiftPayload[]; openClawCalls: string[][] }) => Promise<T>,
@@ -89,7 +90,7 @@ async function withShiftTestServer<T>(
     startManagedTeamSyncOrchestrator: async () => {
       if (overrides.failCoordination) throw new Error('injected orchestrator failure')
     },
-    sweepExpiredMissionCronJobs: async () => undefined,
+    sweepExpiredMissionCronJobs: overrides.onSweep || (async () => undefined),
     writeHeartbeatRuntimeDefaults: async () => undefined,
     writeHeartbeatRuntimePerAgent: async () => undefined,
   })
@@ -423,5 +424,65 @@ test('stop, run, and update routes reject read-only OS system-cron jobs and syst
       assert.equal(json.error.code, 'invalid_payload')
     }
     assert.equal(openClawCalls.length, 0)
+  })
+})
+
+test('editing a raw cron reference updates its registered shift and infers the system-event payload', async () => {
+  const shift: Shift = { id: 'registered-shift', cronId: 'cron-registered', name: 'Report', agent: 'a', every: '1h', scheduleKind: 'every', scheduleLabel: '1h', durationMinutes: 60, message: 'Original instruction', session: 'main', startedAt: new Date().toISOString(), endsAt: null }
+  const activeShifts = new Map([[shift.id, shift]])
+  await withShiftTestServer({ activeShifts }, async (baseUrl, { openClawCalls }) => {
+    const response = await fetch(`${baseUrl}/api/shifts/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: 'cron:cron-registered', name: 'Updated report', message: 'Read the report instructions.' }) })
+    assert.equal(response.status, 200)
+    assert.deepEqual(openClawCalls[0], ['cron', 'edit', 'cron-registered', '--name', 'Updated report', '--system-event', 'Read the report instructions.'])
+    assert.equal(activeShifts.get(shift.id)?.name, 'Updated report')
+    assert.equal(activeShifts.get(shift.id)?.every, '1h')
+  })
+})
+
+test('cron edit validates timezone and rejects past one-shot dates before launching a command', async () => {
+  const job: RuntimeCronJobSummary = { id: 'cron:time-job', cronId: 'time-job', name: 'Report', agent: 'a', every: '0 9 * * *', scheduleKind: 'cron', durationMinutes: 0, message: 'Report status', startedAt: new Date().toISOString(), source: 'openclaw', status: 'active' }
+  await withShiftTestServer({ extraListedJobs: [job] }, async (baseUrl, { openClawCalls }) => {
+    for (const patch of [{ timezone: 'Not/AZone' }, { timezone: 'UTC', scheduleKind: 'every', schedule: '1h' }, { scheduleKind: 'at', schedule: '2000-01-01T09:00:00Z' }]) {
+      const response = await fetch(`${baseUrl}/api/shifts/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: job.id, ...patch }) })
+      assert.equal(response.status, 400)
+    }
+    assert.equal(openClawCalls.length, 0)
+    const response = await fetch(`${baseUrl}/api/shifts/update`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: job.id, timezone: 'America/New_York' }) })
+    assert.equal(response.status, 200)
+    assert.deepEqual(openClawCalls[0], ['cron', 'edit', 'time-job', '--tz', 'America/New_York'])
+  })
+})
+
+test('concurrent cron mutations return a conflict and release the lock after a failure', async () => {
+  let release: (value: { stdout: string; stderr: string; code: number }) => void = () => {}
+  let notifyStarted = () => {}
+  const started = new Promise<void>(resolve => { notifyStarted = resolve })
+  let calls = 0
+  await withShiftTestServer({ onOpenClaw: async () => {
+    calls++
+    if (calls > 1) return { stdout: '', stderr: '', code: 0 }
+    notifyStarted()
+    return new Promise(resolve => { release = resolve })
+  } }, async (baseUrl, { openClawCalls }) => {
+    const post = (route: string, patch: Record<string, unknown>) => fetch(`${baseUrl}/api/shifts/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: 'cron:shared-job', ...patch }) })
+    const first = post('update', { name: 'First edit' })
+    await started
+    assert.equal((await post('stop', {})).status, 409)
+    assert.equal((await post('update', { name: 'Duplicate edit' })).status, 409)
+    assert.equal(openClawCalls.length, 1)
+    release({ stdout: '', stderr: 'Temporary gateway failure', code: 1 })
+    assert.equal((await first).status, 502)
+    assert.equal((await post('update', { name: 'Retry edit' })).status, 200)
+    assert.equal(openClawCalls.length, 2)
+  })
+})
+
+test('listing schedules remains responsive while an expiry sweep is waiting on the gateway', async () => {
+  let finishSweep = () => {}
+  const sweep = new Promise<void>(resolve => { finishSweep = resolve })
+  await withShiftTestServer({ onSweep: () => sweep }, async baseUrl => {
+    const response = await fetch(`${baseUrl}/api/shifts`, { signal: AbortSignal.timeout(1000) })
+    assert.equal(response.status, 200)
+    finishSweep()
   })
 })

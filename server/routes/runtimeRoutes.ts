@@ -3,12 +3,13 @@ import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import type { RuntimeActionService } from '../services/runtime/runtimeActionService'
 import type { GatewayActivityFeed } from '../services/runtime/gatewayActivityFeedService'
+import type { GatewayChannelHistoryQuery } from '../services/runtime/gatewayChannelHistory'
 import { RuntimeStateBackupBusyError, type RuntimeStateBackupService } from '../services/runtime/runtimeStateBackupService'
 
 type RuntimeRoutesOptions = {
   getRuntimeStatusPayload: (forcePluginRefresh: boolean) => Promise<Record<string, unknown>>
   getRuntimeSummaryPayload: (forceRefresh: boolean) => Promise<Record<string, unknown>>
-  getGatewayActivityFeed: (limit?: number) => Promise<GatewayActivityFeed>
+  getGatewayActivityFeed: (limit?: number, query?: GatewayChannelHistoryQuery) => Promise<GatewayActivityFeed>
   isValidAgentId: (agentId: string) => boolean
   runtimeActions: RuntimeActionService
   runtimeStateBackups: RuntimeStateBackupService
@@ -33,6 +34,11 @@ const RuntimeRunAbortSchema = z.object({
 
 const RuntimeActivityQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(48),
+  scope: z.literal('channels').optional(),
+  before: z.string().regex(/^[sj]:[1-9]\d{0,14}$/u).optional(),
+  channel: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{0,80}$/u).optional(),
+  direction: z.enum(['inbound', 'outbound', 'system']).optional(),
+  query: z.string().trim().max(200).optional(),
 })
 
 export function registerRuntimeRoutes(app: Express, options: RuntimeRoutesOptions) {
@@ -152,7 +158,8 @@ export function registerRuntimeRoutes(app: Express, options: RuntimeRoutesOption
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid activity query', parsed.error.flatten())
 
     try {
-      return apiSuccess(res, await options.getGatewayActivityFeed(parsed.data.limit))
+      const { limit, scope, ...query } = parsed.data
+      return apiSuccess(res, await options.getGatewayActivityFeed(limit, scope === 'channels' ? query : undefined))
     } catch (error) {
       return apiFailure(res, 500, 'runtime_activity_failed', 'Failed to fetch Gateway activity', String(error))
     }

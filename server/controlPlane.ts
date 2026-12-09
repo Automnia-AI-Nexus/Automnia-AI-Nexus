@@ -234,6 +234,7 @@ import {
   type RuntimeStatusService,
 } from './services/runtime/runtimeStatusService'
 import { createGatewayActivityFeedService } from './services/runtime/gatewayActivityFeedService'
+import type { GatewayChannelHistoryQuery } from './services/runtime/gatewayChannelHistory'
 import { createRuntimeActionService } from './services/runtime/runtimeActionService'
 import { createSystemCronService } from './services/runtime/systemCronService'
 import { ensurePrimaryAgentSelection } from './services/agents/primaryAgentSelectionService'
@@ -4544,6 +4545,24 @@ const gatewayActivityFeedService = createGatewayActivityFeedService({
   readGatewayLedgerSnapshot: readRuntimeGatewayLedgerSnapshot,
   dedupeGatewayLogEntries,
   isRuntimeMonitorEntryVisible,
+  readChannelHistory: async (limit, query) => {
+    const page = await runtimeLedgerStore.readGatewayChannelHistory(limit, {
+      ...query,
+      ...(runtimeMonitorClearedAtMs > 0 ? { since: new Date(runtimeMonitorClearedAtMs).toISOString() } : {}),
+    })
+    return {
+      ...page,
+      entries: page.entries.map((entry, index) => gatewayLogService.normalizeGatewayLedgerEntry(entry, index))
+        .filter((entry): entry is GatewayLogEntry => Boolean(entry)),
+    }
+  },
+  syncChannelHistory: async () => {
+    const [gatewayEntries, channelEntries] = await Promise.all([
+      gatewayLogService.readExternalGatewayLogEntries(1000),
+      gatewayLogService.readExternalChannelActivityEntries(200),
+    ])
+    await gatewayLogService.persistChannelActivityEntries([...gatewayEntries, ...channelEntries])
+  },
 })
 
 function getRuntimeStatusPayload(forcePluginRefresh: boolean): Promise<Record<string, unknown>> {
@@ -4554,8 +4573,8 @@ function getRuntimeSummaryPayload(forceRefresh: boolean): Promise<Record<string,
   return runtimeStatusService.getRuntimeSummaryPayload(forceRefresh)
 }
 
-function getGatewayActivityFeed(limit?: number) {
-  return gatewayActivityFeedService.getGatewayActivityFeed(limit)
+function getGatewayActivityFeed(limit?: number, query?: GatewayChannelHistoryQuery) {
+  return gatewayActivityFeedService.getGatewayActivityFeed(limit, query)
 }
 async function agentSessionFileSnapshot(agentId: string, sessionId: string) {
   const sessionFile = path.join(OPENCLAW_AGENTS_ROOT, agentId, 'sessions', `${sessionId}.jsonl`)
@@ -17321,6 +17340,7 @@ function cronPayloadMessage(row: Record<string, unknown>) {
   const payload = job?.payload
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     return cleanCronString((payload as Record<string, unknown>).message)
+      || cleanCronString((payload as Record<string, unknown>).text)
   }
   return ''
 }
@@ -17627,10 +17647,11 @@ function cronRowToRuntimeCronJob(row: Record<string, unknown>, shift?: Shift): R
     session: shift?.session || normalizeCronSession(row.session_target),
     announce: shift?.announce ?? cleanCronString(row.delivery_mode) === 'announce',
     startedAt: shift?.startedAt || createdAt,
-    endsAt: shift ? shift.endsAt : controlCenterExpiry?.expiresAt || nextRunAt,
+    endsAt: shift ? shift.endsAt : controlCenterExpiry?.expiresAt || null,
     nextRunAt,
     scheduleKind: cleanCronString(row.schedule_kind) || undefined,
     scheduleLabel,
+    timezone: cleanCronString(row.schedule_tz) || undefined,
     payloadKind: payloadKind || undefined,
     systemOwned: declarationKey.startsWith('heartbeat:')
       || declarationKey.startsWith('skill-collection-review:')

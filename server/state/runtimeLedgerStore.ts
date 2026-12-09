@@ -15,6 +15,7 @@ import {
   readControlCenterState,
   readDiagnosticRunLedgerTail,
   readGatewayEventLedgerTail,
+  readGatewayChannelEventPage,
   readMissionEventLedgerTail,
   readAllMissionEvents,
   readMissionRecordLedgerTail,
@@ -114,6 +115,7 @@ export function createRuntimeLedgerStore(paths: RuntimeLedgerStorePaths) {
       readRuntimeRunLedgerTail<T>(limit, options),
     readGatewayEvents: <T>(limit: number, options?: RuntimeLedgerReadOptions) =>
       readGatewayEventLedgerTail<T>(limit, options),
+    readGatewayChannelHistory: readGatewayChannelEventPage,
     readDiagnosticRuns: <T>(limit: number, options?: RuntimeLedgerReadOptions) =>
       readDiagnosticRunLedgerTail<T>(limit, options),
     readMissionRecords: <T>(limit: number, options?: RuntimeLedgerReadOptions) =>

@@ -208,7 +208,7 @@ assert(server.includes('const doctor = await runDoctorChecks()'), 'Doctor repair
 assert(runtimeHook.includes('export type DoctorFindingCategory'), 'runtime status types should expose Doctor finding categories')
 assert(runtimeHook.includes('export type DoctorGuidedAction'), 'runtime status types should expose Doctor guided action metadata')
 assert(runtimeHook.includes('findings?: DoctorFinding[]'), 'runtime status types should expose structured Doctor findings')
-assert(liveMonitor.includes('dy-doctor-finding-list'), 'Runtime Monitor should render structured Doctor findings')
+assert(liveMonitor.includes('dy-doctor-report__finding-list'), 'Runtime Monitor should render structured Doctor findings')
 assert(liveMonitor.includes('doctorFindingAction'), 'Runtime Monitor should surface Doctor finding fix hints or repair actions')
 assert(liveMonitor.includes('guidedAction.command.join'), 'Runtime Monitor should render guided action commands when available')
 assert(!liveMonitor.includes('Gateway Runtime'), 'Runtime Monitor should not render the removed Gateway Runtime strip')

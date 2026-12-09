@@ -141,15 +141,56 @@ test('pushGatewayLog suppresses torn Pino metadata fragments instead of renderin
   assert.equal(service.getGatewayLogs().length, 0)
 })
 
-test('pushGatewayLog keeps Gateway transport and harness diagnostics out of activity output', () => {
+test('pushGatewayLog retains Telegram send acknowledgements while suppressing harness diagnostics', () => {
   const { ledger, service } = createService()
 
   service.pushGatewayLog('stderr', 'Codex agent harness session reset hook failed')
   service.pushGatewayLog('stdout', 'agent runtime plugins pre-warmed in 408ms')
   service.pushGatewayLog('stdout', 'telegram sendRichMessage ok chat=secret-phone message=4956')
 
-  assert.equal(service.getGatewayLogs().length, 0)
-  assert.equal(ledger.length, 0)
+  assert.equal(service.getGatewayLogs().length, 1)
+  assert.equal(ledger.length, 1)
+  assert.equal(ledger[0].channel, 'telegram')
+  assert.equal(ledger[0].direction, 'outbound')
+  assert.doesNotMatch(ledger[0].message, /secret-phone/u)
+  assert.equal(service.summarizeGatewayActivity(ledger).outboundCount, 1)
+})
+
+test('structured channel messages and channel failures do not require transport keywords', async () => {
+  const { service, ledger } = createService()
+  const entries: GatewayLogEntry[] = [
+    { id: -100, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'inbound', stream: 'channel', message: 'Please prepare the report.' },
+    { id: -101, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'system', stream: 'channel', level: 'error', message: 'Polling failed: network unavailable' },
+    { id: -102, timestamp: new Date(fixedNow).toISOString(), channel: 'webchat', direction: 'inbound', stream: 'channel', message: 'Internal message' },
+  ]
+  await service.persistChannelActivityEntries(entries)
+  await service.persistChannelActivityEntries(entries)
+  assert.deepEqual(ledger.map(entry => entry.id), [-100, -101])
+  assert.equal(service.summarizeGatewayActivity(entries).events.length, 2)
+})
+
+test('file event identities stay stable when the tail window grows', async () => {
+  let rows = [JSON.stringify({ time: '2026-06-30T08:04:00.000Z', subsystem: 'channels/telegram', direction: 'inbound', message: 'Please prepare the report.' })]
+  const { service } = createService({ client: { request: async () => ({ lines: rows }) } })
+  const first = await service.readExternalGatewayLogEntries(1)
+  rows = [JSON.stringify({ time: '2026-06-30T08:03:00.000Z', message: 'Earlier diagnostic' }), ...rows]
+  const expanded = await service.readExternalGatewayLogEntries(2)
+  assert.equal(expanded.find(entry => entry.channel === 'telegram')?.id, first[0]?.id)
+})
+
+test('structured Telegram messages keep long bodies and may mention internal UI names', () => {
+  const { service } = createService()
+  const body = `Please fix the webchat layout. ${'Full report details. '.repeat(100)}`
+  const entry = service.parseGatewayFileLogLine(JSON.stringify({ time: '2026-06-30T08:04:00.000Z', subsystem: 'channels/telegram', direction: 'inbound', text: body }), '/gateway.log')
+  assert.equal(entry?.message, body.trim())
+  assert.equal(service.summarizeGatewayActivity([entry!]).events.length, 1)
+})
+
+test('history normalization redacts legacy credentials without truncating stored message bodies', () => {
+  const { service } = createService()
+  const entry = service.normalizeGatewayLedgerEntry({ id: 44, timestamp: new Date(fixedNow).toISOString(), stream: 'channel', channel: 'telegram', direction: 'inbound', message: `${'Full report details. '.repeat(100)} token=secret-legacy` }, 0)
+  assert.ok(entry && entry.message.length > 640)
+  assert.doesNotMatch(entry.message, /secret-legacy/u)
 })
 
 test('pushGatewayLog suppresses routine approval polling diagnostics', () => {

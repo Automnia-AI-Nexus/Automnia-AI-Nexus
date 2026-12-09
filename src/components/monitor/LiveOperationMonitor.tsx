@@ -5,14 +5,21 @@ import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { PauseIcon } from '@phosphor-icons/react/dist/csr/Pause'
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { memo, useCallback, useId, useMemo, useState } from 'react'
+import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentActivityEvent, AgentOperationState, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
-import { clearRuntimeMonitor, restartGatewayRuntime, runRuntimeDoctor, runRuntimeDoctorRepair, stopCronShift, updateCronShift, useRuntimeCronJobs } from '../../hooks/useRuntimeStatus'
-import type { DoctorFinding, DoctorRun, GatewayChannelActivity, GatewayLogEntry, RuntimeCronJob, RuntimeMonitorClearResult, RuntimeStatus } from '../../hooks/useRuntimeStatus'
+import { clearRuntimeMonitor, restartGatewayRuntime, runRuntimeDoctor, runRuntimeDoctorRepair, stopCronShift, runCronShift, updateCronShift, useRuntimeCronJobs } from '../../hooks/useRuntimeStatus'
+import type { DoctorFinding, DoctorRun, GatewayLogEntry, RuntimeCronJob, RuntimeMonitorClearResult, RuntimeStatus } from '../../hooks/useRuntimeStatus'
 import { agentPortraitSrc } from '../../utils/portrait'
-import { useChannelActivitySettings } from '../settings/channelActivitySettings'
+import { GatewayActivityCard } from './GatewayActivityCard'
+import { CronJobEditDialog } from './CronJobEditDialog'
+import type { CronEditPatch } from './cronEditState'
+import './gateway-workspace.css'
 import { isRuntimeMonitorEntryVisible, useRuntimeMonitorClearCutoffMs } from '../../hooks/runtimeMonitorClear'
 import { projectGatewayLogEntriesForSurface } from '../../utils/gatewayActivityPresentation'
 import {
@@ -93,21 +100,6 @@ function formatRuntimeTime(ts: string | null | undefined): string {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 }
 
-function formatCronRemaining(ts: string | null | undefined): string {
-  if (!ts) return 'Not scheduled'
-  const endMs = Date.parse(ts)
-  if (Number.isNaN(endMs)) return 'Time unavailable'
-  const remainingMs = endMs - Date.now()
-  if (remainingMs <= 0) return 'Ending now'
-  const totalMinutes = Math.max(1, Math.ceil(remainingMs / 60_000))
-  const days = Math.floor(totalMinutes / 1440)
-  const hours = Math.floor((totalMinutes % 1440) / 60)
-  const minutes = totalMinutes % 60
-  if (days) return `In ${days} day${days === 1 ? '' : 's'}${hours ? ` ${hours}h` : ''}`
-  if (hours) return `In ${hours}h${minutes ? ` ${minutes}m` : ''}`
-  return `In ${minutes} minute${minutes === 1 ? '' : 's'}`
-}
-
 function formatCronCadence(value: string | null | undefined): string {
   const clean = value?.trim()
   if (!clean) return 'Schedule unavailable'
@@ -120,7 +112,8 @@ function formatCronCadence(value: string | null | undefined): string {
 
 function formatCronStatus(value: string | null | undefined): string {
   const normalized = value?.trim().toLowerCase()
-  if (normalized === 'active' || normalized === 'running') return 'Running'
+  if (normalized === 'active') return 'Scheduled'
+  if (normalized === 'running') return 'Running'
   if (normalized === 'paused') return 'Paused'
   if (normalized === 'completed' || normalized === 'complete') return 'Complete'
   if (normalized === 'failed' || normalized === 'error') return 'Needs attention'
@@ -136,15 +129,11 @@ function formatCronSource(value: string | null | undefined): string {
 }
 
 function cronJobDisplayTime(job: RuntimeCronJob): string | null | undefined {
-  return job.source === 'control-center' ? job.endsAt || job.nextRunAt : job.nextRunAt || job.endsAt
+  return job.nextRunAt || (job.scheduleKind === 'at' ? job.endsAt : null)
 }
 
-function cronJobTimeLabel(job: RuntimeCronJob): string {
-  return job.source === 'control-center' && job.endsAt ? 'Ends' : 'Next run'
-}
-
-function shortSessionId(sessionId: string): string {
-  return sessionId.length > 12 ? `${sessionId.slice(0, 8)}...` : sessionId
+function cronJobTimeLabel(): string {
+  return 'Next run'
 }
 
 function compactRuntimeText(value: string, max = 110): string {
@@ -213,30 +202,6 @@ function cronMissionInfo(job: RuntimeCronJob, agentName: string, timingLabel: st
   ].filter(Boolean).join('\n')
 
   return { title, summary, fullDescription }
-}
-
-type CronScheduleKind = 'every' | 'cron' | 'at'
-
-function cronEditableScheduleKind(job: RuntimeCronJob): CronScheduleKind {
-  return job.scheduleKind === 'cron' || job.scheduleKind === 'at' || job.scheduleKind === 'every' ? job.scheduleKind : 'every'
-}
-
-function normalizeEveryScheduleForInput(value: string): string {
-  const clean = value.trim().toLowerCase().replace(/^every\s+/, '').replace(/\s+/g, ' ')
-  const compact = clean.replace(/\s+/g, '')
-  if (/^\d+[smhdw]$/.test(compact)) return compact
-  const match = clean.match(/^(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|w|week|weeks)$/)
-  if (!match) return value.trim()
-  const unit = match[2]
-  const normalizedUnit = unit.startsWith('s') ? 's' : unit.startsWith('m') ? 'm' : unit.startsWith('h') ? 'h' : unit.startsWith('d') ? 'd' : 'w'
-  return `${match[1]}${normalizedUnit}`
-}
-
-function cronEditableScheduleValue(job: RuntimeCronJob): string {
-  const kind = cronEditableScheduleKind(job)
-  if (kind === 'cron') return (job.scheduleLabel && job.scheduleLabel !== 'cron' ? job.scheduleLabel : job.every) || ''
-  if (kind === 'at') return job.nextRunAt || job.endsAt || ''
-  return normalizeEveryScheduleForInput(job.every || job.scheduleLabel || '')
 }
 
 function clampMetric(value: number) {
@@ -726,463 +691,37 @@ function DoctorPanel({
   )
 }
 
-const CronJobCard = memo(function CronJobCard({
-  job,
-  agentById,
-  onPause,
-  onEdit,
-  pausing,
-}: {
+const GATEWAY_CRON_PAGE_SIZE = 8
+
+const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit, onRun, busy, running }: {
   job: RuntimeCronJob
   agentById: Map<string, OpenClawAgent>
   onPause: (job: RuntimeCronJob) => void
   onEdit: (job: RuntimeCronJob) => void
-  pausing: boolean
+  onRun: (job: RuntimeCronJob) => void
+  busy: boolean
+  running: boolean
 }) {
-  const agent = agentById.get(job.agent)
+  const agentName = agentById.get(job.agent)?.name || job.agent
   const timing = cronJobDisplayTime(job)
-  const timingLabel = cronJobTimeLabel(job)
-  const timingValue = timing ? formatCronRemaining(timing) : formatCronCadence(job.every)
-  const model = job.model || 'default'
-  const status = job.status || 'active'
-  const statusLabel = formatCronStatus(status)
-  const agentName = agent?.name || job.agent
+  const timingLabel = cronJobTimeLabel()
+  const timingValue = timing ? formatRuntimeDateTime(timing) : 'Awaiting scheduler'
   const missionInfo = cronMissionInfo(job, agentName, timingLabel, timing, timingValue)
+  const status = running ? 'running' : job.status || 'active'
+  const manageable = job.source !== 'system-cron'
   return (
-    <div
-      className="dy-cron-job-card relative flex min-h-16 flex-col gap-2 px-3 py-2.5 text-[12px] leading-tight transition"
-      data-state={status}
-      data-ui-revision="cron-job-v2"
-      title={`${formatCronSource(job.source)} ${job.cronId}`}
-    >
-      {job.source !== 'system-cron' && (
-        <div className="dy-cron-job-actions absolute right-3 top-3 inline-flex items-center gap-1">
-          <IconButton
-            onClick={() => onEdit(job)}
-            title={`Edit schedule for ${job.name}`}
-            aria-label={`Edit schedule for ${job.name}`}
-            size="compact"
-            variant="quiet"
-            className="dy-cron-action-button dy-cron-edit-button inline-flex items-center justify-center"
-            icon={<PencilSimpleIcon className="dy-phosphor" aria-hidden="true" />}
-          />
-          <IconButton
-            disabled={pausing}
-            onClick={() => onPause(job)}
-            title={`Pause ${job.name}`}
-            aria-label={`Pause scheduled run ${job.name}`}
-            size="compact"
-            variant="danger"
-            className="dy-cron-action-button dy-cron-pause-button inline-flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-50"
-            icon={<PauseIcon className="dy-phosphor" weight="bold" aria-hidden="true" />}
-          />
-        </div>
-      )}
-
-      <div className="dy-cron-job-header min-w-0 pr-16">
-        <span className="dy-cron-job-glyph" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="7.5" />
-            <path d="M12 7.7v4.8l3.2 1.8" />
-            <path d="M7 3.8 4.8 6M17 3.8 19.2 6" />
-          </svg>
-        </span>
-        <div className="dy-cron-job-title-block min-w-0">
-          <div className="dy-cron-job-meta-row flex min-w-0 flex-wrap items-center gap-1.5">
-            <Badge className="dy-cron-status-badge rounded-none border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[11px] font-semibold uppercase text-slate-300" data-state={status} tone={status === 'active' ? 'success' : 'neutral'} size="micro">
-              {statusLabel}
-            </Badge>
-            <span className="dy-cron-job-source">{formatCronSource(job.source)}</span>
-          </div>
-          <div className="dy-cron-job-title-row flex min-w-0 flex-wrap items-center gap-1.5">
-            <p className="truncate text-[12px] font-bold text-slate-100">{missionInfo.title}</p>
-          </div>
-          <p className="dy-cron-job-subtitle mt-0.5 truncate text-[12px] text-slate-400">{job.name} · Run {shortSessionId(job.cronId)}</p>
-        </div>
+    <article className="gw-job" data-cron-job data-state={status}>
+      <div className="gw-job__header">
+        <div className="gw-job__heading"><span className="gw-job__glyph"><ClockIcon size={17} aria-hidden="true" /></span><div><h4 title={missionInfo.title}>{missionInfo.title}</h4><p>{agentName}<span aria-hidden="true"> · </span>{formatCronSource(job.source)}</p></div></div>
+        <span className="gw-job__status" data-state={status === 'running' ? 'running' : job.lastError ? 'error' : status}>{job.lastError && status !== 'running' ? 'Needs attention' : formatCronStatus(status)}</span>
       </div>
-      <div className="dy-cron-job-details grid min-w-0 grid-cols-2 gap-1.5 text-[12px] text-slate-400 sm:grid-cols-4">
-        <span className="dy-session-meta-chip" title={agentName}><span>Owner</span><strong>{agentName}</strong></span>
-        <span className="dy-session-meta-chip" title={formatCronCadence(job.every)}><span>Cadence</span><strong>{formatCronCadence(job.every)}</strong></span>
-        <span className="dy-session-meta-chip"><span>{timingLabel}</span><strong>{timingValue}</strong></span>
-        <span className="dy-session-meta-chip" title={model}><span>Model</span><strong>{model === 'default' ? 'Default model' : model}</strong></span>
-      </div>
-      <div
-        className="dy-cron-mission-info dy-cron-instruction-chip dy-cron-description-panel"
-        data-full-description={missionInfo.fullDescription}
-        title={missionInfo.fullDescription}
-        tabIndex={0}
-      >
-        <span>What this run does</span>
-        <strong>{missionInfo.summary}</strong>
-      </div>
-    </div>
-  )
-})
-
-function CronJobEditDialog({
-  job,
-  agentById,
-  saving,
-  onClose,
-  onSave,
-}: {
-  job: RuntimeCronJob
-  agentById: Map<string, OpenClawAgent>
-  saving: boolean
-  onClose: () => void
-  onSave: (job: RuntimeCronJob, payload: {
-    name: string
-    scheduleKind: CronScheduleKind
-    schedule: string
-    message: string
-    messageMode: 'message' | 'system-event'
-  }) => Promise<void>
-}) {
-  const titleId = useId()
-  const [name, setName] = useState(job.name || '')
-  const [scheduleKind, setScheduleKind] = useState<CronScheduleKind>(() => cronEditableScheduleKind(job))
-  const [schedule, setSchedule] = useState(() => cronEditableScheduleValue(job))
-  const [message, setMessage] = useState(job.message || '')
-  const [error, setError] = useState('')
-  const agent = agentById.get(job.agent)
-  const agentName = agent?.name || job.agent
-  const messageEditable = !/^command$/i.test(job.payloadKind || '')
-  const scheduleHelp = scheduleKind === 'every'
-    ? 'Examples: 10m, 1h, 2d, or 1w.'
-    : scheduleKind === 'cron'
-      ? 'Enter a five- or six-field cron expression.'
-      : 'Enter an ISO timestamp or a relative value such as 20m.'
-  const canSave = Boolean(name.trim() && schedule.trim() && (!messageEditable || message.trim()) && !saving)
-
-  return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="presentation">
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="dy-cron-edit-dialog flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden border border-white/10 bg-[#070707] shadow-2xl shadow-black/70"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!canSave) return
-          setError('')
-          void onSave(job, {
-            name: name.trim(),
-            scheduleKind,
-            schedule: schedule.trim(),
-            message: message.trim(),
-            messageMode: job.session === 'main' ? 'system-event' : 'message',
-          }).catch((saveError) => {
-            setError(saveError instanceof Error ? saveError.message : String(saveError))
-          })
-        }}
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-3">
-          <div className="min-w-0">
-            <h2 id={titleId} className="truncate text-[13px] font-bold text-white">Edit scheduled run</h2>
-            <p className="mt-1 truncate text-[12px] text-slate-400">{agentName} · Run {shortSessionId(job.cronId)}</p>
-          </div>
-          <IconButton
-            onClick={onClose}
-            disabled={saving}
-            icon={<XIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />}
-            variant="quiet"
-            size="compact"
-            className="dy-cron-action-button inline-flex h-8 w-8 items-center justify-center border border-white/10 text-slate-300 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-            title="Close schedule editor"
-            aria-label="Close schedule editor"
-          />
-        </div>
-
-        <div className="grid min-h-0 gap-3 overflow-auto p-4">
-          <label className="grid gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-300">
-            Name
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              className="border border-white/10 bg-black px-3 py-2 text-[12px] font-semibold normal-case tracking-normal text-white outline-none transition focus:border-cyan-300/50"
-            />
-          </label>
-
-          <div className="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)]">
-            <label className="grid gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-300">
-              Schedule type
-              <select
-                value={scheduleKind}
-                onChange={(event) => setScheduleKind(event.target.value as CronScheduleKind)}
-                className="border border-white/10 bg-black px-3 py-2 text-[12px] font-semibold normal-case tracking-normal text-white outline-none transition focus:border-cyan-300/50"
-              >
-                <option value="every">Every</option>
-                <option value="cron">Cron</option>
-                <option value="at">At</option>
-              </select>
-            </label>
-            <label className="grid gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-300">
-              Run frequency
-              <input
-                value={schedule}
-                onChange={(event) => setSchedule(event.target.value)}
-                className="border border-white/10 bg-black px-3 py-2 font-mono text-[12px] normal-case tracking-normal text-white outline-none transition focus:border-cyan-300/50"
-                placeholder={scheduleKind === 'cron' ? '0 12 * * 5' : scheduleKind === 'at' ? '2026-06-22T12:00:00-04:00' : '1h'}
-              />
-              <span className="text-[12px] normal-case tracking-normal text-slate-400">{scheduleHelp}</span>
-            </label>
-          </div>
-
-          <label className="grid gap-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-300">
-            Instructions
-            <textarea
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              disabled={!messageEditable}
-              rows={8}
-              className="min-h-40 resize-y border border-white/10 bg-black px-3 py-2 text-[12px] leading-relaxed normal-case tracking-normal text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-300/50 disabled:cursor-not-allowed disabled:opacity-60"
-              placeholder={messageEditable ? 'Describe what this scheduled run should do.' : 'This command schedule does not have editable run instructions.'}
-            />
-          </label>
-
-          {error && (
-            <div className="border border-rose-300/20 bg-rose-300/[0.06] px-3 py-2 text-[11px] text-rose-100" role="alert">
-              {error}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 px-4 py-3">
-          <Button
-            onClick={onClose}
-            disabled={saving}
-            variant="secondary"
-            size="compact"
-            className="border border-white/10 bg-white/[0.03] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-slate-300 transition hover:border-white/20 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={!canSave}
-            variant="primary"
-            size="compact"
-            className="border border-cyan-300/25 bg-cyan-300/[0.08] px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-cyan-100 transition hover:border-cyan-300/45 hover:bg-cyan-300/[0.12] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? 'Saving schedule' : 'Save schedule'}
-          </Button>
-        </div>
-      </form>
-    </div>
-  )
-}
-
-type GatewayActivityDisplay = {
-  label: string
-  summary: string
-  detail: string
-  raw: string
-}
-
-const CHANNEL_DISPLAY_NAMES: Record<string, string> = {
-  clawtalk: 'ClawTalk',
-  discord: 'Discord',
-  googlechat: 'Google Chat',
-  imessage: 'iMessage',
-  matrix: 'Matrix',
-  mattermost: 'Mattermost',
-  msteams: 'Teams',
-  signal: 'Signal',
-  slack: 'Slack',
-  sms: 'SMS',
-  telegram: 'Telegram',
-  whatsapp: 'WhatsApp',
-}
-
-const INTERNAL_GATEWAY_CHANNELS = new Set(['agent', 'chat', 'control-ui', 'cron', 'gateway', 'internal', 'tui', 'webchat'])
-
-function gatewayActivityToken(text: string, key: string): string {
-  const match = text.match(new RegExp(`\\b${key}=("[^"]*"|\\S+)`, 'iu'))
-  return match?.[1]?.replace(/^"|"$/g, '').trim() || ''
-}
-
-function gatewayActivityChannelLabel(channel: string): string {
-  const normalized = channel.trim().toLowerCase()
-  return CHANNEL_DISPLAY_NAMES[normalized] || normalized.replace(/[-_]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) || 'Channel'
-}
-
-function gatewayActivitySourcePrefix(message: string): { prefix: string; text: string } {
-  const match = message.match(/^\[([^\]]+)\]\s*(.*)$/u)
-  return match ? { prefix: match[1].trim(), text: match[2].trim() } : { prefix: '', text: message.trim() }
-}
-
-function gatewayActivitySpoolLabel(spool: string): string {
-  if (!spool) return ''
-  const normalized = spool.replace(/\\/g, '/')
-  const spoolName = normalized.split('/').filter(Boolean).pop() || spool
-  const account = spoolName.match(/^ingress-spool-(.+)$/iu)?.[1]?.replace(/[-_]+/g, ' ')
-  return account && account !== 'default'
-    ? `Connected to the ${account} inbox.`
-    : `Connected to the inbox.`
-}
-
-function humanReadableChannelDetail(value: string): string {
-  const cleaned = value
-    .replace(/\b(?:channel|outcome|duration|sessionKey|scope|mode|model|token)=("[^"]*"|\S+)/giu, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+([,.;])/g, '$1')
-    .trim()
-  if (!cleaned) return 'No message details were captured.'
-  if (/^(?:message )?(?:received|sent|delivered|processed)(?:\.)?$/iu.test(cleaned)) return 'No message details were captured.'
-  return compactRuntimeText(cleaned, 420)
-}
-
-function gatewayActivityDisplay(event: GatewayChannelActivity): GatewayActivityDisplay {
-  const { prefix, text } = gatewayActivitySourcePrefix(event.message)
-  const raw = text || event.message
-  const compactRaw = compactRuntimeText(raw, 220)
-  const channel = gatewayActivityChannelLabel(event.channel)
-  const sourceDetail = prefix ? `Connected through ${prefix}.` : ''
-  const spool = gatewayActivityToken(raw, 'spool')
-  const outcome = gatewayActivityToken(raw, 'outcome').toLowerCase()
-  const duration = gatewayActivityToken(raw, 'duration')
-  const error = gatewayActivityToken(raw, 'error')
-
-  if (/\b(?:isolated\s+)?polling ingress started\b/iu.test(raw)) {
-    return {
-      label: 'Ready',
-      summary: `${channel} is ready to receive messages`,
-      detail: [sourceDetail, gatewayActivitySpoolLabel(spool) || 'Waiting for incoming messages.'].filter(Boolean).join(' '),
-      raw,
-    }
-  }
-
-  if (/\b(?:isolated\s+)?polling ingress stopped\b/iu.test(raw)) {
-    return {
-      label: 'Paused',
-      summary: `${channel} is no longer listening`,
-      detail: [sourceDetail, spool ? gatewayActivitySpoolLabel(spool) : 'Incoming messages are not being checked right now.'].filter(Boolean).join(' '),
-      raw,
-    }
-  }
-
-  if (/\bpolling ingress\b/iu.test(raw) && /\b(?:error|failed|failure)\b/iu.test(raw)) {
-    return {
-      label: 'Needs attention',
-      summary: `${channel} could not stay connected`,
-      detail: humanReadableChannelDetail(error || compactRaw),
-      raw,
-    }
-  }
-
-  if (/^message processed:\s+channel=/iu.test(raw)) {
-    const processedChannel = gatewayActivityChannelLabel(gatewayActivityToken(raw, 'channel') || event.channel)
-    const failed = outcome === 'error' || outcome === 'failed' || /\boutcome=(?:error|failed)\b/iu.test(raw)
-    const durationText = duration ? `Completed in ${duration}.` : ''
-    return {
-      label: failed ? 'Needs attention' : 'Processed',
-      summary: failed ? `${processedChannel} message could not be processed` : `${processedChannel} message was processed`,
-      detail: [durationText, error ? `Details: ${humanReadableChannelDetail(error)}` : '', sourceDetail].filter(Boolean).join(' ') || humanReadableChannelDetail(compactRaw),
-      raw,
-    }
-  }
-
-  if (event.direction === 'outbound' || /\b(?:reply sent|sent to|send ok|outbound send ok|sendMessage|message sent|delivered)\b/iu.test(raw)) {
-    const failed = event.level === 'error' || /\b(?:send|delivery|outbound)\b.{0,40}\b(?:failed|failure|error)\b/iu.test(raw)
-    const delivered = !failed && /\bdelivered\b/iu.test(raw)
-    return {
-      label: failed ? 'Needs attention' : delivered ? 'Delivered' : 'Sent',
-      summary: failed ? `${channel} message could not be sent` : `${channel} message ${delivered ? 'delivered' : 'sent'}`,
-      detail: humanReadableChannelDetail(compactRaw),
-      raw,
-    }
-  }
-
-  if (event.direction === 'inbound' || /\b(?:received|incoming|inbound|getUpdates|webhook)\b/iu.test(raw)) {
-    return {
-      label: 'Received',
-      summary: `${channel} message received`,
-      detail: humanReadableChannelDetail(compactRaw),
-      raw,
-    }
-  }
-
-  return {
-    label: event.direction === 'system' ? 'System' : event.direction === 'outbound' ? 'Sent' : 'Received',
-    summary: `${channel} activity recorded`,
-    detail: [humanReadableChannelDetail(compactRaw), sourceDetail].filter(Boolean).join(' '),
-    raw,
-  }
-}
-
-const GatewayActivityLine = memo(function GatewayActivityLine({ event }: { event: GatewayChannelActivity }) {
-  const display = gatewayActivityDisplay(event)
-  const channelLabel = gatewayActivityChannelLabel(event.channel)
-  const sourceLabel = event.agentId ? `${channelLabel} · ${event.agentId}` : channelLabel
-  const channelMark = channelLabel.slice(0, 2).toUpperCase()
-  return (
-    <article className="dy-gateway-activity-line dy-gateway-event-card" data-direction={event.direction} title={display.raw}>
-      <span className="dy-channel-activity-avatar" data-direction={event.direction} aria-hidden="true">{channelMark}</span>
-      <div className="dy-gateway-activity-copy">
-        <div className="dy-gateway-event-meta">
-          <span className="dy-gateway-event-source" title={sourceLabel}>{sourceLabel}</span>
-          <span className="dy-gateway-direction-label">{display.label}</span>
-          <time className="dy-gateway-event-time" dateTime={event.timestamp}>{formatRuntimeTime(event.timestamp)}</time>
-        </div>
-        <p className="dy-gateway-event-message">{display.summary}</p>
-        {display.detail && display.detail !== display.summary && <p className="dy-gateway-event-detail">{display.detail}</p>}
+      <p className="gw-job__summary">{missionInfo.summary}</p>
+      <div className="gw-job__timing"><span><ClockIcon size={13} aria-hidden="true" />{job.scheduleKind === 'at' ? 'One time' : formatCronCadence(job.every)}</span><span title={timing ? new Date(timing).toLocaleString() : undefined}>{timingLabel}<strong>{timingValue}</strong></span></div>
+      <div className="gw-job__footer">
+        <details className="gw-job__details"><summary>Run details</summary><dl><div><dt>Schedule</dt><dd>{job.scheduleLabel || job.every}{job.timezone ? ` · ${job.timezone}` : ''}</dd></div><div><dt>Model</dt><dd>{job.model || 'Default model'}</dd></div>{job.source === 'control-center' && job.endsAt && <div><dt>Shift ends</dt><dd>{formatRuntimeDateTime(job.endsAt)}</dd></div>}<div><dt>Run ID</dt><dd>{job.cronId}</dd></div></dl><pre>{job.message || missionInfo.fullDescription}</pre>{job.lastError && <p className="gw-job__error">{job.lastError}</p>}</details>
+        {manageable ? <div className="gw-job__actions"><IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} /></div> : <span className="gw-readonly">Managed by your system</span>}
       </div>
     </article>
-  )
-})
-
-// The Gateway overview is an operational snapshot, not an archival log. Keep
-// its mounted DOM strictly bounded; the Logs view and Settings activity feed
-// remain available for longer history.
-const GATEWAY_ACTIVITY_RENDER_LIMIT = 12
-const GATEWAY_CRON_PAGE_SIZE = 8
-const EMPTY_GATEWAY_ACTIVITY_EVENTS: GatewayChannelActivity[] = []
-
-const GatewayActivityCard = memo(function GatewayActivityCard({ activity }: { activity: RuntimeStatus['gateway']['activity'] | undefined }) {
-  const { retentionLimit, autoTrim } = useChannelActivitySettings()
-  const allEvents = activity?.events || EMPTY_GATEWAY_ACTIVITY_EVENTS
-  const requestedLimit = autoTrim ? retentionLimit : 100
-  const publicEvents = useMemo(() => allEvents.filter(event => !INTERNAL_GATEWAY_CHANNELS.has(event.channel.trim().toLowerCase())), [allEvents])
-  const events = useMemo(() => publicEvents.slice(0, Math.min(GATEWAY_ACTIVITY_RENDER_LIMIT, requestedLimit)), [publicEvents, requestedLimit])
-  const eventSummary = events.length < publicEvents.length
-    ? `Showing the latest ${events.length} of ${publicEvents.length} updates`
-    : 'Showing the latest updates'
-  const lastEvent = activity?.lastEventAt ? formatRuntimeTime(activity.lastEventAt) : 'No updates yet'
-  return (
-    <section className="dy-monitor-card dy-channel-activity-card dy-gateway-feed-card" aria-labelledby="channel-activity-title">
-      <div className="dy-channel-activity-header">
-        <div className="dy-channel-activity-heading">
-          <span className="dy-channel-activity-heading-mark" aria-hidden="true">
-            <img src="/icons/channel-activity-header.png" alt="" width="96" height="96" decoding="async" draggable="false" />
-          </span>
-          <div>
-            <h3 id="channel-activity-title">Channel Traffic</h3>
-          </div>
-        </div>
-        <div className="dy-channel-activity-status" data-state={activity?.active ? 'active' : 'quiet'}>
-          <div className="dy-channel-activity-status-copy">
-            <strong>{activity?.active ? 'Streaming' : 'Idle'}</strong>
-            <span>Last update: {lastEvent}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="dy-channel-activity-stats" aria-label="Message flow summary">
-        <div className="dy-channel-activity-stat" data-direction="inbound"><span>Received</span><strong>{activity?.inboundCount || 0}</strong><small>incoming messages</small></div>
-        <div className="dy-channel-activity-stat" data-direction="outbound"><span>Sent</span><strong>{activity?.outboundCount || 0}</strong><small>outbound activity</small></div>
-        <div className="dy-channel-activity-stat" data-direction="system"><span>Updates</span><strong>{events.length}</strong><small>{events.length === 1 ? 'update' : 'updates'}</small></div>
-      </div>
-
-      <div className="dy-channel-activity-feed-head">
-        <div><strong>Latest updates</strong><span>{eventSummary}</span></div>
-        <span className="dy-channel-activity-count">{events.length} {events.length === 1 ? 'update' : 'updates'}</span>
-      </div>
-      <div className={`dy-monitor-stream-box dy-gateway-event-list ${events.length ? '' : 'dy-gateway-event-list-empty'}`} role="log" aria-live="off" aria-label="Latest message updates">
-        {events.map((event) => <GatewayActivityLine key={`${event.id}-${event.timestamp}`} event={event} />)}
-        {!events.length && <div className="dy-monitor-empty dy-channel-activity-empty"><strong>No messages yet</strong><span>New channel messages will appear here as they arrive.</span></div>}
-      </div>
-    </section>
   )
 })
 
@@ -1198,10 +737,10 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   onRefresh: () => void
 }) {
   const gateway = status?.gateway
-  const { jobs: listedCronJobs, error: listedCronError, ready: listedCronReady, refresh: refreshCronJobs } = useRuntimeCronJobs(8_000)
+  const { jobs: listedCronJobs, error: listedCronError, ready: listedCronReady, loading: cronLoading, refresh: refreshCronJobs } = useRuntimeCronJobs(8_000)
   const activeCronJobs = useMemo(() => {
     const seen = new Set<string>()
-    const sourceJobs = listedCronReady && !listedCronError ? listedCronJobs : status?.shifts?.active || []
+    const sourceJobs = listedCronReady && (!listedCronError || listedCronJobs.length) ? listedCronJobs : status?.shifts?.active || []
     return sourceJobs.filter((job) => {
       // Keep system-owned scheduler entries out of the user-facing schedule list.
       if (job.systemOwned === true) return false
@@ -1211,18 +750,20 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
       return true
     })
   }, [listedCronError, listedCronJobs, listedCronReady, status?.shifts?.active])
-  const cronSyncError = status?.shifts?.error || (listedCronError && !status?.shifts?.active?.length ? listedCronError : '')
+  const cronSyncError = listedCronError || (!listedCronReady ? status?.shifts?.error : '')
   const activeCronCount = listedCronReady && !listedCronError ? activeCronJobs.length : status?.shifts?.activeCount ?? activeCronJobs.length
   const manageableCronJobs = useMemo(() => activeCronJobs.filter((job) => job.source !== 'system-cron'), [activeCronJobs])
   const cronListTruncated = activeCronCount > activeCronJobs.length
-  const cronCadences = useMemo(() => Array.from(new Set(activeCronJobs.map((job) => job.every).filter(Boolean))), [activeCronJobs])
+  const [cronSearch, setCronSearch] = useState('')
+  const [cronSource, setCronSource] = useState('')
+  const filteredCronJobs = useMemo(() => activeCronJobs.filter(job => (!cronSource || job.source === cronSource) && `${job.name} ${job.agent} ${agentById.get(job.agent)?.name || ''} ${job.message} ${job.every}`.toLowerCase().includes(cronSearch.trim().toLowerCase())), [activeCronJobs, cronSearch, cronSource, agentById])
   const [cronPage, setCronPage] = useRememberedState('monitor-cron-page', 0)
-  const cronPageCount = Math.max(1, Math.ceil(activeCronJobs.length / GATEWAY_CRON_PAGE_SIZE))
-  const visibleCronPage = Math.min(cronPage, cronPageCount - 1)
+  const cronPageCount = Math.max(1, Math.ceil(filteredCronJobs.length / GATEWAY_CRON_PAGE_SIZE))
+  const visibleCronPage = Math.max(0, Math.min(cronPage, cronPageCount - 1))
   const visibleCronStart = visibleCronPage * GATEWAY_CRON_PAGE_SIZE
   const visibleCronJobs = useMemo(
-    () => activeCronJobs.slice(visibleCronStart, visibleCronStart + GATEWAY_CRON_PAGE_SIZE),
-    [activeCronJobs, visibleCronStart],
+    () => filteredCronJobs.slice(visibleCronStart, visibleCronStart + GATEWAY_CRON_PAGE_SIZE),
+    [filteredCronJobs, visibleCronStart],
   )
   const activity = gateway?.activity
   const startupPhaseDiagnostics = gateway?.startup?.phaseDiagnostics
@@ -1231,6 +772,9 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   const [cronCancelConfirm, setCronCancelConfirm] = useState(false)
   const [cronEditJob, setCronEditJob] = useState<RuntimeCronJob | null>(null)
   const [cronEditKey, setCronEditKey] = useState('')
+  const [cronRunKey, setCronRunKey] = useState('')
+  const cronActionLock = useRef(false)
+  const cronBusy = Boolean(cronCancelKey || cronEditKey || cronRunKey)
   const [actionError, setActionError] = useState('')
   const [runtimeNotice, setRuntimeNotice] = useState('')
   const localSessionNeedsReconnect = /\bauth(?:entication)?(?:\s+required)?\b|\bauth_required\b|\blocal runtime session needs to reconnect\b/i.test(error)
@@ -1238,10 +782,12 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     return manageableCronJobs.slice(0, 3).map((job) => `${job.name} (${job.agent})`).join(', ')
   }, [manageableCronJobs])
   const pauseCronJob = useCallback(async (job: RuntimeCronJob) => {
+    if (cronActionLock.current) return
     if (job.source === 'system-cron') {
       setRuntimeNotice('System crontab jobs must be managed outside OpenClaw.')
       return
     }
+    cronActionLock.current = true
     setCronCancelConfirm(false)
     setCronCancelKey(job.id)
     setActionError('')
@@ -1250,15 +796,17 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
       await stopCronShift(job.id)
       setRuntimeNotice(`Paused scheduled run ${job.name}.`)
       onRefresh()
-      void refreshCronJobs()
+      await refreshCronJobs()
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'The scheduled run could not be paused.')
     } finally {
       setCronCancelKey('')
+      cronActionLock.current = false
     }
   }, [onRefresh, refreshCronJobs])
   const pauseAllCronJobs = async (jobs = manageableCronJobs) => {
-    if (!jobs.length || cronCancelKey) return
+    if (!jobs.length || cronActionLock.current) return
+    cronActionLock.current = true
     setCronCancelConfirm(false)
     setCronCancelKey('__all__')
     setActionError('')
@@ -1279,12 +827,13 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     } finally {
       // Refresh partial successes too, so already-paused jobs do not look active.
       onRefresh()
-      void refreshCronJobs()
+      await refreshCronJobs()
       setCronCancelKey('')
+      cronActionLock.current = false
     }
   }
   const requestCancelAllCronJobs = () => {
-    if (!manageableCronJobs.length || cronCancelKey === '__all__') return
+    if (!manageableCronJobs.length || cronActionLock.current) return
     setActionError('')
     setRuntimeNotice('')
     if (manageableCronJobs.length > 1) {
@@ -1298,6 +847,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     setRuntimeNotice('Scheduled runs remain active.')
   }
   const editCronJob = useCallback((job: RuntimeCronJob) => {
+    if (cronActionLock.current) return
     setCronCancelConfirm(false)
     setCronEditJob(job)
     setActionError('')
@@ -1305,35 +855,52 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   }, [])
   const saveCronJobEdit = async (
     job: RuntimeCronJob,
-    payload: { name: string; scheduleKind: CronScheduleKind; schedule: string; message: string; messageMode: 'message' | 'system-event' },
+    payload: CronEditPatch,
   ) => {
-    if (cronEditKey) return
+    if (cronActionLock.current) throw new Error('Wait for the current scheduled run action to finish.')
+    cronActionLock.current = true
     setCronEditKey(job.id)
     setActionError('')
     setRuntimeNotice('')
     try {
       await updateCronShift({ shiftId: job.id, ...payload })
-      setRuntimeNotice(`Updated scheduled run ${payload.name}.`)
+      setRuntimeNotice(`Updated scheduled run ${payload.name || job.name}.`)
       setCronEditJob(null)
       onRefresh()
-      void refreshCronJobs()
-      window.setTimeout(() => {
-        onRefresh()
-        void refreshCronJobs()
-      }, 1200)
+      await refreshCronJobs()
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'The scheduled run could not be updated.')
       throw error
     } finally {
       setCronEditKey('')
+      cronActionLock.current = false
     }
   }
+  const triggerCronJob = useCallback(async (job: RuntimeCronJob) => {
+    if (cronActionLock.current) return
+    cronActionLock.current = true
+    setCronRunKey(job.id)
+    setActionError('')
+    setRuntimeNotice(`Running ${job.name}…`)
+    try {
+      await runCronShift(job.id)
+      setRuntimeNotice(`Finished scheduled run ${job.name}.`)
+    } catch (runError) {
+      setRuntimeNotice('')
+      setActionError(runError instanceof Error ? runError.message : 'The scheduled run could not be started.')
+    } finally {
+      onRefresh()
+      await refreshCronJobs()
+      setCronRunKey('')
+      cronActionLock.current = false
+    }
+  }, [onRefresh, refreshCronJobs])
   const refreshAll = useCallback(() => {
     onRefresh()
     void refreshCronJobs()
   }, [onRefresh, refreshCronJobs])
   return (
-    <div className="dy-gateway-panel grid gap-3">
+    <div className="dy-gateway-panel gw-gateway-panel grid gap-3">
       {error && (
         <div
           className="dy-monitor-alert rounded-none border border-rose-400/15 bg-rose-400/[0.04] px-4 py-3 text-[11px] leading-relaxed text-rose-200/90"
@@ -1358,21 +925,22 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
       )}
       {actionError && (
         <div
-          className="dy-monitor-alert rounded-none border border-rose-400/15 bg-rose-400/[0.04] px-4 py-3 text-[11px] leading-relaxed text-rose-200/90"
-          data-tone="rose"
+          className="gw-action-notice"
+          data-tone="error"
           role="alert"
         >
-          Scheduled run action failed: {actionError}
+          <span>Scheduled run action failed: {actionError}</span>
+          <button type="button" className="gw-icon-button" aria-label="Dismiss schedule error" onClick={() => setActionError('')}><XIcon size={14} aria-hidden="true" /></button>
         </div>
       )}
       {runtimeNotice && (
         <div
-          className="dy-monitor-alert rounded-none border border-cyan-400/15 bg-cyan-400/[0.04] px-4 py-3 text-[11px] leading-relaxed text-cyan-100/85"
-          data-tone="cyan"
+          className="gw-action-notice"
           role="status"
           aria-live="polite"
         >
-          {runtimeNotice}
+          <span>{runtimeNotice}</span>
+          <button type="button" className="gw-icon-button" aria-label="Dismiss schedule notice" onClick={() => setRuntimeNotice('')}><XIcon size={14} aria-hidden="true" /></button>
         </div>
       )}
       {cronCancelConfirm && manageableCronJobs.length > 0 && (
@@ -1440,107 +1008,21 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
         </section>
       )}
 
-      <div className="dy-gateway-layout">
+      <div className="gw-layout">
         <GatewayActivityCard activity={activity} />
-
-          <div className="dy-monitor-card dy-cron-jobs-card flex min-h-0 flex-col self-stretch rounded-none border border-white/[0.04] bg-white/[0.015] p-3">
-            <div className="dy-cron-panel-header">
-              <div className="dy-cron-panel-title">
-                <div className="dy-cron-panel-heading">
-                  <span className="dy-cron-panel-heading-mark" aria-hidden="true">
-                    <img src="/icons/automated-jobs-generated.png" alt="" width="96" height="96" decoding="async" draggable="false" />
-                  </span>
-                  <div>
-                    <h3>Automated Jobs</h3>
-                  </div>
-                </div>
-              </div>
-              <div className="dy-cron-panel-summary flex items-center gap-2">
-                <span className="dy-cron-active-count text-[12px] font-semibold uppercase tracking-[0.10em] text-slate-400"><i aria-hidden="true" />{cronSyncError ? 'Status unavailable' : `${activeCronCount} running`}</span>
-                {cronCadences.length > 0 && (
-                  <span className="dy-cron-cadence-badge hidden rounded-none border border-white/[0.06] bg-white/[0.025] px-2 py-0.5 text-[11px] font-semibold text-slate-300 sm:inline-flex" title={cronCadences.join(', ')}>
-                    {cronCadences.slice(0, 2).map(formatCronCadence).join(' · ')}
-                  </span>
-                )}
-                {manageableCronJobs.length > 0 && (
-                  <Button
-                    disabled={cronCancelKey === '__all__'}
-                    onClick={requestCancelAllCronJobs}
-                    title={`Pause ${cronListTruncated ? 'the loaded' : 'all'} ${manageableCronJobs.length} scheduled runs`}
-                    variant="danger"
-                    size="compact"
-                    className="dy-cron-cancel-button rounded-none border border-rose-300/15 bg-rose-300/[0.035] px-2 py-1 text-[12px] font-semibold uppercase tracking-[0.10em] text-rose-100 transition hover:border-rose-300/30 hover:bg-rose-300/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {cronCancelKey === '__all__' ? 'Pausing…' : cronListTruncated ? 'Pause loaded' : 'Pause all'}
-                  </Button>
-                )}
-              </div>
-            </div>
-            <div className={`dy-monitor-stream-box dy-cron-job-list min-h-0 flex-1 overflow-auto rounded-none border border-white/[0.04] bg-black/25 shadow-inner shadow-black/20 ${activeCronJobs.length ? '' : 'dy-cron-stream-empty'}`}>
-              {visibleCronJobs.map((job) => (
-                <CronJobCard
-                  key={job.id}
-                  job={job}
-                  agentById={agentById}
-                  onPause={pauseCronJob}
-                  onEdit={editCronJob}
-                  pausing={cronCancelKey === job.id || cronCancelKey === '__all__'}
-                />
-              ))}
-              {cronPageCount > 1 && (
-                <div className="dy-cron-list-footer">
-                  <span className="dy-cron-pagination" role="group" aria-label="Scheduled run pages">
-                    <Button
-                      onClick={() => setCronPage((page) => Math.max(0, Math.min(page, cronPageCount - 1) - 1))}
-                      disabled={visibleCronPage === 0}
-                      variant="quiet"
-                      size="compact"
-                      className="dy-cron-page-arrow"
-                      aria-label="Previous scheduled runs"
-                      title="Previous scheduled runs"
-                    >
-                      ‹
-                    </Button>
-                    <span className="dy-cron-page-indicator px-1 text-[11px] tabular-nums text-slate-400" aria-live="polite" aria-atomic="true">
-                      Page {visibleCronPage + 1} of {cronPageCount}
-                    </span>
-                    <Button
-                      onClick={() => setCronPage((page) => Math.min(cronPageCount - 1, page + 1))}
-                      disabled={visibleCronPage >= cronPageCount - 1}
-                      variant="quiet"
-                      size="compact"
-                      className="dy-cron-page-arrow"
-                      aria-label="Next scheduled runs"
-                      title="Next scheduled runs"
-                    >
-                      ›
-                    </Button>
-                  </span>
-                </div>
-              )}
-              {!activeCronJobs.length && cronSyncError && (
-                <div className="dy-monitor-empty dy-session-empty-state dy-cron-empty-state py-6 text-center text-[12px] font-medium text-amber-100/80" role="alert">
-                  <strong>Scheduled runs are unavailable.</strong>
-                  <span>We could not read the scheduler right now.</span>
-                  <Button onClick={refreshAll} variant="secondary" size="compact" className="mt-3">Try again</Button>
-                </div>
-              )}
-              {!activeCronJobs.length && !cronSyncError && (
-                <div className="dy-monitor-empty dy-session-empty-state dy-cron-empty-state py-6 text-center text-[12px] font-medium text-slate-400">
-                  <span className="dy-cron-empty-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M6 4.7v2.8M18 4.7v2.8M4.8 9.7h14.4" />
-                      <path d="M5.7 6.4h12.6A1.7 1.7 0 0 1 20 8.1v10.2a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18.3V8.1a1.7 1.7 0 0 1 1.7-1.7Z" />
-                      <path d="M12 12.2v3.2l2.2 1.3" />
-                    </svg>
-                  </span>
-                  <strong>No scheduled runs.</strong>
-                  <span>Enabled automations will appear here when they are ready.</span>
-                </div>
-              )}
-            </div>
+        <section className="gw-surface gw-schedules" aria-labelledby="gateway-schedules-title">
+          <header className="gw-section-head">
+            <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={19} aria-hidden="true" /></span><div><h3 id="gateway-schedules-title">Scheduled runs</h3><p>{activeCronCount} {activeCronCount === 1 ? 'schedule' : 'schedules'} · {activeCronJobs.filter(job => job.status === 'running').length} running now</p></div></div>
+            <div className="gw-heading-actions"><button type="button" className="gw-icon-button" onClick={refreshAll} disabled={cronLoading || cronBusy} aria-label="Refresh scheduled runs" title="Refresh scheduled runs"><ArrowsClockwiseIcon size={16} className={cronLoading ? 'gw-spin' : ''} aria-hidden="true" /></button>{manageableCronJobs.length > 0 && <button type="button" className="gw-text-button" disabled={cronBusy} onClick={requestCancelAllCronJobs}>{cronCancelKey === '__all__' ? 'Pausing…' : cronListTruncated ? 'Pause loaded' : 'Pause all'}</button>}</div>
+          </header>
+          <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">OpenClaw</option><option value="system-cron">System</option></select></div>
+          {cronSyncError && <div className="gw-inline-notice" role="status">Schedule sync is unavailable.{activeCronJobs.length > 0 ? ' Showing the last available schedules.' : ''}<button type="button" onClick={refreshAll}>Retry</button></div>}
+          <div className="gw-job-list" aria-busy={cronLoading && !listedCronReady}>
+            {visibleCronJobs.map(job => <CronJobCard key={job.id} job={job} agentById={agentById} onPause={pauseCronJob} onEdit={editCronJob} onRun={triggerCronJob} busy={cronBusy} running={cronRunKey === job.id} />)}
+            {!filteredCronJobs.length && <div className="gw-empty"><CalendarDotsIcon size={28} aria-hidden="true" /><strong>{!listedCronReady && cronLoading ? 'Loading schedules…' : cronSearch || cronSource ? 'No matching schedules' : cronSyncError ? 'Schedules are unavailable' : 'Nothing scheduled yet'}</strong><p>{cronSearch || cronSource ? 'Try a different search or source.' : cronSyncError ? 'Retry when your gateway is connected.' : 'Create a recurring task from an agent to see its schedule here.'}</p>{(cronSearch || cronSource) ? <button type="button" className="gw-text-button" onClick={() => { setCronSearch(''); setCronSource(''); setCronPage(0) }}>Clear filters</button> : !cronSyncError && listedCronReady ? <button type="button" className="gw-text-button" onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))}>Open agents</button> : null}</div>}
           </div>
-
+          <footer className="gw-list-footer"><span>{filteredCronJobs.length ? `${visibleCronStart + 1}–${Math.min(visibleCronStart + GATEWAY_CRON_PAGE_SIZE, filteredCronJobs.length)} of ${filteredCronJobs.length}` : '0 schedules'}</span><div role="group" aria-label="Scheduled run pages"><button type="button" className="gw-page-button" disabled={visibleCronPage === 0} onClick={() => setCronPage(Math.max(0, visibleCronPage - 1))} aria-label="Previous scheduled runs">‹</button><span className="gw-page-indicator" aria-live="polite">Page {visibleCronPage + 1} of {cronPageCount}</span><button type="button" className="gw-page-button" disabled={visibleCronPage >= cronPageCount - 1} onClick={() => setCronPage(visibleCronPage + 1)} aria-label="Next scheduled runs">›</button></div></footer>
+        </section>
       </div>
     </div>
   )

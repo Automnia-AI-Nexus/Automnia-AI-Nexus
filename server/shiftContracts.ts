@@ -7,6 +7,7 @@ export type Shift = {
   every: string
   scheduleKind?: 'every' | 'cron' | 'at'
   scheduleLabel?: string
+  timezone?: string
   durationMinutes: number
   message: string
   model?: string

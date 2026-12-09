@@ -94,6 +94,7 @@ export type ApiErrorCode =
   | 'recruit_failed'
   | 'shift_command_failed'
   | 'shift_operation_failed'
+  | 'shift_busy'
   | 'skill_command_failed'
   | 'skill_integrity_limit'
   | 'skill_install_confirmation_required'

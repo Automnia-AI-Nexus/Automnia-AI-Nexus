@@ -58,3 +58,23 @@ test('Gateway activity feed uses a small default window', async () => {
 
   assert.deepEqual(requestedLimits, [48])
 })
+
+test('channel scope uses filtered durable pages while Settings remains on its lightweight snapshot', async () => {
+  let syncs = 0
+  let snapshotReads = 0
+  const queries: unknown[] = []
+  const service = createGatewayActivityFeedService({
+    readGatewayLedgerSnapshot: async () => { snapshotReads++; return { entries: [], restart: null, recentRestarts: [] } },
+    readChannelHistory: async (limit, query) => { queries.push({ limit, ...query }); return { entries: [], nextCursor: 's:100' } },
+    syncChannelHistory: async () => { syncs++ },
+    dedupeGatewayLogEntries: entries => entries,
+    isRuntimeMonitorEntryVisible: () => true,
+  })
+  await service.getGatewayActivityFeed()
+  assert.equal(syncs, 0)
+  const head = await service.getGatewayActivityFeed(50, { channel: 'telegram' })
+  await service.getGatewayActivityFeed(50, { before: head.nextCursor! })
+  assert.equal(syncs, 1)
+  assert.equal(snapshotReads, 1)
+  assert.deepEqual(queries, [{ limit: 50, channel: 'telegram' }, { limit: 50, before: 's:100' }])
+})

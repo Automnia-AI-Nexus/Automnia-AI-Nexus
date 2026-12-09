@@ -367,6 +367,7 @@ function normalizeCronEveryEditInput(value: string): string | null {
 }
 
 export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
+  const cronMutations = new Set<string>()
   const {
     activeShifts,
     clearShiftRuntimeState,
@@ -388,7 +389,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
   const updateActiveShiftFromCronEdit = (
     shift: Shift | undefined,
-    patch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; message?: string },
+    patch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; timezone?: string; message?: string },
   ) => {
     if (!shift) return
     const next: Shift = {
@@ -397,6 +398,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       ...(patch.schedule ? { every: patch.schedule } : {}),
       ...(patch.scheduleKind ? { scheduleKind: patch.scheduleKind } : {}),
       ...(patch.schedule ? { scheduleLabel: patch.schedule } : {}),
+      ...(patch.timezone ? { timezone: patch.timezone } : {}),
       ...(patch.message ? { message: patch.message } : {}),
     }
     activeShifts.set(shift.id, next)
@@ -843,6 +845,8 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'OS system crontab entries are read-only in Control Center')
     }
 
+    if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run is being updated. Try again once it finishes.')
+    cronMutations.add(cronId)
     try {
       const result = listedJob?.systemOwned
         ? null
@@ -864,6 +868,8 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiSuccess(res, { shiftId: parsed.data.shiftId, cronId })
     } catch (error) {
       return apiFailure(res, 502, 'shift_command_failed', 'Failed to stop shift', String(error))
+    } finally {
+      cronMutations.delete(cronId)
     }
   })
 
@@ -887,10 +893,12 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'System-owned monitor jobs cannot be manually triggered here')
     }
 
+    if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run already has an operation in progress.')
+    cronMutations.add(cronId)
     try {
       const result = await runOpenClaw(
         ['cron', 'run', cronId, '--wait', '--expect-final', '--wait-timeout', '120s', '--timeout', '120000'],
-        120_000,
+        130_000,
       )
       if (result.code !== 0) {
         throw new Error(result.stderr || result.stdout || 'Failed to run cron job')
@@ -899,6 +907,8 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiSuccess(res, { shiftId: parsed.data.shiftId, cronId, status: 'completed' })
     } catch (error) {
       return apiFailure(res, 502, 'shift_operation_failed', 'Failed to run cron job', String(error))
+    } finally {
+      cronMutations.delete(cronId)
     }
   })
 
@@ -909,6 +919,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       scheduleKind: z.enum(['every', 'cron', 'at']).optional(),
       schedule: z.string().min(1).max(240).optional(),
       message: z.string().min(1).max(50000).optional(),
+      timezone: z.string().trim().min(1).max(120).optional(),
       messageMode: z.enum(['message', 'system-event']).optional(),
     })
     const parsed = schema.safeParse(req.body)
@@ -916,6 +927,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
     const payload = parsed.data
     const shift = activeShifts.get(payload.shiftId)
+      || Array.from(activeShifts.values()).find(entry => entry.cronId === payload.shiftId.replace(/^cron:/u, '').trim())
     const cronId = shift?.cronId || payload.shiftId.replace(/^cron:/, '').trim()
     if (!isValidCronJobId(cronId)) {
       return apiFailure(res, 400, 'invalid_payload', 'Invalid cron job id')
@@ -929,7 +941,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     }
 
     const args = ['cron', 'edit', cronId]
-    const updatePatch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; message?: string } = {}
+    const updatePatch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; timezone?: string; message?: string } = {}
 
     if (payload.name !== undefined) {
       const name = payload.name.trim()
@@ -962,10 +974,24 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
         if (!normalizedAt) {
           return apiFailure(res, 400, 'invalid_payload', 'Use a relative offset like +15m or an ISO-8601 timestamp like 2026-06-22T12:00:00Z.')
         }
+        if (!normalizedAt.startsWith('+') && Date.parse(normalizedAt) <= Date.now()) {
+          return apiFailure(res, 400, 'invalid_payload', 'Choose a future date and time for this run.')
+        }
         args.push('--at', normalizedAt)
         updatePatch.schedule = normalizedAt
       }
       updatePatch.scheduleKind = payload.scheduleKind
+    }
+
+    if (payload.timezone !== undefined) {
+      if ((payload.scheduleKind || listedJob?.scheduleKind || shift?.scheduleKind) !== 'cron') {
+        return apiFailure(res, 400, 'invalid_payload', 'A timezone can only be set for a cron expression.')
+      }
+      try { new Intl.DateTimeFormat('en', { timeZone: payload.timezone }).format() } catch {
+        return apiFailure(res, 400, 'invalid_payload', 'Use a valid IANA timezone, such as America/New_York or UTC.')
+      }
+      args.push('--tz', payload.timezone)
+      updatePatch.timezone = payload.timezone
     }
 
     if (payload.message !== undefined) {
@@ -973,7 +999,9 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       if (!message) {
         return apiFailure(res, 400, 'invalid_payload', 'Instruction message must be non-empty')
       }
-      args.push(payload.messageMode === 'system-event' ? '--system-event' : '--message', message)
+      if (listedJob?.payloadKind === 'command' || listedJob?.payloadKind === 'script') return apiFailure(res, 400, 'invalid_payload', 'Command and script payloads cannot be replaced with agent instructions.')
+      const messageMode = payload.messageMode || (listedJob?.payloadKind === 'systemEvent' || listedJob?.payloadKind === 'system-event' || (!listedJob?.payloadKind && (listedJob?.session === 'main' || shift?.session === 'main')) ? 'system-event' : 'message')
+      args.push(messageMode === 'system-event' ? '--system-event' : '--message', message)
       updatePatch.message = message
     }
 
@@ -981,6 +1009,9 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'No cron job changes supplied')
     }
 
+    if (listedJob?.systemOwned) return apiFailure(res, 400, 'invalid_payload', 'System-owned jobs cannot be edited here.')
+    if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run is being updated. Try again once it finishes.')
+    cronMutations.add(cronId)
     try {
       const result = await runOpenClaw(args, 60000)
       if (result.code !== 0) {
@@ -992,12 +1023,16 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiSuccess(res, { shiftId: payload.shiftId, cronId, shift: updated || null })
     } catch (error) {
       return apiFailure(res, 502, 'shift_command_failed', 'Failed to update cron job', String(error))
+    } finally {
+      cronMutations.delete(cronId)
     }
   })
 
   app.get('/api/shifts', async (_req, res) => {
     try {
-      await sweepExpiredMissionCronJobs('shifts endpoint mission cron expiry sweep').catch(() => undefined)
+      // Expiry already runs on its own coalesced sweep. A read must not wait
+      // behind multiple 45-second disable commands while the gateway recovers.
+      void sweepExpiredMissionCronJobs('shifts endpoint mission cron expiry sweep').catch(() => undefined)
       const cronJobs = listActiveCronJobViews()
       return apiSuccess(res, {
         shifts: cronJobs.active,

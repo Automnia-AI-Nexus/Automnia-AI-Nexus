@@ -13,29 +13,21 @@ export function SettingsActivityLog() {
         <div className="dui-channel-activity-preferences__copy">
           <span>Recent activity</span>
           <strong id="channel-activity-preferences-title">Activity history</strong>
-          <p>Choose how many recent updates appear in Monitor.</p>
+          <p>Choose the message page size in Monitor. Older messages stay available through history navigation.</p>
         </div>
         <div className="dui-channel-activity-preferences__controls">
           <label>
-            <span><strong>Visible updates</strong><small>Number of recent items to show</small></span>
+            <span><strong>Messages per page</strong><small>Search and browse across all saved pages</small></span>
             <select
-              value={channelActivitySettings.retentionLimit}
+              value={channelActivitySettings.autoTrim ? channelActivitySettings.retentionLimit : 100}
               onChange={(event) => saveChannelActivitySettings({
                 ...channelActivitySettings,
                 retentionLimit: Number(event.target.value) as typeof channelActivitySettings.retentionLimit,
+                autoTrim: true,
               })}
             >
-              {CHANNEL_ACTIVITY_RETENTION_OPTIONS.map((option) => <option key={option} value={option}>Show {option} updates</option>)}
+              {CHANNEL_ACTIVITY_RETENTION_OPTIONS.map((option) => <option key={option} value={option}>{option} messages per page</option>)}
             </select>
-          </label>
-          <label className="dui-channel-activity-preferences__toggle">
-            <span><strong>Remove older updates automatically</strong><small>Keeps the activity list within your chosen limit</small></span>
-            <input
-              type="checkbox"
-              checked={channelActivitySettings.autoTrim}
-              onChange={(event) => saveChannelActivitySettings({ ...channelActivitySettings, autoTrim: event.target.checked })}
-            />
-            <i aria-hidden="true" />
           </label>
         </div>
       </section>

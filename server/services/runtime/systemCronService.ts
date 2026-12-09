@@ -14,6 +14,7 @@ export type SystemCronServiceOptions = {
   now?: () => number
   readCrontab?: () => string
   redactSensitiveText?: (value: string) => string
+  cacheMs?: number
 }
 
 function isCronField(value: string): boolean {
@@ -96,6 +97,9 @@ function systemCronId(entry: SystemCronEntry, index: number): string {
 export function createSystemCronService(options: SystemCronServiceOptions = {}) {
   const platform = options.platform || process.platform
   const now = options.now || Date.now
+  const startedAt = new Date(now()).toISOString()
+  const cacheMs = Math.max(0, options.cacheMs ?? 30_000)
+  let cache: { at: number; jobs: RuntimeCronJobSummary[] } | null = null
   const redactSensitiveText = options.redactSensitiveText || ((value: string) => value)
   const readCrontab = options.readCrontab || (() => {
     if (platform === 'win32') return ''
@@ -109,8 +113,9 @@ export function createSystemCronService(options: SystemCronServiceOptions = {}) 
 
   function listJobs(): RuntimeCronJobSummary[] {
     if (platform === 'win32') return []
-    const startedAt = new Date(now()).toISOString()
-    return parseSystemCrontab(readCrontab()).map((entry, index) => {
+    const readAt = now()
+    if (cache && readAt - cache.at < cacheMs) return cache.jobs
+    const jobs: RuntimeCronJobSummary[] = parseSystemCrontab(readCrontab()).map((entry, index) => {
       const comment = cleanComment(entry.comment)
       const name = comment || fallbackJobName(entry.command)
       const message = redactSensitiveText(entry.command)
@@ -133,6 +138,8 @@ export function createSystemCronService(options: SystemCronServiceOptions = {}) 
         lastError: null,
       }
     })
+    cache = { at: readAt, jobs }
+    return jobs
   }
 
   return { listJobs }

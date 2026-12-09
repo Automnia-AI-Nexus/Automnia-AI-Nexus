@@ -141,12 +141,12 @@ assert.match(
 )
 assert.match(
   recruitModal,
-  /Connect \$\{selectedProviderAuth\.label \|\| selectedProviderAuth\.provider\} before running Auto Forge\./,
+  /Connect \$\{selectedProviderAuth\.label \|\| selectedProviderAuth\.provider\} before generating instructions\./,
   'Recruit Auto Forge must block inference with a connect-provider prompt when model auth is missing',
 )
 assert.match(
   recruitModal,
-  /title=\{`Connect \$\{selectedProviderAuth\.label \|\| selectedProviderAuth\.provider\} authentication`\}/,
+  /className="dui-recruit-auth-notice"[\s\S]*onClick=\{\(\) => setAuthModalProvider\(selectedProviderAuth\)\}>Connect provider/,
   'Recruit flow must expose a connect-provider auth button near missing model credentials',
 )
 
