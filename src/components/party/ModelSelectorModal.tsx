@@ -4,7 +4,7 @@ import { Button } from '../ui/Button'
 import { FormFeedback } from '../ui/FormFeedback'
 import { ProviderAuthModal } from '../auth/ProviderAuthModal'
 import type { ThinkingLevel } from '../../types/nexus'
-import { apiErrorMessage, apiRequest } from '../../api/client'
+import { apiErrorMessage } from '../../api/client'
 import {
   authKindForProvider,
   authLabelForProvider,
@@ -13,34 +13,18 @@ import {
   saveProviderApiKey,
   type AuthProviderStatus,
 } from '../../api/providerAuth'
-import { isSelectableModelId } from '../../utils/modelGrouping'
 import { ModelPicker } from '../models/ModelPicker'
 import {
   AUTOMNIA_CREDITS_MODEL_ID,
-  AUTOMNIA_RELAY_MODEL_IDS,
-  AUTOMNIA_RELAY_MODEL_LABELS,
-  automniaRelayModelLabel,
-  isAutomniaCreditsModelId,
   isAutomniaCreditsModelSelectionRoute,
-  isAutomniaFrontierModelId,
   isAutomniaFrontierEligibleTier,
-  isAutomniaProModelId,
   resolveAgentRoutePresentation,
   resolveLicenseEntitlement,
 } from '../../utils/licenseEntitlement'
 import { useLicense } from '../../context/useLicense'
 
-export interface AvailableModel {
-  id: string
-  alias: string
-  provider: string
-  name: string
-}
-
-const isOpenAiCodexSubscriptionModel = (modelId: string) => {
-  const [, model = ''] = modelId.trim().split('/')
-  return /^gpt-(?:5|6)(?:\.\d+)?(?:-[a-z0-9][a-z0-9.-]*)?$/i.test(model)
-}
+export type { AvailableModel } from './modelSelectorCatalog'
+import { cachedModelSelectorModels, fetchModelSelectorModels, mergeSelectedModelOptions, isAllowedAutomniaHostedModel, isAutomniaPaidTierModel, isOpenAiCodexSubscriptionModel, type AvailableModel } from './modelSelectorCatalog'
 
 interface ModelSelectorModalProps {
   isOpen: boolean
@@ -53,37 +37,7 @@ interface ModelSelectorModalProps {
   onSave: (primary: string, fallbacks: string[], thinking: ThinkingLevel) => Promise<void>
 }
 
-const AUTOMNIA_MODEL_OPTIONS: AvailableModel[] = AUTOMNIA_RELAY_MODEL_IDS.map((id) => ({
-  id,
-  alias: AUTOMNIA_RELAY_MODEL_LABELS[id],
-  provider: 'automnia-cloud',
-  name: AUTOMNIA_RELAY_MODEL_LABELS[id],
-}))
 const REASONING_EFFORT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly ThinkingLevel[]
-const MODEL_SELECTOR_CACHE_MS = 5 * 60 * 1000
-const MODEL_SELECTOR_FETCH_TIMEOUT_MS = 8000
-
-let modelSelectorModelsCache: { value: AvailableModel[]; expiresAt: number } | null = null
-let modelSelectorModelsRequest: Promise<AvailableModel[]> | null = null
-
-const isAvailableModel = (value: unknown): value is AvailableModel => {
-  if (!value || typeof value !== 'object') return false
-  const entry = value as Partial<AvailableModel>
-  return typeof entry.id === 'string' && typeof entry.alias === 'string' && typeof entry.provider === 'string' && typeof entry.name === 'string'
-}
-
-const safeAvailableModels = (value: unknown): AvailableModel[] =>
-  Array.isArray(value) ? value.filter(isAvailableModel).filter((model) => isSelectableModelId(model.id)) : []
-
-const modelOptionFromId = (modelId: string): AvailableModel | null => {
-  const id = modelId.trim()
-  if (!id) return null
-  const [rawProvider = '', ...modelParts] = id.split('/')
-  const provider = isOpenAiCodexSubscriptionModel(id) ? 'openai' : rawProvider || 'model'
-  const name = modelParts.join('/') || id
-  const managedName = provider.toLowerCase() === 'automnia-cloud' ? automniaRelayModelLabel(id) : name
-  return { id, alias: managedName, provider, name: managedName }
-}
 
 function modelBrief(modelId: string): { title: string; description: string; tone: string } | null {
   const normalized = modelId.toLowerCase()
@@ -147,56 +101,6 @@ function modelBrief(modelId: string): { title: string; description: string; tone
   return null
 }
 
-const isAutomniaPaidTierModel = (modelId: string) =>
-  isAutomniaFrontierModelId(modelId) || isAutomniaProModelId(modelId)
-
-const isAllowedAutomniaHostedModel = (modelId: string, frontierAllowed: boolean) =>
-  isAutomniaCreditsModelId(modelId) || (frontierAllowed && isAutomniaPaidTierModel(modelId))
-
-export const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: string[], creditsOnly = false, frontierAllowed = false) => {
-  const merged = new Map<string, AvailableModel>()
-  const allowedCatalog = creditsOnly
-    ? [
-        ...AUTOMNIA_MODEL_OPTIONS.filter((model) => isAllowedAutomniaHostedModel(model.id, frontierAllowed)),
-        ...catalog.filter((model) => isAllowedAutomniaHostedModel(model.id, frontierAllowed)),
-      ]
-    : catalog.filter((model) => frontierAllowed || !isAutomniaPaidTierModel(model.id))
-  const seededCatalog = creditsOnly ? allowedCatalog : catalog
-  for (const model of seededCatalog) {
-    if (model.id.trim() && isSelectableModelId(model.id)) merged.set(model.id, model)
-  }
-  for (const selectedId of creditsOnly
-    ? selectedIds.filter((modelId) => isAllowedAutomniaHostedModel(modelId, frontierAllowed))
-    : selectedIds.filter((modelId) => frontierAllowed || !isAutomniaPaidTierModel(modelId))) {
-    if (!isSelectableModelId(selectedId)) continue
-    const synthetic = modelOptionFromId(selectedId)
-    if (synthetic && !merged.has(synthetic.id)) merged.set(synthetic.id, synthetic)
-  }
-  return Array.from(merged.values())
-}
-
-export async function fetchModelSelectorModels() {
-  const cached = modelSelectorModelsCache && modelSelectorModelsCache.expiresAt > Date.now() ? modelSelectorModelsCache.value : null
-  if (cached) return cached
-  if (modelSelectorModelsRequest) return modelSelectorModelsRequest
-
-  modelSelectorModelsRequest = apiRequest<{ models?: unknown; error?: string; detail?: string }>('/api/models/available?background=0', {
-    timeoutMs: MODEL_SELECTOR_FETCH_TIMEOUT_MS,
-  })
-    .then((result) => {
-      if (!result.ok) throw new Error(apiErrorMessage(result.error))
-      const payload = result.data
-      const models = safeAvailableModels(payload.models)
-      modelSelectorModelsCache = { value: models, expiresAt: Date.now() + MODEL_SELECTOR_CACHE_MS }
-      return models
-    })
-    .finally(() => {
-      modelSelectorModelsRequest = null
-    })
-
-  return modelSelectorModelsRequest
-}
-
 export function ModelSelectorModal({
   isOpen,
   agentId,
@@ -230,7 +134,7 @@ export function ModelSelectorModal({
   const authRefreshKeyRef = useRef('')
 
   const fetchModels = useCallback(async () => {
-    const cached = modelSelectorModelsCache && modelSelectorModelsCache.expiresAt > Date.now() ? modelSelectorModelsCache.value : null
+    const cached = cachedModelSelectorModels()
     if (cached) setModels(cached)
     setLoading(!cached && !currentModel)
     try {
@@ -247,7 +151,7 @@ export function ModelSelectorModal({
       }
     } catch (error) {
       if (!currentModel) setStatus(`Failed to load models: ${error}`)
-      setModels((current) => current.length ? current : modelSelectorModelsCache?.value || [])
+      setModels((current) => current.length ? current : cachedModelSelectorModels(true) || [])
     } finally {
       setLoading(false)
     }

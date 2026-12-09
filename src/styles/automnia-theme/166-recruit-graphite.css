@@ -38,7 +38,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] :is(.dui-
   background-image: none !important;
   box-shadow: none !important;
 }
-html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] :is(input:not([type="checkbox"]), textarea, select, .dui-recruit-choice-trigger, .dui-recruit-choice-menu, .dui-recruit-template-search) {
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] :is(input:not([type="checkbox"]):not([type="range"]), textarea, select, .dui-recruit-choice-trigger, .dui-recruit-choice-menu, .dui-recruit-template-search) {
   border-color: var(--border-strong) !important;
   border-radius: 3px !important;
   background: var(--surface-0) !important;
@@ -49,6 +49,28 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] :is(input
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-template-search input {
   border: 0 !important;
   background: transparent !important;
+}
+
+/* Range controls keep their own track; text-field chrome obscured the thumb. */
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"] {
+  appearance: none !important; -webkit-appearance: none !important;
+  min-height: 28px !important; height: 28px !important; padding: 0 !important;
+  border: 0 !important; background: transparent !important; box-shadow: none !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px; border: 0 !important; border-radius: 999px;
+  background: linear-gradient(to right, var(--text-secondary) var(--dy-range-value), var(--border-strong) var(--dy-range-value)) !important;
+  box-shadow: none !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5px;
+  border: 1px solid var(--surface-0) !important; border-radius: 50%; background: var(--text-primary) !important; box-shadow: none !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-personality-depth input[type="range"]:focus-visible {
+  outline: 2px solid var(--focus-ring); outline-offset: 3px;
+}
+html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-style-settings-head small {
+  overflow: visible !important; white-space: normal !important; text-overflow: clip !important; line-height: 1.5;
 }
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] .dui-recruit-category-chips {
   display: grid !important;

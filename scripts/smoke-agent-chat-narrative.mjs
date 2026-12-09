@@ -22,6 +22,7 @@ await build({
     function Fixture() {
       const [events, setEvents] = useState([]);
       const [streaming, setStreaming] = useState(true);
+      const [writing, setWriting] = useState(false);
       const [restored, setRestored] = useState(false);
       window.narrate = (stream, data) => {
         const frame = projection.consume(stream, data);
@@ -31,13 +32,14 @@ await build({
         if (type.endsWith('started')) projection.boundary();
         setEvents(events => [...events,{id:crypto.randomUUID(),type,label:'Command activity',timestamp:new Date().toISOString(),rawSource:'fixture',surface:'chat',severity:'info',collapsed:true,dedupeKey:crypto.randomUUID(),payload:{toolId,toolName:'exec',command,toolOutput:output}}]);
       };
+      window.write = () => setWriting(true);
       window.finish = () => setStreaming(false);
       window.restore = () => setRestored(true);
       window.clear = () => { clearChatActivity(); setEvents([]); };
       return <main id="narrative-fixture"><p className="fixture-caption">AGENT CHAT · STREAM PREVIEW</p><article className="dy-command-message">
         <div className="fixture-identity"><span className="fixture-avatar">A</span><div><strong>Atlas</strong><small>Agent progress</small></div></div>
-        <AgentConversationWork key={restored?'restored':'live'} responseId="narrative-fixture" agentId="atlas" events={restored?[]:events} progressLines={[]} streaming={streaming} writing={false} agentName="Atlas" elapsed={12500}/>
-        {!streaming && <div className="fixture-final"><ResponseMarkdown text="The configuration is valid. I checked the startup logs and found the next step."/></div>}
+        <AgentConversationWork key={restored?'restored':'live'} responseId="narrative-fixture" agentId="atlas" events={restored?[]:events} progressLines={[]} streaming={streaming} writing={writing} agentName="Atlas" elapsed={12500}/>
+        {(writing || !streaming) && <div className="fixture-final"><ResponseMarkdown text="The configuration is valid. I checked the startup logs and found the next step."/></div>}
       </article></main>;
     }
     createRoot(document.getElementById('root')).render(<Fixture/>);
@@ -84,31 +86,48 @@ async function run() {
     await js(`window.narrate('thinking',${JSON.stringify({ itemId: 'reason-1', text: 'Compare the startup configuration with the latest failure.\n\n- Confirm the configured port.\n- Check the most recent startup log.' })})`)
     await js(`window.tool('command.started','command-1','Get-Content openclaw.json','')`)
     await wait(300)
-    assert.deepEqual(await js("Array.from(document.querySelector('.dy-conversation-work__feed').children).map(e=>e.classList[0])"), ['dy-conversation-work__narration','dy-reasoning-summary','dy-conversation-tool'])
-    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), false)
-    assert.equal(await js("document.querySelector('.dy-reasoning-summary__body')"), null, 'Collapsed summaries are not parsed or rendered')
-    await screenshot('live-collapsed.png')
-    await click('.dy-reasoning-summary__heading')
-    assert.equal(await js("document.querySelectorAll('.dy-reasoning-summary__body li').length"), 2)
-    await js(`window.narrate('thinking',${JSON.stringify({ itemId: 'reason-1', text: 'Compare the startup configuration with the latest failure.\n\n- Confirm the configured port.\n- Check the most recent startup log.\n\nThe configuration and runtime must refer to the same port.' })})`)
-    await wait()
-    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), true, 'Streaming preserves disclosure state')
-    await js(`window.tool('command.finished','command-1','Get-Content openclaw.json','Configuration loaded.');window.narrate('item',{kind:'preamble',itemId:'next',phase:'end',progressText:'The configuration is valid. I’ll inspect the latest startup failure next.'})`)
-    await wait(200)
-    await click('.dy-conversation-tool__summary')
-    await click('.dy-work-step > summary')
-    assert.match(await js("document.querySelector('.dy-work-step__content').textContent"), /Configuration loaded/)
-    await screenshot('live-expanded.png')
-    await js(`window.tool('command.started','pending','Get-Content gateway.log -Tail 30','');window.finish()`)
-    await wait(700)
-    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"), 2, 'Commentary remains directly in the completed conversation')
-    assert.equal(await js("document.querySelector('.dy-reasoning-summary').dataset.active"), 'false')
-    await click('.dy-conversation-tool:last-child > summary')
-    assert.equal(await js("document.querySelector('.dy-conversation-tool:last-child .dy-work-step').dataset.status"), 'unconfirmed', 'Stopped work never becomes a claimed success')
-    await js('window.restore()')
-    await wait()
-    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"), 2, 'Stored commentary restores in place')
-    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), false)
+    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"), 1);
+    assert.equal(await js("document.querySelector('.dy-work-timeline').open"), false);
+    assert.equal(await js("document.querySelector('.dy-work-timeline__body')"), null, 'History is lazy until opened');
+    await js("window.progressSlot = document.querySelector('.dy-conversation-work__narration'); true");
+    await screenshot('live-collapsed.png');
+    await click('.dy-work-timeline__heading');
+    assert.deepEqual(await js("[...document.querySelector('.dy-work-timeline__body').children].map(e=>e.classList[0])"), ['dy-work-timeline__commentary','dy-reasoning-summary','dy-work-group']);
+    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), false);
+    assert.equal(await js("document.querySelector('.dy-reasoning-summary__body')"), null);
+    await click('.dy-reasoning-summary__heading');
+    assert.equal(await js("document.querySelectorAll('.dy-reasoning-summary__body li').length"), 2);
+    await js(`window.narrate('thinking',${JSON.stringify({ itemId: 'reason-1', text: 'Compare the startup configuration with the latest failure.\n\n- Confirm the configured port.\n- Check the most recent startup log.\n\nThe configuration and runtime must refer to the same port.' })})`);
+    await wait();
+    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), true, 'Streaming preserves disclosure state');
+    await js(`window.tool('command.finished','command-1','Get-Content openclaw.json','Configuration loaded.');window.narrate('item',{kind:'preamble',itemId:'next',phase:'end',progressText:'The configuration is valid. I’ll inspect the latest startup failure next.'})`);
+    await wait(200);
+    assert.equal(await js("document.querySelector('.dy-conversation-work__narration') === window.progressSlot"), true, 'The next message updates the same DOM slot');
+    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"), 1);
+    assert.match(await js("window.progressSlot.textContent"), /configuration is valid/);
+    assert.doesNotMatch(await js("window.progressSlot.textContent"), /configuration first/);
+    await click('.dy-work-step > summary');
+    assert.match(await js("document.querySelector('.dy-work-step__content').textContent"), /Configuration loaded/);
+    await screenshot('live-expanded.png');
+    await js('window.write()');
+    await wait();
+    assert.equal(await js("document.querySelector('.dy-conversation-work__feed')"), null, 'Final streaming text replaces progress immediately');
+    await js(`window.tool('command.started','pending','Get-Content gateway.log -Tail 30','');window.finish()`);
+    await wait(700);
+    assert.equal(await js("document.querySelector('.dy-work-timeline').open"), false, 'Completion closes previously inspected history');
+    assert.equal(await js("document.querySelector('.dy-work-timeline__body')"), null);
+    await screenshot('completed-collapsed.png');
+    await click('.dy-work-timeline__heading');
+    assert.equal(await js("document.querySelectorAll('.dy-work-timeline__commentary').length"), 2, 'Earlier updates remain in history');
+    assert.equal(await js("document.querySelector('.dy-reasoning-summary').dataset.active"), 'false');
+    assert.equal(await js("[...document.querySelectorAll('.dy-work-step')].at(-1).dataset.status"), 'unconfirmed', 'Stopped work never becomes a claimed success');
+    assert.equal(await js("document.querySelector('.dy-work-step').open"), false, 'Nested tool details reset at completion');
+    await js('window.restore()');
+    await wait();
+    assert.equal(await js("document.querySelector('.dy-work-timeline').open"), false);
+    await click('.dy-work-timeline__heading');
+    assert.equal(await js("document.querySelectorAll('.dy-work-timeline__commentary').length"), 2, 'Stored history survives restoration');
+    assert.equal(await js("document.querySelector('.dy-reasoning-summary').open"), false);
     window.webContents.debugger.attach('1.3')
     await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
     await js("document.querySelector('.dy-reasoning-summary__heading').focus()")
@@ -125,7 +144,7 @@ async function run() {
     await wait()
     assert.equal(await js("document.querySelector('.dy-conversation-work').getAnimations({subtree:true}).filter(a=>a.playState==='running').length"), 0)
     assert.deepEqual(errors, [])
-    console.log(`PASS: chronological narration, lazy reasoning disclosure, streaming updates, tool I/O, retained commentary, cancellation state, restored history, keyboard, desktop/mobile layout, reduced motion. Screenshots: ${output}`)
+    console.log(`PASS: inline progress replacement, chronological history, lazy reasoning disclosure, final replacement, automatic collapse, tool I/O, cancellation state, restored history, keyboard, desktop/mobile layout, reduced motion. Screenshots: ${output}`)
   } catch (error) {
     console.error('Renderer messages:', errors)
     throw error

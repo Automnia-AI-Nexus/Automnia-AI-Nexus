@@ -143,7 +143,7 @@ const mergeSelectedModelOptions = (catalog: AvailableModel[], selectedIds: strin
         ...catalog.filter((model) => isAllowedAutomniaHostedModel(model.id, frontierAllowed)),
       ]
     : catalog.filter((model) => frontierAllowed || !isAutomniaPaidTierModel(model.id))
-  const seededCatalog = creditsOnly ? allowedCatalog : catalog
+  const seededCatalog = allowedCatalog
   for (const model of seededCatalog) {
     if (model.id.trim() && isSelectableModelId(model.id)) merged.set(model.id, model)
   }

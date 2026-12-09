@@ -49,7 +49,7 @@ await build({
     }
     createRoot(document.getElementById('root')).render(<Fixture/>);
   `, resolveDir: root, loader: 'tsx' },
-  bundle: true, outfile: path.join(output, 'fixture.js'), format: 'iife', jsx: 'automatic',
+  bundle: true, outfile: path.join(output, 'fixture.js'), format: 'iife', jsx: 'automatic', define: { 'import.meta.env': '{}' },
 })
 
 async function run() {
@@ -86,57 +86,27 @@ async function run() {
   try {
     await window.loadURL(`http://127.0.0.1:${server.address().port}`)
     await wait()
-    await js('window.showLongCommand()')
-    await new Promise(resolve => setTimeout(resolve,120))
-    const activeCommand = ".dy-conversation-tool[data-kind=commands][data-active=true]"
-    const early = await js(`document.querySelector('${activeCommand} .dy-conversation-tool__target').textContent`)
-    assert.ok(early.length > 0 && early.length < 130, 'Active command types in progressively')
-    assert.equal(await js("document.querySelector('.dy-conversation-work__feed').firstElementChild.dataset.kind"),'commands','The current command is at the top of the live feed')
-    await new Promise(resolve => setTimeout(resolve,2700))
-    window.setSize(390,920)
-    await wait()
-    const layout = await js(`(() => { const row=document.querySelector('${activeCommand}'); const code=row.querySelector('code'); const box=code.getBoundingClientRect(); return {text:code.textContent, width:code.clientWidth, scrollWidth:code.scrollWidth, height:box.height, lineHeight:parseFloat(getComputedStyle(code).lineHeight), label:row.querySelector('.dy-conversation-tool__label')?.textContent || '', icon:!!row.querySelector('svg'), caret:!!row.querySelector('.dy-conversation-tool__caret')}; })()`)
-    assert.match(layout.text,/finished checking the workspace/)
-    assert.ok(layout.scrollWidth <= layout.width + 1 && layout.height > layout.lineHeight * 1.5, 'Long commands wrap without clipping on narrow screens')
-    assert.equal(layout.label,'')
-    assert.ok(layout.icon && layout.caret, 'Command row shows a console icon and typing caret')
-    await screenshot('command-mobile.png')
-    await js('window.nextCommand()')
-    await new Promise(resolve => setTimeout(resolve,120))
-    const replacement = await js(`(() => {const row=document.querySelector('${activeCommand}');return {text:row.querySelector('code').textContent,title:row.querySelector('code').title,first:row.parentElement.firstElementChild===row};})()`)
-    assert.match(replacement.title,/A newer live command/,'The active command wins over a later completed command')
-    assert.ok(replacement.text.length < replacement.title.length && replacement.first,'The replacement starts typing at the top instead of appearing instantly')
-    await js("document.documentElement.dataset.duiMotion='reduced'")
-    await wait()
-    assert.match(await js(`document.querySelector('${activeCommand} code').textContent`),/A newer live command is running now/,'Reduced motion reveals the entire command immediately')
-    await js("delete document.documentElement.dataset.duiMotion")
-    await wait()
-    assert.match(await js(`document.querySelector('${activeCommand} code').textContent`),/A newer live command is running now/,'Re-enabling motion does not replay an already visible command')
-    await new Promise(resolve => setTimeout(resolve,600))
-    assert.match(await js(`document.querySelector('${activeCommand} code').textContent`),/A newer live command is running now/)
-    await js('window.resetEvents()')
-    window.setSize(1040,920)
-    await wait()
-    await js("document.documentElement.dataset.duiMotion='reduced'")
-    await wait()
-    assert.equal(await js("document.querySelector('.dy-work-timeline').open"),false)
-    assert.equal(await js("document.querySelectorAll('.dy-work-step').length"),0,'Tool output stays lazy')
-    assert.deepEqual(await js("[...document.querySelector('.dy-conversation-work__feed').children].map(e=>e.classList.contains('dy-conversation-work__narration')?'commentary':e.dataset.kind)"),['commentary','commands','commentary','browser'],'Live commentary and work retain their order')
-    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration [data-streaming=true]').length"),0,'Earlier commentary stops animating once tool work starts')
-    assert.equal(await js("document.querySelector('.dy-conversation-tool[data-kind=commands] .dy-conversation-tool__label')"),null)
-    assert.match(await js("document.querySelector('.dy-conversation-tool[data-kind=commands] .dy-conversation-tool__target').textContent"),/npm run build:client/)
-    await click('.dy-conversation-tool__summary')
-    await click('.dy-conversation-tool .dy-work-step > summary')
-    assert.match(await js("document.querySelector('.dy-conversation-tool .dy-work-step__content').textContent"),/Build completed successfully/)
-    await screenshot('live-details-desktop.png')
+    await js("document.documentElement.dataset.duiMotion='reduced'");
+    await wait();
+    assert.equal(await js("document.querySelector('.dy-work-timeline').open"),false);
+    assert.equal(await js("document.querySelectorAll('.dy-work-step').length"),0,'Tool output stays lazy');
+    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"),1);
+    assert.match(await js("document.querySelector('.dy-conversation-work__narration').textContent"),/layout is ready/);
+    await screenshot('live-conversation-desktop.png');
+    await click('.dy-work-timeline__heading');
+    assert.deepEqual(await js("[...document.querySelector('.dy-work-timeline__body').children].map(e=>e.classList.contains('dy-work-timeline__commentary')?'commentary':e.dataset.kind)"),['commentary','commands','commentary','browser'],'Expanded history retains chronological order');
+    await click('.dy-work-step > summary');
+    assert.match(await js("document.querySelector('.dy-work-step__content').textContent"),/Build completed successfully/);
+    await screenshot('live-details-desktop.png');
     await js('window.completeBrowser();window.failCommand()')
     await wait()
-    assert.equal(await js("document.querySelector('.dy-conversation-tool[data-kind=browser]').dataset.active"),'false','Tool completion stops its working state')
-    assert.match(await js("document.querySelector('.dy-conversation-tool__outcome[data-failed=true]').textContent"),/1 failed/)
+    assert.equal(await js("document.querySelector('.dy-work-group[data-kind=browser] .dy-work-step').dataset.status"),'done','Tool completion stops its working state');
+    assert.match(await js("document.querySelector('.dy-work-timeline__failure').textContent"),/1 failed/);
     await screenshot('live-conversation-desktop.png')
     await js('window.finish()')
     await wait()
-    assert.equal(await js("document.querySelector('.dy-conversation-work__feed')"),null,'The live feed settles into history on completion')
+    assert.equal(await js("document.querySelector('.dy-conversation-work__feed')"),null,'Final output replaces progress');
+    assert.equal(await js("document.querySelector('.dy-work-timeline').open"),false,'Completion closes inspected history')
     assert.match(await js("document.querySelector('.dy-work-timeline__current-text').textContent"),/Worked for 24s/)
     await screenshot('completed-conversation-desktop.png')
     await click('.dy-work-timeline__heading')
@@ -149,7 +119,9 @@ async function run() {
     await screenshot('completed-history-mobile.png')
     await js('window.restart();window.burst()')
     await wait()
-    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"),5,'Live projection stays bounded during bursts')
+    assert.equal(await js("document.querySelectorAll('.dy-conversation-work__narration').length"),1,'A burst replaces the same progress slot')
+    assert.match(await js("document.querySelector('.dy-conversation-work__narration').textContent"),/Progress update 11/);
+    await click('.dy-work-timeline__heading');
     assert.equal(await js("document.querySelectorAll('.dy-work-timeline__commentary').length"),14,'Full history retains every commentary update')
     assert.equal(await js("document.querySelector('.dy-conversation-work').getAnimations({subtree:true}).filter(a=>a.playState==='running').length"),0,'App reduced motion stops feed and status animation')
     await js("delete document.documentElement.dataset.duiMotion")
@@ -165,7 +137,7 @@ async function run() {
     assert.equal(await js("document.querySelectorAll('.dy-work-timeline__commentary').length"),14,'A restored renderer projection recovers saved session activity')
     assert.equal(await js("document.querySelectorAll('.dy-work-timeline .dy-work-step').length"),3,'Recovered history includes prior tool lifecycles')
     assert.deepEqual(errors,[])
-    console.log(`PASS: live chronology, lazy inline tool output, truthful running/failure states, completion, retained history, session recovery, bounded bursts, narrow layout and both reduced-motion settings. Screenshots: ${output}`)
+    console.log(`PASS: inline replacement, chronological history, lazy tool output, truthful running/failure states, completion, retained history, session recovery, bounded bursts, narrow layout and both reduced-motion settings. Screenshots: ${output}`)
   } finally {window.destroy();server.close();app.quit()}
 }
 

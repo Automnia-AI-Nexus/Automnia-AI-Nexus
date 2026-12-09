@@ -1358,8 +1358,10 @@ async function inspectRecruitMarkdownEditor(window, viewport) {
     "    const nextLabel = nextOption?.querySelector('strong')?.textContent?.trim() || ''",
     "    if (!nextOption || !nextLabel) return { present:false, reason:'recruit-class-choice-unavailable' }",
     "    const selectedOption = options.find(option => option.getAttribute('aria-selected') === 'true') || options[0]",
-    "    selectedOption.focus(); selectedOption.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true})); await wait(80)",
-    "    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true})); await wait(120)",
+    "    selectedOption.focus(); selectedOption.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}))",
+    "    await waitFor(() => document.activeElement === nextOption, 1500)",
+    "    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}))",
+    "    await waitFor(() => classTrigger.textContent.includes(nextLabel), 1500)",
     "    if (!classTrigger.textContent.includes(nextLabel)) return { present:false, reason:'recruit-class-selection-not-saved', nextLabel, current:classTrigger.textContent }",
     "    classTrigger.focus(); classTrigger.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true})); await wait(120)",
     "    if (!modal.querySelector('.dui-recruit-select-popup')) return {present:false, reason:'recruit-class-reopen-failed'}",
@@ -1615,6 +1617,10 @@ async function inspectWorkspaceNavigation(window) {
     "      }",
     "      const controls = monitorTab.getAttribute('aria-controls')",
     "      const panel = controls ? document.getElementById(controls) : null",
+    "      if (monitorTab.id === 'monitor-tab-gateway') {",
+    "        const report = document.querySelector('.dy-doctor-report-toggle')",
+    "        if (report?.getAttribute('aria-expanded') === 'false') { report.click(); await wait(150) }",
+    "      }",
     "      monitorResults.push({",
     "        id: monitorTab.id,",
     "        label: monitorTab.textContent.replace(/\\s+/g, ' ').trim(),",
@@ -1627,8 +1633,8 @@ async function inspectWorkspaceNavigation(window) {
     "        gatewayRestartButtonText: document.querySelector('.dy-gateway-restart-button')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
     "        gatewayRuntimeStripPresent: Boolean(document.querySelector('.dy-gateway-summary-card')),",
     "        gatewayRuntimeStripText: document.querySelector('.dy-gateway-summary-card')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
-    "        doctorFindingListPresent: Boolean(document.querySelector('.dy-doctor-finding-list')),",
-    "        doctorFindingText: document.querySelector('.dy-doctor-finding-list')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
+    "        doctorFindingListPresent: Boolean(document.querySelector('.dy-doctor-report__finding-list')),",
+    "        doctorFindingText: document.querySelector('.dy-doctor-report__finding-list')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
     "        gatewayActivityRowCount: document.querySelectorAll('.dy-gateway-panel .dy-gateway-event-card').length,",
     "        gatewayCronCardCount: document.querySelectorAll('.dy-gateway-panel .dy-cron-job-card').length,",
     "        gatewayCronPageText: document.querySelector('.dy-gateway-panel .dy-cron-pagination')?.textContent.replace(/\\s+/g, ' ').trim() || '',",
@@ -2802,6 +2808,10 @@ async function inspectViewport(viewport) {
   if (!projectPopover.ok) failures.push('Project folder popover: ' + (projectPopover.reason || 'focus or close interaction failed'))
   if (!quickLinksBounds.ok) failures.push('Quick Links: ' + (quickLinksBounds.reason || 'menu is outside the viewport or did not close'))
   if (!conversationSearch.ok) failures.push('Conversation search: ' + (conversationSearch.reason || 'search or focus interaction failed'))
+  if (!recruitMarkdown.present) failures.push('Recruit wizard: ' + (recruitMarkdown.reason || 'controls were unavailable'))
+  for (const [name, passed] of Object.entries({ workspaceNavigationOk, agentLayoutOk, commandConsoleOk, monitorTabsOk, monitorEmptyStateNavigationOk, gatewayRestartButtonOk, gatewayRuntimeStripRemovedOk, gatewayBoundedRendererOk, doctorStructuredFindingsOk })) {
+    if (!passed) failures.push(name + ': contract failed; see the corresponding report details')
+  }
   const ok = failures.length === 0
     && settingsAccessibility.ok
     && dom.textLength > 120

@@ -28,7 +28,7 @@
 #automnia-main .dy-workspace-context[data-workspace] .dy-status-grid {
   display: grid !important;
   grid-column: 1 / -1 !important;
-  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(6, minmax(max-content, 1fr)) !important;
   justify-self: end !important;
   width: min(100%, 720px) !important;
   min-width: 0 !important;
@@ -54,9 +54,10 @@
 }
 
 #automnia-main .dy-workspace-context[data-workspace] .dy-status-label {
-  min-width: 0 !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  flex: 0 0 auto !important;
+  min-width: max-content !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
   white-space: nowrap !important;
   font-size: 10px !important;
 }

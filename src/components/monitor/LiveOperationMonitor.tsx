@@ -1084,9 +1084,11 @@ function gatewayActivityDisplay(event: GatewayChannelActivity): GatewayActivityD
   }
 
   if (event.direction === 'outbound' || /\b(?:reply sent|sent to|send ok|outbound send ok|sendMessage|message sent|delivered)\b/iu.test(raw)) {
+    const failed = event.level === 'error' || /\b(?:send|delivery|outbound)\b.{0,40}\b(?:failed|failure|error)\b/iu.test(raw)
+    const delivered = !failed && /\bdelivered\b/iu.test(raw)
     return {
-      label: 'Delivered',
-      summary: `${channel} message delivered`,
+      label: failed ? 'Needs attention' : delivered ? 'Delivered' : 'Sent',
+      summary: failed ? `${channel} message could not be sent` : `${channel} message ${delivered ? 'delivered' : 'sent'}`,
       detail: humanReadableChannelDetail(compactRaw),
       raw,
     }
@@ -1102,7 +1104,7 @@ function gatewayActivityDisplay(event: GatewayChannelActivity): GatewayActivityD
   }
 
   return {
-    label: event.direction === 'system' ? 'System' : event.direction === 'outbound' ? 'Delivered' : 'Received',
+    label: event.direction === 'system' ? 'System' : event.direction === 'outbound' ? 'Sent' : 'Received',
     summary: `${channel} activity recorded`,
     detail: [humanReadableChannelDetail(compactRaw), sourceDetail].filter(Boolean).join(' '),
     raw,
@@ -1141,14 +1143,10 @@ const GatewayActivityCard = memo(function GatewayActivityCard({ activity }: { ac
   const { retentionLimit, autoTrim } = useChannelActivitySettings()
   const allEvents = activity?.events || EMPTY_GATEWAY_ACTIVITY_EVENTS
   const requestedLimit = autoTrim ? retentionLimit : 100
-  const events = useMemo(
-    () => allEvents
-      .filter((event) => !INTERNAL_GATEWAY_CHANNELS.has(event.channel.trim().toLowerCase()))
-      .slice(0, Math.min(GATEWAY_ACTIVITY_RENDER_LIMIT, requestedLimit)),
-    [allEvents, requestedLimit],
-  )
-  const eventSummary = events.length < allEvents.length
-    ? `Showing the latest ${events.length} of ${allEvents.length} updates`
+  const publicEvents = useMemo(() => allEvents.filter(event => !INTERNAL_GATEWAY_CHANNELS.has(event.channel.trim().toLowerCase())), [allEvents])
+  const events = useMemo(() => publicEvents.slice(0, Math.min(GATEWAY_ACTIVITY_RENDER_LIMIT, requestedLimit)), [publicEvents, requestedLimit])
+  const eventSummary = events.length < publicEvents.length
+    ? `Showing the latest ${events.length} of ${publicEvents.length} updates`
     : 'Showing the latest updates'
   const lastEvent = activity?.lastEventAt ? formatRuntimeTime(activity.lastEventAt) : 'No updates yet'
   return (
@@ -1172,7 +1170,7 @@ const GatewayActivityCard = memo(function GatewayActivityCard({ activity }: { ac
 
       <div className="dy-channel-activity-stats" aria-label="Message flow summary">
         <div className="dy-channel-activity-stat" data-direction="inbound"><span>Received</span><strong>{activity?.inboundCount || 0}</strong><small>incoming messages</small></div>
-        <div className="dy-channel-activity-stat" data-direction="outbound"><span>Delivered</span><strong>{activity?.outboundCount || 0}</strong><small>outgoing messages</small></div>
+        <div className="dy-channel-activity-stat" data-direction="outbound"><span>Sent</span><strong>{activity?.outboundCount || 0}</strong><small>outbound activity</small></div>
         <div className="dy-channel-activity-stat" data-direction="system"><span>Updates</span><strong>{events.length}</strong><small>{events.length === 1 ? 'update' : 'updates'}</small></div>
       </div>
 
@@ -1260,21 +1258,28 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     }
   }, [onRefresh, refreshCronJobs])
   const pauseAllCronJobs = async (jobs = manageableCronJobs) => {
-    if (!jobs.length || cronCancelKey === '__all__') return
+    if (!jobs.length || cronCancelKey) return
     setCronCancelConfirm(false)
     setCronCancelKey('__all__')
     setActionError('')
     setRuntimeNotice('')
+    let paused = 0
+    const failures: string[] = []
     try {
       for (const job of jobs) {
-        await stopCronShift(job.id)
+        try {
+          await stopCronShift(job.id)
+          paused++
+        } catch (error) {
+          failures.push(`${job.name}: ${error instanceof Error ? error.message : 'Could not pause this run.'}`)
+        }
       }
-      setRuntimeNotice(`Paused ${jobs.length} scheduled run${jobs.length === 1 ? '' : 's'}.`)
+      if (paused) setRuntimeNotice(`Paused ${paused} scheduled run${paused === 1 ? '' : 's'}.`)
+      if (failures.length) setActionError(`${failures.length} scheduled run${failures.length === 1 ? '' : 's'} could not be paused. ${failures.join(' ')}`)
+    } finally {
+      // Refresh partial successes too, so already-paused jobs do not look active.
       onRefresh()
       void refreshCronJobs()
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'The scheduled runs could not be paused.')
-    } finally {
       setCronCancelKey('')
     }
   }

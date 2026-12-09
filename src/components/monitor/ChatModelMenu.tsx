@@ -7,7 +7,7 @@ import { useLicense } from '../../context/useLicense'
 import { CONSOLE_THINKING_LABELS, CONSOLE_THINKING_LEVELS, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
 import { AUTOMNIA_CREDITS_MODEL_ID, isAutomniaCreditsModelSelectionRoute, isAutomniaFrontierEligibleTier } from '../../utils/licenseEntitlement'
 import { modelProviderForGrouping, modelProviderLabel } from '../../utils/modelGrouping'
-import { fetchModelSelectorModels, mergeSelectedModelOptions, type AvailableModel } from '../party/ModelSelectorModal'
+import { fetchModelSelectorModels, mergeSelectedModelOptions, type AvailableModel } from '../party/modelSelectorCatalog'
 
 export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, thinking, onThinkingChange, onModelChange, onClose }: {
   id: string

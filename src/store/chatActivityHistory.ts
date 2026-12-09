@@ -62,7 +62,7 @@ export function saveChatActivity(responseId: string, agentId: string, events: Ag
   if (!responseId || !agentId || !events.length || !storage) return
   const clean = normalizeEvents(events)
   if (!clean.length) return
-  const entries = [...read(storage).filter(entry => entry.responseId !== responseId), { responseId, agentId, events: clean }].slice(-40)
+  const entries = [...read(storage).filter(entry => entry.responseId !== responseId || entry.agentId !== agentId), { responseId, agentId, events: clean }].slice(-40)
   let serialized = JSON.stringify(entries)
   while (serialized.length > maxChars && entries.length > 1) {
     entries.shift()

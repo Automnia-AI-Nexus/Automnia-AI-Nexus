@@ -40,6 +40,15 @@ test('session history validates records and redacts diagnostic payloads', () => 
   assert.doesNotMatch(JSON.stringify(recovered),/sk-test-secret/)
 })
 
+test('saving a shared response ID preserves each agents own activity', () => {
+  const session = storage()
+  saveChatActivity('party-turn', 'first-agent', [event('first', 'tool.started')], session)
+  saveChatActivity('party-turn', 'second-agent', [event('second', 'tool.finished')], session)
+  saveChatActivity('party-turn', 'first-agent', [event('first-updated', 'tool.finished')], session)
+  assert.equal(readChatActivity('party-turn', 'first-agent', session)[0].id, 'first-updated')
+  assert.equal(readChatActivity('party-turn', 'second-agent', session)[0].id, 'second')
+})
+
 test('recovered history preserves Markdown, structured results, file targets and failed exit codes', () => {
   const session = storage()
   const note = { ...event('note','message.block'), label: 'Checked the files.\n\n- Layout\n- Motion' }

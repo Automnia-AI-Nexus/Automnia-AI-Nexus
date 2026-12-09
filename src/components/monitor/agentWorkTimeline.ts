@@ -158,7 +158,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
       if (!existing.timestamp || Date.parse(event.timestamp) < Date.parse(existing.timestamp)) existing.timestamp = event.timestamp
       existing.command ||= command
       existing.input ||= input
-      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
+      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
       // Late start/replay frames must not replace a terminal result with stale output.
       if (!existing.finished || finished) existing.output = detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
       existing.failed ||= failed
