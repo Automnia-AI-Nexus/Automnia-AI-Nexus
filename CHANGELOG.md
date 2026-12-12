@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.32 - 2026-12-04
+
+### A more polished, resilient desktop experience
+
+- Refines Agent Chat, recruit, settings, workspace navigation, and shared controls with clearer spacing, stronger accessibility, and more consistent feedback.
+- Improves chat search, response activity, code-change review, and large model catalogs across desktop and mobile layouts.
+- Strengthens Gateway startup and recovery so active agent turns remain available through reconnects and provider or Telegram routing changes.
+- Updates the private installer page and welcome-email preview to identify desktop release v1.0.32.
+- Builds Windows x64, Intel and Apple silicon macOS, and Linux x86_64 installers through the version-tagged GitHub release workflow; desktop update manifests remain signed.
+
 ## 1.0.31 - 2026-11-26
 
 ### Agent coordination and workspace improvements

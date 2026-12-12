@@ -207,6 +207,7 @@ assert.deepEqual(layersAfterTypography, [
   { order: 159, name: 'plugin-loading-state' },
   { order: 161, name: 'agent-registry-zoom-fit' },
   { order: 164, name: 'readable-ui' },
+  { order: 167, name: 'phosphor-controls' },
 ], 'global automnia theme layers should remain in the reviewed cascade order')
 assert.doesNotMatch(theme, /99-mission-quiet-redesign/, 'mission quiet redesign should no longer be a global late layer')
 assert.ok(
@@ -227,7 +228,7 @@ assert.ok(theme.indexOf(agentCardThemesImport) < theme.indexOf(settingsSystemImp
 assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImport), 'Settings System must load before the scoped Cron Jobs System')
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
-assert.ok(theme.trimEnd().endsWith("@import './styles/automnia-theme/164-readable-ui.css';"), 'Readable UI must remain the final shared theme layer')
+assert.ok(theme.trimEnd().endsWith("@import './styles/automnia-theme/167-phosphor-controls.css';"), 'Phosphor controls must remain the final shared theme layer')
 assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
 assert.match(responseActivityTimeline, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/162-agent-response-activity\.css['"]/, 'agent activity styles should load with the deferred chat timeline')
 assert.match(pluginsPanel, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/166-plugin-professional-layout\.css['"]/, 'professional Plugins styles should load with the lazy Plugins workspace')

@@ -150,17 +150,40 @@ function boundedNumber(value: unknown, fallback: number, min: number, max: numbe
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
+function stripTelegramControlCharacters(value: string, preserveNewlines = false): string {
+  let result = ''
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (preserveNewlines && code === 13) {
+      if (value.charCodeAt(index + 1) === 10) index += 1
+      result += '\n'
+    } else if (preserveNewlines && code === 10) {
+      result += '\n'
+    } else if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
+      result += ' '
+    } else {
+      result += value[index]
+    }
+  }
+  return result
+}
+
+function hasTelegramControlCharacters(value: string): boolean {
+  for (const character of value) {
+    const code = character.codePointAt(0)
+    if (code !== undefined && (code <= 0x1f || (code >= 0x7f && code <= 0x9f))) return true
+  }
+  return false
+}
+
 function boundedText(value: unknown, fallback: string, max: number): string {
   if (typeof value !== 'string') return fallback
-  // eslint-disable-next-line no-control-regex
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, max)
+  return stripTelegramControlCharacters(value).replace(/\s+/gu, ' ').trim().slice(0, max)
 }
 
 function boundedMultilineText(value: unknown, fallback: string, max: number): string {
   if (typeof value !== 'string') return fallback
-  // Keep newlines for the one-command-per-line editor while stripping controls.
-  // eslint-disable-next-line no-control-regex
-  return value.replace(/\r\n?/gu, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/gu, ' ').split('\n').map((line) => line.trim()).join('\n').slice(0, max)
+  return stripTelegramControlCharacters(value, true).split('\n').map((line) => line.trim()).join('\n').slice(0, max)
 }
 
 function telegramAllowFromEntries(value: string): string[] {
@@ -547,7 +570,7 @@ function telegramGroupRegistryValue(value: string, requireMention: boolean): Rec
 
 function telegramFilterEntries(value: string, key: string): string[] {
   const entries = value.split(/[\n,;]+/u).map((entry) => entry.trim()).filter(Boolean)
-  if (entries.some((entry) => entry.length > 160 || /[\u0000-\u001f\u007f-\u009f]/u.test(entry))) {
+  if (entries.some((entry) => entry.length > 160 || hasTelegramControlCharacters(entry))) {
     throw new Error(`${key} contains an invalid or overlong filter.`)
   }
   return Array.from(new Set(entries))
@@ -561,7 +584,7 @@ function telegramCustomCommandEntries(value: string): TelegramCustomCommand[] {
     if (!match) throw new Error('Custom Telegram commands must use one line each: command description.')
     const command = match[1].toLowerCase()
     const description = match[2].trim()
-    if (!description || description.length > 256 || /[\u0000-\u001f\u007f-\u009f]/u.test(description)) {
+    if (!description || description.length > 256 || hasTelegramControlCharacters(description)) {
       throw new Error('Custom Telegram command descriptions must be 1 to 256 printable characters.')
     }
     if (seen.has(command)) throw new Error(`Custom Telegram command /${command} appears more than once.`)
