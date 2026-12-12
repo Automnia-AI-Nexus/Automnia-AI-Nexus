@@ -4240,7 +4240,7 @@ async function retryLicenseEmails() {
 // records explicitly marked retryable by Shopify's billing-failure webhook.
 app.post('/admin/shopify/billing-retries', requireWritesEnabled, requireSchedulerIdentity, express.json({ limit: '8kb' }), async (_req, res) => {
   try {
-    const [billingAttempts, billingRetries, emailRetries] = await Promise.all([
+    const [emailRetries, billingAttempts, billingRetries] = await Promise.all([
       retryLicenseEmails(),
       processDueSubscriptionBillingAttempts(),
       processDueBillingRetries(),
