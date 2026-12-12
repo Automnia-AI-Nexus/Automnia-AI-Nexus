@@ -1,6 +1,7 @@
 import { existsSync, promises as fs } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const optionalRequire = createRequire(import.meta.url)
 
@@ -136,6 +137,8 @@ export type ProviderAuthServiceOptions = {
   googleOAuthClientConfigStatus: () => { available: boolean; missing: string[] }
   googleVertexGcloudStatus: (options?: ProviderAuthStatusOptions) => unknown
   homeDir: string
+  updateGatewayAuth?: GatewayAuthUpdate
+  refreshGatewayAuth?: () => Promise<void>
   invalidateAvailableModelsForAuthChange: () => void
   isGoogleVertexConfigured: (options?: ProviderAuthStatusOptions) => boolean
   isGoogleVertexLocalOAuthConfigured: (env?: Record<string, string>, options?: ProviderAuthStatusOptions) => boolean
@@ -503,13 +506,54 @@ function preferOpenAiCodexOAuthInState(state: AuthProfileStateStore) {
   delete state.lastGood['openai-codex']
   if (state.usageStats) {
     delete state.usageStats['openai-codex:default']
-    const apiKeyStats = state.usageStats['openai:default']
-    if (apiKeyStats?.cooldownReason === 'rate_limit') {
-      delete apiKeyStats.cooldownUntil
-      delete apiKeyStats.cooldownReason
-      delete apiKeyStats.cooldownModel
-    }
   }
+}
+
+export type GatewayStore = AuthProfileStore & Pick<AuthProfileStateStore, 'usageStats'>
+type GatewayAuthUpdate = (updater: (store: GatewayStore) => boolean) => Promise<void>
+
+// The Gateway owns its shared store, authorization lifetimes and migration locks.
+// Automnia's per-agent SQLite sidecars alone are invisible to the native runtime.
+export function createGatewayAuthUpdate(packageRoot: string, stateDir: string): GatewayAuthUpdate {
+  return async (updater) => {
+    const sdk = await import(pathToFileURL(path.join(packageRoot, 'dist', 'plugin-sdk', 'provider-auth.js')).href)
+    const result = await sdk.updateAuthProfileStoreWithLock({
+      stateDir,
+      sharedStoreWrite: true,
+      saveOptions: { filterExternalAuthProfiles: false, syncExternalCli: false },
+      updater,
+    })
+    if (!result) throw new Error('Could not update the Gateway account. Please retry the OpenAI connection.')
+  }
+}
+
+function openAiIdentityChanged(previous: LocalOAuthCredential | null | undefined, next: LocalOAuthCredential) {
+  if (!previous) return true
+  if (previous.accountId && next.accountId) return previous.accountId !== next.accountId
+  if (previous.email && next.email) return previous.email.toLowerCase() !== next.email.toLowerCase()
+  // Opaque credentials cannot safely inherit identity fields from a different login.
+  return previous.accessToken !== next.accessToken && (!previous.refreshToken || previous.refreshToken !== next.refreshToken)
+}
+
+function setOpenAiProfile(store: GatewayStore, credential: AuthProfileOAuthCredential | null, usageStats = store.usageStats) {
+  const id = authProfileIdFor('openai', 'oauth')
+  const previous = store.profiles[id]
+  if (!credential && !previous) return false
+  const next = localOAuthFromAuthProfileCredential(credential ?? undefined)
+  const changed = !next || openAiIdentityChanged(localOAuthFromAuthProfileCredential(previous), next)
+  if (changed) delete usageStats?.[id]
+  if (credential) {
+    store.profiles[id] = credential
+    preferOpenAiCodexOAuthProfile(store)
+  } else {
+    delete store.profiles[id]
+    if (store.order?.openai) {
+      store.order.openai = store.order.openai.filter((key) => key !== id)
+      if (!store.order.openai.length) delete store.order.openai
+    }
+    if (store.lastGood?.openai === id) delete store.lastGood.openai
+  }
+  return changed
 }
 
 async function readAuthProfileStore(agentDir: string) {
@@ -665,6 +709,17 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     await writeAuthProfileSqlite(agentDir, store, state, provider === 'openai')
   }
 
+  async function updateGatewayOpenAi(credential: AuthProfileOAuthCredential | null) {
+    if (!options.updateGatewayAuth) return
+    let changed = false
+    await options.updateGatewayAuth((store) => {
+      changed = setOpenAiProfile(store, credential)
+      // Token rotations still need to be saved, even when the owner is unchanged.
+      return changed || credential !== null
+    })
+    if (changed) await options.refreshGatewayAuth?.()
+  }
+
   async function writeProviderOAuthAuthProfiles(agentDir: string, provider: string, oauth: LocalOAuthCredential) {
     const access = oauth.accessToken?.trim()
     const refresh = oauth.refreshToken?.trim()
@@ -673,7 +728,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     const { store, state } = await readAuthProfileStore(agentDir)
     if (provider === 'openai') removeLegacyOpenAiCodexAuthProfiles(store)
     for (const { provider: authProvider, profileId } of authProfileOAuthTargetsFor(provider)) {
-      store.profiles[profileId] = {
+      const credential: AuthProfileOAuthCredential = {
         type: 'oauth',
         provider: authProvider,
         copyToAgents: true,
@@ -685,14 +740,24 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
         ...(oauth.idToken ? { idToken: oauth.idToken } : {}),
         ...(oauth.projectId ? { projectId: oauth.projectId } : {}),
       }
-      prependAuthProfileForProvider(store, authProvider, profileId)
+      if (provider === 'openai') {
+        if (agentDir === options.openclawAgentFolder('main')) {
+          await updateGatewayOpenAi(credential)
+        }
+        setOpenAiProfile(store, credential, state.usageStats)
+      } else {
+        store.profiles[profileId] = credential
+        prependAuthProfileForProvider(store, authProvider, profileId)
+      }
     }
-    if (provider === 'openai') preferOpenAiCodexOAuthProfile(store)
 
     await writeAuthProfileSqlite(agentDir, store, state, provider === 'openai')
   }
 
   async function syncUserCodexAuthToAgentHome(agentDir: string): Promise<boolean> {
+    // An explicitly connected account uses the Gateway's managed credentials.
+    // The user's separate CLI session is only a fallback for unmanaged agents.
+    if (isOAuthCredentialUsable(localAuthStore.providers.openai?.oauth)) return false
     const sourcePath = path.join(options.homeDir, '.codex', 'auth.json')
     let sourceRaw = ''
     try {
@@ -743,27 +808,21 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     await ensureLocalAuthStoreLoaded()
     const now = new Date().toISOString()
     const previous = localAuthStore.providers[provider] || {}
-    localAuthStore.providers[provider] = {
-      ...previous,
-      mode: 'oauth',
-      oauth: {
-        ...(previous.oauth || {}),
-        ...oauth,
-        createdAt: previous.oauth?.createdAt || oauth.createdAt || now,
-        updatedAt: now,
-      },
+    const prior = provider === 'openai' && openAiIdentityChanged(previous.oauth, oauth) ? undefined : previous.oauth
+    const next = {
+      ...prior,
+      ...oauth,
+      createdAt: prior?.createdAt || oauth.createdAt || now,
+      updatedAt: now,
     }
+    await writeProviderOAuthAuthProfiles(options.openclawAgentFolder('main'), provider, next)
+    localAuthStore.providers[provider] = { ...previous, mode: 'oauth', oauth: next }
     await saveLocalAuthStore(localAuthStore)
-
-    const persisted = localAuthStore.providers[provider].oauth
-    if (!persisted) return
-
-    await writeProviderOAuthAuthProfiles(options.openclawAgentFolder('main'), provider, persisted)
     const config = await options.readOpenclawConfig().catch(() => null)
     for (const entry of config?.agents?.list || []) {
       const agentId = entry.id
-      if (!agentId || !options.isValidAgentId(agentId)) continue
-      await writeProviderOAuthAuthProfiles(options.openclawAgentFolder(agentId), provider, persisted)
+      if (!agentId || agentId === 'main' || !options.isValidAgentId(agentId)) continue
+      await writeProviderOAuthAuthProfiles(options.openclawAgentFolder(agentId), provider, next)
     }
     options.invalidateAvailableModelsForAuthChange()
   }
@@ -792,7 +851,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     const openclawConfig = await options.readOpenclawConfig().catch(() => null)
     for (const entry of openclawConfig?.agents?.list || []) {
       const agentId = entry.id
-      if (!agentId || !options.isValidAgentId(agentId)) continue
+      if (!agentId || agentId === 'main' || !options.isValidAgentId(agentId)) continue
       if (config.apiKey?.trim()) {
         await writeProviderApiKeyAuthProfiles(options.openclawAgentFolder(agentId), provider, config.apiKey.trim())
       }
@@ -856,6 +915,9 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
 
   async function removeProviderAuth(provider: string) {
     await ensureLocalAuthStoreLoaded()
+    if (provider === 'openai' && localAuthStore.providers.openai?.oauth) {
+      await updateGatewayOpenAi(null)
+    }
     delete localAuthStore.providers[provider]
     await saveLocalAuthStore(localAuthStore)
 

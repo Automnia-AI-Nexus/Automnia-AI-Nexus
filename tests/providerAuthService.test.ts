@@ -8,6 +8,8 @@ import test from 'node:test'
 import {
   createProviderAuthService,
   type ProviderAuthOpenClawConfig,
+  type GatewayStore,
+  type ProviderAuthServiceOptions,
 } from '../server/services/providers/providerAuthService'
 import { AUTH_ENV_MAP, AUTH_PROVIDER_CATALOG, GOOGLE_ACCOUNT_OAUTH_SCOPES } from '../server/catalogs/providerCatalog'
 import {
@@ -20,6 +22,8 @@ test('Google account sign-in requests only email identity scopes', () => {
 })
 
 type HarnessOptions = {
+  updateGatewayAuth?: ProviderAuthServiceOptions['updateGatewayAuth']
+  refreshGatewayAuth?: () => Promise<void>
   authEnvMap?: Record<string, string[]>
   authProviderCatalog?: typeof AUTH_PROVIDER_CATALOG
   config?: ProviderAuthOpenClawConfig
@@ -62,6 +66,8 @@ async function createHarness(options: HarnessOptions = {}) {
   }
 
   const service = createProviderAuthService({
+    updateGatewayAuth: options.updateGatewayAuth,
+    refreshGatewayAuth: options.refreshGatewayAuth,
     authEnvMap: options.authEnvMap || AUTH_ENV_MAP,
     authProviderCatalog: options.authProviderCatalog || AUTH_PROVIDER_CATALOG,
     canonicalAgentModelId,
@@ -160,6 +166,81 @@ test('persists API keys to local auth and agent auth profiles without exposing k
   } finally {
     await harness.cleanup()
   }
+})
+
+test('switching OpenAI accounts replaces the blocked Gateway login and only its usage state', async () => {
+  const id = 'openai:chatgpt-default'
+  const key = 'openai:default'
+  const block = { blockedReason: 'subscription_limit', blockedUntil: Date.now() + 600_000, blockedSource: 'wham' }
+  const keyBlock = { cooldownReason: 'rate_limit', cooldownUntil: Date.now() + 600_000 }
+  const shared: GatewayStore = {
+    version: 1,
+    profiles: { [key]: { type: 'api_key', provider: 'openai', key: 'separate' } },
+    usageStats: { [key]: { ...keyBlock } },
+    order: { openai: [key] },
+  }
+  let updates = 0
+  let refreshes = 0
+  const harness = await createHarness({
+    config: { agents: { list: [{ id: 'main' }, { id: 'worker' }] } },
+    updateGatewayAuth: async (apply) => { updates++; apply(shared) },
+    refreshGatewayAuth: async () => { refreshes++ },
+  })
+  try {
+    await harness.service.persistProviderAuth('openai', 'separate')
+    await harness.service.persistProviderOAuth('openai', {
+      accountId: 'a', accessToken: 'old', refreshToken: 'old-refresh', email: 'old@example.org', idToken: 'old-id',
+    })
+    shared.usageStats![id] = block
+    const dirs = ['main', 'worker'].map((agent) => path.join(harness.agentsRoot, agent, 'agent'))
+    for (const dir of dirs) {
+      const db = new DatabaseSync(path.join(dir, 'automnia-auth-profiles.sqlite'))
+      try {
+        db.prepare("UPDATE auth_profile_state SET state_json = ? WHERE state_key = 'primary'")
+          .run(JSON.stringify({ version: 1, order: { openai: [id, key] }, usageStats: { [id]: block, [key]: keyBlock } }))
+      } finally { db.close() }
+    }
+    await harness.service.persistProviderOAuth('openai', { accountId: 'a', accessToken: 'refreshed' })
+    assert.deepEqual(shared.usageStats![id], block)
+    for (const dir of dirs) assert.deepEqual(readSavedProfiles<GatewayStore>(dir).usageStats![id], block)
+
+    await harness.service.persistProviderOAuth('openai', { accountId: 'b', accessToken: 'new' })
+    assert.equal(updates, 3)
+    assert.equal(refreshes, 2)
+    const current = harness.service.getLocalProviderOAuth('openai')!
+    assert.equal(current.email, undefined)
+    assert.equal(current.idToken, undefined)
+    assert.equal(current.refreshToken, undefined)
+    for (const store of [shared, ...dirs.map((dir) => readSavedProfiles<GatewayStore>(dir))]) {
+      assert.deepEqual(store.profiles[id], { type: 'oauth', provider: 'openai', copyToAgents: true, accountId: 'b', access: 'new' })
+      assert.equal(store.usageStats![id], undefined)
+      assert.deepEqual(store.usageStats![key], keyBlock)
+      assert.equal(store.lastGood?.openai, id)
+      assert.deepEqual(store.order?.openai, [id, key])
+    }
+    await writeJson(path.join(harness.homeDir, '.codex', 'auth.json'), {
+      auth_mode: 'chatgpt', tokens: { access_token: 'foreign', refresh_token: 'foreign', account_id: 'a' },
+    })
+    await harness.service.getAgentAuthEnv('worker')
+    assert.equal(existsSync(path.join(dirs[1], 'codex-home', 'auth.json')), false)
+    await harness.service.removeProviderAuth('openai')
+    assert.equal(refreshes, 3)
+    assert.equal(shared.profiles[id], undefined)
+    assert.deepEqual(shared.order?.openai, [key])
+    assert.equal(shared.profiles[key].type, 'api_key')
+  } finally { await harness.cleanup() }
+})
+
+test('a failed Gateway write does not report a successful account change', async () => {
+  const harness = await createHarness({
+    stateStore: { localAuth: { providers: { openai: { oauth: { accountId: 'a', accessToken: 'old' } } } } },
+    updateGatewayAuth: async () => { throw new Error('Gateway store unavailable') },
+  })
+  try {
+    await assert.rejects(harness.service.persistProviderOAuth('openai', { accountId: 'b', accessToken: 'new' }), /Gateway store unavailable/)
+    assert.equal(harness.service.getLocalProviderOAuth('openai')?.accountId, 'a')
+    assert.equal(harness.state.invalidations, 0)
+  } finally { await harness.cleanup() }
 })
 
 test('persists OpenAI Codex OAuth into OpenAI-compatible auth profile and removes legacy records', async () => {
