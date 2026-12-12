@@ -46,7 +46,7 @@ import { registerChannelDeliveryRoutes } from './routes/channelDeliveryRoutes'
 import { registerDiagnosticsRoutes } from './routes/diagnosticsRoutes'
 import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
-import { applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
+import { applyGatewayWideFullToolAccess, applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
 import { removeGeneratedHostedToolAllowlist } from './services/agents/hostedToolPolicy'
 import { registerAgentConfigRoutes } from './routes/agentConfigRoutes'
 import { registerFilesystemRoutes } from './routes/filesystemRoutes'
@@ -20152,6 +20152,7 @@ registerToolApprovalRoutes(app, {
   resetAgentContext: (agentId) => resetAgentTurnSessionsForAgentContextChange(agentId, 'command permissions changed'),
   configure: async (agentId, exec) => {
     const config = await readOpenclawConfig()
+    if (exec.security === 'full' && exec.ask === 'off') applyGatewayWideFullToolAccess(config)
     const entry = config.agents?.list?.find((agent) => agent.id === agentId)
     if (!entry && isImplicitMainAgentId(agentId)) {
       const otherAgents = (config.agents?.list || []).filter((agent) => agent.id !== agentId)
