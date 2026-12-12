@@ -26,7 +26,7 @@ export function buildRuntimePolicyPatch(values: RuntimeDefaultsDraft, keys: Arra
       ...(changed.has('recoveryMode') ? { recoveryMode: values.recoveryMode } : {}),
     },
     runtimePolicy: {
-      ...(changed.has('timeoutMinutes') ? { timeoutSeconds: Math.max(1, Math.min(120, Math.round(values.timeoutMinutes))) * 60 } : {}),
+      ...(changed.has('timeoutMinutes') ? { timeoutSeconds: Math.max(120, Math.min(1440, Math.round(values.timeoutMinutes))) * 60 } : {}),
       ...(changed.has('thinkingDefault') ? { thinkingDefault: values.thinkingDefault } : {}),
       ...(changed.has('fastModeDefault') ? { fastModeDefault: values.fastModeDefault } : {}),
       ...(changed.has('parallelPreferred') ? { parallelPreferred: values.parallelPreferred } : {}),

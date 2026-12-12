@@ -4,6 +4,38 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 100,
+    "initialTokens": 10000,
+    "productIds": [
+      "15507599098134"
+    ],
+    "variantIds": [
+      "68331972788502"
+    ],
+    "skus": [
+      "AUTO-REFILL-10K"
+    ]
+  },
+  {
+    "tier": "credit_refill",
+    "mode": "hosted_credits",
+    "kind": "topup",
+    "planPriceCents": 500,
+    "initialTokens": 50000,
+    "productIds": [
+      "15507599098134"
+    ],
+    "variantIds": [
+      "68026928922902"
+    ],
+    "skus": [
+      "AUTO-REFILL-50K"
+    ]
+  },
+  {
+    "tier": "credit_refill",
+    "mode": "hosted_credits",
+    "kind": "topup",
+    "planPriceCents": 1000,
     "initialTokens": 100000,
     "productIds": [
       "15507599098134"
@@ -19,8 +51,24 @@
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
+    "planPriceCents": 2500,
+    "initialTokens": 250000,
+    "productIds": [
+      "15507599098134"
+    ],
+    "variantIds": [
+      "68026928890134"
+    ],
+    "skus": [
+      "AUTO-REFILL-250K"
+    ]
+  },
+  {
+    "tier": "credit_refill",
+    "mode": "hosted_credits",
+    "kind": "topup",
+    "planPriceCents": 5000,
     "initialTokens": 500000,
-    "planPriceCents": 500,
     "productIds": [
       "15507599098134"
     ],
@@ -35,8 +83,8 @@
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
+    "planPriceCents": 10000,
     "initialTokens": 1000000,
-    "planPriceCents": 1000,
     "productIds": [
       "15507599098134"
     ],
@@ -48,59 +96,11 @@
     ]
   },
   {
-    "tier": "credit_refill",
-    "mode": "hosted_credits",
-    "kind": "topup",
-    "initialTokens": 2500000,
-    "planPriceCents": 2500,
-    "productIds": [
-      "15507599098134"
-    ],
-    "variantIds": [
-      "68026928890134"
-    ],
-    "skus": [
-      "AUTO-REFILL-2500K"
-    ]
-  },
-  {
-    "tier": "credit_refill",
-    "mode": "hosted_credits",
-    "kind": "topup",
-    "initialTokens": 5000000,
-    "planPriceCents": 5000,
-    "productIds": [
-      "15507599098134"
-    ],
-    "variantIds": [
-      "68026928922902"
-    ],
-    "skus": [
-      "AUTO-REFILL-5M"
-    ]
-  },
-  {
-    "tier": "credit_refill",
-    "mode": "hosted_credits",
-    "kind": "topup",
-    "initialTokens": 10000000,
-    "planPriceCents": 10000,
-    "productIds": [
-      "15507599098134"
-    ],
-    "variantIds": [
-      "68026928955670"
-    ],
-    "skus": [
-      "AUTO-REFILL-10M"
-    ]
-  },
-  {
     "tier": "starter",
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 1999,
-    "initialTokens": 22000000,
+    "initialTokens": 100000,
     "productIds": [
       "15507599032598"
     ],
@@ -119,7 +119,7 @@
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 2999,
-    "initialTokens": 55000000,
+    "initialTokens": 500000,
     "productIds": [
       "15507599065366"
     ],

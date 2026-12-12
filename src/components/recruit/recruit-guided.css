@@ -131,8 +131,8 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"][data-recr
   & .dui-recruit-guide__avatar img { width: 100%; height: 100%; object-fit: cover; }
   & .dui-recruit-guide__identity > div:last-child { min-width: 0; }
   & .dui-recruit-guide__identity strong { display: block; color: var(--recruit-text); font-size: 15px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
-  & .dui-recruit-guide__identity span { display: block; margin-top: 3px; color: var(--recruit-muted); font-size: 10px; overflow-wrap: anywhere; }
-  & .dui-recruit-guide__role { margin: 15px 0; font-size: 12px; line-height: 1.65; color: var(--recruit-text-soft); overflow-wrap: anywhere; }
+  & .dui-recruit-guide__identity > div > span { display: block; margin-top: 3px; color: var(--recruit-muted); font-size: 10px; overflow-wrap: anywhere; }
+  & .dui-recruit-guide__role { margin: 12px 0; font-size: 12px !important; line-height: 1.65; color: var(--recruit-text-soft); overflow-wrap: anywhere; }
   & .dui-recruit-guide dl { margin: 0; padding-block: 8px; border-block: 1px solid var(--recruit-line); }
   & .dui-recruit-guide dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-block: 7px; font-size: 11px; }
   & .dui-recruit-guide dt { color: var(--recruit-muted); flex: none; }

@@ -139,7 +139,7 @@ export function createBufferedAgentTurnService(options: BufferedAgentTurnService
       reason: reason?.code || 'runtime',
     })
     if (reason?.code === 'browser') {
-      emitProgress('openclaw:browser', 'Preparing browser tool preflight and relay.', {
+      emitProgress('openclaw:browser', 'Using the managed browser if this task needs it.', {
         agent,
         reason: reason.code,
       })

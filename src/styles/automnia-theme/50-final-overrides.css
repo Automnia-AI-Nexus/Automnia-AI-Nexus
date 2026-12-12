@@ -2011,10 +2011,6 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-monitor-shell .dy-cron-jobs-c
 }
 
 @media (max-width: 820px) {
-  html.dui-pro-overhaul .app-bg.dy-monitor-focus .dy-human-rail {
-    display: none !important;
-  }
-
   html.dui-pro-overhaul .app-bg.dy-monitor-focus > .dy-app-main {
     padding: 4px 8px 12px !important;
   }

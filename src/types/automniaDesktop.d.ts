@@ -1,7 +1,7 @@
 import type { DesktopUpdateState } from './desktopUpdate'
 
 type UpdatePreferences = { autoDownload: boolean }
-type CursorAgentDesktopSettings = { enabled: boolean; agentId: string; agentName?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
+type CursorAgentDesktopSettings = { enabled: boolean; agentId: string; agentName?: string; agentPortrait?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
 type CursorAgentDesktopStatus = { ok: boolean; supported: boolean; enabled: boolean; message?: string }
 type QuickAgentAttachmentPayload = { name: string; mimeType: string; size: number; data: ArrayBuffer }
 type QuickAgentClipboardContext = {
@@ -27,6 +27,7 @@ declare global {
   interface Window {
     automniaDesktop?: {
       copyText?: (text: string) => Promise<void>
+      copyImageAt?: (x: number, y: number) => Promise<boolean>
       requestMicrophoneAccess?: () => Promise<string>
       openMicrophoneSettings?: () => Promise<boolean>
       getPathForFile?: (file: File) => string | Promise<string>

@@ -12,6 +12,7 @@ export type GatewayActivityFeed = {
   storage: 'durable-ledger'
   entries: GatewayLogEntry[]
   nextCursor?: string | null
+  working?: Array<{ run: string; agentId: string; label: string; updatedAt: number }>
 }
 
 export type GatewayActivityFeedServiceOptions = {
@@ -21,6 +22,7 @@ export type GatewayActivityFeedServiceOptions = {
   now?: () => number
   readChannelHistory?: (limit: number, query: GatewayChannelHistoryQuery) => Promise<GatewayChannelHistoryPage>
   syncChannelHistory?: () => Promise<void>
+  telegramWorking?: () => NonNullable<GatewayActivityFeed['working']>
 }
 
 const DEFAULT_ACTIVITY_FEED_LIMIT = 48
@@ -41,19 +43,33 @@ function normalizedLimit(value: number | undefined) {
  */
 export function createGatewayActivityFeedService(options: GatewayActivityFeedServiceOptions) {
   const nowMs = options.now ?? (() => Date.now())
+  let syncedAt = -Infinity
+  let syncInFlight: Promise<void> | undefined
+
+  function syncLiveHistory() {
+    const sync = options.syncChannelHistory
+    if (syncInFlight) return syncInFlight
+    if (!sync || nowMs() - syncedAt < 3_000) return
+    // A missing or temporarily unreadable log must not hide durable messages.
+    syncInFlight = Promise.resolve().then(sync).catch(() => undefined).then(() => {
+      syncedAt = nowMs()
+    }).finally(() => { syncInFlight = undefined })
+    return syncInFlight
+  }
 
   async function getGatewayActivityFeed(limit?: number, query?: GatewayChannelHistoryQuery): Promise<GatewayActivityFeed> {
     const requestedLimit = normalizedLimit(limit)
     if (query && options.readChannelHistory) {
       // Older pages are ledger-only; refreshing the live head also captures
       // channel file output that was not forwarded through process stdout.
-      if (!query.before) await options.syncChannelHistory?.()
+      if (!query.before) await syncLiveHistory()
       const page = await options.readChannelHistory(requestedLimit, query)
       return {
         generatedAt: new Date(nowMs()).toISOString(),
         storage: 'durable-ledger',
         entries: page.entries.filter(entry => options.isRuntimeMonitorEntryVisible(entry.timestamp)),
         nextCursor: page.nextCursor,
+        ...(!query.before && (!query.channel || query.channel === 'telegram') && options.telegramWorking ? { working: options.telegramWorking() } : {}),
       }
     }
     const snapshot = await options.readGatewayLedgerSnapshot(requestedLimit)

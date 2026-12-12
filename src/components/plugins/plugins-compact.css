@@ -1,0 +1,26 @@
+html body .dy-plugins-panel--compact .dy-plugin-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  padding: 9px 12px !important;
+  gap: 6px 12px !important;
+  align-items: center !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+html body .dy-plugins-panel--compact .dy-plugin-card-main { min-width: 0; }
+html body .dy-plugins-panel--compact .dy-plugin-card-icon { width: 34px !important; height: 34px !important; }
+html body .dy-plugins-panel--compact .dy-plugin-card-description { margin-block: 2px 0 !important; }
+html body .dy-plugins-panel--compact .dy-plugin-card-stats {
+  display: flex !important; width: auto !important; padding: 0 !important; border: 0 !important; background: transparent !important;
+}
+html body .dy-plugins-panel--compact .dy-plugin-state-badge {
+  background: transparent !important; border: 0 !important; padding: 0 !important; box-shadow: none !important;
+}
+html body .dy-plugins-panel--compact .dy-plugin-row-actions { justify-content: flex-end !important; gap: 6px !important; }
+html body .dy-plugins-panel--compact .dy-plugin-card-detail { grid-column: 1 / -1; }
+.dy-plugin-compact-facts { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 0; }
+@media (max-width: 640px) {
+  html body .dy-plugins-panel--compact .dy-plugin-row { grid-template-columns: minmax(0, 1fr) auto !important; gap: 6px !important; }
+  html body .dy-plugins-panel--compact .dy-plugin-card-main { grid-column: 1 / -1; }
+  html body .dy-plugins-panel--compact .dy-plugin-card-stats { justify-self: start; }
+}

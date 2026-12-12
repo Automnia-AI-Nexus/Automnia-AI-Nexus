@@ -38,7 +38,7 @@ import {
 
 const app = express();
 const port = process.env.PORT || 8080;
-const serviceVersion = '2.10.9';
+const serviceVersion = '2.11.0';
 const schemaVersion = '2026-11-19.2';
 const secrets = (process.env.SHOPIFY_WEBHOOK_SECRETS || process.env.SHOPIFY_WEBHOOK_SECRET || '')
   .split(',')
@@ -139,7 +139,7 @@ app.use('/api', express.json({ limit: '4mb' }));
 app.use('/v1', express.json({ limit: '30mb' }));
 
 function generateLicenseKey(tierPrefix = 'AUT-NEXUS') {
-  const segment = () => crypto.randomBytes(2).toString('hex').toUpperCase();
+  const segment = () => crypto.randomBytes(6).toString('hex').toUpperCase();
   return `${tierPrefix}-${segment()}-${segment()}-${segment()}`;
 }
 
@@ -401,46 +401,6 @@ function bestLicense(records) {
     const rightTime = Date.parse(right.updatedAt || right.activatedAt || right.createdAt || 0) || 0;
     return rightTime - leftTime;
   })[0] || null;
-}
-
-function legacyPermanentEntitlement(records) {
-  return records
-    .filter((record) => record?.status === 'revoked' && recordHasPermanentAccess(record) && (record.mode === 'byok' || byokAllowedForTier(record.tier)))
-    .sort((left, right) => {
-      const rankDelta = tierRank(right.tier) - tierRank(left.tier);
-      if (rankDelta) return rankDelta;
-      const rightTime = Date.parse(right.updatedAt || right.activatedAt || right.createdAt || 0) || 0;
-      const leftTime = Date.parse(left.updatedAt || left.activatedAt || left.createdAt || 0) || 0;
-      return rightTime - leftTime;
-    })[0] || null;
-}
-
-// A prior BYOK record can be marked revoked when a newer same-email hosted
-// record becomes canonical. That is a key replacement, not a license downgrade:
-// restore the permanent BYOK entitlement onto the active canonical record and
-// keep every hosted-credit grant already attached to it. This is deliberately
-// exact-email only, so an intentional checkout-email change remains separate.
-async function restoreLegacyPermanentEntitlement(canonical, allCandidates) {
-  if (!canonical || recordHasPermanentAccess(canonical) || !creditsOnlyEntitlement(canonical)) return canonical;
-  const legacy = legacyPermanentEntitlement(allCandidates);
-  if (!legacy) return canonical;
-  const fields = {
-    tier: legacy.tier || 'founding_beta_byok',
-    mode: 'byok',
-    planPriceCents: Number.isInteger(Number(legacy.planPriceCents)) ? Number(legacy.planPriceCents) : canonical.planPriceCents ?? null,
-    byokAllowed: true,
-    permanentAccess: true,
-    accessType: 'permanent',
-    subscriptionStatus: 'permanent',
-  };
-  const updated = { ...canonical, ...fields, updatedAt: new Date().toISOString() };
-  if (useInMemoryStorage) {
-    Object.assign(canonical, fields, { updatedAt: updated.updatedAt });
-    return canonical;
-  }
-  const canonicalRef = canonical._ref || licenses.doc(canonical.orderId);
-  await canonicalRef.update(fields);
-  return updated;
 }
 
 const ACCOUNT_IDENTITY_FIELDS = [
@@ -842,35 +802,40 @@ function legacyTierConfiguration(tierName, itemTitles = '') {
     return { tier: 'credit_pack_topup', mode: 'hosted_credits', initialTokens: 1_000_000, kind: 'topup' };
   }
   if (normalizedTier.includes('cloud') || normalizedTitles.includes('cloud') || normalizedTitles.includes('hosting')) {
-    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 22_000_000, kind: 'subscription' };
+    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 100_000, kind: 'subscription' };
   }
   if (normalizedTier.includes('pro') || normalizedTitles.includes('pro')) {
-    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 55_000_000, kind: 'subscription', permanentAccess: false };
+    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 500_000, kind: 'subscription', permanentAccess: false };
   }
   return { tier: 'founding_beta_byok', mode: 'byok', initialTokens: 0, kind: 'license' };
 }
 
+function planForLine(item) {
+  const variant = normalizePlanId(item?.variant_id);
+  const product = normalizePlanId(item?.product_id);
+  const sku = String(item?.sku || '').trim().toLowerCase();
+  const selling = normalizePlanId(item?.selling_plan_id || item?.sellingPlanId);
+  const matches = planMappings.filter(plan =>
+    (!product || plan.productIds.includes(product)) &&
+    (!variant || plan.variantIds.includes(variant)) &&
+    (!sku || plan.skus.includes(sku)) &&
+    (!selling || plan.sellingPlanIds.includes(selling)));
+  if (matches.length !== 1 || !(variant || sku || selling || product)) return null;
+  const quantity = Number(item.quantity ?? 1);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Invalid Shopify line quantity.');
+  return { ...matches[0], sellingPlanId: selling || null, quantity };
+}
+
 function configuredTierForOrder(order) {
   const lineItems = Array.isArray(order?.line_items) ? order.line_items : [];
-  for (const lineItem of lineItems) {
-    const productId = normalizePlanId(lineItem?.product_id);
-    const variantId = normalizePlanId(lineItem?.variant_id);
-    const sellingPlanId = normalizePlanId(lineItem?.selling_plan_id || lineItem?.sellingPlanId);
-    const sku = String(lineItem?.sku || '').trim().toLowerCase();
-    const configured = planMappings.find((plan) =>
-      (productId && plan.productIds.includes(productId)) ||
-      (variantId && plan.variantIds.includes(variantId)) ||
-      (sellingPlanId && plan.sellingPlanIds.includes(sellingPlanId)) ||
-      (sku && plan.skus.includes(sku)),
-    );
-    if (configured) {
-      const quantity = Number(lineItem?.quantity);
-      return {
-        ...configured,
-        sellingPlanId: sellingPlanId || null,
-        quantity: Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 1,
-      };
-    }
+  const lines = lineItems.map(item => ({ item, plan: planForLine(item) })).filter(line => line.plan);
+  if (lines.length) {
+    // Choose a base entitlement regardless of cart order and sum every paid refill.
+    const base = lines.find(line => line.plan.kind === 'subscription') ||
+      lines.find(line => line.plan.kind === 'license') || lines[0];
+    const total = lines.reduce((sum, line) => sum + tokensGrantedForTier(line.plan), 0);
+    if (!Number.isSafeInteger(total)) throw new Error('Invalid Shopify grant.');
+    return { ...base.plan, lines, initialTokens: total, quantity: 1 };
   }
   // Once explicit maps are supplied, an unrecognised product must never grant
   // a default tier just because its title happens to contain a familiar word.
@@ -931,10 +896,8 @@ function publicAccount(record) {
     email: normalizeEmail(record.email),
     hasPassword: Boolean(record.passwordHash),
     googleLinked: Boolean(record.googleSubject),
-    // This response travels to the authenticated desktop control plane so it
-    // can prove a first-password setup. The renderer-facing account shape
-    // intentionally omits this stable provider identifier.
-    googleSubject: record.googleSubject || null,
+    // Older desktops send the Google access token when the subject is absent.
+    googleSubject: record.passwordHash ? record.googleSubject || null : null,
   };
 }
 
@@ -953,11 +916,8 @@ function accountResponse(record) {
 }
 
 function buildOnboardingPackage(order, licenseKey, tierConfig) {
-  const customerEmail = order.email || order.customer?.email || 'customer@example.com';
+  const customerEmail = customerEmailFromShopify(order);
   const customerName = order.customer?.first_name || order.customer?.name || 'Subscriber';
-  const telegramBotHandle = process.env.TELEGRAM_BOT_HANDLE || 'AutomniaNexusBot';
-  const telegramStartUrl = `https://t.me/${telegramBotHandle}?start=${licenseKey}`;
-
   return {
     licenseKey,
     tier: tierConfig.tier,
@@ -966,7 +926,6 @@ function buildOnboardingPackage(order, licenseKey, tierConfig) {
     initialCredits: tokensToCredits(tokensGrantedForTier(tierConfig)),
     customerName,
     customerEmail,
-    telegramStartUrl,
     instructions: [
       '1. Open the Automnia AI Nexus app and choose Link a purchase or Account & License.',
       `2. Enter your purchase email (${customerEmail}) and license key (${licenseKey}) to link your access.`,
@@ -977,10 +936,36 @@ function buildOnboardingPackage(order, licenseKey, tierConfig) {
   };
 }
 
-async function persistProvisionedLicense(record) {
+const testPaidOrders = new Map();
+const paidOrderEventId = orderId => webhookEventId('orders/paid', '', 'grant:' + orderId);
+
+async function paidOrderReceipt(orderId) {
+  if (useInMemoryStorage) return testPaidOrders.get(orderId);
+  return (await shopifyWebhookEvents.doc(paidOrderEventId(orderId)).get()).data();
+}
+
+function queueReceipt(transaction, record, orderId, emailContext) {
+  const receipt = {
+    licenseOrderId: String(record.orderId), shopifyOrderId: orderId,
+    purchasePlan: emailContext.purchasePlan, orderName: emailContext.orderName,
+    isAccountUpdate: String(record.orderId) !== orderId, status: 'pending',
+    createdAt: new Date().toISOString(), attempts: 0,
+  };
+  const id = licenseEmailDeliveryId(record.orderId, orderId);
+  if (transaction) transaction.create(licenseEmailDeliveries.doc(id), receipt);
+  else {
+    testPaidOrders.set(orderId, receipt);
+    testLicenseEmailDeliveries.set(id, receipt);
+  }
+}
+
+async function persistProvisionedLicense(record, emailContext) {
   if (useInMemoryStorage) {
     const existing = provisionedCustomers.get(record.orderId);
-    if (!existing) provisionedCustomers.set(record.orderId, record);
+    if (!existing) {
+      provisionedCustomers.set(record.orderId, record);
+      queueReceipt(null, record, record.orderId, emailContext);
+    }
     return provisionedCustomers.get(record.orderId);
   }
 
@@ -989,6 +974,11 @@ async function persistProvisionedLicense(record) {
   return firestore.runTransaction(async (transaction) => {
     const existing = await transaction.get(licenseRef);
     if (existing.exists) return existing.data();
+    transaction.create(shopifyWebhookEvents.doc(paidOrderEventId(record.orderId)), {
+      topic: 'orders/paid', orderId: record.orderId, licenseOrderId: record.orderId,
+      tokensGranted: tokenBalanceForSource(record), createdAt: record.createdAt,
+    });
+    queueReceipt(transaction, record, record.orderId, emailContext);
     transaction.create(licenseRef, record);
     transaction.create(indexRef, { orderId: record.orderId, createdAt: record.createdAt });
     return record;
@@ -998,28 +988,13 @@ async function persistProvisionedLicense(record) {
 async function findLicense(email, licenseKey) {
   const normalizedEmail = normalizeEmail(email);
   const normalizedKey = normalizeKey(licenseKey);
+  if (!normalizedEmail || !normalizedKey) return null;
   if (useInMemoryStorage) {
     const keyMatch = Array.from(provisionedCustomers.values()).find((record) =>
       normalizeEmail(record.email) === normalizedEmail && normalizeKey(record.licenseKey) === normalizedKey,
     );
-    if (!keyMatch) return null;
-    // A legacy key is accepted as an ownership proof, but the response always
-    // becomes the one canonical, highest-tier account entitlement.
-    const allCandidates = Array.from(provisionedCustomers.values()).filter((record) =>
-      normalizeEmail(record.email) === normalizedEmail);
-    const candidates = allCandidates.filter((record) => isEntitlementActive(record));
-    // Older desktop installs can still hold a license key that was replaced
-    // by a newer canonical entitlement. The exact email + exact legacy key is
-    // still required; once proved, return the active canonical account so the
-    // desktop can self-heal to its current key during activation/refresh.
-    if (keyMatch.status === 'revoked') {
-      const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates), candidates);
-      const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-      return repaired ? attachCreditSources(repaired, candidates) : null;
-    }
-    const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates), candidates) || keyMatch;
-    const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-    return repaired && isEntitlementActive(repaired) ? attachCreditSources(repaired, candidates) : null;
+    if (!isEntitlementActive(keyMatch)) return null;
+    return findLicenseByEmail(normalizedEmail);
   }
 
   const indexSnapshot = await licenseIndexes.doc(licenseIndexId(normalizedEmail, normalizedKey)).get();
@@ -1049,20 +1024,8 @@ async function findLicense(email, licenseKey) {
     });
     if (fallback) record = { ...fallback.data(), _ref: fallback.ref };
   }
-  if (!record) return null;
-
-  const snapshot = await licenses.where('email', '==', normalizedEmail).limit(50).get();
-  const allCandidates = snapshot.docs
-    .map((document) => ({ ...document.data(), _ref: document.ref }));
-  const candidates = allCandidates.filter((candidate) => isEntitlementActive(candidate));
-  if (record.status === 'revoked') {
-    const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates), candidates);
-    const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-    return repaired ? attachCreditSources(repaired, candidates) : null;
-  }
-  const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates) || record, candidates) || record;
-  const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-  return repaired && isEntitlementActive(repaired) ? attachCreditSources(repaired, candidates) : null;
+  if (!isEntitlementActive(record)) return null;
+  return findLicenseByEmail(normalizedEmail);
 }
 
 function sortNewestLicense(records) {
@@ -1082,8 +1045,7 @@ async function findLicenseByEmail(email, { hostedOnly = false } = {}) {
     const candidates = allCandidates
       .filter((record) => (!hostedOnly || record.mode === 'hosted_credits') && isEntitlementActive(record));
     const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates), candidates);
-    const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-    return repaired && isEntitlementActive(repaired) ? attachCreditSources(repaired, candidates) : null;
+    return canonical ? attachCreditSources(canonical, candidates) : null;
   }
 
   const snapshot = await licenses.where('email', '==', normalizedEmail).get();
@@ -1092,8 +1054,7 @@ async function findLicenseByEmail(email, { hostedOnly = false } = {}) {
   const candidates = allCandidates
     .filter((record) => (!hostedOnly || record.mode === 'hosted_credits') && isEntitlementActive(record));
   const canonical = await mergeAccountIdentityIntoCanonical(bestLicense(candidates), candidates);
-  const repaired = await restoreLegacyPermanentEntitlement(canonical, allCandidates);
-  return repaired && isEntitlementActive(repaired) ? attachCreditSources(repaired, candidates) : null;
+  return canonical ? attachCreditSources(canonical, candidates) : null;
 }
 
 async function findAnyLicenseByEmail(email) {
@@ -1137,9 +1098,9 @@ function webhookEventId(topic, deliveryId, fallback) {
   return crypto.createHash('sha256').update(source).digest('hex');
 }
 
-async function updateHostedEntitlement({ record, order, tierConfig, topic, deliveryId }) {
+async function updateHostedEntitlement({ record, order, tierConfig, topic, deliveryId, emailContext }) {
   const orderId = String(order.id || 'unknown');
-  const eventId = webhookEventId(topic, deliveryId, `order:${orderId}`);
+  const eventId = paidOrderEventId(orderId);
   const now = new Date().toISOString();
   const contractId = normalizePlanId(order.subscription_contract_id || order.subscriptionContractId) || null;
   const nextBillingAt = shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt');
@@ -1163,7 +1124,8 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
     : tierConfig.kind === 'subscription' ? 'active' : record.subscriptionStatus || null;
 
   if (useInMemoryStorage) {
-    if (record.lastWebhookEventId === eventId) return record;
+    if (testPaidOrders.has(orderId)) return record;
+    queueReceipt(null, record, orderId, emailContext);
     // An upgrade changes the canonical entitlement but never resets its
     // existing hosted-credit wallet. A new plan grant is additive; separate
     // prior wallet sources remain pooled through _creditSources.
@@ -1194,7 +1156,12 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
     const [eventSnapshot, licenseSnapshot] = await Promise.all([transaction.get(eventRef), transaction.get(licenseRef)]);
     if (!licenseSnapshot.exists) return null;
     const current = licenseSnapshot.data();
-    if (eventSnapshot.exists) return current;
+    if (eventSnapshot.exists) {
+      if (eventSnapshot.get('licenseOrderId') !== current.orderId) throw new Error('Order already applied to another account.');
+      return current;
+    }
+    if (!isEntitlementActive(current)) throw new Error('Account changed during checkout.');
+    queueReceipt(transaction, current, orderId, emailContext);
     // Preserve the current wallet and add only the incoming plan grant. The
     // public response and relay wallet pool all non-revoked account sources,
     // including hosted credits earned before a BYOK or higher-tier upgrade.
@@ -1244,7 +1211,7 @@ function billingRetryAtFor({ topic, failureCode, retryCount, now }) {
 
 async function claimBillingRetry(record, now) {
   const retryAt = Date.parse(record?.billingRetryAt || '');
-  if (!record || !record.subscriptionContractId || record.subscriptionStatus !== 'payment_failed'
+  if (!record || record.status === 'revoked' || !record.subscriptionContractId || record.subscriptionStatus !== 'payment_failed'
     || !Number.isFinite(retryAt) || retryAt > Date.parse(now)
     || !retryableBillingErrorCodes.has(String(record.billingFailureCode || '').toUpperCase())
     || safeNonNegativeInteger(record.billingRetryCount) >= BILLING_RETRY_MAX_ATTEMPTS) return null;
@@ -1262,6 +1229,7 @@ async function claimBillingRetry(record, now) {
     const snapshot = await transaction.get(licenseRef);
     if (!snapshot.exists) return null;
     const current = snapshot.data();
+    if (current.status === 'revoked' || !current.subscriptionContractId) return null;
     const currentRetryAt = Date.parse(current.billingRetryAt || '');
     if (current.subscriptionStatus !== 'payment_failed'
       || !Number.isFinite(currentRetryAt) || currentRetryAt > Date.parse(now)
@@ -1348,7 +1316,7 @@ function billingAttemptClaimAvailable(claimedAt, nowTimestamp) {
 }
 
 async function claimDueSubscriptionBillingAttempt(record, now) {
-  if (!record?.subscriptionContractId) return null;
+  if (!record?.subscriptionContractId || record.status === 'revoked') return null;
   const trialEndsAt = Date.parse(record.trialEndsAt || '');
   const nextBillingAt = Date.parse(record.nextBillingAt || '');
   const nowTimestamp = Date.parse(now);
@@ -1387,6 +1355,7 @@ async function claimDueSubscriptionBillingAttempt(record, now) {
     const snapshot = await transaction.get(licenseRef);
     if (!snapshot.exists) return null;
     const current = snapshot.data();
+    if (current.status === 'revoked' || !current.subscriptionContractId) return null;
     const currentTrialEndsAt = Date.parse(current.trialEndsAt || '');
     const currentNextBillingAt = Date.parse(current.nextBillingAt || '');
     const currentIsInitial = Number.isFinite(currentTrialEndsAt)
@@ -1889,7 +1858,7 @@ async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
 
 function requireAdmin(req, res, next) {
   const supplied = req.get('authorization')?.replace(/^Bearer\s+/i, '').trim() || '';
-  if (!adminApiToken || supplied.length !== adminApiToken.length || !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminApiToken))) {
+  if (!adminApiToken || Buffer.byteLength(supplied) !== Buffer.byteLength(adminApiToken) || !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(adminApiToken))) {
     return res.status(404).json({ error: 'Not found' });
   }
   return next();
@@ -2094,7 +2063,8 @@ async function updateAccountRecord(record, fields) {
     return record;
   }
   const licenseRef = record._ref || licenses.doc(record.orderId);
-  await licenseRef.update(updated);
+  // Never write back a stale wallet, delivery state or entitlement during sign-in.
+  await licenseRef.update({ ...fields, updatedAt: updated.updatedAt });
   return updated;
 }
 
@@ -2170,10 +2140,7 @@ app.post('/api/account/google', async (req, res) => {
   }
 });
 
-// Password changes require the existing password. Google-linked accounts can
-// create their first password through the local authenticated control plane;
-// this endpoint still requires the linked Google subject so an email alone can
-// never create credentials.
+// Password changes require the existing password. First-time setup requires fresh proof of identity.
 app.post('/api/account/password/change', requireWritesEnabled, async (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const currentPassword = String(req.body?.currentPassword || '');
@@ -2200,27 +2167,23 @@ app.post('/api/account/password/set', requireWritesEnabled, async (req, res) => 
   const googleSubject = String(req.body?.googleSubject || '').trim();
   const googleAccessToken = String(req.body?.googleAccessToken || '').trim();
   const newPassword = String(req.body?.newPassword || '');
-  if (!email || (!googleSubject && !googleAccessToken) || !validateAccountPassword(newPassword)) {
+  if (!email || !googleAccessToken || !validateAccountPassword(newPassword)) {
     return res.status(400).json({ ok: false, error: 'Create a password between 12 and 128 characters after signing in with Google.' });
   }
   try {
     const record = await findLicenseByEmail(email);
     if (!record) return res.status(401).json({ ok: false, error: 'The Google account is not linked to an active Automnia account.' });
-    let verifiedGoogleSubject = googleSubject;
-    if (googleAccessToken) {
-      const profileResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${googleAccessToken}`, Accept: 'application/json' },
-      });
-      const profile = await profileResponse.json().catch(() => null);
-      const verifiedEmail = normalizeEmail(profile?.email);
-      const verifiedSubject = String(profile?.sub || '').trim();
-      if (!profileResponse.ok || !verifiedEmail || verifiedEmail !== email || !verifiedSubject || profile?.email_verified !== true) {
-        return res.status(401).json({ ok: false, error: 'Google could not verify this account email.' });
-      }
-      if (verifiedGoogleSubject && verifiedGoogleSubject !== verifiedSubject) {
-        return res.status(403).json({ ok: false, error: 'This Automnia account is linked to a different Google identity.' });
-      }
-      verifiedGoogleSubject = verifiedSubject;
+    const profileResponse = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${googleAccessToken}`, Accept: 'application/json' },
+    });
+    const profile = await profileResponse.json().catch(() => null);
+    const verifiedEmail = normalizeEmail(profile?.email);
+    const verifiedGoogleSubject = String(profile?.sub || '').trim();
+    if (!profileResponse.ok || !verifiedEmail || verifiedEmail !== email || !verifiedGoogleSubject || profile?.email_verified !== true) {
+      return res.status(401).json({ ok: false, error: 'Google could not verify this account email.' });
+    }
+    if (googleSubject && googleSubject !== verifiedGoogleSubject) {
+      return res.status(403).json({ ok: false, error: 'This Automnia account is linked to a different Google identity.' });
     }
     if (!verifiedGoogleSubject || (record.googleSubject && record.googleSubject !== verifiedGoogleSubject)) {
       return res.status(403).json({ ok: false, error: 'Verify this Automnia account with its linked Google identity before creating a password.' });
@@ -2255,7 +2218,7 @@ async function verifyLicenseRequest(emailValue, licenseKeyValue, res) {
 // POST keeps license keys out of URLs and request logs. GET remains available
 // for compatibility with older diagnostics, but migration tooling uses POST.
 app.post('/api/verify', async (req, res) => verifyLicenseRequest(req.body?.email, req.body?.licenseKey, res));
-app.get('/api/verify', async (req, res) => verifyLicenseRequest(req.query.email, req.query.licenseKey, res));
+app.get('/api/verify', (_req, res) => res.set('Allow', 'POST').sendStatus(405));
 
 function openAiError(res, status, message, type = 'invalid_request_error', code) {
   return res.status(status).json({
@@ -3292,7 +3255,7 @@ function hasValidShopifySignature(rawBody, received) {
   if (!secrets.length || !Buffer.isBuffer(rawBody) || !received) return false;
   return secrets.some((secret) => {
     const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('base64');
-    return received.length === expected.length && crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
+    return Buffer.byteLength(received) === Buffer.byteLength(expected) && crypto.timingSafeEqual(Buffer.from(received), Buffer.from(expected));
   });
 }
 
@@ -3307,7 +3270,7 @@ function normalizedShopifyStoreDomain(value) {
 }
 
 function customerEmailFromShopify(payload) {
-  return normalizeEmail(payload?.email || payload?.customer?.email || payload?.customer_email || payload?.customerEmail);
+  return normalizeEmail(payload?.email || payload?.contact_email || payload?.customer?.email || payload?.customer_email || payload?.customerEmail);
 }
 
 function licenseEmailMessage(record, context = {}) {
@@ -3335,6 +3298,7 @@ function licenseEmailMessage(record, context = {}) {
     intro,
     ...(context.purchasePlan ? [`This purchase: ${context.purchasePlan}`] : []),
     '',
+    `Purchase email: ${record.email}`,
     `Your Automnia license key: ${String(record?.licenseKey || '').trim()}`,
     ...(record?.downloadAccessUrl ? ['', `Download Automnia: ${record.downloadAccessUrl}`] : []),
     '',
@@ -3350,7 +3314,7 @@ function licenseEmailMimeMessage(record, context = {}) {
   return buildLicenseEmailMimeMessage({
     from: `Automnia AI Nexus <${emailSender}>`,
     to,
-    subject: 'Welcome to Automnia AI Nexus — your license key',
+    subject: 'Your Automnia license key and installers' + (context.orderName ? ' · ' + context.orderName : ''),
     text: licenseEmailMessage(record, context),
     html: buildLicenseEmailHtml(record, context),
   });
@@ -3393,6 +3357,9 @@ async function getGmailAccessToken() {
 
 async function sendGmailLicenseEmail(record, context = {}) {
   if (testEmailDeliveryStub) {
+    const message = licenseEmailMimeMessage(record, context);
+    if (!message.includes(record.email) || !message.includes(record.licenseKey) ||
+        (downloadBaseUrl && !message.includes(record.downloadAccessUrl))) throw new Error('Incomplete onboarding email.');
     console.log(JSON.stringify({ event: 'test_license_email_delivery', shopifyOrderId: context.shopifyOrderId || null }));
     return { stubbed: true, provider: 'stub' };
   }
@@ -3432,6 +3399,7 @@ async function getMicrosoftGraphAccessToken() {
   const tokenResponse = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(microsoftGraphMailCredentials.tenantId)}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000),
     body: new URLSearchParams({
       client_id: microsoftGraphMailCredentials.clientId,
       client_secret: microsoftGraphMailCredentials.clientSecret,
@@ -3449,6 +3417,9 @@ async function getMicrosoftGraphAccessToken() {
 
 async function sendMicrosoftGraphLicenseEmail(record, context = {}) {
   if (testEmailDeliveryStub) {
+    const message = licenseEmailMimeMessage(record, context);
+    if (!message.includes(record.email) || !message.includes(record.licenseKey) ||
+        (downloadBaseUrl && !message.includes(record.downloadAccessUrl))) throw new Error('Incomplete onboarding email.');
     console.log(JSON.stringify({ event: 'test_license_email_delivery', shopifyOrderId: context.shopifyOrderId || null }));
     return { stubbed: true, provider: 'stub' };
   }
@@ -3458,6 +3429,7 @@ async function sendMicrosoftGraphLicenseEmail(record, context = {}) {
   const response = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(emailMailbox)}/sendMail`, {
     method: 'POST',
     headers: { Accept: 'application/json', Authorization: `Bearer ${await getMicrosoftGraphAccessToken()}`, 'Content-Type': 'text/plain' },
+    signal: AbortSignal.timeout(15_000),
     body: buildMicrosoftGraphRawMessage(record, context),
   });
   if (!response.ok) {
@@ -3503,6 +3475,17 @@ function emailDeliveryProjection(delivery) {
   };
 }
 
+function downloadRepair(record) {
+  if (!downloadBaseUrl) return {};
+  try {
+    const url = new URL(record.downloadAccessUrl);
+    if (url.origin === new URL(downloadBaseUrl).origin && url.pathname === '/download'
+        && url.searchParams.get('o') === String(record.orderId) && validDownloadToken(record, url.searchParams.get('t'))) return {};
+  } catch { /* Older licenses may have no portal yet. */ }
+  const access = newDownloadAccess();
+  return { downloadTokenHash: access.tokenHash, downloadAccessUrl: downloadPortalUrl(record.orderId, access.token) };
+}
+
 async function claimLicenseEmailDelivery(record, shopifyOrderId, emailContext) {
   const now = new Date().toISOString();
   const attemptId = crypto.randomUUID();
@@ -3512,6 +3495,7 @@ async function claimLicenseEmailDelivery(record, shopifyOrderId, emailContext) {
   const delivery = {
     licenseOrderId: String(record.orderId),
     shopifyOrderId: normalizedShopifyOrderId,
+    orderName: String(emailContext.orderName || '').slice(0, 80),
     purchasePlan: String(emailContext.purchasePlan || '').slice(0, 180),
     isAccountUpdate: emailContext.isAccountUpdate === true,
     zeroValueOrder: emailContext.zeroValueOrder === true,
@@ -3525,6 +3509,8 @@ async function claimLicenseEmailDelivery(record, shopifyOrderId, emailContext) {
 
   if (useInMemoryStorage) {
     const previous = testLicenseEmailDeliveries.get(deliveryId);
+    Object.assign(delivery, previous?.createdAt ? { createdAt: previous.createdAt } : {});
+    Object.assign(record, downloadRepair(record));
     if (previous?.status === 'sent') return { action: 'email_already_sent', record, delivery: previous };
     if (deliveryLeaseIsActive(previous)) return { action: 'email_delivery_in_progress', record, delivery: previous };
     // Older license records only had one emailDelivery flag. Migrate the
@@ -3566,11 +3552,14 @@ async function claimLicenseEmailDelivery(record, shopifyOrderId, emailContext) {
       return { action: 'email_already_sent', record: { ...current, _ref: licenseRef }, delivery: migrated };
     }
     delivery.attempts = Math.max(0, Number(previous?.attempts) || 0) + 1;
-    if (previous?.createdAt) delivery.createdAt = previous.createdAt;
+    delivery.createdAt = previous?.createdAt || now;
+    if (!isEntitlementActive(current)) throw new Error('Cannot deliver inactive access.');
+    const repair = downloadRepair(current);
+    Object.assign(current, repair);
     transaction.set(deliveryRef, delivery);
     const patch = String(current.lastShopifyOrderId || current.orderId) === normalizedShopifyOrderId
-      ? { emailDelivery: emailDeliveryProjection(delivery) }
-      : {};
+      ? { ...repair, emailDelivery: emailDeliveryProjection(delivery) }
+      : repair;
     if (Object.keys(patch).length) transaction.update(licenseRef, patch);
     return { action: 'email_delivery_claimed', attemptId, deliveryId, record: { ...current, ...patch, _ref: licenseRef }, delivery, emailContext };
   });
@@ -3650,13 +3639,16 @@ async function failLicenseEmailDelivery(claim) {
 }
 
 async function deliverLicenseEmail(record, shopifyOrderId = record?.lastShopifyOrderId || record?.orderId, emailContext = {}) {
-  const context = { ...emailContext, shopifyOrderId: String(shopifyOrderId || '').trim() };
+  const id = licenseEmailDeliveryId(record.orderId, shopifyOrderId);
+  const queued = useInMemoryStorage ? testLicenseEmailDeliveries.get(id) : (await licenseEmailDeliveries.doc(id).get()).data();
+  const context = { ...(queued || emailContext), shopifyOrderId: String(shopifyOrderId || '').trim() };
   const claim = await claimLicenseEmailDelivery(record, context.shopifyOrderId, context);
   if (claim.action === 'email_already_sent') return claim;
   if (claim.action === 'email_delivery_in_progress') throw new Error('License email delivery is already in progress.');
   if (claim.action === 'license_not_found' || !claim.record) throw new Error('Provisioned license was not found for email delivery.');
   claim.attemptId = claim.delivery.attemptId;
   try {
+    if (!claim.record.licenseKey || (!useInMemoryStorage && !claim.record.downloadAccessUrl)) throw new Error('Missing onboarding credentials.');
     const providerResult = await sendLicenseEmail(claim.record, context);
     claim.providerResult = providerResult;
   } catch (error) {
@@ -3708,6 +3700,26 @@ function nextMonthlyBillingDate(value) {
   const lastDayOfNextMonth = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(dayOfMonth, lastDayOfNextMonth));
   return date.toISOString();
+}
+
+async function contractForPaidOrder(orderId) {
+  // REST orders/paid often omits the contract. Resolve by Shopify order identity,
+  // never by email, so a second purchase cannot inherit an unrelated contract.
+  const query = `query PaidOrderContracts($after:String) {
+    subscriptionContracts(first:50, after:$after, sortKey:CREATED_AT, reverse:true) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id status nextBillingDate originOrder { id } orders(first:3, reverse:true) { nodes { id } } }
+    }
+  }`;
+  let after = null;
+  do {
+    const page = (await shopifyAdminGraphql(query, { after })).data.subscriptionContracts;
+    const match = page.nodes.find(c => c.status === 'ACTIVE' &&
+      [c.originOrder, ...c.orders.nodes].some(o => shopifyNumericId(o?.id) === orderId));
+    if (match) return match;
+    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+  } while (after);
+  return null;
 }
 
 async function fetchShopifyContractNextBillingDate(contractId) {
@@ -3830,40 +3842,27 @@ function shopifyOrderTotalCents(order) {
   return null;
 }
 
-function matchingOrderLineItem(order, tierConfig) {
-  const lineItems = Array.isArray(order?.line_items) ? order.line_items : [];
-  return lineItems.find((lineItem) => {
-    const productId = normalizePlanId(lineItem?.product_id);
-    const variantId = normalizePlanId(lineItem?.variant_id);
-    const sellingPlanId = normalizePlanId(lineItem?.selling_plan_id || lineItem?.sellingPlanId);
-    const sku = String(lineItem?.sku || '').trim().toLowerCase();
-    return (productId && tierConfig.productIds?.includes(productId))
-      || (variantId && tierConfig.variantIds?.includes(variantId))
-      || (sellingPlanId && tierConfig.sellingPlanIds?.includes(sellingPlanId))
-      || (sku && tierConfig.skus?.includes(sku));
-  }) || null;
-}
-
 function orderPaymentConfirmed(order, tierConfig = null) {
   const financialStatus = String(order?.financial_status || order?.financialStatus || '').trim().toLowerCase();
-  if (financialStatus !== 'paid' && financialStatus !== 'partially_paid') return false;
+  if (financialStatus !== 'paid' || order.cancelled_at || order.test === true) return false;
   const orderTotalCents = shopifyOrderTotalCents(order);
   if (orderTotalCents === null || orderTotalCents <= 0) return false;
   if (!tierConfig) return true;
+  return Boolean(tierConfig.lines?.length) && tierConfig.lines.every(({item, plan}) => paidLine(item, plan));
+}
 
+function paidLine(lineItem, tierConfig) {
   const expectedUnitPriceCents = Number(tierConfig.planPriceCents);
   if (!Number.isInteger(expectedUnitPriceCents) || expectedUnitPriceCents <= 0) return false;
-  const lineItem = matchingOrderLineItem(order, tierConfig);
-  if (!lineItem) return false;
   const unitPriceCents = shopifyMoneyCents(lineItem.price_set || lineItem.priceSet || lineItem.price);
   if (unitPriceCents === null || unitPriceCents < expectedUnitPriceCents) return false;
   const quantityValue = Number(lineItem.quantity);
   const quantity = Number.isSafeInteger(quantityValue) && quantityValue > 0 ? quantityValue : 1;
   let discountCents = shopifyMoneyCents(lineItem.total_discount_set || lineItem.totalDiscountSet || lineItem.total_discount || lineItem.totalDiscount);
-  if (discountCents === null && Array.isArray(lineItem.discount_allocations)) {
-    discountCents = lineItem.discount_allocations.reduce((total, allocation) => {
+  if (Array.isArray(lineItem.discount_allocations)) {
+    discountCents = Math.max(discountCents || 0, lineItem.discount_allocations.reduce((total, allocation) => {
       return total + (shopifyMoneyCents(allocation?.amount_set || allocation?.amountSet || allocation?.amount) || 0);
-    }, 0);
+    }, 0));
   }
   if (discountCents === null) discountCents = 0;
   const chargedLineCents = (unitPriceCents * quantity) - discountCents;
@@ -3926,12 +3925,12 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     await recordRejectedShopifyOrder(order, deliveryId, tierConfig);
     console.warn(JSON.stringify({ event: 'shopify_zero_value_order_rejected', orderId, tier: tierConfig.tier }));
     const financialStatus = String(order?.financial_status || order?.financialStatus || '').trim().toLowerCase();
-    const zeroValuePaidOrder = financialStatus === 'paid' && shopifyOrderTotalCents(order) === 0;
+    const zeroValuePaidOrder = order.test !== true && !order.cancelled_at && financialStatus === 'paid' && shopifyOrderTotalCents(order) === 0;
     if (existing && zeroValuePaidOrder && String(existing.lastShopifyOrderId || '') !== orderId) {
       const contractId = tierConfig.kind === 'subscription'
         ? normalizePlanId(order.subscription_contract_id || order.subscriptionContractId) || contractIdFromShopify(order, { allowPayloadId: false })
         : null;
-      if (contractId && existing.subscriptionContractId !== contractId) {
+      if (contractId && !existing.subscriptionContractId) {
         existing = await updateShopifyState({
           record: existing,
           topic: 'subscription_contracts/create',
@@ -3947,6 +3946,14 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
       return { action: delivery.action === 'email_sent' ? 'zero_value_order_key_emailed' : 'zero_value_order_key_already_sent', license: delivery.record || existing };
     }
     return { action: 'order_rejected_unpaid' };
+  }
+
+  const previous = await paidOrderReceipt(orderId);
+  if (previous) {
+    const owner = await findLicenseByOrderId(previous.licenseOrderId);
+    if (!owner || normalizeEmail(owner.email) !== customerEmail || !isEntitlementActive(owner)) return { action: 'duplicate_ignored' };
+    const delivery = await deliverLicenseEmail(owner, orderId, { ...emailContext, isAccountUpdate: String(owner.orderId) !== orderId });
+    return { action: delivery.action === 'email_sent' ? 'license_delivery_recovered' : 'duplicate_ignored', license: owner };
   }
 
   const incomingContractId = tierConfig.kind === 'subscription'
@@ -3972,10 +3979,11 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
 
   let processedOrder = order;
   if (tierConfig.kind === 'subscription') {
-    const contractId = incomingContractId;
+    const linked = !incomingContractId && !useInMemoryStorage ? await contractForPaidOrder(orderId) : null;
+    const contractId = incomingContractId || normalizeShopifyContractId(linked?.id);
     if (!contractId) throw new Error('Paid subscription order is missing its Shopify subscription contract ID.');
     const nextBillingAt = shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt')
-      || await fetchShopifyContractNextBillingDate(contractId);
+      || linked?.nextBillingDate || await fetchShopifyContractNextBillingDate(contractId);
     if (!nextBillingAt || !Number.isFinite(Date.parse(nextBillingAt)) || Date.parse(nextBillingAt) <= Date.now()) {
       throw new Error('Paid subscription order is missing a future Shopify billing date.');
     }
@@ -3986,7 +3994,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   // license key. A BYOK customer can therefore upgrade without reactivating
   // the desktop app or losing their connected provider configuration.
   if (existing) {
-    const updated = await updateHostedEntitlement({ record: existing, order: processedOrder, tierConfig, topic: 'orders/paid', deliveryId });
+    const updated = await updateHostedEntitlement({ record: existing, order: processedOrder, tierConfig, topic: 'orders/paid', deliveryId, emailContext });
     if (!updated) throw new Error('The active license disappeared while applying the Shopify entitlement update.');
     const delivery = await deliverLicenseEmail(updated, orderId, { ...emailContext, isAccountUpdate: true });
     console.log(JSON.stringify({ event: tierConfig.kind === 'topup' ? 'credits_topped_up' : 'subscription_updated', orderId, licenseOrderId: updated.orderId, tier: updated.tier, mode: updated.mode, creditBalance: pooledCreditBalance(updated), tokenBalance: pooledTokenBalance(updated) }));
@@ -4021,7 +4029,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     onboarding: buildOnboardingPackage(order, licenseKey, tierConfig),
     emailDelivery: { status: 'pending', attempts: 0 },
     status: 'provisioned',
-    subscriptionStatus: planHasPermanentAccess(tierConfig) ? 'permanent' : trialWindow ? 'trialing' : tierConfig.kind === 'subscription' ? 'active' : null,
+    subscriptionStatus: planHasPermanentAccess(tierConfig) ? 'permanent' : trialWindow ? 'trialing' : 'active',
     subscriptionContractId: contractId || null,
     ...(trialWindow ? {
       trialDays: trialWindow.trialDays,
@@ -4033,7 +4041,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     createdAt,
     updatedAt: createdAt,
   };
-  const persisted = await persistProvisionedLicense(record);
+  const persisted = await persistProvisionedLicense(record, emailContext);
   const delivery = await deliverLicenseEmail(persisted, orderId, emailContext);
   console.log(JSON.stringify({ event: 'customer_provisioned', orderId: persisted.orderId, tier: persisted.tier, mode: persisted.mode, creditBalance: pooledCreditBalance(persisted), tokenBalance: tokenBalanceForSource(persisted), emailDelivery: delivery.action }));
   return { action: 'license_provisioned', license: delivery.record || persisted };
@@ -4043,7 +4051,14 @@ async function handleSubscriptionContractCreated(payload, deliveryId) {
   const contractId = contractIdFromShopify(payload, { allowPayloadId: true });
   if (!contractId) throw new Error('Subscription contract webhook is missing a contract ID.');
   const existingContract = await findLicenseBySubscriptionId(contractId);
-  if (existingContract) return { action: 'subscription_contract_already_linked', license: existingContract };
+  if (existingContract) {
+    const originId = String(payload.origin_order?.id || shopifyNumericId(payload.origin_order_id || payload.admin_graphql_api_origin_order_id));
+    const receipt = originId && await paidOrderReceipt(originId);
+    if (receipt?.licenseOrderId === existingContract.orderId && isEntitlementActive(existingContract)) {
+      await deliverLicenseEmail(existingContract, originId);
+    }
+    return { action: 'subscription_contract_already_linked', license: existingContract };
+  }
 
   // Shopify's subscription contract webhook is the reliable signal that a
   // selling-plan purchase created a contract, but the webhook does not carry
@@ -4087,7 +4102,7 @@ async function handleSubscriptionContractCreated(payload, deliveryId) {
     // has access (for example, a paused test plan). Link the contract for
     // future lifecycle webhooks without granting or changing access/credits.
     const existingAccount = await findLicenseByEmail(customerEmailFromShopify(order));
-    if (existingAccount && existingAccount.subscriptionContractId !== contractId) {
+    if (existingAccount && !existingAccount.subscriptionContractId) {
       const linked = await updateShopifyState({
         record: existingAccount,
         topic: 'subscription_contracts/create',
@@ -4155,7 +4170,10 @@ async function handleSubscriptionState(payload, topic, deliveryId) {
 
 async function handlePaymentState(payload, topic, deliveryId) {
   const customerEmail = customerEmailFromShopify(payload);
-  const record = await findLicenseByEmail(customerEmail);
+  const orderId = String(topic === 'refunds/create' ? payload.order_id || '' : payload.id || '');
+  const receipt = orderId ? await paidOrderReceipt(orderId) : null;
+  const record = receipt ? await findLicenseByOrderId(receipt.licenseOrderId)
+    : orderId && await findLicenseByOrderId(orderId) || await findLicenseByEmail(customerEmail);
   if (!record) return { action: 'ignored' };
   const paymentStatus = topic === 'refunds/create' ? 'refund_review' : 'cancelled';
   // A refund or cancellation is recorded immediately. The existing paid
@@ -4165,7 +4183,7 @@ async function handlePaymentState(payload, topic, deliveryId) {
   return { action: 'payment_state_updated', license: updated };
 }
 
-app.post('/shopify/webhooks/:webhookName', requireWritesEnabled, express.raw({ type: 'application/json' }), async (req, res) => {
+app.post('/shopify/webhooks/:webhookName', requireWritesEnabled, express.raw({ type: 'application/json', limit: '2mb' }), async (req, res) => {
   const topic = shopifyWebhookTopics[req.params.webhookName];
   if (!topic) return res.status(404).json({ error: 'Webhook endpoint not found.' });
   if (!secrets.length) return res.status(503).json({ error: 'Webhook verification is not configured.' });
@@ -4195,16 +4213,39 @@ app.post('/shopify/webhooks/:webhookName', requireWritesEnabled, express.raw({ t
   }
 });
 
+// Recover submissions even if Shopify stops retrying or a container exits after
+// committing a grant. The normal delivery lease serializes webhooks and sweeps.
+async function retryLicenseEmails() {
+  const rows = useInMemoryStorage ? [...testLicenseEmailDeliveries.values()] :
+    (await licenseEmailDeliveries.where('status', 'in', ['pending', 'sending']).limit(100).get()).docs.map(doc => doc.data());
+  let attempted = 0;
+  let sent = 0;
+  for (const row of rows) {
+    if (attempted >= 10) break;
+    if (row.status === 'sent' || row.attempts >= 24 || deliveryLeaseIsActive(row) || Date.parse(row.lastAttemptAt || row.createdAt) > Date.now() - emailDeliveryLeaseMs) continue;
+    const record = await findLicenseByOrderId(row.licenseOrderId);
+    if (!isEntitlementActive(record)) continue;
+    attempted++;
+    try {
+      if ((await deliverLicenseEmail(record, row.shopifyOrderId, row)).action === 'email_sent') sent++;
+    } catch {
+      console.error(JSON.stringify({event:'license_email_retry_failed', orderId:row.shopifyOrderId}));
+    }
+  }
+  return { attempted, sent };
+}
+
 // Cloud Scheduler invokes this endpoint with a Google-signed OIDC token. The
 // handler dispatches due normal subscription billing cycles, then retries only
 // records explicitly marked retryable by Shopify's billing-failure webhook.
 app.post('/admin/shopify/billing-retries', requireWritesEnabled, requireSchedulerIdentity, express.json({ limit: '8kb' }), async (_req, res) => {
   try {
-    const [billingAttempts, billingRetries] = await Promise.all([
+    const [billingAttempts, billingRetries, emailRetries] = await Promise.all([
+      retryLicenseEmails(),
       processDueSubscriptionBillingAttempts(),
       processDueBillingRetries(),
     ]);
-    return res.status(200).json({ ok: true, billingAttempts, billingRetries });
+    return res.status(200).json({ ok: true, billingAttempts, billingRetries, emailRetries });
   } catch (error) {
     console.error('Failed to process Shopify billing retries:', { message: error instanceof Error ? error.message : String(error) });
     return res.status(503).json({ ok: false, retryable: true, error: 'Billing retry processing is temporarily unavailable.' });

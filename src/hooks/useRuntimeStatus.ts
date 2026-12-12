@@ -620,10 +620,10 @@ export async function abortRuntimeRun(runId: string) {
   return data
 }
 
-export async function stopCronShift(shiftId: string) {
+export async function stopCronShift(shiftId: string, remove = false) {
   const result = await apiRequest<{ shiftId: string; cronId: string }>('/api/shifts/stop', {
     method: 'POST',
-    body: { shiftId },
+    body: { shiftId, ...(remove ? { remove } : {}) },
     timeoutMs: 50_000,
   })
   if (!result.ok) throw new Error(apiErrorMessage(result.error))

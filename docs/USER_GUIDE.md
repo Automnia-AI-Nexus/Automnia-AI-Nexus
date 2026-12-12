@@ -105,8 +105,8 @@ path; support can perform an account migration when ownership has been verified.
 
 | Plan | Access policy |
 | --- | --- |
-| Starter | 22,000 Automnia credits backed by 22,000,000 hosted tokens for essential hosted models, agents, and workflows. This straightforward plan uses Automnia credits only. |
-| Pro | 55,000 Automnia credits backed by 55,000,000 hosted tokens plus every advanced capability formerly offered in Enterprise: all Automnia models and workflows, provider connections, offline-capable provider access, and configurable provider/credit fallback routing. |
+| Starter | 100 Automnia credits backed by 100,000 hosted tokens for essential hosted models, agents, and workflows. This straightforward plan uses Automnia credits only. |
+| Pro | 500 Automnia credits backed by 500,000 hosted tokens plus every advanced capability formerly offered in Enterprise: all Automnia models and workflows, provider connections, offline-capable provider access, and configurable provider/credit fallback routing. |
 
 When a customer owns more than one product, the account automatically uses the
 highest tier. Customers do not need to manage a separate key for each purchase.
@@ -117,7 +117,7 @@ and tells the user to refill. Pro can use a connected provider plus a confirmed
 pooled Automnia balance—including credits carried over from Starter—and can
 choose either provider-first or Automnia-first ordering within that combined
 route. If Automnia-first is selected and the confirmed balance reaches zero, the
-connected provider is used. Credit refills add to the pooled balance.
+connected provider is used. Credit refills add to the pooled balance. Each $1 refill adds 10,000 hosted tokens (10 displayed credits). Refills are available in $1, $5, $10, $25, $50 and $100 sizes. A $100 refill adds 1,000,000 tokens. Paid purchases include an email with the account email, license key, sign-in instructions and a private installer page.
 Credits from purchases using the same verified email are pooled across the
 account.
 

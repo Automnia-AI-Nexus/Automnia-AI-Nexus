@@ -41,18 +41,21 @@ export function DiffCounts({ diff }: { diff: DiffPreview }) {
 
 export function ResponseCodeBlock({ label, text, diff, copyLabel, showCounts = true }: { label: string; text: string; diff?: DiffPreview; copyLabel?: string; showCounts?: boolean }) {
   const [wrap, setWrap] = useState(false)
+  const [changesOnly, setChangesOnly] = useState(false)
+  const canFilter = diff?.rows.some(row => row.kind === 'context') && (diff.added > 0 || diff.removed > 0)
   const numbered = diff?.rows.some((row) => row.oldLine !== undefined || row.newLine !== undefined)
   return <div className="dy-reply-code" data-diff={Boolean(diff)} data-wrap={wrap}>
     <div className="dy-reply-code__header">
       <span className="dy-reply-code__label">{label}</span>
       {!diff && <span className="dy-reply-code__lines">{text ? text.split('\n').length : 0} {text && !text.includes('\n') ? 'line' : 'lines'}</span>}
       {diff && showCounts && <DiffCounts diff={diff} />}
+      {canFilter && <button type="button" className="dy-reply-wrap" aria-pressed={changesOnly} onClick={() => setChangesOnly(value => !value)} title="Hide unchanged lines in this view">Changes only</button>}
       <button type="button" className="dy-reply-wrap" aria-label={`Wrap ${label.toLowerCase()} lines`} aria-pressed={wrap} onClick={() => setWrap((current) => !current)}>Wrap</button>
       <CopyDetailButton text={text} label={copyLabel || (diff ? 'Copy diff' : `Copy ${label.toLowerCase()}`)} />
     </div>
     {diff ? <div className="dy-reply-diff" role="region" aria-label={label} tabIndex={0} data-numbered={numbered || undefined}>
       <div className="dy-reply-diff__rows">
-        {diff.rows.map((row, index) => <div key={index} className="dy-reply-diff__row" data-kind={row.kind}>
+        {diff.rows.map((row, index) => changesOnly && canFilter && row.kind === 'context' ? null : <div key={index} className="dy-reply-diff__row" data-kind={row.kind}>
           {numbered && <><span className="dy-reply-diff__line" aria-hidden="true">{row.oldLine}</span><span className="dy-reply-diff__line" aria-hidden="true">{row.newLine}</span></>}
           <span className="dy-reply-diff__sign" aria-hidden="true">{row.kind === 'add' ? '+' : row.kind === 'remove' ? '−' : ''}</span>
           <code>{row.kind === 'add' ? <span className="sr-only">Added: </span> : row.kind === 'remove' ? <span className="sr-only">Deleted: </span> : null}{row.text}</code>

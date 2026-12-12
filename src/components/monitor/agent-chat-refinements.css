@@ -328,6 +328,9 @@ html.dui-pro-overhaul .dy-chat-agent-picker option { background: var(--surface-o
   color: #9daaa4;
 }
 
+html.dui-pro-overhaul .dy-chat-model-menu[role="dialog"] {
+  background: #272b2d !important; border-color: #ffffff18; box-shadow: 0 16px 48px #0006;
+}
 .dy-chat-model-menu {
   position: fixed;
   z-index: 200;
@@ -516,11 +519,18 @@ html[data-dui-motion="reduced"] .dy-chat-model-menu__ticks :is(span, i) { animat
 .dy-chat-model-menu__list button > span { min-width: 0; overflow-wrap: anywhere; }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-model-menu[data-view] .dy-chat-model-menu__switch {
-  border: 1px solid #515657 !important;
-  background: #3e4243 !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color 120ms ease;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-model-menu[data-view] .dy-chat-model-menu__switch:hover { background: #4b5050 !important; }
+html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-model-menu[data-view] .dy-chat-model-menu__switch:is(:hover,:focus-visible,:active) { background: #484d4c !important; }
+.dy-chat-model-menu[data-view] .dy-chat-model-menu__search {
+  width: 100%; min-width: 0; flex: none; font-size: 13px; border-radius: 9px;
+  border: 1px solid #ffffff1c; background: #0002; color: inherit; padding: 8px 10px;
+}
+.dy-chat-model-menu[data-view] .dy-chat-model-menu__list { overscroll-behavior: contain; scrollbar-width: thin; }
 .dy-chat-model-menu__switch strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .dy-chat-model-menu__note,
@@ -638,7 +648,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   gap: .5rem 1.25rem;
   margin-top: .125rem;
   padding: .625rem .125rem .5rem;
-  border-top: 1px solid #ffffff12;
+  border-top: 0;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-command-message-model-configuration__item {

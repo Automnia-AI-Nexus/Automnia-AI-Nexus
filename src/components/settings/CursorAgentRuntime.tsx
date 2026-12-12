@@ -8,6 +8,22 @@ import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { CURSOR_AGENT_SETTINGS_EVENT, publishCursorAgentStatus, readCursorAgentSettings } from './cursorAgentSettings'
 import { readUiSettings, UI_SETTINGS_APPLIED_EVENT } from './uiSettings'
 
+import { agentPortraitSrc } from '../../utils/portrait'
+
+// Send a small raster thumbnail. The isolated popup never needs API access.
+async function cursorPortrait(src: string) {
+  const url = new URL(src, location.href)
+  if (url.origin !== location.origin && url.protocol !== 'data:') return
+  const image = new Image()
+  image.src = url.href
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 96
+  const side = Math.min(image.naturalWidth, image.naturalHeight)
+  canvas.getContext('2d')?.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, 96, 96)
+  return canvas.toDataURL('image/png')
+}
+
 type UploadPayload = { attachment: AgentTurnAttachment }
 
 async function prepareQuickAttachment(input: { name: string; mimeType: string; size: number; data: ArrayBuffer }, signal: AbortSignal): Promise<File> {
@@ -98,15 +114,21 @@ export function CursorAgentRuntime() {
       }
       // Requested and effective enabled states differ when a saved agent is
       // unavailable; include both so the status still explains that condition.
-      const settingsKey = JSON.stringify({ ...nextSettings, requestedEnabled: settings.enabled })
+      const portrait = selectedAgent && nextSettings.enabled ? agentPortraitSrc(selectedAgent.id, selectedAgent.portrait) : ''
+      const settingsKey = JSON.stringify({ ...nextSettings, requestedEnabled: settings.enabled, portrait })
       if (lastAppliedSettingsKey.current !== settingsKey) {
         lastAppliedSettingsKey.current = settingsKey
         const generation = ++settingsGeneration.current
         void desktop.cursorAgent.setSettings(nextSettings).then((status) => {
           if (generation !== settingsGeneration.current) return
           if (!status.ok) lastAppliedSettingsKey.current = ''
+          if (status.enabled && portrait) {
+            void cursorPortrait(portrait).then(agentPortrait => {
+              if (agentPortrait && generation === settingsGeneration.current) return desktop.cursorAgent?.setSettings({ ...nextSettings, agentPortrait })
+            }).catch(() => { /* Keep the local Automnia mark as fallback. */ })
+          }
           publishCursorAgentStatus(status.message || (status.enabled
-            ? 'Ready. Hide Automnia, then press and hold the left mouse button on the pointer mark to open quick chat.'
+            ? 'Ready. Hide Automnia and hold the left button for 3 seconds. You can drag to select text while you hold.'
             : settings.enabled && !selectedAgent
               ? 'The saved agent is unavailable. Choose another agent in Settings.'
               : 'Cursor agent is off.'))

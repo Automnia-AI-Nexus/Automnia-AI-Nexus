@@ -17,6 +17,11 @@ export function SettingsActivityLog() {
         </div>
         <div className="dui-channel-activity-preferences__controls">
           <label>
+            <span><strong>Telegram work updates</strong><small>Show active agents and tool names in Channel traffic</small></span>
+            <input type="checkbox" checked={channelActivitySettings.telegramProgress === true}
+              onChange={event => saveChannelActivitySettings({ ...channelActivitySettings, telegramProgress: event.target.checked })} />
+          </label>
+          <label>
             <span><strong>Messages per page</strong><small>Search and browse across all saved pages</small></span>
             <select
               value={channelActivitySettings.autoTrim ? channelActivitySettings.retentionLimit : 100}

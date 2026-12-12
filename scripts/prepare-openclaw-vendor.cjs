@@ -1412,11 +1412,28 @@ async function main() {
   ensureRestartResumeCustodyRetry(vendorRoot)
   applyManagedGatewayReloadPolicy(path.join(vendorRoot, 'dist'))
   applyManagedGatewayPerformance(path.join(vendorRoot, 'dist'))
+  if (process.platform === 'win32') require('./lib/managed-codex-capture.cjs').applyManagedCodexCapture(distRoot)
   applyAgentSchemaRepair(path.join(vendorRoot, 'dist'))
   patchAutomniaCloud424FailoverDist(path.join(vendorRoot, 'dist'))
   patchAutomniaTelegramHostedRetryDist(distRoot)
   applyOpenClawFullAccessPrompt(distRoot)
   ensureGoogleGemini4Models()
+
+  // Keep package preparation incremental. At runtime, stale or missing
+  // entries use the installed module directly, including after a local edit.
+  if (process.platform === 'win32' && process.env.AUTOMNIA_GATEWAY_CHUNK_LOADER !== '0') {
+    try {
+      const pack = path.join(distRoot, 'automnia-gateway.chunks')
+      if (refresh || !fs.existsSync(pack) || fs.statSync(pack).mtimeMs < fs.statSync(path.join(vendorRoot, 'package.json')).mtimeMs) {
+        const space = fs.statfsSync(distRoot)
+        if (space.bavail * space.bsize > 512 * 1024 * 1024) {
+          require('./lib/build-gateway-chunks.cjs').buildGatewayChunks(distRoot)
+        }
+      }
+    } catch {
+      console.warn('[openclaw-vendor] Gateway cache unavailable, using original modules')
+    }
+  }
 
   if (!refresh && fs.existsSync(nodeModulesRoot)) {
     const missing = validateInstalledPackages(lock)

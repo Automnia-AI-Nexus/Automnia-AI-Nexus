@@ -15,7 +15,7 @@ function isImagePath(path: string) {
 function inline(text: string, depth = 0): ReactNode {
   if (text.length > 16_384 || depth > 4) return text
   const parts: ReactNode[] = []
-  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[([^\]\n]{1,200})\]\((<[^>\n]{1,2048}>|[^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|((?:[a-z]:[\\/]|~[\\/]|\/|\.{1,2}[\\/])?[\w.@-]+(?:[\\/][\w.@-]+)+\.[a-z][a-z0-9]{0,14}(?::\d+(?::\d+)?)?)/gi
+  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[([^\]\n]{1,200})\]\((<[^>\n]{1,2048}>|[^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|((?:[a-z]:[\\/]|~[\\/]|\/|\.{1,2}[\\/])?[\w.@-]+(?:[\\/][\w.@-]+)+\.[a-z][a-z0-9]{0,14}(?::\d+(?::\d+)?)?)|~~([^~\n]{1,2048})~~|\*([^*\n]{1,2048})\*/gi
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) parts.push(text.slice(offset, match.index))
@@ -31,7 +31,13 @@ function inline(text: string, depth = 0): ReactNode {
       else if (match[3] && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={match[4]} />)
       else if (href) {
         const isImage = /^https:/i.test(href) && /\.(?:png|jpe?g|gif|webp|bmp)(?:[?#]|$)/i.test(href)
-        parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[4]}</a>{isImage && <InlineArtifactImage key={href} path={href} alt={match[4]} />}</span>)
+        const audio = /^https:/i.test(href) && /\.(?:mp3|wav|ogg|m4a|flac)(?:[?#]|$)/i.test(href)
+        const video = /^https:/i.test(href) && /\.(?:mp4|webm)(?:[?#]|$)/i.test(href)
+        parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[4]}</a>
+          {isImage && <InlineArtifactImage key={href} path={href} alt={match[4]} />}
+          {audio && <audio className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls preload="none" aria-label={match[4]} />}
+          {video && <video className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls playsInline preload="none" aria-label={match[4]} />}
+        </span>)
       }
       else if (artifactReference(target)) {
         parts.push(<span key={match.index}><ArtifactLink path={target}>{match[4]}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage key={target} path={target} alt={match[4]} />}</span>)
@@ -51,6 +57,8 @@ function inline(text: string, depth = 0): ReactNode {
       const href = safeMarkdownUrl(urlText)
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
     } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{match[7]}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage key={match[7]} path={match[7]} alt={match[7]} />}</span>)
+    else if (match[8]) parts.push(<del key={match.index}>{inline(match[8], depth + 1)}</del>)
+    else if (match[9]) parts.push(<em key={match.index}>{inline(match[9], depth + 1)}</em>)
     offset = match.index + match[0].length
   }
   parts.push(text.slice(offset))
@@ -77,7 +85,8 @@ function readList(lines: string[], start: number, depth = 0): { block: ReactNode
       children.push(child.block)
       index = child.next
     }
-    items.push(<li key={key}>{inline(entry.text)}{children}</li>)
+    const task = entry.text.match(/^\[([ xX])\]\s+(.+)$/)
+    items.push(<li key={key}>{task ? <label className="dy-reply-task"><input type="checkbox" checked={task[1] !== ' '} disabled /><span>{inline(task[2])}</span></label> : inline(entry.text)}{children}</li>)
   }
   return { block: first.ordered ? <ol key={start} start={first.number} className="my-2 list-decimal space-y-1 pl-5">{items}</ol> : <ul key={start} className="my-2 list-disc space-y-1 pl-5">{items}</ul>, next: index }
 }
@@ -167,7 +176,16 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text, agentId }
       index = list.next
       continue
     }
-    if (line.startsWith('> ')) { blocks.push(<blockquote key={key} className="my-2 border-l-2 border-cyan-300/30 pl-3 text-slate-400">{inline(line.slice(2))}</blockquote>); index += 1; continue }
+    if (line.startsWith('> ')) {
+      const quote: string[] = []
+      while (index < lines.length && lines[index].startsWith('> ')) quote.push(lines[index++].slice(2))
+      const callout = quote[0].match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i)?.[1].toLowerCase()
+      const body = (callout ? quote.slice(1) : quote).map((part, offset) => <MarkdownLine key={offset} text={part} separator={offset > 0} />)
+      blocks.push(callout
+        ? <aside key={key} className="dy-reply-callout" data-kind={callout}><strong className="capitalize">{callout}</strong><div className="whitespace-pre-wrap">{body}</div></aside>
+        : <blockquote key={key} className="my-2 whitespace-pre-wrap border-l-2 border-cyan-300/30 pl-3 text-slate-400">{body}</blockquote>)
+      continue
+    }
     const paragraph = [line]
     index += 1
     while (index < lines.length && lines[index].trim() && !fencePattern.test(lines[index]) && !headingPattern.test(lines[index]) && !rulePattern.test(lines[index]) && !tableHeader(lines, index) && !listLine(lines[index]) && !lines[index].startsWith('> ')) paragraph.push(lines[index++])

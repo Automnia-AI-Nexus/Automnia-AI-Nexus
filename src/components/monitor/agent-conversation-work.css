@@ -81,3 +81,7 @@ html[data-dui-motion="reduced"] .dy-conversation-work__narration[data-active="tr
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .dy-conversation-work__narration[data-active="true"] .dy-reply-markdown :is(p, li) { background: none; color: var(--text-primary); -webkit-text-fill-color: currentColor; }
 }
+.dy-conversation-work .dy-work-timeline__failed {
+  color: var(--danger-text, #e3a1a5);
+  white-space: nowrap;
+}

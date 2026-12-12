@@ -285,8 +285,9 @@ function desktopGesture() {
   let resolveSelection
   const selection = new Promise((resolve) => { resolveSelection = resolve })
   const win = {
+    isVisible: () => true,
     setBounds: () => actions.push('resize'),
-    setIgnoreMouseEvents() {},
+    setIgnoreMouseEvents(ignore) { if (!ignore) actions.push('interactive') },
     setFocusable() {},
     show: () => actions.push('show'),
     showInactive: () => actions.push('show inactive'),
@@ -322,13 +323,13 @@ function desktopGesture() {
       context.quickAgentWaitingForRelease = false
       actions.push('collapse')
     },
-    readWindowsExplorerSelectedPaths: () => selection,
-    buildQuickAgentOpenContext: async () => ({}),
+    require: () => ({ prepareSelection: () => ({ read: () => selection, cancel() {} }) }),
+    buildQuickAgentOpenContext: async (capture) => capture || {},
     appendDesktopDiagnostic: (_name, data) => actions.push(data.message),
     createQuickAgentWindow: () => win,
     quickAgentOverlayBounds: () => ({}),
     quickAgentPopupOrigin: (point) => point,
-    quickAgentSendToOverlay: () => true,
+    quickAgentSendToOverlay: (_, data) => { if (data.text) actions.push(data.text); return true },
     screen: { getCursorScreenPoint: () => pointer },
     setTimeout(callback, delay) {
       timers.set(callback, time + delay)
@@ -346,8 +347,9 @@ function desktopGesture() {
       pointer = { x: origin.x + dx, y: origin.y + dy }
       hook.emit('mousemove', pointer)
     },
-    completeSelection: async () => {
-      resolveSelection([])
+    enableCapture: () => { context.quickAgentSettings.includeClipboard = true },
+    completeSelection: async (text) => {
+      resolveSelection({ text })
       await new Promise((resolve) => setImmediate(resolve))
     },
     tick(ms) {
@@ -361,38 +363,31 @@ function desktopGesture() {
   }
 }
 
-test('holding the pointer opens the popup and focus waits for the left button release', async () => {
+test('drag selection appears during the hold, and movement, release and outside clicks preserve it', async () => {
   const ui = desktopGesture()
-  await ui.completeSelection()
+  ui.enableCapture()
   ui.press()
-  ui.move(2, 1)
-  ui.tick(449)
+  ui.move(100, 30)
+  ui.tick(2999)
   assert.deepEqual(ui.actions, [])
   ui.tick(1)
-  await new Promise((resolve) => setImmediate(resolve))
+  await ui.completeSelection('Selected while dragging')
+  assert.deepEqual(ui.actions, ['resize', 'show inactive', 'Selected while dragging'])
+  ui.move(120, 45)
+  ui.release()
+  ui.press()
+  ui.release()
+  assert.deepEqual(ui.actions, ['resize', 'show inactive', 'Selected while dragging', 'interactive'])
+})
+
+test('a slow native selection never delays showing or takes foreground focus', async () => {
+  const ui = desktopGesture()
+  ui.press()
+  ui.tick(3000)
   assert.deepEqual(ui.actions, ['resize', 'show inactive'])
   ui.release()
-  assert.deepEqual(ui.actions, ['resize', 'show inactive', 'show', 'focus'])
-})
-
-test('releasing after recognition lets the popup focus as soon as foreground capture completes', async () => {
-  const ui = desktopGesture()
-  ui.press()
-  ui.tick(450)
-  ui.release()
-  assert.deepEqual(ui.actions, [])
   await ui.completeSelection()
-  assert.deepEqual(ui.actions, ['resize', 'show', 'focus'])
-})
-
-test('starting a drag after the hold delay cancels the pending popup before it can take focus', async () => {
-  const ui = desktopGesture()
-  ui.press()
-  ui.tick(450)
-  ui.move(8, 0)
-  ui.release()
-  await ui.completeSelection()
-  assert.deepEqual(ui.actions, ['collapse'])
+  assert.deepEqual(ui.actions, ['resize', 'show inactive', 'interactive'])
 })
 
 test('quick clicks, drags, modified clicks, and showing Automnia cancel hold activation', async () => {
@@ -413,12 +408,12 @@ test('quick clicks, drags, modified clicks, and showing Automnia cancel hold act
   ui.release()
 
   ui.press({ shiftKey: true })
-  ui.tick(500)
+  ui.tick(3100)
   ui.release()
 
   ui.press()
   ui.toggleBackground(false)
-  ui.tick(500)
+  ui.tick(3100)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(ui.actions, [])
 })

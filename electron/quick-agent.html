@@ -12,8 +12,8 @@
       <div class="quick-agent__trail" aria-hidden="true">
         <span class="quick-agent__mark"><img id="automnia-mark" alt="" /></span>
       </div>
-      <section class="quick-agent__bubble" role="dialog" aria-modal="true" aria-labelledby="quick-agent-title" hidden>
-        <header class="quick-agent__header">
+      <section class="quick-agent__bubble" role="dialog" aria-modal="false" aria-labelledby="quick-agent-title" hidden>
+        <header class="quick-agent__header" title="Drag to move">
           <span class="quick-agent__header-mark"><img class="quick-agent__logo" alt="" /></span>
           <div class="quick-agent__identity">
             <h1 id="quick-agent-title">Cursor Agent</h1>
@@ -26,7 +26,7 @@
             <button type="button" data-prompt="Explain this clearly.">Explain</button>
             <button type="button" data-prompt="Summarize the key points.">Summarize</button>
             <button type="button" data-prompt="Find the problem and suggest a fix.">Find a fix</button>
-            <button id="refresh-context" type="button" title="Read the current clipboard (Ctrl+Shift+V)">Capture clipboard</button>
+            <button id="refresh-context" type="button" title="Read the current clipboard (Ctrl+Shift+V)">Clipboard</button>
           </div>
           <div class="quick-agent__composer">
             <textarea id="prompt" rows="3" maxlength="16000" placeholder="What can I help you with?" aria-label="Message your selected agent" aria-describedby="quick-agent-shortcuts"></textarea>

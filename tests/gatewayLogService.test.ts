@@ -69,6 +69,39 @@ test('pushGatewayLog normalizes channel activity and redacts persisted entries',
   assert.doesNotMatch(ledger[0]?.message ?? '', /secret-alpha/)
 })
 
+test('split channel receipts survive UTF-8 boundaries and restart clears stale work', async () => {
+  const { gatewayLineReader } = await import('../server/services/gateway/gatewayLifecycleService')
+  const { service, ledger } = createService()
+  const lines: string[] = []
+  const reader = gatewayLineReader(line => { lines.push(line); service.pushGatewayLog('stdout', line) })
+  const marker = '[automnia-telegram] '
+  const receipt = marker + JSON.stringify({ run: 'run-1', phase: 'received', agentId: 'elena' })
+  const work = marker + JSON.stringify({ run: 'run-1', phase: 'working', label: 'Using search' })
+  for (const byte of Buffer.from(`✓ ${receipt}\r\n${work}`)) reader.write(Buffer.from([byte]))
+  reader.end()
+  assert.deepEqual(lines, ['✓ ' + receipt, work])
+  assert.equal(ledger[0].direction, 'inbound')
+  assert.equal(service.getTelegramWorking()[0].agentId, 'elena')
+  service.pushGatewayLog('lifecycle', 'process exited (code=0)')
+  assert.deepEqual(service.getTelegramWorking(), [])
+})
+
+test('Telegram receipts are durable while bounded tool summaries are transient', () => {
+  const { service, ledger } = createService()
+  const signal = (phase: string, label = '') => service.pushGatewayLog('stdout',
+    '[automnia-telegram] ' + JSON.stringify({ run: 'telegram-run', agentId: 'elena', phase, label }))
+  signal('received')
+  signal('working', 'Using browser')
+  assert.equal(service.getTelegramWorking()[0]?.label, 'Using browser')
+  assert.deepEqual(ledger.map(entry => entry.direction), ['inbound'])
+  signal('working', 'private output token=secret-alpha')
+  assert.equal(service.getTelegramWorking()[0]?.label, 'Preparing a response')
+  signal('sent')
+  assert.deepEqual(service.getTelegramWorking(), [])
+  assert.deepEqual(ledger.map(entry => [entry.channel, entry.direction]), [['telegram', 'inbound'], ['telegram', 'outbound']])
+  assert.doesNotMatch(JSON.stringify(ledger), /secret-alpha/)
+})
+
 test('file descriptor warning floods never reach the gateway ledger, while other errors remain visible', () => {
   const { service, ledger } = createService()
   const warning = '(node:25864) Warning: File descriptor 28 closed but not opened in unmanaged mode'
@@ -156,17 +189,33 @@ test('pushGatewayLog retains Telegram send acknowledgements while suppressing ha
   assert.equal(service.summarizeGatewayActivity(ledger).outboundCount, 1)
 })
 
-test('structured channel messages and channel failures do not require transport keywords', async () => {
+test('channel traffic preserves message failures and omits polling diagnostics', async () => {
   const { service, ledger } = createService()
   const entries: GatewayLogEntry[] = [
     { id: -100, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'inbound', stream: 'channel', message: 'Please prepare the report.' },
     { id: -101, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'system', stream: 'channel', level: 'error', message: 'Polling failed: network unavailable' },
     { id: -102, timestamp: new Date(fixedNow).toISOString(), channel: 'webchat', direction: 'inbound', stream: 'channel', message: 'Internal message' },
+    { id: -103, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'outbound', stream: 'channel', level: 'error', message: 'Telegram sendMessage failed' },
+    { id: -104, timestamp: new Date(fixedNow).toISOString(), channel: 'telegram', direction: 'inbound', stream: 'channel', message: 'Telegram getUpdates timeout' },
   ]
   await service.persistChannelActivityEntries(entries)
   await service.persistChannelActivityEntries(entries)
-  assert.deepEqual(ledger.map(entry => entry.id), [-100, -101])
+  assert.deepEqual(ledger.map(entry => entry.id), [-100, -103])
   assert.equal(service.summarizeGatewayActivity(entries).events.length, 2)
+})
+
+test('Gateway diagnostics cannot infer a channel from provider or message prose', () => {
+  const { service } = createService()
+  const diagnostics = [
+    service.parseGatewayFileLogLine('Runtime dispatch error while sending a reply to Telegram', 'gateway.log'),
+    service.parseGatewayFileLogLine(JSON.stringify({ subsystem: 'gateway/recovery', provider: 'telegram', direction: 'inbound', message: 'In-flight runtime recovery' }), 'gateway.log'),
+    service.parseGatewayFileLogLine(JSON.stringify({ subsystem: 'channels/telegram', message: 'Telegram getUpdates timeout' }), 'gateway.log'),
+  ].filter((entry): entry is GatewayLogEntry => entry !== null)
+  assert.equal(diagnostics.length, 3)
+  assert.deepEqual(service.summarizeGatewayActivity(diagnostics).events, [])
+  const message = service.parseGatewayFileLogLine(JSON.stringify({ subsystem: 'gateway/channels/my-channel', direction: 'inbound', text: 'Starting a new report.' }), 'gateway.log')
+  assert.equal(message?.channel, 'my-channel')
+  assert.equal(service.summarizeGatewayActivity([message!]).events.length, 1)
 })
 
 test('file event identities stay stable when the tail window grows', async () => {

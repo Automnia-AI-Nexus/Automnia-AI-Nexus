@@ -13,6 +13,22 @@ import {
 } from '../server/routes/shiftRoutes'
 import type { RuntimeCronJobSummary, Shift, StartShiftPayload } from '../server/shiftContracts'
 
+test('calendar creation accepts dates beyond the shift window and validates recurring time zones', async () => {
+  await withShiftTestServer({}, async (base, state) => {
+    const start = (input: Partial<StartShiftPayload>) => fetch(`${base}/api/shifts/start`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ calendar: true, agent: 'a', name: 'Calendar task', message: 'Review the project.', ...input }),
+    })
+    const future = new Date(Date.now() + 30 * 24 * 60 * 60_000).toISOString()
+    assert.equal((await start({ scheduleKind: 'at', schedule: future, timezone: 'America/New_York' })).status, 200)
+    assert.equal((await start({ scheduleKind: 'cron', schedule: '15 * * * *', timezone: 'America/New_York' })).status, 200)
+    assert.equal((await start({ scheduleKind: 'at', schedule: '2020-01-01T10:00:00Z' })).status, 400)
+    assert.equal((await start({ scheduleKind: 'cron', schedule: '15 * * * *', timezone: 'Invalid/Zone' })).status, 400)
+    assert.equal(state.inputs.length, 2)
+    assert.ok(state.inputs.every(input => input.calendar && input.timezone === 'America/New_York'))
+  })
+})
+
 async function withShiftTestServer<T>(
   overrides: {
     failCreateOnAgent?: string
@@ -22,6 +38,7 @@ async function withShiftTestServer<T>(
     onCreateShift?: (input: StartShiftPayload) => void
     onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number } | Promise<{ stdout: string; stderr: string; code: number }>
     onSweep?: () => Promise<unknown>
+    readCronRunHistory?: (id: string) => Promise<unknown>
     isValidAgentId?: (agentId: string) => boolean
   },
   run: (baseUrl: string, state: { created: Shift[]; attempted: string[]; inputs: StartShiftPayload[]; openClawCalls: string[][] }) => Promise<T>,
@@ -36,7 +53,7 @@ async function withShiftTestServer<T>(
 
   registerShiftRoutes(app, {
     activeShifts,
-    clearShiftRuntimeState: () => undefined,
+    clearShiftRuntimeState: shift => { activeShifts.delete(shift.id) },
     createShiftFromPayload: async (input) => {
       inputs.push(input)
       overrides.onCreateShift?.(input)
@@ -72,6 +89,7 @@ async function withShiftTestServer<T>(
         ...(overrides.extraListedJobs || []),
       ],
     }),
+    readCronRunHistory: overrides.readCronRunHistory,
     mergeHeartbeatRuntimeDefaults: (base, patch) => ({ ...base, ...(patch || {}) }),
     readHeartbeatRuntimeDefaults: async () => ({
       model: 'fixture/model',
@@ -412,6 +430,7 @@ test('stop, run, and update routes reject read-only OS system-cron jobs and syst
       ['/api/shifts/run', { shiftId: 'system-cron-abc123def456' }],
       ['/api/shifts/update', { shiftId: 'system-cron-abc123def456', name: 'Edited' }],
       ['/api/shifts/run', { shiftId: 'cron:internal-heartbeat' }],
+      ['/api/shifts/stop', { shiftId: 'cron:internal-heartbeat', remove: true }],
     ] as const) {
       const response = await fetch(`${baseUrl}${endpoint}`, {
         method: 'POST',
@@ -424,6 +443,38 @@ test('stop, run, and update routes reject read-only OS system-cron jobs and syst
       assert.equal(json.error.code, 'invalid_payload')
     }
     assert.equal(openClawCalls.length, 0)
+  })
+})
+
+test('deleting removes the job and a missing automation clears stale local state', async () => {
+  const shift: Shift = { id: 'local-job', cronId: 'cron-registered', name: 'Report', agent: 'a', every: '1h', durationMinutes: 0, message: 'Report', startedAt: new Date().toISOString(), endsAt: null }
+  for (const remove of [true, false]) {
+    const activeShifts = new Map([[shift.id, shift]])
+    await withShiftTestServer({ activeShifts, onOpenClaw: () => ({
+      code: remove ? 0 : 1, stdout: '', stderr: remove ? '' : 'Automation not found: cron-registered.',
+    }) }, async (baseUrl, { openClawCalls }) => {
+      const response = await fetch(`${baseUrl}/api/shifts/stop`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: shift.id, remove }),
+      })
+      assert.equal(response.status, 200)
+      assert.deepEqual(openClawCalls[0], ['cron', remove ? 'rm' : 'disable', shift.cronId])
+      assert.equal(activeShifts.size, 0)
+    })
+  }
+})
+
+test('run history reads one listed schedule without triggering a run', async () => {
+  const shift: Shift = { id: 'registered-shift', cronId: 'cron-registered', name: 'Report', agent: 'a', every: '1h', scheduleKind: 'every', scheduleLabel: '1h', durationMinutes: 60, message: 'Report', startedAt: new Date().toISOString(), endsAt: null }
+  const entries = [{ status: 'ok', runAtMs: 1_000 }]
+  const readIds: string[] = []
+  await withShiftTestServer({ activeShifts: new Map([[shift.id, shift]]), readCronRunHistory: async id => { readIds.push(id); return entries } }, async (baseUrl, { openClawCalls }) => {
+    const result = await fetch(`${baseUrl}/api/shifts/runs?cronId=cron-registered`)
+    assert.equal(result.status, 200)
+    assert.deepEqual((await result.json()).data, entries)
+    assert.equal((await fetch(`${baseUrl}/api/shifts/runs?cronId=unknown`)).status, 404)
+    assert.equal((await fetch(`${baseUrl}/api/shifts/runs?cronId=--all`)).status, 400)
+    assert.deepEqual(readIds, ['cron-registered'])
+    assert.deepEqual(openClawCalls, [])
   })
 })
 

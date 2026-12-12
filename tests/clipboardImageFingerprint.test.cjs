@@ -24,71 +24,23 @@ test('native image fingerprint remains stable and browser clipboard image fallba
   assert.equal(await load({})(), '')
 })
 
-function loadClipboardContext(clipboard, ClipboardItem, keyTap) {
-  const contextStart = source.indexOf('async function snapshotQuickAgentClipboard() {')
-  const contextEnd = source.indexOf('\nfunction readWindowsExplorerSelectedPaths()', contextStart)
-  assert.ok(contextStart >= 0 && contextEnd > contextStart)
-  const run = new Function('clipboard', 'ClipboardItem', 'quickAgentHook', 'require', 'setTimeout', 'createHash', 'Buffer', `
-    let quickAgentOpenGeneration = 1
-    let quickAgentClipboardImageMonitorPaused = false
-    let quickAgentClipboardImageMonitorGeneration = 0
-    const quickAgentClipboardImageState = { initialized: false, hash: '', changedAt: 0 }
-    let quickAgentClipboardTextHash = ''
-    const readQuickAgentClipboardImage = async () => null
-    const appendDesktopDiagnostic = () => {}
-    ${source.slice(contextStart, contextEnd)}
-    return () => readQuickAgentClipboardContext(1, true)
-  `)
-  return run(clipboard, ClipboardItem, { keyTap }, () => ({ UiohookKey: { C: 1, Ctrl: 2 } }), (callback) => callback(), createHash, Buffer)
-}
-
-test('selection capture restores all modern clipboard representations in one write', async () => {
-  class ClipboardItem {
-    constructor(entries) { this.entries = entries }
-  }
-  let currentText = 'Earlier clipboard'
-  let currentHtml = '<strong>Earlier clipboard</strong>'
-  const writes = []
-  const clipboard = {
-    readText: async () => currentText,
-    read: async () => [{
-      types: ['text/plain', 'text/html'],
-      async getType(type) { return type === 'text/plain' ? currentText : currentHtml },
-    }],
-    async write(items) { writes.push(items) },
-  }
-  const readContext = loadClipboardContext(clipboard, ClipboardItem, () => {
-    currentText = 'Fresh selection'
-    currentHtml = '<em>Fresh selection</em>'
+test('clipboard fallback is read-only and ignores a superseded composer', async () => {
+  const begin = source.indexOf('function rememberQuickAgentClipboardSnapshot(')
+  const finish = source.indexOf('function quickAgentMimeType(', begin)
+  const context = vm.createContext({
+    quickAgentOpenGeneration: 2, createHash, Buffer, quickAgentClipboardImageState: {},
+    clipboard: { readText: async () => 'Copied text' },
+    readQuickAgentClipboardImage: async () => null,
   })
-  const context = await readContext()
-  assert.equal(context.textSource, 'selection')
-  assert.equal(context.text, 'Fresh selection')
-  assert.equal(writes.length, 1)
-  assert.deepEqual(writes[0][0].entries, {
-    'text/plain': 'Earlier clipboard',
-    'text/html': '<strong>Earlier clipboard</strong>',
-  })
-})
-
-test('selection capture leaves the clipboard alone when its snapshot fails', async () => {
-  const effects = []
-  const clipboard = {
-    readText: async () => 'Earlier clipboard',
-    read: async () => { throw new Error('Clipboard unavailable') },
-    write: async () => effects.push('write'),
-    clear: () => effects.push('clear'),
-  }
-  const readContext = loadClipboardContext(clipboard, class {}, () => effects.push('copy'))
-  const context = await readContext()
-  assert.equal(context.textSource, 'clipboard')
-  assert.equal(context.text, 'Earlier clipboard')
-  assert.deepEqual(effects, [])
+  vm.runInContext(source.slice(begin, finish), context)
+  assert.equal((await context.readQuickAgentClipboardContext(1)).text, '')
+  assert.equal((await context.readQuickAgentClipboardContext(2)).text, 'Copied text')
+  assert.doesNotMatch(source, /quickAgentHook\.keyTap/)
 })
 
 test('native empty image reads do not fall through to the incompatible read(format) API', async () => {
   const begin = source.indexOf('async function readQuickAgentClipboardImage() {')
-  const finish = source.indexOf('\nasync function snapshotQuickAgentClipboard()', begin)
+  const finish = source.indexOf('\nfunction rememberQuickAgentClipboardSnapshot(', begin)
   const readImage = new Function('clipboard', `${source.slice(begin, finish)}; return readQuickAgentClipboardImage;`)({
     readImage: () => ({ isEmpty: () => true }),
     read() { throw new Error('Insufficient number of arguments') },
@@ -188,36 +140,6 @@ test('a previewed screenshot stays sendable after clipboard changes and cannot b
   assert.equal(await valid({ mimeType: 'image/png', data }), true)
   assert.equal(await valid({ mimeType: 'image/png', data: Buffer.from('other image') }), false)
   assert.equal(await valid({ mimeType: 'text/plain', data }), false)
-})
-
-test('selection capture waits for mouse release before synthesizing copy', async () => {
-  const begin = source.indexOf('async function snapshotQuickAgentClipboard() {')
-  const finish = source.indexOf('\nfunction readWindowsExplorerSelectedPaths()', begin)
-  let currentText = 'Old clipboard'
-  const effects = []
-  const context = vm.createContext({
-    quickAgentOpenGeneration: 1,
-    quickAgentWaitingForRelease: true,
-    quickAgentClipboardImageState: { initialized: false, hash: '', changedAt: 0 },
-    quickAgentClipboardTextHash: '',
-    createHash, Buffer,
-    quickAgentClipboardImageMonitorPaused: false,
-    quickAgentClipboardImageMonitorGeneration: 0,
-    clipboard: {
-      readText: async () => currentText,
-      read: async () => [], write: async () => {}, clear() { effects.push('restore') },
-    },
-    ClipboardItem: class {},
-    readQuickAgentClipboardImage: async () => null,
-    quickAgentHook: { keyTap() { assert.equal(context.quickAgentWaitingForRelease, false); effects.push('copy'); currentText = 'Selected text' } },
-    require: () => ({ UiohookKey: { C: 1, Ctrl: 2 } }),
-    setTimeout(callback) { context.quickAgentWaitingForRelease = false; callback() },
-    appendDesktopDiagnostic() {},
-  })
-  vm.runInContext(source.slice(begin, finish), context)
-  const result = await context.readQuickAgentClipboardContext(1, true)
-  assert.equal(result.text, 'Selected text')
-  assert.deepEqual(effects, ['copy', 'restore'])
 })
 
 test('restoring an older clipboard cannot overwrite the fresh selection on the first watcher poll', async () => {

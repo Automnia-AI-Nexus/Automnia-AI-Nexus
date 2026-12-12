@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { promises as nodeFs } from 'node:fs'
 import path from 'node:path'
 import { tmpdir } from 'node:os'
+import { INTERNAL_CHANNEL_NAMES, isChannelDiagnostic, isChannelTraffic } from '../runtime/channelTraffic'
 
 export type GatewayChannelDirection = 'inbound' | 'outbound' | 'system'
 
@@ -14,6 +15,7 @@ export type GatewayLogEntry = {
   source?: string
   channel?: string
   direction?: GatewayChannelDirection
+  channelEvidence?: 'structured'
 }
 
 export type GatewayChannelActivity = {
@@ -39,6 +41,32 @@ export type GatewayActivitySummary = {
 
 const MAX_CHANNEL_ACTIVITY_HISTORY = 100
 
+function telegramSignal(line: string) {
+  const marker = '[automnia-telegram] '
+  const start = line.indexOf(marker)
+  if (start < 0) return null
+  try {
+    const { run, agentId, phase, label } = JSON.parse(line.slice(start + marker.length).trim()) as Record<string, unknown>
+    if (typeof run !== 'string' || !/^[a-z0-9-]{1,40}$/u.test(run)
+      || typeof phase !== 'string' || !['received', 'sent', 'working', 'ended'].includes(phase)) return null
+    return {
+      run, phase,
+      agentId: typeof agentId === 'string' && /^[a-z0-9-]{1,80}$/u.test(agentId) ? agentId : '',
+      label: typeof label === 'string' && /^(?:Using [a-z0-9_.:-]{1,65}|Running a tool)$/iu.test(label) ? label : 'Preparing a response',
+    }
+  } catch { return null }
+}
+
+function telegramReceipt(signal: NonNullable<ReturnType<typeof telegramSignal>>, timestamp: string, id: number): GatewayLogEntry | null {
+  if (signal.phase !== 'received' && signal.phase !== 'sent') return null
+  const inbound = signal.phase === 'received'
+  return {
+    id, timestamp, stream: 'channel', channel: 'telegram', channelEvidence: 'structured',
+    direction: inbound ? 'inbound' : 'outbound', source: 'telegram-turn',
+    message: `Telegram message ${inbound ? 'received' : 'sent'}${signal.agentId ? ` · agent=${signal.agentId}` : ''}`,
+  }
+}
+
 export function isRepeatedNodeFileDescriptorWarning(message: string) {
   return /^\(node:\d+\) Warning: File descriptor \d+ closed but not opened in unmanaged mode$/u.test(message.trim())
 }
@@ -46,16 +74,7 @@ export function isRepeatedNodeFileDescriptorWarning(message: string) {
 // These are Gateway-internal chat surfaces, not external messaging channels.
 // WebChat/Control UI activity is already represented by the agent response
 // stream and must not leak into the Channel Traffic operational feed.
-const INTERNAL_GATEWAY_CHANNELS = new Set([
-  'agent',
-  'chat',
-  'control-ui',
-  'cron',
-  'gateway',
-  'internal',
-  'tui',
-  'webchat',
-])
+const INTERNAL_GATEWAY_CHANNELS = new Set<string>(INTERNAL_CHANNEL_NAMES)
 
 export type GatewayLogClient = {
   request: (method: string, params?: unknown, options?: { timeoutMs?: number | null; signal?: AbortSignal }) => Promise<unknown>
@@ -112,6 +131,7 @@ function nestedMetaStringField(value: Record<string, unknown>, key: string) {
 }
 
 export function createGatewayLogService(options: GatewayLogServiceOptions) {
+  const telegramWorking = new Map<string, { run: string; agentId: string; label: string; updatedAt: number }>()
   const fs = options.filesystem ?? nodeFs
   const nowMs = options.now ?? (() => Date.now())
   const logLimit = options.logLimit ?? 180
@@ -558,7 +578,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   function gatewayChannelFromSubsystem(value: string) {
     const cleaned = value.trim().toLowerCase()
     if (!cleaned) return ''
-    const channelSubsystem = cleaned.match(/^channels?\/([a-z0-9_-]+)/u)
+    const channelSubsystem = cleaned.match(/^(?:gateway\/)?channels?\/([a-z0-9_-]+)(?:\/|$)/u)
     if (channelSubsystem) return normalizeGatewayChannelName(channelSubsystem[1])
     const directSubsystem = cleaned.match(/^(telegram|clawtalk|sms|imessage|whatsapp|signal|discord|slack|matrix|mattermost|msteams|googlechat|feishu|line|irc|twitch|wechat|zalo|zalouser|qqbot|nextcloud-talk|synology-chat|nostr|tlon|yuanbao)(?:\/|$)/u)
     return directSubsystem ? normalizeGatewayChannelName(directSubsystem[1]) : ''
@@ -566,24 +586,25 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
 
   function gatewayChannelFromMessage(message: string) {
     const text = stripAnsi(message || '').replace(/\s+/g, ' ').trim()
-    const bracket = text.match(/\[(clawtalk|telegram|sms|imessage|whatsapp|signal|discord|slack|matrix|mattermost|msteams|googlechat|feishu|line|irc|twitch|wechat|zalo|zalouser|qqbot|nextcloud-talk|synology-chat|nostr|tlon|yuanbao)\]/iu)
-    if (bracket) return normalizeGatewayChannelName(bracket[1])
+    const bracket = text.match(/^(?:\d{4}-\d\d-\d\dT\S+\s+)?\[((?:gateway\/)?channels?\/[^\]]+|[a-z0-9_-]+)\]/iu)
+    if (bracket) return gatewayChannelFromSubsystem(bracket[1])
     const processed = text.match(/^message processed:\s+channel=([a-z0-9_-]+)/iu)
     if (processed) return normalizeGatewayChannelName(processed[1])
-    const spoken = text.match(/\b(telegram|clawtalk|sms|imessage|whatsapp|signal|discord|slack|matrix|mattermost|teams|google chat|feishu|line|irc|twitch|wechat|zalo|qqbot|nextcloud talk|synology chat|nostr|tlon|yuanbao)\b/iu)
+    const spoken = text.match(/^(?:(?:inbound|incoming|outbound|outgoing)\s+(?:message\s+)?)?(telegram|clawtalk|sms|imessage|whatsapp|signal|discord|slack|matrix|mattermost|teams|google chat|feishu|line|irc|twitch|wechat|zalo|qqbot|nextcloud talk|synology chat|nostr|tlon|yuanbao)\b/iu)
     if (!spoken) return ''
     const normalized = spoken[1].toLowerCase().replace(/\s+/gu, '-')
-    return normalized === 'teams' ? 'msteams' : normalizeGatewayChannelName(normalized)
+    return normalized === 'teams' ? 'msteams' : normalized === 'google-chat' ? 'googlechat' : normalizeGatewayChannelName(normalized)
   }
 
   function gatewayChannelFromLogObject(value: Record<string, unknown>, message: string, subsystem: string) {
-    for (const key of ['channel', 'channelId', 'provider', 'platform', 'surface', 'pluginId']) {
+    for (const key of ['channel', 'channelId']) {
       const field = objectStringField(value, key)
       const normalized = field ? normalizeGatewayChannelName(field) : ''
-      if (normalized && !isInternalGatewayChannel(normalized)) return normalized
+      if (normalized) return isInternalGatewayChannel(normalized) ? '' : normalized
     }
-    const metaChannel = nestedMetaStringField(value, 'channel') || nestedMetaStringField(value, 'subsystem')
-    const resolved = gatewayChannelFromSubsystem(subsystem) || gatewayChannelFromSubsystem(metaChannel) || gatewayChannelFromMessage(message)
+    const metaChannel = normalizeGatewayChannelName(nestedMetaStringField(value, 'channel'))
+    const subsystemName = subsystem || nestedMetaStringField(value, 'subsystem')
+    const resolved = metaChannel || (subsystemName ? gatewayChannelFromSubsystem(subsystemName) : gatewayChannelFromMessage(message))
     return isInternalGatewayChannel(resolved) ? '' : resolved
   }
 
@@ -616,9 +637,9 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
 
   function gatewayActivityDirection(message: string): GatewayChannelDirection {
     const text = stripAnsi(message || '').replace(/\s+/g, ' ').trim()
-    if (isGatewayPollingIngressLifecycle(text)) return 'system'
-    if (/\b(?:SMS|message|call|update)\s+received\b|\breceived\s+from\b|\binbound\b|\bincoming\b|\bwebhook\b|\bgetUpdates\b|\bCoreBridge:\s+running agent turn\b/i.test(text)) return 'inbound'
-    if (/\bSMS\s+(?:reply|sent)\b|\breply (?:sent|delivered|failed)\b|\bSending SMS\b|\bInitiating call\b|\boutbound\b|\bsent to\b|\bsend ok\b|\boutbound send ok\b|\bsend(?:Rich)?Message\b|\bmessage sent\b|\bcall initiated\b/i.test(text)) return 'outbound'
+    if (isGatewayPollingIngressLifecycle(text) || isChannelDiagnostic(text)) return 'system'
+    if (/\b(?:SMS|MMS|message|call|update)\s+received\b|\breceived\s+from\b|\binbound\s+(?:message|SMS|MMS|call|reply)\b|\bincoming\s+(?:message|SMS|MMS|call|reply)\b|\bCoreBridge:\s+running agent turn\b/i.test(text)) return 'inbound'
+    if (/\bSMS\s+(?:reply|sent)\b|\breply (?:sent|delivered|failed)\b|\bSending SMS\b|\bInitiating call\b|\b(?:outbound|outgoing)\s+(?:message|SMS|MMS|call|reply|send)\b|\bsent to\b|\bsend ok\b|\bsend(?:Rich)?Message\b|\bmessage sent\b|\bcall initiated\b/i.test(text)) return 'outbound'
     if (/^message processed:\s+channel=(?!cron\b|agent\b|chat\b)[a-z0-9_-]+\b/i.test(text)) return 'inbound'
     return 'system'
   }
@@ -685,6 +706,11 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
         || objectStringField(record, 'msg')
         || trimmed
       ).replace(/^\{"subsystem":"[^"]+"\}\s*/u, '')
+      const signal = telegramSignal(rawMessage)
+      if (signal) {
+        const time = Date.parse(objectStringField(record, 'time') || nestedMetaStringField(record, 'date'))
+        return telegramReceipt(signal, new Date(Number.isFinite(time) ? time : nowMs()).toISOString(), gatewayLogEntryId(source, trimmed))
+      }
       if (isGatewayMonitorNoise(rawMessage)) return null
       const display = normalizeGatewayLogDisplayMessage(rawMessage)
       const time = objectStringField(record, 'time') || nestedMetaStringField(record, 'date')
@@ -698,6 +724,9 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
         ? compactGatewayLogMessage(objectStringField(record, 'text') || rawMessage, 16_000)
         : display.message
       const direction = gatewayActivityDirectionFromRecord(record, message)
+      const channelEvidence = channel && (objectStringField(record, 'channel') || objectStringField(record, 'channelId') || nestedMetaStringField(record, 'channel')
+        || gatewayChannelFromSubsystem(subsystem || nestedMetaStringField(record, 'subsystem')))
+        && /^(?:inbound|incoming|receive|received|outbound|outgoing|send|sent)$/iu.test(objectStringField(record, 'direction') || objectStringField(record, 'dir'))
       return {
         id: gatewayLogEntryId(source, trimmed),
         timestamp,
@@ -705,6 +734,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
         level,
         channel,
         direction,
+        ...(channelEvidence ? { channelEvidence: 'structured' as const } : {}),
         source,
         message,
       }
@@ -1036,29 +1066,10 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       .slice(0, limit)
   }
 
-  function gatewayActivityLooksLikeChannelMessage(message: string) {
-    const text = stripAnsi(message || '').replace(/\s+/g, ' ').trim()
-    if (isGatewayPollingIngressLifecycle(text)) return false
-    return /^message processed:\s+channel=(?!cron\b|agent\b|chat\b)[a-z0-9_-]+\b/iu.test(text)
-      || /\b(?:SMS|MMS|message|call|update)\s+received\b|\breceived\s+from\b|\binbound\b|\bincoming\b|\bwebhook\b|\bgetUpdates\b|\bCoreBridge:\s+running agent turn\b/iu.test(text)
-      || /\bSMS\s+(?:reply|sent)\b|\breply (?:sent|delivered|failed)\b|\bSending SMS\b|\bInitiating call\b|\boutbound\b|\bsent to\b|\bsend ok\b|\boutbound send ok\b|\bsendMessage\b|\bmessage sent\b|\bcall initiated\b/iu.test(text)
-      || /\b(?:telegram|clawtalk|sms|imessage|whatsapp|signal|discord|slack|matrix|mattermost|msteams|googlechat|line|wechat)\b.*\b(?:received|sent|reply|incoming|outbound|inbound|send|delivered)\b/iu.test(text)
-      || /\b(?:received|sent|reply|incoming|outbound|inbound|send|delivered)\b.*\b(?:telegram|clawtalk|sms|message|call|discord|slack|whatsapp)\b/iu.test(text)
-  }
-
-  function isGatewayChannelActivity(entry: GatewayLogEntry) {
-    const direction = entry.direction || gatewayActivityDirection(entry.message)
-    const channelError = entry.channel && /error|warn|fail/iu.test(`${entry.level || ''} ${entry.message}`)
-    if (direction !== 'inbound' && direction !== 'outbound' && !channelError) return false
-    if (isInternalGatewayChannel(entry.channel || '') || (!entry.channel && /\b(?:control[- ]?ui|tui|webchat)\b/iu.test(entry.message))) return false
-    return Boolean(entry.channel || gatewayChannelFromMessage(entry.message) || entry.stream === 'channel')
-      && (Boolean(entry.channel && entry.direction && (direction !== 'system' || channelError)) || gatewayActivityLooksLikeChannelMessage(entry.message))
-  }
-
   const persistedChannelEntries = new Set<string>()
   async function persistChannelActivityEntries(entries: GatewayLogEntry[]): Promise<void> {
     for (const entry of entries) {
-      if (!isGatewayChannelActivity(entry)) continue
+      if (!isChannelTraffic(entry)) continue
       if (Date.parse(entry.timestamp) <= options.getRuntimeMonitorClearedAtMs()) continue
       const key = `${entry.source || ''}|${entry.id}`
       if (persistedChannelEntries.has(key)) continue
@@ -1070,7 +1081,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
 
   function summarizeGatewayActivity(entries: GatewayLogEntry[], activeWindowMs = 10 * 60 * 1000): GatewayActivitySummary {
     const events = entries
-      .filter(isGatewayChannelActivity)
+      .filter(isChannelTraffic)
       .map((entry): GatewayChannelActivity => ({
         id: entry.id,
         timestamp: entry.timestamp,
@@ -1176,6 +1187,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       ...(source ? { source } : {}),
       ...(channel ? { channel } : {}),
       ...(direction ? { direction } : {}),
+      ...(record.channelEvidence === 'structured' ? { channelEvidence: 'structured' as const } : {}),
     }
   }
 
@@ -1191,7 +1203,26 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   }
 
   function pushGatewayLog(stream: GatewayLogEntry['stream'], message: string, level?: string) {
-    for (const { display } of visibleGatewayLogSegments(message)) {
+    if (stream === 'lifecycle' && /^(?:process exited|starting OpenClaw gateway)/.test(message)) telegramWorking.clear()
+    for (const { line, display } of visibleGatewayLogSegments(message)) {
+      const signal = telegramSignal(line)
+      if (signal) {
+        if (signal.phase === 'received' || signal.phase === 'working') {
+          if (!telegramWorking.has(signal.run) && telegramWorking.size >= 50) {
+            const oldest = telegramWorking.keys().next().value
+            if (oldest) telegramWorking.delete(oldest)
+          }
+          const agentId = signal.agentId || telegramWorking.get(signal.run)?.agentId || ''
+          telegramWorking.delete(signal.run)
+          telegramWorking.set(signal.run, { run: signal.run, agentId, label: signal.label, updatedAt: nowMs() })
+        } else telegramWorking.delete(signal.run)
+        const entry = telegramReceipt(signal, new Date(nowMs()).toISOString(), ++gatewayLogSeq)
+        if (entry) {
+          gatewayLogs.unshift(entry)
+          void Promise.resolve(options.appendGatewayLogEntry(entry)).catch(() => undefined)
+        }
+        continue
+      }
       const channel = gatewayChannelFromMessage(display.message)
       const direction = channel ? gatewayActivityDirection(display.message) : undefined
       const entry = {
@@ -1269,6 +1300,11 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   }
 
   return {
+    getTelegramWorking: () => {
+      const cutoff = nowMs() - 60 * 60_000
+      for (const [run, item] of telegramWorking) if (item.updatedAt < cutoff) telegramWorking.delete(run)
+      return [...telegramWorking.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8)
+    },
     clearRuntimeMonitorHistory,
     compactGatewayLogMessage,
     dedupeGatewayLogEntries,

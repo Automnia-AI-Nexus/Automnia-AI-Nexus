@@ -12,7 +12,7 @@ export const CONTROL_CENTER_CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.xethub.hf.co",
-  "media-src 'self' data: blob:",
+  "media-src 'self' data: blob: https:",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",

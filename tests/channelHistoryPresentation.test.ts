@@ -7,7 +7,7 @@ const event: GatewayChannelActivity = { id: 1, timestamp: '2026-12-09T12:00:00Z'
 test('Telegram send acknowledgements are not presented as confirmed delivery or invented message text', () => {
   const display = channelEventDisplay(event)
   assert.equal(display.label, 'Sent')
-  assert.match(display.detail, /content was not included/u)
+  assert.equal(display.detail, '')
   assert.equal(channelEventDisplay({ ...event, message: 'Reply delivered' }).label, 'Delivered')
 })
 test('inbound processing failures never appear as successful received or sent messages', () => {
@@ -17,6 +17,11 @@ test('inbound processing failures never appear as successful received or sent me
 test('message bodies remain complete in the event presentation', () => {
   const body = 'A complete message.\n'.repeat(100)
   assert.equal(channelEventDisplay({ ...event, direction: 'inbound', message: body }).detail, body.trim())
+})
+test('receipt-like incoming text is preserved and negative delivery is not success', () => {
+  assert.equal(channelEventDisplay({ ...event, direction: 'inbound', message: 'sendMessage ok' }).label, 'Received')
+  assert.equal(channelEventDisplay({ ...event, message: 'Message not delivered' }).tone, 'danger')
+  assert.equal(channelEventDisplay({ ...event, message: 'Was the report delivered?' }).label, 'Sent')
 })
 test('pending outbound attempts are distinct from successful sends', () => {
   assert.equal(channelEventDisplay({ ...event, message: 'Sending Telegram message' }).label, 'Sending')

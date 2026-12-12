@@ -191,8 +191,10 @@ test('keeps Codex package maintenance out of agent turn preparation', () => {
   assert.match(controlPlaneSource, /const routeCheck = evaluateCodexDoctorRouteCheck\(doctor\)/)
   assert.doesNotMatch(controlPlaneSource, /\b(?:ensureCodexPluginInstalledForOpenAiRuntime|pluginRuntimeCheck)\(/)
   assert.match(pluginInstallSource, /if \(params.enable\) \{\s*postInstallRepair = await options\.repairCodexPluginPostInstallState\(/)
-  assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(streamAgent\)/)
-  assert.match(agentTurnRoutesSource, /checkBrowserPreflight\(agent\)/)
+  // Browser setup is explicit. Sending a turn must never launch a probe or restart the gateway.
+  assert.doesNotMatch(agentTurnRoutesSource, /(?:await\s+|\.)checkBrowserPreflight\(/)
+  assert.match(agentTurnRoutesSource, /withManagedBrowserGuidance\(parsed\.data\.message\)/)
+  assert.match(agentTurnRoutesSource, /if \(browserIntent\) effectiveMessage = withManagedBrowserGuidance\(effectiveMessage\)/)
 })
 
 test('manual Codex setup guidance uses the exact official package supported by this OpenClaw runtime', () => {

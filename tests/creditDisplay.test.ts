@@ -9,6 +9,6 @@ import {
 
 test('plan token allocations are displayed as compact credits', () => {
   assert.equal(AUTOMNIA_TOKENS_PER_CREDIT, 1_000)
-  assert.equal(formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, ''), '22,000')
-  assert.equal(formatAutomniaCreditsFromTokens(AUTOMNIA_PRO_TOKENS, ''), '55,000')
+  assert.equal(formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, ''), '100')
+  assert.equal(formatAutomniaCreditsFromTokens(AUTOMNIA_PRO_TOKENS, ''), '500')
 })

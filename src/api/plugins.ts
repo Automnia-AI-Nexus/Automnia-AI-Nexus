@@ -262,10 +262,10 @@ export function setupClawTalkPlugin(apiKey: string): Promise<PluginApiPayload> {
   )
 }
 
-export function searchOpenClawPlugins(query: string, limit = 20): Promise<PluginSearchPayload> {
+export function searchOpenClawPlugins(query: string, limit = 20, signal?: AbortSignal): Promise<PluginSearchPayload> {
   return pluginApiData<PluginSearchPayload>(
     `/api/plugins/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`,
-    { timeoutMs: 130_000 },
+    { timeoutMs: 55_000, signal },
     'Plugin search failed.',
   )
 }

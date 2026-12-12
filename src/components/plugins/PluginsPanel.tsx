@@ -1,8 +1,9 @@
 import '../../styles/automnia-theme/166-plugin-professional-layout.css'
+import './plugins-compact.css'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useRememberedState } from '../../hooks/useRememberedState'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchPlugins,
   inspectOpenClawPluginRuntime,
@@ -24,7 +25,7 @@ import {
   type PluginsResponse,
 } from '../../api/plugins'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
-import { Badge, Button, IconButton, StatusChip } from '../ui'
+import { Badge, Button, IconButton } from '../ui'
 import type { BadgeTone } from '../ui'
 import { providerLogoSrc } from '../../utils/providerLogos'
 import {
@@ -416,19 +417,11 @@ function PluginRow({
               <span className="dy-plugin-state-dot" data-tone={signalTone} aria-hidden="true" />
             </div>
           </div>
-          <div className="dy-plugin-card-meta">
-            {plugin.kind && plugin.kind.toLowerCase() !== 'plugin' && <span>{plugin.kind}</span>}
-            <span>{plugin.category}</span>
-            <span>{plugin.distribution || plugin.origin}</span>
-            {plugin.catalogSource && <span>{plugin.catalogSource}</span>}
-            <code>{plugin.id}</code>
-          </div>
           <p className="dy-plugin-card-description">{plugin.description}</p>
           {showGuidance && <div className="dy-plugin-card-signal" data-tone={signalTone}>
             <span className="dy-plugin-signal-led" aria-hidden="true" />
             <span>{primaryGuidance}</span>
           </div>}
-          {plugin.id === 'clawtalk' && <ClawTalkOperationsCard plugin={plugin} />}
         </div>
       </div>
 
@@ -436,44 +429,9 @@ function PluginRow({
         <Badge className="dy-plugin-state-badge" tone={pluginStateTone(statusState.tone)} size="micro" data-plugin-state={statusState.key} title={statusState.label}>
           {statusState.label}
         </Badge>
-        <div className="dy-plugin-card-stat">
-          <span>Surfaces</span>
-          <strong>{compactList(surfaceValues, 'None')}</strong>
-        </div>
-        <div className="dy-plugin-card-stat">
-          <span>Runtime</span>
-          <strong>{runtimeLabel}</strong>
-        </div>
-        <div className="dy-plugin-card-stat">
-          <span>Config</span>
-          <strong>{plugin.configFields.length ? `${plugin.configFields.filter((field) => field.present).length}/${plugin.configFields.length} set` : 'No setup'}</strong>
-        </div>
       </div>
 
       <div className="dy-plugin-row-actions">
-        {showSetupAction && (
-          <Button
-            onClick={() => onSetup(plugin)}
-            disabled={busy}
-            variant="secondary"
-            size="compact"
-            className="dy-plugin-row-action dy-plugin-row-setup"
-            title={`${canConfigureTelegram || !plugin.needsSetup ? 'Configure' : 'Set up'} ${plugin.name}`}
-          >
-            {canConfigureTelegram ? 'Configure' : 'Setup'}
-          </Button>
-        )}
-        <Button
-          onClick={() => onRefresh(plugin)}
-          disabled={busy}
-          variant="secondary"
-          size="compact"
-          leadingIcon={<span className="dy-plugin-action-glyph" aria-hidden="true">↻</span>}
-          className="dy-plugin-row-action dy-plugin-row-refresh"
-          title={`Refresh ${plugin.name}`}
-        >
-          {busyAction === 'refresh' ? 'Syncing' : 'Sync'}
-        </Button>
         {(installable || canToggle) && (
           <Button
             onClick={() => installable ? onInstall(plugin) : onToggle(plugin)}
@@ -503,7 +461,52 @@ function PluginRow({
 
       {expanded && (
         <div className="dy-plugin-card-detail">
+          {plugin.id === 'clawtalk' && <ClawTalkOperationsCard plugin={plugin} />}
+          <div className="dy-plugin-card-meta">
+            {plugin.kind && plugin.kind.toLowerCase() !== 'plugin' && <span>{plugin.kind}</span>}
+            <span>{plugin.category}</span>
+            <span>{plugin.distribution || plugin.origin}</span>
+            {plugin.catalogSource && <span>{plugin.catalogSource}</span>}
+            <code>{plugin.id}</code>
+          </div>
+          <div className="dy-plugin-compact-facts">
+        <div className="dy-plugin-card-stat">
+          <span>Surfaces</span>
+          <strong>{compactList(surfaceValues, 'None')}</strong>
+        </div>
+        <div className="dy-plugin-card-stat">
+          <span>Runtime</span>
+          <strong>{runtimeLabel}</strong>
+        </div>
+        <div className="dy-plugin-card-stat">
+          <span>Config</span>
+          <strong>{plugin.configFields.length ? `${plugin.configFields.filter((field) => field.present).length}/${plugin.configFields.length} set` : 'No setup'}</strong>
+        </div>
+          </div>
           <div className="dy-plugin-card-detail-actions">
+        {showSetupAction && (
+          <Button
+            onClick={() => onSetup(plugin)}
+            disabled={busy}
+            variant="secondary"
+            size="compact"
+            className="dy-plugin-row-action dy-plugin-row-setup"
+            title={`${canConfigureTelegram || !plugin.needsSetup ? 'Configure' : 'Set up'} ${plugin.name}`}
+          >
+            {canConfigureTelegram ? 'Configure' : 'Setup'}
+          </Button>
+        )}
+        <Button
+          onClick={() => onRefresh(plugin)}
+          disabled={busy}
+          variant="secondary"
+          size="compact"
+          leadingIcon={<span className="dy-plugin-action-glyph" aria-hidden="true">↻</span>}
+          className="dy-plugin-row-action dy-plugin-row-refresh"
+          title={`Refresh ${plugin.name}`}
+        >
+          {busyAction === 'refresh' ? 'Syncing' : 'Sync'}
+        </Button>
             {installable ? (
               <Button
                 onClick={() => onInstall(plugin)}
@@ -863,7 +866,6 @@ function PluginDiscoveryPanel({
   filter,
   setFilter,
   visibleCount,
-  loading,
   setNotice,
   setError,
 }: {
@@ -875,43 +877,62 @@ function PluginDiscoveryPanel({
   filter: PluginFilter
   setFilter: (filter: PluginFilter) => void
   visibleCount: number
-  loading: boolean
   setNotice: (notice: string) => void
   setError: (error: string) => void
 }) {
   const [pin, setPin] = useState(true)
   const [results, setResults] = useState<PluginSearchResult[]>([])
   const [searching, setSearching] = useState(false)
+  const searchRequest = useRef<AbortController | null>(null)
   const [installing, setInstalling] = useState('')
   const [localError, setLocalError] = useState('')
   const trimmedQuery = query.trim()
   const clawHubMode = /^\/clawhub(?:\s|$)/i.test(trimmedQuery)
   const clawHubQuery = clawHubMode ? trimmedQuery.replace(/^\/clawhub(?:\s+)?/i, '').trim() : ''
+  const clawHubInput = clawHubMode ? query.trimStart().replace(/^\/clawhub\s?/i, '') : query
 
-  const searchPlugins = useCallback(async () => {
-    const q = clawHubQuery
-    if (!clawHubMode) {
+  useEffect(() => () => searchRequest.current?.abort(), [])
+
+  const changeSearch = (value: string) => {
+    searchRequest.current?.abort()
+    searchRequest.current = null
+    setSearching(false)
+    setResults([])
+    setLocalError('')
+    setQuery(value)
+  }
+
+  const searchPlugins = useCallback(async (explicitQuery?: string) => {
+    const q = explicitQuery ?? clawHubQuery
+    if (!clawHubMode && explicitQuery === undefined) {
       setResults([])
       setLocalError('')
       setNotice(`${visibleCount} plugin registry entr${visibleCount === 1 ? 'y' : 'ies'} shown.`)
       return
     }
     if (!q) {
-      setLocalError('Add a ClawHub search term after /clawhub.')
+      setLocalError('Enter a plugin name or keyword.')
       return
     }
+    if (searchRequest.current) return
+    const controller = new AbortController()
+    searchRequest.current = controller
     setSearching(true)
     setLocalError('')
     setError('')
     try {
-      const payload = await searchOpenClawPlugins(q, 20)
+      const payload = await searchOpenClawPlugins(q, 20, controller.signal)
+      if (controller.signal.aborted) return
       setResults(payload.results || [])
       const warning = formatPluginCliWarning(payload.cliError)
       setNotice(warning ? `Search warning: ${warning}` : `${payload.results?.length || 0} search results.`)
     } catch (err) {
-      setLocalError(pluginRequestError(err))
+      if (!controller.signal.aborted) setLocalError(pluginRequestError(err))
     } finally {
-      setSearching(false)
+      if (searchRequest.current === controller) {
+        searchRequest.current = null
+        if (!controller.signal.aborted) setSearching(false)
+      }
     }
   }, [clawHubMode, clawHubQuery, setError, setNotice, visibleCount])
 
@@ -938,8 +959,12 @@ function PluginDiscoveryPanel({
   return (
     <section className="dy-plugin-discovery">
       <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Plugin search scope">
-        <Button size="compact" variant="quiet" disabled={mutationsLocked} aria-pressed={!clawHubMode} onClick={() => { if (clawHubMode) setQuery(clawHubQuery) }}>Automnia registry</Button>
-        <Button size="compact" variant="quiet" disabled={mutationsLocked} aria-pressed={clawHubMode} onClick={() => { if (!clawHubMode) setQuery(`/clawhub ${query}`) }}>ClawHub catalog</Button>
+        <Button size="compact" variant="quiet" disabled={mutationsLocked} aria-pressed={!clawHubMode} onClick={() => { if (clawHubMode) changeSearch(clawHubQuery) }}>Registry</Button>
+        <Button size="compact" variant="quiet" disabled={mutationsLocked} aria-pressed={clawHubMode} onClick={() => { if (!clawHubMode) {
+          changeSearch(`/clawhub ${query}`)
+          if (trimmedQuery) void searchPlugins(trimmedQuery)
+          document.querySelector<HTMLInputElement>('[data-plugin-search]')?.focus()
+        } }}>ClawHub</Button>
       </div>
       <div className="dy-plugin-discovery-search">
         <div className="dy-plugin-search-field">
@@ -947,55 +972,34 @@ function PluginDiscoveryPanel({
           <input
             data-plugin-search="true"
             aria-label={clawHubMode ? 'Search ClawHub catalog' : 'Filter plugin registry'}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            value={clawHubInput}
+            onChange={(event) => changeSearch(clawHubMode ? `/clawhub ${event.target.value}` : event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') void searchPlugins()
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) void searchPlugins()
             }}
-            placeholder={clawHubMode ? 'Search ClawHub catalog' : 'Filter plugins, providers, and channels'}
+            placeholder={clawHubMode ? 'Search ClawHub' : 'Filter plugins'} title="Search by plugin, provider or channel"
             className="dy-plugin-search-input"
           />
         </div>
-        <Button
-          onClick={() => void searchPlugins()}
-          disabled={searching || (clawHubMode && !clawHubQuery)}
-          variant="primary"
-          size="compact"
-          loading={searching}
-          className="dy-plugin-search-button"
-        >
-          {searching ? 'Searching' : clawHubMode ? 'Search ClawHub' : 'Filter'}
-        </Button>
+        {clawHubMode ? (
+          <Button onClick={() => void searchPlugins()} disabled={searching || !clawHubQuery}
+            variant="primary" size="compact" loading={searching} className="dy-plugin-search-button">
+            {searching ? 'Searching' : 'Search'}
+          </Button>
+        ) : (
+          <select className="dy-plugin-view-filter" aria-label="Filter plugins by status" value={filter}
+            onChange={event => setFilter(event.target.value as PluginFilter)}>
+            {PLUGIN_FILTERS.map(option => <option key={option.id} value={option.id}>{option.id === 'all' ? 'All states' : option.label}</option>)}
+          </select>
+        )}
       </div>
 
-      <div className="dy-plugin-discovery-controls">
-        <label className="dy-plugin-pin-toggle">
-          <input
-            type="checkbox"
-            checked={pin}
-            onChange={(event) => setPin(event.target.checked)}
-            className="dy-plugin-pin-checkbox"
-          />
-          Pin installs
+      {clawHubMode && <div className="dy-plugin-discovery-controls">
+        <label className="dy-plugin-pin-toggle" title="Keep the selected version when installing">
+          <input type="checkbox" checked={pin} onChange={(event) => setPin(event.target.checked)} className="dy-plugin-pin-checkbox" />
+          Pin version
         </label>
-        {PLUGIN_FILTERS.map((option) => (
-          <Button
-            key={option.id}
-            onClick={() => setFilter(option.id)}
-            aria-pressed={filter === option.id}
-            variant={filter === option.id ? 'primary' : 'secondary'}
-            size="compact"
-            className={`dy-plugin-filter-button ${
-              filter === option.id
-                ? 'border-cyan-300/25 bg-cyan-300/[0.08] text-cyan-100'
-                : 'border-white/[0.07] bg-white/[0.025] text-slate-400 hover:border-white/[0.13] hover:bg-white/[0.04]'
-            }`}
-          >
-            {option.label}
-          </Button>
-        ))}
-        <span className="dy-plugin-results-count">{loading ? 'Loading registry…' : `${visibleCount} shown`}</span>
-      </div>
+      </div>}
 
       {localError && (
         <div className="mt-3 rounded-md border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[11px] text-rose-200">
@@ -1038,7 +1042,6 @@ function PluginLoadingState() {
   return (
     <div className="dy-plugin-loading" role="status" aria-live="polite" aria-label="Loading plugin registry">
       <div className="dy-plugin-loading-copy">
-        <span className="dy-plugin-loading-indicator" aria-hidden="true" />
         <span>
           <strong>Loading plugin registry</strong>
           <small>Reading installed integrations and runtime status…</small>
@@ -1356,7 +1359,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   }, [filter, plugins, query])
 
   const stateSummary = summarizePluginPageStates(plugins)
-  const browser = plugins.find((plugin) => plugin.id === 'browser')
   const updateableCount = plugins.filter((plugin) => pluginCapabilities(plugin).update).length
   const actionFailureCount = error && stateSummary.failed === 0 ? 1 : 0
   const pluginAttentionCount = plugins.filter((plugin) => {
@@ -1380,35 +1382,21 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
     <section
       data-dui-panel="plugins"
       aria-busy={initialLoading}
-      className="dy-plugins-panel flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[linear-gradient(180deg,#0b1425,#060b18)] shadow-2xl shadow-black/40"
+      className="dy-plugins-panel dy-plugins-panel--compact flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[linear-gradient(180deg,#0b1425,#060b18)] shadow-2xl shadow-black/40"
     >
       <div className="dy-plugins-header">
         <div className="dy-plugins-header-top">
           <div className="dy-plugins-header-identity">
-            <div className="dy-plugins-eyebrow">
-              <span className="dy-plugin-signal-led" data-tone="healthy" aria-hidden="true" />
-              <span className="dy-plugins-registry-label">{cacheLabel}</span>
-            </div>
             <div className="dy-plugins-title-row">
-              <h2>Plugins</h2>
-              <span>Manage integrations, channels, and tools.</span>
+              <h2>Plugin library</h2>
+              <span title={cacheLabel}>{initialLoading ? 'Loading…' : `${stateSummary.installed} installed · ${stateSummary.enabled} enabled${attentionCount ? ` · ${attentionCount} need attention` : ''}`}</span>
             </div>
           </div>
           <div className="dy-plugins-header-actions">
-            {browser && (
-              <StatusChip
-                label="Browser"
-                value={browser.enabled ? 'on' : 'off'}
-                state={browser.enabled ? 'on' : 'off'}
-                tone={browser.enabled ? 'info' : 'neutral'}
-                className="dy-plugin-summary-chip"
-                data-tone={browser.enabled ? 'browser-on' : 'browser-off'}
-              />
-            )}
             <Button
               onClick={requestUpdateAllPlugins}
               disabled={updatingAll || loading || packageMutationBusy || updateAllConfirm || Boolean(uninstallConfirmPlugin) || updateableCount === 0}
-              variant="primary"
+              variant="quiet"
               size="compact"
               loading={updatingAll}
               className="dy-plugins-update-all"
@@ -1416,29 +1404,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             >
               {updatingAll ? 'Updating' : 'Update all'}
             </Button>
-          </div>
-        </div>
-
-        <div className="dy-plugins-overview" aria-label="Plugin workspace summary">
-          <div className="dy-plugins-overview-cell" data-tone="neutral">
-            <span>Installed</span>
-            <strong>{initialLoading ? '—' : stateSummary.installed}</strong>
-            <small>packages in this runtime</small>
-          </div>
-          <div className="dy-plugins-overview-cell" data-tone="healthy">
-            <span>Active</span>
-            <strong>{initialLoading ? '—' : stateSummary.enabled}</strong>
-            <small>enabled in gateway</small>
-          </div>
-          <div className="dy-plugins-overview-cell" data-tone={initialLoading ? 'neutral' : attentionCount ? 'attention' : 'healthy'}>
-            <span>Attention</span>
-            <strong>{initialLoading ? '—' : attentionCount}</strong>
-            <small>{initialLoading ? 'checking status' : actionFailureCount ? 'an action failed' : attentionCount ? 'action needed' : 'no issues'}</small>
-          </div>
-          <div className="dy-plugins-overview-cell" data-tone="muted">
-            <span>Available</span>
-            <strong>{initialLoading ? '—' : stateSummary.available}</strong>
-            <small>compatible catalog plugins</small>
           </div>
         </div>
 
@@ -1452,7 +1417,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             filter={filter}
             setFilter={updateFilter}
             visibleCount={visiblePlugins.length}
-            loading={initialLoading}
             setNotice={setNotice}
             setError={setError}
           />

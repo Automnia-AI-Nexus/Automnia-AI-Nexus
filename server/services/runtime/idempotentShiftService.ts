@@ -4,11 +4,14 @@ import path from 'node:path'
 import type { Shift, StartShiftPayload } from '../../shiftContracts'
 import { writeAtomicControlFile } from '../filesystem/atomicControlFile'
 
-export type PreparedShift = { shift: Shift; args: string[] }
+export type PreparedShift = { shift: Shift; args: string[]; calendarJob?: Record<string, unknown> }
 type Receipt = { version: 1; digest: string; state: 'pending' | 'completed'; prepared: PreparedShift; result?: Shift }
 export class ShiftCreationUnconfirmed extends Error {
   readonly statusCode = 409
   constructor(message = 'Job creation is unconfirmed. Check Runtime Monitor before creating another job; retrying this same request will check for the existing job.') { super(message) }
+}
+export class ShiftCreationRejected extends Error {
+  readonly statusCode = 422
 }
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
@@ -60,7 +63,11 @@ export function createIdempotentShiftService(options: {
     }
     try { await claim.writeFile(JSON.stringify(record)); await claim.sync() } finally { await claim.close() }
     let cronId: string
-    try { cronId = await options.dispatch(prepared) } catch {
+    try { cronId = await options.dispatch(prepared) } catch (error) {
+      if (error instanceof ShiftCreationRejected) {
+        await fs.unlink(file)
+        throw error
+      }
       // The add command may have succeeded before its acknowledgement was lost.
       return recover(record)
     }

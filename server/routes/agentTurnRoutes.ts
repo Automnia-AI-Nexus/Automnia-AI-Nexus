@@ -52,6 +52,10 @@ type OpenClawResultLike = {
 
 type FailureStatus = 'running' | 'completed' | 'failed' | 'timeout' | 'aborted' | 'interrupted'
 
+function withManagedBrowserGuidance(message: string) {
+  return `${message}\n\nFor browser actions, use the managed OpenClaw profile named "openclaw". Only attach to a personal browser or request an interactive browser window if the user explicitly asks for it.`
+}
+
 type DelegationIntent = {
   targetRef: string
   instruction: string
@@ -176,7 +180,7 @@ type AgentTurnRoutesOptions = {
   buildClawTalkRuntimeInstruction(message: string, setupIntent: boolean): string
   buildDoctrineSyncReport(agent: string, workspace: string): Promise<unknown>
   buildRuntimeTimeoutContinuationInstruction(message: string, timeoutSeconds: number): string
-  checkBrowserPreflight(agent?: string): Promise<BrowserPreflightResult>
+  checkBrowserPreflight(agent?: string, options?: { probe?: boolean }): Promise<BrowserPreflightResult>
   classifyFailureKind(message: string, fallback?: FailureStatus | null): string | undefined
   cleanupDoctrineMirrorsAfterRun(agent: string, workspace: string): Promise<unknown>
   cleanupOpenClawSessionLocks(options: { agentId?: string; all?: boolean; minAgeMs: number; reason: string }): Promise<{ scanned: number; removed: unknown[]; errors: unknown[] }>
@@ -280,11 +284,9 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     agentWorkTimeoutWrapperMs,
     appendAgentDailyMemory,
     appendAgentPromptDump,
-    buildBrowserRecoveryInstruction,
     buildClawTalkRuntimeInstruction,
     buildDoctrineSyncReport,
     buildRuntimeTimeoutContinuationInstruction,
-    checkBrowserPreflight,
     classifyFailureKind,
     cleanupDoctrineMirrorsAfterRun,
     cleanupOpenClawSessionLocks,
@@ -347,7 +349,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     thinkingForOpenClawRuntimeModel,
     trimTask,
     tryGoogleGeminiDirectArtifactWriteFallback,
-    tryReleaseBrowserRelayPort,
     unwrapCanonicalApiPayload,
     withRuntimeTimeoutResumeAdvice,
     writeSseEvent,
@@ -450,7 +451,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       sessionKey: z.string().min(1).optional(),
       thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).default('low'),
       fastMode: z.enum(['auto', 'on', 'off']).optional(),
-      timeoutSeconds: z.number().int().min(30).max(7200).optional(),
+      timeoutSeconds: z.number().int().min(30).max(86400).optional(),
       attachments: z.array(z.unknown()).optional(),
       forceOpenClawRuntime: z.boolean().optional().default(false),
     })
@@ -695,16 +696,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         return
       }
       const gatewayRoute = hostedCreditRoute || providerFirst || parsed.data.forceOpenClawRuntime
-      const hostedBrowserIntent = hostedCreditRoute
-        ? await shouldRouteBrowserIntentThroughBrowserPlugin(parsed.data.intentMessage?.trim() || parsed.data.message, null)
-        : false
-      if (hostedBrowserIntent) {
-        // Hosted browser turns use the same local browser-service readiness
-        // checks as BYOK, but skip the model-backed probe so readiness does
-        // not consume a second Automnia request before the actual turn.
-        const preflight = await checkBrowserPreflight(streamAgent)
-        if (!preflight.ok) throw new Error(`${preflight.message}${preflight.detail ? `\n${preflight.detail}` : ''}`)
-      }
+      const browserIntent = await shouldRouteBrowserIntentThroughBrowserPlugin(parsed.data.intentMessage?.trim() || parsed.data.message, null)
       emit('status', {
         ...routeMetadata(),
         transport: initialTransport,
@@ -755,7 +747,9 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         ...(parsed.data.sessionKey ? { sessionKey: parsed.data.sessionKey.trim() } : {}),
       })
       await delayMs(0)
-      const hostedInput = hostedBrowserIntent ? { ...parsed.data, thinking: 'off' as const } : parsed.data
+      const hostedInput = browserIntent
+        ? { ...parsed.data, message: withManagedBrowserGuidance(parsed.data.message), intentMessage: parsed.data.intentMessage || parsed.data.message, thinking: 'off' as const }
+        : parsed.data
       const payload = await streamProviderAgentTurn(hostedInput, emit, abortController.signal)
       emit('final', compactFinalSsePayload({ ...payload, ...routeMetadata() }, liveTextStreamed))
     } catch (error) {
@@ -809,7 +803,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       sessionKey: z.string().min(1).optional(),
       thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).default('low'),
       fastMode: z.enum(['auto', 'on', 'off']).optional(),
-      timeoutSeconds: z.number().int().min(30).max(7200).optional(),
+      timeoutSeconds: z.number().int().min(30).max(86400).optional(),
       attachments: z.array(z.unknown()).optional(),
       forceOpenClawRuntime: z.boolean().optional().default(false),
       gatewayStreamObserverId: z.string().uuid().optional(),
@@ -868,23 +862,11 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         }))
       }
       const hostedBrowserIntent = await shouldRouteBrowserIntentThroughBrowserPlugin(message, null)
-      if (hostedBrowserIntent) {
-        const preflight = await checkBrowserPreflight(agent)
-        if (!preflight.ok) {
-          return apiSuccess(res, compactHttpJsonPayload({
-            ...routeMetadata(),
-            ok: false,
-            reply: preflight.message,
-            stdout: '',
-            stderr: preflight.detail || preflight.message,
-            code: 1,
-            failureKind: 'browser_preflight_failed',
-            preflight,
-          }))
-        }
-      }
       const hostedPayload = await streamProviderAgentTurn(
-        { ...parsed.data, agent: agent.trim(), ...(hostedBrowserIntent ? { thinking: 'off' as const } : {}) },
+        {
+          ...parsed.data, agent: agent.trim(),
+          ...(hostedBrowserIntent ? { message: withManagedBrowserGuidance(message), intentMessage: parsed.data.intentMessage || message, thinking: 'off' as const } : {}),
+        },
         () => undefined,
         requestAbortController.signal,
       )
@@ -898,7 +880,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     await ensureAgentSandboxCompatibleWithHost(agent)
     const intentText = intentMessage?.trim() || message
     const hostAction = ENABLE_HOST_ACTION_SHORTCUTS && !forceOpenClawRuntime ? detectHostActionRequest(intentText) : null
-    const browserIntent = forceOpenClawRuntime ? false : await shouldRouteBrowserIntentThroughBrowserPlugin(intentText, hostAction)
+    const browserIntent = await shouldRouteBrowserIntentThroughBrowserPlugin(intentText, hostAction)
     const clawTalkSetupIntent = isClawTalkSetupIntentMessage(intentText)
     const clawTalkIntent = clawTalkSetupIntent || isClawTalkIntentMessage(intentText)
     const agentPrimaryModelId = readAgentPrimaryModelIdSync(agent)
@@ -913,25 +895,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS,
     )
     const effectiveTimeoutSeconds = browserIntent ? Math.max(policyTimeoutSeconds, MIN_BROWSER_TIMEOUT_SECONDS) : policyTimeoutSeconds
-
-    if (browserIntent) {
-      const preflight = await checkBrowserPreflight(agent)
-      if (!preflight.ok) {
-        return apiSuccess(res, {
-          ok: false,
-          reply: preflight.message,
-          stdout: '',
-          stderr: preflight.detail || preflight.message,
-          code: 1,
-          modelId: agentPrimaryModelId,
-          preflight,
-          doctrineSync: {
-            attempted: false,
-            skipped: true,
-          },
-        })
-      }
-    }
 
     if (hostAction?.kind === 'launch-chrome') {
       const launched = await launchChromeHost(hostAction.url)
@@ -1047,6 +1010,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     const cleanedMessage = explicitFreshSession ? message.replace(/^\s*\/new\b\s*/i, '') : message
     const filenameResolution = await resolveFilenameHintsForMessage(cleanedMessage, context.executionWorkspace)
     let effectiveMessage = filenameResolution.message
+    if (browserIntent) effectiveMessage = withManagedBrowserGuidance(effectiveMessage)
     if (clawTalkIntent) effectiveMessage = buildClawTalkRuntimeInstruction(effectiveMessage, clawTalkSetupIntent)
     const googleGeminiToolWriteRuntime = shouldUseGoogleGeminiMinimalToolWriteRuntime(agent, effectiveMessage)
     const previousSessionId = agentTurnSessions.get(sessionScope)
@@ -1264,109 +1228,11 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       contextOverflowRecovered = true
     }
 
-    if (result.code === 0 && browserIntent && isBrowserServiceReadyOnlyReply(reply)) {
-      const retrySessionId = randomUUID()
-      const recoveryPrompt = composeAgentDoctrinePrompt(
-        agent,
-        buildBrowserRecoveryInstruction(message),
-        context.executionWorkspace,
-        context.doctrineWorkspace,
-      )
-      const recoveryMessage = `/new ${recoveryPrompt}`
-      const retry = await runControlCenterAgentRuntimeTurn({
-        agentId: agent,
-        message: effectiveMessage,
-        context,
-        args: [
-          'agent',
-          '--agent',
-          agent,
-          '--session-id',
-          retrySessionId,
-          '--message',
-          recoveryMessage,
-          '--thinking',
-          effectiveThinking,
-          '--timeout',
-          String(effectiveTimeoutSeconds),
-          '--json',
-        ],
-        timeoutMs: openClawTimeoutMs,
-        cwd: runCwdForContext(context),
-        envOverrides,
-        signal: requestAbortController.signal,
-        retry: false,
-        gatewayChat: {
-          enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
-          sessionId: retrySessionId,
-          requestedSessionKey: parsed.data.sessionKey,
-          freshSession: true,
-          thinking: effectiveThinking,
-          fastMode: effectiveFastMode,
-          message: recoveryPrompt,
-          attachments: parsed.data.attachments,
-          streamObserverId: parsed.data.gatewayStreamObserverId,
-        },
-      }).catch(openClawErrorResult)
-      result = retry
-      reply = extractAgentReply(retry.stdout, retry.stderr)
-    }
-
-    if (result.code === 0 && browserIntent && hasBrowserRelayPortConflict(result.stderr || '')) {
-      const released = await tryReleaseBrowserRelayPort()
-      if (released.released) {
-        const retrySessionId = randomUUID()
-        const recoveryPrompt = composeAgentDoctrinePrompt(
-          agent,
-          [
-            'Browser relay was recovered after a transient port conflict.',
-            buildBrowserRecoveryInstruction(message),
-          ].join('\n'),
-          context.executionWorkspace,
-          context.doctrineWorkspace,
-        )
-        const recoveryMessage = `/new ${recoveryPrompt}`
-        const retry = await runControlCenterAgentRuntimeTurn({
-          agentId: agent,
-          message: effectiveMessage,
-          context,
-          args: [
-            'agent',
-            '--agent',
-            agent,
-            '--session-id',
-            retrySessionId,
-            '--message',
-            recoveryMessage,
-            '--thinking',
-            effectiveThinking,
-            '--timeout',
-            String(effectiveTimeoutSeconds),
-            '--json',
-          ],
-          timeoutMs: openClawTimeoutMs,
-          cwd: runCwdForContext(context),
-          envOverrides,
-          signal: requestAbortController.signal,
-          retry: false,
-          gatewayChat: {
-            enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
-            sessionId: retrySessionId,
-            requestedSessionKey: parsed.data.sessionKey,
-            freshSession: true,
-            thinking: effectiveThinking,
-            fastMode: effectiveFastMode,
-            message: recoveryPrompt,
-            attachments: parsed.data.attachments,
-            streamObserverId: parsed.data.gatewayStreamObserverId,
-          },
-        }).catch(openClawErrorResult)
-        result = retry
-        reply = extractAgentReply(retry.stdout, retry.stderr)
-      }
-    }
-
-    if (result.code === 0 && browserIntent && hasBrowserRelayDisconnected(result.stderr || '')) {
+    if (result.code === 0 && browserIntent && (
+      isBrowserServiceReadyOnlyReply(reply)
+      || hasBrowserRelayPortConflict(result.stderr || '')
+      || hasBrowserRelayDisconnected(result.stderr || '')
+    )) {
       const interrupted = markBrowserRelayTurnInterrupted(result, reply)
       result = interrupted.result
       reply = interrupted.reply

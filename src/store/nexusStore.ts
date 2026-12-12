@@ -156,8 +156,8 @@ const PROGRESS_DRAFT_MAX_LINE_CHARS = 120
 const FAST_THINKING: ThinkingLevel = 'off'
 const FAST_MODE_DEFAULT: FastModeDefault = 'auto'
 const MISSION_THINKING: ThinkingLevel = 'minimal'
-const FAST_TIMEOUT_SECONDS = 90
-const MISSION_DEFAULT_TIMEOUT_SECONDS = 12 * 60
+const FAST_TIMEOUT_SECONDS = 2 * 60 * 60
+const MISSION_DEFAULT_TIMEOUT_SECONDS = 2 * 60 * 60
 const WORKING_STATUS_INTERVAL_MS = 60 * 1000
 const locallyObservedResponseIds = new Set<string>()
 const localResponseAgents = new Map<string, string>()
@@ -2201,7 +2201,7 @@ export const useNexusStore = create<NexusState>()(
         const postJson = async (msg: string, forceOpenClawRuntime = false): Promise<{ payload: AT; responseOk: boolean; streamed: boolean }> => {
           const controller = new AbortController()
           const releaseController = trackActiveAgentTurnController(aid, controller)
-          const requestTimeoutMs = 6 * 60 * 60 * 1000
+          const requestTimeoutMs = 25 * 60 * 60 * 1000
           const intentMessage = options.displayPrompt || normalized
           const sessionKey = options.sessionKey?.trim()
           try {
@@ -2250,7 +2250,7 @@ export const useNexusStore = create<NexusState>()(
           const sessionKey = options.sessionKey?.trim()
           const controller = new AbortController()
           const releaseController = trackActiveAgentTurnController(aid, controller)
-          const requestTimeoutMs = 6 * 60 * 60 * 1000
+          const requestTimeoutMs = 25 * 60 * 60 * 1000
           const timer = window.setTimeout(() => controller.abort(), requestTimeoutMs)
           let streamProjector: ReturnType<typeof createControlStreamProjector> | null = null
           try {

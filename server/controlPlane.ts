@@ -1,7 +1,7 @@
 // No new domain logic goes here. Keep this file to dependency wiring and
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
-import { createIdempotentShiftService, type PreparedShift } from './services/runtime/idempotentShiftService'
+import { createIdempotentShiftService, ShiftCreationRejected, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
 import { hasTelegramRuntimeRepairShape, telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
@@ -2678,6 +2678,8 @@ function unwrapCanonicalApiPayload(payload: unknown): unknown {
 
 const shiftTimers = new Map<string, NodeJS.Timeout>()
 const activeShifts = new Map<string, Shift>()
+const missingShiftSince = new Map<string, number>()
+const completedShiftVisibilityMs = 5 * 60_000
 const managedBatchTimers = new Map<string, NodeJS.Timeout[]>()
 const missionTimers = new Map<string, NodeJS.Timeout>()
 const missionLoopTimers = new Map<string, NodeJS.Timeout>()
@@ -4542,6 +4544,7 @@ const runtimeStatusService = createRuntimeStatusService({
 runtimeStatusServiceRef.current = runtimeStatusService
 
 const gatewayActivityFeedService = createGatewayActivityFeedService({
+  telegramWorking: gatewayLogService.getTelegramWorking,
   readGatewayLedgerSnapshot: readRuntimeGatewayLedgerSnapshot,
   dedupeGatewayLogEntries,
   isRuntimeMonitorEntryVisible,
@@ -5043,7 +5046,7 @@ function recruitAttributesFromProfile(profile: AgentProfile): AgentLocalConfig['
 function recruitRuntimeDefaults(): AgentLocalConfig['runtime'] {
   return {
     thinkingDefault: 'off',
-    timeoutSeconds: 90,
+    timeoutSeconds: 7200,
     parallelPreferred: true,
     fastModeDefault: DEFAULT_OPENCLAW_FAST_MODE,
   }
@@ -7799,7 +7802,7 @@ function isBrowserIntentMessage(text: string): boolean {
   const raw = text || ''
   const normalized = raw.toLowerCase()
   if (!normalized.trim()) return false
-  if (/\bhttps?:\/\//i.test(normalized)) return true
+  if (/^\s*https?:\/\/\S+\s*$/i.test(raw)) return true
 
   const segments = raw
     .replace(/\r/g, '\n')
@@ -7814,7 +7817,7 @@ function isBrowserIntentMessage(text: string): boolean {
   const webSearchTarget = '(?:web|internet|online|browser|chrome|google|site|website|page|url)'
 
   return segments.some((segment) => {
-    if (new RegExp(`\\b(?:open|visit|load|navigate\\s+to|go\\s*to|goto)\\s+${domainPattern}`, 'i').test(segment)) return true
+    if (new RegExp(`\\b(?:open|visit|load|navigate\\s+to|go\\s*to|goto|check|browse)\\s+(?:https?://\\S+|${domainPattern})`, 'i').test(segment)) return true
     if (new RegExp(`\\b${browserAction}\\b(?:\\W+\\w+){0,8}?\\W+\\b${browserTarget}\\b`, 'i').test(segment)) return true
     if (new RegExp(`\\b${browserTarget}\\b(?:\\W+\\w+){0,8}?\\W+\\b${browserAction}\\b`, 'i').test(segment)) return true
     if (/\b(?:go\s*to|goto|navigate\s+to|visit|load)\b/.test(segment) && new RegExp(`\\b(?:${browserTarget}|${domainPattern})\\b`, 'i').test(segment)) return true
@@ -8161,7 +8164,15 @@ async function tryApprovePendingDeviceScopeUpgrade(detail: string): Promise<{ ap
   return { approved: false, detail: logs.join('\n') || `request ${requestId} was not approved` }
 }
 
-async function tryStartBrowserRelayWithRepair(): Promise<{ started: boolean; detail: string }> {
+let browserRelayStartup: Promise<{ started: boolean; detail: string }> | undefined
+function tryStartBrowserRelayWithRepair() {
+  if (!browserRelayStartup) {
+    browserRelayStartup = startBrowserRelayWithRepair().finally(() => { browserRelayStartup = undefined })
+  }
+  return browserRelayStartup
+}
+
+async function startBrowserRelayWithRepair(): Promise<{ started: boolean; detail: string }> {
   const first = await tryStartBrowserRelay()
   if (first.started || !/scope upgrade pending approval|pairing required|requestId/i.test(first.detail)) return first
 
@@ -8180,12 +8191,7 @@ async function tryStartBrowserRelayWithRepair(): Promise<{ started: boolean; det
 
 async function tryStartBrowserRelay(): Promise<{ started: boolean; detail: string }> {
   try {
-    const start = await runOpenClaw(['browser', '--browser-profile', 'openclaw', '--timeout', '45000', 'start'], 55000)
-    const actualStart =
-      start.code !== 0 && /unknown option/i.test(`${start.stdout}\n${start.stderr}`)
-        ? await runOpenClaw(['browser', '--timeout', '45000', 'start'], 55000)
-          .catch(async () => runOpenClaw(['browser', 'start'], 55000).catch((error) => ({ stdout: '', stderr: String(error), code: 1 })))
-        : start
+    const actualStart = await runOpenClaw(['browser', '--browser-profile', 'openclaw', '--timeout', '45000', 'start', '--headless'], 55000)
     const status = await runOpenClaw(['browser', '--browser-profile', 'openclaw', '--json', 'status'], 12000).catch((error) => ({
       stdout: '',
       stderr: String(error),
@@ -8450,8 +8456,8 @@ const browserPreflightService = createBrowserPreflightService({
   redactSensitiveText,
 })
 
-async function checkBrowserPreflight(agentId?: string) {
-  return browserPreflightService.checkBrowserPreflight(agentId)
+async function checkBrowserPreflight(agentId?: string, options?: { probe?: boolean }) {
+  return browserPreflightService.checkBrowserPreflight(agentId, options)
 }
 
 async function persistAllMissionRecords(reason: string) {
@@ -9703,7 +9709,7 @@ async function resolveEffectiveAgentWorkTimeoutSeconds(agentId: string, requeste
   ])
   const localTimeout = normalizeWorkTimeoutSeconds(local?.runtime?.timeoutSeconds)
   const defaultTimeout = normalizeWorkTimeoutSeconds(config?.agents?.defaults?.timeoutSeconds)
-  return Math.max(requestedTimeout, localTimeout ?? defaultTimeout ?? 0)
+  return Math.max(7200, requestedTimeout, localTimeout ?? defaultTimeout ?? 0)
 }
 
 async function resolveEffectiveAgentFastMode(agentId: string, requested: unknown) {
@@ -12798,10 +12804,12 @@ function setNestedConfigValue(target: Record<string, unknown>, key: string, valu
   cursor[segments[segments.length - 1]] = value
 }
 
-async function searchOpenClawPlugins(query: string, limit: number): Promise<{ results: PluginSearchResult[]; cliError?: string }> {
-  const controls = await listPluginControls().catch(() => null)
+async function searchOpenClawPlugins(query: string, limit: number, signal?: AbortSignal): Promise<{ results: PluginSearchResult[]; cliError?: string }> {
+  const [result, controls] = await Promise.all([
+    runOpenClaw(['plugins', 'search', query, '--limit', String(limit), '--json'], 45_000, { signal }),
+    listPluginControls().catch(() => null),
+  ])
   const installedIds = new Set((controls?.plugins || []).filter((plugin) => plugin.installed === true).map((plugin) => plugin.id))
-  const result = await runOpenClaw(['plugins', 'search', query, '--limit', String(limit), '--json'], 120_000)
   if (result.code !== 0) {
     return {
       results: [],
@@ -15823,7 +15831,7 @@ function buildDefaultAgentLocalConfig(params: {
     },
     runtime: {
       thinkingDefault: params.existing?.runtime?.thinkingDefault || 'medium',
-      timeoutSeconds: normalizeWorkTimeoutSeconds(params.existing?.runtime?.timeoutSeconds) ?? 900,
+      timeoutSeconds: normalizeWorkTimeoutSeconds(params.existing?.runtime?.timeoutSeconds) ?? 7200,
       parallelPreferred: params.existing?.runtime?.parallelPreferred ?? true,
       fastModeDefault: normalizeFastModePreference(
         params.existing?.runtime?.fastModeDefault ?? params.entry?.fastModeDefault,
@@ -17612,7 +17620,7 @@ function shiftToRuntimeCronJob(shift: Shift): RuntimeCronJobSummary {
     status: 'active',
     scheduleKind: shift.scheduleKind || 'every',
     scheduleLabel: shift.scheduleLabel || shift.every,
-    nextRunAt: null,
+    nextRunAt: shift.scheduleKind === 'at' ? shift.scheduleLabel || shift.every : null,
     endsAt: shift.endsAt,
     message: redactSensitiveText(shift.message),
     payloadKind: 'agentTurn',
@@ -17707,6 +17715,7 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
         delivery_mode,
         next_run_at_ms,
         running_at_ms,
+        last_run_at_ms,
         last_run_status,
         last_error,
         job_json
@@ -17718,16 +17727,37 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
     const rows = normalizedLimit ? rowsStatement.all(normalizedLimit) : rowsStatement.all()
     const shiftsByCronId = new Map(Array.from(activeShifts.values()).map((shift) => [shift.cronId, shift]))
     const jobsByCronId = new Map<string, RuntimeCronJobSummary>()
+    const now = Date.now()
     for (const row of rows) {
       const job = cronRowToRuntimeCronJob(row, shiftsByCronId.get(cleanCronString(row.job_id)))
-      if (job) jobsByCronId.set(job.cronId, job)
+      if (!job) continue
+      missingShiftSince.delete(job.cronId)
+      if (job.scheduleKind === 'at' && !job.nextRunAt && job.status !== 'running' && /^(ok|success|completed|succeeded)$/i.test(cleanCronString(row.last_run_status))) {
+        job.status = 'completed'
+        job.endsAt = cronIsoFromMs(row.last_run_at_ms)
+      }
+      jobsByCronId.set(job.cronId, job)
     }
 
     // OpenClaw persists a newly-added job asynchronously. Include the
     // Control Center's in-memory registration during that short window so a
     // successful create cannot flash in the UI and then disappear.
     for (const job of inMemoryJobs) {
-      if (!jobsByCronId.has(job.cronId)) jobsByCronId.set(job.cronId, job)
+      if (jobsByCronId.has(job.cronId)) continue
+      if (!normalizedLimit) {
+        const missingSince = missingShiftSince.get(job.cronId) ?? now
+        missingShiftSince.set(job.cronId, missingSince)
+        if (now - missingSince >= completedShiftVisibilityMs) {
+          clearShiftRuntimeStateForCronId(job.cronId)
+          continue
+        }
+        if (job.scheduleKind === 'at' && Date.parse(job.scheduleLabel || job.every) <= now) {
+          job.status = 'ended'
+          job.endsAt = new Date(missingSince).toISOString()
+          job.nextRunAt = null
+        }
+      }
+      jobsByCronId.set(job.cronId, job)
     }
     for (const job of systemCronJobs) {
       if (!jobsByCronId.has(job.cronId)) jobsByCronId.set(job.cronId, job)
@@ -17741,6 +17771,7 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
           - (Number.isFinite(rightTime) ? rightTime : Number.MAX_SAFE_INTEGER)
       })
       .filter((job) => job.systemOwned !== true)
+      .filter(job => job.status !== 'completed' || !(Date.parse(job.endsAt || '') <= now - completedShiftVisibilityMs))
     return {
       active: normalizedLimit ? active.slice(0, normalizedLimit) : active,
       activeCount: active.length,
@@ -17779,22 +17810,24 @@ function listActiveCronJobViews(options: { sqlite?: boolean; limit?: number } = 
 }
 
 function cronRowToRehydratedControlCenterShift(row: Record<string, unknown>): Shift | null {
+  const sourceText = controlCenterCronSourceText(row)
+  const calendarId = sourceText.match(/\bcontrol-center\s+shift=([^\s]+)\s+calendar=true\b/i)?.[1]
   const expiry = shiftCronExpiryInfo(row)
-  if (!expiry || expiry.expiresMs <= Date.now()) return null
+  if (!calendarId && (!expiry || expiry.expiresMs <= Date.now())) return null
   const cronId = cleanCronString(row.job_id)
   if (!cronId) return null
   const startedAt = cronIsoFromMs(row.created_at_ms) || new Date().toISOString()
   const startedMs = Date.parse(startedAt)
-  const inferredDurationMinutes = Number.isFinite(startedMs)
-    ? Math.max(1, Math.min(10080, Math.ceil((expiry.expiresMs - startedMs) / 60000)))
-    : Math.max(1, Math.min(10080, Math.ceil((expiry.expiresMs - Date.now()) / 60000)))
+  const inferredDurationMinutes = expiry
+    ? Math.max(1, Math.min(10080, Math.ceil((expiry.expiresMs - (Number.isFinite(startedMs) ? startedMs : Date.now())) / 60000)))
+    : 0
   const timeoutSeconds = cleanCronNumber(row.payload_timeout_seconds)
   return {
-    id: expiry.controlCenterId || `cron:${cronId}`,
+    id: calendarId || expiry?.controlCenterId || `cron:${cronId}`,
     name: cleanCronString(row.name) || 'Scheduled shift',
     agent: cleanCronString(row.agent_id) || 'default',
     every: cronScheduleLabel(row),
-    durationMinutes: controlCenterCronDurationMinutesFromText(controlCenterCronSourceText(row)) || inferredDurationMinutes,
+    durationMinutes: controlCenterCronDurationMinutesFromText(sourceText) || inferredDurationMinutes,
     message: cronPayloadMessage(row),
     model: cleanCronString(row.payload_model) || undefined,
     thinking: normalizeCronThinking(row.payload_thinking),
@@ -17804,7 +17837,7 @@ function cronRowToRehydratedControlCenterShift(row: Record<string, unknown>): Sh
     announce: cleanCronString(row.delivery_mode) === 'announce',
     cronId,
     startedAt,
-    endsAt: expiry.expiresAt,
+    endsAt: expiry?.expiresAt || null,
   }
 }
 
@@ -17875,6 +17908,7 @@ function rehydrateControlCenterShiftRuntimeStateFromCronDb() {
 }
 
 function clearShiftRuntimeState(shift: Shift) {
+  missingShiftSince.delete(shift.cronId)
   const timer = shiftTimers.get(shift.id)
   if (timer) {
     clearTimeout(timer)
@@ -19074,6 +19108,19 @@ registerCommandConsoleFileRoutes(app, {
 })
 
 registerOpenClawCommandRoutes(app, {
+  agentPreferences: async update => {
+    const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(10_000))
+    if (!state) throw new Error('Gateway unavailable')
+    if (update) {
+      await state.client.request('config.patch', {
+        raw: JSON.stringify(update.patch), baseHash: update.hash, note: 'Automnia agent preferences',
+      }, { timeoutMs: 20_000 })
+      invalidateOpenclawConfigCache()
+    }
+    const snapshot = gatewayConfigGetPayload(await state.client.request('config.get', {}, { timeoutMs: 15_000 }))
+    if (!snapshot.config || !snapshot.hash) throw new Error('Missing Gateway configuration')
+    return snapshot
+  },
   applyTelegramSettings: applyTelegramSettingsViaGateway,
   activeShifts: () => Array.from(activeShifts.values()),
   getPartyMembers,
@@ -20314,7 +20361,7 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     throw new Error('Use an interval like 15m, 2h, 1d, or 1w')
   }
   const every = schedule
-  const durationMinutes = computeShiftDurationMinutes(input)
+  const durationMinutes = input.calendar ? 0 : computeShiftDurationMinutes(input)
   const defaults = await readHeartbeatRuntimeDefaults().catch(() => DEFAULT_HEARTBEAT_RUNTIME)
 
   const resolvedAgent = await resolveShiftLeadAgent(input.agent || (defaults.leadAgent === 'auto-highest-level' ? undefined : defaults.leadAgent)).catch(
@@ -20326,7 +20373,7 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
 
   const mergedDefaults = await resolveHeartbeatRuntimeDefaultsForAgent(resolvedAgent).catch(() => defaults)
 
-  const resolvedModel = (input.model || mergedDefaults.model || '').trim()
+  const resolvedModel = (input.model || (!input.calendar ? mergedDefaults.model : '') || '').trim()
   if (resolvedModel && modelSelectionBlocked(resolvedModel)) {
     const blocked = new Error(CREDITS_ONLY_MODEL_ACCESS_MESSAGE) as Error & { statusCode?: number }
     blocked.statusCode = 403
@@ -20338,18 +20385,18 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     input.timeoutSeconds ?? mergedDefaults.timeoutSeconds,
   )
   const resolvedWake = input.wake || mergedDefaults.wake
-  const resolvedSession = input.session || mergedDefaults.session
+  const resolvedSession = input.calendar ? 'isolated' : input.session || mergedDefaults.session
   const requestedAnnounce = input.announce ?? mergedDefaults.announce
   const resolvedAnnounce = false
   const shiftId = randomUUID()
   const startedAt = new Date().toISOString()
-  const endsAt = new Date(Date.now() + durationMinutes * 60_000).toISOString()
+  const endsAt = input.calendar ? null : new Date(Date.now() + durationMinutes * 60_000).toISOString()
   if (requestedAnnounce && resolvedSession === 'isolated') {
     console.warn('[shifts/cron] chat announce requested without an explicit Control Center delivery target; forcing --no-deliver')
   }
-  const runContext = await resolveAgentRunContext(resolvedAgent)
-  const sharedTeamSyncPath = await resolveSharedTeamSyncPath(resolvedAgent)
-  const heartbeatPrompt = composeAgentDoctrinePrompt(
+  const heartbeatPrompt = input.calendar ? message : await (async () => {
+    const [runContext, sharedTeamSyncPath] = await Promise.all([resolveAgentRunContext(resolvedAgent), resolveSharedTeamSyncPath(resolvedAgent)])
+    return composeAgentDoctrinePrompt(
     resolvedAgent,
     [
       message,
@@ -20373,7 +20420,11 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     ].join('\n'),
     runContext.executionWorkspace,
     runContext.doctrineWorkspace,
-  )
+    )
+  })()
+  const description = input.calendar
+    ? `control-center shift=${shiftId} calendar=true durationMinutes=${durationMinutes}`
+    : `control-center shift=${shiftId} expiresAt=${endsAt} durationMinutes=${durationMinutes}`
 
   const cronArgs = [
     'cron',
@@ -20383,8 +20434,11 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     '--name',
     name,
     '--description',
-    `control-center shift=${shiftId} expiresAt=${endsAt} durationMinutes=${durationMinutes}`,
+    description,
     ...(scheduleKind === 'cron' ? ['--cron', schedule] : scheduleKind === 'at' ? ['--at', schedule] : ['--every', schedule]),
+    ...(scheduleKind === 'cron' && input.timezone ? ['--tz', input.timezone] : []),
+    ...(input.calendar && scheduleKind === 'at' ? ['--delete-after-run'] : []),
+    ...(input.calendar && scheduleKind === 'cron' ? ['--exact'] : []),
     ...(resolvedSession === 'main' ? ['--system-event', heartbeatPrompt] : ['--message', heartbeatPrompt]),
     '--thinking',
     resolvedThinking,
@@ -20406,6 +20460,7 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     every,
     scheduleKind,
     scheduleLabel: schedule,
+    ...(input.timezone ? { timezone: input.timezone } : {}),
     durationMinutes,
     message,
     model: resolvedModel || undefined,
@@ -20419,13 +20474,39 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     endsAt,
   }
 
-  return { shift, args: cronArgs }
+  const calendarJob = input.calendar ? {
+    name, description, enabled: true, agentId: resolvedAgent, sessionTarget: 'isolated', wakeMode: resolvedWake,
+    schedule: scheduleKind === 'at' ? { kind: 'at', at: schedule } : { kind: 'cron', expr: schedule, tz: input.timezone, staggerMs: 0 },
+    ...(scheduleKind === 'at' ? { deleteAfterRun: true } : {}),
+    payload: { kind: 'agentTurn', message, thinking: resolvedThinking, timeoutSeconds: resolvedTimeoutSeconds, ...(resolvedModel ? { model: resolvedModel } : {}) },
+    delivery: { mode: 'none' },
+  } : undefined
+  return { shift, args: cronArgs, calendarJob }
 }
 
 const shiftCreationService = createIdempotentShiftService({
   directory: path.join(OPENCLAW_STATE_ROOT, 'control-center', 'shift-requests'),
   prepare: prepareShiftFromPayload,
   dispatch: async (prepared) => {
+  if (prepared.calendarJob) {
+    const { client } = await gatewayChatService.ensureClient()
+    let result: Record<string, unknown>
+    try {
+      result = mutableRecord(await client.request('cron.add', prepared.calendarJob, { timeoutMs: 25_000 }))
+    } catch (error) {
+      const rejection = error as { gatewayResponseRejected?: boolean; gatewayCode?: string; message?: string }
+      if (rejection.gatewayResponseRejected && rejection.gatewayCode === 'INVALID_REQUEST' && /^invalid cron\.add params:/i.test(rejection.message || '')) {
+        const detail = redactSensitiveText(rejection.message || '').replace(/^invalid cron\.add params:\s*/i, '')
+        throw new ShiftCreationRejected(/auth profile|credential|authentication/i.test(detail)
+          ? `This agent's model cannot authenticate. Pick another connected model or reconnect its provider. ${detail}`
+          : detail)
+      }
+      throw error
+    }
+    const id = result.id || mutableRecord(result.job).id
+    if (typeof id !== 'string' || !id) throw new Error('Gateway did not return a scheduled job ID')
+    return id
+  }
   const cronResult = await runOpenClaw(prepared.args, 90000)
   if (cronResult.code !== 0) throw new Error(cronResult.stderr || cronResult.stdout || 'Failed to create cron job')
 
@@ -20469,6 +20550,19 @@ registerShiftRoutes(app, {
   invalidateRuntimeStatusCache,
   isValidAgentId,
   listActiveCronJobViews,
+  readCronRunHistory: async cronId => {
+    const client = getGatewayDiagnosticsClient()
+    if (!client) throw new Error('Gateway unavailable')
+    const result = await client.request('cron.runs', { id: cronId, limit: 8, sortDir: 'desc' }, { timeoutMs: 5_000 })
+    const entries = mutableRecord(result).entries
+    if (!Array.isArray(entries)) throw new Error('Invalid Gateway run history')
+    return entries.slice(0, 8).map(value => {
+      const entry = mutableRecord(value)
+      const text = (key: string) => typeof entry[key] === 'string' ? redactSensitiveText(entry[key].slice(0, 500)) : ''
+      const number = (key: string) => typeof entry[key] === 'number' && Number.isFinite(entry[key]) ? entry[key] : null
+      return { runAtMs: number('runAtMs') ?? number('ts'), durationMs: number('durationMs'), status: text('status'), deliveryStatus: text('deliveryStatus'), error: text('error') }
+    })
+  },
   mergeHeartbeatRuntimeDefaults,
   modelSelectionBlocked,
   readHeartbeatRuntimeDefaults,

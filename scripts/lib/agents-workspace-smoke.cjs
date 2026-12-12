@@ -87,6 +87,13 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     if (!cards.length) throw new Error('Missing fixture agents')
     for (const card of cards) {
       const pin = card.querySelector('[data-agent-pin-toggle]')
+      for (const node of [pin, pin?.querySelector('svg')]) {
+        if (!node) throw new Error('Missing star control')
+        const style = getComputedStyle(node)
+        if (style.backgroundColor !== 'rgba(0, 0, 0, 0)' || style.backgroundImage !== 'none' || parseFloat(style.borderWidth)) {
+          throw new Error('Star surface: ' + [node.tagName, style.backgroundColor, style.backgroundImage, style.borderWidth].join(' '))
+        }
+      }
       if (pin?.getAttribute('aria-pressed') === 'false') pin.click()
       if (card.dataset.agentInParty === 'false') card.querySelector('.agent-card-action-primary').click()
     }
@@ -132,6 +139,19 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     await wait(300)
     modes.push(await run(inspectAgentFrame))
     screenshots.push(await capture(label.toLowerCase()))
+    if (viewport.label === 'desktop' && label === 'Detailed') {
+      const tilt = await run(async () => {
+        const card = document.querySelector('[data-agent-card]')
+        const rect = card.getBoundingClientRect()
+        card.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', bubbles: true, clientX: rect.right - 15, clientY: rect.top + 15 }))
+        await new Promise(resolve => setTimeout(resolve, 210))
+        const active = card.dataset.tilting
+        const transform = getComputedStyle(card).transform
+        card.dispatchEvent(new PointerEvent('pointerout', { pointerType: 'mouse', bubbles: true }))
+        return { active, transform, reset: !card.dataset.tilting, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.duiMotion === 'reduced' }
+      })
+      if (!tilt.reset || (!tilt.reduced && (!tilt.active || !tilt.transform.startsWith('matrix3d')))) throw new Error('Tilt unavailable ' + JSON.stringify(tilt))
+    }
   }
   if (process.env.AUTOMNIA_UI_PARTY_PORTRAITS_ONLY === '1') {
     window.destroy()

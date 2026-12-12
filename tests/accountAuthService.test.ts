@@ -178,6 +178,7 @@ test('Google-only account can create a password without entering a nonexistent c
   assert.deepEqual(setRequest?.body, {
     email: 'customer@example.com',
     googleSubject: 'google-subject',
+    googleAccessToken: 'google-access-token',
     newPassword: 'correct horse battery staple',
   })
   const stored = harness.values.get('account:identity') as Record<string, unknown>

@@ -13,6 +13,7 @@ const PROJECT_FOLDER_STORAGE_KEY = 'automnia:project-folder'
 const PROJECT_FOLDER_CHANGED_EVENT = 'automnia:project-folder-changed'
 
 type ProjectFolderControlProps = {
+  chatAccess?: boolean
   /** Agents that make up the current context, such as the mission team or chat lanes. */
   targetAgentIds?: string[]
   /** Short label for the scoped target action in the current surface. */
@@ -63,16 +64,17 @@ const EMPTY_TARGET_IDS: string[] = []
 type ProjectView = 'workspace' | 'permissions'
 type AgentScope = 'targets' | 'party' | 'custom' | 'all'
 
-export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, targetScopeLabel = 'Current lanes', partyAgentIds = EMPTY_TARGET_IDS, className = '', compact = false }: ProjectFolderControlProps) {
+export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, targetScopeLabel = 'Current lanes', partyAgentIds = EMPTY_TARGET_IDS, className = '', compact = false, chatAccess = false }: ProjectFolderControlProps) {
   const panelId = useId()
   const agents = useNexusStore((state) => state.agents)
   const updateAgentMeta = useNexusStore((state) => state.updateAgentMeta)
   const [projectFolder, setProjectFolder] = useState(readProjectFolder)
-  const [view, setView] = useState<ProjectView>('workspace')
+  const [view, setView] = useState<ProjectView>(chatAccess ? 'permissions' : 'workspace')
   const [scope, setScope] = useState<AgentScope>(targetAgentIds.length ? 'targets' : partyAgentIds.length ? 'party' : 'custom')
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([])
   const [permissionMode, setPermissionMode] = useState<AgentToolAccessMode | ''>('')
   const [currentAccess, setCurrentAccess] = useState('')
+  const [targetAccess, setTargetAccess] = useState<Record<string, string>>({})
   const [isPicking, setIsPicking] = useState(false)
   const [isApplying, setIsApplying] = useState(false)
   const [isExpanded, setIsExpanded] = useState(!compact)
@@ -96,6 +98,27 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     : scope === 'party' && !partyAgents.length ? 'No agents in the active party.' : ''
 
   const singleRecipientId = recipients.length === 1 ? recipients[0].id : ''
+  const chatTargetId = chatAccess && targetAgents.length === 1 ? targetAgents[0].id : ''
+  const accessLabel = chatAccess && targetAgents.length && targetAgents.every(agent => targetAccess[agent.id] && targetAccess[agent.id] === targetAccess[targetAgents[0].id])
+    ? targetAccess[targetAgents[0].id] : 'Access'
+  useEffect(() => {
+    if (!chatTargetId) return
+    const controller = new AbortController()
+    const refresh = () => {
+      void apiRequest<{ config?: { tools?: { exec?: { security?: string; ask?: string } } } }>(
+        `/api/party/agent/${encodeURIComponent(chatTargetId)}/config`, { timeoutMs: 12_000, signal: controller.signal },
+      ).then(result => {
+        if (!result.ok || controller.signal.aborted) return
+        const exec = result.data.config?.tools?.exec
+        const label = exec?.security === 'full' && exec.ask === 'off' ? 'Full access' : 'Ask for approval'
+        setTargetAccess(previous => previous[chatTargetId] === label ? previous : { ...previous, [chatTargetId]: label })
+      })
+    }
+    const onAccessChange = (event: Event) => { if ((event as CustomEvent<{ agentId: string }>).detail?.agentId === chatTargetId) refresh() }
+    refresh()
+    window.addEventListener('automnia:agent-tool-access-changed', onAccessChange)
+    return () => { controller.abort(); window.removeEventListener('automnia:agent-tool-access-changed', onAccessChange) }
+  }, [chatTargetId, isApplying])
   useEffect(() => {
     let cancelled = false
     setCurrentAccess('')
@@ -332,8 +355,10 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
             error = result.error.code === 'agent_turn_still_running'
               ? 'Busy. Apply permissions again after the agent finishes its current work.'
               : apiErrorMessage(result.error)
-          } else if (recipients.length === 1) {
-            setCurrentAccess(result.data.mode === 'full' ? 'Full access' : 'Ask for approval')
+          } else {
+            const label = result.data.mode === 'full' ? 'Full access' : 'Ask for approval'
+            if (recipients.length === 1) setCurrentAccess(label)
+            if (chatAccess) setTargetAccess(previous => ({ ...previous, [agent.id]: label }))
           }
         }
       } catch {
@@ -359,8 +384,8 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
       style={compact ? popoverPosition : undefined}
     >
       <div className="dui-project-folder-control__head">
-        <h2 id={`${panelId}-title`}>Project</h2>
-        {compact && <IconButton aria-label="Close project" size="compact" variant="quiet" icon={<XIcon size={16} />} onClick={closeCompactPanel} />}
+        <h2 id={`${panelId}-title`}>{chatAccess ? 'Access' : 'Project'}</h2>
+        {compact && <IconButton aria-label={chatAccess ? 'Close access' : 'Close project'} size="compact" variant="quiet" icon={<XIcon size={16} />} onClick={closeCompactPanel} />}
       </div>
       <div className="dui-project-folder-control__views" role="group" aria-label="Project settings">
         <button type="button" aria-pressed={view === 'workspace'} disabled={isBusy} onClick={() => { setView('workspace'); clearResult() }}>
@@ -450,10 +475,11 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
           aria-haspopup="dialog"
           aria-controls={isExpanded ? panelId : undefined}
           data-dialog-popover-trigger
+          data-access={chatAccess && accessLabel === 'Full access' ? 'full' : undefined}
           onClick={() => setIsExpanded((open) => !open)}
-          title={projectFolder ? `Project folder: ${projectFolder}` : 'Choose a project folder'}
+          title={chatAccess ? 'Workspace and tool access' : projectFolder ? `Project folder: ${projectFolder}` : 'Choose a project folder'}
         >
-          <FolderSimpleIcon className="dy-phosphor dui-project-folder-control__compact-icon" size={15} aria-hidden="true" /><span>Project</span>
+          {chatAccess ? <ShieldCheckIcon className="dy-phosphor dui-project-folder-control__compact-icon" size={15} aria-hidden="true" /> : <FolderSimpleIcon className="dy-phosphor dui-project-folder-control__compact-icon" size={15} aria-hidden="true" />}<span>{chatAccess ? accessLabel : 'Project'}</span>
         </button>
       )}
       {panel && (compact ? createPortal(panel, document.body) : panel)}

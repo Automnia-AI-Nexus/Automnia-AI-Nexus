@@ -49,6 +49,7 @@ import {
 } from '../../utils/creditDisplay'
 import { patchTelegramSettings, runOpenClawPluginCommand } from '../../api/plugins'
 import { apiRequest } from '../../api/client'
+import { OpenClawPreferences } from './OpenClawPreferences'
 import type {
   CapabilityKey,
   CollaborationMode,
@@ -179,7 +180,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
   { id: 'missions', label: 'Missions', description: 'Defaults and collaboration', keywords: 'mission objective duration risk complexity collaboration evidence build test' },
-  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous' },
+  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'automated jobs cron scheduled schedule scheduler openclaw active running next run' },
   { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
@@ -192,7 +193,7 @@ const DEFAULT_RUNTIME_SETTINGS: RuntimeDefaultsDraft = {
   idleTimeoutSeconds: 60,
   continuous: false,
   recoveryMode: true,
-  timeoutMinutes: 12,
+  timeoutMinutes: 120,
   thinkingDefault: 'minimal',
   fastModeDefault: 'auto',
   parallelPreferred: false,
@@ -221,7 +222,7 @@ function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimeP
     idleTimeoutSeconds: Math.max(5, Math.round(agent.heartbeat.idleTimeoutMs / 1_000)),
     continuous: Boolean(agent.heartbeat.continuous),
     recoveryMode: Boolean(agent.heartbeat.recoveryMode),
-    timeoutMinutes: Math.max(1, Math.round((agent.runtimePolicy?.timeoutSeconds || 720) / 60)),
+    timeoutMinutes: Math.max(120, Math.round((agent.runtimePolicy?.timeoutSeconds || 7200) / 60)),
     thinkingDefault: agent.runtimePolicy?.thinkingDefault || 'minimal',
     fastModeDefault: agent.runtimePolicy?.fastModeDefault || 'auto',
     parallelPreferred: Boolean(agent.runtimePolicy?.parallelPreferred),
@@ -880,7 +881,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderCursorAgent = () => (
     <div className="dui-settings-section" id="settings-section-cursorAgent">
       <SectionHeader section="cursorAgent" />
-      <SettingsCard title="Cursor agent" description="Show a small Automnia mark by your pointer while the main window is hidden. Press and hold the left mouse button on the mark to open a quick chat.">
+      <SettingsCard title="Cursor agent" description="Hide Automnia, then hold the left mouse button for 3 seconds. Drag to select text as you hold. Move the popup by its header and close with × or Esc.">
         <Field label="Agent for the pointer" hint="Quick chat messages go directly to this agent.">
           <select value={cursorAgentSettings.agentId} onChange={(event) => updateCursorAgentSettings({ agentId: event.target.value, enabled: cursorAgentSettings.enabled && Boolean(event.target.value) })}>
             <option value="">Choose an agent</option>
@@ -1017,11 +1018,14 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <ToggleField label="Automatic recovery" hint={runtimeHint('recoveryMode', 'Tries again after a temporary interruption.')} mixed={runtimeFieldMixed('recoveryMode')} checked={activeRuntimeDraft.recoveryMode} onChange={(recoveryMode) => updateRuntimeDraft({ recoveryMode })} />
       </SettingsCard>
       <SettingsCard title="Work preferences" description="Set the starting preferences for future requests.">
-        <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={1} max={120} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: Number(event.target.value) })} /></Field>
+        <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: Number(event.target.value) })} /></Field>
         <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
         <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
         <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
         <div className="dui-settings-actions"><button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving preferences…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button><button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => { setRuntimeDraft({ targetKey: runtimeTargetKey, values: DEFAULT_RUNTIME_SETTINGS, changedKeys: Object.keys(DEFAULT_RUNTIME_SETTINGS) as Array<keyof RuntimeDefaultsDraft> }); setPendingConfirmation('reset-runtime') }}>Restore agent defaults</button></div>
+      </SettingsCard>
+      <SettingsCard title="OpenClaw defaults" description="Applies across the Gateway. Clear a number or choose Default to restore the runtime setting. Saving may reload the Gateway.">
+        <OpenClawPreferences />
       </SettingsCard>
     </div>
   )

@@ -51,7 +51,7 @@ const specs = [
   {
     handle: 'automnia-starter',
     title: 'Automnia Starter',
-    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 22,000 Automnia hosted credits added after each successful paid billing cycle (22,000,000 metered tokens at 1,000 tokens per credit). Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 100 Automnia hosted credits added after each successful paid billing cycle (100,000 metered tokens at 1,000 tokens per credit). Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits'],
     requiresSellingPlan: true,
@@ -62,7 +62,7 @@ const specs = [
   {
     handle: 'automnia-pro',
     title: 'Automnia Pro',
-    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 55,000 Automnia hosted credits added after each successful paid billing cycle (55,000,000 metered tokens at 1,000 tokens per credit). Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 500 Automnia hosted credits added after each successful paid billing cycle (500,000 metered tokens at 1,000 tokens per credit). Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits', 'pro'],
     requiresSellingPlan: true,
@@ -73,18 +73,19 @@ const specs = [
   {
     handle: 'automnia-credit-refill',
     title: 'Automnia Credit Refill',
-    descriptionHtml: '<p>Add hosted AI credits to your Automnia account. Choose a refill amount at checkout; every US dollar converts automatically to 100 Automnia credits (100,000 metered tokens at 1,000 tokens per credit) after Shopify confirms payment. Credits appear automatically through Google Cloud entitlement sync. Use the same email address as your Automnia account. No shipping or physical delivery.</p>',
+    descriptionHtml: '<p>Add hosted AI credits to your Automnia account. Choose a refill amount at checkout; every US dollar converts automatically to 10 Automnia credits (10,000 metered tokens at 1,000 tokens per credit) after Shopify confirms payment. Credits appear automatically through Google Cloud entitlement sync. Use the same email address as your Automnia account. No shipping or physical delivery.</p>',
     productType: 'Digital Credit Refill',
     tags: ['automnia', 'credit-refill', 'digital', 'hosted-credits'],
     requiresSellingPlan: false,
     optionName: 'Credit package',
     variants: [
-      { option: '$1 - 100 Automnia credits (100,000 tokens)', price: '1.00', sku: 'AUTO-REFILL-100K' },
-      { option: '$5 - 500 Automnia credits (500,000 tokens)', price: '5.00', sku: 'AUTO-REFILL-500K' },
-      { option: '$10 - 1,000 Automnia credits (1,000,000 tokens)', price: '10.00', sku: 'AUTO-REFILL-1M' },
-      { option: '$25 - 2,500 Automnia credits (2,500,000 tokens)', price: '25.00', sku: 'AUTO-REFILL-2500K' },
-      { option: '$50 - 5,000 Automnia credits (5,000,000 tokens)', price: '50.00', sku: 'AUTO-REFILL-5M' },
-      { option: '$100 - 10,000 Automnia credits (10,000,000 tokens)', price: '100.00', sku: 'AUTO-REFILL-10M' },
+      { option: '$1 - 10 Automnia credits (10,000 tokens)', price: '1.00', sku: 'AUTO-REFILL-10K' },
+      { option: '$5 - 50 Automnia credits (50,000 tokens)', price: '5.00', sku: 'AUTO-REFILL-50K' },
+      { option: '$10 - 100 Automnia credits (100,000 tokens)', price: '10.00', sku: 'AUTO-REFILL-100K' },
+      { option: '$25 - 250 Automnia credits (250,000 tokens)', price: '25.00', sku: 'AUTO-REFILL-250K' },
+      { option: '$50 - 500 Automnia credits (500,000 tokens)', price: '50.00', sku: 'AUTO-REFILL-500K' },
+      { option: '$100 - 1,000 Automnia credits (1,000,000 tokens)', price: '100.00', sku: 'AUTO-REFILL-1M' },
+      { option: '$100 - 10,000 Automnia credits (10,000,000 tokens)', price: '100.00', sku: 'AUTO-REFILL-10M', disabled: true },
     ],
   },
   {
@@ -154,8 +155,8 @@ for (const spec of specs) {
       optionValues: [{ optionName: spec.optionName, name: variant.option }],
       price: variant.price,
       sku: variant.sku,
-      inventoryPolicy: 'CONTINUE',
-      inventoryItem: { tracked: false, requiresShipping: false },
+      inventoryPolicy: variant.disabled ? 'DENY' : 'CONTINUE',
+      inventoryItem: { tracked: Boolean(variant.disabled), requiresShipping: false },
     })),
   }
   const result = await graphql(`mutation UpsertAutomniaProduct($identifier: ProductSetIdentifiers!, $input: ProductSetInput!, $synchronous: Boolean!) {

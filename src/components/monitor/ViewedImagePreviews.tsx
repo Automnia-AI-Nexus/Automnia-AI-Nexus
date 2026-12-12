@@ -3,6 +3,7 @@ import { Dialog } from '../ui/Dialog'
 import { fetchControlCenterWithAuth } from '../../api/authenticatedFetch'
 import { apiUrl } from '../../utils/apiUrl'
 import './viewed-image-previews.css'
+import { CopyChatImage } from './CopyChatImage'
 
 function ViewedImage({ path }: { path: string }) {
   const [url, setUrl] = useState('')
@@ -28,8 +29,8 @@ function ViewedImage({ path }: { path: string }) {
   if (failed) return <span className="dy-viewed-image__unavailable">Preview unavailable · {name}</span>
   if (!url) return <span className="dy-viewed-image__loading">Loading image preview…</span>
   return <>
-    <button type="button" className="dy-viewed-image__thumbnail" aria-label={`Expand image ${name}`} onClick={() => setOpen(true)}><img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} /></button>
-    <Dialog open={open} onClose={() => setOpen(false)} title={name} className="dy-viewed-image-dialog"><img src={url} alt={name} /></Dialog>
+    <span className="dy-chat-image-frame"><button type="button" className="dy-viewed-image__thumbnail" aria-label={`Expand image ${name}`} onClick={() => setOpen(true)}><img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} /></button><CopyChatImage source={url} /></span>
+    <Dialog open={open} onClose={() => setOpen(false)} title={name} className="dy-viewed-image-dialog"><span className="dy-chat-image-frame"><img src={url} alt={name} /><CopyChatImage source={url} /></span></Dialog>
   </>
 }
 

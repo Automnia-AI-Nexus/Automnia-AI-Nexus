@@ -343,14 +343,14 @@ export function createAccountAuthService(options: AccountAuthServiceOptions) {
     if (identity.passwordSet) {
       throw new AccountAuthError('account_exists', 'This account already has a password. Enter it to change the password.')
     }
-    if (!identity.googleSubject && !lastGoogleAccessToken) {
+    if (!lastGoogleAccessToken) {
       throw new AccountAuthError('invalid_credentials', 'Sign in with Google before creating an Automnia password for this account.')
     }
     validateAccountPassword(newPassword)
     const payload = await remoteRequest('/api/account/password/set', {
       email: identity.email,
       ...(identity.googleSubject ? { googleSubject: identity.googleSubject } : {}),
-      ...(!identity.googleSubject && lastGoogleAccessToken ? { googleAccessToken: lastGoogleAccessToken } : {}),
+      googleAccessToken: lastGoogleAccessToken,
       newPassword,
     })
     const result = adoptRemoteAccount(payload, await hashPassword(newPassword), identity)

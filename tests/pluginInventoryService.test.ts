@@ -76,6 +76,18 @@ function createHarness(options: HarnessOptions = {}) {
   return { service, state }
 }
 
+test('failed runtime refresh preserves the verified inventory and reports its age honestly', async () => {
+  const runResult = { code: 0, stdout: JSON.stringify({ plugins: [{ id: 'fixture-plugin' }] }), stderr: '' }
+  const { service } = createHarness({ runResult })
+  const first = await service.refreshPluginListCache()
+  runResult.code = 1
+  runResult.stdout = ''
+  const next = await service.refreshPluginListCache()
+  assert.equal(next.refreshedAt, first.refreshedAt)
+  assert.ok(next.rawPlugins.some(plugin => plugin.id === 'fixture-plugin'))
+  assert.match(next.cliError || '', /last verified/)
+})
+
 test('plugin inventory lists configured, missing-auth, unavailable, failed, managed, and disabled states', async () => {
   const rawPlugins = [
     {
@@ -202,6 +214,33 @@ test('plugin inventory does not refresh a fresh disk cache on a passive read', a
   assert.equal(controls.plugins.some((plugin) => plugin.id === 'cached-plugin'), true)
   assert.equal(controls.cache.refreshing, false)
   assert.equal(state.runCount, 0)
+})
+
+test('plugin inventory replaces a recent incomplete disk cache on the first read', async () => {
+  const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'automnia-plugin-inventory-'))
+  try {
+    const pluginRoot = path.join(workspaceRoot, 'vendor', 'openclaw', 'dist', 'extensions', 'browser')
+    await mkdir(pluginRoot, { recursive: true })
+    await writeFile(path.join(pluginRoot, 'openclaw.plugin.json'), JSON.stringify({ id: 'browser' }))
+    const { service, state } = createHarness({ workspaceRoot })
+    state.records.set('pluginListCache', {
+      version: 1,
+      source: 'openclaw',
+      refreshedAt: Date.now(),
+      rawPlugins: [],
+      scanDurationMs: 30000,
+      scanComplete: false,
+    })
+
+    const controls = await service.listPluginControls()
+
+    assert.equal(controls.cache.scanComplete, true)
+    assert.equal(controls.plugins.find((plugin) => plugin.id === 'browser')?.capabilities.toggle, true)
+    assert.equal(state.runCount, 1)
+    await service.refreshPluginListCache()
+  } finally {
+    await rm(workspaceRoot, { recursive: true, force: true })
+  }
 })
 
 test('plugin inventory falls back to bundled manifests and redacts CLI warnings', async () => {

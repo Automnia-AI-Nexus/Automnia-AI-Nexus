@@ -667,6 +667,14 @@ function isRetryableGatewayAdmissionAbort(error: unknown) {
     && /^AbortError:\s*This operation was aborted\b/iu.test(message)
 }
 
+function isSessionChangedBeforeChatSend(error: unknown) {
+  if (!isLooseRecord(error) || error.gatewayResponseRejected !== true) return false
+  const code = typeof error.gatewayCode === 'string' ? error.gatewayCode : error.code
+  return code === 'INVALID_REQUEST'
+    && typeof error.message === 'string'
+    && /^SessionMutationAuthorizationChangedError:\s*session changed before chat\.send; retry the request\s*$/iu.test(error.message.trim())
+}
+
 function isGatewayResponseRejection(error: unknown): boolean {
   return isLooseRecord(error) && error.gatewayResponseRejected === true
 }
@@ -764,6 +772,7 @@ function isSensitiveGatewayDiagnosticKey(key: string) {
 }
 
 export function createGatewayChatService<RunRecord>(options: GatewayChatServiceOptions<RunRecord>) {
+  const reasoningSessions = new WeakMap<GatewayClientLike, Set<string>>()
   const log = options.log || console
   const nowMs = options.now || (() => Date.now())
   const connectTimeoutMs = options.connectTimeoutMs ?? 20_000
@@ -2283,7 +2292,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         gatewaySessionKey: sessionKey,
       })
     }
-    if (streamObserver(params.streamObserverId)) {
+    if (streamObserver(params.streamObserverId) && !reasoningSessions.get(state.client)?.has(sessionKey)) {
       try {
         // Some native providers request a reasoning summary only when session
         // reasoning visibility is enabled. Scope this to the selected chat;
@@ -2291,6 +2300,13 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         await state.client.request('sessions.patch', { key: sessionKey, agentId: params.agentId, reasoningLevel: 'on' }, {
           timeoutMs: requestTimeoutMs, signal: params.signal,
         })
+        const prepared = reasoningSessions.get(state.client) || new Set<string>()
+        if (prepared.size >= 200) {
+          const oldest = prepared.values().next().value
+          if (oldest) prepared.delete(oldest)
+        }
+        prepared.add(sessionKey)
+        reasoningSessions.set(state.client, prepared)
       } catch {
         params.signal?.throwIfAborted()
         // Older Gateways may not support this preference. A missing summary
@@ -2373,14 +2389,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
           const retryableAdmission = isRetryableGatewayAdmissionError(error)
           const retryableAdmissionAbort = isRetryableGatewayAdmissionAbort(error)
-          const nextRetryDelayMs = retryableAdmission || retryableAdmissionAbort
+          const sessionChanged = isSessionChangedBeforeChatSend(error)
+          const nextRetryDelayMs = retryableAdmission || retryableAdmissionAbort || sessionChanged
             ? gatewayAdmissionRetryDelayMs(error, retryDelayMs)
             : retryDelayMs
-          if ((!startupRejected && !retryableAdmission && !retryableAdmissionAbort)
+          if ((!startupRejected && !retryableAdmission && !retryableAdmissionAbort && !sessionChanged)
             || nowMs() + nextRetryDelayMs >= startupDeadline
             || !gatewayChatRunWaiters.has(runId)) throw error
           if (retryDelayMs === 250) {
-            emitTurnPhase('gateway-startup-admission', 'Gateway is starting. Waiting to submit this turn.', {
+            emitTurnPhase('gateway-startup-admission', sessionChanged ? 'Session changed while preparing the request. Retrying.' : 'Gateway is starting. Waiting to submit this turn.', {
               preparationTimingsMs,
             })
           }

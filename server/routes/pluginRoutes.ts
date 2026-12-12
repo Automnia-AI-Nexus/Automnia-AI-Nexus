@@ -98,7 +98,7 @@ type PluginRoutesOptions = {
   redactSensitiveText: (value: string) => string
   savePluginDirectConfig: (pluginId: string, values: Record<string, string | number | boolean>, providerAuth: Record<string, string>) => Promise<void>
   schedulePluginGatewayRestart: () => GatewayRestartRequest
-  searchOpenClawPlugins: (query: string, limit: number) => Promise<unknown>
+  searchOpenClawPlugins: (query: string, limit: number, signal?: AbortSignal) => Promise<unknown>
   setOpenClawPluginEnabledForControlCenter: (
     pluginId: string,
     enabled: boolean,
@@ -275,11 +275,20 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
     const limitRaw = Number(req.query.limit || 20)
     const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.round(limitRaw))) : 20
     if (!query) return apiSuccess(res, { results: [] })
+    if (query.length > 160 || query.startsWith('-') || Array.from(query).some(char => char.charCodeAt(0) < 32)) {
+      return apiFailure(res, 400, 'invalid_payload', 'Enter a plugin name or keyword of up to 160 characters.')
+    }
 
+    const controller = new AbortController()
+    const onClose = () => controller.abort()
+    res.once('close', onClose)
     try {
-      return apiSuccess(res, await options.searchOpenClawPlugins(query, limit))
+      const result = await options.searchOpenClawPlugins(query, limit, controller.signal)
+      if (!controller.signal.aborted) return apiSuccess(res, result)
     } catch (error) {
-      return apiFailure(res, 502, 'plugin_command_failed', 'Plugin search failed', options.pluginErrorDetail(error))
+      if (!controller.signal.aborted) return apiFailure(res, 502, 'plugin_command_failed', 'Plugin search failed', options.pluginErrorDetail(error))
+    } finally {
+      res.removeListener('close', onClose)
     }
   })
 

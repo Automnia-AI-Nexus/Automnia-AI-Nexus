@@ -334,6 +334,7 @@
     "@uppy/react": "^6.1.1",
     "@xyflow/react": "^13.0.3",
     "cors": "^2.8.6",
+    "croner": "10.0.1",
     "electron-updater": "6.8.11",
     "express": "^5.2.1",
     "framer-motion": "^14.14.0",

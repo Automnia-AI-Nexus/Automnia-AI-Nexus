@@ -1,9 +1,40 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import type { BoundedProcessResult } from '../process/boundedProcessService'
 import type { GatewayReadinessSummary } from './gatewayDiagnosticsService'
 import { createGatewayStartupTraceCollector } from './gatewayStartupTrace'
+
+// Child pipes can split a UTF-8 character, a redaction target or a structured
+// channel event anywhere. Keep each stream and child independent.
+export function gatewayLineReader(emit: (text: string) => void) {
+  const decoder = new StringDecoder('utf8')
+  let pending = ''
+  let skipping = false
+  return {
+    write(chunk: Buffer | string) {
+      const text = typeof chunk === 'string' ? chunk : decoder.write(chunk)
+      const lines = (pending + text).split('\n')
+      pending = lines.pop() || ''
+      for (const line of lines) {
+        if (!skipping) emit(line.replace(/\r$/, ''))
+        skipping = false
+      }
+      if (pending.length > 256 * 1024) {
+        if (!skipping) emit('[Gateway output line exceeded 256 KiB]')
+        skipping = true
+      }
+      if (skipping) pending = ''
+      return text
+    },
+    end() {
+      const last = pending + decoder.end()
+      if (!skipping && last) emit(last)
+      pending = ''
+    },
+  }
+}
 
 export const DEFAULT_TELEGRAM_SPOOLED_HANDLER_TIMEOUT_MS = 5 * 60 * 1000
 const DEFAULT_GATEWAY_RESTART_DRAIN_TIMEOUT_MS = 2 * 60 * 60 * 1000
@@ -333,7 +364,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function isGatewayMigrationInProgressText(value: string): boolean {
-    return /startup migrations? are already running|migrations? (?:are )?(?:already )?(?:running|in progress)|retry after .*\d{4}-\d{2}-\d{2}T/i.test(value)
+    return /startup migrations? are already running|migrations? (?:are )?(?:already )?(?:running|in progress)|migration[^\n]*retry after .*\d{4}-\d{2}-\d{2}T/i.test(value)
   }
 
   function markGatewayMigrationInProgress(value: string): void {
@@ -1017,17 +1048,21 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         'lifecycle',
         `starting OpenClaw gateway on port ${options.gatewayHttpPort} (pid=${child.pid ?? 'n/a'}, config=${options.openClawConfigPath}, state=${options.openClawStateRoot})`,
       )
+      const pipeLogs = (stream: 'stdout' | 'stderr', prefix: string) => gatewayLineReader(line => {
+        const output = options.formatGatewayProcessOutput(prefix, line)
+        if (output) process[stream].write(output)
+        options.pushGatewayLog(stream, line)
+      })
+      const outLines = pipeLogs('stdout', '[gateway]')
+      const errLines = pipeLogs('stderr', '[gateway-err]')
       child.stdout?.on('data', (chunk) => {
         if (gatewayProcess !== child) return
-        const text = chunk.toString()
+        const text = outLines.write(chunk)
         startupTrace.ingest('stdout', text)
         const previousOutput = stdout
         stdout = options.appendBoundedRuntimeOutput(stdout, text)
         inspectStartupDiagnostics(previousOutput, text)
-        const visibleOutput = options.formatGatewayProcessOutput('[gateway]', text)
-        if (visibleOutput) process.stdout.write(visibleOutput)
-        options.pushGatewayLog('stdout', text)
-        const lowerText = text.toLowerCase()
+        const lowerText = (previousOutput.slice(-64) + text).toLowerCase()
         if (!sawHttpListening && lowerText.includes('http server listening')) {
           sawHttpListening = true
           recordGatewayStartupEvent('http', 'completed', 'Gateway HTTP server is listening', { pid: child.pid ?? null })
@@ -1046,14 +1081,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       })
       child.stderr?.on('data', (chunk) => {
         if (gatewayProcess !== child) return
-        const text = chunk.toString()
+        const text = errLines.write(chunk)
         startupTrace.ingest('stderr', text)
         const previousOutput = stderr
         stderr = options.appendBoundedRuntimeOutput(stderr, text)
         inspectStartupDiagnostics(previousOutput, text)
-        const visibleOutput = options.formatGatewayProcessOutput('[gateway-err]', text)
-        if (visibleOutput) process.stderr.write(visibleOutput)
-        options.pushGatewayLog('stderr', text)
       })
       child.on('error', (err) => {
         if (gatewayProcess !== child) return
@@ -1070,6 +1102,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
         if (exitHandled || gatewayProcess !== child) return
         exitHandled = true
+        outLines.end()
+        errLines.end()
         publishGatewayStartupTrace('process-exited')
         const expectedRestartExit = expectedRestartChild === child
         if (expectedRestartExit) expectedRestartChild = null

@@ -21,6 +21,13 @@ function sha256(data) {
   return createHash('sha256').update(data).digest('hex')
 }
 
+function hashIconAsset(buildDir, name) {
+  const bytes = fs.readFileSync(path.join(buildDir, name))
+  // Git can check out the SVG with CRLF on Windows. The manifest hashes its
+  // canonical text, while raster assets must still match byte for byte.
+  return sha256(name.endsWith('.svg') ? bytes.toString('utf8').replace(/\r\n/g, '\n') : bytes)
+}
+
 // Small ICO representations use 32-bit DIBs so the .NET launcher compiler and
 // Windows tray can load them. The 256px shell representation uses PNG.
 async function encodeIco(sharp, source) {
@@ -106,7 +113,7 @@ async function generateAppIcons(root) {
     outputs[`appx/Square44x44Logo.targetsize-${size}_altform-unplated.png`] = png
   }
   const manifest = { sources: {}, files: {} }
-  for (const name of sourceFiles) manifest.sources[name] = sha256(fs.readFileSync(path.join(buildDir, name)))
+  for (const name of sourceFiles) manifest.sources[name] = hashIconAsset(buildDir, name)
   for (const name of generatedFiles) {
     fs.mkdirSync(path.dirname(path.join(buildDir, name)), { recursive: true })
     fs.writeFileSync(path.join(buildDir, name), outputs[name])
@@ -122,7 +129,7 @@ function checkAppIconAssets(root) {
     const manifest = JSON.parse(fs.readFileSync(path.join(buildDir, manifestName), 'utf8'))
     for (const [names, hashes] of [[sourceFiles, manifest.sources], [generatedFiles, manifest.files]]) {
       for (const name of names) {
-        if (sha256(fs.readFileSync(path.join(buildDir, name))) !== hashes[name]) throw new Error(`${name} changed`)
+        if (hashIconAsset(buildDir, name) !== hashes[name]) throw new Error(`${name} changed`)
       }
     }
   } catch (error) {

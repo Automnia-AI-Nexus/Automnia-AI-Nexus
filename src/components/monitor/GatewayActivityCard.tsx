@@ -9,30 +9,55 @@ import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { useGatewayChannelHistory } from '../../hooks/useGatewayChannelHistory'
 import { useRuntimeMonitorClearCutoffMs } from '../../hooks/runtimeMonitorClear'
 import { useChannelActivitySettings } from '../settings/channelActivitySettings'
+import { useNexusStore } from '../../store/nexusStore'
+import { usePacedWorkStatus } from './chatTextMotion'
 import type { GatewayActivitySummary, GatewayChannelActivity, GatewayLogEntry } from '../../hooks/useRuntimeStatus'
 import { channelDisplayName, channelEventDisplay, channelEventKey } from './channelHistoryPresentation'
+import { CopyDetailButton } from './ResponseCodeBlock'
 
 const EMPTY_EVENTS: GatewayChannelActivity[] = []
 const INTERNAL_CHANNELS = new Set(['agent', 'chat', 'control-ui', 'cron', 'gateway', 'internal', 'tui', 'webchat'])
+const eventTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const archivedEventTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 type Event = GatewayChannelActivity | GatewayLogEntry
 
 const ChannelHistoryRow = memo(function ChannelHistoryRow({ event }: { event: Event }) {
   const display = channelEventDisplay(event)
+  const [expanded, setExpanded] = useState(false)
+  const agentId = event.message.match(/^Telegram message (?:received|sent) · agent=([a-z0-9-]+)$/i)?.[1]
+  const agent = useNexusStore(state => agentId ? state.agents.find(entry => entry.id === agentId)?.name : undefined)
+  const preview = agentId ? agent || agentId : display.detail
+  const message = agentId ? `${display.title} · ${preview}` : display.detail || display.title
   const channel = channelDisplayName(event.channel || 'channel')
   const Icon = display.tone === 'danger' ? WarningCircleIcon : event.direction === 'outbound' ? ArrowUpRightIcon : ArrowDownLeftIcon
   const timestamp = new Date(event.timestamp)
   const validTime = Number.isFinite(timestamp.getTime())
+  const timeLabel = validTime ? (timestamp.toDateString() === new Date().toDateString() ? eventTime : archivedEventTime).format(timestamp) : '—'
   return (
     <article className="gw-event" data-event-id={event.id} data-direction={event.direction} data-tone={display.tone}>
-      <span className="gw-event__icon" aria-hidden="true"><Icon size={16} /></span>
-      <div className="gw-event__content">
-        <div className="gw-event__meta"><strong>{channel}</strong><span className="gw-event__status">{display.label}</span><time dateTime={event.timestamp} title={validTime ? timestamp.toLocaleString() : undefined}>{validTime ? timestamp.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Time unavailable'}</time></div>
-        <p className="gw-event__preview" title={display.title}>{display.detail}</p>
-        <details className="gw-event__details"><summary>View full event</summary><pre>{event.message}</pre></details>
-      </div>
+      <details className="gw-event__details" onToggle={event => setExpanded(event.currentTarget.open)}>
+        <summary>
+          <span className="gw-event__icon" aria-hidden="true"><Icon size={16} /></span>
+          <span className="gw-event__content">
+            <span className="gw-event__meta"><strong>{channel}</strong><span className="gw-event__status">{display.label}</span><time dateTime={event.timestamp} title={validTime ? timestamp.toLocaleString() : undefined}>{timeLabel}</time></span>
+            {preview && <span className="gw-event__preview" dir="auto">{preview.slice(0, 220)}</span>}
+          </span>
+        </summary>
+        {expanded && <div className="gw-event__body">
+          <p dir="auto">{message}</p>
+          <div className="gw-event__actions">
+            <CopyDetailButton text={message} label="Copy message" />
+            {message !== event.message && <details><summary>Receipt</summary><p dir="auto">{event.message}</p></details>}
+          </div>
+        </div>}
+      </details>
     </article>
   )
-})
+}, (before, after) => before.event === after.event || (
+  before.event.id === after.event.id && before.event.timestamp === after.event.timestamp
+  && before.event.channel === after.event.channel && before.event.direction === after.event.direction
+  && before.event.level === after.event.level && before.event.message === after.event.message
+))
 
 function exportPage(events: Event[]) {
   const csv = [['Time', 'Channel', 'Direction', 'Status', 'Message'], ...events.map(event => [event.timestamp, event.channel || '', event.direction || '', channelEventDisplay(event).label, event.message])]
@@ -43,6 +68,15 @@ function exportPage(events: Event[]) {
   link.download = 'automnia-channel-history.csv'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function TelegramWorkRow({ agentId, label }: { agentId: string; label: string }) {
+  const agent = useNexusStore(state => state.agents.find(entry => entry.id === agentId)?.name)
+  const animated = usePacedWorkStatus(label, true, label)
+  return <div className="gw-telegram-work" role="status" aria-label={`${agent || agentId || 'Agent'} on Telegram: ${label}`}>
+    <span className="gw-telegram-work__dot" aria-hidden="true" /><strong>{agent || agentId || 'Agent'}</strong>
+    <span className="gw-telegram-work__label" aria-hidden="true">{animated.text}{animated.typing && <span className="dy-work-timeline__typing-caret" />}</span>
+  </div>
 }
 
 export const GatewayActivityCard = memo(function GatewayActivityCard({ activity }: { activity: GatewayActivitySummary | undefined }) {
@@ -69,9 +103,9 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
   useEffect(() => { if (listRef.current) listRef.current.scrollTop = 0 }, [before, channel, direction, query])
   const fallback = activity?.events || EMPTY_EVENTS
   const events = useMemo(() => {
-    const source = page ? page.entries : !before && !channel && !direction && !query ? fallback : []
     const seen = new Set<string>()
-    return source.filter(event => {
+    return (page?.entries || []).filter(event => {
+      if (!event.channel || (event.direction !== 'inbound' && event.direction !== 'outbound')) return false
       if (INTERNAL_CHANNELS.has(event.channel || '')) return false
       if (cutoff > 0 && Date.parse(event.timestamp) <= cutoff) return false
       const key = channelEventKey(event)
@@ -79,32 +113,33 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
       seen.add(key)
       return true
     }).slice(0, pageSize)
-  }, [page, fallback, before, channel, direction, query, cutoff, pageSize])
-  const channels = useMemo(() => Array.from(new Set(['telegram', ...fallback.map(event => event.channel), ...events.map(event => event.channel || '')])).filter(value => value && !INTERNAL_CHANNELS.has(value)).sort(), [fallback, events])
+  }, [page, cutoff, pageSize])
+  const channels = useMemo(() => Array.from(new Set([channel, ...fallback.map(event => event.channel), ...events.map(event => event.channel || '')])).filter(value => value && !INTERNAL_CHANNELS.has(value)).sort(), [channel, fallback, events])
   const isFiltered = Boolean(channel || direction || query)
-  const counts = useMemo(() => ({ received: events.filter(event => event.direction === 'inbound').length, sent: events.filter(event => ['Sent', 'Delivered'].includes(channelEventDisplay(event).label)).length, failed: events.filter(event => channelEventDisplay(event).tone === 'danger').length }), [events])
   const returnToLive = () => { setCursors([]); setLive(true) }
   return (
     <section className="gw-surface gw-traffic" aria-labelledby={titleId} data-channel-history>
       <header className="gw-section-head">
-        <div className="gw-section-title"><span className="gw-section-icon"><PaperPlaneTiltIcon size={19} aria-hidden="true" /></span><div><h3 id={titleId}>Channel traffic</h3><p>Messages across your connected channels</p></div></div>
-        <span className="gw-live-state" data-live={live && !before && !error}><i aria-hidden="true" />{error ? 'Reconnecting' : before ? 'History' : live ? 'Live' : 'Paused'}</span>
+        <div className="gw-section-title"><span className="gw-section-icon"><PaperPlaneTiltIcon size={17} aria-hidden="true" /></span><h3 id={titleId}>Channel traffic</h3></div>
+        <span className="gw-live-state" data-live={live && !before && !error}><i aria-hidden="true" />{error ? 'Unavailable' : before ? 'History' : live ? 'Live' : 'Paused'}</span>
       </header>
       <div className="gw-traffic__tools">
-        <label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search message history</span><input type="search" placeholder="Search message history…" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} />{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear message search">×</button>}</label>
-        <div className="gw-filter-row"><label><span className="sr-only">Filter channel</span><select aria-label="Filter channel" value={channel} onChange={event => { setChannel(event.target.value); setCursors([]) }}><option value="">All channels</option>{channels.map(value => <option key={value} value={value}>{channelDisplayName(value)}</option>)}</select></label><label><span className="sr-only">Filter direction</span><select aria-label="Filter direction" value={direction} onChange={event => { setDirection(event.target.value); setCursors([]) }}><option value="">All activity</option><option value="inbound">Received</option><option value="outbound">Sent</option><option value="system">Channel issues</option></select></label>
-          <button type="button" className="gw-icon-button" onClick={() => void refresh()} disabled={loading} title="Refresh channel history" aria-label="Refresh channel history"><ArrowsClockwiseIcon size={16} className={loading ? 'gw-spin' : ''} aria-hidden="true" /></button>
-          <button type="button" className="gw-icon-button" onClick={() => exportPage(events)} disabled={!events.length} title="Export this page as CSV" aria-label="Export this page as CSV"><DownloadSimpleIcon size={16} aria-hidden="true" /></button>
-        </div>
+        <label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search message history</span><input type="search" placeholder="Search messages" value={search} maxLength={200} onChange={event => setSearch(event.target.value)} /></label>
+        <button type="button" className="gw-icon-button" onClick={() => void refresh()} disabled={loading} title="Refresh channel history" aria-label="Refresh channel history"><ArrowsClockwiseIcon size={16} className={loading ? 'gw-spin' : ''} aria-hidden="true" /></button>
+        <button type="button" className="gw-icon-button" onClick={() => exportPage(events)} disabled={!events.length} title="Export this page as CSV" aria-label="Export this page as CSV"><DownloadSimpleIcon size={16} aria-hidden="true" /></button>
+        <div className="gw-filter-row"><label><select aria-label="Filter channel" value={channel} onChange={event => { setChannel(event.target.value); setCursors([]) }}><option value="">All channels</option>{channels.map(value => <option key={value} value={value}>{channelDisplayName(value)}</option>)}</select></label><label><select aria-label="Filter direction" value={direction} onChange={event => { setDirection(event.target.value); setCursors([]) }}><option value="">Both directions</option><option value="inbound">Incoming</option><option value="outbound">Outgoing</option></select></label></div>
       </div>
-      <div className="gw-traffic__summary" aria-label="Activity on this page"><span><b>{counts.received}</b> received</span><span><b>{counts.sent}</b> sent</span>{counts.failed > 0 && <span data-tone="danger"><b>{counts.failed}</b> failed</span>}<span className="gw-summary-caption">on this page</span></div>
-      {error && <div className="gw-inline-notice" role="status">Could not refresh history. {events.length > 0 ? 'Showing the last available messages.' : error}<button type="button" onClick={() => void refresh()}>Retry</button></div>}
+      {error && <div className="gw-inline-notice" role="status" title={error}>Couldn’t refresh messages<button type="button" onClick={() => void refresh()}>Retry</button></div>}
+      {activitySettings.telegramProgress && (!channel || channel === 'telegram') && live && !before && !error && !query && !direction && Boolean(page?.working?.length) && <section className="gw-telegram-working" aria-label="Agents working on Telegram">
+        <p>Working on Telegram</p>
+        {page?.working?.map(item => <TelegramWorkRow key={item.run} agentId={item.agentId} label={item.label} />)}
+      </section>}
       <div ref={listRef} className="gw-event-list" aria-label="Channel message history" aria-busy={loading && !events.length} onScroll={event => { if (live && !before && event.currentTarget.scrollTop > 80) setLive(false) }}>
         {events.map(event => <ChannelHistoryRow key={channelEventKey(event)} event={event} />)}
-        {!events.length && <div className="gw-empty"><PaperPlaneTiltIcon size={28} aria-hidden="true" /><strong>{loading ? 'Loading messages…' : isFiltered ? 'No matching messages' : 'Ready for your next message'}</strong><p>{isFiltered ? 'Try another channel, direction, or search.' : 'Incoming messages, outgoing replies, and channel issues appear here.'}</p>{isFiltered && <button type="button" className="gw-text-button" onClick={() => { setSearch(''); setQuery(''); setChannel(''); setDirection(''); setCursors([]) }}>Clear filters</button>}</div>}
+        {!events.length && !error && <div className="gw-empty"><strong>{loading ? 'Loading messages…' : isFiltered ? 'No matching messages' : 'No messages yet'}</strong>{isFiltered && !loading && <button type="button" className="gw-text-button" onClick={() => { setSearch(''); setQuery(''); setChannel(''); setDirection(''); setCursors([]) }}>Clear filters</button>}</div>}
       </div>
       <footer className="gw-list-footer">
-        <span aria-live="polite">{events.length} {events.length === 1 ? 'event' : 'events'}{cursors.length > 0 ? ` · Page ${cursors.length + 1}` : ' · Latest first'}</span>
+        <span>{events.length} {events.length === 1 ? 'message' : 'messages'}{cursors.length > 0 ? ` · Page ${cursors.length + 1}` : ''}</span>
         <div>{before ? <button className="gw-text-button" type="button" onClick={returnToLive}>Back to live</button> : <button className="gw-text-button" type="button" aria-pressed={!live} onClick={() => { if (!live && listRef.current) listRef.current.scrollTop = 0; setLive(value => !value) }}>{live ? 'Pause updates' : 'Resume updates'}</button>}<button type="button" className="gw-page-button" disabled={!before || (loading && !page)} onClick={() => setCursors(value => value.slice(0, -1))} aria-label="Newer messages">‹</button><button type="button" className="gw-page-button" disabled={!page?.nextCursor} onClick={() => { if (page?.nextCursor) setCursors(value => [...value, page.nextCursor!]) }} aria-label="Older messages">›</button></div>
       </footer>
     </section>

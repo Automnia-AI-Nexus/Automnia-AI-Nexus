@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs'
 import type { GatewayLogEntry } from '../gateway/gatewayLogService'
+import { isChannelTraffic } from './channelTraffic'
 
 export type GatewayChannelHistoryQuery = {
   before?: string
@@ -14,14 +15,9 @@ export type GatewayChannelHistoryPage = {
   nextCursor: string | null
 }
 
-export const INTERNAL_CHANNEL_NAMES = ['agent', 'chat', 'control-ui', 'cron', 'gateway', 'internal', 'tui', 'webchat'] as const
-
 export function matchesChannelHistory(entry: GatewayLogEntry, query: GatewayChannelHistoryQuery): boolean {
-  const channel = entry.channel?.trim().toLowerCase()
-  if (!channel || (INTERNAL_CHANNEL_NAMES as readonly string[]).includes(channel)) return false
-  if (!['inbound', 'outbound', 'system'].includes(entry.direction || '')) return false
-  if (entry.direction === 'system' && !/error|warn|fail/iu.test(`${entry.level || ''} ${entry.message}`)) return false
-  if (query.channel && channel !== query.channel) return false
+  if (!isChannelTraffic(entry)) return false
+  if (query.channel && entry.channel?.trim().toLowerCase() !== query.channel) return false
   if (query.direction && entry.direction !== query.direction) return false
   if (query.since && !(Date.parse(entry.timestamp) > Date.parse(query.since))) return false
   return !query.query || entry.message.toLowerCase().includes(query.query.toLowerCase())

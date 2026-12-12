@@ -45,11 +45,11 @@ assert.equal(mappings.length, 9, 'the production catalog contains six paid refil
 assert.equal(mappings.every((entry) => Number.isSafeInteger(entry.initialTokens) && entry.initialTokens >= 0), true, 'Shopify grants must be declared in raw tokens')
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.kind === 'subscription' && entry.tier === 'starter').map((entry) => [entry.tier, entry.initialTokens])),
-  { starter: 22000000 },
+  { starter: 100000 },
 )
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.tier === 'pro').map((entry) => [entry.tier, entry.initialTokens])),
-  { pro: 55000000 },
+  { pro: 500000 },
 )
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.kind === 'subscription').map((entry) => [entry.tier, entry.planPriceCents])),
@@ -65,7 +65,9 @@ assert.equal(mappings.some((entry) => entry.skus.some((sku) => /qa|free|test/i.t
 const configuredVariantIds = mappings.flatMap((entry) => entry.variantIds).filter(Boolean)
 assert.equal(new Set(configuredVariantIds).size, configuredVariantIds.length, 'configured variant IDs must be unique')
 assert.equal(new Set(mappings.flatMap((entry) => entry.skus)).size, 9, 'SKUs must be unique')
-assert.equal(mappings.filter((entry) => entry.kind === 'topup').length, 6)
+assert.deepEqual(mappings.filter(entry => entry.kind === 'topup').map(entry => [entry.planPriceCents, entry.initialTokens]), [
+  [100, 10_000], [500, 50_000], [1_000, 100_000], [2_500, 250_000], [5_000, 500_000], [10_000, 1_000_000],
+])
 
 const indexConfig = JSON.parse(readFileSync(path.join(infra, 'firestore.indexes.json'), 'utf8'))
 assert.ok(Array.isArray(indexConfig.indexes))

@@ -1,6 +1,6 @@
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { AvatarFallback } from '../ui/AvatarFallback'
-import { memo, useState } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
 import { useNexusStore } from '../../store/nexusStore'
 import { agentPortraitSrc } from '../../utils/portrait'
@@ -38,6 +38,38 @@ interface AgentCardProps {
   }
   isPinned?: boolean
   onTogglePinned?: (agentId: string) => void
+}
+
+function useCardTilt(enabled: boolean) {
+  const frame = useRef(0)
+  const reset = (card?: HTMLDivElement) => {
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    card?.removeAttribute('data-tilting')
+    card?.style.removeProperty('--agent-card-rotate-x')
+    card?.style.removeProperty('--agent-card-rotate-y')
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const card = event.currentTarget
+    if (!enabled || event.buttons || event.pointerType === 'touch' || document.documentElement.dataset.duiMotion === 'reduced') {
+      if (frame.current || card.dataset.tilting) reset(card)
+      return
+    }
+    if (frame.current) return
+    const { clientX, clientY } = event
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      if (!card.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const rect = card.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      const angle = (n: number) => Math.max(-5, Math.min(5, n * 10)).toFixed(2) + 'deg'
+      card.style.setProperty('--agent-card-rotate-x', angle(.5 - (clientY - rect.top) / rect.height))
+      card.style.setProperty('--agent-card-rotate-y', angle((clientX - rect.left) / rect.width - .5))
+      card.dataset.tilting = 'true'
+    })
+  }
+  return { move, reset }
 }
 
 export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, isPinned = false, onTogglePinned }: AgentCardProps) {
@@ -111,8 +143,13 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
     { label: 'Fallbacks', value: String(agent.model?.fallbacks?.length || 0) },
   ] : []
 
+  const tilt = useCardTilt(!listMode)
   return (
     <div
+      onPointerMove={tilt.move}
+      onPointerLeave={event => tilt.reset(event.currentTarget)}
+      onPointerCancel={event => tilt.reset(event.currentTarget)}
+      onPointerDown={event => tilt.reset(event.currentTarget)}
       data-agent-card="true"
       data-agent-id={agent.id}
       data-agent-rarity={agent.rarity || 'common'}
@@ -177,7 +214,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 aria-pressed={isPinned}
                 title={isPinned ? 'Remove from pinned agents' : 'Pin this agent'}
                 onClick={(event) => { event.stopPropagation(); onTogglePinned(agent.id) }}
-                className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg border backdrop-blur-md transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 ${isPinned ? 'border-amber-200/45 bg-slate-950/85 text-amber-100' : 'border-white/20 bg-slate-950/55 text-white/75 hover:border-amber-200/40 hover:text-amber-100'}`}
+                className="dy-agent-star inline-flex size-8 shrink-0 items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-200"
               >
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                   <path d="m12 3 2.75 5.58 6.16.9-4.45 4.34 1.05 6.13L12 17.06l-5.51 2.9 1.05-6.14L3.1 9.48l6.15-.9L12 3Z" />

@@ -31,8 +31,13 @@ type HarnessOptions = {
   stateStore?: Record<string, unknown>
 }
 
-async function readJson<T>(filePath: string): Promise<T> {
-  return JSON.parse(await readFile(filePath, 'utf-8')) as T
+function readSavedProfiles<T>(agentDir: string): T {
+  const db = new DatabaseSync(path.join(agentDir, 'automnia-auth-profiles.sqlite'), { readOnly: true })
+  try {
+    const store = db.prepare("SELECT store_json FROM auth_profile_store WHERE store_key = 'primary'").get() as { store_json: string }
+    const state = db.prepare("SELECT state_json FROM auth_profile_state WHERE state_key = 'primary'").get() as { state_json: string } | undefined
+    return { order: {}, lastGood: {}, ...JSON.parse(store.store_json), ...JSON.parse(state?.state_json ?? '{}') }
+  } finally { db.close() }
 }
 
 async function writeJson(filePath: string, value: unknown) {
@@ -132,12 +137,15 @@ test('persists API keys to local auth and agent auth profiles without exposing k
     assert.equal(harness.state.invalidations, 1)
     assert.equal(harness.service.getLocalAuthEnv().DEEPSEEK_API_KEY, 'sk-deepseek-secret')
 
-    const mainProfile = await readJson<{
+    const mainProfile = readSavedProfiles<{
       profiles: Record<string, { type: string; provider: string; key?: string }>
       order: Record<string, string[]>
       lastGood: Record<string, string>
-    }>(path.join(harness.agentsRoot, 'main', 'agent', 'auth-profiles.json'))
-    const workerProfile = await readJson<typeof mainProfile>(path.join(harness.agentsRoot, 'worker-one', 'agent', 'auth-profiles.json'))
+    }>(path.join(harness.agentsRoot, 'main', 'agent'))
+    const workerProfile = readSavedProfiles<typeof mainProfile>(path.join(harness.agentsRoot, 'worker-one', 'agent'))
+    for (const id of ['main','worker-one']) {
+      for (const file of ['auth-profiles.json', 'auth-state.json']) assert.equal(existsSync(path.join(harness.agentsRoot, id, 'agent', file)), false)
+    }
 
     assert.equal(mainProfile.profiles['deepseek:default'].key, 'sk-deepseek-secret')
     assert.equal(workerProfile.profiles['deepseek:default'].key, 'sk-deepseek-secret')
@@ -174,11 +182,13 @@ test('persists OpenAI Codex OAuth into OpenAI-compatible auth profile and remove
       accountId: 'acct_123',
     })
 
-    const profile = await readJson<{
+    assert.doesNotMatch(await readFile(authPath, 'utf8'), /codex-access-token|codex-refresh-token/)
+    assert.equal(existsSync(path.join(path.dirname(authPath), 'auth-state.json')), false)
+    const profile = readSavedProfiles<{
       profiles: Record<string, { type: string; provider: string; access?: string; refresh?: string; accountId?: string }>
       order: Record<string, string[]>
       lastGood: Record<string, string>
-    }>(authPath)
+    }>(path.dirname(authPath))
 
     assert.equal(profile.profiles['openai-codex:legacy'], undefined)
     assert.equal(profile.profiles['openai:chatgpt-default'].provider, 'openai')
@@ -272,9 +282,10 @@ test('OpenAI auth persistence keeps Automnia auth data out of OpenClaw agent dat
       isolatedDatabase.close()
     }
 
-    const persistedMainProfile = await readJson<{
+    const persistedMainProfile = readSavedProfiles<{
       profiles: Record<string, { key?: string; access?: string }>
-    }>(path.join(mainAgentDir, 'auth-profiles.json'))
+    }>(mainAgentDir)
+    assert.equal(existsSync(path.join(mainAgentDir, 'auth-profiles.json')), false)
     assert.equal(persistedMainProfile.profiles['deepseek:default'].key, 'legacy-deepseek-key')
     assert.equal(persistedMainProfile.profiles['openai:chatgpt-default'].access, 'codex-access-token')
   } finally {
@@ -293,11 +304,11 @@ test('removes provider credentials from local auth and propagated auth profiles'
     assert.equal(harness.service.getLocalAuthEnv().DEEPSEEK_API_KEY, undefined)
     assert.equal(harness.state.invalidations, 2)
 
-    const mainProfile = await readJson<{
+    const mainProfile = readSavedProfiles<{
       profiles: Record<string, unknown>
       order: Record<string, string[]>
       lastGood: Record<string, string>
-    }>(path.join(harness.agentsRoot, 'main', 'agent', 'auth-profiles.json'))
+    }>(path.join(harness.agentsRoot, 'main', 'agent'))
     assert.equal(mainProfile.profiles['deepseek:default'], undefined)
     assert.deepEqual(mainProfile.order.deepseek, [])
     assert.equal(mainProfile.lastGood.deepseek, undefined)
@@ -308,6 +319,41 @@ test('removes provider credentials from local auth and propagated auth profiles'
   } finally {
     await harness.cleanup()
   }
+})
+
+test('subsequent saves preserve other profiles and do not re-import a removed credential', async () => {
+  const harness = await createHarness()
+  const dir = path.join(harness.agentsRoot, 'main', 'agent')
+  try {
+    const legacy = path.join(dir, 'auth-profiles.json')
+    await writeJson(legacy, { profiles: {
+      'deepseek:default': { type: 'api_key', provider: 'deepseek', key: 'old' },
+      'custom:default': { type: 'api_key', provider: 'custom', key: 'keep' },
+    } })
+    await writeJson(path.join(dir, 'auth-state.json'), { usageStats: { 'custom:default': { lastUsed: 47 } } })
+    const before = await readFile(legacy)
+    await harness.service.persistProviderAuth('deepseek', 'replacement')
+    await harness.service.removeProviderAuth('deepseek')
+    await harness.service.persistProviderAuth('anthropic', 'other')
+    const store = readSavedProfiles<{ profiles: Record<string, { key: string }>, usageStats: Record<string, unknown> }>(dir)
+    assert.equal(store.profiles['deepseek:default'], undefined)
+    assert.equal(store.profiles['custom:default'].key, 'keep')
+    assert.deepEqual(store.usageStats['custom:default'], { lastUsed: 47 })
+    assert.deepEqual(await readFile(legacy), before)
+  } finally { await harness.cleanup() }
+})
+
+test('corrupt sidecar blocks overwrites without taking down the Gateway environment', async () => {
+  const harness = await createHarness()
+  const dir = path.join(harness.agentsRoot, 'main', 'agent')
+  try {
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'automnia-auth-profiles.sqlite')
+    await writeFile(file, 'unreadable')
+    assert.doesNotThrow(() => harness.service.getLocalAuthEnv())
+    await assert.rejects(harness.service.persistProviderAuth('deepseek', 'replacement'))
+    assert.equal(await readFile(file, 'utf8'), 'unreadable')
+  } finally { await harness.cleanup() }
 })
 
 test('reports missing credential states for API-key, OAuth, and Vertex providers without leaking credential markers', async () => {

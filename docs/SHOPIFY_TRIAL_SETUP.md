@@ -5,8 +5,8 @@ monthly subscriptions and no free trial:
 
 | Plan | Monthly price | SKU | Initial hosted tokens |
 | --- | ---: | --- | ---: |
-| Starter | $19.99 | `AUTO-SUB-STARTER-MONTHLY` | 22,000,000 |
-| Pro | $29.99 | `AUTO-SUB-PRO-MONTHLY` | 55,000,000 |
+| Starter | $19.99 | `AUTO-SUB-STARTER-MONTHLY` | 100,000 |
+| Pro | $29.99 | `AUTO-SUB-PRO-MONTHLY` | 500,000 |
 
 Pro is a recurring subscription. It does not grant permanent access. Cancelling
 or otherwise ending the Shopify subscription must end the hosted entitlement.

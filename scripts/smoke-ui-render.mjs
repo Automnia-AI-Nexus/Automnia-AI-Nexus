@@ -332,7 +332,9 @@ function startStaticServer() {
         const phase = requestUrl.searchParams.get('phase')
         const longValue = 'readable code '.repeat(12).trimEnd()
         const patch = ['--- a/src/client.ts', '+++ b/src/client.ts', '@@ -8,2 +8,2 @@', ' const enabled = true', '-const title = "Draft"', `+const title = "${longValue}"`].join('\n')
-        const answer = process.env.AUTOMNIA_UI_CHAT_REFERENCE_FIXTURE === '1'
+        const answer = process.env.AUTOMNIA_UI_RICH_CHAT === '1'
+          ? '## Review\n\n- [x] Checked assets\n- [ ] Awaiting approval\n\n> [!NOTE]\n> Kept the original file.\n\n![Fixture image](./fixtures/sample.png)\n\n[Preview audio](https://example.com/sample.mp3)'
+          : process.env.AUTOMNIA_UI_CHAT_REFERENCE_FIXTURE === '1'
           ? 'The layout and response flow are ready.\n\n- Progress and tool calls stay in conversation order.\n- Command output opens beneath the selected step.\n- Completed work stays in the activity history.\n\nThe checks passed. You can inspect the command and file change above.'
           : `Updated the client title. ✅${' The change is scoped to the title.'.repeat(22)}\n\n\`\`\`diff\n-old title\n+new title\n\`\`\``
         const write = (event, payload) => stream.write(`event: ${event}\ndata: ${JSON.stringify({ transport: 'gateway-chat', runId: 'ui-smoke-run', liveTokens: true, ...payload })}\n\n`)
@@ -459,6 +461,10 @@ function startStaticServer() {
         sendJson(response, 200, status)
         return
       }
+      if (requestPath === '/api/doctor/run' && request.method === 'POST') {
+        sendJson(response, 200, { ok: true, data: uiSmokeRuntimeStatus().diagnostics.doctor.lastRun })
+        return
+      }
       if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1' && requestPath === '/api/ui-smoke/responsive-gateway') {
         const state = requestUrl.searchParams.get('state')
         if (['running', 'starting', 'restarting', 'stopped'].includes(state)) responsiveGatewayState = state
@@ -490,13 +496,54 @@ function startStaticServer() {
         const patch = JSON.parse(await readRequestBody(request))
         gatewayFixtureEdits.push(patch)
         const job = gatewayFixtureJobs.find(entry => entry.id === patch.shiftId)
+        if (job && patch.scheduleKind === 'at') job.nextRunAt = patch.schedule
         if (job) { for (const field of ['name', 'message', 'timezone', 'scheduleKind']) if (patch[field] !== undefined) job[field] = patch[field]; if (patch.schedule !== undefined) { job.every = patch.schedule; job.scheduleLabel = patch.schedule } }
         sendJson(response, 200, { shiftId: patch.shiftId, cronId: job?.cronId, shift: job || null })
+        return
+      }
+      if (requestPath === '/api/shifts/start' && request.method === 'POST') {
+        const input = JSON.parse(await readRequestBody(request))
+        if (!input.calendar || !input.agent || !input.idempotencyKey || !input.timezone || input.message.length < 5) {
+          sendJson(response, 400, { error: 'Invalid calendar task' })
+          return
+        }
+        const job = {
+          ...input, id: input.idempotencyKey, cronId: 'cron-' + input.idempotencyKey, every: input.schedule, scheduleLabel: input.schedule,
+          source: 'control-center', status: 'active', startedAt: new Date().toISOString(), durationMinutes: 0, endsAt: null,
+          nextRunAt: input.scheduleKind === 'at' ? input.schedule : new Date(Date.now() + 3600000).toISOString(),
+        }
+        gatewayFixtureJobs.push(job)
+        sendJson(response, 200, { shift: job })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_RICH_CHAT === '1' && requestPath === '/api/files/agent-artifact/preview') {
+        const bytes = readFileSync(path.join(distDir, 'brand', 'automnia-ai-nexus-logo-transparent-cropped.png'))
+        response.writeHead(200, { 'Content-Type': 'image/png' })
+        response.end(bytes)
+        return
+      }
+      if (process.env.AUTOMNIA_UI_RICH_CHAT === '1' && requestPath === '/api/plugins/search') {
+        sendJson(response, 200, { results: requestUrl.searchParams.get('q') === 'calendar'
+          ? [{ id: 'demo-calendar', installSpec: 'clawhub:demo-calendar', name: 'Calendar fixture', source: 'clawhub', installed: false }] : [] })
+        return
+      }
+      if (process.env.AUTOMNIA_UI_RICH_CHAT === '1' && requestPath === '/api/plugins') {
+        sendJson(response, 200, { plugins: [{
+          id: 'fixture-tools', name: 'Fixture tools', description: 'Tools for the desktop fixture.', distribution: 'installed', installed: true,
+          origin: 'npm', status: 'loaded', enabled: true, configuredEnabled: true, runtimeLoaded: true, category: 'tools',
+          commands: ['fixture'], providers: [], channels: [], missingDependencies: [], configFields: [], guidance: [],
+          needsSetup: false, restartRequired: false, capabilities: { toggle: true, update: true, inspect: true, configure: true },
+        }] })
         return
       }
       if (requestPath === '/api/shifts/run' && request.method === 'POST') {
         const body = JSON.parse(await readRequestBody(request))
         sendJson(response, 200, { shiftId: body.shiftId, status: 'completed' })
+        return
+      }
+      if (requestPath === '/api/shifts/runs') {
+        const known = gatewayFixtureJobs.some(job => job.cronId === requestUrl.searchParams.get('cronId'))
+        sendJson(response, 200, known ? [{ runAtMs: Date.now() - 60_000, status: 'ok', durationMs: 2400, deliveryStatus: 'delivered', error: '' }] : [])
         return
       }
       if (requestPath === '/api/shifts/stop' && request.method === 'POST') {
@@ -673,6 +720,17 @@ function startStaticServer() {
           clearInterval(keepAlive)
           response.end()
         })
+        return
+      }
+      if (requestPath === '/api/party/recruit/templates' || requestPath === '/api/party/recruit/templates/academic-geographer') {
+        const template = {
+          id: 'academic-geographer', slug: 'geographer', name: 'Geographer', emoji: '🗺️',
+          division: 'academic', divisionLabel: 'Academic', color: '#059669', relativePath: 'academic/academic-geographer.md',
+          description: 'Expert in physical and human geography, climate systems, cartography, and spatial analysis.',
+          defaults: { agentId: 'geographer', name: 'Geographer', role: 'Physical and human geography', behaviorProfile: 'researcher', capabilities: { research: true } },
+          documents: [{ file: 'IDENTITY.md', content: '# Geographer' }],
+        }
+        sendJson(response, 200, requestPath.endsWith('/templates') ? {ok:true, templates:[template]} : {ok:true,template})
         return
       }
       if (requestPath.startsWith('/api/')) {
@@ -1435,7 +1493,9 @@ async function inspectRecruitMarkdownEditor(window, viewport) {
     "    const continueButton = modal.querySelector('.dui-recruit-primary'); const labelNode = Array.from(continueButton.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())",
     "    const labelRange = document.createRange(); if (labelNode) labelRange.selectNodeContents(labelNode)",
     "    if (!labelNode || labelRange.getClientRects().length !== 1 || continueButton.scrollWidth > continueButton.clientWidth + 1) return {present:false, reason:'recruit-footer-label-does-not-fit'}",
-    "    const classTrigger = modal.querySelector('.dui-recruit-choice-trigger')",
+    "    const profileAdvanced = modal.querySelector('.dui-recruit-advanced')",
+    "    if (profileAdvanced && !profileAdvanced.open) profileAdvanced.querySelector('summary').click()",
+    "    const classTrigger = await waitFor(() => modal.querySelector('.dui-recruit-choice-trigger'), 1500)",
     "    if (!classTrigger) return { present: false, reason: 'recruit-class-choice-missing' }",
     "    classTrigger.scrollIntoView({block:'center'}); classTrigger.focus()",
     "    classTrigger.dispatchEvent(new KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true, cancelable:true}))",
@@ -1470,6 +1530,8 @@ async function inspectRecruitMarkdownEditor(window, viewport) {
     "    accessOption.click(); await wait(120)",
     "    if (!accessTrigger.textContent.includes(accessLabel)) return { present:false, reason:'recruit-access-selection-not-saved' }",
     "    if (!await nextStep()) return { present: false, reason: 'recruit-runtime-step-next-missing', modalText: modal.innerText.slice(0, 320) }",
+    "    const openInstructions = async () => { const details = modal.querySelector('.dui-recruit-instructions'); if (details && !details.open) details.querySelector('summary').click(); return await waitFor(() => modal.querySelector('.dui-recruit-code-input'), 1500) }",
+    "    await openInstructions()",
     "    const input = modal ? modal.querySelector('.dui-recruit-code-input') : null",
     "    const preview = modal ? modal.querySelector('.dui-recruit-code-preview') : null",
     "    const editor = modal ? modal.querySelector('.dui-recruit-code-editor') : null",
@@ -1485,8 +1547,9 @@ async function inspectRecruitMarkdownEditor(window, viewport) {
     "    modal.querySelector('.dui-recruit-secondary').click()",
     "    await wait(120)",
     "    if (!await nextStep()) return { present: false, reason: 'recruit-return-to-files-failed' }",
+    "    await openInstructions()",
     "    const editsPreserved = modal.querySelector('.dui-recruit-code-input')?.value === editedContent",
-    "    const reviewRequiresExplicitRecruit = submitCount === 0 && modal.querySelector('.dui-recruit-wizard')?.getAttribute('data-step') === '4' && modal.querySelector('.dui-recruit-primary')?.textContent.includes('Recruit Agent')",
+    "    const reviewRequiresExplicitRecruit = submitCount === 0 && modal.querySelector('.dui-recruit-wizard')?.getAttribute('data-step') === '4' && /Recruit agent/i.test(modal.querySelector('.dui-recruit-primary')?.textContent || '')",
     "    modal.querySelector('.dui-recruit-code-input')?.focus()",
     "    await wait(120)",
     "    const currentInput = modal.querySelector('.dui-recruit-code-input')",
@@ -1500,7 +1563,7 @@ async function inspectRecruitMarkdownEditor(window, viewport) {
     "    const icon = currentTab.querySelector('.dui-recruit-file-tab__icon')",
     "    const name = currentTab.querySelector('.dui-recruit-file-tab__name')",
     "    const type = currentTab.querySelector('.dui-recruit-file-tab__type')",
-    "    const centers = [centerY(icon), centerY(name), centerY(type)].filter((value) => value !== null)",
+    "    const centers = [icon, name, type].filter(element => element?.getBoundingClientRect().height).map(centerY)",
     "    const centerSpread = centers.length ? Math.max(...centers) - Math.min(...centers) : null",
     "    return {",
     "      present: true,",
@@ -1710,7 +1773,8 @@ async function inspectWorkspaceNavigation(window) {
     "      const controls = monitorTab.getAttribute('aria-controls')",
     "      const panel = controls ? document.getElementById(controls) : null",
     "      if (monitorTab.id === 'monitor-tab-gateway') {",
-    "        const report = document.querySelector('.dy-doctor-report-toggle')",
+    "        if (!document.querySelector('.dy-doctor-report-toggle')) document.querySelector('.dy-monitor-doctor-button')?.click()",
+    "        const report = await waitFor(() => document.querySelector('.dy-doctor-report-toggle'), 2500)",
     "        if (report?.getAttribute('aria-expanded') === 'false') { report.click(); await wait(150) }",
     "      }",
     "      monitorResults.push({",
@@ -2401,7 +2465,7 @@ async function inspectViewport(viewport) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
-      offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1',
+      offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1',
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
@@ -2448,6 +2512,14 @@ async function inspectViewport(viewport) {
   if (process.env.AUTOMNIA_UI_GATEWAY_WORKSPACE === '1') {
     const { inspectGatewayWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/gateway-workspace-smoke.cjs'))})
     return inspectGatewayWorkspace(window, { outputDir, viewport })
+  }
+  if (process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1') {
+    const { inspectAgentCalendar } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/agent-calendar-smoke.cjs'))})
+    return inspectAgentCalendar(window, { outputDir, viewport })
+  }
+  if (process.env.AUTOMNIA_UI_RICH_CHAT === '1') {
+    const { inspectRichChat } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/rich-chat-smoke.cjs'))})
+    return inspectRichChat(window, { viewport, outputDir })
   }
   if (process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') {
     const { inspectAgentsWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/agents-workspace-smoke.cjs'))})
@@ -2663,6 +2735,7 @@ async function inspectViewport(viewport) {
     "  const trigger = document.querySelector('[data-chat-fullscreen=\"true\"] .dui-project-folder-control__compact-trigger'); if (!trigger) return { ok: false, reason: 'missing project trigger' }; trigger.click()",
     "  let panel; for (let i = 0; i < 80 && !panel; i++) { await pause(50); panel = document.querySelector('.dui-project-folder-control__panel.is-floating') }",
     "  if (!panel) return { ok: false, reason: 'project panel did not open' }",
+    "  Array.from(panel.querySelectorAll('button')).find(button => button.textContent.trim() === 'Workspace')?.click()",
     "  await pause(100); const available = !panel.closest('[inert]') && panel.contains(document.activeElement); window.dispatchEvent(new Event('resize')); await pause(100)",
     "  const rect = panel.getBoundingClientRect(); const survivesResize = panel.isConnected && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1",
     "  const workspace = Boolean(panel.querySelector('.dui-project-folder-control__path') && panel.querySelector('select'))",
@@ -2948,10 +3021,8 @@ async function inspectViewport(viewport) {
     && recruitMarkdown.iconRect?.width <= 18
     && recruitMarkdown.iconRect?.height >= 14
     && recruitMarkdown.iconRect?.height <= 18
-    && recruitMarkdown.typeRect?.width >= 20
-    && recruitMarkdown.typeRect?.width <= 30
-    && recruitMarkdown.typeRect?.height >= 12
-    && recruitMarkdown.typeRect?.height <= 18
+    && recruitMarkdown.typeRect?.width === 0
+    && recruitMarkdown.typeRect?.height === 0
     && helpAssistant.attempted
     && helpAssistant.panelPresent
     && helpAssistant.inputPresent

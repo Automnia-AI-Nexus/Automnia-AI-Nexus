@@ -18,6 +18,8 @@ import type { DoctorFinding, DoctorRun, GatewayLogEntry, RuntimeCronJob, Runtime
 import { agentPortraitSrc } from '../../utils/portrait'
 import { GatewayActivityCard } from './GatewayActivityCard'
 import { CronJobEditDialog } from './CronJobEditDialog'
+import { AgentCalendar } from './AgentCalendar'
+import { CronRunHistory } from './CronRunHistory'
 import type { CronEditPatch } from './cronEditState'
 import './gateway-workspace.css'
 import { isRuntimeMonitorEntryVisible, useRuntimeMonitorClearCutoffMs } from '../../hooks/runtimeMonitorClear'
@@ -28,7 +30,7 @@ import {
   gatewayStartupPhaseLabel,
 } from '../../utils/gatewayStartupPhasePresentation'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
-import { Badge, Button, IconButton, StatusChip } from '../ui'
+import { Badge, Button, IconButton } from '../ui'
 import { MissionReportPanel } from './MissionReportPanel'
 import type { BadgeTone } from '../ui'
 import { canCopyDoctorDiagnosticCommand, canRunGuidedDoctorRepair, doctorRecoveryTarget, doctorRepairResultMessage, type DoctorRecoveryTarget } from '../../utils/doctorRecoveryPlaybook'
@@ -83,11 +85,6 @@ function rememberDismissedDoctorRunKey(key: string) {
   }
 }
 
-function formatCadence(ms: number): string {
-  if (ms >= 60 * 60 * 1000 && ms % (60 * 60 * 1000) === 0) return `${ms / (60 * 60 * 1000)} hr`
-  if (ms >= 60 * 1000 && ms % (60 * 1000) === 0) return `${ms / (60 * 1000)} min`
-  return `${Math.max(1, Math.round(ms / 1000))} sec`
-}
 
 function formatReportMetric(value: number | null): string {
   return value === null ? 'Unavailable' : String(value)
@@ -132,22 +129,9 @@ function cronJobDisplayTime(job: RuntimeCronJob): string | null | undefined {
   return job.nextRunAt || (job.scheduleKind === 'at' ? job.endsAt : null)
 }
 
-function cronJobTimeLabel(): string {
-  return 'Next run'
-}
-
 function compactRuntimeText(value: string, max = 110): string {
   const clean = value.replace(/\s+/g, ' ').trim()
   return clean.length > max ? `${clean.slice(0, max - 1).trim()}...` : clean
-}
-
-function limitRuntimeText(value: string, max = 1200): string {
-  const clean = value
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-  return clean.length > max ? `${clean.slice(0, max - 3).trim()}...` : clean
 }
 
 function formatRuntimeDateTime(ts: string | null | undefined): string {
@@ -157,51 +141,11 @@ function formatRuntimeDateTime(ts: string | null | undefined): string {
   return date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
-function missionPromptField(message: string, label: string): string {
-  const match = message.match(new RegExp(`^${label}:\\s*(.+)$`, 'im'))
-  return match?.[1]?.trim() || ''
-}
-
-function missionPromptObjective(message: string): string {
-  const match = message.match(/Mission objective:\s*([\s\S]*?)(?:\n\s*(?:Mission evidence:|Cron execution rule:|TEAM_SYNC|Execution workspace:|Doctrine workspace:)|$)/i)
-  return match?.[1]?.trim() || ''
-}
-
 function cronMissionTitle(job: RuntimeCronJob): string {
   const message = job.message || ''
   const match = message.match(/(?:^|\n)\/new\s+Mission cron (?:run|pulse):\s*"([^"]+)"/i)
     || message.match(/Mission cron (?:run|pulse):\s*"([^"]+)"/i)
   return match?.[1]?.trim() || job.name
-}
-
-function cronMissionInfo(job: RuntimeCronJob, agentName: string, timingLabel: string, timing: string | null | undefined, timingValue: string) {
-  const message = job.message || ''
-  const title = cronMissionTitle(job)
-  const objective = missionPromptObjective(message)
-  const missionId = missionPromptField(message, 'Mission ID')
-  const mode = missionPromptField(message, 'Mode')
-  const cadence = missionPromptField(message, 'Cadence') || job.every
-  const collaboration = missionPromptField(message, 'Collaboration')
-  const missionType = missionPromptField(message, 'Type')
-  const fallback = message || `${job.name} scheduled for ${agentName}.`
-  const summaryBase = objective || fallback
-  const summary = compactRuntimeText(summaryBase, 210) || 'Instructions are not available yet.'
-  const fullDescription = [
-    `Mission: ${title}`,
-    missionId ? `Mission ID: ${missionId}` : '',
-    `Agent: ${agentName}`,
-    cadence ? `Cadence: ${cadence}` : '',
-    timing ? `${timingLabel}: ${formatRuntimeDateTime(timing)}` : `${timingLabel}: ${timingValue}`,
-    mode ? `Mode: ${mode}` : '',
-    collaboration ? `Collaboration: ${collaboration}` : '',
-    missionType ? `Type: ${missionType}` : '',
-    job.model ? `Model: ${job.model}` : '',
-    '',
-    objective ? `Objective:\n${limitRuntimeText(objective, 1000)}` : `Run instructions:\n${limitRuntimeText(fallback, 1000)}`,
-    job.lastError ? `\nLast error:\n${limitRuntimeText(job.lastError, 360)}` : '',
-  ].filter(Boolean).join('\n')
-
-  return { title, summary, fullDescription }
 }
 
 function clampMetric(value: number) {
@@ -211,17 +155,6 @@ function clampMetric(value: number) {
 
 type MonitorTone = 'cyan' | 'emerald' | 'amber' | 'rose'
 
-function statusClass(status: AgentOperationState['heartbeatStatus'] | undefined) {
-  if (status === 'active') return 'dy-monitor-status-pill is-active'
-  if (status === 'idle') return 'dy-monitor-status-pill is-idle'
-  return 'dy-monitor-status-pill is-dormant'
-}
-
-function heartbeatStatusTone(status: AgentOperationState['heartbeatStatus'] | undefined): BadgeTone {
-  if (status === 'active') return 'success'
-  if (status === 'idle') return 'info'
-  return 'neutral'
-}
 
 function activityStatusTone(item: Pick<ActivityItem, 'ok'>, isControlCenter: boolean): BadgeTone {
   if (isControlCenter) return 'neutral'
@@ -315,7 +248,7 @@ type MonitorTab = 'gateway' | 'heartbeat' | 'performance' | 'logs'
 
 const MONITOR_TAB_TITLE: Record<MonitorTab, string> = {
   gateway: 'Runtime status, scheduled runs, and live message flow',
-  heartbeat: 'Heartbeat scheduler state for active party agents',
+  heartbeat: 'Schedule tasks on the agent calendar',
   performance: 'Live runtime, efficiency, stability, and success metrics',
   logs: 'Unified Gateway Activity for agent runs and Gateway events',
 }
@@ -703,23 +636,35 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit,
   running: boolean
 }) {
   const agentName = agentById.get(job.agent)?.name || job.agent
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const timing = cronJobDisplayTime(job)
-  const timingLabel = cronJobTimeLabel()
-  const timingValue = timing ? formatRuntimeDateTime(timing) : 'Awaiting scheduler'
-  const missionInfo = cronMissionInfo(job, agentName, timingLabel, timing, timingValue)
+  const finished = job.status === 'completed' || job.status === 'ended'
+  const timingValue = timing ? formatRuntimeDateTime(timing) : running ? 'In progress' : finished ? 'Ended' : 'Awaiting scheduler'
+  const title = cronMissionTitle(job)
   const status = running ? 'running' : job.status || 'active'
-  const manageable = job.source !== 'system-cron'
+  const manageable = job.source !== 'system-cron' && !finished
   return (
     <article className="gw-job" data-cron-job data-state={status}>
       <div className="gw-job__header">
-        <div className="gw-job__heading"><span className="gw-job__glyph"><ClockIcon size={17} aria-hidden="true" /></span><div><h4 title={missionInfo.title}>{missionInfo.title}</h4><p>{agentName}<span aria-hidden="true"> · </span>{formatCronSource(job.source)}</p></div></div>
+        <div className="gw-job__heading"><div><h4 title={title}>{title}</h4><p>{agentName}<span aria-hidden="true"> · </span>{formatCronSource(job.source)}</p></div></div>
         <span className="gw-job__status" data-state={status === 'running' ? 'running' : job.lastError ? 'error' : status}>{job.lastError && status !== 'running' ? 'Needs attention' : formatCronStatus(status)}</span>
       </div>
-      <p className="gw-job__summary">{missionInfo.summary}</p>
-      <div className="gw-job__timing"><span><ClockIcon size={13} aria-hidden="true" />{job.scheduleKind === 'at' ? 'One time' : formatCronCadence(job.every)}</span><span title={timing ? new Date(timing).toLocaleString() : undefined}>{timingLabel}<strong>{timingValue}</strong></span></div>
+      <div className="gw-job__timing"><span><ClockIcon size={13} aria-hidden="true" />{job.scheduleKind === 'at' ? 'One time' : formatCronCadence(job.every)}</span><span title={timing ? new Date(timing).toLocaleString() : undefined}>{timing ? finished ? 'Ended' : 'Next' : ''}<strong>{timingValue}</strong></span></div>
       <div className="gw-job__footer">
-        <details className="gw-job__details"><summary>Run details</summary><dl><div><dt>Schedule</dt><dd>{job.scheduleLabel || job.every}{job.timezone ? ` · ${job.timezone}` : ''}</dd></div><div><dt>Model</dt><dd>{job.model || 'Default model'}</dd></div>{job.source === 'control-center' && job.endsAt && <div><dt>Shift ends</dt><dd>{formatRuntimeDateTime(job.endsAt)}</dd></div>}<div><dt>Run ID</dt><dd>{job.cronId}</dd></div></dl><pre>{job.message || missionInfo.fullDescription}</pre>{job.lastError && <p className="gw-job__error">{job.lastError}</p>}</details>
-        {manageable ? <div className="gw-job__actions"><IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} /></div> : <span className="gw-readonly">Managed by your system</span>}
+        <details className="gw-job__details" onToggle={event => setDetailsOpen(event.currentTarget.open)}>
+          <summary>Details</summary>
+          {detailsOpen && <>
+            <dl>
+              <div><dt>Schedule</dt><dd>{job.scheduleLabel || job.every}{job.timezone ? ` · ${job.timezone}` : ''}</dd></div>
+              <div><dt>Model</dt><dd>{job.model || 'Default model'}</dd></div>
+              {job.source === 'control-center' && job.endsAt && <div><dt>Shift ends</dt><dd>{formatRuntimeDateTime(job.endsAt)}</dd></div>}
+            </dl>
+            {job.message && <pre>{job.message}</pre>}
+            {job.lastError && <p className="gw-job__error">{job.lastError}</p>}
+            {manageable && job.cronId && <CronRunHistory key={`${job.cronId}:${job.nextRunAt || job.startedAt}:${running}`} cronId={job.cronId} />}
+          </>}
+        </details>
+        {manageable ? <div className="gw-job__actions"><IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} /></div> : <span className="gw-readonly">{finished ? 'Finished' : 'Managed by your system'}</span>}
       </div>
     </article>
   )
@@ -752,7 +697,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   }, [listedCronError, listedCronJobs, listedCronReady, status?.shifts?.active])
   const cronSyncError = listedCronError || (!listedCronReady ? status?.shifts?.error : '')
   const activeCronCount = listedCronReady && !listedCronError ? activeCronJobs.length : status?.shifts?.activeCount ?? activeCronJobs.length
-  const manageableCronJobs = useMemo(() => activeCronJobs.filter((job) => job.source !== 'system-cron'), [activeCronJobs])
+  const manageableCronJobs = useMemo(() => activeCronJobs.filter(job => job.source !== 'system-cron' && job.status !== 'ended' && job.status !== 'completed'), [activeCronJobs])
   const cronListTruncated = activeCronCount > activeCronJobs.length
   const [cronSearch, setCronSearch] = useState('')
   const [cronSource, setCronSource] = useState('')
@@ -1012,14 +957,14 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
         <GatewayActivityCard activity={activity} />
         <section className="gw-surface gw-schedules" aria-labelledby="gateway-schedules-title">
           <header className="gw-section-head">
-            <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={19} aria-hidden="true" /></span><div><h3 id="gateway-schedules-title">Scheduled runs</h3><p>{activeCronCount} {activeCronCount === 1 ? 'schedule' : 'schedules'} · {activeCronJobs.filter(job => job.status === 'running').length} running now</p></div></div>
+            <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={17} aria-hidden="true" /></span><h3 id="gateway-schedules-title">Schedules</h3></div>
             <div className="gw-heading-actions"><button type="button" className="gw-icon-button" onClick={refreshAll} disabled={cronLoading || cronBusy} aria-label="Refresh scheduled runs" title="Refresh scheduled runs"><ArrowsClockwiseIcon size={16} className={cronLoading ? 'gw-spin' : ''} aria-hidden="true" /></button>{manageableCronJobs.length > 0 && <button type="button" className="gw-text-button" disabled={cronBusy} onClick={requestCancelAllCronJobs}>{cronCancelKey === '__all__' ? 'Pausing…' : cronListTruncated ? 'Pause loaded' : 'Pause all'}</button>}</div>
           </header>
           <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">OpenClaw</option><option value="system-cron">System</option></select></div>
-          {cronSyncError && <div className="gw-inline-notice" role="status">Schedule sync is unavailable.{activeCronJobs.length > 0 ? ' Showing the last available schedules.' : ''}<button type="button" onClick={refreshAll}>Retry</button></div>}
+          {cronSyncError && <div className="gw-inline-notice" role="status" title={cronSyncError}>Couldn’t refresh schedules<button type="button" onClick={refreshAll}>Retry</button></div>}
           <div className="gw-job-list" aria-busy={cronLoading && !listedCronReady}>
             {visibleCronJobs.map(job => <CronJobCard key={job.id} job={job} agentById={agentById} onPause={pauseCronJob} onEdit={editCronJob} onRun={triggerCronJob} busy={cronBusy} running={cronRunKey === job.id} />)}
-            {!filteredCronJobs.length && <div className="gw-empty"><CalendarDotsIcon size={28} aria-hidden="true" /><strong>{!listedCronReady && cronLoading ? 'Loading schedules…' : cronSearch || cronSource ? 'No matching schedules' : cronSyncError ? 'Schedules are unavailable' : 'Nothing scheduled yet'}</strong><p>{cronSearch || cronSource ? 'Try a different search or source.' : cronSyncError ? 'Retry when your gateway is connected.' : 'Create a recurring task from an agent to see its schedule here.'}</p>{(cronSearch || cronSource) ? <button type="button" className="gw-text-button" onClick={() => { setCronSearch(''); setCronSource(''); setCronPage(0) }}>Clear filters</button> : !cronSyncError && listedCronReady ? <button type="button" className="gw-text-button" onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))}>Open agents</button> : null}</div>}
+            {!filteredCronJobs.length && !cronSyncError && <div className="gw-empty"><strong>{!listedCronReady && cronLoading ? 'Loading schedules…' : cronSearch || cronSource ? 'No matching schedules' : 'Nothing scheduled yet'}</strong>{(cronSearch || cronSource) ? <button type="button" className="gw-text-button" onClick={() => { setCronSearch(''); setCronSource(''); setCronPage(0) }}>Clear filters</button> : listedCronReady ? <button type="button" className="gw-text-button" onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))}>Open agents</button> : null}</div>}
           </div>
           <footer className="gw-list-footer"><span>{filteredCronJobs.length ? `${visibleCronStart + 1}–${Math.min(visibleCronStart + GATEWAY_CRON_PAGE_SIZE, filteredCronJobs.length)} of ${filteredCronJobs.length}` : '0 schedules'}</span><div role="group" aria-label="Scheduled run pages"><button type="button" className="gw-page-button" disabled={visibleCronPage === 0} onClick={() => setCronPage(Math.max(0, visibleCronPage - 1))} aria-label="Previous scheduled runs">‹</button><span className="gw-page-indicator" aria-live="polite">Page {visibleCronPage + 1} of {cronPageCount}</span><button type="button" className="gw-page-button" disabled={visibleCronPage >= cronPageCount - 1} onClick={() => setCronPage(visibleCronPage + 1)} aria-label="Next scheduled runs">›</button></div></footer>
         </section>
@@ -1028,58 +973,6 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   )
 })
 
-const MonitorHeartbeatPanel = memo(function MonitorHeartbeatPanel({ visibleAgents }: { visibleAgents: OpenClawAgent[] }) {
-  const operationStates = useNexusStore((state) => state.operationStates)
-
-  return (
-    <div className="grid gap-3 md:grid-cols-2">
-      {!visibleAgents.length && (
-        <div className="col-span-full flex flex-col items-center">
-          <div className="dy-monitor-empty dy-session-empty-state py-8 text-center" role="status" aria-live="polite">
-            <strong>No active agents to monitor.</strong>
-            <span>Add agents to the active party to view heartbeat cadence, retries, and recovery state.</span>
-          </div>
-          <Button onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))} variant="secondary" size="compact" className="mt-3">Open Agents</Button>
-        </div>
-      )}
-      {visibleAgents.map((agent) => {
-        const op = operationStates[agent.id]
-        return (
-          <div key={agent.id} className="rounded-xl border border-white/[0.04] bg-white/[0.015] p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[13px] font-bold text-slate-100">{agent.name}</p>
-              <StatusChip
-                label="Heartbeat"
-                value={op?.heartbeatStatus ?? 'dormant'}
-                state={op?.heartbeatStatus ?? 'dormant'}
-                tone={heartbeatStatusTone(op?.heartbeatStatus)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.10em] ${statusClass(op?.heartbeatStatus)}`}
-              />
-            </div>
-            <div className="mt-3.5 grid gap-2 sm:grid-cols-2">
-              <div className="rounded-md border border-white/[0.04] bg-white/[0.015] px-2.5 py-1.5">
-                <span className="text-[12px] text-slate-400">Cron Cadence</span>
-                <p className="font-semibold text-slate-200 text-[11px]">{formatCadence(agent.heartbeat.tickIntervalMs)}</p>
-              </div>
-              <div className="rounded-md border border-white/[0.04] bg-white/[0.015] px-2.5 py-1.5">
-                <span className="text-[12px] text-slate-400">Retry</span>
-                <p className="font-semibold text-slate-200 text-[11px]">{op?.retryCount ?? 0} / interval {formatCadence(agent.heartbeat.idleTimeoutMs)}</p>
-              </div>
-              <div className="rounded-md border border-white/[0.04] bg-white/[0.015] px-2.5 py-1.5">
-                <span className="text-[12px] text-slate-400">Loop Flag</span>
-                <p className="font-semibold text-slate-200 text-[11px]">{agent.heartbeat.continuous ? 'on' : 'off'}</p>
-              </div>
-              <div className="rounded-md border border-white/[0.04] bg-white/[0.015] px-2.5 py-1.5">
-                <span className="text-[12px] text-slate-400">Recovery</span>
-                <p className="font-semibold text-slate-200 text-[11px]">{agent.heartbeat.recoveryMode ? 'on' : 'off'}</p>
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-})
 
 const MonitorPerformancePanel = memo(function MonitorPerformancePanel({ visibleAgents }: { visibleAgents: OpenClawAgent[] }) {
   const [reportsOpen, setReportsOpen] = useState(false)
@@ -1285,19 +1178,8 @@ const GatewayActivityWorkspace = memo(function GatewayActivityWorkspace({
   agentById: Map<string, OpenClawAgent>
   gatewayLogs: GatewayLogEntry[]
 }) {
-  const agentResponses = useNexusStore((state) => state.agentResponses)
-  const missionFeed = useNexusStore((state) => state.missionFeed)
   const clearCutoffMs = useRuntimeMonitorClearCutoffMs()
   const [showInternalDiagnostics, setShowInternalDiagnostics] = useState(false)
-  const visibleAgentResponseCount = agentResponses.filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp, clearCutoffMs)).length
-  const visibleMissionEventCount = unmirroredMissionEvents(
-    missionFeed.filter((event) => isRuntimeMonitorEntryVisible(event.timestamp, clearCutoffMs)),
-    agentResponses,
-  ).length
-  const visibleGatewayLogCount = showInternalDiagnostics
-    ? gatewayLogs.filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp, clearCutoffMs)).length
-    : 0
-  const visibleActivityCount = Math.min(48, visibleAgentResponseCount + visibleMissionEventCount + visibleGatewayLogCount)
   const projectedGatewayLogs = useMemo(
     () => projectGatewayLogEntriesForSurface(
       gatewayLogs.filter((entry) => isRuntimeMonitorEntryVisible(entry.timestamp, clearCutoffMs)),
@@ -1308,23 +1190,13 @@ const GatewayActivityWorkspace = memo(function GatewayActivityWorkspace({
 
   return (
     <div className="dy-monitor-logs-workspace" data-log-workspace="true">
-      <header className="dy-monitor-logs-hero">
-        <div className="dy-monitor-logs-hero__brand"><img src={AUTOMNIA_LOCKUP_SRC} alt="Automnia AI Nexus" draggable={false} /></div>
-        <div className="dy-monitor-logs-hero__stats" aria-label="Gateway activity summary">
-          <div><strong>{visibleAgentResponseCount + visibleMissionEventCount}</strong><span>agent runs</span></div>
-          <div><strong>{visibleGatewayLogCount}</strong><span>Gateway logs</span></div>
-          <div><strong>{visibleActivityCount}</strong><span>showing</span></div>
-        </div>
-      </header>
-
       <section className="dy-monitor-log-surface" aria-labelledby="gateway-activity-title">
         <div className="dy-monitor-log-surface__head">
-          <div>
-            <span>Agent feed</span>
-            <h3 id="gateway-activity-title">Agent Activity</h3>
+          <div className="dy-monitor-logs-hero__brand">
+            <img src={AUTOMNIA_LOCKUP_SRC} alt="Automnia AI Nexus" draggable={false} />
+            <h3 id="gateway-activity-title" className="sr-only">Agent activity</h3>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <span>{visibleActivityCount} recent</span>
             <button
               type="button"
               className="dy-monitor-tool-button"
@@ -1556,12 +1428,12 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
             aria-label="Monitor views"
           >
           {(['gateway', 'heartbeat', 'performance', 'logs'] as MonitorTab[]).map((item) => (
-            <Button key={item} id={`monitor-tab-${item}`} data-monitor-tab={item} role="tab" onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} title={MONITOR_TAB_TITLE[item]}
+            <Button key={item} id={`monitor-tab-${item}`} data-monitor-tab={item} role="tab" onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} aria-label={item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)} title={MONITOR_TAB_TITLE[item]}
               variant={tab === item ? 'primary' : 'quiet'}
               size="compact"
               leadingIcon={<MonitorTabIcon tab={item} />}
               className={`flex-1 rounded-none px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.14em] transition-all ${tab === item ? 'bg-white/[0.065] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'}`}>
-              {item === 'heartbeat' ? 'schedule' : item}
+              {item === 'heartbeat' ? 'calendar' : item}
             </Button>
           ))}
           </div>
@@ -1614,7 +1486,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
         role="tabpanel"
         aria-labelledby={`monitor-tab-${tab}`}
       >
-        {tab === 'heartbeat' && <MonitorHeartbeatPanel visibleAgents={visibleAgents} />}
+        {tab === 'heartbeat' && <AgentCalendar />}
 
         {tab === 'performance' && <MonitorPerformancePanel visibleAgents={visibleAgents} />}
 

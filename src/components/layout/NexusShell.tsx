@@ -7,6 +7,7 @@ import { GatewayStartupIndicator } from './GatewayStartupIndicator'
 import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
 import { useDialogFocus } from '../ui/Dialog'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { beginMigrationNotice } from './migrationNotice'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AppTab } from '../../store/nexusStore'
@@ -168,7 +169,7 @@ function PanelLoader({ workspace = 'console' }: { workspace?: AppTab | 'console'
       aria-label={`Loading ${workspaceLabel}`}
     >
       <div className="mb-4 flex items-center gap-3">
-        <span className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-400/30 border-t-slate-200" aria-hidden="true" />
+        {workspace !== 'plugins' && <span className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-2 border-slate-400/30 border-t-slate-200" aria-hidden="true" />}
         <span className="text-xs font-semibold text-slate-200">Loading {workspaceLabel}…</span>
       </div>
       <div aria-hidden="true" className="space-y-4">
@@ -259,6 +260,16 @@ export function NexusShell() {
   const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
   const gatewayWaiting = !gatewayOnline && (gatewayReconnecting || runtimeStatus?.gateway.processRunning)
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
+  const [showMigrationNotice, setShowMigrationNotice] = useState(false)
+  useEffect(() => {
+    if (!gatewayMigration) return
+    // Short-lived migrations do not need an extra interrupting notice.
+    const timer = window.setTimeout(() => setShowMigrationNotice(beginMigrationNotice()), 2500)
+    return () => {
+      window.clearTimeout(timer)
+      setShowMigrationNotice(false)
+    }
+  }, [gatewayMigration])
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
     || 'OpenClaw is applying startup migrations.'
   const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
@@ -270,14 +281,14 @@ export function NexusShell() {
     const timer = window.setInterval(refreshRuntimeStatus, 1500)
     return () => window.clearInterval(timer)
   }, [showGatewayStartup, refreshRuntimeStatus])
-  const gatewayStatusLabel = gatewayMigration ? 'MIGRATING'
-    : runtimeError ? 'UNKNOWN'
-      : gatewayOnline ? 'ON'
-        : gatewayRecovering ? 'RESTARTING'
-          : gatewayStarting ? 'STARTING'
-            : gatewayWaiting ? 'WAIT'
-              : gateway?.state === 'unresponsive' ? 'UNRESPONSIVE'
-                : gateway ? 'OFF' : '...'
+  const gatewayStatusLabel = gatewayMigration ? 'Migrating'
+    : runtimeError ? 'Unknown'
+      : gatewayOnline ? 'On'
+        : gatewayRecovering ? 'Restarting'
+          : gatewayStarting ? 'Starting'
+            : gatewayWaiting ? 'Reconnecting'
+              : gateway?.state === 'unresponsive' ? 'Unresponsive'
+                : gateway ? 'Off' : '...'
   const gatewayWarning = Boolean(runtimeError || (gateway && !gatewayOnline))
   const gatewayStatusMessage = gatewayMigration ? gatewayMigrationMessage
     : runtimeError ? 'Gateway status is unavailable. Reconnecting to the local runtime.'
@@ -813,12 +824,12 @@ export function NexusShell() {
                 {workspaceState}
               </div>
             )}
-            {gatewayMigration ? (
+            {gatewayMigration && showMigrationNotice ? (
               <ActionStatusBanner
                 className="dy-workspace-context__notice dy-gateway-migration-notice mt-3 w-full text-left text-[11px] leading-relaxed"
                 rounded="lg"
-                tone="warning"
-                message="OpenClaw migration in progress"
+                tone="neutral"
+                message="Updating agent data"
                 detail={gatewayMigrationMessage}
               />
             ) : null}

@@ -203,6 +203,7 @@ export const PLUGIN_CATALOG: Record<string, { name: string; description: string;
 }
 
 const DEFAULT_PLUGIN_LIST_CACHE_MS = 12 * 60 * 60 * 1000
+const INCOMPLETE_PLUGIN_LIST_CACHE_MS = 60_000
 export const PLUGIN_INVENTORY_LIMITS = {
   bundledPluginDirectories: 512,
   metadataFileBytes: 256 * 1024,
@@ -1310,7 +1311,7 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
         ...(cliError ? { cliError } : {}),
         ...(cachedPluginCountExceeded ? { cliError: 'Cached plugin inventory exceeded the safe entry limit; scan is incomplete.' } : {}),
         refreshedAt,
-        expiresAt: refreshedAt + cacheMs,
+        expiresAt: refreshedAt + (scanComplete ? cacheMs : INCOMPLETE_PLUGIN_LIST_CACHE_MS),
         scanDurationMs: typeof parsed.scanDurationMs === 'number' && Number.isFinite(parsed.scanDurationMs)
           ? Math.max(0, Math.min(PLUGIN_INVENTORY_LIMITS.scanDurationMs, parsed.scanDurationMs))
           : 0,
@@ -1365,9 +1366,12 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
       let source: PluginListCacheEntry['source'] = 'openclaw'
       const scanStartedAt = Date.now()
       const deadlineAt = scanStartedAt + PLUGIN_INVENTORY_LIMITS.scanDurationMs
+      // Start both independent sources together. A slow CLI must not consume
+      // the entire time available for the local manifest scan.
+      const bundledScanPromise = loadBundledPluginManifestList(deadlineAt).catch(() => ({ plugins: [], complete: false }))
 
       try {
-        const result = await options.runOpenClaw(['plugins', 'list', '--json'], 30_000)
+        const result = await options.runOpenClaw(['plugins', 'list', '--json'], 55_000)
         try {
           rawPlugins = parsePluginList(result.stdout)
         } catch (error) {
@@ -1391,8 +1395,19 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
         cliError = sanitizePluginCliError(String(error), options.redactSensitiveText)
       }
 
+      const bundledScan = await bundledScanPromise
+      const lastInventory = pluginListCache?.source === 'openclaw' && pluginListCache.scanComplete && pluginListCache.rawPlugins.length
+        ? pluginListCache : null
+      if ((!rawPlugins.length || rejectPartialCliResult) && lastInventory) {
+        const cached = {
+          ...lastInventory,
+          cliError: 'Showing the last verified inventory. Runtime refresh unavailable.',
+          expiresAt: Date.now() + Math.min(cacheMs, INCOMPLETE_PLUGIN_LIST_CACHE_MS),
+        }
+        pluginListCache = cached
+        return cached
+      }
       if (!rejectPartialCliResult) {
-        const bundledScan = await loadBundledPluginManifestList(deadlineAt)
         if (bundledScan.complete) {
           if (rawPlugins.length) {
             const runtimeRows = rawPlugins.map((plugin) => ({
@@ -1419,17 +1434,13 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
 
       const refreshedAt = Date.now()
       const scanDurationMs = Math.max(0, refreshedAt - scanStartedAt)
-      if (scanDurationMs > PLUGIN_INVENTORY_LIMITS.scanDurationMs) {
-        scanComplete = false
-        rawPlugins = []
-        cliError = uniqueStrings(cliError, 'Plugin inventory scan exceeded the safe duration limit; no partial inventory was returned.').join(' ')
-      }
+      if (source === 'bundled' && scanComplete && /timed out|timeout|safe duration limit/i.test(cliError)) cliError = ''
       const cache: PluginListCacheEntry = {
         rawPlugins,
         ...(cliError ? { cliError } : {}),
         refreshedAt,
-        expiresAt: refreshedAt + cacheMs,
-        scanDurationMs: Math.min(scanDurationMs, PLUGIN_INVENTORY_LIMITS.scanDurationMs),
+        expiresAt: refreshedAt + (scanComplete ? cacheMs : INCOMPLETE_PLUGIN_LIST_CACHE_MS),
+        scanDurationMs,
         scanComplete,
         source,
       }
@@ -1458,15 +1469,18 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
 
     const bootstrap = (async () => {
       const diskCache = await readPluginListDiskCache()
-      if (diskCache) {
+      if (pluginListCache) return pluginListCache
+      if (diskCache?.scanComplete) {
         pluginListCache = diskCache
         return diskCache
       }
 
       const cache = await createBundledCache(refreshedAt, cliError)
+      if (pluginListCache) return pluginListCache
       await writePluginListDiskCache(cache).catch((error) => {
         warn('Failed to write bundled plugin list cache:', error)
       })
+      if (pluginListCache) return pluginListCache
       pluginListCache = cache
       refreshPluginListCacheInBackground()
       return cache
@@ -1491,7 +1505,7 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
         ? { cliError: uniqueStrings(cliError, 'Bundled plugin inventory scan exceeded a safe size or time limit; no partial inventory was returned.').join(' ') }
         : {}),
       refreshedAt,
-      expiresAt: refreshedAt + cacheMs,
+      expiresAt: refreshedAt + (scanComplete ? cacheMs : INCOMPLETE_PLUGIN_LIST_CACHE_MS),
       scanDurationMs: Math.min(scanDurationMs, PLUGIN_INVENTORY_LIMITS.scanDurationMs),
       scanComplete,
       source: 'bundled',
@@ -1519,9 +1533,9 @@ export function createPluginInventoryService(options: PluginInventoryServiceOpti
   }
 
   async function listPluginControls(listOptions: { forceRefresh?: boolean } = {}): Promise<PluginControlsPayload> {
-    const config = await options.readOpenclawConfig()
-    const pluginState = await options.readPluginRuntimeState()
-    const pluginList = await getPluginList(listOptions)
+    const [config, pluginState, pluginList] = await Promise.all([
+      options.readOpenclawConfig(), options.readPluginRuntimeState(), getPluginList(listOptions),
+    ])
 
     const byId = new Map<string, Record<string, unknown>>()
     for (const raw of pluginList.rawPlugins) {

@@ -1,5 +1,6 @@
 import '../../styles/automnia-theme/162-agent-response-activity.css'
 import { memo, useCallback, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { formatPublicProgress } from '../../utils/publicAgentProgress'
 import { useFocusRing } from '@react-aria/focus'
 import { shallow } from 'zustand/shallow'
@@ -57,9 +58,11 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
     </summary>
     {open && <div className="dy-work-step__content">
       {item.description && (!subject || !hasDetails) && <p className="dy-work-step__description">{item.description}</p>}
-      {item.command && <ResponseCodeBlock label="Command" text={item.command} />}
-      {input && <ResponseCodeBlock label="Input" text={input} />}
-      {output && <ResponseCodeBlock label="Output" text={output.text} />}
+      {(item.command || input || output) && <div className="dy-work-transcript">
+        {item.command && <ResponseCodeBlock label="Command" text={item.command} />}
+        {input && <ResponseCodeBlock label="Input" text={input} />}
+        {output && <ResponseCodeBlock label="Output" text={output.text} />}
+      </div>}
       {output?.raw && <details className="dy-work-step__raw" open={rawOpen} onToggle={(event) => setRawOpen(event.currentTarget.open)}><summary>Raw result</summary>{rawOpen && <ResponseCodeBlock label="Raw result" text={output.raw} />}</details>}
       {!hasDetails && !item.description && <p>No details were returned for this step.</p>}
       {item.truncated && <p className="dy-reply-code__note">The runtime shortened these details.</p>}
@@ -67,7 +70,7 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
   </details>{imagePaths.length > 0 && <ViewedImagePreviews paths={imagePaths} />}</>
 })
 
-export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events = noEvents, progressLines = noProgress, streaming, writing, agentName, elapsed, liveLabel, summaryOnly = false }: {
+export const AgentResponseActivityTimeline = memo(function AgentResponseActivityTimeline({ events = noEvents, progressLines = noProgress, streaming, writing, agentName, elapsed, liveLabel, summaryOnly = false, details }: {
   events?: AgentActivityEvent[]
   progressLines?: string[]
   streaming: boolean
@@ -76,6 +79,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   elapsed: number
   liveLabel?: string
   summaryOnly?: boolean
+  details?: ReactNode
 }) {
   const [{ open, visited }, setDisclosure] = useState({ open: false, visited: false })
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({})
@@ -84,19 +88,21 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     setExpandedSteps((current) => Boolean(current[id]) === next ? current : { ...current, [id]: next })
   }, [])
   const parts = useMemo(() => buildWorkParts(events), [events])
-  const latestCommentary = parts.slice().reverse().find((part) => part.kind === 'commentary')?.id
-  const { count, active } = useMemo(() => {
+  const { count, active, failed, latestCommentary } = useMemo(() => {
     let count = 0
     let active = 0
+    let failed = 0
+    let latestCommentary: string | undefined
     for (const part of parts) {
+      if (part.kind === 'commentary') latestCommentary = part.id
       if (part.kind !== 'group') continue
       for (const item of part.group.items) {
         count++
-        if (item.finished) continue
-        active++
+        if (!item.finished) active++
+        if (item.outcome === 'failed') failed++
       }
     }
-    return { count, active }
+    return { count, active, failed, latestCommentary }
   }, [parts])
   const updates = useMemo(() => statusUpdatesForWork(events, progressLines), [events, progressLines])
   const duration = workDuration(elapsed)
@@ -104,7 +110,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const finishedStatus = duration ? `Worked for ${duration}` : 'Activity'
   const visibleStatus = streaming ? liveStatus.text : finishedStatus
   const animatedStatus = usePacedWorkStatus(visibleStatus, streaming, liveStatus.narrativeId)
-  if (!streaming && !parts.length) return duration ? <p className="dy-work-timeline__finished dy-work-timeline__static">{finishedStatus}</p> : null
+  if (!streaming && !parts.length && !details) return duration ? <p className="dy-work-timeline__finished dy-work-timeline__static">{finishedStatus}</p> : null
   if (summaryOnly) return <div className="dy-conversation-work__status" role={streaming ? 'status' : undefined} aria-live={streaming ? 'polite' : undefined} aria-atomic="true">
     <span>{streaming ? liveStatus.text : finishedStatus}</span>
     {!!count && <span>{count} {count === 1 ? 'step' : 'steps'}</span>}
@@ -118,9 +124,10 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
         <span className="dy-work-timeline__current-text" aria-hidden={streaming || undefined}>{animatedStatus.text}</span>
         {streaming && animatedStatus.typing && <span className="dy-work-timeline__typing-caret" aria-hidden="true" />}
       </span>
-      {!!count && <span className="dy-work-timeline__metrics">
+      {!!count && (!streaming || open) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
+        {!streaming && failed > 0 && <span className="dy-work-timeline__failed">{failed} failed</span>}
       </span>}
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
@@ -136,10 +143,11 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
           </ol>
         </section>
       })}
+      {!streaming && open && details}
     </div>}
   </details>
 }, (before, after) => before.streaming === after.streaming && before.writing === after.writing
   && before.liveLabel === after.liveLabel
-  && before.summaryOnly === after.summaryOnly
+  && before.summaryOnly === after.summaryOnly && before.details === after.details
   && before.agentName === after.agentName && before.elapsed === after.elapsed
   && shallow(before.events, after.events) && shallow(before.progressLines, after.progressLines))

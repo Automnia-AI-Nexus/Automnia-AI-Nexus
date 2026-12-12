@@ -488,7 +488,7 @@ export function PartySelector() {
               <svg aria-hidden="true" viewBox="0 0 24 24" fill={pinnedOnly ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
                 <path d="m12 3 2.75 5.58 6.16.9-4.45 4.34 1.05 6.13L12 17.06l-5.51 2.9 1.05-6.14L3.1 9.48l6.15-.9L12 3Z" />
               </svg>
-              Pinned{pinnedAgentCount ? ` · ${pinnedAgentCount}` : ''}
+              {pinnedAgentCount}
             </button>
             <select
               data-agent-filter-select

@@ -318,8 +318,12 @@ function readAuthProfileSqliteJsonFromPath(sqlitePath: string, table: 'auth_prof
     db = new sqlite.DatabaseSync(sqlitePath, { readOnly: true })
     const row = db.prepare(`SELECT ${jsonColumn} AS json FROM ${table} WHERE ${keyColumn} = ?`).get?.('primary') as { json?: unknown } | undefined
     const raw = typeof row?.json === 'string' ? row.json : ''
-    return raw ? parseLooseJsonObject(raw) : null
-  } catch {
+    const parsed = raw ? parseLooseJsonObject(raw) : null
+    if (row && !parsed) throw new Error('Invalid agent credential data.')
+    return parsed
+  } catch (error) {
+    // A damaged or locked Automnia store must never look empty to a writer.
+    if (path.basename(sqlitePath) === 'automnia-auth-profiles.sqlite') throw error
     return null
   } finally {
     db?.close?.()
@@ -330,8 +334,8 @@ function readAuthProfileSqliteJson(agentDir: string, table: 'auth_profile_store'
   // Older Automnia versions wrote these tables into OpenClaw's agent database.
   // Read that legacy location without ever mutating it; new writes use the
   // dedicated Automnia sidecar so they cannot change OpenClaw schema metadata.
-  return readAuthProfileSqliteJsonFromPath(authProfileSqlitePath(agentDir), table, keyColumn, jsonColumn)
-    ?? readAuthProfileSqliteJsonFromPath(path.join(agentDir, 'openclaw-agent.sqlite'), table, keyColumn, jsonColumn)
+  const sidecar = authProfileSqlitePath(agentDir)
+  return readAuthProfileSqliteJsonFromPath(existsSync(sidecar) ? sidecar : path.join(agentDir, 'openclaw-agent.sqlite'), table, keyColumn, jsonColumn)
 }
 
 function readAuthProfileSqliteStore(agentDir: string): AuthProfileStore | null {
@@ -342,18 +346,16 @@ function readAuthProfileSqliteState(agentDir: string): AuthProfileStateStore | n
   return normalizeAuthProfileState(readAuthProfileSqliteJson(agentDir, 'auth_profile_state', 'state_key', 'state_json') as Partial<AuthProfileStateStore> | null)
 }
 
-function authProfileStateFromStore(store: AuthProfileStore): AuthProfileStateStore | null {
-  const state: AuthProfileStateStore = { version: 1 }
-  if (store.order && Object.keys(store.order).length) state.order = store.order
-  if (store.lastGood && Object.keys(store.lastGood).length) state.lastGood = store.lastGood
-  return state.order || state.lastGood ? state : null
-}
-
-async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore, state = authProfileStateFromStore(store)) {
+async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore, previous: AuthProfileStateStore, preferOAuth = false) {
+  const state = { ...previous, order: store.order, lastGood: store.lastGood }
+  if (state.usageStats) {
+    state.usageStats = Object.fromEntries(Object.entries(state.usageStats).filter(([id]) => Object.hasOwn(store.profiles, id)))
+  }
+  if (preferOAuth && store.profiles['openai:chatgpt-default']) preferOpenAiCodexOAuthInState(state)
   let db: SqliteDatabase | null = null
   try {
     const sqlite = optionalRequire('node:sqlite') as SqliteModule
-    if (!sqlite?.DatabaseSync) return
+    if (!sqlite?.DatabaseSync) throw new Error('SQLite is required to persist agent credentials.')
     await fs.mkdir(agentDir, { recursive: true })
     db = new sqlite.DatabaseSync(authProfileSqlitePath(agentDir))
     db.exec?.('PRAGMA busy_timeout = 5000;')
@@ -379,47 +381,23 @@ async function writeAuthProfileSqlite(agentDir: string, store: AuthProfileStore,
           store_json = excluded.store_json,
           updated_at = excluded.updated_at
       `).run?.(JSON.stringify({ version: 1, profiles: store.profiles }), now)
-      if (state) {
-        db.prepare(`
-          INSERT INTO auth_profile_state (state_key, state_json, updated_at)
-          VALUES ('primary', ?, ?)
-          ON CONFLICT(state_key) DO UPDATE SET
-            state_json = excluded.state_json,
-            updated_at = excluded.updated_at
-        `).run?.(JSON.stringify(state), now)
-      } else {
-        db.prepare(`DELETE FROM auth_profile_state WHERE state_key = 'primary'`).run?.()
-      }
+      db.prepare(`
+        INSERT INTO auth_profile_state (state_key, state_json, updated_at)
+        VALUES ('primary', ?, ?)
+        ON CONFLICT(state_key) DO UPDATE SET
+          state_json = excluded.state_json,
+          updated_at = excluded.updated_at
+      `).run?.(JSON.stringify(state), now)
       db.exec?.('COMMIT;')
     } catch (error) {
       db.exec?.('ROLLBACK;')
       throw error
     }
   } catch (error) {
-    console.warn(`[auth] failed to write Automnia SQLite auth profile store for ${agentDir}:`, error)
+    throw new Error('Failed to save the Automnia agent credential store.', { cause: error })
   } finally {
     db?.close?.()
   }
-}
-
-async function writeAuthProfileStateSqlite(agentDir: string, state: AuthProfileStateStore | null) {
-  const store = await readAuthProfileStore(agentDir)
-  const storeState = authProfileStateFromStore(store)
-  const mergedState = state
-    ? {
-        version: 1,
-        order: {
-          ...(storeState?.order || {}),
-          ...(state.order || {}),
-        },
-        lastGood: {
-          ...(storeState?.lastGood || {}),
-          ...(state.lastGood || {}),
-        },
-        ...(state.usageStats ? { usageStats: state.usageStats } : {}),
-      }
-    : storeState
-  await writeAuthProfileSqlite(agentDir, store, mergedState)
 }
 
 function authProfileProvidersFor(provider: string) {
@@ -498,6 +476,7 @@ function removeLegacyOpenAiCodexAuthProfiles(store: AuthProfileStore) {
 }
 
 async function readAuthProfileState(agentDir: string): Promise<AuthProfileStateStore> {
+  if (existsSync(authProfileSqlitePath(agentDir))) return readAuthProfileSqliteState(agentDir) ?? { version: 1 }
   const statePath = path.join(agentDir, 'auth-state.json')
   let jsonState: AuthProfileStateStore | null = null
   try {
@@ -533,7 +512,15 @@ function preferOpenAiCodexOAuthInState(state: AuthProfileStateStore) {
   }
 }
 
-async function readAuthProfileStore(agentDir: string): Promise<AuthProfileStore> {
+async function readAuthProfileStore(agentDir: string) {
+  const state = await readAuthProfileState(agentDir)
+  // A sidecar is authoritative once created. Retired JSON is import-only.
+  // Re-reading it on every save could restore a removed credential.
+  if (existsSync(authProfileSqlitePath(agentDir))) {
+    const store = readAuthProfileSqliteStore(agentDir)
+    if (!store) throw new Error('Unable to read the existing agent credential store.')
+    return { store: { ...store, order: state.order, lastGood: state.lastGood }, state }
+  }
   const authPath = path.join(agentDir, 'auth-profiles.json')
   let jsonStore: AuthProfileStore | null = null
   try {
@@ -541,9 +528,12 @@ async function readAuthProfileStore(agentDir: string): Promise<AuthProfileStore>
     const parsed = JSON.parse(raw) as Partial<AuthProfileStore>
     jsonStore = normalizeAuthProfileStore(parsed)
   } catch {
-    // Missing auth-profiles.json is created when saving a key.
+    // Missing legacy files are normal on SQLite installations.
   }
-  return mergeAuthProfileStores(jsonStore, readAuthProfileSqliteStore(agentDir))
+  const store = mergeAuthProfileStores(jsonStore, readAuthProfileSqliteStore(agentDir))
+  store.order = { ...store.order, ...state.order }
+  store.lastGood = { ...store.lastGood, ...state.lastGood }
+  return { store, state }
 }
 
 export function isOAuthCredentialUsable(oauth: LocalOAuthCredential | undefined): oauth is LocalOAuthCredential {
@@ -654,20 +644,11 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     return localAuthStoreLoadPromise
   }
 
-  async function writeOpenAiCodexAuthStatePreference(agentDir: string) {
-    const statePath = path.join(agentDir, 'auth-state.json')
-    const state = await readAuthProfileState(agentDir)
-    preferOpenAiCodexOAuthInState(state)
-    await options.writePrivateJsonFileAtomically(statePath, state)
-    await writeAuthProfileStateSqlite(agentDir, state)
-  }
-
   async function writeProviderApiKeyAuthProfiles(agentDir: string, provider: string, apiKey: string) {
     const key = apiKey.trim()
     if (!key) return
 
-    const authPath = path.join(agentDir, 'auth-profiles.json')
-    const store = await readAuthProfileStore(agentDir)
+    const { store, state } = await readAuthProfileStore(agentDir)
     const providers = authProfileProvidersFor(provider)
 
     for (const authProvider of providers) {
@@ -681,9 +662,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     }
     if (provider === 'openai') preferOpenAiCodexOAuthProfile(store)
 
-    await options.writePrivateJsonFileAtomically(authPath, store)
-    await writeAuthProfileSqlite(agentDir, store)
-    if (provider === 'openai') await writeOpenAiCodexAuthStatePreference(agentDir).catch(() => undefined)
+    await writeAuthProfileSqlite(agentDir, store, state, provider === 'openai')
   }
 
   async function writeProviderOAuthAuthProfiles(agentDir: string, provider: string, oauth: LocalOAuthCredential) {
@@ -691,8 +670,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     const refresh = oauth.refreshToken?.trim()
     if (!access && !refresh) return
 
-    const authPath = path.join(agentDir, 'auth-profiles.json')
-    const store = await readAuthProfileStore(agentDir)
+    const { store, state } = await readAuthProfileStore(agentDir)
     if (provider === 'openai') removeLegacyOpenAiCodexAuthProfiles(store)
     for (const { provider: authProvider, profileId } of authProfileOAuthTargetsFor(provider)) {
       store.profiles[profileId] = {
@@ -711,9 +689,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     }
     if (provider === 'openai') preferOpenAiCodexOAuthProfile(store)
 
-    await options.writePrivateJsonFileAtomically(authPath, store)
-    await writeAuthProfileSqlite(agentDir, store)
-    if (provider === 'openai') await writeOpenAiCodexAuthStatePreference(agentDir).catch(() => undefined)
+    await writeAuthProfileSqlite(agentDir, store, state, provider === 'openai')
   }
 
   async function syncUserCodexAuthToAgentHome(agentDir: string): Promise<boolean> {
@@ -835,8 +811,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
   }
 
   async function removeProviderAuthProfiles(agentDir: string, provider: string) {
-    const authPath = path.join(agentDir, 'auth-profiles.json')
-    const store = await readAuthProfileStore(agentDir)
+    const { store, state } = await readAuthProfileStore(agentDir)
     const removedProfileIds = new Set<string>()
     for (const authProvider of authProfileProvidersFor(provider)) {
       const managedProfileIds = new Set([
@@ -876,8 +851,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
         if (removedProfileIds.has(profileId)) delete store.lastGood![providerKey]
       }
     }
-    await options.writePrivateJsonFileAtomically(authPath, store)
-    await writeAuthProfileSqlite(agentDir, store)
+    await writeAuthProfileSqlite(agentDir, store, state)
   }
 
   async function removeProviderAuth(provider: string) {
@@ -896,7 +870,10 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
   }
 
   function mainAuthProfileSqliteStore() {
-    return readAuthProfileSqliteStore(options.openclawAgentFolder('main'))
+    // A locked sidecar must not prevent startup with other credential sources.
+    // Mutations use the strict reader and cannot overwrite unreadable data.
+    try { return readAuthProfileSqliteStore(options.openclawAgentFolder('main')) }
+    catch { return null }
   }
 
   function localOAuthFromMainAuthProfile(provider: string): LocalOAuthCredential | null {

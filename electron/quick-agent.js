@@ -120,7 +120,8 @@ function renderContext() {
     'selection+clipboard': 'Selected and copied text',
   }[clipboardContext.textSource] || 'Copied text'
   label.textContent = clipboardContext.image && clipboardContext.text ? `${textLabel} and image` : clipboardContext.image ? 'Screenshot / copied image' : textLabel
-  header.append(label, removeButton('Clear captured context', () => {
+  header.append(label)
+  if (clipboardContext.image && clipboardContext.text) header.append(removeButton('Clear captured context', () => {
     dismissedText = clipboardContext?.text || ''
     captureGeneration += 1
     clipboardContext = null
@@ -242,6 +243,11 @@ function applyContext(context) {
   if (context?.appearance) {
     root.setAttribute('data-motion', context.appearance.motion === 'reduced' ? 'reduced' : 'standard')
     root.setAttribute('data-high-contrast', String(context.appearance.highContrast === true))
+  }
+  if (typeof context?.agentPortrait === 'string') {
+    const logo = document.querySelector('.quick-agent__logo')
+    logo.src = context.agentPortrait || document.getElementById('automnia-mark').src
+    logo.classList.toggle('is-portrait', Boolean(context.agentPortrait))
   }
   if (context?.appearanceOnly) return
   if (Number.isFinite(context?.captureRevision)) {

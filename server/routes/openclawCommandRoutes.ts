@@ -1,6 +1,7 @@
 import type { Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
+import { buildOpenClawPreferencesPatch, preserveToolToggles, readOpenClawPreferences } from '../services/agents/openClawPreferences'
 
 export type OpenClawResult = {
   stdout: string
@@ -17,6 +18,7 @@ export type PluginControlsPayload = {
 }
 
 export type OpenClawCommandRoutesOptions = {
+  agentPreferences?: (update?: { hash: string; patch: Record<string, unknown> }) => Promise<{ config: unknown; hash: string }>
   applyTelegramSettings?: (
     settings: Record<string, unknown>,
     changedKeys: string[],
@@ -210,6 +212,38 @@ function sanitizeCommandResultEnvelope(
 }
 
 export function registerOpenClawCommandRoutes(app: Express, options: OpenClawCommandRoutesOptions) {
+  app.get('/api/openclaw/agent-preferences', async (_req, res) => {
+    try {
+      const state = await options.agentPreferences?.()
+      if (!state) throw new Error('Gateway unavailable')
+      return apiSuccess(res, { hash: state.hash, fields: readOpenClawPreferences(state.config) })
+    } catch {
+      return apiFailure(res, 503, 'openclaw_command_failed', 'Connect to the Gateway to load preferences.')
+    }
+  })
+
+  app.post('/api/openclaw/agent-preferences', async (req, res) => {
+    const input = z.object({
+      hash: z.string().min(1).max(256),
+      changes: z.record(z.string(), z.union([z.boolean(), z.number(), z.null()])),
+    }).safeParse(req.body)
+    if (!input.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid preferences.')
+    const patch = buildOpenClawPreferencesPatch(input.data.changes)
+    if (!patch) return apiFailure(res, 400, 'invalid_payload', 'Check the preference values and limits.')
+    try {
+      if (patch.tools) {
+        const previous = await options.agentPreferences?.()
+        if (!previous || previous.hash !== input.data.hash) throw new Error('Gateway preferences changed')
+        preserveToolToggles(patch, previous.config)
+      }
+      const state = await options.agentPreferences?.({ hash: input.data.hash, patch })
+      if (!state) throw new Error('Gateway unavailable')
+      return apiSuccess(res, { hash: state.hash, fields: readOpenClawPreferences(state.config) })
+    } catch {
+      return apiFailure(res, 409, 'openclaw_command_failed', 'Could not verify these changes. Reload Gateway preferences before retrying.')
+    }
+  })
+
   app.get('/api/openclaw/summary', async (_req, res) => {
     try {
       const [status, gateway, cron, party] = await Promise.all([

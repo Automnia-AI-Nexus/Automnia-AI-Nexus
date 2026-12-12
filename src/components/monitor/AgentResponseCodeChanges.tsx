@@ -55,9 +55,10 @@ function removedPaths(command: string): string[] {
 function eventEdits(event: AgentActivityEvent): PatchFile[] {
   const payload = event.payload || {}
   const rawInput = payload.toolInput
-  const input = record(rawInput)
+  const input = record(rawInput) ?? record(payload.arguments) ?? record(payload.args)
   const rawOutput = payload.toolOutput ?? payload.commandOutput
   const output = record(rawOutput)
+  const details = record(output?.details)
   const command = field(payload, ['command']) || field(input, ['command', 'cmd']) || ''
   const removed = removedPaths(command)
   if (/^(?:file|tool|command)\./i.test(event.type) && removed.length) return removed.map(path => ({ path, action: 'removed', diff: diffPreview([]) }))
@@ -69,7 +70,7 @@ function eventEdits(event: AgentActivityEvent): PatchFile[] {
   const action: PatchFile['action'] = /\b(?:deleted?|removed?)\b/.test(operation) ? 'removed' : /\bcreated?\b/.test(operation) ? 'added' : 'modified'
   const inferredPath = event.label.match(/(?:[A-Za-z]:[\\/])?[\w.@/-]+(?:[\\/][\w.@/-]+)*\.[A-Za-z0-9]{1,12}\b/)?.[0] || ''
   const path = cleanPath(field(input, paths) || field(output, paths) || field(payload, paths) || inferredPath)
-  const patch = field(input, patches) || field(output, patches) || [field(input, ['input', 'text']), rawInput, rawOutput, command]
+  const patch = field(input, patches) || field(output, patches) || field(details, patches) || [field(input, ['input', 'text']), rawInput, rawOutput, command]
     .find((value): value is string => typeof value === 'string' && patchMarker.test(value))
   const shortened = payload.toolInputTruncated === true || payload.toolOutputTruncated === true || payload.commandTruncated === true || payload.commandOutputTruncated === true
   const fromPatch = patch ? patchFiles(patch, path, action)
@@ -77,6 +78,23 @@ function eventEdits(event: AgentActivityEvent): PatchFile[] {
     .filter((file) => file.path) : []
   if (fromPatch.length) return fromPatch
   if (!path) return []
+  if (Array.isArray(input?.edits)) {
+    const rows = []
+    let shortenedBatch = shortened || input.edits.length > 32
+    for (const item of input.edits.slice(0, 32)) {
+      const edit = record(item)
+      const oldText = field(edit, beforeKeys)
+      const newText = field(edit, afterKeys)
+      if (oldText === undefined || newText === undefined) { shortenedBatch = true; continue }
+      const preview = diffFromText(oldText, newText)
+      if (!preview.rows.length) continue
+      if (rows.length) rows.push({ kind: 'hunk' as const, text: '@@' })
+      rows.push(...preview.rows)
+      shortenedBatch ||= preview.shortened
+      if (rows.length > 160) { shortenedBatch = true; break }
+    }
+    if (rows.length) return [{ path, action, diff: diffPreview(rows.slice(0, 160), shortenedBatch) }]
+  }
   const before = field(input, beforeKeys) ?? field(output, beforeKeys)
   const after = field(input, afterKeys) ?? field(output, afterKeys)
   const diff = before !== undefined && after !== undefined ? diffFromText(before, after) : diffPreview([])
@@ -87,7 +105,7 @@ function collectFileEdits(events: readonly AgentActivityEvent[]) {
   const outcomes = new Map<string, FileEdit['outcome']>()
   const attempts = new Map<string, { call: string; edit: FileEdit }>()
   for (const event of events) {
-    const call = field(event.payload, ['toolId', 'toolCallId']) || ''
+    const call = field(event.payload, ['toolCallId', 'tool_call_id', 'toolId', 'callId']) || ''
     const outcome = workEventOutcome(event)
     if (call && outcome !== 'active') outcomes.set(call, outcome)
     for (const edit of eventEdits(event)) {

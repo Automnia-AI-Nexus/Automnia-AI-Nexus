@@ -118,7 +118,7 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
 
   const startBrowserRelay = async () => normalizeRelayStartResult(await options.tryStartBrowserRelayWithRepair(), redact)
 
-  async function checkBrowserPreflight(agentId?: string): Promise<BrowserPreflightResult> {
+  async function checkBrowserPreflight(agentId?: string, { probe = true } = {}): Promise<BrowserPreflightResult> {
     await options.ensureOpenclawAgentRunConfigDefaults(agentId).catch(() => undefined)
     const browserPlugin = await options.getOpenClawPluginEnabled('browser')
     if (!browserPlugin.enabled) {
@@ -187,21 +187,21 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
       }
     }
 
-    if (agentId) {
-      let probe = await options.runBrowserToolProbe(agentId)
-      if (!probe.ok && options.hasBrowserRelayPortConflict(probe.detail)) {
+    if (agentId && probe) {
+      let toolProbe = await options.runBrowserToolProbe(agentId)
+      if (!toolProbe.ok && options.hasBrowserRelayPortConflict(toolProbe.detail)) {
         const released = await options.tryReleaseBrowserRelayPort()
         if (released.released) {
-          probe = await options.runBrowserToolProbe(agentId)
+          toolProbe = await options.runBrowserToolProbe(agentId)
         }
       }
 
-      if (!probe.ok) {
+      if (!toolProbe.ok) {
         return {
           ok: true,
           reason: 'ready',
           message: 'Browser relay preflight passed with probe warning. Proceeding with execution.',
-          detail: joinDetails([`probe-warning: ${probe.detail}`], redact),
+          detail: joinDetails([`probe-warning: ${toolProbe.detail}`], redact),
         }
       }
     }

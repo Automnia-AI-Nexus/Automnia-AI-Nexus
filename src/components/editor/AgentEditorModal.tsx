@@ -307,10 +307,10 @@ const agentEditorRenderKey = (agent: OpenClawAgent | undefined | null) => {
 }
 
 const WORK_TIMEOUT_PRESETS = [
-  { label: 'Quick', seconds: 90 },
-  { label: 'Build', seconds: 720 },
-  { label: 'Deep', seconds: 1200 },
-  { label: 'Long', seconds: 3600 },
+  { label: '2 hours', seconds: 7200 },
+  { label: '4 hours', seconds: 14400 },
+  { label: '8 hours', seconds: 28800 },
+  { label: '24 hours', seconds: 86400 },
 ]
 
 function compactText(value: string, max = 120) {
@@ -464,7 +464,7 @@ export function AgentEditorModal() {
   const [fallbacks,setFallbacks] = useState<string[]>([])
   const [thinkingOn,setThinkingOn] = useState(false)
   const [thinkingLevel,setThinkingLevel] = useState<Exclude<ThinkingLevel,'off'>>('minimal')
-  const [runtimeTimeoutSeconds,setRuntimeTimeoutSeconds] = useState(720)
+  const [runtimeTimeoutSeconds,setRuntimeTimeoutSeconds] = useState(7200)
   const [ms,setMs] = useState(false); const [msStatus,setMsStatus] = useState('')
 
   const [tick,setTick] = useState(4200); const [idle,setIdle] = useState(40000)
@@ -709,7 +709,7 @@ export function AgentEditorModal() {
     if(!agent)return
     const runtime={
       thinkingDefault:(thinkingOn?thinkingLevel:'off') as ThinkingLevel,
-      timeoutSeconds:Math.max(30,Math.min(7200,Math.round(runtimeTimeoutSeconds))),
+      timeoutSeconds:Math.max(7200,Math.min(86400,Math.round(runtimeTimeoutSeconds))),
       parallelPreferred:agent.runtimePolicy?.parallelPreferred??true,
       fastModeDefault:agent.runtimePolicy?.fastModeDefault??'auto',
       ...p,
@@ -928,7 +928,7 @@ export function AgentEditorModal() {
       const rt=config.runtime.thinkingDefault||'off'
       setThinkingOn(rt!=='off')
       setThinkingLevel(rt==='off'?'minimal':rt)
-      const timeoutSeconds=Number.isFinite(config.runtime.timeoutSeconds)?Math.max(30,Math.min(7200,Math.round(config.runtime.timeoutSeconds||720))):720
+      const timeoutSeconds=Number.isFinite(config.runtime.timeoutSeconds)?Math.max(7200,Math.min(86400,Math.round(config.runtime.timeoutSeconds||7200))):7200
       const runtime={thinkingDefault:rt,timeoutSeconds,parallelPreferred:config.runtime.parallelPreferred??true,fastModeDefault:config.runtime.fastModeDefault||'auto'}
       setRuntimeTimeoutSeconds(timeoutSeconds)
       runtimeCommitRef.current=runtime
@@ -1613,7 +1613,7 @@ export function AgentEditorModal() {
     if(!isOpen||!currentAgent)return
     const runtimePolicy=currentAgent.runtimePolicy
     const think=runtimePolicy?.thinkingDefault||'off'
-    const timeoutSeconds=runtimePolicy?.timeoutSeconds||720
+    const timeoutSeconds=Math.max(7200, runtimePolicy?.timeoutSeconds||7200)
     setNameDraft(currentAgent.name)
     setRoleDraft(currentAgent.role)
     setClassDraft(currentAgent.className)
@@ -1936,12 +1936,12 @@ export function AgentEditorModal() {
                         </div>
                         <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-amber-200">{formatDuration(runtimeTimeoutSeconds*1000)}</span>
                       </div>
-                      <input aria-label="Work timeout" type="range" min={30} max={7200} step={30} value={runtimeTimeoutSeconds}
+                      <input aria-label="Work timeout" type="range" min={7200} max={86400} step={1800} value={runtimeTimeoutSeconds}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'runtime');setRuntimeTimeoutSeconds(value);PR({timeoutSeconds:value})}}
                         onPointerUp={(e)=>PR({timeoutSeconds:Number(e.currentTarget.value)})}
                         onKeyUp={(e)=>PR({timeoutSeconds:Number(e.currentTarget.value)})}
                         onBlur={(e)=>PR({timeoutSeconds:Number(e.currentTarget.value)})}
-                        style={editorRangeStyle(runtimeTimeoutSeconds,30,7200,'#f59e0b','#fde68a','rgba(251, 191, 36, .34)')} className="dy-agent-range h-2 w-full cursor-pointer appearance-none rounded-full bg-slate-800/80 accent-amber-400" />
+                        style={editorRangeStyle(runtimeTimeoutSeconds,7200,86400,'#f59e0b','#fde68a','rgba(251, 191, 36, .34)')} className="dy-agent-range h-2 w-full cursor-pointer appearance-none rounded-full bg-slate-800/80 accent-amber-400" />
                       <div className="mt-2 grid grid-cols-4 gap-1">
                         {WORK_TIMEOUT_PRESETS.map((p)=>{
                           const selected = runtimeTimeoutSeconds === p.seconds

@@ -14,6 +14,7 @@ if (process.env.AUTOMNIA_ELECTRON_E2E_SCREENSHOT_DIR && process.env.CONTROL_CENT
 
 contextBridge.exposeInMainWorld('automniaDesktop', {
   ...(supportsMainIpcV2 ? { copyText: (text) => ipcRenderer.invoke('automnia:copy-text', text) } : {}),
+  ...(supportsMainIpcV2 ? { copyImageAt: (x, y) => ipcRenderer.invoke('automnia:copy-image-at', x, y) } : {}),
   requestMicrophoneAccess: () => ipcRenderer.invoke('automnia:microphone-request'),
   openMicrophoneSettings: () => ipcRenderer.invoke('automnia:microphone-settings'),
   getPathForFile: (file) => {

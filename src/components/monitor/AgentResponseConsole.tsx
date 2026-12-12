@@ -25,6 +25,7 @@ import { useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
+import { CopyChatImage } from './CopyChatImage'
 import { readChatActivity } from '../../store/chatActivityHistory'
 import { withoutPublicProgress } from '../../utils/publicAgentProgress'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
@@ -91,7 +92,7 @@ import type { BadgeTone } from '../ui'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
 import { ChatModelMenu } from './ChatModelMenu'
 import { CONSOLE_THINKING_LABELS, readConsoleThinking, saveConsoleThinking, subscribeToConsoleThinking, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
-import { Bookmarks } from '../bookmarks/Bookmarks'
+import { BookmarkButton, Bookmarks } from '../bookmarks/Bookmarks'
 import { ChatJumpToLatest } from './ChatNavigationControls'
 import './command-console-jump-latest.css'
 import './agent-chat-refinements.css'
@@ -417,12 +418,6 @@ function gatewayStabilityWorkloadLabel(stability?: GatewayStabilityStatus | null
   return metricLabel('max queue', stability.summary.maxQueueDepth)
 }
 
-function responseStatusTone(status: 'streaming' | 'complete' | 'blocked'): BadgeTone {
-  if (status === 'complete') return 'success'
-  if (status === 'blocked') return 'error'
-  return 'info'
-}
-
 function gatewayStabilityTitle(stability?: GatewayStabilityStatus | null) {
   if (!stability) return 'Gateway diagnostics have not loaded yet.'
   if (!stability.available) {
@@ -567,8 +562,6 @@ const ResponseMessage = memo(function ResponseMessage({
     : ''
   const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
   const statusText = runOutcomeLabel(entry)
-  const terminalStop = !entry.streaming && /\b(?:stopped|cancelled|canceled)\b/i.test(statusText)
-  const isWorkingStatus = /\bworking\b/i.test(statusText)
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
   const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
@@ -586,104 +579,8 @@ const ResponseMessage = memo(function ResponseMessage({
   const renderNow = Date.now()
   const cascadeIndex = Math.min(index, 5)
 
-  return (
-    <div
-      key={entry.id}
-      data-agent-rarity={rarity}
-      data-message-state={status}
-      data-message-transport={entry.transport || ''}
-      data-cascade-enter={renderNow - timestampMs(entry.timestamp) < 2500 ? 'true' : 'false'}
-      data-queue-stale={staleQueued ? 'true' : 'false'}
-      data-runtime-notice={runtimeNoticeActive ? 'true' : 'false'}
-      style={{ '--response-cascade-index': cascadeIndex, animationDelay: `${cascadeIndex * 36}ms` } as CSSProperties}
-      className="dy-command-message group/message relative overflow-hidden border border-white/[0.055] p-4 transition-colors duration-150 border-l-[3px]"
-    >
-      <div className="dy-command-message-header mb-2">
-        <div className={`dy-command-message-avatar relative h-10 w-10 shrink-0 overflow-hidden rounded-xl ring-1 shadow-lg ring-offset-1 ring-offset-slate-950 ${avatarRing}`}>
-          {displayAvatar && !avatarFailed ? (
-            <img
-              src={displayAvatar}
-              alt=""
-              className="h-full w-full object-cover"
-              onError={() => {
-                if (avatar) onPortraitFailed(entry.agentId, avatar)
-              }}
-            />
-          ) : (
-            <AvatarFallback name={displayName} />
-          )}
-        </div>
-        <div className="dy-command-message-identity">
-          <div className="dy-command-message-title-row">
-            <span className="dy-command-agent-name" title={displayName}>{displayName}</span>
-            {entry.transport === 'command-console-queue' && !entry.streaming && (
-              <span className="dy-command-agent-role">System queue notice</span>
-            )}
-          </div>
-          {displayRole && (
-            <p className="dy-command-agent-context">
-              <span className="dy-command-agent-role" title={displayRole}>{displayRole}</span>
-            </p>
-          )}
-        </div>
-      </div>
-
-      <AgentConversationWork
-        responseId={entry.id}
-        agentId={entry.agentId}
-        events={activity}
-        progressLines={entry.progressLines}
-        streaming={entry.streaming === true}
-        writing={Boolean(entry.streaming && displayText)}
-        elapsed={workedMs}
-        agentName={displayName}
-      />
-
-      {displayText ? (
-        <div className="dy-command-message-body-wrap relative">
-          <div className="dy-command-message-body-content" data-body-state={bodyState}>
-            <div
-              className="dy-command-message-body whitespace-pre-wrap break-words border border-white/[0.04] bg-slate-950/30 px-3 py-2.5 text-[14px] leading-relaxed text-slate-300/95"
-              data-body-state={bodyState}
-              aria-live="off"
-            >
-              <StreamedResponseMarkdown text={displayText} streaming={entry.streaming === true && hasContent} agentId={entry.agentId} />
-            </div>
-          </div>
-        </div>
-      ) : !entry.streaming && !entry.ok && (
-        <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
-          <span className="h-1 w-1 rounded-full bg-slate-600" />
-          {entry.ok ? 'No output' : 'Request failed'}
-        </div>
-      )}
-
-      {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
-
-      {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
-      {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
-        id={entry.id}
-        position={entry.streaming && queuePositionLabel ? entry.queuePosition || 0 : 0}
-        depth={entry.queueDepth || 0}
-        onEditOpenChange={setQueueEditorOpen}
-      />}
-      <details className="dy-chat-response-details">
-        <summary>
-          <CaretRightIcon weight="bold" className="dy-chat-details-caret" aria-hidden="true" />
-          Details
-          {terminalStop ? <span className="dy-command-message-outcome-text">{statusText}</span> : status !== 'complete' && !isWorkingStatus && (
-            <Badge
-              className="dy-command-message-status"
-              data-state={status}
-              tone={responseStatusTone(status)}
-              size="micro"
-              aria-label={`Agent response ${statusText}`}
-              title={statusText}
-            >
-              {statusText}
-            </Badge>
-          )}
-        </summary>
+  const responseDetails = entry.streaming ? null : <section className="dy-chat-response-details" aria-label="Response details">
+    <h4>Details</h4>
       <AgentResponseModelDetails model={meta?.model} />
       <div className="dy-command-message-meta" aria-label="Response details">
         {firstTokenLabel && (
@@ -712,6 +609,9 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
 
+        {hasContent && <div className="dy-response-bookmark">
+          <BookmarkButton kind="response" sourceId={entry.id} title={displayName} text={replyText} />
+        </div>}
         {entry.runtimeFallback && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--auxiliary" aria-label="Runtime fallback">
             <Badge
@@ -756,7 +656,92 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
       </div>
-      </details>
+  </section>
+
+  return (
+    <div
+      key={entry.id}
+      data-agent-rarity={rarity}
+      data-message-state={status}
+      data-agent-active={entry.streaming && !queuePositionLabel ? 'true' : undefined}
+      data-message-transport={entry.transport || ''}
+      data-cascade-enter={renderNow - timestampMs(entry.timestamp) < 2500 ? 'true' : 'false'}
+      data-queue-stale={staleQueued ? 'true' : 'false'}
+      data-runtime-notice={runtimeNoticeActive ? 'true' : 'false'}
+      style={{ '--response-cascade-index': cascadeIndex, animationDelay: `${cascadeIndex * 36}ms` } as CSSProperties}
+      className="dy-command-message group/message relative overflow-hidden border border-white/[0.055] p-4 transition-colors duration-150 border-l-[3px]"
+    >
+      <div className="dy-command-message-header mb-2">
+        <div className={`dy-command-message-avatar relative h-10 w-10 shrink-0 overflow-hidden rounded-xl ring-1 shadow-lg ring-offset-1 ring-offset-slate-950 ${avatarRing}`}>
+          {displayAvatar && !avatarFailed ? (
+            <img
+              src={displayAvatar}
+              alt=""
+              className="h-full w-full object-cover"
+              onError={() => {
+                if (avatar) onPortraitFailed(entry.agentId, avatar)
+              }}
+            />
+          ) : (
+            <AvatarFallback name={displayName} />
+          )}
+        </div>
+        <div className="dy-command-message-identity">
+          <div className="dy-command-message-title-row">
+            <span className="dy-command-agent-name" title={displayName}>{displayName}</span>
+            {entry.transport === 'command-console-queue' && !entry.streaming && (
+              <span className="dy-command-agent-role">System queue notice</span>
+            )}
+          </div>
+          {displayRole && (
+            <p className="dy-command-agent-context">
+              <span className="dy-command-agent-role" title={displayRole}>{displayRole}</span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <AgentConversationWork
+        details={responseDetails}
+        responseId={entry.id}
+        agentId={entry.agentId}
+        events={entry.activity}
+        restoredEvents={restoredActivity}
+        progressLines={entry.progressLines}
+        streaming={entry.streaming === true}
+        writing={Boolean(entry.streaming && displayText)}
+        elapsed={workedMs}
+        agentName={displayName}
+      />
+
+      {displayText ? (
+        <div className="dy-command-message-body-wrap relative">
+          <div className="dy-command-message-body-content" data-body-state={bodyState}>
+            <div
+              className="dy-command-message-body whitespace-pre-wrap break-words border border-white/[0.04] bg-slate-950/30 px-3 py-2.5 text-[14px] leading-relaxed text-slate-300/95"
+              data-body-state={bodyState}
+              aria-live="off"
+            >
+              <StreamedResponseMarkdown text={displayText} streaming={entry.streaming === true && hasContent} agentId={entry.agentId} />
+            </div>
+          </div>
+        </div>
+      ) : !entry.streaming && !entry.ok && (
+        <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
+          <span className="h-1 w-1 rounded-full bg-slate-600" />
+          {entry.ok ? 'No output' : 'Request failed'}
+        </div>
+      )}
+
+      {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
+
+      {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
+      {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
+        id={entry.id}
+        position={entry.streaming && queuePositionLabel ? entry.queuePosition || 0 : 0}
+        depth={entry.queueDepth || 0}
+        onEditOpenChange={setQueueEditorOpen}
+      />}
 
       {cta && (
         <div className="dy-command-response-cta">
@@ -880,9 +865,9 @@ const UserPromptMessage = memo(function UserPromptMessage({
             <>
               <div className="dy-chat-user-text">{prompt}</div>
               {imagePreviews.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached images">
-                {imagePreviews.map((image) => <a key={image.name + image.src} href={image.src} target="_blank" rel="noreferrer" title={`Open ${image.name}`}>
+                {imagePreviews.map((image) => <span className="dy-chat-image-frame" key={image.name + image.src}><a href={image.src} target="_blank" rel="noreferrer" title={`Open ${image.name}`}>
                   <img src={image.src} alt={image.name} loading="lazy" decoding="async" />
-                </a>)}
+                </a><CopyChatImage source={image.src} /></span>)}
               </div>}
             </>
           )}
@@ -1004,9 +989,15 @@ interface AgentResponseConsoleProps {
   isActive: boolean
 }
 
-function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onOpenPermissions: () => void }) {
+function VoiceErrorNotice({ message, onDismiss, onOpenPermissions }: { message: string; onDismiss: (message: string) => void; onOpenPermissions: () => void }) {
   const [shownMessage, setShownMessage] = useState(message)
   const [isExiting, setIsExiting] = useState(false)
+
+  useEffect(() => {
+    if (!message) return
+    const timeout = window.setTimeout(() => onDismiss(message), 8000)
+    return () => window.clearTimeout(timeout)
+  }, [message, onDismiss])
 
   useEffect(() => {
     if (message) {
@@ -1034,8 +1025,10 @@ function VoiceErrorNotice({ message, onOpenPermissions }: { message: string; onO
 
   return (
     <div className="dy-command-voice-error shrink-0" data-exiting={isExiting ? 'true' : 'false'} role="alert">
-      {shownMessage}
-      {/microphone.*(blocked|access)|permission/i.test(shownMessage) && <button type="button" onClick={onOpenPermissions}>Open microphone permissions</button>}
+      <MicrophoneIcon size={16} aria-hidden="true" />
+      <span>{shownMessage}</span>
+      {/microphone.*(blocked|access)|permission/i.test(shownMessage) && <button type="button" onClick={onOpenPermissions}>Permissions</button>}
+      <button type="button" aria-label="Dismiss microphone notice" onClick={() => onDismiss(shownMessage)}>×</button>
     </div>
   )
 }
@@ -1116,6 +1109,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   }, [])
   const [voiceStatus, setVoiceStatus] = useState('')
   const [voiceError, setVoiceError] = useState('')
+  const dismissVoiceError = useCallback((message: string) => setVoiceError(current => current === message ? '' : current), [])
   const voiceCaptureRequestRef = useRef<AbortController | null>(null)
   const voiceRequestRef = useRef<AbortController | null>(null)
   const [retryRecording, setRetryRecording] = useState<{ blob: Blob; mode: SpeechTranscriptionMode; target: VoiceDeliveryTarget } | null>(null)
@@ -2794,7 +2788,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 <path d="M13.5 15h4" />
               </svg>
             </span>
-            <div className="min-w-0">
+            <div className="dy-chat-title-line min-w-0">
               <h2 className="dy-command-console__title">
                 Agent Chat
               </h2>
@@ -3290,7 +3284,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             <p className="dy-command-idle-hint__title">
               {targetCount === 1
                 ? `What should ${armedTargets[0].name} build?`
-                : targetCount > 1 ? 'What should we build together?' : 'Choose an agent to begin'}
+                : targetCount > 1 ? 'What should we build together?' : 'What can I help with?'}
             </p>
             {targetCount === 0 && <Button variant="quiet" size="compact" onClick={() => {
               const firstProfile = consoleRootRef.current?.querySelector<HTMLButtonElement>('.dy-chat-profile:not(.dy-chat-profile--party)')
@@ -3319,7 +3313,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           {messageActionError}
         </div>
       )}
-      <VoiceErrorNotice message={voiceError} onOpenPermissions={() => { void openMicrophoneSettings().then(setVoiceError).catch((error) => setVoiceError(friendlyMicrophoneError(error))) }} />
+      <VoiceErrorNotice message={voiceError} onDismiss={dismissVoiceError} onOpenPermissions={() => { void openMicrophoneSettings().then(setVoiceError).catch((error) => setVoiceError(friendlyMicrophoneError(error))) }} />
       {voicePhase === 'processing' && <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
         {speechProgress !== undefined && <progress max={100} value={speechProgress} aria-label="Local speech model preparation" className="min-w-0 flex-1" />}
         <Button size="compact" variant="quiet" onClick={() => {
@@ -3443,7 +3437,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           <div className="dy-command-composer__toolbar">
             <div className="dy-command-composer__tools">
               <IconButton aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={16} weight="bold" />} />
-              <ProjectFolderControl compact targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
+              <ProjectFolderControl compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
               <input
                 ref={fileInputRef}
                 type="file"

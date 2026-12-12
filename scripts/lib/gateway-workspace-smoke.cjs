@@ -18,13 +18,20 @@ async function runGatewayWorkspaceChecks(window, { outputDir, viewport }) {
     await waitFor(() => document.querySelector('#monitor-tab-gateway'), 'Monitor navigation')
     document.querySelector('#monitor-tab-gateway').click()
     await waitFor(() => events().length === 50 && document.querySelectorAll('[data-cron-job]').length === 8, 'first history and schedule pages')
+    const tabs = [...document.querySelectorAll('[data-monitor-tab]')]
+    const roundedSingleRowTabs = tabs.length === 4 && tabs.every(tab => {
+      const text = tab.querySelector('.dui-button__label')
+      return Math.abs(tab.getBoundingClientRect().top - tabs[0].getBoundingClientRect().top) < 2
+        && parseFloat(getComputedStyle(tab).borderTopLeftRadius) >= 16
+        && text && text.scrollWidth <= text.clientWidth + 1
+    })
     const firstIds = events().map(event => event.dataset.eventId)
     document.querySelector('[aria-label="Older messages"]').click()
     await waitFor(() => events()[0]?.dataset.eventId === '9050', 'older history page')
     const olderPageWorks = events().length === 50 && events().every(event => !firstIds.includes(event.dataset.eventId))
     document.querySelector('[aria-label="Newer messages"]').click()
     await waitFor(() => events()[0]?.dataset.eventId === '9000', 'newer history page')
-    const search = document.querySelector('input[placeholder="Search message history…"]')
+    const search = document.querySelector('input[placeholder="Search messages"]')
     input(search, 'quarterly revenue report')
     await waitFor(() => events().length === 1 && events()[0].dataset.eventId === '9065', 'search beyond the first page')
     const archiveSearchWorks = true
@@ -60,6 +67,10 @@ async function runGatewayWorkspaceChecks(window, { outputDir, viewport }) {
     await pause(60)
     document.querySelector('[aria-label="Previous scheduled runs"]').click()
     await waitFor(() => document.querySelector('.gw-job h4')?.textContent.endsWith('1'), 'restore first schedule page')
+    const jobDetails = document.querySelector('.gw-job__details')
+    jobDetails.querySelector('summary').click()
+    await waitFor(() => jobDetails.querySelector('[data-run-status="ok"]')?.textContent === 'Succeeded', 'recent scheduled runs')
+    jobDetails.querySelector('summary').click()
     document.querySelector('[aria-label^="Run UI smoke automated job 1 now"]').click()
     await waitFor(() => document.querySelector('[role="status"]')?.textContent.includes('Finished scheduled run') || document.body.textContent.includes('Finished scheduled run UI smoke automated job 1.'), 'manual run')
     const list = document.querySelector('.gw-event-list')
@@ -71,13 +82,16 @@ async function runGatewayWorkspaceChecks(window, { outputDir, viewport }) {
     const responsive = innerWidth <= 1000 ? schedules.top >= traffic.bottom - 1 : schedules.left >= traffic.right - 1
     const noOverflow = document.documentElement.scrollWidth <= innerWidth + 2 && Array.from(document.querySelectorAll('.gw-surface')).every(element => element.scrollWidth <= element.clientWidth + 2)
     const footersVisible = innerWidth <= 1000 || Array.from(document.querySelectorAll('.gw-surface > footer')).every(element => element.getBoundingClientRect().bottom <= innerHeight)
-    const results = { olderPageWorks, archiveSearchWorks, channelFiltersWork, fullMessageVisible, pauseWorks, schedulePaginationWorks, historyScrolls, responsive, noOverflow, footersVisible }
+    await waitFor(() => events().length === 50 && events()[0]?.dataset.eventId === '9000', 'unfiltered overview')
+    const results = { roundedSingleRowTabs, olderPageWorks, archiveSearchWorks, channelFiltersWork, fullMessageVisible, pauseWorks, schedulePaginationWorks, historyScrolls, responsive, noOverflow, footersVisible }
     const layout = Array.from(document.querySelectorAll('.gw-layout,.gw-gateway-panel,.gw-surface,.gw-list-footer,.dy-monitor-body,.dy-monitor-shell,.dy-monitor-tabs')).map(element => { const rect = element.getBoundingClientRect(), css = getComputedStyle(element); return { class: element.className, top: rect.top, bottom: rect.bottom, height: rect.height, width: rect.width, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, minHeight: css.minHeight, flex: css.flex, overflow: css.overflow } })
     await waitFor(() => !document.querySelector('.gw-job__actions [aria-label^="Edit schedule"]').disabled, 'manual run refresh settled')
-    document.querySelector('.gw-job__actions [aria-label^="Edit schedule"]').click()
-    await waitFor(() => document.querySelector('.gw-cron-editor'), 'schedule editor')
     return { ...results, layout }
   }})()`)
+  await new Promise(resolve => setTimeout(resolve, 180))
+  const screenshotPath = path.join(outputDir, `gateway-workspace-${viewport.label}.png`)
+  fs.writeFileSync(screenshotPath, (await window.webContents.capturePage()).toPNG())
+  await window.webContents.executeJavaScript(`document.querySelector('.gw-job__actions [aria-label^="Edit schedule"]').click()`)
   await new Promise(resolve => setTimeout(resolve, 180))
   const editorScreenshot = path.join(outputDir, `gateway-editor-${viewport.label}.png`)
   fs.writeFileSync(editorScreenshot, (await window.webContents.capturePage()).toPNG())
@@ -121,9 +135,6 @@ async function runGatewayWorkspaceChecks(window, { outputDir, viewport }) {
   const cronScreenshot = path.join(outputDir, `gateway-cron-${viewport.label}.png`)
   fs.writeFileSync(cronScreenshot, (await window.webContents.capturePage()).toPNG())
   await window.webContents.executeJavaScript(`(async () => { const pause = ms => new Promise(resolve => setTimeout(resolve, ms)); const dialog = document.querySelector('.gw-cron-editor'); dialog.querySelector('[aria-label="Close dialog"]').click(); for (let n = 0; n < 30 && !dialog.querySelector('.gw-discard'); n++) await pause(30); Array.from(dialog.querySelectorAll('button')).find(button => button.textContent === 'Discard')?.click(); for (let n = 0; n < 30 && document.querySelector('.gw-cron-editor'); n++) await pause(30); if (document.querySelector('.gw-cron-editor')) throw new Error('Schedule editor did not close after discarding changes') })()`)
-  await new Promise(resolve => setTimeout(resolve, 400))
-  const screenshotPath = path.join(outputDir, `gateway-workspace-${viewport.label}.png`)
-  fs.writeFileSync(screenshotPath, (await window.webContents.capturePage()).toPNG())
   const { layout, ...overviewChecks } = overview
   const checks = { ...overviewChecks, ...editor }
   window.destroy()

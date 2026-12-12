@@ -90,7 +90,7 @@
     'roles/discoveryengine.viewer'
     'roles/speech.client'
     'roles/logging.logWriter'
-    'roles/secretmanager.secretAccessor'
+    # deploy.ps1 scopes access to the four individual runtime secrets.
   )
   SecretBindings = @{
     SHOPIFY_WEBHOOK_SECRETS = 'automnia-shopify-webhook-secrets'

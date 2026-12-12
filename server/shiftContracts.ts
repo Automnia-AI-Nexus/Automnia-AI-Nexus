@@ -44,6 +44,8 @@ export type HeartbeatRuntimeDefaults = {
 }
 
 export type StartShiftPayload = {
+  calendar?: boolean
+  timezone?: string
   idempotencyKey?: string
   name: string
   agent?: string

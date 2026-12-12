@@ -26,6 +26,7 @@ type ShiftRoutesOptions = {
   invalidateRuntimeStatusCache: () => void
   isValidAgentId: (agentId: string) => boolean
   listActiveCronJobViews: () => { active: RuntimeCronJobSummary[]; error?: string }
+  readCronRunHistory?: (cronId: string) => Promise<unknown>
   mergeHeartbeatRuntimeDefaults: (
     base: HeartbeatRuntimeDefaults,
     patch?: Partial<HeartbeatRuntimeDefaults>,
@@ -417,6 +418,8 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
   app.post('/api/shifts/start', async (req, res) => {
     const schema = z.object({
+      calendar: z.boolean().optional(),
+      timezone: z.string().min(1).max(100).optional(),
       idempotencyKey: z.string().min(8).max(200).optional(),
       name: z.string().min(1).max(80),
       agent: z.string().min(1).optional(),
@@ -445,6 +448,14 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       }
       const kind = payload.scheduleKind || 'every'
       const schedule = payload.schedule?.trim() || payload.every?.trim()
+      if (payload.timezone) {
+        try { new Intl.DateTimeFormat('en', { timeZone: payload.timezone }) } catch {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['timezone'], message: 'Use a valid time zone' })
+        }
+      }
+      if (payload.calendar && (kind === 'every' || !payload.agent || (kind === 'at' && !(Date.parse(schedule || '') > Date.now())))) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['schedule'], message: 'Choose an agent and a future date or a recurring calendar time' })
+      }
       if (!schedule) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: ['schedule'], message: 'A schedule value is required' })
         return
@@ -490,6 +501,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiSuccess(res, { shift })
     } catch (error) {
       if ((error as { statusCode?: number }).statusCode === 409) return apiFailure(res, 409, 'resource_conflict', error instanceof Error ? error.message : 'Job creation is unconfirmed. Check Runtime Monitor.')
+      if ((error as { statusCode?: number }).statusCode === 422) return apiFailure(res, 422, 'invalid_payload', error instanceof Error ? error.message : 'OpenClaw rejected the scheduled task.')
       if ((error as { statusCode?: number }).statusCode === 403) {
         return apiFailure(res, 403, 'byok_not_allowed', CREDITS_ONLY_MODEL_ACCESS_MESSAGE)
       }
@@ -829,7 +841,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     listedJob?.source === 'system-cron' || cronId.startsWith('system-cron-')
 
   app.post('/api/shifts/stop', async (req, res) => {
-    const schema = z.object({ shiftId: z.string().min(1) })
+    const schema = z.object({ shiftId: z.string().min(1), remove: z.boolean().optional() })
     const parsed = schema.safeParse(req.body)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
     const shift = activeShifts.get(parsed.data.shiftId)
@@ -845,17 +857,21 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'OS system crontab entries are read-only in Control Center')
     }
 
+    const remove = parsed.data.remove === true
+    if (remove && (!listedJob || listedJob.systemOwned)) {
+      return apiFailure(res, 400, 'invalid_payload', 'Only visible user schedules can be deleted.')
+    }
     if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run is being updated. Try again once it finishes.')
     cronMutations.add(cronId)
     try {
       const result = listedJob?.systemOwned
         ? null
-        : await runOpenClaw(['cron', 'disable', cronId], 45000)
+        : await runOpenClaw(['cron', remove ? 'rm' : 'disable', cronId], 45000)
       if (listedJob?.systemOwned) {
         if (!stopSystemOwnedCronJob) throw new Error('System-owned monitor jobs cannot be stopped by this runtime.')
         await stopSystemOwnedCronJob(cronId)
       }
-      if (result && result.code !== 0) {
+      if (result && result.code !== 0 && !/\b(?:automation|cron job) not found\b/i.test(result.stderr + result.stdout)) {
         throw new Error(result.stderr || result.stdout || 'Failed to disable cron job')
       }
       if (shift) {
@@ -1040,6 +1056,19 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       })
     } catch (error) {
       return apiFailure(res, 500, 'shift_operation_failed', 'Failed to list shifts', String(error))
+    }
+  })
+
+  app.get('/api/shifts/runs', async (req, res) => {
+    const parsed = z.string().max(200).safeParse(req.query.cronId)
+    if (!parsed.success || !isValidCronJobId(parsed.data)) return apiFailure(res, 400, 'invalid_payload', 'Invalid schedule ID')
+    const job = listActiveCronJobViews().active.find(entry => entry.cronId === parsed.data)
+    if (!job || job.systemOwned || isReadOnlySystemCron(parsed.data, job)) return apiFailure(res, 404, 'resource_not_found', 'Schedule not found')
+    if (!options.readCronRunHistory) return apiFailure(res, 503, 'shift_operation_failed', 'Gateway history is unavailable')
+    try {
+      return apiSuccess(res, await options.readCronRunHistory(parsed.data))
+    } catch {
+      return apiFailure(res, 502, 'shift_operation_failed', 'Couldn’t load run history')
     }
   })
 

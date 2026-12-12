@@ -3,7 +3,7 @@ import test from 'node:test'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createIdempotentShiftService, ShiftCreationUnconfirmed } from '../server/services/runtime/idempotentShiftService'
+import { createIdempotentShiftService, ShiftCreationRejected, ShiftCreationUnconfirmed } from '../server/services/runtime/idempotentShiftService'
 import type { Shift, StartShiftPayload } from '../server/shiftContracts'
 
 const input: StartShiftPayload = { idempotencyKey: 'request-123', name: 'Research', agent: 'a', message: 'Read the brief', every: '1m' }
@@ -40,6 +40,20 @@ test('a lost acknowledgement reconciles the created cron job without another add
   const service = createIdempotentShiftService(fixture.options)
   assert.equal((await service.create(input)).cronId, 'recovered-cron')
   assert.equal(fixture.count(), 1)
+})
+test('a definitive Gateway rejection leaves the user free to fix the model and save', async (t) => {
+  const fixture = await setup(t)
+  let prepared: StartShiftPayload
+  const service = createIdempotentShiftService({
+    ...fixture.options,
+    prepare: async (request) => { prepared = request; return { shift, args: ['cron', 'add'] } },
+    dispatch: async () => {
+      if (!prepared.model) throw new ShiftCreationRejected('Reconnect the provider or choose another model.')
+      return 'corrected-cron'
+    },
+  })
+  await assert.rejects(service.create(input), ShiftCreationRejected)
+  assert.equal((await service.create({ ...input, model: 'fixture/connected' })).cronId, 'corrected-cron')
 })
 test('an unconfirmed creation remains protected across retries and restart, then recovers', async (t) => {
   const fixture = await setup(t)

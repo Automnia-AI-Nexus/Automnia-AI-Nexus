@@ -63,10 +63,13 @@ test('channel history searches literal text, applies direction and clear cutoffs
       { id: 4, channel: 'webchat', direction: 'inbound', timestamp: '2026-12-09T11:00:00.000Z', message: 'Invoice 50%_ready' },
       { id: 5, channel: 'telegram', direction: 'system', timestamp: '2026-12-09T11:00:00.000Z', message: 'Polling failed', level: 'error' },
       { id: 6, channel: 'telegram', direction: 'system', timestamp: '2026-12-09T11:00:00.000Z', message: 'Listening for messages' },
+      { id: 7, channel: 'telegram', direction: 'inbound', timestamp: '2026-12-09T11:30:00.000Z', message: 'Telegram getUpdates timeout' },
     ]) await store.appendGatewayEvent({ ...entry, stream: 'channel' }, { mirrorJsonl: false })
     assert.deepEqual((await store.readGatewayChannelHistory(50, { channel: 'telegram', direction: 'outbound', query: '50%_', since: '2026-12-09T10:00:00.000Z' })).entries.map(entry => entry.id), [2])
-    assert.deepEqual((await store.readGatewayChannelHistory(50, { direction: 'system' })).entries.map(entry => entry.id), [5])
-    assert.equal((await store.readGatewayChannelHistory(50)).entries.length, 4)
+    assert.deepEqual((await store.readGatewayChannelHistory(50, { direction: 'system' })).entries, [])
+    const page = await store.readGatewayChannelHistory(2)
+    assert.deepEqual(page.entries.map(entry => entry.id), [3, 2])
+    assert.deepEqual((await store.readGatewayChannelHistory(2, { before: page.nextCursor! })).entries.map(entry => entry.id), [1])
   })
 })
 

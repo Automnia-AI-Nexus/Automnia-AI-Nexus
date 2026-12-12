@@ -13,6 +13,20 @@ function edits(count: number): AgentActivityEvent[] {
   return Array.from({ length: count }, (_, index) => ({ id: String(index), type: 'file.writing', label: `Writing src/file${index}.ts`, rawSource: '', timestamp: '', severity: 'info', surface: 'agent', collapsed: false, dedupeKey: String(index), payload: { toolInput: { path: `src/file${index}.ts` } } })) as AgentActivityEvent[]
 }
 
+test('batched edits show each replacement and can hide unchanged lines', () => {
+  const [entry] = edits(1)
+  entry.payload = { toolInput: { path: 'notes.md', edits: [{ oldText: 'same\nold', newText: 'same\nnew' }, { old_string: 'two', new_string: 'three' }] } }
+  const view = render(React.createElement(AgentResponseCodeChanges, { events: [entry] }))
+  const summary = view.container.querySelector('summary')!
+  if (!summary.parentElement?.hasAttribute('open')) fireEvent.click(summary)
+  assert.ok(view.getByText('same'))
+  assert.ok(view.getByText('three'))
+  fireEvent.click(view.getByText('Changes only'))
+  assert.equal(view.queryByText('same'), null)
+  assert.ok(view.getByText('old'))
+  cleanup()
+})
+
 test('short edited-file lists remain visible without a disclosure', () => {
   const view = render(React.createElement(AgentResponseCodeChanges, { events: edits(3) }))
   assert.equal(view.getAllByRole('listitem').length, 3)

@@ -1,0 +1,211 @@
+{% liquid
+  assign pricing_collection = section.settings.collection
+  if pricing_collection == blank
+    assign pricing_collection = collections['automnia-plans-and-refills']
+  endif
+%}
+
+<section class="automnia-pricing" id="automnia-pricing" aria-labelledby="AutomniaPricingHeading-{{ section.id }}">
+  <div class="automnia-pricing__glow" aria-hidden="true"></div>
+  <div class="automnia-pricing__shell">
+    <header class="automnia-pricing__header" data-motion-reveal="pricing-heading">
+      <p class="automnia-pricing__eyebrow"><span></span>{{ section.settings.eyebrow | escape }}</p>
+      <h2 id="AutomniaPricingHeading-{{ section.id }}">{{ section.settings.heading | escape }}</h2>
+      {% if section.settings.text != blank %}
+        <div class="automnia-pricing__intro rte">{{ section.settings.text }}</div>
+      {% endif %}
+    </header>
+
+    {% if pricing_collection != blank and pricing_collection.products_count > 0 %}
+      <div class="automnia-pricing__grid" data-motion-stagger-group="pricing-cards" role="list">
+        {% assign ordered_handles = 'automnia-starter,automnia-pro' | split: ',' %}
+        {% assign rendered_products = 0 %}
+        {% for product_handle in ordered_handles %}
+          {% assign matching_products = pricing_collection.products | where: 'handle', product_handle %}
+          {% assign product = matching_products | first %}
+          {% if product != blank and rendered_products < section.settings.max_products %}
+            {% assign rendered_products = rendered_products | plus: 1 %}
+          {% liquid
+            assign is_recommended = false
+            if product.tags contains 'pro'
+              assign is_recommended = true
+            endif
+
+            assign is_subscription = product.requires_selling_plan
+
+            assign plan_type = product.type | default: 'Automnia AI Nexus'
+            assign plan_copy = product.description | strip_html | strip_newlines | truncate: 175
+            assign is_pro_plan = false
+            assign is_enterprise_plan = false
+            assign is_starter_plan = false
+            assign is_byok_plan = false
+            assign is_refill_plan = false
+            if product.handle == 'automnia-pro'
+              assign is_pro_plan = true
+              assign plan_copy = 'Automnia Pro combines 500,000 hosted tokens (500 credits) each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.'
+            elsif product.handle == 'automnia-enterprise'
+              assign is_enterprise_plan = true
+              assign plan_copy = 'Permanent enterprise access, higher hosted capacity, and hands-on support for ambitious agent workflows.'
+            elsif product.handle == 'automnia-starter'
+              assign is_starter_plan = true
+              assign plan_copy = 'The simplest way to start: managed hosted credits for your first agents, missions, and scheduled workflows.'
+            elsif product.handle == 'automnia-byok'
+              assign is_byok_plan = true
+              assign plan_copy = 'Connect your own supported model provider for permanent, local-first Automnia access with no recurring license fee.'
+            elsif product.handle == 'automnia-credit-refill'
+              assign is_refill_plan = true
+              assign plan_copy = 'Choose a one-time refill. Every $1 adds 10,000 tokens (10 credits) to your account.'
+            endif
+            assign card_label = 'ADD-ON'
+            if is_subscription
+              assign card_label = 'MONTHLY PLAN'
+            elsif is_byok_plan or is_pro_plan or is_enterprise_plan
+              assign card_label = 'ONE-TIME LICENSE'
+            endif
+            assign card_button_label = section.settings.button_label
+            if is_starter_plan
+              assign card_button_label = 'Choose Starter'
+            elsif is_byok_plan
+              assign card_button_label = 'Get BYOK access'
+            elsif is_pro_plan
+              assign card_button_label = 'Choose Pro'
+            elsif is_enterprise_plan
+              assign card_button_label = 'Choose Enterprise'
+            elsif is_refill_plan
+              assign card_button_label = 'Choose a credit pack'
+            endif
+          %}
+          <article class="automnia-pricing__card{% if is_recommended %} automnia-pricing__card--recommended{% endif %}" role="listitem" data-automnia-parallax>
+            {% if is_recommended %}<span class="automnia-pricing__recommended">RECOMMENDED</span>{% endif %}
+            <div class="automnia-pricing__card-head">
+              <span>{{ card_label }}</span>
+            </div>
+            <h3>{{ product.title | escape }}</h3>
+            <p class="automnia-pricing__type">{{ plan_type | escape }}</p>
+            <p class="automnia-pricing__copy">{{ plan_copy | escape }}</p>
+            {% if is_pro_plan or is_starter_plan %}
+              <ul class="automnia-pricing__included" aria-label="Included benefits">
+                {% if is_starter_plan %}
+                  <li>100,000 hosted tokens (100 credits) each month</li>
+                  <li>Managed Automnia model access</li>
+                  <li>No provider API key required</li>
+                  <li>Upgrade or add credits at any time</li>
+                  <li>New features and updates</li>
+                {% else %}
+                  <li>500,000 hosted tokens (500 credits) each month</li>
+                  <li>Everything in Starter</li>
+                  <li>All advanced Automnia capabilities</li>
+                  <li>Access to 200+ specialized agents</li>
+                  <li>Priority routing</li>
+                  <li>Bring your own AI providers, models, and APIs</li>
+                  <li>Early access to new features</li>
+                {% endif %}
+              </ul>
+            {% endif %}
+            <div class="automnia-pricing__price">
+              <strong>{{ product.selected_or_first_available_variant.price | money }}</strong>
+              <span>{% if is_subscription %}per month{% elsif is_refill_plan %}credit pack{% else %}one-time purchase{% endif %}</span>
+            </div>
+            <div class="automnia-pricing__tags" aria-label="Plan highlights">
+              {% if product.tags.size > 0 %}
+                {% assign visible_tags = 0 %}
+                {% for tag in product.tags %}
+                  {% unless tag == 'automnia' or tag == 'subscription' or tag == 'monthly' or tag == 'digital' %}
+                    <span>{{ tag | replace: '-', ' ' | escape }}</span>
+                    {% assign visible_tags = visible_tags | plus: 1 %}
+                    {% if visible_tags == 3 %}{% break %}{% endif %}
+                  {% endunless %}
+                {% endfor %}
+              {% endif %}
+            </div>
+            <a class="automnia-pricing__action" href="{{ product.url }}">
+              {{ card_button_label | escape }} <span aria-hidden="true">→</span>
+            </a>
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="automnia-pricing__empty">Choose a plan collection in the section settings to display your products here.</p>
+    {% endif %}
+
+    <div class="automnia-pricing__footer-note" data-motion-reveal="pricing-note">
+      <span aria-hidden="true">✓</span>
+      <p>{{ section.settings.footer_note | escape }}</p>
+    </div>
+  </div>
+</section>
+
+{% style %}
+  .automnia-pricing { --cyan: #29e0ec; --line: rgba(79,217,228,.27); position: relative; overflow: hidden; padding: clamp(52px, 7vw, 104px) 0; color: #eafcfd; background: #020709; isolation: isolate; }
+  .automnia-pricing::before { content: ''; position: absolute; z-index: -1; inset: 0; background: url('{{ 'automnia-plan-stack.png' | asset_url }}') center 32% / min(1100px, 86vw) auto no-repeat; opacity: .09; mix-blend-mode: screen; pointer-events: none; }
+  .automnia-pricing *, .automnia-pricing *::before, .automnia-pricing *::after { box-sizing: border-box; }
+  .automnia-pricing__glow { position: absolute; z-index: -1; width: min(88vw, 1040px); height: 600px; top: -210px; left: 50%; transform: translateX(-50%); pointer-events: none; background: radial-gradient(ellipse, rgba(25,221,234,.17), transparent 66%); }
+  .automnia-pricing__shell { width: min(1450px, calc(100% - 48px)); margin: 0 auto; }
+  .automnia-pricing__header { max-width: 720px; margin: 0 auto 36px; text-align: center; }
+  .automnia-pricing__eyebrow { display: flex; justify-content: center; align-items: center; gap: 9px; margin: 0 0 12px; color: #91f7fb; font: 700 .68rem/1 var(--font-body--family, Arial, sans-serif); letter-spacing: .16em; }
+  .automnia-pricing__eyebrow span { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 12px var(--cyan); }
+  .automnia-pricing h2 { max-width: 680px; margin: 0 auto; color: #f5fcfd; font: 700 clamp(2.25rem, 4.6vw, 4.6rem)/.98 var(--font-heading--family, Arial, sans-serif); letter-spacing: -.06em; text-wrap: balance; }
+  .automnia-pricing__intro { max-width: 620px; margin: 18px auto 0; color: #aac5c9; font: 400 1rem/1.55 var(--font-body--family, Arial, sans-serif); }
+  .automnia-pricing__intro p { margin: 0; }
+  /* Collapse unused columns so the available plans fill a centered row. */
+  .automnia-pricing__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; align-items: stretch; }
+  .automnia-pricing__card { position: relative; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 11px; background: linear-gradient(145deg, rgba(9,28,34,.98), rgba(2,11,15,.98)); box-shadow: inset 0 1px 0 rgba(195,255,255,.05); transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease; transform-style: preserve-3d; perspective: 1100px; }
+  .automnia-pricing__card:hover { z-index: 1; border-color: var(--cyan); box-shadow: 0 16px 34px rgba(0,0,0,.3), 0 0 27px rgba(41,224,236,.14); }
+  .automnia-pricing__card--recommended { border-color: rgba(41,224,236,.75); background: linear-gradient(145deg, rgba(8,42,49,.98), rgba(2,14,18,.98)); box-shadow: inset 0 1px 0 rgba(205,255,255,.13), 0 0 30px rgba(41,224,236,.08); }
+  .automnia-pricing__recommended { position: absolute; top: 0; right: 0; padding: 7px 10px; border-radius: 0 10px 0 7px; color: #002023; background: var(--cyan); font: 800 .54rem/1 var(--font-body--family, Arial, sans-serif); letter-spacing: .07em; }
+  .automnia-pricing__card-head { min-height: 31px; color: #8ab4ba; font: 700 .58rem/1.1 var(--font-body--family, Arial, sans-serif); letter-spacing: .12em; }
+  .automnia-pricing h3 { min-height: 49px; margin: 18px 0 4px; color: #f4fcfc; font: 700 1.25rem/1.05 var(--font-heading--family, Arial, sans-serif); letter-spacing: -.04em; }
+  .automnia-pricing__type { min-height: 27px; margin: 0; color: var(--cyan); font: 600 .65rem/1.25 var(--font-body--family, Arial, sans-serif); letter-spacing: .04em; }
+  .automnia-pricing__copy { min-height: 94px; margin: 17px 0 0; color: #b6cdd0; font: .86rem/1.52 var(--font-body--family, Arial, sans-serif); }
+  .automnia-pricing__included { display: grid; flex: 1 0 auto; min-height: 220px; gap: 8px; margin: 17px 0 0; padding: 0; list-style: none; }
+  .automnia-pricing__included li { display: flex; gap: 7px; align-items: start; color: #cee5e7; font: .76rem/1.42 var(--font-body--family, Arial, sans-serif); }
+  .automnia-pricing__included li::before { content: '✓'; flex: 0 0 auto; color: var(--cyan); font-weight: 700; }
+  .automnia-pricing__price { margin-top: 22px; padding-top: 17px; border-top: 1px solid rgba(91,223,230,.19); }
+  .automnia-pricing__price strong { display: block; color: #f5fdfe; font: 700 1.44rem/1 var(--font-heading--family, Arial, sans-serif); letter-spacing: -.035em; }
+  .automnia-pricing__price span { display: block; margin-top: 6px; color: #9ab8bc; font: .72rem/1.2 var(--font-body--family, Arial, sans-serif); }
+  .automnia-pricing__tags { min-height: 52px; flex: 0 0 52px; display: flex; flex-wrap: wrap; align-content: start; gap: 5px; margin: 16px 0; }
+  .automnia-pricing__tags span { padding: 5px 7px; border: 1px solid rgba(89,221,229,.25); border-radius: 3px; color: #b8d6d9; font: 600 .55rem/1 var(--font-body--family, Arial, sans-serif); letter-spacing: .015em; text-transform: capitalize; }
+  .automnia-pricing__action { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; padding: 12px 13px; border: 1px solid var(--cyan); border-radius: 5px; color: #e9fcfd; background: rgba(0,12,15,.38); font: 700 .84rem/1 var(--font-body--family, Arial, sans-serif); text-decoration: none; transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+  .automnia-pricing__action:hover { color: #001b1e; background: var(--cyan); box-shadow: 0 0 20px rgba(41,224,236,.24); }
+  .automnia-pricing__action span { font-size: 1rem; }
+  .automnia-pricing__footer-note { display: flex; justify-content: center; gap: 9px; align-items: center; margin-top: 25px; color: #b1c8cb; font: .82rem/1.45 var(--font-body--family, Arial, sans-serif); text-align: center; }
+  .automnia-pricing__footer-note span { width: 19px; height: 19px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid var(--cyan); border-radius: 50%; color: var(--cyan); font: 700 .65rem/1 Arial, sans-serif; } .automnia-pricing__footer-note p { margin: 0; }
+  .automnia-pricing__empty { margin: 35px 0; color: #a9c3c7; text-align: center; }
+  @media (min-width: 761px) and (max-width: 1199px) {
+    .automnia-pricing__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    /* Center an unpaired plan without stretching it wider than its neighbors. */
+    .automnia-pricing__card:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc((100% - 20px) / 2); justify-self: center; }
+  }
+  @media (min-width: 980px) and (max-width: 1199px) {
+    .automnia-pricing__grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .automnia-pricing__grid:has(> :nth-child(3):last-child) > .automnia-pricing__card:last-child { grid-column: auto; width: auto; justify-self: stretch; }
+  }
+  @media (max-width: 760px) { .automnia-pricing { padding-block: 55px; } .automnia-pricing__shell { width: min(100% - 30px, 520px); } .automnia-pricing__header { margin-bottom: 26px; } .automnia-pricing__grid { grid-template-columns: 1fr; gap: 18px; } .automnia-pricing__card { padding: 22px; } .automnia-pricing h3 { min-height: auto; margin-top: 14px; font-size: 1.12rem; } .automnia-pricing__copy { min-height: 0; margin-top: 13px; } .automnia-pricing__type { min-height: 0; } .automnia-pricing__included { min-height: 0; } .automnia-pricing__tags { min-height: 45px; flex-basis: 45px; } }
+  /* Clear plan hierarchy and a stronger purchase target across collection sizes. */
+  .automnia-pricing__card { border-color: rgba(110,227,235,.34); }
+  .automnia-pricing__type { color: #8bf8fa; }
+  .automnia-pricing__action { min-height: 46px; border-radius: 8px; background: linear-gradient(135deg, rgba(0,230,216,.16), rgba(5,32,38,.75)); }
+  .automnia-pricing__action:hover { background: #29e0ec; }
+  .automnia-pricing__action:focus-visible { outline: 3px solid #9af9fc; outline-offset: 3px; }
+{% endstyle %}
+
+{% schema %}
+{
+  "name": "Automnia pricing grid",
+  "tag": "section",
+  "class": "automnia-pricing-section",
+  "settings": [
+    { "type": "text", "id": "eyebrow", "label": "Eyebrow", "default": "Automnia Plans" },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Choose how you want to run Automnia." },
+    { "type": "richtext", "id": "text", "label": "Intro", "default": "<p>Start with managed hosted credits, connect your own model provider, or combine both. Each option clearly shows what is included before you buy.</p>" },
+    { "type": "collection", "id": "collection", "label": "Plan collection" },
+    { "type": "range", "id": "max_products", "label": "Maximum products", "min": 1, "max": 8, "step": 1, "default": 5 },
+    { "type": "text", "id": "button_label", "label": "Button label", "default": "See plan details" },
+    { "type": "text", "id": "footer_note", "label": "Footer note", "default": "Your purchase is ready to link to your Automnia account after payment confirmation." }
+  ],
+  "presets": [
+    { "name": "Automnia pricing grid" }
+  ]
+}
+{% endschema %}

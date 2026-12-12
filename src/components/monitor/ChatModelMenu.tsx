@@ -24,17 +24,22 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
   const [catalog, setCatalog] = useState<AvailableModel[] | null>(null)
   const [showModels, setShowModels] = useState(false)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [thinkingChanged, setThinkingChanged] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const sliderRef = useRef<HTMLInputElement>(null)
   const backButtonRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const creditsOnly = isAutomniaCreditsModelSelectionRoute(license)
   const frontierAllowed = isAutomniaFrontierEligibleTier(license?.tier)
   const selected = creditsOnly ? effectiveModel || AUTOMNIA_DEFAULT_MODEL_ID : model || effectiveModel
   const options = showModels ? mergeSelectedModelOptions(catalog ?? [], [selected], creditsOnly, frontierAllowed) : []
   const provider = creditsOnly ? 'automnia-cloud' : selected ? modelProviderForGrouping(options.find((entry) => entry.id === selected) ?? { id: selected }) : ''
-  const models = options.filter((entry) => modelProviderForGrouping(entry) === provider)
+  const filter = query.trim().toLowerCase()
+  const models = options.filter((entry) => modelProviderForGrouping(entry) === provider &&
+    (!filter || [entry.id, entry.alias, entry.name].some(value => value?.toLowerCase().includes(filter))))
   const sliderIndex = CONSOLE_THINKING_LEVELS.indexOf(thinking)
   const max = CONSOLE_THINKING_LEVELS.length - 1
 
@@ -64,14 +69,14 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !anchor.contains(event.target)) onClose()
+      if (!saving && event.target instanceof Node && !menuRef.current?.contains(event.target) && !anchor.contains(event.target)) onClose()
     }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
-  }, [anchor, onClose])
+  }, [anchor, onClose, saving])
 
   useEffect(() => {
-    const target = showModels ? backButtonRef.current : sliderRef.current
+    const target = showModels ? searchRef.current ?? backButtonRef.current : sliderRef.current
     target?.focus({ preventScroll: true })
   }, [showModels])
 
@@ -84,10 +89,11 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
       if (active) setError(cause instanceof Error ? cause.message : 'Could not load models.')
     })
     return () => { active = false }
-  }, [catalog, provider, showModels])
+  }, [catalog, provider, showModels, attempt])
 
   const changeModelView = (show: boolean) => {
     setError('')
+    setQuery('')
     setShowModels(show)
   }
 
@@ -100,7 +106,7 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
       anchor.focus({ preventScroll: true })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the model.')
-      backButtonRef.current?.focus({ preventScroll: true })
+      requestAnimationFrame(() => backButtonRef.current?.focus({ preventScroll: true }))
     } finally {
       setSaving(false)
     }
@@ -113,7 +119,8 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
           event.preventDefault()
           event.stopPropagation()
           if (saving) return
-          if (showModels) changeModelView(false)
+          if (showModels && query) setQuery('')
+          else if (showModels) changeModelView(false)
           else { onClose(); anchor.focus({ preventScroll: true }) }
         }
         if (event.key === 'Tab') {
@@ -134,15 +141,23 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
           </button>
           <div><strong>Select model</strong>{provider && <span>{modelProviderLabel(provider)}</span>}</div>
         </div>
+        {provider && <input type="search" className="dy-chat-model-menu__search" aria-label="Filter models" placeholder="Search models"
+          ref={searchRef} value={query} disabled={saving} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'ArrowDown' || (event.key === 'Enter' && !event.nativeEvent.isComposing)) {
+              event.preventDefault()
+              menuRef.current?.querySelector<HTMLButtonElement>('.dy-chat-model-menu__list button')?.focus()
+            }
+          }} />}
         <div className="dy-chat-model-menu__list" aria-busy={saving || Boolean(provider && !catalog && !error)}>
           {models.map((entry) => <button type="button" key={entry.id} disabled={saving} aria-pressed={entry.id === selected} onClick={() => void saveModel(entry.id)} title={entry.id}>
             <span>{entry.alias || entry.name || entry.id}</span>{entry.id === selected && <CheckIcon aria-hidden="true" weight="bold" />}
           </button>)}
           {!provider && <p className="dy-chat-model-menu__note">Choose a model provider in Agent Settings to see its models here.</p>}
           {provider && !catalog && !error && <p role="status" className="dy-chat-model-menu__note">Loading models…</p>}
-          {catalog && !models.length && <p className="dy-chat-model-menu__note">No models available for {modelProviderLabel(provider)}.</p>}
+          {catalog && !models.length && <p className="dy-chat-model-menu__note">{filter ? 'No matching models.' : 'No models available.'}</p>}
         </div>
-        {error && <p role="alert" className="dy-chat-model-menu__error">{error}</p>}
+        {error && <p role="alert" className="dy-chat-model-menu__error">{error} {!catalog && <button type="button" onClick={() => { setError(''); setAttempt(n => n + 1) }}>Retry</button>}</p>}
       </> : <>
         <div className="dy-chat-model-menu__thinking">
           <label htmlFor={`${id}-thinking`}>Thinking level</label>

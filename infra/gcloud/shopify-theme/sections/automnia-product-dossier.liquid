@@ -1,0 +1,546 @@
+{% style %}
+  .automnia-dossier-hero {
+    position: relative;
+    padding: clamp(36px, 5vw, 64px) 0 clamp(48px, 6vw, 80px);
+    background: #020709;
+    color: #f4f9fa;
+    overflow: hidden;
+  }
+  .automnia-dossier-shell {
+    width: min(1200px, calc(100% - 32px));
+    margin: 0 auto;
+  }
+  .automnia-dossier-top-header {
+    margin-bottom: clamp(24px, 4vw, 36px);
+  }
+  .automnia-dossier-top-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(0, 230, 216, 0.12);
+    border: 1px solid rgba(0, 230, 216, 0.4);
+    color: #00e6d8;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin-bottom: 12px;
+  }
+  .automnia-dossier-top-title {
+    font-size: clamp(2rem, 4vw, 3.2rem);
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
+    margin-bottom: 10px;
+  }
+  .automnia-dossier-top-subtitle {
+    font-size: clamp(1rem, 1.6vw, 1.15rem);
+    color: #9cb3be;
+    line-height: 1.5;
+    max-width: 720px;
+  }
+  .automnia-dossier-card {
+    background: #080d12;
+    border: 1px solid rgba(0, 230, 216, 0.35);
+    border-radius: 24px;
+    padding: clamp(24px, 4vw, 44px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 30px rgba(0, 230, 216, 0.08);
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: clamp(24px, 4vw, 48px);
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .automnia-dossier-card::before {
+    content: '';
+    position: absolute;
+    top: -100px;
+    right: -100px;
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(0, 230, 216, 0.15) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  @media (max-width: 900px) {
+    .automnia-dossier-card {
+      grid-template-columns: 1fr;
+    }
+  }
+  .automnia-dossier-sub-badge {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #00e6d8;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .automnia-dossier-prod-name {
+    font-size: clamp(2rem, 3.2vw, 2.6rem);
+    font-weight: 800;
+    color: #ffffff;
+    margin-bottom: 12px;
+    letter-spacing: -0.02em;
+  }
+  .automnia-dossier-prod-desc {
+    font-size: 1rem;
+    color: #a0b4bf;
+    line-height: 1.6;
+    margin-bottom: 24px;
+  }
+  .automnia-dossier-price-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 28px;
+  }
+  .automnia-dossier-price {
+    font-size: clamp(2.2rem, 4vw, 3rem);
+    font-weight: 900;
+    color: #00e6d8;
+    text-shadow: 0 0 20px rgba(0, 230, 216, 0.4);
+  }
+  .automnia-dossier-period {
+    font-size: 1rem;
+    color: #8da3af;
+    font-weight: 500;
+  }
+  .automnia-pack-select {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    border: 1px solid rgba(91,223,230,.45);
+    background: #0c1928;
+    color: #f5fdfe;
+    font: inherit;
+    font-size: 1rem;
+    padding: 12px;
+    border-radius: 10px;
+    margin: 8px 0 16px;
+  }
+  .automnia-pack-select:focus-visible { outline: 2px solid #2efce6; outline-offset: 3px; }
+
+  .automnia-dossier-buy-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .automnia-qty-picker {
+    display: inline-flex;
+    align-items: center;
+    background: #04080b;
+    border: 1px solid rgba(0, 230, 216, 0.3);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.5);
+  }
+  .automnia-qty-btn {
+    width: 38px;
+    height: 38px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #f4f9fa;
+    font-size: 1.3rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .automnia-qty-btn:hover {
+    background: #00e6d8;
+    color: #020709;
+    box-shadow: 0 0 12px rgba(0, 230, 216, 0.5);
+  }
+  .automnia-qty-val {
+    width: 48px;
+    text-align: center;
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: #ffffff;
+    border: none;
+    background: transparent;
+  }
+  .automnia-add-to-cart-btn {
+    flex: 1;
+    min-width: 220px;
+    padding: 16px 32px;
+    background: linear-gradient(135deg, #00e6d8 0%, #00b4d8 100%);
+    color: #020709;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 0 24px rgba(0, 230, 216, 0.45);
+    text-decoration: none;
+  }
+  .automnia-add-to-cart-btn:hover {
+    background: linear-gradient(135deg, #5ff9f0 0%, #00e6d8 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 0 36px rgba(0, 230, 216, 0.75);
+  }
+  .automnia-dossier-features-box {
+    background: rgba(4, 8, 11, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+  }
+  .automnia-dossier-features-title {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #00e6d8;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .automnia-dossier-features-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .automnia-dossier-features-list li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.95rem;
+    color: #d8e8ee;
+    line-height: 1.4;
+  }
+  .automnia-dossier-features-list li::before {
+    content: '✓';
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(0, 230, 216, 0.15);
+    border: 1px solid rgba(0, 230, 216, 0.4);
+    color: #00e6d8;
+    font-size: 0.8rem;
+    font-weight: 900;
+    flex-shrink: 0;
+  }
+  .automnia-dossier-purchase-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 15px 0 0;
+    color: #9fb8be;
+    font-size: .82rem;
+    line-height: 1.45;
+  }
+  .automnia-dossier-purchase-note::before {
+    content: '✓';
+    color: #00e6d8;
+    font-weight: 900;
+  }
+  .automnia-add-to-cart-btn:focus-visible,
+  .automnia-qty-btn:focus-visible { outline: 3px solid #9af9fc; outline-offset: 3px; }
+  .automnia-add-to-cart-btn:disabled { cursor: not-allowed; filter: grayscale(.6); opacity: .55; box-shadow: none; }
+{% endstyle %}
+
+{% liquid
+  assign clean_title = product.title | default: 'Automnia' | remove: 'Runtime' | remove: 'runtime'
+  assign is_starter_plan = false
+  assign is_byok_plan = false
+  assign is_pro_plan = false
+  assign is_enterprise_plan = false
+  assign is_refill_plan = false
+  if product.handle contains 'starter' or clean_title contains 'Starter'
+    assign is_starter_plan = true
+  elsif product.handle contains 'byok' or clean_title contains 'BYOK'
+    assign is_byok_plan = true
+  elsif product.handle contains 'enterprise' or clean_title contains 'Enterprise'
+    assign is_enterprise_plan = true
+  elsif product.handle contains 'pro' or clean_title contains 'Pro'
+    assign is_pro_plan = true
+  elsif product.handle contains 'refill' or product.handle contains 'credit'
+    assign is_refill_plan = true
+  endif
+
+  assign purchase_type = 'Software license'
+  assign selected_pack = product.selected_or_first_available_variant
+  unless selected_pack.available
+    assign selected_pack = product.first_available_variant
+  endunless
+  assign price_period = 'one-time purchase'
+  if is_starter_plan or is_pro_plan
+    assign purchase_type = 'Monthly plan'
+    assign price_period = 'per month'
+  elsif is_byok_plan
+    assign purchase_type = 'One-time BYOK license'
+  elsif is_refill_plan
+    assign purchase_type = 'Hosted credit add-on'
+    assign price_period = 'credit pack'
+  endif
+%}
+
+<section class="automnia-dossier-hero" id="ProductDossier-{{ section.id }}">
+  <div class="automnia-dossier-shell">
+
+    <!-- Top Header -->
+    <header class="automnia-dossier-top-header">
+      <a href="{{ routes.root_url }}#automnia-pricing" class="automnia-dossier-top-subtitle">← Compare plans</a>
+    </header>
+
+    <!-- Main Entitlement Card -->
+    <div class="automnia-dossier-card">
+      <div>
+        <span class="automnia-dossier-sub-badge">{{ purchase_type }}</span>
+
+        <h1 class="automnia-dossier-prod-name">{{ clean_title }}</h1>
+
+        <p class="automnia-dossier-prod-desc">
+          {% if is_enterprise_plan %}
+            Permanent enterprise access, high hosted capacity, and hands-on support for ambitious agent workflows.
+          {% elsif is_pro_plan %}
+            Automnia Pro combines 500,000 hosted tokens (500 credits) each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.
+          {% elsif is_starter_plan %}
+            Start with managed model access and 100,000 hosted tokens (100 credits) each month—no provider API key required.
+          {% elsif is_byok_plan %}
+            Connect your own supported model provider for permanent, local-first Automnia access with no recurring license fee.
+          {% elsif is_refill_plan %}
+            Every $1 adds 10,000 tokens (10 credits). Use your Automnia account email at checkout.
+          {% else %}
+            {{ product.description | default: 'A clear way to add Automnia access or capacity to your account.' | strip_html }}
+          {% endif %}
+        </p>
+
+        <div class="automnia-dossier-price-wrap">
+          <span class="automnia-dossier-price" aria-live="polite">{{ selected_pack.price | money }}</span>
+          <span class="automnia-dossier-period">{{ price_period }}</span>
+        </div>
+
+        <!-- Add To Cart Form -->
+        {% form 'product', product, id: 'product-form-dossier' %}
+          {% if is_refill_plan %}
+            <label for="AutomniaPack">Refill amount</label>
+            <select id="AutomniaPack" class="automnia-pack-select" name="id" required>
+              {% assign packs = product.variants | sort: 'price' %}
+              {% for pack in packs %}
+                {% if pack.available %}
+                  <option value="{{ pack.id }}" data-price="{{ pack.price | money | escape }}"{% if pack.id == selected_pack.id %} selected{% endif %}>{{ pack.title | escape }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          {% else %}
+            <input type="hidden" name="id" value="{{ selected_pack.id }}">
+          {% endif %}
+          {%- liquid
+            assign trial_selling_plan = blank
+            assign monthly_selling_plan = blank
+            if product.requires_selling_plan
+            for selling_plan_group in product.selling_plan_groups
+              for selling_plan in selling_plan_group.selling_plans
+                  assign plan_name_downcase = selling_plan.name | downcase
+                  if plan_name_downcase contains 'trial' or plan_name_downcase contains 'free'
+                    assign trial_selling_plan = selling_plan
+                  elsif plan_name_downcase contains 'monthly subscription'
+                    assign monthly_selling_plan = selling_plan
+                  elsif monthly_selling_plan == blank
+                    assign monthly_selling_plan = selling_plan
+                  endif
+                endfor
+              endfor
+            endif
+            if monthly_selling_plan == blank
+              assign fallback_selling_plan = product.selected_or_first_available_variant.selling_plan_allocations.first.selling_plan
+              if fallback_selling_plan != blank
+                assign monthly_selling_plan = fallback_selling_plan
+              endif
+            endif
+            assign selected_selling_plan = trial_selling_plan | default: monthly_selling_plan
+          -%}
+          {% if selected_selling_plan != blank %}
+            <fieldset class="automnia-selling-plan-options">
+              {% if trial_selling_plan != blank %}
+                <label>
+                  <input type="radio" name="selling_plan" value="{{ trial_selling_plan.id }}" checked>
+                  {{ trial_selling_plan.name }}
+                </label>
+              {% endif %}
+              {% if monthly_selling_plan != blank %}
+                {% if trial_selling_plan == blank or monthly_selling_plan.id != selected_selling_plan.id %}
+                  <label>
+                    <input type="radio" name="selling_plan" value="{{ monthly_selling_plan.id }}"{% if trial_selling_plan == blank %} checked{% endif %}>
+                    Monthly subscription
+                  </label>
+                {% endif %}
+              {% endif %}
+            </fieldset>
+          {% endif %}
+
+          <div class="automnia-dossier-buy-row">
+            {% if is_refill_plan %}
+            <div class="automnia-qty-picker">
+              <button type="button" class="automnia-qty-btn" aria-label="Decrease quantity" onclick="let q = document.getElementById('DossierQty'); if(parseInt(q.value) > 1) q.value = parseInt(q.value) - 1;">−</button>
+              <input type="number" id="DossierQty" name="quantity" value="1" min="1" class="automnia-qty-val" aria-label="Quantity" readonly>
+              <button type="button" class="automnia-qty-btn" aria-label="Increase quantity" onclick="let q = document.getElementById('DossierQty'); q.value = parseInt(q.value) + 1;">+</button>
+            </div>
+
+            {% endif %}
+            <button type="submit" class="automnia-add-to-cart-btn"{% unless product.available %} disabled{% endunless %}>
+              <span>{% if product.available %}Add {{ clean_title }} to cart{% else %}Currently unavailable{% endif %}</span>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        {% endform %}
+        <p class="automnia-dossier-purchase-note">After payment, check your checkout email for your license key, sign-in instructions and private installer link.</p>
+      </div>
+
+      <!-- Right Entitlement Details Box with Exact Specific Perks -->
+      <div class="automnia-dossier-features-box">
+        <div class="automnia-dossier-features-title">What’s included</div>
+        <ul class="automnia-dossier-features-list">
+          {% if is_enterprise_plan %}
+            <li>Connect your own supported model provider</li>
+            <li>10,000,000 hosted AI credits included</li>
+            <li>Permanent Automnia access</li>
+            <li>New features and updates</li>
+            <li>Access to the Agent Store</li>
+            <li>24/7 agent support</li>
+            <li>Additional enterprise perks</li>
+            <li>White-glove service</li>
+            <li>Test the latest features early</li>
+          {% elsif is_pro_plan %}
+            <li>500,000 hosted tokens (500 credits) each month</li>
+            <li>Everything in Starter</li>
+            <li>All advanced Automnia capabilities</li>
+            <li>Access to 200+ specialized agents</li>
+            <li>Priority routing</li>
+            <li>Bring your own AI providers, models, and APIs</li>
+            <li>Early access to new features</li>
+          {% elsif is_starter_plan %}
+            <li>100,000 hosted tokens (100 credits) each month</li>
+            <li>Managed Automnia model access</li>
+            <li>No provider API key required</li>
+            <li>Upgrade or add credits at any time</li>
+            <li>New features and updates</li>
+          {% elsif is_byok_plan %}
+            <li>Connect a supported provider API key</li>
+            <li>Permanent local-first access</li>
+            <li>Your provider bills model usage directly</li>
+            <li>No hosted credits included</li>
+            <li>No recurring Automnia license fee</li>
+          {% elsif is_refill_plan %}
+            <li>Hosted credits added to your existing account</li>
+            <li>Credits pool with purchases using the same verified email</li>
+            <li>Automatic account update after payment confirmation</li>
+            <li>Digital delivery—nothing is shipped</li>
+          {% else %}
+            <li>Digital Automnia access</li>
+            <li>Automatic account linking after payment confirmation</li>
+            <li>New features and updates where included</li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Product Entitlement Hero",
+  "tag": "section",
+  "class": "automnia-product-dossier-section",
+  "settings": [],
+  "presets": [
+    {
+      "name": "Product Entitlement Hero"
+    }
+  ]
+}
+{% endschema %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const form = document.getElementById('product-form-dossier');
+  if (!form) return;
+
+  const pack = form.querySelector('#AutomniaPack');
+  if (pack) {
+    const price = form.closest('.automnia-dossier-hero').querySelector('.automnia-dossier-price');
+    pack.addEventListener('change', () => {
+      price.textContent = pack.selectedOptions[0].dataset.price;
+      const url = new URL(window.location.href);
+      url.searchParams.set('variant', pack.value);
+      history.replaceState(history.state, '', url);
+    });
+  }
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    const btn = form.querySelector('.automnia-add-to-cart-btn');
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    const originalText = btn ? btn.innerHTML : 'Add to Cart';
+
+    if (btn) {
+      btn.innerHTML = '<span>Adding...</span>';
+      btn.style.opacity = '0.7';
+    }
+
+    const variantId = form.querySelector('[name="id"]').value;
+    const sellingPlan = form.querySelector('input[name="selling_plan"]:checked, input[type="hidden"][name="selling_plan"]')?.value;
+    const qtyInput = document.getElementById('DossierQty');
+    const quantity = qtyInput ? parseInt(qtyInput.value) || 1 : 1;
+    const lineItem = { id: variantId, quantity: quantity };
+    if (sellingPlan) lineItem.selling_plan = sellingPlan;
+
+    fetch(window.Shopify.routes.root + 'cart/add.js', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify(lineItem)
+    })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error('Network response was not ok');
+      }
+      return response.json();
+    })
+    .then(data => {
+      if (btn) {
+        btn.innerHTML = '<span>Added! ✓</span>';
+        btn.style.background = '#34d399';
+        btn.style.opacity = '1';
+      }
+      // Redirect to cart page
+      setTimeout(function() {
+        window.location.href = window.Shopify.routes.root + 'cart';
+      }, 400);
+    })
+    .catch(error => {
+      console.error('Error adding to cart:', error);
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = '<span>Unable to add. Please try again.</span>';
+        btn.style.opacity = '1';
+        setTimeout(function() { btn.innerHTML = originalText; }, 2200);
+      }
+    });
+  });
+});
+</script>

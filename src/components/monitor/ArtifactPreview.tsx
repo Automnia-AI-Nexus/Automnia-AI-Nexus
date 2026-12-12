@@ -6,6 +6,7 @@ import { Dialog } from '../ui/Dialog'
 import { artifactName, artifactReference, type ArtifactReference } from './artifactReference'
 import { HighlightedCode } from './HighlightedCode'
 import { ArtifactAgentContext } from './artifactContext'
+import { CopyChatImage } from './CopyChatImage'
 import './artifact-preview.css'
 
 const PdfPreview = lazy(() => import('./PdfPreview'))
@@ -83,7 +84,7 @@ function ArtifactContents({ agentId, reference }: { agentId: string; reference: 
     </div>
     {error && <p className="dy-artifact-preview__error" role="alert">{error}</p>}
     {!preview && !error && <p role="status">Loading preview…</p>}
-    {preview?.type === 'image' && <img className="dy-artifact-preview__image" src={preview.url} alt={name} />}
+    {preview?.type === 'image' && <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={preview.url} alt={name} /><CopyChatImage source={preview.url} /></span>}
     {preview?.type === 'pdf' && <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfPreview bytes={preview.bytes} /></Suspense>}
     {preview?.type === 'text' && <pre className="dy-artifact-preview__text" tabIndex={0}><HighlightedCode text={preview.text} language={name} /></pre>}
   </div>
@@ -134,11 +135,11 @@ export function InlineArtifactImage({ path, alt }: { path: string; alt: string }
   if (failed || (!remote && (!agentId || !reference))) return <span className="dy-artifact-image__status">Image unavailable · {agentId && reference ? <ArtifactLink path={path} agentId={agentId}>{label}</ArtifactLink> : label}</span>
   if (!source) return <span className="dy-artifact-image__status" role="status">Loading image · {label}…</span>
   return <span className="dy-artifact-image">
-    <button type="button" className="dy-artifact-image__button" aria-label={`Preview image ${label}`} onClick={() => setOpen(true)}>
+    <span className="dy-chat-image-frame"><button type="button" className="dy-artifact-image__button" aria-label={`Preview image ${label}`} onClick={() => setOpen(true)}>
       <img src={source} alt={label} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-    </button>
+    </button><CopyChatImage source={source} /></span>
     <Dialog open={open} onClose={() => setOpen(false)} title={label} className="dy-artifact-dialog">
-      {remote ? <img className="dy-artifact-preview__image" src={source} alt={label} referrerPolicy="no-referrer" /> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} /> : null}
+      {remote ? <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={source} alt={label} referrerPolicy="no-referrer" /><CopyChatImage source={source} /></span> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} /> : null}
     </Dialog>
   </span>
 }
