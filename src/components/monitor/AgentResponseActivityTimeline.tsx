@@ -28,6 +28,15 @@ const noEvents: AgentActivityEvent[] = []
 const noProgress: string[] = []
 const stateLabels = { failed: 'Failed', done: 'Completed', cancelled: 'Cancelled', skipped: 'Skipped', pending: 'Waiting', unresolved: 'Unresolved', running: 'Running', unconfirmed: 'No result' }
 
+// The status column carries the tense, including failed or cancelled work.
+const stepLabels: Record<string, string> = {
+  'Executing command': 'Command', 'Waiting for approval': 'Approval',
+  'Reading file': 'Read file', 'Writing file': 'Write file', 'Editing file': 'Edit file',
+  'Removing file': 'Remove file', 'Working on file': 'File',
+  'Navigating browser': 'Navigate', 'Reading page': 'Read page',
+  'Interacting with browser': 'Page action', 'Using browser': 'Browser', 'Working with a tool': 'Tool',
+}
+
 function workState(item: WorkItem, kind: WorkGroup['kind'], streaming: boolean) {
   if (item.failed) return 'failed'
   if (item.outcome === 'cancelled' || item.outcome === 'skipped') return item.outcome
@@ -40,23 +49,26 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
   const [rawOpen, setRawOpen] = useState(false)
   const subject = item.command || item.target
   const state = workState(item, kind, streaming)
+  const label = stepLabels[item.action] || item.action.replace(/^Using /, '')
   const DetailIcon = workIcons[kind]
   const StateIcon = state === 'failed' ? WarningCircleIcon : state === 'done' ? CheckCircleIcon : DetailIcon
   const input = open && item.input ? formatToolInput(item.input, item.command) : ''
-  const output = open && item.output ? formatToolOutput(item.output) : null
+  const output = useMemo(() => open && item.output ? formatToolOutput(item.output) : null, [open, item.output])
+  const duration = item.finishedAt ? workDuration(Date.parse(item.finishedAt) - Date.parse(item.timestamp)) : ''
   const hasDetails = Boolean(item.command || item.output || input)
   const imagePaths = useMemo(() => viewedImagePaths(item), [item])
   return <><details className="dy-work-step" data-status={state} open={open} onToggle={(event) => onOpenChange(item.id, event.currentTarget.open)}>
     <summary>
       <StateIcon className="dy-work-step__icon" aria-hidden="true" />
       <span className="dy-work-step__identity">
-        <span className="dy-work-step__label" title={item.action}>{item.action}</span>
+        <span className="dy-work-step__label" title={label}>{label}</span>
         {subject && <code className="dy-work-step__command" title={subject}>{subject}</code>}
       </span>
       <span className="dy-work-step__status" title={stateLabels[state]}>{stateLabels[state]}</span>
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
     {open && <div className="dy-work-step__content">
+      {duration && <div className="dy-work-step__meta"><span>{stateLabels[state]} in {duration}</span></div>}
       {item.description && (!subject || !hasDetails) && <p className="dy-work-step__description">{item.description}</p>}
       {(item.command || input || output) && <div className="dy-work-transcript">
         {item.command && <ResponseCodeBlock label="Command" text={item.command} />}
@@ -99,7 +111,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       for (const item of part.group.items) {
         count++
         if (!item.finished) active++
-        if (item.outcome === 'failed') failed++
+        if (item.failed || item.outcome === 'failed') failed++
       }
     }
     return { count, active, failed, latestCommentary }
@@ -124,10 +136,10 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
         <span className="dy-work-timeline__current-text" aria-hidden={streaming || undefined}>{animatedStatus.text}</span>
         {streaming && animatedStatus.typing && <span className="dy-work-timeline__typing-caret" aria-hidden="true" />}
       </span>
-      {!!count && (!streaming || open) && <span className="dy-work-timeline__metrics">
+      {!!count && (!streaming || open || failed > 0) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
-        {!streaming && failed > 0 && <span className="dy-work-timeline__failed">{failed} failed</span>}
+        {failed > 0 && <span className="dy-work-timeline__failed">{failed} failed</span>}
       </span>}
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
@@ -137,7 +149,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
         if (part.kind === 'reasoning') return <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete} truncated={part.truncated} />
         const GroupIcon = workIcons[part.group.kind]
         return <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
-          <h3 className="dy-work-group__heading"><GroupIcon aria-hidden="true" />{groupLabels[part.group.kind]}<span className="dy-work-group__count">{part.group.items.length} {part.group.items.length === 1 ? 'step' : 'steps'}</span></h3>
+          <h3 className="dy-work-group__heading"><GroupIcon aria-hidden="true" />{groupLabels[part.group.kind]}{part.group.items.length > 1 && <span className="dy-work-group__count">{part.group.items.length} steps</span>}</h3>
           <ol className="dy-work-group__list">
             {part.group.items.map((item) => <li key={item.id}><WorkStep item={item} kind={part.group.kind} streaming={streaming} open={Boolean(expandedSteps[item.id])} onOpenChange={onStepOpenChange} /></li>)}
           </ol>

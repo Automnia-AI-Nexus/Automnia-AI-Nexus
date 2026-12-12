@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
-import { dedupeCssDeclarations, scaleUiCssDimensions } from './scripts/cssOptimization'
+import { dedupeCssDeclarations, groupThemeRules, scaleUiCssDimensions } from './scripts/cssOptimization'
 
 const apiTarget = process.env.VITE_CONTROL_CENTER_API_TARGET
   || process.env.CONTROL_CENTER_API_TARGET
@@ -14,9 +14,10 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_CONTROL_CENTER_API_TARGET': JSON.stringify(apiTarget),
   },
+  build: { cssTarget: ['chrome120', 'edge120', 'firefox121', 'safari17.2'] },
   css: {
     postcss: {
-      plugins: [tailwindcss({ config: './tailwind.config.js' }), autoprefixer(), dedupeCssDeclarations(), scaleUiCssDimensions(0.8)],
+      plugins: [tailwindcss({ config: './tailwind.config.js' }), autoprefixer({ overrideBrowserslist: ['Chrome >= 120', 'Edge >= 120', 'Firefox >= 121', 'Safari >= 17.2'] }), dedupeCssDeclarations(), scaleUiCssDimensions(0.8), groupThemeRules()],
     },
   },
   server: {

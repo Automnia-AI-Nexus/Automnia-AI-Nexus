@@ -42,14 +42,16 @@ await build({
 async function run() {
   const { app, BrowserWindow } = require('electron')
   const { createServer } = require('node:http')
-  const { readFileSync, readdirSync, writeFileSync } = require('node:fs')
+  const { readFileSync, writeFileSync } = require('node:fs')
   const assert = require('node:assert/strict')
   const path = require('node:path')
   const output = process.env.AUTOMNIA_RECRUIT_OUTPUT
   app.setPath('userData', path.join(output, 'profile'))
   await app.whenReady()
-  const assets = path.join(process.cwd(), 'dist/assets')
-  const theme = readdirSync(assets).find(name => /^index-.*\.css$/.test(name))
+  const dist = path.resolve(process.env.AUTOMNIA_UI_SMOKE_DIST_DIR || 'dist')
+  const assets = path.join(dist, 'assets')
+  const theme = readFileSync(path.join(dist,'index.html'),'utf8').match(/href="\/assets\/(index-[^"]+\.css)"/)?.[1]
+  assert.ok(theme, 'Missing production entry stylesheet')
   const swift = 'automnia-cloud/gemini-3.8-flash'
   const template = (id, name, division, role) => ({
     id, slug: id, name, division, divisionLabel: division, description: role, color: '#a8dcca', relativePath: id+'.md',
@@ -82,7 +84,7 @@ async function run() {
       res.setHeader('Content-Type','text/html')
       return res.end('<html class="dui-pro-overhaul dui-cohesive-ui"><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-eval\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\' data:; img-src \'self\' data: blob:"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/fixture.css"><style>body{background:#171e20;color:#e8efeb}.fixture-workspace{padding:36px;font-family:sans-serif}.fixture-workspace span{color:#a8dcca;font-size:10px;letter-spacing:.15em}.fixture-workspace h1{font-size:24px;font-weight:500}</style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>')
     }
-    if (req.url.startsWith('/assets/')) return res.end(readFileSync(path.join(process.cwd(),'dist',req.url)))
+    if (req.url.startsWith('/assets/')) return res.end(readFileSync(path.join(dist,req.url)))
     if (req.url.startsWith('/icons/')) return res.end(readFileSync(path.join(process.cwd(),'public',req.url)))
     const file = req.url === '/theme.css' ? path.join(assets,theme) : path.join(output,req.url === '/fixture.css' ? 'fixture.css' : 'fixture.js')
     res.setHeader('Content-Type',file.endsWith('.css')?'text/css':'text/javascript');res.end(readFileSync(file))
@@ -106,10 +108,10 @@ async function run() {
     assert.ok(await js("!!document.querySelector('[data-recruit-design=guided]')"))
     await wait(1000);await shot('01-templates-desktop.png')
     await click('[data-template-id="content-strategist"]')
-    await until("document.querySelector('.dui-recruit-guide__identity strong').textContent==='Content strategist'")
+    await until("document.querySelector('.dui-recruit-guide__identity strong > [aria-hidden=true]')?.textContent==='Content strategist'")
     await js("[...document.querySelectorAll('.dui-recruit-category-chips button')].find(e=>e.textContent.includes('Engineering')).click()")
     await wait()
-    assert.equal(await js("document.querySelector('.dui-recruit-guide__identity strong').textContent"),'Content strategist','Browsing categories keeps the chosen template')
+    assert.equal(await js("document.querySelector('.dui-recruit-guide__identity strong > [aria-hidden=true]').textContent"),'Content strategist','Browsing categories keeps the chosen template')
     await click('.dui-recruit-template-card-blank')
     assert.equal(await js("document.querySelector('.dui-recruit-guide__identity strong').textContent"),'Your agent','Starting from scratch clears the previous persona')
     await click('.dui-recruit-primary');await step(2)

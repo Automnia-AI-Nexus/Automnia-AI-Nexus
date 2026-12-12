@@ -1,3 +1,4 @@
+import { createChannelWork, workLabel } from './channelWork'
 import { createHash } from 'node:crypto'
 import { promises as nodeFs } from 'node:fs'
 import path from 'node:path'
@@ -52,7 +53,7 @@ function telegramSignal(line: string) {
     return {
       run, phase,
       agentId: typeof agentId === 'string' && /^[a-z0-9-]{1,80}$/u.test(agentId) ? agentId : '',
-      label: typeof label === 'string' && /^(?:Using [a-z0-9_.:-]{1,65}|Running a tool)$/iu.test(label) ? label : 'Preparing a response',
+      label: workLabel(label),
     }
   } catch { return null }
 }
@@ -131,9 +132,9 @@ function nestedMetaStringField(value: Record<string, unknown>, key: string) {
 }
 
 export function createGatewayLogService(options: GatewayLogServiceOptions) {
-  const telegramWorking = new Map<string, { run: string; agentId: string; label: string; updatedAt: number }>()
   const fs = options.filesystem ?? nodeFs
   const nowMs = options.now ?? (() => Date.now())
+  const channelWork = createChannelWork(nowMs)
   const logLimit = options.logLimit ?? 180
   const externalLogCacheMs = options.externalLogCacheMs ?? Math.max(
     500,
@@ -1203,19 +1204,11 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   }
 
   function pushGatewayLog(stream: GatewayLogEntry['stream'], message: string, level?: string) {
-    if (stream === 'lifecycle' && /^(?:process exited|starting OpenClaw gateway)/.test(message)) telegramWorking.clear()
+    if (stream === 'lifecycle' && /^(?:process exited|starting OpenClaw gateway)/.test(message)) channelWork.clear()
     for (const { line, display } of visibleGatewayLogSegments(message)) {
       const signal = telegramSignal(line)
       if (signal) {
-        if (signal.phase === 'received' || signal.phase === 'working') {
-          if (!telegramWorking.has(signal.run) && telegramWorking.size >= 50) {
-            const oldest = telegramWorking.keys().next().value
-            if (oldest) telegramWorking.delete(oldest)
-          }
-          const agentId = signal.agentId || telegramWorking.get(signal.run)?.agentId || ''
-          telegramWorking.delete(signal.run)
-          telegramWorking.set(signal.run, { run: signal.run, agentId, label: signal.label, updatedAt: nowMs() })
-        } else telegramWorking.delete(signal.run)
+        channelWork.telegram(signal)
         const entry = telegramReceipt(signal, new Date(nowMs()).toISOString(), ++gatewayLogSeq)
         if (entry) {
           gatewayLogs.unshift(entry)
@@ -1285,6 +1278,7 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
       gatewayLogs: gatewayLogs.length,
       gatewayLogTailSnapshots: gatewayLogTailSnapshots.size,
     }
+    channelWork.clear()
     gatewayLogs.length = 0
     gatewayLogTailSnapshots.clear()
     externalGatewayLogCache = null
@@ -1300,11 +1294,8 @@ export function createGatewayLogService(options: GatewayLogServiceOptions) {
   }
 
   return {
-    getTelegramWorking: () => {
-      const cutoff = nowMs() - 60 * 60_000
-      for (const [run, item] of telegramWorking) if (item.updatedAt < cutoff) telegramWorking.delete(run)
-      return [...telegramWorking.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8)
-    },
+    getTelegramWorking: () => channelWork.list('telegram'),
+    channelWork,
     clearRuntimeMonitorHistory,
     compactGatewayLogMessage,
     dedupeGatewayLogEntries,

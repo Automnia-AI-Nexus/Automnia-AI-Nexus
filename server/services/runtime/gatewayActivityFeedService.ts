@@ -1,3 +1,4 @@
+import type { ChannelWork } from '../gateway/channelWork'
 import type { GatewayLogEntry } from '../gateway/gatewayLogService'
 import type { GatewayChannelHistoryPage, GatewayChannelHistoryQuery } from './gatewayChannelHistory'
 
@@ -12,7 +13,7 @@ export type GatewayActivityFeed = {
   storage: 'durable-ledger'
   entries: GatewayLogEntry[]
   nextCursor?: string | null
-  working?: Array<{ run: string; agentId: string; label: string; updatedAt: number }>
+  working?: ChannelWork[]
 }
 
 export type GatewayActivityFeedServiceOptions = {
@@ -22,7 +23,7 @@ export type GatewayActivityFeedServiceOptions = {
   now?: () => number
   readChannelHistory?: (limit: number, query: GatewayChannelHistoryQuery) => Promise<GatewayChannelHistoryPage>
   syncChannelHistory?: () => Promise<void>
-  telegramWorking?: () => NonNullable<GatewayActivityFeed['working']>
+  channelWorking?: (channel?: string) => ChannelWork[]
 }
 
 const DEFAULT_ACTIVITY_FEED_LIMIT = 48
@@ -69,7 +70,7 @@ export function createGatewayActivityFeedService(options: GatewayActivityFeedSer
         storage: 'durable-ledger',
         entries: page.entries.filter(entry => options.isRuntimeMonitorEntryVisible(entry.timestamp)),
         nextCursor: page.nextCursor,
-        ...(!query.before && (!query.channel || query.channel === 'telegram') && options.telegramWorking ? { working: options.telegramWorking() } : {}),
+        ...(!query.before && !query.direction && !query.query && options.channelWorking ? { working: options.channelWorking(query.channel) } : {}),
       }
     }
     const snapshot = await options.readGatewayLedgerSnapshot(requestedLimit)

@@ -1,0 +1,77 @@
+/* The same controls and text field stay mounted as the window changes size. */
+html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .dy-command-console, .dy-command-console--fullscreen)[data-chat-panel][data-chat-design="modern"][data-compact-panel] {
+  & .dy-command-console__header { padding: .38rem .55rem !important; border: 0 !important; }
+  & .dy-command-console__header-inner { grid-template-columns: 1fr !important; }
+  & .dy-command-console__title-row {
+    grid-column: 1 / -1 !important;
+    display: flex !important; width: 100% !important; gap: .15rem !important; align-items: center !important;
+    & > button {
+      display: grid !important; place-items: center; flex: none !important;
+      width: 2.5rem !important; height: 2.5rem !important;
+      background: transparent !important; border: none !important; border-radius: .65rem !important;
+      padding: 0 !important; color: var(--text-primary) !important; cursor: pointer;
+      &:hover, &[aria-expanded="true"] { background: var(--surface-hover) !important; }
+    }
+    & > button, & > button::before, & > button::after { box-shadow: none !important; }
+    & > button svg { color: var(--text-primary) !important; }
+    & .dy-command-console__mark, & .dy-chat-title-line { display: none !important; }
+    & button.dy-compact-recipient {
+      display: flex !important; flex-direction: column !important;
+      align-items: flex-start !important; justify-content: center !important;
+      flex: 1 1 auto !important; width: auto !important; min-width: 0 !important;
+      gap: .12rem !important; text-align: left; padding-inline: .28rem !important;
+      & > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      & strong { font: 600 1rem/1.25 var(--font-body) !important; letter-spacing: -.015em; }
+      & span { font: 400 .73rem/1.25 var(--font-body) !important; color: var(--text-muted) !important; }
+      & i { display: inline-block; width: 6px; height: 6px; margin: 0 5px 1px 0; background: #ddaf60; border-radius: 50% !important; }
+      & i[data-state="live"] { background: #86c6ae; }
+      & i[data-state="offline"] { background: #fa928b; }
+    }
+  }
+  &:not([data-compact-panel="tools"]) .dy-command-console__action-stack,
+  &:not([data-compact-panel="agents"]) .dy-chat-profiles,
+  &:not([data-compact-panel="agents"]) .dy-command-target-bar:not(:has(.dy-command-busy, .dy-command-target-queue, [data-lane-diagnostic])) {
+    display: none !important;
+  }
+  & .dy-command-console__quick-links-row { grid-area: 3 / 1 !important; justify-self: start; }
+  & .dy-command-console__meta { grid-area: 2 / 1 !important; }
+  & .dy-command-messages { padding-block: .65rem !important; scrollbar-width: thin; }
+  & .dy-command-composer { padding: .34rem 0 max(.6rem, env(safe-area-inset-bottom)) !important; }
+  & .dy-command-composer__row { width: min(94%, 37rem) !important; }
+  & .dy-command-composer__row .dy-command-textarea {
+    display: block !important; scrollbar-gutter: auto;
+    min-height: 1.5rem !important; max-height: min(23dvh, 9rem) !important;
+    font: 400 .95rem/1.45 var(--font-body) !important;
+    padding: .05rem 0 !important; margin: 0 !important;
+  }
+  & .dy-compact-talk, & .dy-command-send {
+    width: 2.25rem !important; height: 2.25rem !important; border-radius: 50% !important;
+    padding: 0 !important; display: grid !important; place-items: center; flex: none !important;
+  }
+  & .dy-compact-talk {
+    color: var(--accent-primary-ink, #132522) !important; background: var(--accent-primary) !important;
+    & svg { color: #132522 !important; width: 1.32rem !important; height: 1.32rem !important; }
+    touch-action: none; user-select: none; cursor: pointer; border: none !important;
+  }
+  &:not([data-compact-panel="tools"]) .dy-command-composer__row {
+    display: grid !important; grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem 2.25rem !important;
+    grid-template-rows: auto auto !important;
+    align-items: center !important; gap: 0 .18rem !important;
+    padding: .32rem .38rem !important; border-radius: 1.55rem !important;
+    & :is(.dy-command-composer__toolbar, .dy-command-composer__tools, .dy-command-composer__actions) { display: contents !important; }
+    & .dy-command-composer__tools > .dui-project-folder-control,
+    & .dy-command-composer__actions .dy-chat-composer-hint { display: none !important; }
+    & .dy-attachment-tray { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
+    & .dy-command-composer__field { grid-area: 2 / 2; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; }
+    & .dy-command-composer__tools > button:first-child { grid-area: 2 / 1; }
+    & .dy-command-voice { grid-area: 2 / 3; }
+    & :is(.dy-command-voice, .dy-command-composer__tools > button:first-child) {
+      height: 2.25rem !important; width: 2.25rem !important; padding: 0 !important;
+      & svg { color: var(--text-primary) !important; width: 1.24rem !important; height: 1.24rem !important; }
+    }
+    & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 4; }
+    & .dy-command-voice-status, & .dy-command-composer__actions > button:not(.dy-command-send, .dy-command-voice, .dy-compact-talk, .dy-chat-composer-hint) {
+      grid-column: 1 / -1; justify-self: center; max-width: 100%;
+    }
+  }
+}

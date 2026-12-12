@@ -42,7 +42,13 @@ secret in chat.
 
 On first activation, a user can create an Automnia account password. The password is stored as a one-way password verifier by the hosted account service; Automnia does not display or recover the original password. Users can sign in and out with their Automnia account credentials, and Google sign-in can be linked when it is available.
 
-Pro can use connected provider credentials and can continue local work offline when the user has configured a supported provider. Hosted-credit plans use the Automnia Cloud relay and require an active subscription or credit balance. Starter includes 100 credits backed by 100,000 hosted tokens, requires online entitlement verification, and does not include provider access; Pro includes 500 credits backed by 500,000 hosted tokens and the complete advanced capability set. Each $1 refill adds 10,000 hosted tokens (10 displayed credits). Refills are available in $1, $5, $10, $25, $50 and $100 sizes. A $100 refill adds 1,000,000 tokens. Paid purchases include an email with the account email, license key, sign-in instructions and a private installer page. Never put passwords, access tokens, API keys, or private customer data into support questions or documentation.
+Pro can use connected provider credentials and can continue local work offline when the user has configured a supported provider. Hosted-credit plans use the Automnia Cloud relay and require an active subscription or credit balance. Starter includes 100,000 hosted credits per paid month, requires online entitlement verification, and does not include provider access; Pro includes 500,000 hosted credits per paid month and the complete advanced capability set. Each $1 refill adds 10,000 hosted tokens (10 displayed credits). Refills are available in $1, $5, $10, $25, $50 and $100 sizes. A $100 refill adds 1,000,000 tokens. Paid purchases include an email with the account email, license key, sign-in instructions and a private installer page. Never put passwords, access tokens, API keys, or private customer data into support questions or documentation.
+
+## Trial and renewal
+
+New customers can choose a 72-hour Starter trial at USD checkout. A card is required. The trial includes 10,000 hosted credits. Starter then renews at $19.99 per month for 100,000 credits. Pro costs $29.99 per month for 500,000 credits. One credit covers 1,000 metered tokens.
+
+To avoid renewal, open the private download page in the original email and confirm **Cancel trial** before the deadline. Cancellation ends trial access immediately. The service schedules a reminder during the final 24 hours. Use the original deadline even if the reminder is delayed. For missing mail, check spam and contact support@automnia.app. Keep the private link and key out of chat.
 
 ## Hosted Automnia Cloud relay
 

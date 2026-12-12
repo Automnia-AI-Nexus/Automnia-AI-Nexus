@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, innerWidth, innerHeight, Event, KeyboardEvent, HTMLTextAreaElement */
+/* global document, getComputedStyle, innerWidth, innerHeight, Event, WheelEvent, KeyboardEvent, HTMLTextAreaElement */
 const fs = require('node:fs')
 const path = require('node:path')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -22,12 +22,20 @@ function inspectFrame() {
   const expectedLeft = compact ? 0 : railRect?.right
   const fits = chatRect && Math.abs(chatRect.left - expectedLeft) < 1 && Math.abs(chatRect.right - innerWidth) < 1 && chatRect.top === 0 && Math.abs(chatRect.bottom - innerHeight) < 1
   const controlsFit = controlRects.every(rect => rect.left >= expectedLeft && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight)
-  const composerFits = composerRect && composerRect.left >= expectedLeft && composerRect.right <= innerWidth && composerRect.bottom <= innerHeight && composerRect.height > 60
-  const transcriptFits = transcriptRect?.height >= 100
+  const actions = bounds(chat?.querySelector('.dy-command-console__meta'))
+  const links = bounds(chat?.querySelector('.dy-command-console__quick-links-row'))
+  const folded = chat?.dataset.compactPanel === 'closed'
+  const compactHeader = bounds(chat?.querySelector('.dy-command-console__header'))
+  const slim = !compact || (folded && compactHeader?.height <= 65 && composerRect?.height <= 60 &&
+    !chat.querySelector('.dy-chat-profiles').clientHeight && !chat.querySelector('.dy-command-target-bar')?.clientHeight)
+  const separate = actions && links && (actions.right <= links.left + 1 || links.bottom <= actions.top + 1)
+  const composerFits = composerRect && composerRect.left >= expectedLeft && composerRect.right <= innerWidth && composerRect.bottom <= innerHeight && composerRect.height >= 40
+  const jump = bounds(chat?.querySelector('.dy-command-jump-latest__button'))
+  const transcriptFits = transcriptRect?.height >= 100 && (!jump || jump.top >= transcriptRect.bottom - 1)
   const navHidden = !compact || (rail.inert && getComputedStyle(rail).visibility === 'hidden')
   const contentFits = [...(chat?.querySelectorAll('.dy-command-message, pre') || [])].map(bounds).every(rect => rect.left >= expectedLeft - 1 && rect.right <= innerWidth + 1)
   const shellFits = document.documentElement.scrollWidth <= innerWidth
-  return { ok: Boolean(fits && controlsFit && composerFits && transcriptFits && navHidden && contentFits && shellFits), viewport: { width: innerWidth, height: innerHeight }, compact, fits, controlsFit, composerFits, transcriptFits, navHidden, contentFits, shellFits, chatRect, railRect, composerRect, transcriptRect, controlRects, draft: chat?.querySelector('textarea')?.value }
+  return { ok: Boolean(slim && fits && controlsFit && separate && composerFits && transcriptFits && navHidden && contentFits && shellFits), viewport: { width: innerWidth, height: innerHeight }, compact, slim, fits, controlsFit, separate, composerFits, transcriptFits, navHidden, contentFits, shellFits, chatRect, railRect, composerRect, transcriptRect, controlRects, draft: chat?.querySelector('textarea')?.value }
 }
 
 async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
@@ -76,6 +84,43 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     if ([1164, 880, 480, 420].includes(width)) await capture(String(width))
   }
 
+  window.setContentSize(420, 600)
+  await wait(400)
+  const compactControls = await run(async () => {
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+    const q = selector => document.querySelector(selector)
+    const visible = selector => Boolean(q(selector)?.getBoundingClientRect().height)
+    const field = q('.dy-command-textarea')
+    const before = field.value
+    q('.dy-compact-recipient').click()
+    await pause(200)
+    const agents = visible('.dy-chat-profiles') && visible('.dy-command-target-bar')
+    q('[aria-label="Chat options"]').click()
+    await pause(200)
+    const tools = visible('.dy-chat-agent-picker') && visible('.dy-chat-composer-hint') && visible('.dui-project-folder-control__compact-trigger')
+    q('[aria-label="Compose message"]').click()
+    await pause(200)
+    const focused = document.activeElement === field && before === field.value
+    const list = q('.dy-command-messages')
+    list.dispatchEvent(new WheelEvent('wheel', { deltaY: -400, bubbles: true }))
+    list.scrollTop = 0
+    await pause(350)
+    const top = !list.hasAttribute('data-fade-start') && list.hasAttribute('data-fade-end')
+    list.scrollTop = (list.scrollHeight - list.clientHeight) / 2
+    await pause(500)
+    const jump = q('.dy-command-jump-latest__button')
+    const middle = list.hasAttribute('data-fade-start') && list.hasAttribute('data-fade-end') && getComputedStyle(list).maskImage.includes('linear-gradient')
+    const arrow = Boolean(jump?.querySelector('svg') && !jump.textContent.includes('Latest') && jump.clientWidth === jump.clientHeight)
+    return { agents, tools, focused, top, middle, arrow }
+  })
+  await capture('history')
+  compactControls.bottom = await run(async () => {
+    document.querySelector('.dy-command-jump-latest__button')?.click()
+    await new Promise(resolve => setTimeout(resolve, 1400))
+    const list = document.querySelector('.dy-command-messages')
+    return !list.hasAttribute('data-fade-end') && list.scrollHeight - list.clientHeight - list.scrollTop < 3
+  })
+  await capture('bottom')
   window.setContentSize(420, 640)
   await wait(350)
   const navigation = await run(async () => {
@@ -123,18 +168,22 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     await wait(350)
     const result = await run(async () => {
       const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+      document.querySelector('[aria-label="Chat options"]')?.click(); await pause(100)
       document.querySelector('button[aria-label="Open full-screen chat"]').click(); await pause(250)
       const panel = document.querySelector('[data-chat-fullscreen=true]')
       const rect = panel?.getBoundingClientRect()
+      const links = panel.querySelector('.dy-command-console__quick-links-row').getBoundingClientRect()
+      const actions = panel.querySelector('.dy-command-console__meta').getBoundingClientRect()
+      const separate = actions.right <= links.left + 1 || links.bottom <= actions.top + 1
       const fits = rect?.left === 0 && rect?.right === innerWidth && rect?.top === 0 && rect?.bottom === innerHeight
       document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(250)
-      return { ok: Boolean(fits && !document.querySelector('[data-chat-fullscreen=true]')), fits }
+      return { ok: Boolean(fits && separate && !document.querySelector('[data-chat-fullscreen=true]')), fits, separate }
     })
     fullscreen.push({ width, ...result })
   }
 
   await fetch(new URL('/api/ui-smoke/responsive-gateway?state=starting', targetUrl))
-  window.webContents.debugger.attach('1.3')
+  if (!window.webContents.debugger.isAttached()) window.webContents.debugger.attach('1.3')
   await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await wait(5500)
   const reducedMotion = await run(() => {
@@ -142,7 +191,7 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     return { active: indicator.dataset.active === 'true', noGlowAnimation: getComputedStyle(indicator.querySelector('img')).animationName === 'none', noTransition: getComputedStyle(indicator).transitionDuration === '0s' }
   })
   window.destroy()
-  return { label: 'responsive-chat', ok: layouts.every(result => result.ok) && navigation.ok && gateway.every(result => result.ok) && fullscreen.every(result => result.ok) && reducedMotion.active && reducedMotion.noGlowAnimation && reducedMotion.noTransition, layouts, navigation, gateway, fullscreen, reducedMotion }
+  return { label: 'responsive-chat', compactControls, ok: Object.values(compactControls).every(Boolean) && layouts.every(result => result.ok) && navigation.ok && gateway.every(result => result.ok) && fullscreen.every(result => result.ok) && reducedMotion.active && reducedMotion.noGlowAnimation && reducedMotion.noTransition, layouts, navigation, gateway, fullscreen, reducedMotion }
 }
 
 module.exports = { inspectResponsiveChat }

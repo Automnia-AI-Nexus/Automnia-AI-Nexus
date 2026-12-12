@@ -4,11 +4,12 @@ import type { GatewayLogEntry } from './useRuntimeStatus'
 import { getRuntimeMonitorClearGeneration, useRuntimeMonitorClearCutoffMs } from './runtimeMonitorClear'
 
 export type ChannelHistoryFilters = { channel: string; direction: string; query: string }
-type ChannelHistoryPage = { entries: GatewayLogEntry[]; nextCursor?: string | null; generatedAt: string; working?: Array<{ run: string; agentId: string; label: string; updatedAt: number }> }
+export type ChannelWork = { run: string; agentId: string; channel?: string; label: string; updatedAt: number; startedAt?: number; tools?: string[] }
+type ChannelHistoryPage = { entries: GatewayLogEntry[]; nextCursor?: string | null; generatedAt: string; working?: ChannelWork[] }
 type HistorySnapshot = { key: string; page: ChannelHistoryPage | null; error: string; loading: boolean }
 
 /** Page the durable history independently of the small runtime-status snapshot. */
-export function useGatewayChannelHistory(filters: ChannelHistoryFilters, before: string | undefined, live: boolean, pageSize = 50) {
+export function useGatewayChannelHistory(filters: ChannelHistoryFilters, before: string | undefined, live: boolean, pageSize = 50, showWork = true) {
   const cutoff = useRuntimeMonitorClearCutoffMs()
   const key = JSON.stringify([filters.channel, filters.direction, filters.query, before, cutoff, pageSize])
   const [snapshot, setSnapshot] = useState<HistorySnapshot>({ key: '', page: null, error: '', loading: true })
@@ -42,7 +43,7 @@ export function useGatewayChannelHistory(filters: ChannelHistoryFilters, before:
     void refresh()
     return () => { inFlight.current?.controller.abort(); inFlight.current = null }
   }, [refresh])
-  const hasWorkingAgents = Boolean(snapshot.key === key && snapshot.page?.working?.length)
+  const hasWorkingAgents = Boolean(showWork && !snapshot.error && snapshot.key === key && snapshot.page?.working?.length)
   const paused = useRef(!live)
   useEffect(() => {
     if (paused.current && live && !before && !inFlight.current) void refresh(true)
@@ -51,7 +52,7 @@ export function useGatewayChannelHistory(filters: ChannelHistoryFilters, before:
   useEffect(() => {
     if (!live || before) return
     const onVisible = () => { if (!document.hidden && !inFlight.current) void refresh(true) }
-    const timer = window.setInterval(onVisible, hasWorkingAgents ? 1_500 : 5_000)
+    const timer = window.setInterval(onVisible, snapshot.error ? 15_000 : hasWorkingAgents ? 1_500 : 5_000)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', onVisible)
     return () => {
@@ -63,7 +64,7 @@ export function useGatewayChannelHistory(filters: ChannelHistoryFilters, before:
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
     }
-  }, [refresh, live, before, hasWorkingAgents])
+  }, [refresh, live, before, hasWorkingAgents, snapshot.error])
   const current = snapshot.key === key ? snapshot : { key, page: null, loading: true, error: '' }
   return { ...current, refresh }
 }

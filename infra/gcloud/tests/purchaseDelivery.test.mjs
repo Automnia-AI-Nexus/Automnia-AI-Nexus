@@ -62,10 +62,15 @@ test('Graph rejection recovers through the scheduler, then a repeat order delive
   };
   assert.equal((await buy('101')).status, 503);
   const now = Date.now();
-  t.mock.method(Date, 'now', () => now + 900_000);
-  const sweep = () => post('/admin/shopify/billing-retries', {}, { Authorization: 'Bearer fake' });
+  let elapsed = 30_000;
+  t.mock.method(Date, 'now', () => now + elapsed);
+  const sweep = () => post('/admin/email-delivery/sweep', {}, { Authorization: 'Bearer fake' });
+  assert.equal((await post('/admin/email-delivery/sweep', {})).status,401);
+  assert.deepEqual(await (await sweep()).json(), {ok:true,emailRetries:{attempted:0,sent:0},trialReminders:{attempted:0,sent:0}});
+  elapsed = 120_000;
   assert.deepEqual((await (await sweep()).json()).emailRetries, { attempted: 1, sent: 1 });
   assert.equal((await (await sweep()).json()).emailRetries.attempted, 0);
+  assert.equal((await (await post('/admin/shopify/billing-retries', {}, { Authorization: 'Bearer fake' })).json()).emailRetries.attempted, 0);
   const key = messages[1].match(/Your Automnia license key: (\S+)/)?.[1];
   assert.ok(key);
   const password = randomUUID();

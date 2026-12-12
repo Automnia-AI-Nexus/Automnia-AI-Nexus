@@ -50,7 +50,11 @@ export function ResponseCodeBlock({ label, text, diff, copyLabel, showCounts = t
       {!diff && <span className="dy-reply-code__lines">{text ? text.split('\n').length : 0} {text && !text.includes('\n') ? 'line' : 'lines'}</span>}
       {diff && showCounts && <DiffCounts diff={diff} />}
       {canFilter && <button type="button" className="dy-reply-wrap" aria-pressed={changesOnly} onClick={() => setChangesOnly(value => !value)} title="Hide unchanged lines in this view">Changes only</button>}
-      <button type="button" className="dy-reply-wrap" aria-label={`Wrap ${label.toLowerCase()} lines`} aria-pressed={wrap} onClick={() => setWrap((current) => !current)}>Wrap</button>
+      <button type="button" className="dy-reply-wrap" aria-label={`Wrap ${label.toLowerCase()} lines`} aria-pressed={wrap} title={wrap ? 'Turn off line wrapping' : 'Wrap lines'} onClick={() => setWrap((current) => !current)}>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d={wrap ? 'M3 5h18M3 12h18M3 19h12' : 'M3 5h16M3 11h13a4 4 0 0 1 0 8h-5m3-3-3 3 3 3M3 19h3'} />
+        </svg>
+      </button>
       <CopyDetailButton text={text} label={copyLabel || (diff ? 'Copy diff' : `Copy ${label.toLowerCase()}`)} />
     </div>
     {diff ? <div className="dy-reply-diff" role="region" aria-label={label} tabIndex={0} data-numbered={numbered || undefined}>

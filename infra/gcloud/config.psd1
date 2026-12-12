@@ -39,6 +39,8 @@
   PermanentDomain = 'api.automnia.app'
   BillingRetrySchedule = '*/15 * * * *'
   BillingRetryJobName = 'automnia-shopify-billing-retry'
+  EmailSweepJobName = 'automnia-shopify-mail-recovery'
+  EmailSweepSchedule = '*/2 * * * *'
   # Private, uniformly-access-controlled GCS bucket for customer installers.
   # Leave blank to derive "$ProjectId-automnia-installers" during deployment.
   InstallerBucket = ''

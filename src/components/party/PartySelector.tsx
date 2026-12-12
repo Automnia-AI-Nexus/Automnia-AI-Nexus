@@ -202,6 +202,7 @@ export function PartySelector() {
   const [pinnedAgentIds, setPinnedAgentIds] = useState<string[]>(prefs.pinnedAgentIds)
   const [pinnedFilterRequested, setPinnedOnly] = useState(false)
   const [rarityFilter, setRarityFilter] = useState<AgentRarity | 'all'>(prefs.rarityFilter || 'all')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [displayMode, setDisplayMode] = useState<AgentDisplayMode>(prefs.displayMode || 'grid8')
   const [overlayPreset, setOverlayPreset] = useState<AgentOverlayPreset>(prefs.overlayPreset)
   const [rarityColorsEnabled, setRarityColorsEnabled] = useState(prefs.rarityColorsEnabled)
@@ -458,7 +459,7 @@ export function PartySelector() {
               aria-label="Search agents"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search agents by name or role…"
+              placeholder="Search agents…"
               spellCheck={false}
               className="w-full py-2 pl-9 pr-8 text-[11px] font-medium outline-none transition"
             />
@@ -473,8 +474,11 @@ export function PartySelector() {
             )}
           </div>
 
+          <button type="button" className="registry-filter-toggle" aria-expanded={filtersOpen} aria-controls="registry-view-options" onClick={() => setFiltersOpen(open => !open)}>
+            {filtersOpen ? 'Done' : 'Filters & view'}
+          </button>
           {/* Sort + Rarity filter row */}
-          <div data-agent-filter-controls className="flex items-center gap-2 flex-wrap">
+          <div id="registry-view-options" data-agent-filter-controls className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               data-agent-filter-pinned

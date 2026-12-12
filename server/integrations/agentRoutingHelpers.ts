@@ -1395,7 +1395,8 @@ function buildTelegramAgentRouteContext(params) {
         profile.role ? 'Role: ' + profile.role + '.' : 'Role: active Automnia agent.',
         profile.workspace ? 'Workspace: ' + profile.workspace : '',
         'Memory snippet: ' + (profile.memory || 'none loaded; use read or memory_get only when needed.'),
-        'Tools: read, write, edit, exec, process, cron, memory_get, session_status.',
+        'Channel: Telegram. Reply in this chat and thread. Use only tools exposed for this turn. Check results before retrying.',
+        'For requested follow-ups check existing jobs, timezone and destination. Verify the job ID and next run. Set a stop condition for monitoring.',
         'For recurring work, use the Automnia/OpenClaw cron tool so the job is owned by Automnia and appears in Monitor. Do not edit the host crontab or claim a schedule without the cron tool result.',
         'Read docs or skill files only when this task needs them; do not preload them.',
         'Ignore stale prior identity or workspace claims when they conflict with these facts.'
@@ -1403,6 +1404,8 @@ function buildTelegramAgentRouteContext(params) {
     return [
         'Automnia Telegram identity contract (authoritative system facts for this turn):',
         '- Product: Automnia AI Nexus (Automnia Telegram bot).',
+        '- Reply to this Telegram chat and thread. Use only exposed tools. Check results before retrying.',
+        '- For requested follow-ups use cron. Check existing jobs, timezone and delivery target, set a stop condition for monitoring, then verify job ID and next run.',
         profile.name ? '- Active Automnia agent: ' + profile.name + ' (agent id: ' + agentId + ').' : '- Active Automnia agent id: ' + agentId + '.',
         profile.role ? '- Assigned role: ' + profile.role + '.' : '',
         modelRef ? '- Configured primary execution model: ' + telegramDisplayModelRef(modelRef) + '.' : '- Configured primary execution model: unavailable from the active route configuration.',
@@ -1664,13 +1667,17 @@ function createAutomniaTelegramProgressStatus(params) {
     var monitorRun = startedAt.toString(36) + '-' + Math.random().toString(36).slice(2, 12);
     var monitorAgent = String(context.route && context.route.agentId || '');
     var lastMonitor = '';
+    var monitorLabel = 'Thinking';
+    var monitorAt = 0;
     var monitorFinished = false;
     function monitor(phase, label) {
         if (monitorFinished) return;
         if (phase === 'sent' || phase === 'ended') monitorFinished = true;
         var entry = { run: monitorRun, agentId: monitorAgent, phase: phase, label: label };
         var serialized = JSON.stringify(entry);
-        if (serialized !== lastMonitor) {
+        monitorLabel = label;
+        if (serialized !== lastMonitor || Date.now() - monitorAt >= 60000) {
+            monitorAt = Date.now();
             lastMonitor = serialized;
             console.log('[automnia-telegram] ' + serialized);
         }
@@ -1744,21 +1751,23 @@ function createAutomniaTelegramProgressStatus(params) {
         });
     }
     var keepAlive = setInterval(function() {
-        if (!stopped) publish(phase, detail, false);
+        if (!stopped && monitorAt && Date.now() - monitorAt >= 60000) monitor('working', monitorLabel);
+        if (!stopped && stream) publish(phase, detail, false);
     }, 10000);
     if (keepAlive && typeof keepAlive.unref === 'function') keepAlive.unref();
     return {
-        start: function() { monitor('received', 'Preparing a response'); return publish('Thinking', 'The agent is preparing a response and checking the next step.', true); },
-        thinking: function(message) { return publish('Thinking', message || 'Waiting for the model response or next tool step.', false); },
-        queued: function(message) { return publish('Queued', message || 'Waiting behind an active Telegram turn. The active run owns the final reply.', true); },
-        toolStart: function(name) {
+        start: function() { monitor('received', 'Thinking'); return publish('Thinking', 'The agent is preparing a response and checking the next step.', true); },
+        thinking: function(message) { monitor('working', 'Thinking'); return publish('Thinking', message || 'Waiting for the model response or next tool step.', false); },
+        queued: function(message) { monitor('working', 'Queued'); return publish('Queued', message || 'Waiting behind an active Telegram turn. The active run owns the final reply.', true); },
+        toolStart: function(name, args) {
             var tool = String(name || '').trim();
-            monitor('working', /^[a-z][a-z0-9_.:-]{0,64}$/i.test(tool) ? 'Using ' + tool : 'Running a tool');
+            var command = tool === 'exec' && args && typeof args.command === 'string' && args.command.trim().match(/^(git (?:status|diff|log|show|fetch|pull)|npm (?:test|run|install|ci)|node|python3?|pytest|rg|pnpm|yarn|tsc|Get-ChildItem|Get-Content)(?=\s|$)/i);
+            monitor('working', command ? 'Running ' + command[1] : /^[a-z][a-z0-9_.:-]{0,64}$/i.test(tool) ? 'Using ' + tool : 'Running a tool');
             return publish('Working', 'Running ' + automniaTelegramStatusToolSubject(name) + '.', false);
         },
-        toolEnd: function(name) { return publish('Working', 'Finished ' + automniaTelegramStatusToolSubject(name) + '; waiting for the next step.', false); },
+        toolEnd: function() { monitor('working', 'Reviewing results'); return publish('Working', 'Reviewing tool results.', false); },
         commandOutput: function() { return publish('Working', 'Received command output and continuing the agent turn.', false); },
-        compaction: function(starting) { return publish('Working', starting ? 'Shortening the conversation context before continuing.' : 'Conversation context is ready; continuing the agent turn.', true); },
+        compaction: function(starting) { monitor('working', starting ? 'Compacting context' : 'Thinking'); return publish('Working', starting ? 'Shortening the conversation context before continuing.' : 'Conversation context is ready; continuing the agent turn.', true); },
         item: function(message) { return publish('Working', message || 'The agent is processing the current step.', false); },
         finalize: function(outcome, message) {
             monitor(outcome === 'done' ? 'sent' : 'ended', '');

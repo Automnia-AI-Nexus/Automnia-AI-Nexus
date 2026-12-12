@@ -68,7 +68,9 @@ export function buildLicenseEmailHtml(record, context = {}) {
   const headline = context.zeroValueOrder
     ? 'Existing account · Your license key is enclosed'
     : context.isAccountUpdate ? 'Account updated · Your license key is ready' : 'Access provisioned · Ready to activate';
-  const introduction = context.zeroValueOrder
+  const introduction = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
+    ? 'Your Starter trial with 10,000 hosted credits ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 100,000 hosted credits until canceled. To cancel before then, open the private download page below and choose Cancel trial.'
+    : context.zeroValueOrder
     ? 'This $0 order did not add plan access or credits. This message contains the license key for your existing account, which remains available to you.'
     : context.isAccountUpdate
     ? 'Your new plan order is linked to your existing Automnia account. Keep using the same license key below to access your account.'

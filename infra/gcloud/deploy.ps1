@@ -179,7 +179,7 @@ AUTOMNIA_KNOWLEDGE_SERVING_CONFIG: 'projects/$projectNumber/locations/global/col
     '--labels=automnia-component=provisioner,managed-by=automnia-gcloud-package',
     '--tag=candidate'
   )
-  if (-not $RouteImmediately -and $existing) {
+  if ($existing) {
     $arguments += '--no-traffic'
   } elseif (-not $RouteImmediately) {
     # Cloud Run rejects --no-traffic when creating a service for the first
@@ -201,45 +201,6 @@ if ($service.status -and $service.status.PSObject.Properties['traffic'] -and $se
 }
 $candidateUrl = if ($candidateTraffic -and $candidateTraffic.url) { [string]$candidateTraffic.url } else { [string]$service.status.url }
 $health = & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ProjectId -Region $Region -BaseUrl $candidateUrl -ExpectedWriteMode $migrationWriteMode -SkipGmail:$SkipGmail
-if ($PSCmdlet.ShouldProcess("$ProjectId/$Region/$($config.BillingRetryJobName)", 'configure Shopify billing retry scheduler')) {
-  $retryJobName = [string]$config.BillingRetryJobName
-  $retryJobUri = "$($config.PermanentBaseUrl.TrimEnd('/'))/admin/shopify/billing-retries"
-  $retryJob = Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'describe', $retryJobName, '--project', $ProjectId, '--location', $Region, '--format=value(name)') -AllowFailure
-  $retryJobArguments = @(
-    '--project', $ProjectId,
-    '--location', $Region,
-    '--schedule', [string]$config.BillingRetrySchedule,
-    '--uri', $retryJobUri,
-    '--http-method', 'POST',
-    '--attempt-deadline', '300s',
-    '--max-retry-attempts', '2',
-    '--oidc-service-account-email', $serviceAccountEmail,
-    '--oidc-token-audience', [string]$config.PermanentBaseUrl
-  )
-  if ($retryJob.ExitCode -ne 0) {
-    if ($RouteImmediately) {
-      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'create', 'http', $retryJobName) + $retryJobArguments) | Out-Null
-    } else {
-      # Create staging jobs on a distant schedule so they cannot fire while
-      # the new service is being prepared beside the live source scheduler.
-      $deferredCreateArguments = @($retryJobArguments)
-      $scheduleIndex = [Array]::IndexOf($deferredCreateArguments, '--schedule')
-      if ($scheduleIndex -lt 0) { throw 'Billing scheduler arguments are missing --schedule.' }
-      $deferredCreateArguments[$scheduleIndex + 1] = '0 0 1 1 *'
-      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'create', 'http', $retryJobName) + $deferredCreateArguments) | Out-Null
-      Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'pause', $retryJobName, '--project', $ProjectId, '--location', $Region) | Out-Null
-      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'update', 'http', $retryJobName) + $retryJobArguments) | Out-Null
-    }
-  } else {
-    if (-not $RouteImmediately) {
-      Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'pause', $retryJobName, '--project', $ProjectId, '--location', $Region) | Out-Null
-    }
-    Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'update', 'http', $retryJobName) + $retryJobArguments) | Out-Null
-  }
-  if ($RouteImmediately) {
-    Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'resume', $retryJobName, '--project', $ProjectId, '--location', $Region) | Out-Null
-  }
-}
 if ($RouteImmediately) {
   $routedRevision = [string]$health.Revision
   if (-not $routedRevision) { throw 'Cannot route Cloud Run traffic because the validated candidate revision name is empty.' }
@@ -263,6 +224,51 @@ if ($RouteImmediately) {
     throw "Permanent API URL served revision $($permanentHealth.Revision), expected $routedRevision after traffic routing."
   }
   $health = $permanentHealth
+}
+foreach ($job in @(
+  @{ Name = $config.BillingRetryJobName; Schedule = $config.BillingRetrySchedule; Path = '/admin/shopify/billing-retries' }
+  @{ Name = $config.EmailSweepJobName; Schedule = $config.EmailSweepSchedule; Path = '/admin/email-delivery/sweep' }
+)) {
+  $retryJobName = [string]$job.Name
+  if (-not $PSCmdlet.ShouldProcess("$ProjectId/$Region/$retryJobName", 'configure Shopify scheduler')) { continue }
+  $retryJobUri = "$($config.PermanentBaseUrl.TrimEnd('/'))$($job.Path)"
+  $retryJob = Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'describe', $retryJobName, '--project', $ProjectId, '--location', $Region, '--format=value(state)') -AllowFailure
+  if (-not $RouteImmediately -and $retryJob.ExitCode -eq 0 -and $retryJob.Output.Trim() -eq 'ENABLED') {
+    # An isolated candidate must never suspend a running production job.
+    Write-Host "Preserving active scheduler $retryJobName during candidate validation."
+    continue
+  }
+  $retryJobArguments = @(
+    '--project', $ProjectId,
+    '--location', $Region,
+    '--schedule', [string]$job.Schedule,
+    '--uri', $retryJobUri,
+    '--http-method', 'POST',
+    '--attempt-deadline', '300s',
+    '--max-retry-attempts', '2',
+    '--oidc-service-account-email', $serviceAccountEmail,
+    '--oidc-token-audience', [string]$config.PermanentBaseUrl
+  )
+  if ($retryJob.ExitCode -ne 0) {
+    if ($RouteImmediately) {
+      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'create', 'http', $retryJobName) + $retryJobArguments) | Out-Null
+    } else {
+      # Create staging jobs on a distant schedule so they cannot fire while
+      # the new service is being prepared beside the live source scheduler.
+      $deferredCreateArguments = @($retryJobArguments)
+      $scheduleIndex = [Array]::IndexOf($deferredCreateArguments, '--schedule')
+      if ($scheduleIndex -lt 0) { throw 'Billing scheduler arguments are missing --schedule.' }
+      $deferredCreateArguments[$scheduleIndex + 1] = '0 0 1 1 *'
+      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'create', 'http', $retryJobName) + $deferredCreateArguments) | Out-Null
+      Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'pause', $retryJobName, '--project', $ProjectId, '--location', $Region) | Out-Null
+      Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'update', 'http', $retryJobName) + $retryJobArguments) | Out-Null
+    }
+  } else {
+    Invoke-Gcloud -Arguments (@('scheduler', 'jobs', 'update', 'http', $retryJobName) + $retryJobArguments) | Out-Null
+  }
+  if ($RouteImmediately -and $retryJob.ExitCode -eq 0 -and $retryJob.Output.Trim() -eq 'PAUSED') {
+    Invoke-Gcloud -Arguments @('scheduler', 'jobs', 'resume', $retryJobName, '--project', $ProjectId, '--location', $Region) | Out-Null
+  }
 }
 $timestamp = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssZ')
 $state = [ordered]@{

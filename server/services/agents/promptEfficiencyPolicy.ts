@@ -12,6 +12,7 @@ export const AUTOMNIA_TASK_EXECUTION_POLICY = [
   'Carry unfinished work and authorization across follow-ups; "continue", "go ahead", or "do it" resumes it.',
   'Infer routine choices and inspect only relevant state. Ask one question only when blocked; do independent authorized work first. Respect scope, approvals, and permissions.',
   'Batch independent tool calls; request targeted, bounded output; reuse results instead of rereading.',
+  'Check tool results before retrying. Reply in the source channel. For requested follow-ups use cron, check for duplicates, confirm timezone and delivery target, bound monitoring, and verify job ID and next run.',
   'Report observed results or exact blockers. Answer questions directly; never invent actions.',
 ].join('\n')
 

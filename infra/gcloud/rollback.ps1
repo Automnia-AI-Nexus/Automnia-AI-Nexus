@@ -36,6 +36,10 @@ if ($activeScheduler.state -notin @('ENABLED', 'PAUSED') -or $restoreScheduler.s
   throw "Billing retry scheduler is not in a rollback-safe state (active=$($activeScheduler.state), restore=$($restoreScheduler.state))."
 }
 $activeSchedulerWasEnabled = $activeScheduler.state -eq 'ENABLED'
+$activeMail = Get-SchedulerJobDescriptor -ProjectId $FromProjectId -Region $Region -JobName $config.EmailSweepJobName -AllowMissing
+$restoreMail = Get-SchedulerJobDescriptor -ProjectId $ToProjectId -Region $Region -JobName $config.EmailSweepJobName -AllowMissing
+$activeMailWasEnabled = $activeMail -and $activeMail.state -eq 'ENABLED'
+if ($restoreMail -and $restoreMail.state -ne 'PAUSED') { throw 'Pause the destination email scheduler before rollback.' }
 if ($restoreScheduler.state -ne 'PAUSED') {
   throw 'Rollback destination billing retry scheduler must be paused before rollback.'
 }
@@ -50,6 +54,9 @@ $restoreActivated = $false
 & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ToProjectId -Region $Region -ExpectedWriteMode read_only | Out-Null
 
 try {
+  if ($activeMailWasEnabled) {
+    Set-SchedulerJobState -ProjectId $FromProjectId -Region $Region -JobName $config.EmailSweepJobName -Action pause
+  }
   if ($activeSchedulerWasEnabled) {
     Set-SchedulerJobState -ProjectId $FromProjectId -Region $Region -JobName $config.BillingRetryJobName -Action pause
   }
@@ -100,6 +107,9 @@ try {
   Wait-DomainMappingReady -ProjectId $ToProjectId -Domain $config.PermanentDomain -TimeoutMinutes $config.DomainMappingTimeoutMinutes | Out-Null
   & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ToProjectId -Region $Region -BaseUrl $config.PermanentBaseUrl -TimeoutSeconds ($config.DomainMappingTimeoutMinutes * 60) | Out-Null
   Set-SchedulerJobState -ProjectId $ToProjectId -Region $Region -JobName $config.BillingRetryJobName -Action resume
+  if ($restoreMail -and $switchState.Data.PSObject.Properties['sourceMailWasEnabled'] -and $switchState.Data.sourceMailWasEnabled) {
+    Set-SchedulerJobState -ProjectId $ToProjectId -Region $Region -JobName $config.EmailSweepJobName -Action resume
+  }
 
   $state = [ordered]@{
     kind = 'automnia-traffic-rollback'
@@ -119,6 +129,9 @@ try {
 } catch {
   $rollbackFailure = $_
   Write-Warning "Rollback failed; restoring the pre-rollback service and domain route. $($rollbackFailure.Exception.Message)"
+  try {
+    if ($restoreMail) { Set-SchedulerJobState -ProjectId $ToProjectId -Region $Region -JobName $config.EmailSweepJobName -Action pause }
+  } catch { Write-Warning "Check destination mail job state. $($_.Exception.Message)" }
   try {
     Set-SchedulerJobState -ProjectId $ToProjectId -Region $Region -JobName $config.BillingRetryJobName -Action pause
   } catch {
@@ -175,6 +188,11 @@ try {
     $safeTrafficResult = Invoke-Gcloud -Arguments @('run', 'services', 'update-traffic', $config.ServiceName, '--project', $ToProjectId, '--region', $Region, '--to-revisions', "$safeRestoreRevision=100", '--update-tags', "candidate=$safeRestoreRevision") -AllowFailure
     if ($safeTrafficResult.ExitCode -ne 0) { Write-Error "Could not route rollback destination to its read-only recovery revision: $($safeTrafficResult.Output)" }
   }
+  try {
+    if ($activeRouteRecovered -and $activeMailWasEnabled) {
+      Set-SchedulerJobState -ProjectId $FromProjectId -Region $Region -JobName $config.EmailSweepJobName -Action resume
+    }
+  } catch { Write-Warning "Check original mail job state. $($_.Exception.Message)" }
   try {
     if ($activeRouteRecovered -and $activeSchedulerWasEnabled) {
       Set-SchedulerJobState -ProjectId $FromProjectId -Region $Region -JobName $config.BillingRetryJobName -Action resume

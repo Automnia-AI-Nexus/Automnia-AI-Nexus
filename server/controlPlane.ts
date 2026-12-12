@@ -46,7 +46,7 @@ import { registerChannelDeliveryRoutes } from './routes/channelDeliveryRoutes'
 import { registerDiagnosticsRoutes } from './routes/diagnosticsRoutes'
 import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
-import { applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
+import { applyGatewayWideFullToolAccess, applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
 import { removeGeneratedHostedToolAllowlist } from './services/agents/hostedToolPolicy'
 import { registerAgentConfigRoutes } from './routes/agentConfigRoutes'
 import { registerFilesystemRoutes } from './routes/filesystemRoutes'
@@ -2215,6 +2215,7 @@ const providerSetupService = createProviderSetupService({
   ensureLocalAuthStoreLoaded: async () => await providerAuthServiceRef.current?.ensureLocalAuthStoreLoaded(),
   getLocalProviderMode: (provider) => providerAuthServiceRef.current?.getLocalProviderMode(provider),
   getLocalProviderOAuth: (provider) => providerAuthServiceRef.current?.getLocalProviderOAuth(provider),
+  getVertexProject: () => providerAuthServiceRef.current?.getLocalProviderAuth('google-vertex')?.projectId,
   googleOAuthClientIdKeys: AUTH_PROVIDER_CATALOG.google.oauth?.clientIdEnvKeys || [],
   googleOAuthClientSecretKeys: AUTH_PROVIDER_CATALOG.google.oauth?.clientSecretEnvKeys || [],
   googleProjectIdKeys: AUTH_PROVIDER_CATALOG.google.oauth?.projectIdEnvKeys || [],
@@ -3909,6 +3910,7 @@ function isGatewayInternalDiagnosticMessage(value: string) {
 }
 
 const gatewayChatService = createGatewayChatService({
+  channelWork: gatewayLogService.channelWork,
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   clientVersion: '1.0.0',
   gatewayAgentSessionsEnabled: CONTROL_CENTER_GATEWAY_AGENT_SESSIONS,
@@ -4556,7 +4558,7 @@ const runtimeStatusService = createRuntimeStatusService({
 runtimeStatusServiceRef.current = runtimeStatusService
 
 const gatewayActivityFeedService = createGatewayActivityFeedService({
-  telegramWorking: gatewayLogService.getTelegramWorking,
+  channelWorking: gatewayLogService.channelWork.list,
   readGatewayLedgerSnapshot: readRuntimeGatewayLedgerSnapshot,
   dedupeGatewayLogEntries,
   isRuntimeMonitorEntryVisible,
@@ -11243,7 +11245,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v18'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v19'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -12185,6 +12187,14 @@ function patchedTelegramBotRuntimeSource(source: string) {
     } else if (source.includes(modelSelectionMarker)) {
       console.warn('[plugins/telegram] credits-only model guard skipped: model selection marker not found')
     }
+  }
+  // Upgrade existing bundles as well as freshly inserted hooks. Only the
+  // progress helper may turn an exec payload into a fixed command label.
+  next = next.replace(/([\w$]+)\.telegramProgressStatus\?\.toolStart\(([\w$]+)\.name\?\.trim\(\)\);/gu,
+    '$1.telegramProgressStatus?.toolStart($2.name?.trim(), $2.args);')
+  if (!next.includes('telegramProgressStatus?.toolEnd(')) {
+    next = next.replace(/onToolResult: \([\w$]+\) => enqueueDraftEvent\(([\w$]+), async \(\) => \{/u,
+      '$&\n\t\t\t\t\t\t\t$1.telegramProgressStatus?.toolEnd();')
   }
   return dedupeTelegramProgressHooks(next)
 }
@@ -20152,6 +20162,7 @@ registerToolApprovalRoutes(app, {
   resetAgentContext: (agentId) => resetAgentTurnSessionsForAgentContextChange(agentId, 'command permissions changed'),
   configure: async (agentId, exec) => {
     const config = await readOpenclawConfig()
+    if (exec.security === 'full' && exec.ask === 'off') applyGatewayWideFullToolAccess(config)
     const entry = config.agents?.list?.find((agent) => agent.id === agentId)
     if (!entry && isImplicitMainAgentId(agentId)) {
       const otherAgents = (config.agents?.list || []).filter((agent) => agent.id !== agentId)

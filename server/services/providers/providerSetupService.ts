@@ -30,6 +30,7 @@ export type GoogleVertexGcloudStatus = {
   configured: boolean
   credentialSource?: 'application-default' | 'gcloud' | 'environment' | 'local-oauth'
   projectId?: string
+  projectFromEnvironment?: boolean
   location: string
   account?: string
   missing: string[]
@@ -183,6 +184,7 @@ export type ProviderSetupServiceOptions = {
   existsSync?: (filePath: string) => boolean
   fetch?: typeof fetch
   getLocalProviderMode: (provider: string) => 'oauth' | 'apiKey' | undefined
+  getVertexProject?: () => string | undefined
   getLocalProviderOAuth: (provider: string) => LocalOAuthCredential | undefined
   googleOAuthClientIdKeys: string[]
   googleOAuthClientSecretKeys: string[]
@@ -372,6 +374,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
   }
 
   function googleVertexManualSetupCommands(projectId = 'YOUR_PROJECT_ID') {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(projectId)) projectId = 'YOUR_PROJECT_ID'
     return [
       'gcloud auth application-default login',
       `gcloud config set project ${projectId}`,
@@ -519,10 +522,8 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
   }
 
   function resolveGoogleVertexProjectId(env: Record<string, string | undefined> = {}) {
-    const fromEnv = resolveEnvValue(env, googleVertexProjectIdKeys)
-    if (fromEnv) return fromEnv
-    const fromAdc = readGoogleApplicationDefaultAuthorizedUserCredential()?.projectId
-    if (fromAdc) return fromAdc
+    const available = resolveGoogleVertexProjectIdFast(env)
+    if (available) return available
     const result = runGcloud(['config', 'get-value', 'project', '--quiet'], 5000)
     return result.code === 0 ? cleanGcloudConfigValue(result.stdout) : ''
   }
@@ -537,6 +538,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     return (
       resolveEnvValue(env, googleVertexProjectIdKeys) ||
       options.getLocalProviderOAuth('google')?.projectId?.trim() ||
+      options.getVertexProject?.()?.trim() ||
       readGoogleApplicationDefaultAuthorizedUserCredential()?.projectId ||
       resolveGoogleProjectId() ||
       ''
@@ -733,6 +735,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
             ? { credentialSource: 'local-oauth' as const }
             : {}),
         ...(projectId ? { projectId } : {}),
+        projectFromEnvironment: Boolean(resolveEnvValue({}, googleVertexProjectIdKeys)),
         location,
         ...(localGoogleOAuth?.email ? { account: localGoogleOAuth.email } : {}),
         missing,
@@ -753,7 +756,9 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
       : ''
     const localAdc = !tokenFromEnv ? readGoogleApplicationDefaultAuthorizedUserCredential() : null
     const credential = installed && !tokenFromEnv && !localAdc ? resolveGoogleVertexGcloudAccessToken() : null
-    const authenticated = Boolean(tokenFromEnv || localAdc || credential)
+    const localGoogleOAuth = options.getLocalProviderOAuth('google')
+    const localOAuthUsable = isOAuthCredentialUsable(localGoogleOAuth)
+    const authenticated = Boolean(tokenFromEnv || localAdc || credential || localOAuthUsable)
     const configured = Boolean(projectId && authenticated)
     const missing: string[] = []
     if (!installed && !tokenFromEnv) {
@@ -780,10 +785,13 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
           ? { credentialSource: 'application-default' as const }
         : credential
           ? { credentialSource: credential.source }
-          : {}),
+          : localOAuthUsable ? { credentialSource: 'local-oauth' as const } : {}),
       ...(projectId ? { projectId } : {}),
+      projectFromEnvironment: Boolean(resolveEnvValue({}, googleVertexProjectIdKeys)),
       location,
-      ...(account ? { account } : {}),
+      ...(!tokenFromEnv && !localAdc && !credential && localOAuthUsable
+        ? { account: localGoogleOAuth?.email }
+        : account && !tokenFromEnv && !localAdc ? { account } : {}),
       missing,
       installUrl: GOOGLE_CLOUD_CLI_INSTALL_URL,
       setupScript: googleVertexSetupScript(),

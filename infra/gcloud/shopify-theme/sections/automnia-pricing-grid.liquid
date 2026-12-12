@@ -42,7 +42,7 @@
             assign is_refill_plan = false
             if product.handle == 'automnia-pro'
               assign is_pro_plan = true
-              assign plan_copy = 'Automnia Pro combines 500,000 hosted tokens (500 credits) each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.'
+              assign plan_copy = 'Automnia Pro combines 500,000 hosted credits each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.'
             elsif product.handle == 'automnia-enterprise'
               assign is_enterprise_plan = true
               assign plan_copy = 'Permanent enterprise access, higher hosted capacity, and hands-on support for ambitious agent workflows.'
@@ -86,13 +86,13 @@
             {% if is_pro_plan or is_starter_plan %}
               <ul class="automnia-pricing__included" aria-label="Included benefits">
                 {% if is_starter_plan %}
-                  <li>100,000 hosted tokens (100 credits) each month</li>
+                  <li>100,000 hosted credits each month</li>
                   <li>Managed Automnia model access</li>
                   <li>No provider API key required</li>
                   <li>Upgrade or add credits at any time</li>
                   <li>New features and updates</li>
                 {% else %}
-                  <li>500,000 hosted tokens (500 credits) each month</li>
+                  <li>500,000 hosted credits each month</li>
                   <li>Everything in Starter</li>
                   <li>All advanced Automnia capabilities</li>
                   <li>Access to 200+ specialized agents</li>

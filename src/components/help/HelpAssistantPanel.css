@@ -648,3 +648,18 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer button:hover:not(:disab
   html.dui-pro-overhaul.dui-cohesive-ui .dui-help-suggestions { grid-template-columns: 1fr; }
   html.dui-pro-overhaul.dui-cohesive-ui .dui-help-composer-dock { padding: 10px 12px 12px; }
 }
+
+html.dui-pro-overhaul.dui-cohesive-ui .dui-help-panel[role="dialog"] .dui-help-message__content {
+  & :is(.dui-help-inline-link, .dui-help-draft) {
+    background: transparent !important; border: none !important; box-shadow: none !important;
+    padding: 0 !important; color: var(--accent-primary) !important; cursor: pointer;
+    font: inherit !important;
+  }
+  & .dui-help-draft {
+    display: flex; gap: .35rem; align-items: center; width: fit-content;
+    margin-top: .35rem; font: 500 .74rem/1.55 var(--font-body) !important;
+  }
+  & .dui-help-draft:hover { text-decoration: underline; }
+  & p { font: 400 .84rem/1.55 var(--font-body) !important; }
+  & .dui-help-code { font-size: .8rem !important; }
+}

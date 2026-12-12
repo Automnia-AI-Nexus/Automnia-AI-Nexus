@@ -89,6 +89,7 @@
 /* Window geometry stays last so workspace styling cannot change shell fit. */
 @import './styles/automnia-theme/170-window-layout.css';
 @import './styles/automnia-theme/172-desktop-refinement.css';
+@import './styles/automnia-theme/173-workspace-fit.css';
 
 /* Preserve the editor layer's priority while loading its styles with the modal. */
 @layer agent-settings;

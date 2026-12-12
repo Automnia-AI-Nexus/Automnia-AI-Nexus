@@ -163,8 +163,9 @@ test('packaging supplies native app, installer, runtime, and Store tile assets',
 test('packaging rejects changed source icons, missing assets, and corrupt generated files', (t) => {
   const directory = fixture(t)
   cpSync(path.join(root, 'build'), path.join(directory, 'build'), { recursive: true })
+  cpSync(path.join(root, 'public', 'brand'), path.join(directory, 'public', 'brand'), { recursive: true })
   checkAppIconAssets(directory)
-  for (const name of ['icon.png', 'trayTemplate.svg', 'icon.ico', 'icon.icns', 'trayTemplate@2x.png', 'appx/StoreLogo.png']) {
+  for (const name of ['icon.svg', 'icon-wordmark.svg', '../public/brand/automnia-ai-nexus-app-icon.png', 'icon.png', 'trayTemplate.svg', 'icon.ico', 'icon.icns', 'trayTemplate@2x.png', 'appx/StoreLogo.png']) {
     const file = path.join(directory, 'build', name)
     const original = readFileSync(file)
     writeFileSync(file, 'broken')

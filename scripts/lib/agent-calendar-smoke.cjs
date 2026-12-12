@@ -14,6 +14,84 @@ async function inspectAgentCalendar(window, { outputDir, viewport }) {
   })
   await new Promise(resolve => setTimeout(resolve, 300))
   fs.writeFileSync(path.join(outputDir, `agent-calendar-month-${viewport.label}.png`), (await window.webContents.capturePage()).toPNG())
+  // Use native pointer events to exercise hit testing, cancellation and click suppression.
+  async function dragRange(cancel = false) {
+    const points = await run(function () {
+      const slots = [...document.querySelectorAll('.dy-agent-calendar__slot:not(:disabled)')]
+      const middle = slots[Math.floor(slots.length / 2)]
+      middle.scrollIntoView({ block: 'center', behavior: 'instant' })
+      const grid = middle.closest('.dy-agent-calendar__grid').getBoundingClientRect()
+      const visible = slots.map(slot => slot.getBoundingClientRect()).filter(r => r.top >= grid.top + 22 && r.bottom < grid.bottom - 22)
+      if (visible.length < 3) throw new Error('Not enough visible calendar slots for drag')
+      return [visible[2], visible[0]].map(r => ({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }))
+    })
+    const send = (type, point) => window.webContents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1, modifiers: type === 'mouseMove' ? ['leftButtonDown'] : [] })
+    send('mouseDown', points[0])
+    send('mouseMove', points[1])
+    await new Promise(resolve => setTimeout(resolve, 100))
+    if (cancel) window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+    send('mouseUp', points[1])
+    await new Promise(resolve => setTimeout(resolve, 120))
+    const count = await run(function () {
+      if (document.querySelector('.dy-agent-calendar__form')) throw new Error('Drag caused a stray click')
+      return document.querySelectorAll('.dy-agent-calendar__slot[aria-pressed="true"]').length
+    })
+    if (cancel ? count !== 0 : count < 3) throw new Error('Unexpected drag selection size ' + count)
+  }
+  await run(function () { document.querySelector('[aria-label="Next calendar period"]').click() })
+  await new Promise(resolve => setTimeout(resolve, 240))
+  await dragRange(true)
+  await dragRange()
+  // Persist the dragged dates, then reuse that same task across dragged hours.
+  async function saveDragged() {
+    await run(async function () {
+      const waitFor = async check => {
+        for (let i = 0; i < 100; i++) {
+          if (check()) return
+          await new Promise(resolve => setTimeout(resolve, 40))
+        }
+        throw new Error('Dragged task not ready')
+      }
+      const get = selector => document.querySelector(selector)
+      const slots = document.querySelectorAll('.dy-agent-calendar__slot[aria-pressed=true]')
+      const count = slots.length
+      const hours = get('.dy-agent-calendar__grid').dataset.view === 'hours'
+      const title = hours ? 'Dragged hours' : 'Dragged dates'
+      const set = (el, value) => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value)
+        el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+      }
+      const open = [...document.querySelectorAll('.dy-agent-calendar button')].find(b => b.textContent.startsWith('Schedule selected'))
+      open.click()
+      await waitFor(() => get('.dy-agent-calendar__form'))
+      const form = get('.dy-agent-calendar__form')
+      if (form.querySelectorAll('.dy-calendar-run-list time').length !== count) throw new Error('Wrong range preview')
+      const message = form.querySelector('textarea')
+      if (hours) {
+        const copy = [...form.querySelectorAll('option')].find(option => option.textContent.includes('Dragged dates'))
+        if (!copy) throw new Error('Existing task missing')
+        set(copy.parentElement, copy.value)
+        await waitFor(() => message.value === 'Review the range.')
+      } else set(message, 'Review the range.')
+      set(form.querySelector('input[maxlength="80"]'), title)
+      const submit = document.querySelector('button[form="' + CSS.escape(form.id) + '"]')
+      await waitFor(() => !submit.disabled)
+      submit.click()
+      await waitFor(() => !form.isConnected)
+      const jobs = (await (await fetch('/api/shifts')).json()).shifts.filter(job => job.name === title)
+      if (jobs.length !== count || new Set(jobs.map(job => job.schedule)).size !== count ||
+          jobs.some(job => job.message !== 'Review the range.' || job.scheduleKind !== 'at')) throw new Error('Dragged batch mismatch')
+    })
+  }
+  await saveDragged()
+  await run(function () { [...document.querySelectorAll('.dy-agent-calendar__views button')].find(b => b.textContent === '12 hours').click() })
+  await new Promise(resolve => setTimeout(resolve, 250))
+  await dragRange()
+  await saveDragged()
+  await run(function () { document.querySelector('.dy-agent-calendar__views button').click() })
+  await new Promise(resolve => setTimeout(resolve, 120))
+  await run(function () { document.querySelector('[aria-label="Previous calendar period"]').click() })
+  await new Promise(resolve => setTimeout(resolve, 180))
   let dayCapture
   const captureDay = details => {
     if (details.message === 'capture-day') dayCapture = window.webContents.capturePage().then(image =>

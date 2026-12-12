@@ -1,4 +1,3 @@
-import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
@@ -6,16 +5,6 @@ import { useNexusStore } from '../../store/nexusStore'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentCardTheme } from '../settings/workspaceSettings'
-
-const BEHAVIOR_LABELS: Record<string, string> = {
-  executor: 'Executor',
-  architect: 'Architect',
-  auditor: 'Auditor',
-  researcher: 'Researcher',
-  hybrid: 'Hybrid',
-}
-
-
 
 function portraitSrcForAgent(agent: OpenClawAgent) {
   return agentPortraitSrc(agent.id, agent.portrait)
@@ -63,7 +52,7 @@ function useCardTilt(enabled: boolean) {
       if (!card.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) return
       const rect = card.getBoundingClientRect()
       if (!rect.width || !rect.height) return
-      const angle = (n: number) => Math.max(-5, Math.min(5, n * 10)).toFixed(2) + 'deg'
+      const angle = (n: number) => Math.max(-1.15, Math.min(1.15, n * 2.3)).toFixed(2) + 'deg'
       card.style.setProperty('--agent-card-rotate-x', angle(.5 - (clientY - rect.top) / rect.height))
       card.style.setProperty('--agent-card-rotate-y', angle((clientX - rect.left) / rect.width - .5))
       card.dataset.tilting = 'true'
@@ -73,9 +62,6 @@ function useCardTilt(enabled: boolean) {
 }
 
 export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, isPinned = false, onTogglePinned }: AgentCardProps) {
-  const voice = useAgentVoiceStore()
-  const voiceActive = voice.agentId === agent.id && voice.phase !== 'idle'
-  const voiceListening = voiceActive && voice.phase === 'recording'
   const selectAgent = useNexusStore((s) => s.selectAgent)
   const togglePartyMember = useNexusStore((s) => s.togglePartyMember)
   const partyFull = useNexusStore((s) => s.activePartyIds.length >= 6)
@@ -239,10 +225,6 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       <div className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <span className="agent-card-kicker" title={`${BEHAVIOR_LABELS[agent.behaviorProfile] ?? 'Agent'} · ${agent.className}`}>
-              <span>{BEHAVIOR_LABELS[agent.behaviorProfile] ?? 'Agent'}</span>
-              <span className="agent-card-specialty">{agent.className}</span>
-            </span>
             <h3 title={agent.name} className={`agent-card-name mt-1.5 ${listMode ? 'truncate' : 'line-clamp-2'} text-[18px] font-black leading-tight text-slate-50`}>
               {agent.name}
             </h3>
@@ -271,7 +253,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           <div className="agent-card-simple-meta" aria-label="Agent model and runtime summary">
             <div className="agent-card-simple-meta__model" title={modelTitle}>
               <span>Model</span>
-              <strong className="agent-card-model-value">{modelDisplay.cardLabel}</strong>
+              <strong className="agent-card-model-value" title={modelTitle}>{modelDisplay.cardLabel}</strong>
               {routeDiffersFromConfigured && (
                 <small className="mt-0.5 block truncate text-[9px] font-semibold text-white/55" title={`Configured model: ${configuredModelDisplay.cardLabel}`}>
                   Selected: {configuredModelDisplay.cardLabel}
@@ -310,23 +292,16 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </button>
           <button
             type="button"
-            aria-label={voiceListening ? `Stop recording and send to ${agent.name}` : voiceActive ? `Preparing voice message for ${agent.name}` : `Chat with ${agent.name} using microphone`}
-            aria-pressed={voiceActive}
-            disabled={voice.phase !== 'idle' && !voiceListening}
-            data-voice-phase={voiceActive ? voice.phase : 'idle'}
+            aria-label={`Chat with ${agent.name}`}
+            title="Open Command Console"
             onClick={(event) => {
               event.stopPropagation()
-              if (voice.request(agent.id)) selectAgent(agent.id)
+              selectAgent(agent.id)
+              window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
             }}
-            className={`agent-card-action-chat inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 ${isSelected ? 'is-selected' : ''}`}
-            title={voiceListening ? 'Pause or click to finish and send' : voiceActive ? 'Preparing voice message' : 'Speak a message to this agent'}
+            className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
           >
-            {voiceActive ? (
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className={`size-4 ${voiceListening ? 'animate-pulse' : ''}`}>
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" />
-              </svg>
-            ) : 'Chat'}
+            Chat
           </button>
           {!listMode ? (
             <button

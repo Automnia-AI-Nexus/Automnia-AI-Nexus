@@ -204,5 +204,5 @@ export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
   agentId?: string
 }) {
   const visibleText = useStreamedReplyText(text, streaming)
-  return <div className="dy-command-response-markdown" data-streaming={streaming}><ResponseMarkdown text={visibleText} agentId={agentId} /></div>
+  return <div className="dy-command-response-markdown" data-streaming={streaming} data-revealing={streaming && visibleText !== text}><ResponseMarkdown text={visibleText} agentId={agentId} /></div>
 })

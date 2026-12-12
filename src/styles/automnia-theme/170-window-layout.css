@@ -201,14 +201,14 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-comm
     & .dy-command-console__title-row { gap: .5rem !important; }
     & .dy-command-console__action-stack { width: 100% !important; min-width: 0 !important; }
     & .dy-command-console__meta { flex-wrap: wrap !important; gap: .375rem !important; justify-content: flex-start !important; }
-    & .dy-chat-agent-picker { flex: 1 1 8rem !important; width: auto !important; min-width: 0 !important; max-width: 100% !important; }
+    & select.dy-chat-agent-picker { flex: 1 1 10rem !important; width: auto !important; min-width: min(9.5rem, 100%) !important; max-width: 100% !important; }
     & .dy-command-console__action, & .dy-command-console__clear { flex: 0 0 auto !important; }
     & .dy-command-console__quick-links-row { gap: .375rem !important; }
-    & .dy-chat-profiles { flex-wrap: nowrap !important; grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: 4.5rem !important; justify-content: start !important; max-height: 6rem; padding: .5rem .625rem !important; overflow-x: auto !important; overflow-y: hidden !important; }
+    & .dy-chat-profiles { flex-wrap: nowrap !important; grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: 4.5rem !important; justify-content: start !important; max-height: 7rem !important; scrollbar-width: thin; padding: .375rem .625rem .5rem !important; overflow-x: auto !important; overflow-y: hidden !important; }
     & .dy-chat-profile { max-width: none !important; min-width: 0 !important; }
     & .dy-command-target-bar { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; padding: .5rem .875rem !important; }
     & .dy-command-targets { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }
-    & .dy-command-messages { padding: .875rem !important; }
+    & .dy-command-messages { padding: .875rem 0 !important; }
     & .dy-command-composer { padding: .5rem .875rem max(.75rem, env(safe-area-inset-bottom)) !important; }
     & .dy-command-composer__row { min-height: 6.5rem !important; border-radius: 1rem !important; }
     & .dy-chat-starters { grid-template-columns: minmax(0, 1fr) !important; }

@@ -265,20 +265,6 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspa
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-body { padding: .85rem !important; gap: 0 !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-heading { margin: 0 0 .75rem !important; padding: 0 !important; border: 0 !important; min-height: 0 !important; max-height: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-heading::after { display: none !important; }
-html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-kicker {
-  display: flex !important;
-  align-items: center !important;
-  min-width: 0 !important;
-  gap: .45rem !important;
-  margin: 0 !important;
-  font: 500 max(11px, calc(var(--dui-readable-caption) - 1px))/1.4 var(--font-body) !important;
-  letter-spacing: 0 !important;
-  text-transform: none !important;
-  color: var(--text-subtle) !important;
-}
-.agent-card-kicker > span:first-child { flex: none; }
-.agent-card-specialty { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-card-specialty::before { content: '·'; margin-right: .45rem; opacity: .5; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-name { height: auto !important; min-height: 0 !important; max-height: none !important; margin: .35rem 0 0 !important; font: 600 17px/1.3 var(--font-body) !important; letter-spacing: -.025em !important; color: var(--text-primary) !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell .agent-card-role {
   display: -webkit-box !important;

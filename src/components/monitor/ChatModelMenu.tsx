@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
@@ -35,7 +35,8 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
   const creditsOnly = isAutomniaCreditsModelSelectionRoute(license)
   const frontierAllowed = isAutomniaFrontierEligibleTier(license?.tier)
   const selected = creditsOnly ? effectiveModel || AUTOMNIA_DEFAULT_MODEL_ID : model || effectiveModel
-  const options = showModels ? mergeSelectedModelOptions(catalog ?? [], [selected], creditsOnly, frontierAllowed) : []
+  const options = useMemo(() => showModels ? mergeSelectedModelOptions(catalog ?? [], [selected], creditsOnly, frontierAllowed) : [],
+    [catalog, selected, creditsOnly, frontierAllowed, showModels])
   const provider = creditsOnly ? 'automnia-cloud' : selected ? modelProviderForGrouping(options.find((entry) => entry.id === selected) ?? { id: selected }) : ''
   const filter = query.trim().toLowerCase()
   const models = options.filter((entry) => modelProviderForGrouping(entry) === provider &&
@@ -48,7 +49,7 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
     if (!panel) return
     const place = () => {
       const rect = anchor.getBoundingClientRect()
-      const width = Math.min(292, window.innerWidth - 16)
+      const width = Math.min(276, window.innerWidth - 16)
       const above = rect.top - 8
       const below = window.innerHeight - rect.bottom - 8
       const opensUp = above >= Math.min(below, 260)
@@ -60,10 +61,16 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
     }
     place()
     window.addEventListener('resize', place)
-    document.addEventListener('scroll', place, true)
+    const onScroll = (event: Event) => {
+      if (!(event.target instanceof Node && panel.contains(event.target))) place()
+    }
+    const observer = new ResizeObserver(place)
+    observer.observe(anchor)
+    document.addEventListener('scroll', onScroll, true)
     return () => {
       window.removeEventListener('resize', place)
-      document.removeEventListener('scroll', place, true)
+      observer.disconnect()
+      document.removeEventListener('scroll', onScroll, true)
     }
   }, [anchor])
 
@@ -141,15 +148,27 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
           </button>
           <div><strong>Select model</strong>{provider && <span>{modelProviderLabel(provider)}</span>}</div>
         </div>
-        {provider && <input type="search" className="dy-chat-model-menu__search" aria-label="Filter models" placeholder="Search models"
+        {provider && <input type="search" className="dy-chat-model-menu__search" aria-label="Filter models" placeholder="Filter models…"
           ref={searchRef} value={query} disabled={saving} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
-            if (event.key === 'ArrowDown' || (event.key === 'Enter' && !event.nativeEvent.isComposing)) {
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter') {
               event.preventDefault()
-              menuRef.current?.querySelector<HTMLButtonElement>('.dy-chat-model-menu__list button')?.focus()
+              const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('.dy-chat-model-menu__list button:not(:disabled)')
+              if (items?.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0].focus()
             }
           }} />}
-        <div className="dy-chat-model-menu__list" aria-busy={saving || Boolean(provider && !catalog && !error)}>
+        <div className="dy-chat-model-menu__list" onKeyDown={event => {
+          if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+          const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+          const current = items.indexOf(event.target as HTMLButtonElement)
+          if (current < 0) return
+          event.preventDefault()
+          event.stopPropagation()
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : current + (event.key === 'ArrowDown' ? 1 : -1)
+          if (next < 0) searchRef.current?.focus()
+          else items[next]?.focus()
+        }} aria-busy={saving || Boolean(provider && !catalog && !error)}>
           {models.map((entry) => <button type="button" key={entry.id} disabled={saving} aria-pressed={entry.id === selected} onClick={() => void saveModel(entry.id)} title={entry.id}>
             <span>{entry.alias || entry.name || entry.id}</span>{entry.id === selected && <CheckIcon aria-hidden="true" weight="bold" />}
           </button>)}
@@ -171,10 +190,10 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
           <div className="dy-chat-model-menu__ticks" data-interacted={thinkingChanged} aria-hidden="true">
             {CONSOLE_THINKING_LEVELS.map((level, index) => <span key={level}
               data-state={index === sliderIndex ? 'current' : index < sliderIndex ? 'passed' : 'pending'}
-              style={{ '--thinking-dot-scale': 1.1 + index / max * 1.5 } as CSSProperties}><i /></span>)}
+              style={{ '--thinking-dot-scale': 1.08 + index / max * 1.12 } as CSSProperties}><i /></span>)}
           </div>
         </div>
-        <button className="dy-chat-model-menu__switch" type="button" aria-label={`Select model, current model ${modelLabel}`} onClick={() => changeModelView(true)}>
+        <button title={modelLabel} className="dy-chat-model-menu__switch" type="button" aria-label={`Select model, current model ${modelLabel}`} onClick={() => changeModelView(true)}>
           <span><small>Model</small><strong>{modelLabel}</strong></span><CaretRightIcon aria-hidden="true" />
         </button>
       </>}

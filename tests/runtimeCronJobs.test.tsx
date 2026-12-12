@@ -51,3 +51,22 @@ test('changing a channel filter cancels the prior page and preserves cursor and 
     assert.equal(view.result.current.page?.entries[0]?.id, 2)
   } finally { cleanup(); globalThis.fetch = originalFetch }
 })
+
+test('unchanged cron polling reuses the projection while ownership and zone updates invalidate it', async () => {
+  const original = globalThis.fetch
+  const job = { id: 'one', timezone: 'UTC', systemOwned: false }
+  globalThis.fetch = async () => Response.json({ shifts: [job] })
+  try {
+    const view = renderHook(() => useRuntimeCronJobs(0))
+    await waitFor(() => assert.equal(view.result.current.jobs.length, 1))
+    const initial = view.result.current.jobs
+    await act(async () => { await view.result.current.refresh() })
+    assert.equal(view.result.current.jobs, initial)
+    job.timezone = 'America/New_York'
+    await act(async () => { await view.result.current.refresh() })
+    assert.equal(view.result.current.jobs[0].timezone, job.timezone)
+    job.systemOwned = true
+    await act(async () => { await view.result.current.refresh() })
+    assert.equal(view.result.current.jobs[0].systemOwned, true)
+  } finally { cleanup(); globalThis.fetch = original }
+})

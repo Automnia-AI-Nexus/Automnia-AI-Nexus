@@ -1,0 +1,57 @@
+/* The connection form is portalled above the editor and recruitment dialogs. */
+.pa-overlay {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center !important;
+  background: rgb(6 10 12 / 64%) !important; backdrop-filter: blur(5px) !important; padding: 1rem;
+  -webkit-app-region: no-drag !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .pa-overlay #provider-connection.pa-dialog {
+  box-sizing: border-box; width: min(25rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+  overflow: auto; overscroll-behavior: contain !important; padding: 1.25rem; outline: none !important;
+  background: var(--surface-1) !important; border: 1px solid var(--border-default) !important; border-radius: .85rem !important;
+  box-shadow: 0 1.5rem 5rem #0006 !important; color: var(--text-primary) !important; font: 450 .8rem/1.45 var(--font-body) !important;
+  display: flex; flex-direction: column; gap: 1rem; overflow-wrap: anywhere;
+  & > * { flex-shrink: 0; min-width: 0; }
+  & header, & .pa-row { display: flex; align-items: center; gap: .75rem; }
+  & .pa-row { justify-content: space-between; flex-wrap: wrap; }
+  & header > div { flex: 1; min-width: 0; }
+  & header img { object-fit: contain; width: 2.15rem; height: 2.15rem; border-radius: .5rem !important; }
+  & header img[src$="/anthropic.png"] { background: #f1e5da !important; padding: .25rem; }
+  & h3 { font: 600 1rem/1.4 var(--font-body) !important; margin: 0; letter-spacing: -.02em !important; }
+  & :is(p, small) { font: 400 .76rem/1.45 var(--font-body) !important; margin: 0; color: var(--text-muted) !important; }
+  & [role="alert"] { color: var(--accent-red, #f5aaa4) !important; }
+  & .pa-state[data-ready="true"] { color: var(--accent-primary) !important; }
+  & .pa-state::before { content: ''; display: inline-block; width: .38rem; height: .38rem; margin-right: .35rem !important; vertical-align: .1em; background: currentColor !important; border-radius: 50% !important; }
+  & :is(form, .pa-stack, .pa-field) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  & .pa-field { gap: .35rem; color: var(--text-secondary) !important; font-size: .77rem !important; }
+  & :is(input, textarea, select) {
+    width: 100%; min-width: 0; border: 1px solid var(--border-default) !important; border-radius: .4rem !important;
+    color: var(--text-primary) !important; background: var(--surface-field) !important; padding: .65rem .75rem; font-size: .82rem !important;
+  }
+  & :is(button, a, summary) {
+    cursor: pointer; font: 500 .77rem/1.4 var(--font-body) !important; text-transform: none !important; letter-spacing: 0 !important;
+    color: var(--text-secondary) !important; transition: background-color 140ms ease, color 140ms ease;
+  }
+  & button { display: inline-flex; align-items: center; justify-content: center; min-height: 1.8rem; border: 0 !important; border-radius: .4rem !important; background: transparent !important; box-shadow: none !important; padding: .3rem; }
+  & header button { width: 1.9rem; }
+  & button:hover:enabled { background: var(--surface-hover) !important; color: var(--text-primary) !important; }
+  & button:disabled { opacity: .55 !important; cursor: default; }
+  & :is(button, summary, input, textarea, a):focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: 2px !important; }
+  & .pa-method { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-0) !important; border: 1px solid var(--border-soft) !important; border-radius: .5rem !important; padding: .18rem; }
+  & .pa-method button[aria-pressed="true"] { background: var(--surface-3) !important; color: var(--text-primary) !important; }
+  & :is(.pa-primary, .pa-secondary) { width: 100%; min-height: 2.4rem; font-weight: 600 !important; border: 1px solid var(--border-default) !important; }
+  & .pa-primary, & .pa-primary:hover:enabled { background: var(--accent-primary, #a4d4c5) !important; color: var(--accent-ink, #15322a) !important; border-color: transparent !important; }
+  & .pa-primary:hover:enabled { filter: brightness(1.05) !important; }
+  & a { color: var(--accent-primary) !important; }
+  & a:hover { text-decoration: underline !important; }
+  & details { border-top: 1px solid var(--border-soft) !important; }
+  & summary { padding: .62rem 0; }
+  & details > :not(summary) { margin-bottom: .6rem !important; }
+  & .pa-command { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .4rem; padding: .6rem; background: var(--surface-0) !important; border-radius: .4rem !important; }
+  & code { white-space: pre-wrap; font-size: .7rem !important; }
+  & footer { margin-top: -.8rem !important; }
+  & footer button { padding-inline: 0 !important; }
+  & details section { background: var(--surface-0) !important; padding: .75rem; border-color: var(--border-soft) !important; border-radius: .45rem !important; }
+  & details section :is(dl, dl > div) { grid-template-columns: 1fr; background: transparent !important; min-width: 0; }
+  & details section :is(dt, dd, h4, label) { color: var(--text-secondary) !important; font-size: .75rem !important; letter-spacing: 0 !important; text-transform: none !important; }
+  & details section .sm\:flex-row { flex-direction: column; align-items: stretch; }
+}

@@ -1,7 +1,6 @@
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { BackgroundNotifications } from './BackgroundNotifications'
 import { ToolApprovals } from './ToolApprovals'
-import { FirstSuccessGuide } from './FirstSuccessGuide'
 import { NavigationTooltip } from './NavigationTooltip'
 import { GatewayStartupIndicator } from './GatewayStartupIndicator'
 import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
@@ -385,6 +384,7 @@ export function NexusShell() {
   const [pluginsFocusQuery, setPluginsFocusQuery] = useState('')
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId>('account')
   const [settingsFocusRequest, setSettingsFocusRequest] = useState(0)
+  const [helperDraft, setHelperDraft] = useState('')
   const [focusCommandConsole, setFocusCommandConsole] = useState(false)
   const closeHelp = useCallback(() => setHelpOpen(false), [])
   const [cronClearBusy, setCronClearBusy] = useState(false)
@@ -421,7 +421,7 @@ export function NexusShell() {
   useEffect(() => {
     if (pendingVoiceAgentId) selectTab('chat')
   }, [pendingVoiceAgentId, selectTab])
-  const navigateFromHelp = useCallback((target: HelpNavigationTarget) => {
+  const navigateFromHelp = useCallback((target: HelpNavigationTarget, draft?: string) => {
     closeHelp()
     if (target === 'recruit') {
       setRecruitOpen(true)
@@ -452,6 +452,7 @@ export function NexusShell() {
       return
     }
     if (target === 'command-console') {
+      if (draft?.trim()) setHelperDraft(draft.trim())
       setFocusCommandConsole(true)
       selectTab('chat')
       return
@@ -469,7 +470,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
+      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)
@@ -862,7 +863,6 @@ export function NexusShell() {
 
         <NavigationTooltip />
         <BackgroundNotifications />
-        {tab === 'agents' && <FirstSuccessGuide onNavigate={navigateFromHelp} />}
         {storageWarning && <ActionStatusBanner tone="warning" message="Local preferences could not be saved." detail="Your previous saved copy is preserved. Free storage space before closing the app." />}
         {clearFailure && <ActionStatusBanner tone="error" message={clearFailure.message} confirmLabel="Retry clearing sessions" confirmBusyLabel="Clearing sessions" busy={retryClearBusy} onConfirm={() => {
           setRetryClearBusy(true)
@@ -882,6 +882,8 @@ export function NexusShell() {
           <div className="dy-chat-workspace" hidden={tab !== 'chat'}>
             <Suspense fallback={<PanelLoader workspace="chat" />}>
               <AgentResponseConsole
+                helperDraft={helperDraft}
+                onDraftConsumed={setHelperDraft}
                 quickLinksOpen={isQuickLinksOpen}
                 onToggleQuickLinks={() => setQuickLinksOpen((open) => !open)}
                 isActive={tab === 'chat'}

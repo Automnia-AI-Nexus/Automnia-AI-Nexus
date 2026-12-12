@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { createChannelWork } from '../server/services/gateway/channelWork'
 import { mergeConfigEdit } from '../server/services/filesystem/configMerge'
 import { createAgentTurnExecutionGuard } from '../server/services/gateway/agentTurnExecutionGuard'
 import {
@@ -46,6 +47,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 2_000) {
 }
 
 function createHarness(options: {
+  channelWork?: ReturnType<typeof createChannelWork>
   history?: unknown
   startup?: unknown | ((params: unknown) => unknown)
   messageGet?: unknown | ((params: unknown, requestOptions?: { timeoutMs?: number | null; signal?: AbortSignal }) => unknown)
@@ -88,6 +90,7 @@ function createHarness(options: {
   const ensuredAgentIds: string[] = []
 
   const service = createGatewayChatService({
+    channelWork: options.channelWork,
     gatewayHttpPort: 18789,
     clientVersion: '0.0.6',
     gatewayAgentSessionsEnabled: true,
@@ -159,6 +162,7 @@ function createHarness(options: {
         },
         request: async (method, params, requestOptions) => {
           requests.push({ method, params, timeoutMs: requestOptions?.timeoutMs, signal: requestOptions?.signal })
+          if (method === 'sessions.subscribe') return { ok: true }
           if (method === 'sessions.patch') {
             if (options.reasoningPreferenceError) throw options.reasoningPreferenceError
             return { ok: true }
@@ -2411,4 +2415,31 @@ test('a text-only final answer settles without an unnecessary history lookup', a
   assert.equal(JSON.parse((await turn).stdout).text,'Hello.')
   assert.equal(harness.requests.some(request=>request.method==='chat.history'),false)
   harness.service.stopClient('test complete')
+})
+
+test('external tool events are scoped to their channel and cleared on reconnect', async () => {
+  let now = 1000
+  const work = createChannelWork(() => now)
+  const harness = createHarness({ channelWork: work })
+  await harness.service.ensureClient()
+  const client = harness.clientOptions!
+  const payload = { sessionKey: 'agent:ava:discord:channel:private', runId: 'sensitive-run', stream: 'tool', data: { phase: 'start', name: 'browser', args: { token: 'secret' } } }
+  client.onEvent?.({ event: 'session.tool', payload })
+  assert.deepEqual(work.list('discord')[0].tools, ['Using browser'])
+  assert.equal(work.list('slack').length, 0)
+  assert.doesNotMatch(JSON.stringify(work.list()), /secret|private|sensitive/)
+  client.onEvent?.({ event: 'agent', payload: { ...payload, stream: 'lifecycle', data: { phase: 'end' } } })
+  assert.equal(work.list().length, 0)
+  client.onEvent?.({ event: 'session.tool', payload: { ...payload, sessionKey: 'agent:ava:control-center:abcd' } })
+  assert.equal(work.list().length, 0)
+  client.onEvent?.({ event: 'session.tool', payload })
+  client.onClose?.(1006, 'disconnect')
+  assert.equal(work.list().length, 0)
+  client.onHelloOk?.({})
+  assert.equal(harness.requests.filter(r => r.method === 'sessions.subscribe').length, 2)
+  for (let i = 0; i < 2000; i++) client.onEvent?.({ event: 'session.tool', payload: { ...payload, runId: String(i) } })
+  assert.equal(work.list().length, 12)
+  now += 301000
+  assert.equal(work.list().length, 0)
+  harness.service.stopClient('done')
 })

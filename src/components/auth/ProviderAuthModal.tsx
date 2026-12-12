@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import { providerLogoSrc } from '../../utils/providerLogos'
+import './provider-auth.css'
+import { useEffectEvent, useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../ui/Dialog'
 import { ProviderModelReadinessPanel } from './ProviderModelReadinessPanel'
 import { apiErrorMessage } from '../../api/client'
@@ -36,73 +40,20 @@ const providerLabels: Record<string, string> = {
 
 const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
 
-function formatOAuthExpiry(expiresAt?: number, refreshAvailable = false) {
-  if (!expiresAt) return refreshAvailable ? 'refresh token available' : 'not reported'
-  const deltaMs = expiresAt - Date.now()
-  if (deltaMs <= 0) return 'expired — reconnect now'
-  const minutes = Math.round(deltaMs / 60000)
-  if (minutes < 60) return `${minutes} min remaining`
-  const hours = Math.round(minutes / 60)
-  if (hours < 48) return `${hours} hr remaining`
-  return `${Math.round(hours / 24)} days remaining`
+export function ProviderAuthModal(props: ProviderAuthModalProps) {
+  if (!props.isOpen) return null
+  return <ConnectionDialog key={props.provider} {...props} />
 }
 
-function oauthHealth(expiresAt?: number, refreshAvailable = false) {
-  const guidance = providerOAuthExpiryGuidance(expiresAt, refreshAvailable)
-  return { label: guidance.label, tone: guidance.tone }
-}
-
-function BrandMark() {
-  return (
-    <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-cyan-200/20 bg-cyan-300/[0.09] shadow-[0_10px_30px_-18px_rgba(34,211,238,0.9)]">
-      <svg aria-hidden="true" className="size-6 text-cyan-200" viewBox="0 0 24 24" fill="none">
-        <path d="M12 2.75 14.2 9.8 21.25 12l-7.05 2.2L12 21.25 9.8 14.2 2.75 12 9.8 9.8 12 2.75Z" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round" />
-        <path d="m18.25 3.25.55 1.95 1.95.55-1.95.55-.55 1.95-.55-1.95-1.95-.55 1.95-.55.55-1.95Z" fill="currentColor" />
-      </svg>
-    </span>
-  )
-}
-
-function ShieldCheckIcon() {
-  return (
-    <svg aria-hidden="true" className="size-3.5" viewBox="0 0 24 24" fill="none">
-      <path d="M12 3.25 19 6v5.35c0 4.3-2.7 7.65-7 9.4-4.3-1.75-7-5.1-7-9.4V6l7-2.75Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="m8.75 12 2.15 2.15 4.4-4.4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function ExternalLinkIcon() {
-  return (
-    <svg aria-hidden="true" className="size-3.5" viewBox="0 0 24 24" fill="none">
-      <path d="M14 5h5v5M19 5l-8.25 8.25" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M18 13.5v4A1.5 1.5 0 0 1 16.5 19h-10A1.5 1.5 0 0 1 5 17.5v-10A1.5 1.5 0 0 1 6.5 6h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function CloseIcon() {
-  return (
-    <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="none">
-      <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function ArrowIcon() {
-  return (
-    <svg aria-hidden="true" className="size-3.5" viewBox="0 0 24 24" fill="none">
-      <path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, onClose, onSave, onConnected, onOAuthComplete }: ProviderAuthModalProps) {
+function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, onConnected, onOAuthComplete }: ProviderAuthModalProps) {
   const isGoogleVertex = provider === 'google-vertex'
   const isGoogleProvider = provider === 'google' || isGoogleVertex
   const [apiKey, setApiKey] = useState('')
-  const [apiKeyOpen, setApiKeyOpen] = useState(false)
-  const [projectId, setProjectId] = useState('')
+  const [apiKeyOpen, setApiKeyOpen] = useState(() => Boolean(providerStatus?.oauth?.supported && !providerStatus.oauth.available && envKeys.length))
+  const [projectDraft, setProjectDraft] = useState<string>()
+  const [showModels, setShowModels] = useState(false)
+  const alive = useRef(true)
+  const request = useRef(0)
   const [status, setStatus] = useState('')
   const dialogRootRef = useRef<HTMLDivElement>(null)
   const dialogPanelRef = useRef<HTMLDivElement>(null)
@@ -118,69 +69,60 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
   const [copiedCommand, setCopiedCommand] = useState('')
 
   const activeProviderStatus = liveProviderStatus || providerStatus
+  const detected = activeProviderStatus?.gcloud?.projectId || activeProviderStatus?.oauth?.projectId || ''
+  const projectId = activeProviderStatus?.gcloud?.projectFromEnvironment ? detected : projectDraft ?? detected
+  const validProject = !projectId.trim() || /^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(projectId.trim())
   const label = isGoogleVertex
-    ? 'Google Cloud'
+    ? 'Google Vertex AI'
     : provider === 'google'
       ? 'Gemini'
       : activeProviderStatus?.label || providerLabels[provider] || provider
   const readinessProvider = provider === 'openai-codex' || provider === 'codex' ? 'openai' : provider
 
-  const refreshProviderStatus = useCallback(async (announceReady = false) => {
+  async function refreshProviderStatus(announce = false, expectedProject?: string) {
+    const id = ++request.current
     setGcloudRefreshing(true)
     try {
       const result = await fetchProviderAuthStatuses({ refresh: true, timeoutMs: 30_000 })
+      if (!alive.current || id !== request.current) return
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
-      const next = result.data.providers?.find((entry) => entry.provider === provider) || null
-      if (!next) {
-        if (announceReady) setStatus('Saved locally. Provider status will refresh on the next check.')
+      const next = result.data.providers?.find(entry => entry.provider === provider)
+      if (!next) throw new Error('Connection status unavailable.')
+      setLiveProviderStatus(next)
+      const effective = next.gcloud?.projectId || next.oauth?.projectId
+      if (expectedProject && effective !== expectedProject) {
+        setStatus(effective ? `Project mismatch. Automnia is using ${effective}. Check your environment settings.` : 'Project not detected. Check the ID and retry.')
         return
       }
-      if (next) {
-        setLiveProviderStatus(next)
-        if (next.configured) {
-          if (announceReady) {
-            const project = next.gcloud?.projectId || next.oauth?.projectId
-            setStatus(isGoogleProvider ? `Connected${project ? ` · Project: ${project}` : ''}.` : `${next.label || providerLabels[provider] || provider} is ready.`)
-          }
-          await onConnected?.(next)
-        } else if (announceReady) {
-          const readyLabel = next.label || providerLabels[provider] || provider
-          setStatus(`${readyLabel} key was saved, but the provider is not reporting ready yet.`)
-        }
+      if (expectedProject) setProjectDraft(undefined)
+      if (!next.configured || (isGoogleVertex && !effective)) {
+        if (announce) setStatus(isGoogleVertex && !effective ? 'Add a project to finish setup.' : 'No connection detected. Check your sign-in and retry.')
+        return
       }
+      if (announce) setStatus(expectedProject ? 'Project saved.' : 'Connection detected.')
+      if (announce || !providerStatus?.configured) await onConnected?.(next)
+      return next
     } catch (error) {
-      if (announceReady) setStatus(`Refresh failed: ${error}`)
+      if (alive.current && id === request.current) setStatus(`Refresh failed. ${error instanceof Error ? error.message : String(error)}`)
     } finally {
-      setGcloudRefreshing(false)
+      if (alive.current && id === request.current) setGcloudRefreshing(false)
     }
-  }, [isGoogleProvider, onConnected, provider])
+  }
 
+  // Refresh once per dialog. Editor callbacks and status updates must not reset the form.
+  const detect = useEffectEvent(() => { if (isGoogleVertex) void refreshProviderStatus() })
   useEffect(() => {
-    if (!isOpen) return
-    setApiKey('')
-    setApiKeyOpen(false)
-    setProjectId(activeProviderStatus?.oauth?.projectId || activeProviderStatus?.gcloud?.projectId || '')
-    setStatus('')
-    setSaving(false)
-    setOauthBusy(false)
-    setAuthorizationUrl('')
-    setManualCode('')
-    setManualPrompt('')
-    setManualSessionId('')
-    setManualSubmitting(false)
-    setLiveProviderStatus(null)
-    setCopiedCommand('')
-    if (provider === 'google-vertex') void refreshProviderStatus(false)
-  }, [isOpen, provider, activeProviderStatus?.oauth?.projectId, activeProviderStatus?.gcloud?.projectId, refreshProviderStatus])
-
-  useDialogFocus({ open: isOpen, rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose, preventClose: saving })
-  if (!isOpen) return null
+    alive.current = true
+    detect()
+    return () => { alive.current = false }
+  }, [])
+  useDialogFocus({ open: true, rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose, preventClose: saving })
 
   const oauth = activeProviderStatus?.oauth
   const oauthSupported = Boolean(oauth?.supported)
   const oauthReady = Boolean(oauth?.available)
   const oauthMissing = oauth?.missing?.filter(Boolean) || []
-  const oauthState = oauthHealth(oauth?.expiresAt, oauth?.refreshAvailable)
+  const oauthState = providerOAuthExpiryGuidance(oauth?.expiresAt, oauth?.refreshAvailable)
   const subscriptionAuth = activeProviderStatus?.subscriptionAuth
   const gcloud = activeProviderStatus?.gcloud
   const gcloudMissing = gcloud?.missing?.filter(Boolean) || []
@@ -196,11 +138,12 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
           : ''
 
   const handleSave = async () => {
-    if (!apiKey.trim()) return
+    if (busy || !apiKey.trim()) return
     setSaving(true)
     setStatus('')
     try {
       await onSave(apiKey.trim())
+      if (!alive.current) return
       setApiKey('')
       setStatus('Saved. Verifying provider readiness...')
       await refreshProviderStatus(true)
@@ -214,7 +157,9 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
   const pollOAuthSession = async (sessionId: string) => {
     for (let attempt = 0; attempt < 90; attempt += 1) {
       await sleep(1500)
+      if (!alive.current) return
       const result = await fetchProviderOAuthSession(provider, sessionId, { timeoutMs: 10_000 })
+      if (!alive.current) return
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
       const data = result.data
       if (data.authorizationUrl) setAuthorizationUrl(data.authorizationUrl)
@@ -223,25 +168,16 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
         setManualPrompt(data.manualPrompt || 'Paste the authorization code or full redirect URL.')
       }
       if (data.status === 'complete') {
-        if (data.providerStatus?.provider === provider) {
-          setLiveProviderStatus(data.providerStatus)
-        }
-        if (data.providerStatus?.configured) {
-          await onConnected?.(data.providerStatus)
+        const next = data.providerStatus?.provider === provider ? data.providerStatus : undefined
+        if (next) setLiveProviderStatus(next)
+        if (isGoogleVertex || !next?.configured) {
+          const verified = await refreshProviderStatus(true, isGoogleVertex ? projectId.trim() : undefined)
+          if (verified && alive.current) await onOAuthComplete?.(verified)
         } else {
-          await refreshProviderStatus(false)
+          setStatus('Connected.')
+          await onConnected?.(next)
+          if (alive.current) await onOAuthComplete?.(next)
         }
-        const connectedAs = !isGoogleProvider && data.result?.email ? ` as ${data.result.email}` : ''
-        setStatus(
-          isGoogleProvider
-            ? `Connected${isGoogleVertex && !projectId.trim() ? '. Add a project to use Vertex.' : '.'}`
-            : `OAuth connected${connectedAs}. You can close this window.`,
-        )
-        setAuthorizationUrl('')
-        setManualSessionId('')
-        setManualPrompt('')
-        setManualCode('')
-        await onOAuthComplete?.(data.providerStatus)
         return
       }
       if (data.status === 'error') throw new Error(data.error || 'OAuth failed.')
@@ -250,6 +186,7 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
   }
 
   const handleOAuth = async () => {
+    if (busy || !validProject) return
     setOauthBusy(true)
     setStatus('')
     setAuthorizationUrl('')
@@ -261,6 +198,7 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
         projectId: projectId.trim() || undefined,
         timeoutMs: 20_000,
       })
+      if (!alive.current) return
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
       const data = result.data
       if (!data.ok || !data.sessionId) {
@@ -271,9 +209,12 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
       if (!data.openedBrowser && data.authorizationUrl) window.open(data.authorizationUrl, '_blank', 'noopener,noreferrer')
       await pollOAuthSession(data.sessionId)
     } catch (error) {
-      setStatus(`OAuth failed: ${error}`)
+      setStatus(`Sign-in failed. ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setOauthBusy(false)
+      setManualSessionId('')
+      setManualCode('')
+      setAuthorizationUrl('')
     }
   }
 
@@ -286,9 +227,10 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
       setManualCode('')
       setManualPrompt('')
-      setStatus('Authorization submitted. Finishing sign-in.')
+      setManualSessionId('')
+      setStatus('Finishing sign-in…')
     } catch (error) {
-      setStatus(`OAuth failed: ${error}`)
+      setStatus(`Sign-in failed. ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       setManualSubmitting(false)
     }
@@ -304,25 +246,27 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
     }
   }
 
-  const statusTone = /failed|error|expired|reconnect required|not reporting/i.test(status)
+  const statusTone = /failed|error|expired|reconnect required|not reporting|mismatch|not detected|no connection/i.test(status)
     ? 'error'
     : /connected|ready|saved|submitted/i.test(status)
       ? 'success'
       : 'info'
-  const googleConnected = Boolean(isGoogleVertex ? gcloud?.configured || oauth?.configured : activeProviderStatus?.configured || oauth?.configured)
-  const googleProject = gcloud?.projectId || oauth?.projectId || projectId
+  const ready = Boolean(activeProviderStatus?.configured && (!isGoogleVertex || detected))
+  const busy = oauthBusy || saving || gcloudRefreshing
+  const keyMode = hasApiKeyAuth && (!oauthSupported || apiKeyOpen)
+  const projectChanged = Boolean(projectId.trim() && projectId.trim() !== detected)
+  const logo = providerLogoSrc(provider)
   const googleAdcSetupUrl = oauth?.docs || 'https://cloud.google.com/docs/authentication/provide-credentials-adc'
 
   const handleProjectSave = async () => {
     const nextProjectId = projectId.trim()
-    if (!nextProjectId || !googleConnected || !oauth?.configured) return
+    if (!nextProjectId || !validProject || busy) return
     setSaving(true)
     setStatus('')
     try {
       const result = await updateProviderOAuthSettings(provider, { projectId: nextProjectId })
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
-      setStatus('Project saved.')
-      await refreshProviderStatus(true)
+      if (alive.current) await refreshProviderStatus(true, nextProjectId)
     } catch (error) {
       setStatus(`Project save failed: ${error}`)
     } finally {
@@ -330,558 +274,93 @@ export function ProviderAuthModal({ isOpen, provider, envKeys, providerStatus, o
     }
   }
 
-  return (
-    <>
-      <div
-        ref={dialogRootRef}
-        className="fixed inset-0 z-[60] overflow-y-auto bg-[#02050b]/88 p-4 backdrop-blur-md sm:p-6"
-      >
-        <div className="flex min-h-full items-center justify-center">
-          <div
-            ref={dialogPanelRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="provider-auth-title"
-            className="dui-modal-surface dy-surface-enter relative my-4 max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-[1.75rem] border border-white/[0.12] bg-[linear-gradient(145deg,rgba(17,31,52,0.98),rgba(5,9,17,0.99)_58%,rgba(4,7,12,0.99))] p-5 shadow-[0_36px_100px_-44px_rgba(34,211,238,0.38),0_18px_60px_-30px_rgba(0,0,0,0.95)] sm:p-7"
-          >
-            <div className="pointer-events-none absolute -right-24 -top-28 size-72 rounded-full bg-cyan-400/[0.08] blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-32 -left-24 size-64 rounded-full bg-blue-500/[0.07] blur-3xl" />
-
-            <div className="relative">
-              <div className="mb-6 flex items-start justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <BrandMark />
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-cyan-200/70">Provider access</p>
-                    <h3 id="provider-auth-title" className="truncate font-heading text-2xl tracking-tight text-slate-50">Manage {label}</h3>
-                    <p className="mt-1 max-w-xl text-xs text-slate-400">{oauth?.configured ? 'Connected' : 'Choose a sign-in method'}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close provider connection dialog"
-                  className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/[0.10] bg-white/[0.035] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.07] hover:text-slate-100"
-                >
-                  <CloseIcon />
-                </button>
-              </div>
-
-              {(activeProviderStatus?.docs || activeProviderStatus?.apiKeyUrl) && !isGoogleProvider && (
-                <div className="mb-4 flex flex-wrap gap-2">
-                  {activeProviderStatus.docs && <a href={activeProviderStatus.docs} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-white/[0.10] bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-semibold text-slate-300 hover:bg-white/[0.07]">Docs <ExternalLinkIcon /></a>}
-                  {activeProviderStatus.apiKeyUrl && <a href={activeProviderStatus.apiKeyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-white/[0.10] bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-semibold text-slate-300 hover:bg-white/[0.07]">Get API key <ExternalLinkIcon /></a>}
-                </div>
-              )}
-
-              {oauthSupported && !isGoogleProvider && (
-                <section className="mb-5 rounded-2xl border border-cyan-200/20 bg-[linear-gradient(145deg,rgba(8,47,73,0.52),rgba(7,18,31,0.72))] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.055)] sm:p-5">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-cyan-200/20 bg-cyan-300/[0.08] text-cyan-200">
-                        <ShieldCheckIcon />
-                      </span>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">OAuth</p>
-                        </div>
-                        <h4 className="mt-1 text-base font-semibold text-slate-50">
-                          {provider === 'openai' ? 'ChatGPT / Codex' : provider === 'anthropic' ? 'Claude subscription' : `${label} account`}
-                        </h4>
-                        <p className="mt-1 max-w-lg text-xs leading-5 text-slate-300">
-                          {oauth?.configured ? `Connected${oauth.email ? ` · ${oauth.email}` : oauth.accountId ? ` · ${oauth.accountId}` : ''}` : 'Sign in in your browser.'}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleOAuth}
-                      disabled={oauthBusy || !oauthReady}
-                      aria-busy={oauthBusy}
-                      className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-300/[0.12] px-4 text-xs font-bold text-cyan-50 shadow-[0_10px_28px_-18px_rgba(34,211,238,0.9)] transition hover:border-cyan-200/45 hover:bg-cyan-300/[0.18] disabled:cursor-wait disabled:opacity-45"
-                    >
-                      {oauthBusy && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                      {oauthBusy ? 'Opening…' : oauth?.configured ? 'Change login' : 'Connect'}
-                      {!oauthBusy && <ArrowIcon />}
-                    </button>
-                  </div>
-
-                  {oauth?.configured && (
-                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                      <div className={`rounded-xl border px-3 py-2.5 ${oauthState.tone === 'rose' ? 'border-rose-300/25 bg-rose-400/[0.08]' : oauthState.tone === 'amber' ? 'border-amber-300/25 bg-amber-400/[0.08]' : 'border-emerald-300/20 bg-emerald-400/[0.07]'}`}>
-                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Status</p>
-                        <p className={`mt-1 text-xs font-semibold ${oauthState.tone === 'rose' ? 'text-rose-100' : oauthState.tone === 'amber' ? 'text-amber-100' : 'text-emerald-100'}`}>{oauthState.label}</p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5">
-                        <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Expires</p>
-                        <p className="mt-1 text-xs font-semibold text-slate-200">{formatOAuthExpiry(oauth.expiresAt, oauth.refreshAvailable)}</p>
-                      </div>
-                      {oauth.email && (
-                        <div className="min-w-0 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5">
-                          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">Account</p>
-                          <p className="mt-1 truncate text-xs font-semibold text-slate-200">{oauth.email}</p>
-                        </div>
-                      )}
-                      {oauth.accountId && (
-                        <div className="min-w-0 rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2.5">
-                          <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400">ID</p>
-                          <p className="mt-1 truncate text-xs font-semibold text-slate-200">{oauth.accountId}</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {oauth?.configured && oauthState.tone !== 'emerald' && (
-                    <p role="status" aria-live="polite" className={`mt-3 rounded-xl border px-3 py-2 text-xs leading-5 ${oauthState.tone === 'rose' ? 'border-rose-300/25 bg-rose-400/[0.08] text-rose-100' : 'border-amber-300/25 bg-amber-400/[0.08] text-amber-100'}`}>
-                      {providerOAuthExpiryGuidance(oauth.expiresAt, oauth.refreshAvailable).message}
-                    </p>
-                  )}
-
-                  {(provider === 'google' || provider === 'google-vertex') && (
-                    <label className="mt-4 block text-xs font-medium text-slate-200">
-                      Google Cloud project <span className="font-normal text-slate-500">(needed for Vertex; optional for Gemini API keys)</span>
-                      <input
-                        type="text"
-                        value={projectId}
-                        onChange={(event) => setProjectId(event.target.value)}
-                        placeholder="Enter a project ID"
-                        className="mt-2 w-full rounded-xl border border-white/[0.09] bg-slate-950/55 px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                      />
-                    </label>
-                  )}
-                  {!oauthReady && oauthMissing.length > 0 && (
-                    <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-400/[0.06] px-3 py-2.5 text-[11px] leading-5 text-amber-100">
-                      <span className="mt-0.5 text-amber-200">!</span>
-                      <span>{oauthMissing[0]}</span>
-                    </div>
-                  )}
-
-                  {(oauthBusy || authorizationUrl || manualSessionId) && (
-                    <div className="mt-4 rounded-xl border border-cyan-200/15 bg-slate-950/45 p-3.5" aria-live="polite">
-                      <div className="flex items-start gap-3">
-                        <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg ${oauthBusy ? 'bg-cyan-300/[0.12] text-cyan-200' : 'bg-emerald-300/[0.10] text-emerald-200'}`}>
-                          {oauthBusy ? <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" /> : <ShieldCheckIcon />}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-slate-100">{oauthBusy ? 'Waiting for sign-in' : 'Continue in browser'}</p>
-                          <p className="mt-1 text-[11px] leading-5 text-slate-400">
-                            {oauthBusy ? 'This window will update when sign-in finishes.' : 'Use the link if the browser did not open.'}
-                          </p>
-                        </div>
-                        {authorizationUrl && (
-                          <a
-                            href={authorizationUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-200/25 bg-cyan-300/[0.09] px-2.5 py-2 text-[10px] font-bold text-cyan-100 transition hover:bg-cyan-300/[0.15]"
-                          >
-                            Open link <ExternalLinkIcon />
-                          </a>
-                        )}
-                      </div>
-                      {manualSessionId && (
-                        <div className="mt-3 border-t border-white/[0.08] pt-3">
-                          <p className="text-[11px] leading-5 text-slate-300">{manualPrompt || 'Paste the authorization code or full redirect URL.'}</p>
-                          <textarea
-                            value={manualCode}
-                            onChange={(event) => setManualCode(event.target.value)}
-                            aria-label="Authorization code or redirect URL"
-                            placeholder="Paste the authorization code or redirect URL"
-                            rows={3}
-                            className="mt-2 w-full resize-none rounded-xl border border-white/[0.10] bg-black/25 px-3 py-2.5 font-mono text-[11px] leading-5 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleManualSubmit}
-                            disabled={manualSubmitting || !manualCode.trim()}
-                            className="mt-2 inline-flex items-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/[0.10] px-3 py-2 text-[10px] font-bold text-cyan-100 transition hover:bg-cyan-300/[0.16] disabled:cursor-not-allowed disabled:opacity-45"
-                          >
-                            {manualSubmitting && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                            {manualSubmitting ? 'Submitting...' : 'Finish sign-in'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {isGoogleProvider && (
-                <section className="mb-5 rounded-2xl border border-cyan-200/20 bg-[linear-gradient(145deg,rgba(8,47,73,0.42),rgba(7,18,31,0.62))] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.055)] sm:p-5">
-                  {(!googleConnected || isGoogleVertex) && (
-                    <div className="flex items-center justify-between gap-3">
-                      {!googleConnected && <p className="text-xs font-semibold text-slate-100">Not connected</p>}
-                      {isGoogleVertex && (
-                        <a
-                          href={googleAdcSetupUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-semibold text-slate-300 transition hover:bg-white/[0.08] hover:text-slate-100"
-                        >
-                          Provider setup for ADC Google <ExternalLinkIcon />
-                        </a>
-                      )}
-                    </div>
-                  )}
-
-                  <label className="mt-4 block text-xs font-medium text-slate-200">
-                    Project ID <span className="font-normal text-slate-500">{isGoogleVertex ? 'for Vertex models' : 'optional'}</span>
-                    <input
-                      type="text"
-                      value={projectId}
-                      onChange={(event) => setProjectId(event.target.value)}
-                      placeholder="my-google-project"
-                      className="mt-2 w-full rounded-xl border border-white/[0.09] bg-slate-950/55 px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                    />
-                  </label>
-
-                  {googleConnected && (
-                    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-emerald-300/20 bg-emerald-400/[0.06] px-3 py-2.5 text-xs">
-                      <span className="min-w-0 truncate font-semibold text-emerald-100">Connected · {googleProject || 'project not set'}</span>
-                      {oauth?.configured && projectId.trim() && projectId.trim() !== googleProject && (
-                        <button type="button" onClick={() => void handleProjectSave()} disabled={saving} className="shrink-0 rounded-lg border border-emerald-200/25 bg-emerald-300/[0.08] px-2.5 py-1.5 text-[10px] font-semibold text-emerald-100 hover:bg-emerald-300/[0.14] disabled:opacity-45">
-                          {saving ? 'Saving…' : 'Save project'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {(oauthBusy || authorizationUrl || manualSessionId) && (
-                    <div className="mt-4 rounded-xl border border-cyan-200/15 bg-slate-950/45 p-3" aria-live="polite">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-xs font-semibold text-slate-100">{oauthBusy ? 'Finish sign-in in your browser.' : 'Continue in your browser.'}</p>
-                        {authorizationUrl && (
-                          <a
-                            href={authorizationUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-200/25 bg-cyan-300/[0.09] px-2.5 py-2 text-[10px] font-bold text-cyan-100 transition hover:bg-cyan-300/[0.15]"
-                          >
-                            Open sign-in <ExternalLinkIcon />
-                          </a>
-                        )}
-                      </div>
-                      {manualSessionId && (
-                        <div className="mt-3 border-t border-white/[0.08] pt-3">
-                          <p className="text-[11px] leading-5 text-slate-300">{manualPrompt || 'Paste the authorization code or redirect URL.'}</p>
-                          <textarea
-                            value={manualCode}
-                            onChange={(event) => setManualCode(event.target.value)}
-                            aria-label="Authorization code or redirect URL"
-                            placeholder="Paste the authorization code or redirect URL"
-                            rows={3}
-                            className="mt-2 w-full resize-none rounded-xl border border-white/[0.10] bg-black/25 px-3 py-2.5 font-mono text-[11px] leading-5 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleManualSubmit}
-                            disabled={manualSubmitting || !manualCode.trim()}
-                            className="mt-2 inline-flex items-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/[0.10] px-3 py-2 text-[10px] font-bold text-cyan-100 transition hover:bg-cyan-300/[0.16] disabled:cursor-not-allowed disabled:opacity-45"
-                          >
-                            {manualSubmitting && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                            {manualSubmitting ? 'Submitting…' : 'Finish sign-in'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                    {oauthSupported && (
-                      <button
-                        type="button"
-                        onClick={handleOAuth}
-                        disabled={oauthBusy || !oauthReady}
-                        aria-busy={oauthBusy}
-                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-300/[0.12] px-4 text-xs font-bold text-cyan-50 shadow-[0_10px_28px_-18px_rgba(34,211,238,0.9)] transition hover:border-cyan-200/45 hover:bg-cyan-300/[0.18] disabled:cursor-wait disabled:opacity-45"
-                      >
-                        {oauthBusy && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                        {oauthBusy ? 'Connecting…' : oauth?.configured ? 'Reconnect Google' : 'Continue with Google'}
-                        {!oauthBusy && <ArrowIcon />}
-                      </button>
-                    )}
-                    {hasApiKeyAuth && (
-                      <button
-                        type="button"
-                        onClick={() => setApiKeyOpen((open) => !open)}
-                        className="inline-flex min-h-10 items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 text-xs font-bold text-slate-200 transition hover:bg-white/[0.08]"
-                      >
-                        {apiKeyOpen ? 'Hide API key' : provider === 'google' ? 'Use Gemini API key' : 'Use API key'}
-                      </button>
-                    )}
-                  </div>
-
-                  {apiKeyOpen && hasApiKeyAuth && (
-                    <div className="mx-auto mt-4 max-w-md rounded-xl border border-white/[0.09] bg-white/[0.025] p-3">
-                      <label className="block text-xs font-medium text-slate-200">
-                        Gemini API key
-                        <input
-                          type="password"
-                          value={apiKey}
-                          onChange={(event) => setApiKey(event.target.value)}
-                          placeholder="Paste your API key"
-                          autoComplete="new-password"
-                          className="mt-2 w-full rounded-xl border border-white/[0.10] bg-slate-950/55 px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                        />
-                      </label>
-                      <div className="mt-3 flex items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={handleSave}
-                          disabled={saving || !apiKey.trim()}
-                          className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-cyan-200/25 bg-cyan-300/[0.12] px-3.5 text-xs font-bold text-cyan-50 transition hover:border-cyan-200/45 hover:bg-cyan-300/[0.18] disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                          {saving && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                          {saving ? 'Saving…' : 'Save API key'}
-                        </button>
-                        {activeProviderStatus?.apiKeyUrl && (
-                          <a
-                            href={activeProviderStatus?.apiKeyUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[10px] font-semibold text-cyan-100 underline decoration-cyan-200/30 underline-offset-4"
-                          >
-                            Get a key <ExternalLinkIcon />
-                          </a>
-                        )}
-                      </div>
-                      <p className="mt-2 text-center text-[10px] text-slate-500">Stored locally.</p>
-                    </div>
-                  )}
-
-                  {isGoogleVertex && gcloud?.supported && !gcloud.configured && (gcloudMissing.length > 0 || gcloud.setupScript || gcloud.commands?.length) && (
-                    <details className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-[11px] text-slate-400">
-                      <summary className="cursor-pointer font-semibold text-slate-300">Advanced setup</summary>
-                      <div className="mt-3 space-y-2">
-                        {gcloud.setupScript && (
-                          <div className="rounded-lg border border-white/[0.08] bg-slate-950/50 p-2">
-                            <div className="mb-1 flex items-center justify-between gap-2">
-                              <p className="text-[10px] text-slate-400">{gcloud.setupScript.label}</p>
-                              <button
-                                type="button"
-                                onClick={() => void copyCommand(gcloud.setupScript!.command)}
-                                className="rounded border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/[0.08]"
-                              >
-                                {copiedCommand === gcloud.setupScript.command ? 'Copied' : 'Copy'}
-                              </button>
-                            </div>
-                            <div className="break-all font-mono text-[10px] text-slate-100">{gcloud.setupScript.command}</div>
-                          </div>
-                        )}
-                        {gcloud.commands?.length ? (
-                          <div className="rounded-lg border border-white/[0.08] bg-slate-950/50 p-2">
-                            <div className="mb-1 flex items-center justify-between gap-2">
-                              <p className="text-[10px] text-slate-400">Manual alternative</p>
-                              <button
-                                type="button"
-                                onClick={() => void copyCommand(gcloud.commands?.join('\n') || '')}
-                                className="rounded border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/[0.08]"
-                              >
-                                {copiedCommand === (gcloud.commands?.join('\n') || '') ? 'Copied' : 'Copy all'}
-                              </button>
-                            </div>
-                            <div className="font-mono text-[10px] text-slate-100">
-                              {gcloud.commands.map((command) => <div key={command}>{command}</div>)}
-                            </div>
-                          </div>
-                        ) : null}
-                        {!gcloud.installed && gcloud.installUrl && (
-                          <a href={gcloud.installUrl} target="_blank" rel="noreferrer" className="inline-flex text-[10px] font-semibold text-cyan-100 underline decoration-cyan-200/30 underline-offset-4">
-                            Install Google CLI <ExternalLinkIcon />
-                          </a>
-                        )}
-                      </div>
-                    </details>
-                  )}
-                </section>
-              )}
-
-          {subscriptionAuth?.supported && (
-            <div className="mb-5 rounded-2xl border border-violet-300/15 bg-violet-950/20 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-violet-100">{subscriptionAuth.label || 'Subscription sign-in'}</p>
-                  <p className="mt-1 text-xs text-slate-300">
-                    {subscriptionAuth.configured
-                      ? 'An OpenClaw-compatible Claude Code session was detected on this machine.'
-                      : 'OpenClaw can use a Claude Code subscription already signed in on this machine.'}
-                  </p>
-                </div>
-                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${subscriptionAuth.configured ? 'border-emerald-300/30 bg-emerald-400/10 text-emerald-100' : 'border-amber-300/30 bg-amber-400/10 text-amber-100'}`}>
-                  {subscriptionAuth.configured ? 'Detected' : 'Optional'}
-                </span>
-              </div>
-              {!subscriptionAuth.configured && subscriptionAuth.setupCommand && (
-                <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/50 px-2.5 py-2 font-mono text-[10px] text-violet-100">
-                  {subscriptionAuth.setupCommand}
-                </div>
-              )}
-              {subscriptionAuth.docs && (
-                <a
-                  href={subscriptionAuth.docs}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex text-[11px] font-semibold text-violet-100 underline decoration-violet-300/40 underline-offset-4"
-                >
-                  Read Claude / OpenClaw setup guidance
-                </a>
-              )}
-            </div>
-          )}
-
-          {gcloud?.supported && !isGoogleProvider && (
-            <div className="mb-5 rounded-2xl border border-sky-300/15 bg-sky-950/20 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-sky-100">Google Cloud sign-in</p>
-                  <p className="mt-1 text-xs text-slate-300">
-                    {gcloud.configured
-                      ? `Ready${gcloud.account ? ` as ${gcloud.account}` : ''}${gcloud.projectId ? ` on ${gcloud.projectId}` : ''}${gcloudCredentialLabel ? ` via ${gcloudCredentialLabel}` : ''}.`
-                      : 'One local Google sign-in unlocks every Vertex model.'}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void refreshProviderStatus(true)}
-                    disabled={gcloudRefreshing}
-                    className="rounded-lg border border-sky-300/35 bg-sky-400/10 px-3 py-1.5 text-xs font-semibold text-sky-100 disabled:opacity-45"
-                  >
-                    {gcloudRefreshing ? 'Checking...' : 'Refresh'}
-                  </button>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] ${
-                      gcloud.configured
-                        ? 'border-emerald-300/45 bg-emerald-900/30 text-emerald-100'
-                        : 'border-amber-300/45 bg-amber-900/30 text-amber-100'
-                    }`}
-                  >
-                    {gcloudRefreshing ? 'Checking' : gcloud.configured ? 'Ready' : 'Setup Needed'}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-2 grid gap-2 text-[11px] text-slate-300 sm:grid-cols-2">
-                <span>Project: {gcloud.projectId || 'not set'}</span>
-                <span>Location: {gcloud.location || 'us-central1'}</span>
-              </div>
-              <p className="mt-2 text-[11px] text-slate-300">
-                Vertex can use the Google sign-in above or Google Application Default Credentials (ADC). You do not need to paste a client secret or API key for Vertex. After one successful sign-in, select any <code className="font-mono text-sky-100">google-vertex/…</code> model.
-              </p>
-              {!gcloud.configured && (
-                <div className="mt-3 space-y-2">
-                  {gcloudMissing.length > 0 && (
-                    <p className="text-[11px] text-amber-100">{gcloudMissing[0]}</p>
-                  )}
-                  {gcloud.setupScript && (
-                    <div className="rounded-lg border border-sky-300/20 bg-sky-950/35 p-2">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-sky-100">ADC fallback: {gcloud.setupScript.label}</p>
-                        <button
-                          type="button"
-                          onClick={() => void copyCommand(gcloud.setupScript!.command)}
-                          className="rounded border border-sky-300/25 px-2 py-1 text-[10px] font-semibold text-sky-100 hover:bg-sky-300/[0.10]"
-                        >
-                          {copiedCommand === gcloud.setupScript.command ? 'Copied' : 'Copy'}
-                        </button>
-                      </div>
-                      <div className="break-all font-mono text-[10px] text-slate-100">{gcloud.setupScript.command}</div>
-                    </div>
-                  )}
-                  {gcloud.commands?.length ? (
-                    <div className="rounded-lg border border-white/10 bg-slate-950/50 p-2 text-[10px] text-slate-200">
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <p className="font-sans text-slate-400">Manual alternative</p>
-                          <button
-                            type="button"
-                            onClick={() => void copyCommand(gcloud.commands?.join('\n') || '')}
-                            className="rounded border border-white/15 px-2 py-1 font-sans text-[10px] font-semibold text-slate-200 hover:bg-white/[0.08]"
-                          >
-                            {copiedCommand === (gcloud.commands?.join('\n') || '') ? 'Copied' : 'Copy all'}
-                          </button>
-                        </div>
-                      <div className="font-mono">
-                        {gcloud.commands.map((command) => (
-                          <div key={command}>{command}</div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                  {!gcloud.installed && gcloud.installUrl && (
-                    <a
-                      href={gcloud.installUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex rounded-lg border border-sky-300/35 bg-sky-400/10 px-3 py-1.5 text-xs font-semibold text-sky-100"
-                    >
-                      Install Google CLI
-                    </a>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {hasApiKeyAuth && !isGoogleProvider && (
-            <section className="mb-5 rounded-2xl border border-white/[0.09] bg-white/[0.025] p-4">
-              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Alternative method</p>
-                  <h4 className="mt-1 text-sm font-semibold text-slate-100">Use an API key</h4>
-                  <p className="mt-1 text-xs leading-5 text-slate-400">Best for automation, shared environments, or usage billed directly to your provider account.</p>
-                </div>
-                <span className="rounded-full border border-white/[0.10] bg-white/[0.035] px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-400">Local only</span>
-              </div>
-              <label className="block text-xs font-medium text-slate-200">
-                {provider === 'anthropic' ? 'Anthropic API key' : provider === 'openai' ? 'OpenAI API key' : provider === 'google' ? 'Gemini API key' : 'API key'}
-                <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(event) => setApiKey(event.target.value)}
-                  placeholder="Paste your secret key"
-                  autoComplete="new-password"
-                  className="mt-2 w-full rounded-xl border border-white/[0.10] bg-slate-950/55 px-3 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-200/40 focus:ring-2 focus:ring-cyan-300/[0.08]"
-                />
-              </label>
-              <div className="mt-3 flex flex-col gap-1 text-[11px] leading-5 text-slate-500 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                <p>Environment variable: <span className="font-mono text-slate-400">{envKeys.join(', ')}</span></p>
-                <p className="text-left sm:max-w-[55%] sm:text-right">Stored locally and injected into the runtime. Never shown after save.</p>
-              </div>
-            </section>
-          )}
-
-          <ProviderModelReadinessPanel
-            key={`${readinessProvider}:${activeProviderStatus?.configured === true ? 'configured' : 'unconfigured'}`}
-            open={isOpen}
-            provider={readinessProvider}
-            providerLabel={label}
-            authenticationConfigured={activeProviderStatus?.configured}
-          />
-
-          {status && (
-            <div className={`mb-4 flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-xs leading-5 ${statusTone === 'error' ? 'border-rose-300/20 bg-rose-400/[0.06] text-rose-100' : statusTone === 'success' ? 'border-emerald-300/20 bg-emerald-400/[0.06] text-emerald-100' : 'border-cyan-300/20 bg-cyan-300/[0.05] text-cyan-100'}`} role="status" aria-live="polite">
-              <span className={`mt-1 size-1.5 shrink-0 rounded-full ${statusTone === 'error' ? 'bg-rose-300' : statusTone === 'success' ? 'bg-emerald-300' : 'bg-cyan-300'}`} />
-              <span>{status}</span>
-            </div>
-          )}
-
-          {hasApiKeyAuth && !isGoogleProvider && (
-            <div className="flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving || !apiKey.trim()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-200/25 bg-cyan-300/[0.12] px-4 text-xs font-bold text-cyan-50 transition hover:border-cyan-200/45 hover:bg-cyan-300/[0.18] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                {saving && <span className="size-3 animate-spin rounded-full border-2 border-cyan-100/30 border-t-cyan-100" />}
-                {saving ? 'Saving key...' : 'Save API key'}
-              </button>
-            </div>
-          )}
-            </div>
-          </div>
+  const selectMethod = (key: boolean) => {
+    setApiKeyOpen(key)
+    setApiKey('')
+    setStatus('')
+  }
+  const command = (value: string) => <div className="pa-command">
+    <code>{value}</code><button type="button" onClick={() => copyCommand(value)}>{copiedCommand === value ? 'Copied' : 'Copy'}</button>
+  </div>
+  const projectField = <label className="pa-field">
+    Project ID {gcloud?.projectFromEnvironment ? '· From environment' : !isGoogleVertex ? '· Optional' : ''}
+    <input type="text" readOnly={gcloud?.projectFromEnvironment} value={projectId} disabled={saving || oauthBusy}
+      onChange={event => { setProjectDraft(event.target.value); setStatus('') }} placeholder="my-cloud-project" spellCheck={false} autoComplete="off" aria-invalid={!validProject} />
+    {!validProject && <small role="alert">Enter the project ID without spaces or a URL.</small>}
+  </label>
+  const saveProject = projectChanged && <button type="button" className="pa-primary" onClick={handleProjectSave} disabled={busy || !validProject}>Save project</button>
+  const account = isGoogleVertex
+    ? gcloud?.credentialSource === 'local-oauth' ? oauth?.email : gcloud?.account
+    : oauth?.email || oauth?.accountId
+  const projectOnly = isGoogleVertex && projectChanged && (gcloud?.authenticated || oauth?.configured || !oauthReady)
+  return createPortal(<div className="pa-overlay" ref={dialogRootRef}>
+    <div ref={dialogPanelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="provider-auth-title" id="provider-connection" className="pa-dialog dy-surface-enter">
+      <header>
+        {logo && <img src={logo} alt="" width="32" height="32" />}
+        <div>
+          <h3 id="provider-auth-title">Manage {label}</h3>
+          <p className="pa-state" data-ready={ready}>{ready ? account || 'Connected' : gcloudRefreshing ? 'Checking connection…' : isGoogleVertex && (gcloud?.authenticated || oauth?.configured) ? 'Project needed' : 'Not connected'}</p>
         </div>
+        <button type="button" aria-label="Close provider connection dialog" disabled={saving} onClick={onClose}><XIcon size={17} /></button>
+      </header>
+      {hasApiKeyAuth && oauthSupported && <div className="pa-method" role="group" aria-label="Connection method">
+        <button type="button" disabled={busy} aria-pressed={!keyMode} onClick={() => selectMethod(false)}>Account</button>
+        <button type="button" disabled={busy} aria-pressed={keyMode} onClick={() => selectMethod(true)}>API key</button>
+      </div>}
+      {keyMode ? <form onSubmit={event => { event.preventDefault(); void handleSave() }}>
+        <label className="pa-field">{label} API key
+          <input type="password" autoComplete="new-password" value={apiKey} disabled={saving} placeholder="Paste your API key" onChange={event => setApiKey(event.target.value)} />
+        </label>
+        <div className="pa-row"><small>Saved on this device.</small>{activeProviderStatus?.apiKeyUrl && <a href={activeProviderStatus.apiKeyUrl} target="_blank" rel="noreferrer">Get API key ↗</a>}</div>
+        <button className="pa-primary" disabled={busy || !apiKey.trim()}>{saving ? 'Saving…' : 'Save API key'}</button>
+      </form> : <div className="pa-stack">
+        {isGoogleVertex && <>
+          <div className="pa-row"><strong>Google Cloud project</strong><a href="https://console.cloud.google.com/cloud-resource-manager" target="_blank" rel="noreferrer">Find project ↗</a></div>
+          {projectField}
+          {gcloudCredentialLabel && <small>{gcloudCredentialLabel}{gcloud?.location && ` · ${gcloud.location}`}</small>}
+          {projectOnly && saveProject}
+        </>}
+
+        {oauth?.configured && oauthState.tone === 'rose' && <p role="alert">{oauthState.label}</p>}
+        {oauthSupported && !oauthReady && <p>{oauthMissing[0] || 'Browser sign-in unavailable.'}</p>}
+        {oauthSupported && oauthReady && <button type="button" className={ready || projectOnly ? 'pa-secondary' : 'pa-primary'}
+          title="Sign in in your browser." disabled={busy || !validProject} aria-busy={oauthBusy} onClick={handleOAuth}>
+          {oauthBusy ? 'Waiting for sign-in…' : oauth?.configured ? 'Change login' : isGoogleProvider ? 'Continue with Google' : provider === 'openai' ? 'Continue with ChatGPT' : provider === 'anthropic' ? 'Continue with Claude' : `Continue with ${label}`}
+        </button>}
+        {authorizationUrl && <a href={authorizationUrl} target="_blank" rel="noreferrer">Reopen sign-in ↗</a>}
+        {manualSessionId && <form onSubmit={event => { event.preventDefault(); void handleManualSubmit() }}>
+          <label className="pa-field">{manualPrompt}<textarea aria-label="Authorization code or redirect URL" rows={2} value={manualCode} autoComplete="off" onChange={event => setManualCode(event.target.value)} /></label>
+          <button className="pa-primary" disabled={manualSubmitting || !manualCode.trim()}>Finish sign-in</button>
+        </form>}
+        {!oauthSupported && !gcloud && !subscriptionAuth && <p>Check provider setup for connection options.</p>}
+      </div>}
+      {status && <p role={statusTone === 'error' ? 'alert' : 'status'}>{status}</p>}
+      <div className="pa-extras">
+        {isGoogleProvider && !isGoogleVertex && !keyMode && <details><summary>Google Cloud project</summary>{projectField}{oauth?.configured && saveProject}</details>}
+        {isGoogleVertex && <details><summary>Use Cloud CLI or ADC</summary>
+          {gcloudMissing[0] && <p>{gcloudMissing[0]}</p>}
+          {!gcloud?.installed && gcloud?.installUrl && <a href={gcloud.installUrl} target="_blank" rel="noreferrer">Install Cloud CLI ↗</a>}
+          {gcloud?.setupScript && command(gcloud.setupScript.command)}
+          {gcloud?.commands?.length ? command(gcloud.commands.join('\n')) : null}
+          <a href={googleAdcSetupUrl} target="_blank" rel="noreferrer">Credential setup ↗</a>
+        </details>}
+        {subscriptionAuth?.supported && <details><summary>{subscriptionAuth.label || 'Subscription sign-in'}{subscriptionAuth.configured && ' · Connected'}</summary>
+          {!subscriptionAuth.configured && subscriptionAuth.setupCommand && command(subscriptionAuth.setupCommand)}
+          {subscriptionAuth.docs && <a href={subscriptionAuth.docs} target="_blank" rel="noreferrer">Subscription help ↗</a>}
+        </details>}
+        {oauth?.configured && <details><summary>Account details</summary>
+          {oauth.email && <p>{oauth.email}</p>}{oauth.accountId && <p>{oauth.accountId}</p>}
+          <p>{oauthState.message}</p>
+        </details>}
+        <details onToggle={event => setShowModels(event.currentTarget.open)}>
+          <summary>Model availability</summary>
+          {showModels && <ProviderModelReadinessPanel open provider={readinessProvider} providerLabel={label} authenticationConfigured={activeProviderStatus?.configured} />}
+        </details>
       </div>
-    </>
-  )
+      <footer className="pa-row">
+        <button type="button" onClick={() => refreshProviderStatus(true)} disabled={busy}>{gcloudRefreshing ? 'Checking…' : 'Refresh connection'}</button>
+        {activeProviderStatus?.docs && <a href={activeProviderStatus.docs} target="_blank" rel="noreferrer">Provider help ↗</a>}
+      </footer>
+    </div>
+  </div>, document.body)
 }

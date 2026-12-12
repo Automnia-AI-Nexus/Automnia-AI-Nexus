@@ -5,14 +5,16 @@
 .dy-openclaw-preferences .dui-settings-actions { flex-wrap: wrap; }
 html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__panel.is-floating[role="dialog"] {
   border: 1px solid #ffffff16 !important; border-radius: 16px !important;
-  background: #25292b !important; box-shadow: 0 14px 50px #0005 !important;
+  background: #333637 !important; box-shadow: 0 10px 30px #0004 !important;
   max-width: calc(100vw - 16px); overscroll-behavior: contain; scrollbar-width: thin;
   & .dui-project-folder-control__views { background: #0002; border-radius: 11px; padding: 3px; gap: 2px; }
   & .dui-project-folder-control__views button {
     background: transparent !important; border: none !important; box-shadow: none !important;
     border-radius: 8px !important; color: var(--text-muted, #bcc2c2) !important;
   }
-  & .dui-project-folder-control__views button:is([aria-pressed="true"],:hover) { background: #ffffff10 !important; color: var(--text-primary, white) !important; }
+  & .dui-project-folder-control__views button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--accent-primary, #a8dcca) !important; }
+  & .dui-project-folder-control__views button:is([aria-pressed="true"],:hover) { background: transparent !important; color: var(--text-primary, white) !important; }
+  & .dui-project-folder-control__head h2 { font-size: .9rem !important; }
   & .dui-project-folder-control__hint { line-height: 1.5; }
   & [id$="-access-hint"] { color: #f4cb8b; border-radius: 10px; padding: 9px 11px; background: #d59b350e; }
   & select { border-radius: 9px !important; width: 100%; min-width: 0; text-overflow: ellipsis; }
@@ -151,18 +153,11 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-trigg
 html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control__compact-trigger[data-access="full"] .dui-project-folder-control__compact-icon { color: #ffd16e !important; }
 
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] [data-agent-grid-mode]:not([data-agent-grid-mode="list"]) {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, clamp(164px, 17vw, 220px)), 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(9.6rem, min(18vw, 25dvh), 15rem)), 1fr)) !important;
   gap: clamp(7px, 1.3vw, 15px) !important;
   justify-content: start;
 }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agent-card-entry { container-type: inline-size; min-width: 0; }
-@container (max-width: 230px) {
-  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell:not([data-agent-display-mode="list"]) .agent-card-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    & button:first-child { grid-column: 1 / -1; }
-    & button { padding-inline: 3px !important; }
-  }
-}
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] [data-agent-registry-scroll] {
   max-height: max(210px, calc(100dvh - 225px)) !important;
   scrollbar-gutter: stable;
@@ -234,8 +229,8 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[
   html.dui-pro-overhaul.dui-cohesive-ui:not([data-dui-motion="reduced"]) .app-bg #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell.agent-card-pro.agent-card-modern[data-agent-card="true"]:not([data-agent-display-mode="list"]) {
     transition: transform 260ms cubic-bezier(.2,.7,.2,1), box-shadow 180ms ease !important;
     &[data-tilting="true"] {
-      transform: perspective(1050px) translateY(-2px) rotateX(var(--agent-card-rotate-x)) rotateY(var(--agent-card-rotate-y)) !important;
-      transition-duration: 90ms !important;
+      transform: perspective(1050px) translateY(-.5px) rotateX(var(--agent-card-rotate-x)) rotateY(var(--agent-card-rotate-y)) !important;
+      transition-duration: 145ms !important;
       will-change: transform;
     }
   }

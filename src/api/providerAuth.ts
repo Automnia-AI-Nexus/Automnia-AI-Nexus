@@ -23,6 +23,7 @@ export type AuthProviderGcloudStatus = {
   configured: boolean
   credentialSource?: 'application-default' | 'gcloud' | 'environment' | 'local-oauth'
   projectId?: string
+  projectFromEnvironment?: boolean
   location?: string
   account?: string
   missing?: string[]

@@ -144,20 +144,39 @@ Copy `shopify.app.toml.template` to the private Shopify app project, preserve th
 shopify app deploy
 ```
 
-The webhook is acknowledged only after the license email is confirmed. If
-Microsoft Graph mail delivery is unavailable, the handler returns a retryable
-response and keeps the delivery state pending; use the authenticated
-`/admin/email-delivery/retry` endpoint after the credential is repaired for an
-already-provisioned order. Delivery state is tracked per Shopify order, so an
+The service queues the purchase receipt with the grant and immediately tries
+to send the key through Microsoft Graph. A successful submission means Exchange
+accepted the message. Check Exchange message trace for later bounces. If Graph
+is unavailable, the webhook returns a retryable response. Cloud Scheduler calls
+`/admin/email-delivery/sweep` every two minutes with its verified Google identity.
+Pending messages back off from one minute to one hour. A sending attempt has
+a five-minute lease. After 24 attempts, investigate the mailbox and use the
+authenticated `/admin/email-delivery/retry` endpoint to retry the specific
+order. Delivery state is tracked per Shopify order, so an
 earlier welcome email cannot suppress the key email for a later upgrade,
 subscription switch, or refill. Retries may include both the license `orderId`
 and the Shopify `shopifyOrderId` to target a particular purchase.
 
-A Shopify order with a zero total never grants a new entitlement or credits.
+A Shopify order with a zero total cannot grant access on its own.
 For an existing customer, a zero-dollar order can resend the current license key
 to the email already on the account; the message makes clear that the order
 added no access or credits. A new customer still needs a valid paid order or an
 authorized trial before a license is created.
+
+The mail scheduler also checks for trial deadlines within 24 hours. It verifies
+the current Shopify contract, owner, latest order, USD renewal price and billing
+date before sending one service reminder with a private cancellation link.
+The separate 15-minute billing scheduler reconciles missing trial contracts
+against the original order and runs due billing attempts. The mail job cannot
+dispatch charges. During project migrations, pause the source mail job and
+resume the destination mail job alongside billing after the domain cutover.
+
+Shopify Messaging manages subscriber recovery separately. The cart workflow
+waits four hours, skips later cart activity, checkout or purchase, and checks
+for another abandonment email within 14 days. The checkout workflow waits ten
+hours and skips customers with a newer abandonment or purchase. It includes
+zero-dollar checkouts. Both workflows require available products and a
+subscribed recipient.
 
 The Shopify app may retain `write_orders` for other administrative workflows,
 but customer email delivery no longer requires it.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dayKey, daySlots, HOUR_MS, localSlot, monthDays, repeatExpression, runDates } from '../src/components/monitor/agentCalendarDates'
+import { calendarRange, dayKey, daySlots, HOUR_MS, localSlot, monthDays, repeatExpression, runDates } from '../src/components/monitor/agentCalendarDates'
 import { migrationNoticeDue } from '../src/components/layout/migrationNotice'
 import { buildOpenClawPreferencesPatch, preserveToolToggles, readOpenClawPreferences } from '../server/services/agents/openClawPreferences'
 
@@ -13,6 +13,7 @@ test('local days contain the actual schedulable hours at both DST changes', () =
     assert.equal(localSlot('2026-03-08', '02:15'), null)
     const autumn = daySlots(new Date(2026, 10, 1))
     assert.equal(autumn.length, 25)
+    assert.deepEqual(calendarRange(autumn, 2, 1, [+autumn[2], +autumn[0]], false, +autumn[0]), [+autumn[1], +autumn[2]])
     assert.equal(autumn[1].getHours(), autumn[2].getHours())
     assert.equal(+autumn[2] - +autumn[1], HOUR_MS)
     assert.equal(dayKey(autumn.at(-1)!), '2026-11-01')
@@ -72,4 +73,12 @@ test('changing tool limits leaves explicit shorthand policy intact', () => {
   assert.equal(fields.find(field => field.path === 'tools.swarm.enabled')?.value, false)
   const patch = buildOpenClawPreferencesPatch({ 'tools.swarm.maxConcurrent': 3, 'tools.toolSearch.maxSearchLimit': 5 })!
   assert.deepEqual(preserveToolToggles(patch, config), { tools: { swarm: { enabled: false, maxConcurrent: 3 }, toolSearch: { enabled: true, maxSearchLimit: 5 } } })
+})
+
+test('calendar drag selects in both directions, keeps disjoint dates and skips the past', () => {
+  const days = monthDays(new Date(2028, 1, 12))
+  const now = +days[6] + HOUR_MS
+  assert.deepEqual(calendarRange(days, 9, 4, [+days[15]], true, now), [...days.slice(6, 10), days[15]].map(Number))
+  assert.deepEqual(calendarRange(days, 6, 9, [+days[8]], true, now), days.slice(6, 10).map(Number))
+  assert.deepEqual(calendarRange(days, 0, 3, [], true, now), [])
 })

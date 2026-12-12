@@ -924,20 +924,18 @@ async function openQuickAgentBubble(point, selection, dragged) {
         : paths.length ? null : dragged && include ? { message: 'Selection unavailable here. Copy the text or paste it below.' } : fallback
       return buildQuickAgentOpenContext(context, paths)
     })
-    .then((context) => {
+    .then((capture) => {
       if (quickAgentOpenGeneration !== openGeneration || quickAgentWindow !== win || win.isDestroyed() || !quickAgentPopupOpen) return
       quickAgentPopupOpening = false
-      context.popupOrigin = popupOrigin
-      context.contextPending = false
-      context.captureRevision = captureRevision
-      context.replaceCapture = true
       if (captureRevision !== quickAgentCaptureRevision) return
+      const context = { ...capture, popupOrigin, contextPending: false, captureRevision, replaceCapture: true }
       if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = context
     })
     .catch((error) => {
       appendDesktopDiagnostic('quick-agent-open-context-failed', { message: error?.message || String(error) })
       if (quickAgentOpenGeneration !== openGeneration || quickAgentWindow !== win || win.isDestroyed() || !quickAgentPopupOpen) return
       quickAgentPopupOpening = false
+      if (captureRevision !== quickAgentCaptureRevision) return
       const context = {
         agentName: quickAgentSettings.agentName || 'Selected agent',
         popupOrigin,

@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
@@ -12,14 +13,16 @@ import { CronJobEditDialog } from './CronJobEditDialog'
 import { CronRunHistory } from './CronRunHistory'
 import { Cron } from 'croner'
 import { dayKey, daySlots, localDayStart, repeatExpression, HOUR_MS, localSlot, localZone, monthDays, runDates, timeKey } from './agentCalendarDates'
+import { useCalendarRange } from './useCalendarRange'
 import './agent-calendar.css'
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
 const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const hourStart = () => {
-  const date = new Date()
+const hourStart = () => hourStartAt(Date.now())
+const hourStartAt = (timestamp: number) => {
+  const date = new Date(timestamp)
   return +date - date.getMinutes() * 60_000 - date.getSeconds() * 1000 - date.getMilliseconds()
 }
 const nextHour = () => new Date(hourStart() + HOUR_MS)
@@ -37,7 +40,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
   const { jobs, error, loading, refresh } = useRuntimeCronJobs(15_000)
   const [view, setView] = useState<'month' | 'hours' | 'day'>('month')
   const [month, setMonth] = useState(() => new Date())
-  const [hours, setHours] = useState(hourStart)
+  const [fixedHours, setHours] = useState<number | null>(null)
   const [multi, setMulti] = useState(false)
   const [selected, setSelected] = useState<number[]>([])
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -62,6 +65,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
   const grid = useRef<HTMLDivElement>(null)
   const isMonth = view === 'month'
   const isDay = view === 'day'
+  const hours = fixedHours ?? hourStartAt(now)
   const slots = useMemo(() => isDay ? daySlots(new Date(hours)) : Array.from({ length: 12 }, (_, index) => new Date(hours + index * HOUR_MS)), [hours, isDay])
   const periodEnd = isDay ? +localDayStart(new Date(hours), 1) : hours + 12 * HOUR_MS
   useEffect(() => {
@@ -140,8 +144,13 @@ export const AgentCalendar = memo(function AgentCalendar() {
     setTarget('')
     if (isMonth && direction) setHighlight('')
     if (view === 'month') setMonth(direction ? new Date(month.getFullYear(), month.getMonth() + direction, 1) : new Date())
-    else if (isDay) openDay(direction ? localDayStart(new Date(hours), direction) : new Date())
-    else setHours(direction ? hours + direction * 12 * HOUR_MS : hourStart())
+    else if (isDay) {
+      const date = direction ? localDayStart(new Date(hours), direction) : localDayStart(new Date())
+      setHours(+date)
+      setMonth(date)
+      setHighlight(dayKey(date))
+    }
+    else setHours(direction ? hours + direction * 12 * HOUR_MS : null)
     if (!direction && isMonth) setHighlight(dayKey(new Date()))
   }
   const select = (date: Date) => {
@@ -238,17 +247,26 @@ export const AgentCalendar = memo(function AgentCalendar() {
     ? slots.find(slot => slot.getHours() === 9) ?? slots[0] : slots.find(slot => +slot > now)
   const scheduleDate = defaultDate && (isMonth ? dayKey(defaultDate) > today : +defaultDate > now) ? defaultDate : nextHour()
   const cells = view === 'month' ? days : slots
+  const range = useCalendarRange(cells, isMonth, selected, times => {
+    setSelected(times)
+    setMulti(true)
+    setHighlight('')
+  })
+  const marked = useMemo(() => new Set(range.preview ?? selected), [range.preview, selected])
   return <section className="dy-agent-calendar" aria-label="Agent calendar">
     <header className="dy-agent-calendar__header">
       <div className="dy-agent-calendar__identity"><CalendarBlankIcon size={21} aria-hidden="true" /><div><h2>Agent calendar</h2><span>{localZone.replaceAll('_', ' ')}</span></div></div>
       <div className="dy-agent-calendar__controls">
         <select aria-label="Filter by agent" value={filter} onChange={event => setFilter(event.target.value)}><option value="">All agents</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select>
+        <button type="button" title="Manage agents" aria-label="Open Agents" onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))}>
+          <UsersThreeIcon size={16} aria-hidden="true" /><span className="sr-only">Open Agents</span>
+        </button>
         <div className="dy-agent-calendar__views" role="group" aria-label="Calendar view">
           <button type="button" aria-pressed={view === 'month'} onClick={() => { resetSelection(); setView('month') }}>Month</button>
           <button type="button" aria-pressed={isDay} onClick={() => openDay(isMonth ? focusedDate : new Date(hours))}>Day</button>
-          <button type="button" aria-pressed={view === 'hours'} onClick={() => { setView('hours'); setHours(hourStart()); resetSelection() }}>12 hours</button>
+          <button type="button" aria-pressed={view === 'hours'} onClick={() => { setView('hours'); setHours(null); resetSelection() }}>12 hours</button>
         </div>
-        <Button size="compact" variant="primary" disabled={!agents.length} onClick={() => setSelection({ date: scheduleDate })}>+ Schedule task</Button>
+        <Button size="compact" variant="primary" disabled={busy || !agents.length} onClick={() => selected.length ? openSelection() : setSelection({ date: scheduleDate })}>{marked.size ? 'Schedule selected (' + marked.size + ')' : '+ Schedule task'}</Button>
       </div>
     </header>
     <div className="dy-agent-calendar__bar">
@@ -259,18 +277,25 @@ export const AgentCalendar = memo(function AgentCalendar() {
         <strong aria-live="polite">{isMonth ? monthLabel.format(month) : isDay ? dateLabel.format(slots[0]) : `${dateLabel.format(slots[0])} · ${clock.format(slots[0])}–${dayKey(new Date(periodEnd)) !== dayKey(slots[0]) ? dateLabel.format(new Date(periodEnd)) + ' ' : ''}${clock.format(new Date(periodEnd))}`}</strong>
       </div>
       <div className="dy-agent-calendar__controls">
-        <button type="button" aria-pressed={multi} onClick={() => { setMulti(!multi); setSelected([]) }}>Select {view === 'month' ? 'days' : 'hours'}</button>
+        <button type="button" aria-pressed={multi} disabled={!agents.length || busy} title="Drag across cells or select individual slots" onClick={() => { setMulti(!multi); setSelected([]) }}>{multi ? 'Exit selection' : isMonth ? 'Select days' : 'Select hours'}</button>
         {multi && isMonth && <button type="button" onClick={() => setSelected(days.filter(day =>
           day.getMonth() === month.getMonth() && dayKey(day) >= today && day.getDay() > 0 && day.getDay() < 6).map(Number))}>Weekdays</button>}
         {multi && !isMonth && <button type="button" onClick={() => setSelected(slots.filter(slot => +slot > Date.now()).map(Number))}>Select all upcoming</button>}
         {multi && selected.length > 0 && <button type="button" onClick={() => setSelected([])}>Clear</button>}
-        {multi && <button type="button" disabled={!selected.length} onClick={openSelection}>Schedule selected{selected.length ? ` (${selected.length})` : ''}</button>}
       </div>
     </div>
     {error && <p role="alert" className="dy-agent-calendar__notice">{error} <button type="button" onClick={() => void refresh()}>Retry</button></p>}
     {notice && <p role="status" className="dy-agent-calendar__notice">{notice} <button type="button" onClick={() => setNotice('')} aria-label="Dismiss calendar message">×</button></p>}
     {loading && !jobs.length && !error && <p role="status" className="dy-agent-calendar__notice">Loading schedules…</p>}
-    <div ref={grid} className="dy-agent-calendar__grid" data-view={isMonth ? 'month' : 'hours'} data-day={isDay}
+    <div ref={grid} className="dy-agent-calendar__grid" data-view={isMonth ? 'month' : 'hours'} data-day={isDay} data-multi={multi} data-ranging={Boolean(range.preview)}
+      onPointerDown={event => { if (!busy && agents.length && (multi || event.pointerType !== 'touch')) range.begin(event) }}
+      onClickCapture={event => {
+        if (event.detail && range.suppressClick.current) {
+          range.suppressClick.current = false
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
       onKeyDown={event => {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         if (event.key === 'Escape' && multi) { resetSelection(); return }
@@ -292,7 +317,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
         }
       }}>
       {view === 'month' && weekdays.map(day => <span className="dy-agent-calendar__weekday" key={day}>{day}</span>)}
-      {cells.map(date => {
+      {cells.map((date, slotIndex) => {
         const key = view === 'month' ? dayKey(date) : String(+date)
         const events = index.get(key) || []
         const repeated = !isMonth && slots.some(slot => +slot !== +date && timeKey(slot) === timeKey(date))
@@ -300,8 +325,8 @@ export const AgentCalendar = memo(function AgentCalendar() {
         const label = isMonth ? dateLabel.format(date) : `${dateLabel.format(date)} at ${hourLabel}`
         const past = isMonth ? key < today : +date + HOUR_MS <= now || (multi && +date <= now)
         const current = isMonth ? key === today : +date <= now && now < +date + HOUR_MS
-        return <div key={key} className="dy-agent-calendar__cell" data-date={dayKey(date)} data-hour={date.getHours()} data-outside={isMonth && date.getMonth() !== month.getMonth()} data-current={current} aria-current={current ? isMonth ? 'date' : 'time' : undefined}
-          data-drop={target === key} data-selected={multi ? selected.includes(+date) : isMonth && highlight === key}
+        return <div key={key} className="dy-agent-calendar__cell" data-slot-index={slotIndex} data-date={dayKey(date)} data-hour={date.getHours()} data-outside={isMonth && date.getMonth() !== month.getMonth()} data-current={current} aria-current={current ? isMonth ? 'date' : 'time' : undefined}
+          data-drop={target === key} data-selected={multi || range.preview ? marked.has(+date) : isMonth && highlight === key}
           onDoubleClick={event => {
             if (isMonth && !multi && !(event.target as Element).closest('button, input, select')) openDay(date)
           }}
@@ -340,7 +365,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
               else setHighlight(key)
             }}
             onDoubleClick={() => openDay(date)} />}
-          <button type="button" className="dy-agent-calendar__slot" aria-label={`${multi ? 'Select' : 'Schedule on'} ${label}`} aria-pressed={multi ? selected.includes(+date) : undefined} disabled={past || !agents.length} onClick={() => select(date)}>
+          <button type="button" className="dy-agent-calendar__slot" aria-label={`${multi ? 'Select' : 'Schedule on'} ${label}`} aria-pressed={multi ? marked.has(+date) : undefined} disabled={past || !agents.length} onClick={() => select(date)}>
             <span>{isMonth ? date.getDate() : hourLabel}</span><span aria-hidden="true">+</span>
           </button>
           {current && !isMonth && <span aria-hidden="true" className="dy-calendar-now" style={{ top: Math.min(99, (now - +date) / HOUR_MS * 100) + '%' }} />}
@@ -415,9 +440,9 @@ export const AgentCalendar = memo(function AgentCalendar() {
       <p>Delete “{deleting.name}”{deleting.scheduleKind === 'at' ? '' : ' and all its future runs'}?</p>
       {notice && <p role="status">{notice}</p>}
     </Dialog>}
-    {selection && <CalendarComposer selection={selection} hoursView={!isMonth} filter={filter} onClose={() => setSelection(null)} onSaved={(count) => {
+    {selection && <CalendarComposer jobs={jobs} selection={selection} hoursView={!isMonth} filter={filter} onClose={() => setSelection(null)} onSaved={(count) => {
       setSelection(null)
-      setSelected([])
+      resetSelection()
       setNotice(count === 1 ? 'Task scheduled.' : `${count} tasks scheduled.`)
       void refresh()
     }} onPartial={() => void refresh()} />}
@@ -447,18 +472,34 @@ export const AgentCalendar = memo(function AgentCalendar() {
   </section>
 })
 
-function CalendarComposer({ selection, hoursView, filter, onClose, onSaved, onPartial }: {
-  selection: Selection; hoursView: boolean; filter: string; onClose: () => void; onSaved: (count: number) => void; onPartial: () => void
+function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved, onPartial }: {
+  jobs: RuntimeCronJob[]; selection: Selection; hoursView: boolean; filter: string; onClose: () => void; onSaved: (count: number) => void; onPartial: () => void
 }) {
   const agents = useNexusStore(state => state.agents)
   const id = useId()
-  const [agent, setAgent] = useState(filter || agents[0]?.id || '')
+  const [agent, setAgent] = useState(agents.some(entry => entry.id === filter) ? filter : agents[0]?.id || '')
   const [model, setModel] = useState('')
   const [task, setTask] = useState('')
   const [title, setTitle] = useState('')
+  const reusable = useMemo(() => {
+    const ids = new Set(agents.map(entry => entry.id))
+    const unique = new Set<string>()
+    return jobs.filter(job => {
+      if (job.source !== 'control-center' || !ids.has(job.agent) || !canCopy(job)) return false
+      const key = JSON.stringify([job.agent, job.name, job.message, job.model, job.thinking])
+      if (unique.has(key)) return false
+      unique.add(key)
+      return true
+    })
+  }, [jobs, agents])
   const [initial] = useState(() => {
     const slot = new Date(selection.date)
     if (!hoursView && !slot.getHours() && !slot.getMinutes()) slot.setHours(9)
+    if (!hoursView && selection.slots && +slot <= Date.now()) {
+      const upcoming = nextHour()
+      if (dayKey(upcoming) === dayKey(slot)) return upcoming
+      slot.setHours(23, 59)
+    }
     if (hoursView && +slot === hourStart() && !selection.slots) {
       const later = new Date(Date.now() + 5 * 60_000)
       later.setSeconds(0, 0)
@@ -563,6 +604,27 @@ function CalendarComposer({ selection, hoursView, filter, onClose, onSaved, onPa
   </>}>
     <form id={id} className="dy-agent-calendar__form" onSubmit={event => { event.preventDefault(); void submit() }}>
       <fieldset disabled={saving || Boolean(batch.current)}>
+        {multiple && <div className="dy-calendar-upcoming">
+          <strong>{selection.slots!.length} runs · one per {hoursView ? 'hour' : 'day'}</strong>
+          <details><summary>Review selected times</summary>
+            <div className="dy-calendar-run-list">{selection.slots!.map(slot => {
+              const run = hoursView ? slot : localSlot(dayKey(slot), time)
+              return <time key={+slot} dateTime={run?.toISOString()}>{dateLabel.format(slot)} · {run ? run.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : 'Invalid time'}</time>
+            })}</div>
+          </details>
+        </div>}
+        {reusable.length > 0 && <label>Start from an existing task<select value="" onChange={event => {
+          const job = reusable.find(item => item.id === event.target.value)
+          if (!job) return
+          setAgent(job.agent)
+          setTitle(job.name.slice(0, 80))
+          setTask(job.message)
+          setModel(job.model || '')
+          setThinking(job.thinking || '')
+        }}>
+          <option value="">Copy agent, instructions and model…</option>
+          {reusable.map(job => <option key={job.id} value={job.id}>{job.name} · {agents.find(entry => entry.id === job.agent)?.name}</option>)}
+        </select></label>}
         <label>Agent<select required value={agent} onChange={event => { setAgent(event.target.value); setModel('') }}>{agents.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
         <label>Title <small>Optional</small><input maxLength={80} value={title} onChange={event => setTitle(event.target.value)} placeholder="Agent task" /></label>
         <label>Task<textarea required minLength={5} maxLength={50000} rows={4} value={task} onChange={event => setTask(event.target.value)} placeholder="What should this agent do?" /></label>
@@ -583,7 +645,6 @@ function CalendarComposer({ selection, hoursView, filter, onClose, onSaved, onPa
           <option value="once">Once</option><option value="hourly">Every hour</option><option value="daily">Daily</option>
           <option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
         </select></label>}
-        {multiple && <p>{selection.slots!.length} selected {hoursView ? 'hours' : 'days'} · one task per slot</p>}
         <div className="dy-agent-calendar__timing">
           {!multiple && ['once', 'weekly', 'monthly'].includes(repeat) && <label>{repeat === 'weekly' ? 'Pick weekday' : repeat === 'monthly' ? 'Pick day of month' : 'Date'}<input type="date" required min={recurring ? undefined : dayKey(new Date())} value={date} onChange={event => setDate(event.target.value)} /></label>}
           {(!multiple || !hoursView) && <label>{hourly ? 'Minute of each hour' : 'Time'}{hourly

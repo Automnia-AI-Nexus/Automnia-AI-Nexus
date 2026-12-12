@@ -198,6 +198,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   sanitizeUserVisibleRuntimeText: (text: string) => string
   redactHiddenReasoningAndSecrets: (text: string) => string
   redactSensitiveText: (text: string) => string
+  channelWork?: Pick<ReturnType<typeof import('./channelWork').createChannelWork>, 'observe' | 'clear'>
   pushGatewayLog: (stream: 'stdout' | 'stderr' | 'lifecycle' | 'gateway' | 'channel', message: string, level?: string) => void
   log?: Pick<typeof console, 'log' | 'warn'>
   clientFactory?: (options: LightweightGatewayClientOptions) => GatewayClientLike
@@ -1379,7 +1380,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     if (!eventRunId) return
     const runId = gatewayChatRunAliases.get(eventRunId) || eventRunId
     const waiter = gatewayChatRunWaiters.get(runId)
-    if (!waiter) return
+    if (!waiter) {
+      options.channelWork?.observe(eventName, payload)
+      return
+    }
     if (eventName === 'session.tool' || eventName === 'agent') {
       const data = isLooseRecord(payload.data) ? payload.data : payload
       // Keep provider-visible thinking separate from final answer tokens and
@@ -1661,6 +1665,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
 
   function stopClient(reason = 'control center shutdown') {
     gatewayClientEpoch += 1
+    options.channelWork?.clear(true)
     const error = gatewayChatAbortError(reason)
     abortAndRejectGatewayChatWaiters(reason)
     closeGatewayChatStreamObservers(reason)
@@ -1761,9 +1766,20 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         state.connectedOnce = true
         state.ready = true
         state.resolveReady?.()
+        // OpenClaw sends session.tool for external turns to session subscribers.
+        // Re-subscribe on each connection without delaying local chat admission.
+        if (options.channelWork) {
+          void state.client.request('sessions.subscribe', {}, { timeoutMs: 5000 }).catch(() => {
+            if (gatewayClientState?.generation === state.generation && state.ready) {
+              options.pushGatewayLog('gateway', 'External session tool updates unavailable on this connection.', 'warning')
+            }
+          })
+        }
         reconcileGatewayChatWaitersAfterReconnect(state)
       },
-      onEvent: handleGatewayClientEvent,
+      onEvent: event => {
+        if (gatewayClientState?.generation === state.generation) handleGatewayClientEvent(event)
+      },
       onConnectError: (error: Error) => {
         if (gatewayClientState?.generation !== state.generation) return
         if (isRetryableGatewayStartupUnavailableError(error)) {
@@ -1790,6 +1806,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       },
       onClose: () => {
         if (gatewayClientState?.generation !== state.generation) return
+        options.channelWork?.clear(true)
         // Start one pending readiness generation on the transition to
         // reconnecting. Later failed reconnect sockets must not reject it.
         if (state.connectedOnce && state.ready) resetGatewayReadyPromise(state)

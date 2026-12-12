@@ -2,13 +2,18 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 
-const sourceFiles = ['icon.png', 'trayTemplate.svg']
+const sourceFiles = ['icon.svg', 'icon-wordmark.svg']
 const manifestName = 'icon-assets.json'
 const icoSizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 const icnsSizes = { icp4: 16, icp5: 32, icp6: 64, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 }
 const appxSizes = { 'StoreLogo.png': [50, 50], 'Square44x44Logo.png': [44, 44], 'Square150x150Logo.png': [150, 150], 'Wide310x150Logo.png': [310, 150] }
 const targetSizes = [16, 24, 32, 48, 64, 256]
 const generatedFiles = [
+  'icon.png', 'trayTemplate.svg',
+  '../public/brand/automnia-ai-nexus-app-icon.png',
+  '../public/brand/automnia-ai-nexus-emblem-v2.png',
+  '../public/brand/command-console-icon-generated.png',
+  '../public/brand/automnia-ai-nexus-logo-transparent-cropped.png',
   'icon.ico', 'icon.icns', 'trayTemplate.png', 'trayTemplate@2x.png',
   ...Object.keys(appxSizes).flatMap((name) => [`appx/${name}`, `appx/${name.replace('.png', '.scale-200.png')}`]),
   ...targetSizes.flatMap((size) => [
@@ -80,10 +85,29 @@ async function encodeIco(sharp, source) {
 async function generateAppIcons(root) {
   const sharp = require('sharp')
   const buildDir = path.join(root, 'build')
-  const source = fs.readFileSync(path.join(buildDir, 'icon.png'))
-  const metadata = await sharp(source).metadata()
-  if (metadata.width !== 1024 || metadata.height !== 1024) throw new Error('build/icon.png must be 1024 × 1024')
-  const outputs = { 'icon.ico': await encodeIco(sharp, source) }
+  const atom = fs.readFileSync(path.join(buildDir, 'icon.svg'), 'utf8')
+  const emblem = await sharp(Buffer.from(atom)).png().toBuffer()
+  const tile = Buffer.from('<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><rect width="1024" height="1024" rx="224" fill="#0c171b"/></svg>')
+  const source = await sharp(tile).composite([
+    { input: await sharp(emblem).resize(864).png().toBuffer() },
+  ]).png().toBuffer()
+  // Outline the lettering once so native builds need no local fonts.
+  const lockup = await sharp({ create: { width: 1664, height: 360, channels: 4, background: '#00000000' } })
+    .composite([
+      { input: await sharp(emblem).resize(360).png().toBuffer(), left: 0, top: 0 },
+      { input: path.join(buildDir, 'icon-wordmark.svg'), left: 384, top: 70 },
+    ]).png().toBuffer()
+  // macOS tints template images automatically for light and dark menu bars.
+  const template = Buffer.from(atom.replaceAll('#79f4d6', '#000000'))
+  const outputs = {
+    'icon.png': source,
+    'trayTemplate.svg': template,
+    '../public/brand/automnia-ai-nexus-app-icon.png': source,
+    '../public/brand/automnia-ai-nexus-emblem-v2.png': emblem,
+    '../public/brand/command-console-icon-generated.png': source,
+    '../public/brand/automnia-ai-nexus-logo-transparent-cropped.png': lockup,
+    'icon.ico': await encodeIco(sharp, source),
+  }
   const chunks = []
   for (const [type, size] of Object.entries(icnsSizes)) {
     const png = await sharp(source).resize(size, size).png().toBuffer()
@@ -98,7 +122,7 @@ async function generateAppIcons(root) {
   outputs['icon.icns'] = Buffer.concat([header, ...chunks])
   for (const scale of [1, 2]) {
     const name = scale === 1 ? 'trayTemplate.png' : 'trayTemplate@2x.png'
-    outputs[name] = await sharp(path.join(buildDir, 'trayTemplate.svg'), { density: 72 * scale })
+    outputs[name] = await sharp(template, { density: 72 * scale })
       .resize(16 * scale, 16 * scale).withMetadata({ density: 72 * scale }).png().toBuffer()
   }
   for (const [name, [width, height]] of Object.entries(appxSizes)) {
@@ -117,7 +141,7 @@ async function generateAppIcons(root) {
   for (const name of generatedFiles) {
     fs.mkdirSync(path.dirname(path.join(buildDir, name)), { recursive: true })
     fs.writeFileSync(path.join(buildDir, name), outputs[name])
-    manifest.files[name] = sha256(outputs[name])
+    manifest.files[name] = hashIconAsset(buildDir, name)
   }
   fs.writeFileSync(path.join(buildDir, manifestName), `${JSON.stringify(manifest, null, 2)}\n`)
   console.log(`[icons] generated ${generatedFiles.length} native app and tray assets`)

@@ -176,3 +176,32 @@ export function dedupeCssDeclarations(): Plugin {
     },
   }
 }
+
+/** Share a single theme ancestor across adjacent rules. A single compound
+ * selector keeps the specificity of every branch intact under CSS nesting. */
+export function groupThemeRules(): Plugin {
+  return {
+    postcssPlugin: 'automnia-group-theme-rules',
+    Once(root) {
+      const flat: Rule[] = []
+      root.walkRules(rule => {
+        if (rule.selector.startsWith('html.dui-pro-overhaul ') || rule.selector.startsWith('html.dui-pro-overhaul.dui-cohesive-ui ')) {
+          flat.push(rule)
+        }
+      })
+      let group: Rule | undefined
+      for (const rule of flat) {
+        if (rule.selector.includes('&') || rule.nodes.some(node => node.type !== 'decl' && node.type !== 'comment')) continue
+        const prefix = rule.selector.slice(0, rule.selector.indexOf(' '))
+        const branches = rule.selectors
+        if (!branches.every(branch => branch.startsWith(prefix + ' '))) continue
+        if (!group || group.selector !== prefix || rule.prev() !== group) {
+          group = rule.clone({ selector: prefix, nodes: [] })
+          rule.before(group)
+        }
+        rule.selectors = branches.map(branch => '&' + branch.slice(prefix.length))
+        group.append(rule)
+      }
+    },
+  }
+}

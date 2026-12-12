@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, localStorage, innerWidth, Event,
+/* global document, getComputedStyle, innerWidth, Event,
    CustomEvent, KeyboardEvent, HTMLInputElement */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -18,12 +18,18 @@ function inspectAgentFrame() {
     const actions = measure(card.querySelector('.agent-card-actions'))
     const name = getComputedStyle(card.querySelector('.agent-card-name'))
     const role = getComputedStyle(card.querySelector('.agent-card-role'))
-    const kicker = getComputedStyle(card.querySelector('.agent-card-kicker'))
+    const cleanHeading = !card.querySelector('.agent-card-kicker, .agent-card-specialty')
+    const fields = [...card.querySelectorAll('.agent-card-details > div, .agent-card-simple-meta > div')]
+    const aligned = fields.every(row => {
+      const label = measure(row.querySelector('span'))
+      const value = measure(row.querySelector('strong'))
+      return Math.abs(label.left - measure(fields[0]).left) < 1 && Math.abs(value.right - measure(row).right) < 1 && label.right <= value.left
+    })
     const buttonsFit = [...card.querySelectorAll('.agent-card-actions button')].every(button => {
       const buttonRect = measure(button)
       return buttonRect.left >= rect.left && buttonRect.right <= rect.right + 1 && button.scrollWidth <= button.clientWidth + 1
     })
-    return { ...rect, mediaRatio: media.width / media.height, actionsBottom: actions.bottom, buttonsFit, type: { name: name.fontSize, role: role.fontSize, kicker: kicker.fontSize }, overflow: card.scrollWidth - card.clientWidth }
+    return { ...rect, mediaRatio: media.width / media.height, actionsBottom: actions.bottom, buttonsFit, cleanHeading, aligned, type: { name: name.fontSize, role: role.fontSize }, overflow: card.scrollWidth - card.clientWidth }
   })
   const statuses = [...document.querySelectorAll('[data-status-style="inline"] .dy-status-chip')].map(chip => ({
     text: chip.textContent,
@@ -50,7 +56,7 @@ function inspectAgentFrame() {
     return { selector, height: css.height, minHeight: css.minHeight, maxHeight: css.maxHeight, padding: css.padding, border: css.border, background: css.background, shadow: css.boxShadow, after: getComputedStyle(node, '::after').content }
   })
   const mode = grid?.dataset.agentGridMode
-  const valid = bounds.length > 0 && bounds.every(card => card.width > 0 && card.height > 0 && card.buttonsFit && card.actionsBottom <= card.bottom + 1 && card.overflow <= 1)
+  const valid = bounds.length > 0 && bounds.every(card => card.width > 0 && card.height > 0 && card.cleanHeading && card.aligned && card.buttonsFit && card.actionsBottom <= card.bottom + 1 && card.overflow <= 1)
   const portraitLed = mode === 'list' || bounds.every(card => Math.abs(card.mediaRatio - .9) < .02)
   const flatStatus = statuses.length >= 6 && statuses.every(chip => chip.border === '0px' && chip.background === 'rgba(0, 0, 0, 0)')
   const shellFits = document.documentElement.scrollWidth <= innerWidth + 1
@@ -79,8 +85,7 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     for (let i = 0; i < 80 && !document.querySelector('#nexus-nav-agents'); i++) await pause(100)
     document.querySelector('#nexus-nav-agents').click()
     for (let i = 0; i < 80 && !document.querySelector('[data-agent-card]'); i++) await pause(100)
-    localStorage.setItem('automnia-first-success-v1', 'complete')
-    globalThis.dispatchEvent(new Event('storage'))
+    if (document.querySelector('.dui-first-success')) throw new Error('Unexpected setup guide above the registry')
     ;[...document.querySelectorAll('[data-agent-view-choice]')].find(button => button.textContent.trim() === 'Simple')?.click()
     await pause(250)
     const cards = [...document.querySelectorAll('[data-agent-card]')]
@@ -210,21 +215,26 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
   await wait(200)
   const largeText = await run(inspectAgentFrame)
   screenshots.push(await capture('large-text'))
-  await run(() => {
+  const requestedAgent = await run(() => {
     document.documentElement.dataset.duiTextSize = 'standard'
-    document.querySelector('#nexus-nav-chat').click()
+    const card = document.querySelector('[data-agent-card][data-agent-selected="false"]') || document.querySelector('[data-agent-card]')
+    const name = card.querySelector('.agent-card-name').title
+    card.querySelector('.agent-card-action-chat').click()
+    return name
   })
   await wait(1000)
   const chat = await run(() => {
     const profiles = [...document.querySelectorAll('.dy-chat-profile')]
     const heights = profiles.map(profile => profile.getBoundingClientRect().height)
     const composer = document.querySelector('.dy-command-textarea')
+    const selectedAgent = document.querySelector('.dy-chat-profile[aria-pressed="true"] .dy-chat-profile__name')?.textContent
+    const typing = Boolean(composer && document.activeElement === composer && profiles.every(profile => profile.dataset.voicePhase === 'idle'))
     profiles[1]?.click()
-    return { ok: profiles.length > 1 && heights.every(height => height > 0) && Math.max(...heights) - Math.min(...heights) < 1 && Boolean(composer), heights, count: profiles.length }
+    return { ok: profiles.length > 1 && heights.every(height => height > 0) && Math.max(...heights) - Math.min(...heights) < 1 && typing, selectedAgent, typing, heights, count: profiles.length }
   })
   screenshots.push(await capture('chat'))
   window.destroy()
-  return { label: viewport.label, ok: modes.every(mode => mode.ok) && largeText.ok && Object.values(interactions).every(Boolean) && chat.ok && chat.count === totalAgents + 1, modes, largeText, interactions, chat, screenshots }
+  return { label: viewport.label, ok: modes.every(mode => mode.ok) && largeText.ok && Object.values(interactions).every(Boolean) && chat.ok && chat.selectedAgent === requestedAgent && chat.count === totalAgents + 1, modes, largeText, interactions, chat, screenshots }
 }
 
 module.exports = { inspectAgentsWorkspace }

@@ -228,6 +228,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
               {agent ? (
                 <div
                   key={agent.id}
+                  title={agent.name + ' · ' + agent.role}
                   className="party-slot-content pointer-events-auto relative z-[2] grid w-full min-w-0 grid-cols-[minmax(0,28%)_1px_minmax(0,1fr)] items-center gap-2.5 rounded-lg"
                   draggable={!missionRunning}
                   onDragStart={(event) => {

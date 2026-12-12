@@ -28,6 +28,7 @@ test('a stopped, disconnected Command Console turn records a terminal result', a
     delayMs: async () => undefined,
     redactHiddenReasoningAndSecrets: (value: string) => value,
     classifyFailureKind: (_message: string, fallback: string) => fallback,
+    shouldRouteBrowserIntentThroughBrowserPlugin: async () => false,
     streamProviderAgentTurn: async (_input: unknown, _emit: unknown, signal: AbortSignal) => {
       dispatched()
       await new Promise<void>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }))
@@ -39,7 +40,7 @@ test('a stopped, disconnected Command Console turn records a terminal result', a
   const response = Object.assign(new EventEmitter(), { flushHeaders() {}, end() {} })
   const request = { body: { agent: 'agent-a', message: 'work', responseId, forceOpenClawRuntime: true }, get: () => '' }
   const run = Promise.resolve(routes.get('POST /api/openclaw/agent-turn/stream')!(request, response))
-  await started
+  await Promise.race([started, run.then(() => assert.fail('Stream ended before dispatch'))])
   response.emit('close')
   const cancelResponse = { getHeader() { return undefined }, setHeader() {}, status() { return this }, json(value: unknown) { return value } }
   routes.get('DELETE /api/openclaw/agent-turn/:responseId')!({ params: { responseId } }, cancelResponse)

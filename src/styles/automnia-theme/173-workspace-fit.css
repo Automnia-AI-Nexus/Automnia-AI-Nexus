@@ -1,0 +1,203 @@
+/* Keep the portrait at its natural crop. The caption sits on its lower edge. */
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] {
+  gap: .8rem !important;
+  padding-block: .25rem .75rem !important;
+  & :is(.active-party-head, [data-dui-panel="agent-registry"] > div:first-child) {
+    margin-bottom: .5rem !important;
+    min-height: 2.4rem !important;
+    padding-bottom: .4rem !important;
+  }
+  & [data-agent-filter-toolbar] { margin-bottom: .5rem !important; }
+  & .active-party-grid:not(:has([data-slot-state="occupied"])) {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: .4rem !important;
+    & [data-slot-card] { width: auto !important; height: 3.25rem !important; min-height: 0 !important; padding: .2rem !important; }
+  }
+  & .agent-card-shell[data-agent-card="true"]:not([data-agent-display-mode="list"]) {
+    border-radius: .65rem !important;
+    overflow: hidden !important;
+    & .agent-card-media { border-radius: .6rem .6rem 0 0 !important; }
+    & .agent-card-media-top { inset: .35rem .35rem auto !important; }
+    & .agent-card-body { background: transparent !important; margin-top: -3.95rem !important; padding: 0 .55rem .55rem !important; }
+    & .agent-card-heading {
+      margin: 0 -.55rem !important;
+      padding: 1.35rem .6rem .36rem !important;
+      background: linear-gradient(transparent, #101619c9 33%, #101619ed 78%, var(--surface-1)) !important;
+    }
+    & .agent-card-name { font: 600 clamp(.85rem, 7.2cqw, 1.05rem)/1.25 var(--font-body) !important; margin: .15rem 0 !important; color: #fff !important; }
+    & .agent-card-role { font-size: .71rem !important; line-height: 1.28 !important; height: auto !important; margin: 0 !important; color: #c9d2d2 !important; }
+    /* Let the title expand while keeping each card's data and buttons on a common baseline. */
+    & :is(.agent-card-simple-meta, .agent-card-details) {
+      grid-template-columns: minmax(0, 1fr) !important;
+      margin: auto 0 0 !important;
+      gap: .2rem !important;
+      padding: .45rem 0 .55rem !important;
+      & > div {
+        display: grid !important;
+        grid-template-columns: auto minmax(0, 1fr) !important;
+        align-items: baseline !important;
+        min-height: 0 !important;
+        gap: 0 .5rem !important;
+      }
+      & :is(strong, span) { font-size: .72rem !important; line-height: 1.28 !important; }
+      & strong { min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+      & small { grid-column: 1 / -1; text-align: right; }
+    }
+    & .agent-card-actions {
+      margin-top: 0 !important;
+      grid-template-columns: 1.45fr 1fr .85fr !important;
+      padding: 0 !important; gap: .22rem !important;
+      & button { padding: .3rem .1rem !important; min-height: 1.8rem !important; font-size: .7rem !important; gap: .15rem !important; }
+    }
+  }
+}
+@container (max-width: 12rem) {
+  #automnia-main #nexus-workspace-agents .agent-card-action-icon { display: none !important; }
+}
+@media (max-height: 55rem), (max-width: 75rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main .dy-workspace-context[data-workspace][data-status-style="inline"] {
+    min-height: 2.7rem !important; padding-block: .3rem !important; gap: .25rem .75rem !important;
+    & .dy-workspace-context__meta, & .dy-status-grid { gap: .15rem .8rem !important; }
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] {
+    gap: .45rem !important;
+    & .active-party-grid:has([data-slot-state="occupied"]) {
+      display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+      gap: .45rem !important;
+      & [data-slot-card] { min-height: 0 !important; width: auto !important; height: 5.45rem !important; }
+      & .party-slot-content { grid-template-columns: 32% minmax(0, 1fr) !important; gap: .35rem !important; }
+      & .party-agent-info { padding: .25rem .2rem .25rem 0 !important; gap: .06rem !important; }
+      & .party-agent-name { max-width: 100% !important; width: 100% !important; padding-right: 1.1rem !important; }
+      & .party-agent-role { -webkit-line-clamp: 1; }
+      @media (max-width: 70rem) {
+        & [data-slot-card] { height: 4.25rem !important; }
+        & .party-agent-role, & .party-agent-footer { display: none !important; }
+        & .party-agent-name { font-size: .69rem !important; padding-right: .1rem !important; }
+        & .party-slot-remove { top: .05rem !important; right: .05rem !important; }
+      }
+      @media (max-width: 45rem) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    }
+    & :is(.active-party-head, [data-dui-panel="agent-registry"] > div:first-child) { min-height: 2rem !important; margin-bottom: .3rem !important; padding-bottom: .25rem !important; }
+  }
+}
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-monitor {
+  & .gw-job { padding-block: .65rem !important; }
+  & .gw-job__heading h4 { font: 600 .85rem/1.4 var(--font-body) !important; }
+  & .gw-job__heading p { font: 400 .75rem/1.4 var(--font-body) !important; }
+  & .dy-monitor-tabbar { border: none !important; box-shadow: none !important; }
+  & .dy-monitor-tab-list [data-monitor-tab] { border-radius: .36rem !important; font: 500 .78rem/1.3 var(--font-body) !important; }
+}
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-settings [data-dui-panel="settings"] {
+  & .dui-settings-topbar { min-height: 0 !important; padding: .6rem 1rem !important; }
+  & .dui-settings-topbar h2 { font: 600 1.1rem/1.25 var(--font-body) !important; letter-spacing: -.02em !important; }
+  & .dui-settings-nav { gap: .18rem !important; padding: .5rem !important; }
+  & .dui-settings-nav button { min-height: 2rem !important; padding: .4rem .65rem !important; border-radius: .35rem !important; font-size: .78rem !important; }
+  & .dui-settings-content { min-width: 0 !important; padding: .85rem 1rem !important; }
+  & .dui-settings-section { gap: .75rem !important; }
+  & .dui-settings-section__head { padding: 0 !important; min-height: 0 !important; margin-bottom: .25rem !important; }
+  & .dui-settings-section__head h3 { font: 600 1rem/1.35 var(--font-body) !important; }
+  & :is(.dui-settings-account-hero, .dui-settings-account-overview) { gap: .65rem !important; }
+  & .dui-settings-account-hero > div { min-height: 0 !important; padding: .65rem .9rem !important; }
+  & .dui-settings-account-hero strong { font: 550 .92rem/1.4 var(--font-body) !important; letter-spacing: 0 !important; overflow-wrap: anywhere; margin: .15rem 0 !important; }
+  & .dui-settings-card { min-width: 0; border-radius: .55rem !important; }
+  & .dui-settings-card__head { padding: .65rem .9rem !important; min-height: 0 !important; }
+  & .dui-settings-card__body { padding: .25rem .9rem .7rem !important; }
+  & .dui-plan-card { gap: .5rem !important; padding: .65rem !important; border-radius: .35rem !important; }
+  & .dui-plan-card :is(li, button) { font: 450 .75rem/1.45 var(--font-body) !important; }
+  & .dui-plan-card h4 { font: 600 .85rem/1.4 var(--font-body) !important; }
+  & .dui-plan-card__credits { font-size: 1.05rem !important; }
+  & .dui-settings-account-password { padding-block: .6rem !important; }
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg #automnia-main .dy-workspace-context[data-workspace][data-status-style="inline"] {
+  grid-template-columns: auto minmax(0, 1fr) !important; min-height: 3.25rem !important;
+  padding-block: .45rem !important; align-items: center !important;
+  & .dy-workspace-context__meta { width: 100% !important; flex-direction: row !important; align-items: center !important; gap: .25rem 1rem !important; }
+  & .dy-workspace-context__state { flex: 0 1 auto !important; width: auto !important; font-size: .7rem !important; }
+  @media (max-width: 50rem) { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+@media (max-height: 46rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] {
+    & [data-agent-filter-toolbar] { margin-bottom: .25rem !important; gap: .3rem !important; }
+    & [data-agent-filter-search] { flex-basis: 9rem !important; }
+    & [data-agent-filter-select] { min-width: 0 !important; width: 6.7rem !important; }
+    & .agent-card-shell[data-agent-card="true"]:not([data-agent-display-mode="list"]) {
+      & .agent-card-media { max-height: 30dvh !important; }
+      & :is(.agent-card-simple-meta, .agent-card-details) {
+        padding: .35rem 0 .45rem !important;
+        gap: .14rem !important;
+        & :is(strong, span) { font-size: .69rem !important; line-height: 1.2 !important; }
+      }
+      &[data-agent-display-mode="grid10"] .agent-card-media { max-height: calc(32dvh - 30px) !important; }
+    }
+  }
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .party-agent-info {
+  min-width: 0 !important; width: 100% !important;
+  & .party-agent-name { display: block !important; text-overflow: ellipsis !important; overflow: hidden !important; max-width: none !important; padding-inline-end: .4rem !important; }
+}
+@media (max-width: 65rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-settings [data-dui-panel="settings"] {
+    & .dui-settings-account-overview { grid-template-columns: minmax(0, 1fr) !important; }
+    & .dui-settings-account-hero { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) !important; }
+    & .dui-settings-account-hero > div { padding: .5rem !important; }
+  }
+}
+
+/* On narrow windows give the roster priority and keep filters one click away. */
+html.dui-pro-overhaul #automnia-main :is(.registry-filter-toggle, .dui-settings-compact-nav) { display: none !important; }
+@media (max-width: 70rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .party-agent-info .party-agent-name {
+    animation: none !important; clip-path: none !important; white-space: normal !important;
+    overflow-wrap: anywhere; line-height: 1.18 !important; max-height: 2.36em !important; padding-right: .65rem !important;
+  }
+}
+@media (max-width: 47rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg #automnia-main {
+    & .dy-workspace-context[data-workspace][data-status-style="inline"] {
+      display: flex !important; flex-wrap: wrap !important; gap: .1rem .6rem !important; padding: .3rem 0 !important; min-height: 0 !important;
+      & .dy-workspace-context__heading { font-size: .94rem !important; }
+      & .dy-workspace-context__meta { flex: 1 1 auto !important; width: auto !important; gap: .1rem .55rem !important; }
+      & .dy-status-grid { gap: .5rem !important; }
+      & .dy-status-grid :is([data-indicator="agents"], [data-indicator="party"], [data-indicator="results"], [data-indicator="running"][data-state="idle"]) { display: none !important; }
+      & .dy-status-chip, & #nexus-quick-links-trigger { min-height: 1.4rem !important; }
+    }
+    & #nexus-workspace-settings [data-dui-panel="settings"] {
+      & .dui-settings-nav, & .dui-settings-topbar > div { display: none !important; }
+      & .dui-settings-layout { display: flex !important; flex-direction: column !important; }
+      & .dui-settings-topbar { display: grid !important; grid-template-columns: minmax(0, .95fr) minmax(0, 1.1fr) !important; gap: .35rem !important; padding: .5rem !important; }
+      & :is(.dui-settings-compact-nav, .dui-settings-search) { display: flex !important; min-width: 0 !important; width: 100% !important; height: 2rem !important; font-size: .75rem !important; }
+      & .dui-settings-content { padding: .65rem !important; }
+      & .dui-settings-account-hero { grid-template-columns: minmax(0, 1fr) !important; }
+      & .dui-settings-account-hero > div { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem !important; }
+    }
+    & #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] {
+      & .active-party-head { flex-direction: row !important; gap: .25rem !important; align-items: center !important; }
+      & .active-party-head > div { width: auto !important; flex: none !important; }
+      & .active-party-head h3, & [data-dui-panel="agent-registry"] h2 { font-size: .85rem !important; gap: .35rem !important; }
+      & .active-party-actions button { font-size: .7rem !important; min-height: 1.7rem !important; height: auto !important; padding: .25rem .4rem !important; }
+      & [data-dui-panel="active-party"] .active-party-grid {
+        display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: .3rem !important; padding-bottom: 0 !important;
+        & [data-slot-card] { width: auto !important; height: 3.35rem !important; padding: 0 !important; }
+        & .party-slot-content { grid-template-columns: 1fr !important; }
+        & .party-slot-empty p + p, & .party-agent-info { display: none !important; }
+        & .party-slot-remove { background: #101415b0 !important; color: #fff !important; }
+      }
+      & .registry-filter-toggle { display: block !important; padding: .4rem .5rem !important; border-radius: .35rem !important; font: 500 .75rem/1.4 var(--font-body) !important; }
+      & .registry-filter-toggle[aria-expanded="false"] + #registry-view-options { display: none !important; }
+    }
+  }
+}
+@media (max-height: 40rem) {
+  html.dui-pro-overhaul.dui-cohesive-ui .app-bg #automnia-main {
+    & .dy-workspace-context[data-workspace][data-status-style="inline"] { min-height: 0 !important; padding-block: .2rem !important; gap: .1rem .6rem !important; }
+    & #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] {
+      gap: .25rem !important;
+      & :is(.active-party-head, [data-dui-panel="agent-registry"] > div:first-child) { min-height: 1.65rem !important; margin-bottom: .2rem !important; padding-bottom: .15rem !important; }
+      & .active-party-actions button { min-height: 1.8rem !important; height: 1.8rem !important; padding-block: .15rem !important; }
+    }
+  }
+}

@@ -169,8 +169,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 .dy-code-changes__action[data-change="failed"] { color: var(--reply-removed); }
 .dy-code-changes__action[data-change="active"] { color: #e2c395; }
 
-.dy-command-response-markdown[data-streaming="true"] .dy-reply-markdown > :is(p, blockquote, [role="heading"]):last-child::after,
-.dy-command-response-markdown[data-streaming="true"] .dy-reply-markdown > :is(ol, ul):last-child > li:last-child::after {
+.dy-command-response-markdown[data-revealing="true"] .dy-reply-markdown > :is(p, blockquote, [role="heading"]):last-child::after,
+.dy-command-response-markdown[data-revealing="true"] .dy-reply-markdown > :is(ol, ul):last-child > li:last-child::after {
   display: inline-block;
   width: 2px;
   height: .9em;
@@ -227,7 +227,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 .dy-work-step__time { font-variant-numeric: tabular-nums; }
 
 /* Match the compact response controls to the surrounding gray surface. */
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] {
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] {
   & :is(.dy-reply-wrap, .dy-reply-copy-detail),
   & :is(.dy-reply-wrap, .dy-reply-copy-detail):is(:hover, :focus, :active, [aria-pressed="true"]) {
     min-height: 1.625rem !important;
@@ -245,8 +245,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   & .dy-reply-copy-detail > span { font: inherit !important; }
   & .dy-reply-wrap[aria-pressed="true"] {
     color: #b8dece !important;
-    text-decoration: underline;
-    text-underline-offset: .2em;
+    text-decoration: none;
   }
 
   & :is(.dy-reply-code__text, .dy-reply-code__text code, .dy-reply-diff, .dy-reply-diff__row code, .dy-work-step__command) {

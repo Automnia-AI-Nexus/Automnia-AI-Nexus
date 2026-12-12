@@ -63,6 +63,10 @@ if ($sourceScheduler.state -notin @('ENABLED', 'PAUSED') -or $targetScheduler.st
   throw "Billing retry scheduler is not in a cutover-safe state (source=$($sourceScheduler.state), target=$($targetScheduler.state))."
 }
 $sourceSchedulerWasEnabled = $sourceScheduler.state -eq 'ENABLED'
+$sourceMail = Get-SchedulerJobDescriptor -ProjectId $SourceProjectId -Region $Region -JobName $config.EmailSweepJobName -AllowMissing
+$targetMail = Get-SchedulerJobDescriptor -ProjectId $ProjectId -Region $Region -JobName $config.EmailSweepJobName
+$sourceMailWasEnabled = $sourceMail -and $sourceMail.state -eq 'ENABLED'
+if ($targetMail.state -ne 'PAUSED') { throw 'Pause the destination email scheduler before cutover.' }
 if ($targetScheduler.state -ne 'PAUSED') {
   throw 'Target billing retry scheduler must be paused before cutover; deploy the target in staging mode first.'
 }
@@ -73,6 +77,9 @@ $targetActivated = $false
 $timestamp = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssZ')
 
 try {
+  if ($sourceMailWasEnabled) {
+    Set-SchedulerJobState -ProjectId $SourceProjectId -Region $Region -JobName $config.EmailSweepJobName -Action pause
+  }
   if ($sourceSchedulerWasEnabled) {
     Set-SchedulerJobState -ProjectId $SourceProjectId -Region $Region -JobName $config.BillingRetryJobName -Action pause
   }
@@ -150,6 +157,7 @@ try {
   Wait-DomainMappingReady -ProjectId $ProjectId -Domain $config.PermanentDomain -TimeoutMinutes $config.DomainMappingTimeoutMinutes | Out-Null
   & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ProjectId -Region $Region -BaseUrl $config.PermanentBaseUrl -TimeoutSeconds ($config.DomainMappingTimeoutMinutes * 60) -SkipGmail:$SkipGmail | Out-Null
   Set-SchedulerJobState -ProjectId $ProjectId -Region $Region -JobName $config.BillingRetryJobName -Action resume
+  Set-SchedulerJobState -ProjectId $ProjectId -Region $Region -JobName $config.EmailSweepJobName -Action resume
 
   $state = [ordered]@{
     kind = 'automnia-traffic-switch'
@@ -164,6 +172,7 @@ try {
     sourceOriginalTraffic = $sourceOriginalTraffic
     targetOriginalTraffic = $targetOriginalTraffic
     sourceBillingRetryWasEnabled = $sourceSchedulerWasEnabled
+    sourceMailWasEnabled = $sourceMailWasEnabled
     targetBillingRetryWasEnabled = $false
     targetRevision = $candidateRevision
     verificationId = $finalVerification.VerificationId
@@ -175,6 +184,9 @@ try {
 } catch {
   $failure = $_
   Write-Warning "Traffic switch failed; restoring the source route. $($failure.Exception.Message)"
+  try {
+    Set-SchedulerJobState -ProjectId $ProjectId -Region $Region -JobName $config.EmailSweepJobName -Action pause
+  } catch { Write-Warning "Check destination mail job state. $($_.Exception.Message)" }
   try {
     Set-SchedulerJobState -ProjectId $ProjectId -Region $Region -JobName $config.BillingRetryJobName -Action pause
   } catch {
@@ -223,6 +235,11 @@ try {
     $sourceRouteRecovered = $false
     Write-Error "Automatic domain or traffic recovery also encountered an error: $($_.Exception.Message)"
   }
+  try {
+    if ($sourceRouteRecovered -and $targetActivationRecovered -and $sourceMailWasEnabled) {
+      Set-SchedulerJobState -ProjectId $SourceProjectId -Region $Region -JobName $config.EmailSweepJobName -Action resume
+    }
+  } catch { Write-Warning "Check original mail job state. $($_.Exception.Message)" }
   try {
     if ($sourceRouteRecovered -and $targetActivationRecovered -and $sourceSchedulerWasEnabled) {
       Set-SchedulerJobState -ProjectId $SourceProjectId -Region $Region -JobName $config.BillingRetryJobName -Action resume

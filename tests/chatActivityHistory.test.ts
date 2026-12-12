@@ -77,3 +77,11 @@ test('history retention is bounded and damaged or unavailable storage is harmles
   session.setItem('', '{broken')
   assert.deepEqual(readChatActivity('response','agent',session),[])
 })
+
+test('clearing prior sessions preserves turns received during the reset', () => {
+  const session = storage()
+  for (const id of ['old','new']) saveChatActivity(id, 'agent', [event(id, 'tool.started')], session)
+  clearChatActivity(session, new Set(['new']))
+  assert.deepEqual(readChatActivity('old', 'agent', session), [])
+  assert.equal(readChatActivity('new', 'agent', session)[0]?.id, 'new')
+})

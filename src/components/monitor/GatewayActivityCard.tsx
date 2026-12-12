@@ -6,13 +6,14 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
-import { useGatewayChannelHistory } from '../../hooks/useGatewayChannelHistory'
+import { useGatewayChannelHistory, type ChannelWork } from '../../hooks/useGatewayChannelHistory'
 import { useRuntimeMonitorClearCutoffMs } from '../../hooks/runtimeMonitorClear'
 import { useChannelActivitySettings } from '../settings/channelActivitySettings'
 import { useNexusStore } from '../../store/nexusStore'
 import { usePacedWorkStatus } from './chatTextMotion'
 import type { GatewayActivitySummary, GatewayChannelActivity, GatewayLogEntry } from '../../hooks/useRuntimeStatus'
 import { channelDisplayName, channelEventDisplay, channelEventKey } from './channelHistoryPresentation'
+import './gateway-workspace.css'
 import { CopyDetailButton } from './ResponseCodeBlock'
 
 const EMPTY_EVENTS: GatewayChannelActivity[] = []
@@ -70,13 +71,21 @@ function exportPage(events: Event[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function TelegramWorkRow({ agentId, label }: { agentId: string; label: string }) {
-  const agent = useNexusStore(state => state.agents.find(entry => entry.id === agentId)?.name)
-  const animated = usePacedWorkStatus(label, true, label)
-  return <div className="gw-telegram-work" role="status" aria-label={`${agent || agentId || 'Agent'} on Telegram: ${label}`}>
-    <span className="gw-telegram-work__dot" aria-hidden="true" /><strong>{agent || agentId || 'Agent'}</strong>
-    <span className="gw-telegram-work__label" aria-hidden="true">{animated.text}{animated.typing && <span className="dy-work-timeline__typing-caret" />}</span>
-  </div>
+function ChannelWorkRow({ item }: { item: ChannelWork }) {
+  const agent = useNexusStore(state => state.agents.find(entry => entry.id === item.agentId)?.name) || item.agentId || 'Agent'
+  const channel = channelDisplayName(item.channel || 'telegram')
+  const animated = usePacedWorkStatus(item.label, true, item.run)
+  const row = <span className="gw-telegram-work" role="status" aria-label={agent + ' on ' + channel + ' · ' + item.label}>
+    <span className="gw-telegram-work__dot" aria-hidden="true" />
+    <strong title={agent}>{agent}</strong>
+    <small>{channel}</small>
+    <span className="gw-telegram-work__label" title={item.label} aria-hidden="true">{animated.text}</span>
+  </span>
+  if (!item.tools?.length) return row
+  return <details className="gw-work-trail">
+    <summary>{row}</summary>
+    <ol aria-label="Recent tools">{item.tools.map((tool, index) => <li key={index}>{tool}</li>)}</ol>
+  </details>
 }
 
 export const GatewayActivityCard = memo(function GatewayActivityCard({ activity }: { activity: GatewayActivitySummary | undefined }) {
@@ -93,7 +102,7 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
   const cursors = cursorState.cutoff === cutoff && cursorState.pageSize === pageSize ? cursorState.values : []
   const setCursors = useCallback((next: string[] | ((previous: string[]) => string[])) => setCursorState(previous => ({ cutoff, pageSize, values: typeof next === 'function' ? next(previous.cutoff === cutoff && previous.pageSize === pageSize ? previous.values : []) : next })), [cutoff, pageSize])
   const before = cursors.at(-1)
-  const { page, error, loading, refresh } = useGatewayChannelHistory({ channel, direction, query }, before, live, pageSize)
+  const { page, error, loading, refresh } = useGatewayChannelHistory({ channel, direction, query }, before, live, pageSize, activitySettings.telegramProgress)
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (search.trim() === query) return
@@ -114,7 +123,10 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
       return true
     }).slice(0, pageSize)
   }, [page, cutoff, pageSize])
-  const channels = useMemo(() => Array.from(new Set([channel, ...fallback.map(event => event.channel), ...events.map(event => event.channel || '')])).filter(value => value && !INTERNAL_CHANNELS.has(value)).sort(), [channel, fallback, events])
+  const working = useMemo(() => activitySettings.telegramProgress && live && !before && !error && !query && !direction
+    ? (page?.working || []).filter(item => item.updatedAt > cutoff && (!channel || (item.channel || 'telegram') === channel))
+    : [], [activitySettings.telegramProgress, live, before, error, query, direction, page, cutoff, channel])
+  const channels = useMemo(() => Array.from(new Set([channel, ...working.map(item => item.channel || 'telegram'), ...fallback.map(event => event.channel), ...events.map(event => event.channel || '')])).filter(value => value && !INTERNAL_CHANNELS.has(value)).sort(), [channel, fallback, events, working])
   const isFiltered = Boolean(channel || direction || query)
   const returnToLive = () => { setCursors([]); setLive(true) }
   return (
@@ -130,13 +142,12 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
         <div className="gw-filter-row"><label><select aria-label="Filter channel" value={channel} onChange={event => { setChannel(event.target.value); setCursors([]) }}><option value="">All channels</option>{channels.map(value => <option key={value} value={value}>{channelDisplayName(value)}</option>)}</select></label><label><select aria-label="Filter direction" value={direction} onChange={event => { setDirection(event.target.value); setCursors([]) }}><option value="">Both directions</option><option value="inbound">Incoming</option><option value="outbound">Outgoing</option></select></label></div>
       </div>
       {error && <div className="gw-inline-notice" role="status" title={error}>Couldn’t refresh messages<button type="button" onClick={() => void refresh()}>Retry</button></div>}
-      {activitySettings.telegramProgress && (!channel || channel === 'telegram') && live && !before && !error && !query && !direction && Boolean(page?.working?.length) && <section className="gw-telegram-working" aria-label="Agents working on Telegram">
-        <p>Working on Telegram</p>
-        {page?.working?.map(item => <TelegramWorkRow key={item.run} agentId={item.agentId} label={item.label} />)}
+      {working.length > 0 && <section className="gw-telegram-working" aria-label="Live agent activity">
+        {working.map(item => <ChannelWorkRow key={item.run} item={item} />)}
       </section>}
       <div ref={listRef} className="gw-event-list" aria-label="Channel message history" aria-busy={loading && !events.length} onScroll={event => { if (live && !before && event.currentTarget.scrollTop > 80) setLive(false) }}>
         {events.map(event => <ChannelHistoryRow key={channelEventKey(event)} event={event} />)}
-        {!events.length && !error && <div className="gw-empty"><strong>{loading ? 'Loading messages…' : isFiltered ? 'No matching messages' : 'No messages yet'}</strong>{isFiltered && !loading && <button type="button" className="gw-text-button" onClick={() => { setSearch(''); setQuery(''); setChannel(''); setDirection(''); setCursors([]) }}>Clear filters</button>}</div>}
+        {!events.length && !working.length && !error && <div className="gw-empty"><strong>{loading ? 'Loading messages…' : isFiltered ? 'No matching messages' : 'No messages yet'}</strong>{isFiltered && !loading && <button type="button" className="gw-text-button" onClick={() => { setSearch(''); setQuery(''); setChannel(''); setDirection(''); setCursors([]) }}>Clear filters</button>}</div>}
       </div>
       <footer className="gw-list-footer">
         <span>{events.length} {events.length === 1 ? 'message' : 'messages'}{cursors.length > 0 ? ` · Page ${cursors.length + 1}` : ''}</span>

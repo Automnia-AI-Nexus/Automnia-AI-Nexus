@@ -279,6 +279,7 @@ function startStaticServer() {
     { id: 'chat-model-openai', name: 'OpenAI Fixture', isDefault: true, model: { primary: 'openai/gpt-6.2-sol', fallbacks: ['openai/gpt-6.2-astra'] } },
     { id: 'hn-researcher', name: 'Gemini Fixture', model: { primary: 'google/gemini-4-hydrogen', fallbacks: [] } },
   ]
+  const initialChatModel = structuredClone(chatModelAgents[0].model)
   let chatModelMenuTurn = null
   let activityFixtureStream = null
   const runtimeMonitorClearStats = { calls: 0, failures: 0, failNext: false }
@@ -431,6 +432,12 @@ function startStaticServer() {
         sendJson(response, 200, { party: chatModelMenuFixture ? chatModelAgents : [] })
         return
       }
+      if (chatModelMenuFixture && requestPath === '/api/ui-smoke/reset-model' && request.method === 'POST') {
+        chatModelAgents[0].model = structuredClone(initialChatModel)
+        chatModelMenuTurn = null
+        sendJson(response, 200, { ok: true })
+        return
+      }
       if (chatModelMenuFixture && requestPath === '/api/models/available') {
         const models = [
           ['openai/gpt-6.2-sol', 'openai', 'GPT-6.2 Sol'],
@@ -479,7 +486,11 @@ function startStaticServer() {
         if (query) entries = entries.filter(entry => entry.message.toLowerCase().includes(query))
         const limit = Math.max(1, Math.min(100, Number(requestUrl.searchParams.get('limit')) || 48))
         const offset = Number((requestUrl.searchParams.get('before') || 's:0').slice(2)) || 0
-        sendJson(response, 200, { generatedAt: new Date().toISOString(), storage: 'durable-ledger', entries: entries.slice(offset, offset + limit), nextCursor: entries.length > offset + limit ? `s:${offset + limit}` : null })
+        const working = chatModelMenuFixture && scope === 'channels' && !offset ? [
+          { run: 'tg1', channel: 'telegram', agentId: 'chat-model-openai', label: 'Running git status', updatedAt: Date.now(), tools: ['Using read', 'Running git status'] },
+          { run: 'sl1', channel: 'slack', agentId: 'chat-model-gemini', label: 'Thinking', updatedAt: Date.now(), tools: [] },
+        ] : []
+        sendJson(response, 200, { generatedAt: new Date().toISOString(), storage: 'durable-ledger', working, entries: entries.slice(offset, offset + limit), nextCursor: entries.length > offset + limit ? `s:${offset + limit}` : null })
         return
       }
       if (requestPath === '/api/ui-smoke/gateway-workspace-reset') {
@@ -950,6 +961,12 @@ async function inspectChatModelMenu(window, viewport) {
     '  await wait(150)',
     "  const fullscreen = await waitFor(() => document.querySelector('button[aria-label=\"Open full-screen chat\"]')); fullscreen?.click()",
     "  await waitFor(() => document.querySelector('[data-chat-fullscreen=\"true\"]')); await wait(150)",
+    "  const channels = document.querySelector('button[aria-label=\"Open channel activity\"]'); channels?.click()",
+    "  const activity = await waitFor(() => document.querySelector('.dy-chat-channels .gw-work-trail summary')); if (!activity) return {ok:false,reason:'No live channel tools'}",
+    "  activity.click(); await wait(200)",
+    "  const trail = document.querySelector('.dy-chat-channels .gw-work-trail[open] ol'); const live = document.querySelector('.dy-chat-channels .gw-telegram-working')",
+    "  if (!trail?.textContent.includes('Running git status') || !live?.textContent.includes('Slack') || !live?.textContent.includes('OpenAI Fixture') || live.closest('[inert]')) return {ok:false,reason:'Channel monitor unavailable', work: live?.textContent}",
+    "  document.querySelector('.dy-chat-channels .dui-dialog__close')?.click(); await wait(160)",
     "  const trigger = await waitFor(() => document.querySelector('button[aria-label=\"Model and thinking level for OpenAI Fixture\"]')); trigger?.click()",
     "  const slider = await waitFor(() => document.querySelector('[aria-label=\"Thinking level\"][role=dialog] input[type=range]')); const panel = slider?.closest('[role=dialog]')",
     "  if (!slider) return { ok: false, reason: 'missing thinking slider' }",
@@ -991,9 +1008,11 @@ async function inspectChatModelMenu(window, viewport) {
     "  for (let i = 0; i < 25 && list.querySelector('[aria-busy=true]'); i++) await wait(100)",
     "  const choices = [...list.querySelectorAll('.dy-chat-model-menu__list button')].map(button => button.textContent.trim())",
     "  const selectedRow = list.querySelector('button[aria-pressed=true]'); const selected = selectedRow?.textContent.trim()",
+    "  const key = (el, key) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))",
+    "  key(list.querySelector('input'), 'ArrowDown'); key(document.activeElement, 'End'); const moves = document.activeElement?.title === 'openai/gpt-6.2-astra'; key(document.activeElement, 'Home'); key(document.activeElement, 'ArrowUp'); const keyboard = moves && document.activeElement === list.querySelector('input')",
     "  const grayRow = selectedRow && getComputedStyle(selectedRow).backgroundColor === 'rgb(72, 77, 76)'",
     "  const bounds = list.getBoundingClientRect(); const fits = bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight",
-    "  return { ok: choices.join('|') === 'GPT-6.2 Sol|GPT-6.2 Astra' && selected === 'GPT-6.2 Sol' && fits && grayRow, choices, selected, fits, grayRow }",
+    "  return { ok: choices.join('|') === 'GPT-6.2 Sol|GPT-6.2 Astra' && selected === 'GPT-6.2 Sol' && fits && grayRow && keyboard, choices, selected, fits, grayRow, keyboard }",
     '})()',
   ].join('\n'))
   await window.webContents.invalidate()
@@ -1325,10 +1344,10 @@ async function inspectResponsePolish(window, viewport) {
     "  const controls = [...command?.querySelectorAll('.dy-reply-wrap, .dy-reply-copy-detail') || []]; const transparentControls = controls.length >= 2 && controls.every(button => { const css = getComputedStyle(button); return css.backgroundColor === 'rgba(0, 0, 0, 0)' && css.backgroundImage === 'none' && css.boxShadow === 'none' && parseFloat(css.fontSize) <= 11.5 })",
     "  const compactCode = parseFloat(getComputedStyle(command.querySelector('.dy-reply-code__text code')).fontSize) <= 11.5",
     "  if (!(await phase('delta')).ok) return { reason:'delta unavailable' }",
-    "  const partial = await until(() => document.querySelector('.dy-command-response-markdown[data-streaming=true]')); const liveText = Boolean(partial?.textContent.includes('Updated the client title. ✅') && live.textContent.includes('Writing response'))",
+    "  const partial = await until(() => document.querySelector('.dy-command-message-body .dy-command-response-markdown[data-streaming=true]')); const typingAnimation = partial?.dataset.revealing === 'true'; const liveText = Boolean(await until(() => partial?.textContent.includes('Updated the client title. ✅') && live.textContent.includes('Writing response')))",
     "  const output = command?.querySelector('[aria-label=Output]'); const commandDone = Boolean(command?.open && command.dataset.status === 'done' && output?.textContent.includes('Lint passed') && output.textContent.includes(String.fromCharCode(10)) && command.querySelector('[aria-label=\"Copy output\"]'))",
     "  const applied = Boolean(document.querySelector('.dy-reply-file .dy-code-changes__action[data-change=modified]'))",
-    "  const lastParagraph = partial?.querySelector('p'); const typingAnimation = Boolean(lastParagraph && getComputedStyle(lastParagraph).animationName === 'dy-reply-text-in')",
+    "  const lastParagraph = partial?.querySelector('p'); const caretCleared = Boolean(lastParagraph && partial.dataset.revealing === 'false' && ['none','normal'].includes(getComputedStyle(lastParagraph,'::after').content))",
     "  document.documentElement.dataset.duiMotion = 'reduced'; await wait(80); const motionOff = Boolean(lastParagraph && getComputedStyle(lastParagraph, '::after').animationName === 'none' && getComputedStyle(lastParagraph).animationName === 'none')",
     "  if (!(await phase('final')).ok) return { reason:'final unavailable' }",
     "  const final = await until(() => document.querySelector('.dy-command-message[data-message-state=complete]')); const finalDiff = final?.querySelector('.dy-reply-markdown .dy-reply-diff__row[data-kind=add]'); const completed = !!finalDiff && finalDiff.textContent.includes('new title') && final.textContent.includes('The change is scoped to the title.') && !final.querySelector('.dy-command-response-markdown[data-streaming=true]')",
@@ -1347,7 +1366,7 @@ async function inspectResponsePolish(window, viewport) {
     "  const identity = final?.querySelector('.dy-command-message-identity')?.getBoundingClientRect(); const clock = final?.querySelector('.dy-command-message-runtime')?.getBoundingClientRect(); const header = final?.querySelector('.dy-command-message-header')?.getBoundingClientRect(); const context = final?.querySelector('.dy-command-agent-context')",
     "  const groupedHeader = Boolean(identity && clock && header && context && clock.top >= header.top - 1 && clock.bottom <= header.bottom + 1 && identity.right <= clock.left + 1 && parseFloat(getComputedStyle(context).fontSize) >= 12)",
     "  const timestamp = final?.querySelector('.dy-chat-reply-time'); const tidyTime = Boolean(timestamp?.dateTime && timestamp.title && parseFloat(getComputedStyle(timestamp).fontSize) <= 11.5 && getComputedStyle(timestamp).fontVariantNumeric.includes('tabular-nums'))",
-    '  return { ok: Boolean(signs && pending && commandReady && transparentControls && compactCode && tidyTime && typingAnimation && liveText && commandDone && applied && motionOff && completed && keptOpen && bounded && aligned && responsive && draftScrolls && draftShrinks && wrappedDiff && groupedHeader), signs, pending, commandReady, transparentControls, compactCode, tidyTime, typingAnimation, liveText, commandDone, applied, motionOff, completed, keptOpen, bounded, aligned, responsive, draftScrolls, draftShrinks, wrappedDiff, groupedHeader, widths, emptyHeight, longHeight, clearedHeight }',
+    '  return { ok: Boolean(signs && pending && commandReady && transparentControls && compactCode && tidyTime && typingAnimation && caretCleared && liveText && commandDone && applied && motionOff && completed && keptOpen && bounded && aligned && responsive && draftScrolls && draftShrinks && wrappedDiff && groupedHeader), signs, pending, commandReady, transparentControls, compactCode, tidyTime, typingAnimation, caretCleared, liveText, commandDone, applied, motionOff, completed, keptOpen, bounded, aligned, responsive, draftScrolls, draftShrinks, wrappedDiff, groupedHeader, widths, emptyHeight, longHeight, clearedHeight }',
     '})()',
   ].join('\n'))
   window.showInactive()
@@ -1378,17 +1397,17 @@ async function inspectScrollOnly(window, viewport) {
     "  await wait(1100); filler.style.height='2000px'; await wait(350)",
     "  const stayedInHistory = list.scrollTop < 5",
     "  const latest = document.querySelector('.dy-command-jump-latest button') || document.querySelector('button.dy-command-jump-latest')",
-    "  const transcript = list.getBoundingClientRect(); const latestBounds = latest?.getBoundingClientRect(); const overlaysTranscript = latestBounds && latestBounds.top >= transcript.top && latestBounds.bottom <= transcript.bottom",
+    "  const transcript = list.getBoundingClientRect(); const latestBounds = latest?.getBoundingClientRect(); const clearsTranscript = latestBounds && latestBounds.top >= transcript.bottom - 1",
     "  const composerBounds = document.querySelector('.dy-command-composer__row')?.getBoundingClientRect(); const centeredAboveComposer = Boolean(latestBounds && composerBounds && Math.abs((latestBounds.left + latestBounds.right - composerBounds.left - composerBounds.right) / 2) < 1 && latestBounds.bottom <= composerBounds.top)",
     "  document.documentElement.dataset.duiMotion='reduced'; window.dispatchEvent(new Event('automnia:ui-settings-applied')); await wait(75)",
     "  const reducedMotion = latest?.closest('.dy-command-jump-latest')?.dataset.reducedMotion === 'true'",
     "  latest?.click(); await wait(2200)",
     "  const returnedToLatest = list.scrollHeight - list.clientHeight - list.scrollTop < 4",
-    "  const focusedTranscript = document.activeElement === list; const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, reducedMotion, overlaysTranscript, centeredAboveComposer, focusedTranscript, scrollTop, maxScrollTop }",
+    "  const focusedTranscript = document.activeElement === list; const scrollTop = list.scrollTop, maxScrollTop = list.scrollHeight - list.clientHeight; filler.remove(); return { attempted:true, stayedInHistory, returnedToLatest, reducedMotion, clearsTranscript, centeredAboveComposer, focusedTranscript, scrollTop, maxScrollTop }",
     '})()',
   ].join('\n'))
   window.destroy()
-  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest && result.reducedMotion && result.overlaysTranscript && result.centeredAboveComposer && result.focusedTranscript), ...result }
+  return { label: viewport.label, ok: Boolean(result.attempted && result.stayedInHistory && result.returnedToLatest && result.reducedMotion && result.clearsTranscript && result.centeredAboveComposer && result.focusedTranscript), ...result }
 }
 
 async function inspectApprovalOnly(window, viewport) {
@@ -2457,6 +2476,9 @@ async function inspectViewport(viewport) {
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') {
     await fetch(new URL('/api/ui-smoke/approval-reset', targetUrl), { method: 'POST' })
   }
+  if (process.env.AUTOMNIA_UI_CHAT_MODEL_MENU_FIXTURE === '1') {
+    await fetch(new URL('/api/ui-smoke/reset-model', targetUrl), { method: 'POST' })
+  }
   const window = new BrowserWindow({
     width: viewport.width,
     height: viewport.height,
@@ -2465,6 +2487,8 @@ async function inspectViewport(viewport) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      // Keep Clean Slate and other persisted preferences local to this viewport.
+      partition: 'fixture-' + viewport.label,
       offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1',
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,

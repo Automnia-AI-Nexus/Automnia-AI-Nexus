@@ -51,7 +51,7 @@ const specs = [
   {
     handle: 'automnia-starter',
     title: 'Automnia Starter',
-    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 100 Automnia hosted credits added after each successful paid billing cycle (100,000 metered tokens at 1,000 tokens per credit). Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 100,000 hosted credits added after each successful paid billing cycle. Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits'],
     requiresSellingPlan: true,
@@ -62,7 +62,7 @@ const specs = [
   {
     handle: 'automnia-pro',
     title: 'Automnia Pro',
-    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 500 Automnia hosted credits added after each successful paid billing cycle (500,000 metered tokens at 1,000 tokens per credit). Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 500,000 hosted credits added after each successful paid billing cycle. Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits', 'pro'],
     requiresSellingPlan: true,
@@ -245,6 +245,15 @@ const mappings = JSON.parse(readFileSync(mappingPath, 'utf8'))
 const numericId = (gid) => String(gid).split('/').at(-1)
 for (const mapping of mappings) {
   const sku = mapping.skus?.[0]
+  // The unlisted trial has different first-cycle and recurring prices.
+  // The standard paid-product bootstrap must preserve that separate plan.
+  if (sku === 'AUTO-SUB-STARTER-TRIAL-3D') {
+    const { starterTrial } = await import('../service/starterTrial.js')
+    if (Object.keys(starterTrial).some(key => JSON.stringify(starterTrial[key]) !== JSON.stringify(mapping[key]))) {
+      throw new Error('Verify the separate Starter trial mapping before updating the catalog.')
+    }
+    continue
+  }
   const spec = specs.find((candidate) => candidate.variants.some((variant) => variant.sku === sku))
   if (!spec) throw new Error(`No Shopify product definition was found for mapping SKU '${sku}'.`)
   const product = finalProducts.get(spec.handle)

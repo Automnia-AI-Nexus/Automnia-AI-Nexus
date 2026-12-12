@@ -13,16 +13,16 @@ export function SettingsActivityLog() {
         <div className="dui-channel-activity-preferences__copy">
           <span>Recent activity</span>
           <strong id="channel-activity-preferences-title">Activity history</strong>
-          <p>Choose the message page size in Monitor. Older messages stay available through history navigation.</p>
+          <p>Older messages stay available in history.</p>
         </div>
         <div className="dui-channel-activity-preferences__controls">
           <label>
-            <span><strong>Telegram work updates</strong><small>Show active agents and tool names in Channel traffic</small></span>
+            <span><strong>Live channel activity</strong><small>Show agents, tools and command names in Chat and Monitor</small></span>
             <input type="checkbox" checked={channelActivitySettings.telegramProgress === true}
               onChange={event => saveChannelActivitySettings({ ...channelActivitySettings, telegramProgress: event.target.checked })} />
           </label>
           <label>
-            <span><strong>Messages per page</strong><small>Search and browse across all saved pages</small></span>
+            <span><strong>Messages per page</strong><small>Applies to channel history</small></span>
             <select
               value={channelActivitySettings.autoTrim ? channelActivitySettings.retentionLimit : 100}
               onChange={(event) => saveChannelActivitySettings({

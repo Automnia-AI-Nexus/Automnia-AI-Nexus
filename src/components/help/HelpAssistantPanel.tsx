@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../ui/Dialog'
 import type { ReactNode } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
+import { suggestedPrompt } from './suggestedPrompt'
 import './HelpAssistantPanel.css'
 import { useRememberedState } from '../../hooks/useRememberedState'
 
@@ -34,7 +35,7 @@ export type HelpNavigationTarget =
 type HelpAssistantPanelProps = {
   isOpen: boolean
   onClose: () => void
-  onNavigate: (target: HelpNavigationTarget) => void
+  onNavigate: (target: HelpNavigationTarget, draft?: string) => void
 }
 
 type ChatMessage = {
@@ -80,7 +81,7 @@ const HELP_TOPICS: HelpTopic[] = [
   },
   {
     icon: 'agent',
-    title: 'Bootstrap a first agent',
+    title: 'Set up a first agent',
     question: 'Walk me through the smallest first-agent bootstrap in Automnia. Include the exact Recruit and Agent Editor controls, secure provider connection, model, workspace, skills, permissions, and a Command Console test. Then explain how this configured primary agent can lead later model, plugin, chat, and channel setup before the manual path.',
   },
   {
@@ -219,7 +220,7 @@ function findNextHelpDestination(value: string, start: number): { match: HelpDes
   return best
 }
 
-function renderLinkedHelpText(value: string, onNavigate: (target: HelpNavigationTarget) => void, keyPrefix: string): ReactNode[] {
+function renderLinkedHelpText(value: string, onNavigate: (target: HelpNavigationTarget, alias?: string) => void, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = []
   let cursor = 0
   let nodeIndex = 0
@@ -238,7 +239,7 @@ function renderLinkedHelpText(value: string, onNavigate: (target: HelpNavigation
         type="button"
         className="dui-help-inline-link"
         title={next.match.title}
-        onClick={() => onNavigate(next.match.target)}
+        onClick={() => onNavigate(next.match.target, next.match.alias)}
       >
         {next.matchedText.replace(/\*\*/g, '') || next.match.label}
       </button>,
@@ -250,8 +251,10 @@ function renderLinkedHelpText(value: string, onNavigate: (target: HelpNavigation
   return nodes
 }
 
-function renderHelpMessage(text: string, onNavigate: (target: HelpNavigationTarget) => void): ReactNode {
+function renderHelpMessage(text: string, onNavigate: (target: HelpNavigationTarget, draft?: string) => void): ReactNode {
   const nodes: ReactNode[] = []
+  const prompt = suggestedPrompt(text)
+  const navigate = (target: HelpNavigationTarget, alias?: string) => onNavigate(target, alias === 'Command Console' ? prompt : undefined)
   const codeCharacter = String.fromCharCode(96)
   const codePattern = new RegExp(
     '(' + codeCharacter.repeat(3) + '[\\s\\S]*?' + codeCharacter.repeat(3) + '|' + codeCharacter + '[^' + codeCharacter + '\\n]*' + codeCharacter + ')',
@@ -262,18 +265,28 @@ function renderHelpMessage(text: string, onNavigate: (target: HelpNavigationTarg
   let match: RegExpExecArray | null
 
   while ((match = codePattern.exec(text))) {
-    if (match.index > cursor) nodes.push(...renderLinkedHelpText(text.slice(cursor, match.index), onNavigate, 'message-' + segmentIndex))
+    if (match.index > cursor) nodes.push(...renderLinkedHelpText(text.slice(cursor, match.index), navigate, 'message-' + segmentIndex))
+    const fenced = match[0].startsWith(codeCharacter.repeat(3))
+    const value = fenced ? match[0].slice(3, -3).replace(/^[\w.+-]*\r?\n/, '').trim() : match[0].slice(1, -1)
     nodes.push(
       <span key={'message-code-' + segmentIndex} className="dui-help-code">
-        {match[0]}
+        {value}
+        {fenced && value && <DraftButton value={value} onNavigate={onNavigate} />}
       </span>,
     )
     cursor = match.index + match[0].length
     segmentIndex += 1
   }
 
-  if (cursor < text.length) nodes.push(...renderLinkedHelpText(text.slice(cursor), onNavigate, 'message-' + segmentIndex))
+  if (cursor < text.length) nodes.push(...renderLinkedHelpText(text.slice(cursor), navigate, 'message-' + segmentIndex))
+  if (prompt && !text.includes(codeCharacter.repeat(3))) nodes.push(<DraftButton key="draft" value={prompt} onNavigate={onNavigate} />)
   return nodes
+}
+
+function DraftButton({ value, onNavigate }: { value: string; onNavigate: HelpAssistantPanelProps['onNavigate'] }) {
+  return <button type="button" className="dui-help-draft" title="Add to the selected chat without sending" onClick={() => onNavigate('command-console', value)}>
+    Use prompt <span aria-hidden="true">↗</span>
+  </button>
 }
 
 function TopicIcon({ name }: { name: HelpTopic['icon'] }) {

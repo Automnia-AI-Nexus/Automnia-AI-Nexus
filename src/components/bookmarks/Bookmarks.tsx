@@ -17,7 +17,7 @@ export function BookmarkButton({ kind, sourceId, title, text }: Pick<Bookmark, '
       try {
         const current = readBookmarks()
         const result = saveBookmarks(saved ? current.filter((entry) => entry.id !== id) : [{ id, kind, sourceId, title: title.slice(0, 200), text, savedAt: new Date().toISOString() }, ...current])
-        setNotice(result.ok ? (saved ? 'Bookmark removed.' : 'Saved a copy on this device.') : result.message)
+        setNotice(result.ok ? '' : result.message)
       } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not save the bookmark.') }
     }}>{saved ? 'Bookmarked' : 'Bookmark'}</Button>
     {notice && <span role="status" className="text-xs text-slate-300">{notice}</span>}

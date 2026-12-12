@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 const motionQuery = '(prefers-reduced-motion: reduce)'
-const tickMs = 40
+const tickMs = 32
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 const noMotionSubscription = () => () => {}
 
@@ -32,7 +32,7 @@ function graphemes(value: string) {
 export function useTypedWorkCommand(text: string, animateOnMount: boolean) {
   const reduced = useChatReducedMotion(true)
   const shouldAnimate = useRef(animateOnMount)
-  const characters = graphemes(text)
+  const characters = useMemo(() => graphemes(text), [text])
   const length = characters.length
   const [count, setCount] = useState(() => animateOnMount ? 0 : length)
   useEffect(() => {
@@ -70,6 +70,7 @@ function burstPrefix(value: string) {
 /** Smooth irregular provider chunks without delaying a completed response. */
 export function useStreamedReplyText(text: string, streaming: boolean) {
   const reduced = useChatReducedMotion(streaming)
+  const resume = useRef<(() => void) | null>(null)
   const target = useRef(text)
   const [shown, setShown] = useState(() => streaming && !reduced ? burstPrefix(text) : text)
   const shownRef = useRef(shown)
@@ -77,13 +78,16 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
   useEffect(() => {
     target.current = text
     if (!streaming || reduced) shownRef.current = text
+    else resume.current?.()
   }, [text, streaming, reduced])
 
   useEffect(() => {
     if (!streaming || reduced) return
     let lastTick = performance.now()
     const sync = window.setTimeout(() => setShown(shownRef.current), 0)
-    const timer = window.setInterval(() => {
+    let timer: number | undefined
+    const tick = () => {
+      timer = undefined
       const now = performance.now()
       const elapsed = Math.min(250, now - lastTick)
       lastTick = now
@@ -101,13 +105,20 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
       visible += prefix
       pending = pending.slice(prefix.length)
       const characters = graphemes(pending)
-      const rate = Math.max(80, characters.length / 0.85)
+      const rate = Math.max(110, characters.length / 0.42)
       const count = Math.max(1, Math.floor(rate * elapsed / 1000))
       visible += characters.slice(0, count).join('')
       shownRef.current = visible
       setShown(visible)
-    }, tickMs)
-    return () => { window.clearTimeout(sync); window.clearInterval(timer) }
+      if (visible !== next) timer = window.setTimeout(tick, tickMs)
+    }
+    resume.current = () => {
+      if (timer !== undefined || shownRef.current === target.current) return
+      lastTick = performance.now()
+      timer = window.setTimeout(tick, tickMs)
+    }
+    resume.current()
+    return () => { resume.current = null; window.clearTimeout(sync); window.clearTimeout(timer) }
   }, [streaming, reduced])
 
   // Never hide final output, corrections, or text requested with reduced motion.
@@ -117,11 +128,15 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
 /** Pace the compact activity label, coalescing rapid changes to the latest event. */
 export function usePacedWorkStatus(status: string, streaming: boolean, narrativeId = status) {
   const reduced = useChatReducedMotion(streaming)
+  const resume = useRef<(() => void) | null>(null)
   const target = useRef({ text: status, id: narrativeId })
   const presented = useRef(!streaming || reduced)
   const [visual, setVisual] = useState({ text: streaming && !reduced ? '' : status, typing: streaming && !reduced })
 
-  useEffect(() => { target.current = { text: status, id: narrativeId } }, [status, narrativeId])
+  useEffect(() => {
+    target.current = { text: status, id: narrativeId }
+    resume.current?.()
+  }, [status, narrativeId])
   useEffect(() => {
     if (!streaming || reduced) { presented.current = true; return }
     let current = target.current.text
@@ -132,7 +147,8 @@ export function usePacedWorkStatus(status: string, streaming: boolean, narrative
     let completedAt = performance.now()
     let startedAt = completedAt
     const sync = window.setTimeout(() => setVisual({ text: count ? current : '', typing: count < characters.length }), 0)
-    const timer = window.setInterval(() => {
+    let timer: number | undefined
+    const tick = () => {
       const now = performance.now()
       const next = target.current
       // A growing snapshot of the same public update extends the reveal;
@@ -147,10 +163,10 @@ export function usePacedWorkStatus(status: string, streaming: boolean, narrative
           setVisual({ text: current, typing: false })
           return
         }
-        const duration = Math.min(1000, Math.max(280, characters.length * 25))
+        const duration = Math.min(680, Math.max(180, characters.length * 15))
         startedAt = now - count / Math.max(1, characters.length) * duration
       }
-      if (count === characters.length && currentId !== next.id && now - completedAt >= 500) {
+      if (count === characters.length && currentId !== next.id && now - completedAt >= 320) {
         current = next.text
         currentId = next.id
         characters = graphemes(current)
@@ -158,14 +174,27 @@ export function usePacedWorkStatus(status: string, streaming: boolean, narrative
         startedAt = now
       }
       if (count >= characters.length) return
-      const duration = Math.min(1000, Math.max(280, characters.length * 25))
+      const duration = Math.min(680, Math.max(180, characters.length * 15))
       const nextCount = Math.min(characters.length, Math.max(count, 1, Math.floor((now - startedAt) / duration * characters.length)))
       if (nextCount === count) return
       count = nextCount
       if (count === characters.length) completedAt = now
       setVisual({ text: characters.slice(0, count).join(''), typing: count < characters.length })
-    }, tickMs)
-    return () => { window.clearTimeout(sync); window.clearInterval(timer) }
+    }
+    // Stop the animation clock entirely between tool updates, including
+    // when a model waits minutes for an approval or a long-running command.
+    const advance = () => {
+      timer = undefined
+      tick()
+      if (count < characters.length || currentId !== target.current.id) {
+        timer = window.setTimeout(advance, tickMs)
+      }
+    }
+    resume.current = () => {
+      if (timer === undefined) timer = window.setTimeout(advance, tickMs)
+    }
+    resume.current()
+    return () => { resume.current = null; window.clearTimeout(sync); window.clearTimeout(timer) }
   }, [streaming, reduced])
 
   return !streaming || reduced ? { text: status, typing: false } : visual

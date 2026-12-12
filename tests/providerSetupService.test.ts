@@ -11,6 +11,7 @@ import {
 import type { LocalOAuthCredential } from '../server/services/providers/providerAuthService'
 
 type HarnessOptions = {
+  vertexProject?: string
   existsSync?: ProviderSetupServiceOptions['existsSync']
   fetch?: ProviderSetupServiceOptions['fetch']
   importModule?: ProviderSetupServiceOptions['importModule']
@@ -47,6 +48,7 @@ async function createHarness(options: HarnessOptions = {}) {
     },
     existsSync: options.existsSync,
     fetch: options.fetch,
+    getVertexProject: () => options.vertexProject,
     getLocalProviderMode: (provider) => state.modes[provider],
     getLocalProviderOAuth: (provider) => state.localOAuth[provider],
     googleOAuthClientIdKeys: ['AUTOMNIA_GOOGLE_OAUTH_CLIENT_ID'],
@@ -607,5 +609,25 @@ test('aborting gcloud request resolution terminates a slow subprocess promptly',
   } finally {
     await harness.cleanup()
     await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('Vertex detection, refresh and runtime requests use the same project', async () => {
+  for (const [saved, override, expected] of [['local-project', '', 'local-project'], ['', '', 'adc-project'], ['local-project', 'env-project', 'env-project']]) {
+    const harness = await createHarness({
+      localOAuth: saved ? { google: { accessToken: 'example', projectId: saved } } : {},
+      vertexProject: 'adc-project',
+      processEnv: { GOOGLE_CLOUD_PROJECT: override, GOOGLE_VERTEX_ACCESS_TOKEN: 'test-token' },
+      spawnSync: () => ({ status: 1, stdout: '', stderr: 'missing' }),
+    })
+    try {
+      for (const probeGcloud of [false, true]) {
+        const status = harness.service.googleVertexGcloudStatus({ probeGcloud })
+        assert.equal(status.projectId, expected)
+        assert.equal(status.projectFromEnvironment, Boolean(override))
+      }
+      const auth = await harness.service.resolveGoogleVertexRequestAuth({})
+      assert.equal(auth?.type === 'oauth' && auth.projectId, expected)
+    } finally { await harness.cleanup() }
   }
 })

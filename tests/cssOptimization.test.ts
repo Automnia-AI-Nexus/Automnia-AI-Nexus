@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import postcss from 'postcss'
-import { dedupeCssDeclarations } from '../scripts/cssOptimization'
+import { dedupeCssDeclarations, groupThemeRules } from '../scripts/cssOptimization'
 
 const optimize = (css: string) => postcss([dedupeCssDeclarations()]).process(css, { from: undefined }).css
 
@@ -28,4 +28,22 @@ test('retains custom-property declarations and removes exact repeated values saf
 test('does not prune a working fallback behind a selector with unsupported semantics', () => {
   const input = '.a{display:block}.a,:future-selector{display:flex}'
   assert.equal(optimize(input), input)
+})
+
+const group = (css: string) => postcss([groupThemeRules()]).process(css, { from: undefined }).css
+
+test('groups adjacent theme descendants without mixing scope or changing cascade order', () => {
+  const base = 'html.dui-pro-overhaul'
+  const full = base + '.dui-cohesive-ui'
+  const css = base + ' .a,' + base + ' .b{display:grid}' + base + ' .c{display:none}.d{display:block}' + full + ' .a{color:red}'
+  const result = group(css)
+  assert.equal(result, base + '{& .a,& .b{display:grid}& .c{display:none}}.d{display:block}' + full + '{& .a{color:red}}')
+  assert.equal(group(result), result)
+})
+
+test('keeps mixed selector lists, nested rules and media conditions isolated', () => {
+  const base = 'html.dui-pro-overhaul'
+  const mixed = base + ' .a,.outside{color:red}' + base + ' .b{&:hover{color:blue}}'
+  assert.equal(group(mixed), mixed)
+  assert.equal(group('@media screen{' + base + ' .a{color:red}}'), '@media screen{' + base + '{& .a{color:red}}}')
 })

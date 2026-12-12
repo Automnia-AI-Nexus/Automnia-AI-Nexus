@@ -64,7 +64,7 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] .gw-ga
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus [data-dui-panel="monitor"] .dy-gateway-panel {
   & .gw-event-list { padding: .35rem .5rem; scrollbar-width: thin; }
   & .gw-event {
-    border: 0 !important; border-radius: .85rem !important; margin-block: .12rem;
+    border: 0 !important; border-radius: .45rem !important; margin-block: .12rem;
     transition: background 150ms ease;
   }
   & .gw-event:has(> [open]) { background: var(--surface-hover, #ffffff07) !important; }
@@ -92,8 +92,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus [data-dui-panel="
   & .gw-event__actions .dy-reply-copy-detail:hover { background: #ffffff0b !important; }
   & .gw-event__actions details { min-width: 0; }
   & .gw-event__actions details p { color: var(--gw-muted); font-size: .8rem !important; }
-  & :is(.gw-filter-row select, .gw-icon-button, .gw-page-button, .gw-text-button, .gw-schedules__tools select, .gw-search) { border-radius: .65rem !important; }
-  & .gw-job__status { border-radius: 999px !important; }
+  & :is(.gw-filter-row select, .gw-icon-button, .gw-page-button, .gw-text-button, .gw-schedules__tools select, .gw-search) { border-radius: .4rem !important; }
+  & .gw-job__status { border-radius: .35rem !important; }
 }
 .gw-list-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: .6rem; min-height: 3.25rem; padding: .5rem 1.15rem; border-top: 1px solid var(--gw-line); color: var(--gw-muted); font-size: .7rem; font-variant-numeric: tabular-nums; }
 .gw-list-footer > div { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
@@ -254,7 +254,7 @@ html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list > [data-moni
   height: auto !important;
   padding: .36rem .62rem !important;
   border: 1px solid var(--border-soft) !important;
-  border-radius: 999px !important;
+  border-radius: .35rem !important;
   background: var(--surface-1) !important;
   color: var(--text-secondary) !important;
   box-shadow: none !important;
@@ -290,7 +290,20 @@ html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list > [data-moni
     padding-inline: .26rem !important;
     font-size: .62rem !important;
   }
-  html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list .dui-button__icon { display: none; }
+  html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list > [data-monitor-tab] {
+    flex-direction: column; gap: .2rem !important; height: auto !important; padding-block: .35rem !important;
+  }
   html.dui-pro-overhaul #nexus-workspace-monitor [data-monitor-active-tab="gateway"] .dy-monitor-tools { display: flex !important; gap: .15rem .4rem !important; overflow: visible !important; }
   html.dui-pro-overhaul #nexus-workspace-monitor [data-monitor-active-tab="gateway"] .dy-monitor-tools > .dy-monitor-tool-button { flex: 0 0 auto !important; }
 }
+
+.dy-chat-channels .gw-traffic { height: min(64dvh, 36rem); min-height: 16rem; }
+.dy-chat-channels .gw-section-head { padding-block: .5rem; }
+.dy-chat-channels .gw-section-title h3 { font-size: .85rem; }
+.gw-traffic .gw-telegram-working { flex: none; max-height: min(12rem, 25dvh); overflow-y: auto; scrollbar-width: thin; }
+.gw-telegram-work strong { min-width: 0; max-width: 33%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw-telegram-work small { color: var(--gw-muted); }
+.gw-work-trail summary { cursor: pointer; display: flex; align-items: center; gap: .35rem; }
+.gw-work-trail summary::after { content: '›'; margin-left: auto; color: var(--gw-muted); }
+.gw-work-trail[open] summary::after { transform: rotate(90deg); }
+.gw-work-trail ol { padding-inline-start: 1.25rem; margin: .25rem 0; font-size: .75rem; color: var(--gw-muted); overflow-wrap: anywhere; list-style-type: decimal; }

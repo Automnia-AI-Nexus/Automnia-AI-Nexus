@@ -356,3 +356,20 @@ test('Telegram runtime repair collapses duplicate hooks left by earlier restarts
   assert.equal(repaired.split('turn.deferredToActiveRun = turnResult.dispatchResult.deferredToActiveRun;').length - 1, 1)
   assert.equal(dedupeTelegramProgressHooks(repaired), repaired)
 })
+
+test('patched Telegram tool transitions publish bounded command names without arguments', async () => {
+  const twice = patchBundleWithWarnings(botMessageBundle).source
+  assert.equal(twice.split('telegramProgressStatus?.toolEnd();').length, 2)
+  assert.match(twice, /telegramProgressStatus\?\.toolStart\(\w+\.name\?\.trim\(\), \w+\.args\)/)
+  const lines: string[] = []
+  const make = new Function('console', TELEGRAM_PROGRESS_STATUS_HELPER + '\nreturn createAutomniaTelegramProgressStatus;')({ log: (line: string) => lines.push(line) })
+  const status = make({ bot: { api: {} }, context: { route: { agentId: 'ava' } } })
+  await status.start()
+  await status.toolStart('exec', { command: 'git status -- private-file' })
+  await status.toolEnd()
+  await status.toolStart('exec', { command: 'unlisted --token=secret' })
+  await status.finalize('done')
+  assert.doesNotMatch(lines.join(' '), /private-file|unlisted|secret/)
+  assert.deepEqual(lines.map(line => JSON.parse(line.slice('[automnia-telegram] '.length)).label),
+    ['Thinking', 'Running git status', 'Reviewing results', 'Using exec', ''])
+})

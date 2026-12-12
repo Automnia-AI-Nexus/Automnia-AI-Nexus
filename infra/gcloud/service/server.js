@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { trialClaims, isTrialOrder, trialConversionAllowed, starterTrial } from './starterTrial.js';
 import express from 'express';
 import { Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
@@ -38,7 +39,7 @@ import {
 
 const app = express();
 const port = process.env.PORT || 8080;
-const serviceVersion = '2.11.0';
+const serviceVersion = '2.12.0';
 const schemaVersion = '2026-11-19.2';
 const secrets = (process.env.SHOPIFY_WEBHOOK_SECRETS || process.env.SHOPIFY_WEBHOOK_SECRET || '')
   .split(',')
@@ -129,6 +130,7 @@ const installerStorage = installerBucketName ? new Storage({ projectId: process.
 // generated answers are customer data and should not become an unbounded
 // process-local store.
 const hostedResponseCache = new Map();
+const testRelayClaims = new Set();
 const hostedResponseCacheTtlMs = Math.max(60_000, Math.min(30 * 60_000, Number(process.env.AUTOMNIA_RELAY_RESPONSE_CACHE_TTL_MS || 10 * 60_000) || 10 * 60_000));
 const hostedResponseCacheMaxEntries = Math.max(32, Math.min(1_024, Number(process.env.AUTOMNIA_RELAY_RESPONSE_CACHE_MAX_ENTRIES || 256) || 256));
 
@@ -678,6 +680,7 @@ async function publishedInstallerPlatforms() {
 
 function downloadPage(record, query, availablePlatforms) {
   const safeOrder = escapeHtml(record.orderName || record.orderId);
+  const trial = trialControls(record, query);
   const links = installerOptions(availablePlatforms).map((option) => {
     const url = new URL('/download/installer', downloadBaseUrl);
     url.searchParams.set('o', query.o);
@@ -718,6 +721,7 @@ function downloadPage(record, query, availablePlatforms) {
         <div class="content">
           <h1>Your Automnia download is ready</h1>
           <p class="intro">Your access is active for order ${safeOrder}. Choose the installer for your computer below.</p>
+          ${trial}
           <p id="mac-arch-note" class="note" hidden>On Mac, choose Apple silicon for M-series Macs or Intel for Intel Macs. A browser cannot reliably identify the Mac processor architecture.</p>
           <section class="downloads" aria-labelledby="download-options-heading">
             <h2 id="download-options-heading">Choose your installer</h2>
@@ -781,6 +785,7 @@ function readPlanMappings(value) {
         kind,
         permanentAccess: !hasProSubscriptionTerms({ tier, mode, planPriceCents })
           && (candidate.permanentAccess === true || mode === 'byok' || hasPermanentTierAccess(tier)),
+        ...(Number.isSafeInteger(candidate.trialTokens) && candidate.trialTokens > 0 ? { trialTokens: candidate.trialTokens } : {}),
         trialDays: Number.isInteger(Number(candidate.trialDays)) && Number(candidate.trialDays) > 0 ? Number(candidate.trialDays) : 0,
         productIds: ids('productIds'),
         variantIds: ids('variantIds'),
@@ -802,10 +807,10 @@ function legacyTierConfiguration(tierName, itemTitles = '') {
     return { tier: 'credit_pack_topup', mode: 'hosted_credits', initialTokens: 1_000_000, kind: 'topup' };
   }
   if (normalizedTier.includes('cloud') || normalizedTitles.includes('cloud') || normalizedTitles.includes('hosting')) {
-    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 100_000, kind: 'subscription' };
+    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 100_000 * TOKENS_PER_CREDIT, kind: 'subscription' };
   }
   if (normalizedTier.includes('pro') || normalizedTitles.includes('pro')) {
-    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 500_000, kind: 'subscription', permanentAccess: false };
+    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 500_000 * TOKENS_PER_CREDIT, kind: 'subscription', permanentAccess: false };
   }
   return { tier: 'founding_beta_byok', mode: 'byok', initialTokens: 0, kind: 'license' };
 }
@@ -814,7 +819,8 @@ function planForLine(item) {
   const variant = normalizePlanId(item?.variant_id);
   const product = normalizePlanId(item?.product_id);
   const sku = String(item?.sku || '').trim().toLowerCase();
-  const selling = normalizePlanId(item?.selling_plan_id || item?.sellingPlanId);
+  const selling = normalizePlanId(item?.selling_plan_id || item?.sellingPlanId || item?.selling_plan_allocation?.selling_plan?.id)
+    .replace(/^gid:\/\/shopify\/SellingPlan\//, '');
   const matches = planMappings.filter(plan =>
     (!product || plan.productIds.includes(product)) &&
     (!variant || plan.variantIds.includes(variant)) &&
@@ -937,6 +943,30 @@ function buildOnboardingPackage(order, licenseKey, tierConfig) {
 }
 
 const testPaidOrders = new Map();
+const trialOwners = new Map();
+
+// Claim both identifiers together. Concurrent webhook deliveries may resume
+// the same origin order but cannot attach a second contract to either key.
+async function reserveTrial(order, contractId) {
+  const email = customerEmailFromShopify(order);
+  const ids = trialClaims(email, order.customer?.id);
+  if (ids.length !== 2) return false;
+  const id = String(order.id);
+  const owner = { orderId: id, contractId, topic: 'starter/trial', createdAt: new Date().toISOString() };
+  const conflicts = value => value && (value.orderId !== id || value.contractId !== contractId);
+  if (useInMemoryStorage) {
+    if (ids.some(key => conflicts(trialOwners.get(key)))) return false;
+    ids.forEach(key => trialOwners.set(key, owner));
+    return true;
+  }
+  return firestore.runTransaction(async tx => {
+    const refs = ids.map(key => shopifyWebhookEvents.doc(key));
+    const snapshots = await tx.getAll(...refs);
+    if (snapshots.some(doc => conflicts(doc.data()))) return false;
+    for (const doc of snapshots) if (!doc.exists) tx.create(doc.ref, owner);
+    return true;
+  });
+}
 const paidOrderEventId = orderId => webhookEventId('orders/paid', '', 'grant:' + orderId);
 
 async function paidOrderReceipt(orderId) {
@@ -1081,7 +1111,7 @@ async function findHostedLicenseByEmail(email) {
 }
 
 async function findLicenseBySubscriptionId(subscriptionContractId) {
-  const normalizedContractId = normalizePlanId(subscriptionContractId);
+  const normalizedContractId = normalizeShopifyContractId(subscriptionContractId);
   if (!normalizedContractId) return null;
   if (useInMemoryStorage) {
     return sortNewestLicense(Array.from(provisionedCustomers.values())
@@ -1102,7 +1132,7 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
   const orderId = String(order.id || 'unknown');
   const eventId = paidOrderEventId(orderId);
   const now = new Date().toISOString();
-  const contractId = normalizePlanId(order.subscription_contract_id || order.subscriptionContractId) || null;
+  const contractId = contractIdFromShopify(order, { allowPayloadId: false }) || null;
   const nextBillingAt = shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt');
   const incomingRank = tierRank(tierConfig.tier);
   const currentRank = tierRank(record.tier);
@@ -1140,7 +1170,7 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
       accessType: nextPermanentAccess ? 'permanent' : 'subscription',
       ...materializeTokenBalance(record, nextTokenBalance),
       subscriptionStatus: nextSubscriptionStatus,
-      ...(record.trialEndsAt ? { trialConvertedAt: record.trialConvertedAt || now } : {}),
+      ...(record.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: record.trialConvertedAt || now } : {}),
       subscriptionContractId: contractId || record.subscriptionContractId || null,
       ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
       lastShopifyOrderId: orderId,
@@ -1160,7 +1190,9 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
       if (eventSnapshot.get('licenseOrderId') !== current.orderId) throw new Error('Order already applied to another account.');
       return current;
     }
-    if (!isEntitlementActive(current)) throw new Error('Account changed during checkout.');
+    if (current.trialEndsAt && !current.trialConvertedAt && tierConfig.trialDays) {
+      if (!trialConversionAllowed(current, tierConfig, contractId, order)) throw new Error('Trial account changed during checkout.');
+    } else if (!isEntitlementActive(current)) throw new Error('Account changed during checkout.');
     queueReceipt(transaction, current, orderId, emailContext);
     // Preserve the current wallet and add only the incoming plan grant. The
     // public response and relay wallet pool all non-revoked account sources,
@@ -1179,7 +1211,7 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
         ? 'permanent'
         : tierConfig.kind === 'subscription' ? 'active' : current.subscriptionStatus || null,
       subscriptionContractId: contractId || current.subscriptionContractId || null,
-      ...(current.trialEndsAt ? { trialConvertedAt: current.trialConvertedAt || now } : {}),
+      ...(current.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: current.trialConvertedAt || now } : {}),
       ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
       lastShopifyOrderId: orderId,
       updatedAt: now,
@@ -1209,6 +1241,12 @@ function billingRetryAtFor({ topic, failureCode, retryCount, now }) {
   return new Date(Date.parse(now) + BILLING_RETRY_DELAY_MS).toISOString();
 }
 
+function billingRetryKey(record, attempt) {
+  const cycle = record.billingAttemptFor || record.nextBillingAt || record.trialEndsAt;
+  const scope = cycle ? record.subscriptionContractId + ':' + cycle : record.subscriptionContractId;
+  return crypto.createHash('sha256').update('automnia-billing-retry:' + scope + ':' + attempt).digest('hex');
+}
+
 async function claimBillingRetry(record, now) {
   const retryAt = Date.parse(record?.billingRetryAt || '');
   if (!record || record.status === 'revoked' || !record.subscriptionContractId || record.subscriptionStatus !== 'payment_failed'
@@ -1216,9 +1254,7 @@ async function claimBillingRetry(record, now) {
     || !retryableBillingErrorCodes.has(String(record.billingFailureCode || '').toUpperCase())
     || safeNonNegativeInteger(record.billingRetryCount) >= BILLING_RETRY_MAX_ATTEMPTS) return null;
   const nextAttempt = safeNonNegativeInteger(record.billingRetryCount) + 1;
-  const idempotencyKey = crypto.createHash('sha256')
-    .update(`automnia-billing-retry:${record.subscriptionContractId}:${nextAttempt}`)
-    .digest('hex');
+  const idempotencyKey = billingRetryKey(record, nextAttempt);
   if (useInMemoryStorage) {
     if (record.subscriptionStatus !== 'payment_failed') return null;
     Object.assign(record, { billingRetryCount: nextAttempt, billingRetryAt: null, billingRetryLastAttemptAt: now, billingRetryIdempotencyKey: idempotencyKey, updatedAt: now });
@@ -1236,9 +1272,7 @@ async function claimBillingRetry(record, now) {
       || safeNonNegativeInteger(current.billingRetryCount) >= BILLING_RETRY_MAX_ATTEMPTS
       || !retryableBillingErrorCodes.has(String(current.billingFailureCode || '').toUpperCase())) return null;
     const currentAttemptNumber = safeNonNegativeInteger(current.billingRetryCount) + 1;
-    const currentIdempotencyKey = crypto.createHash('sha256')
-      .update(`automnia-billing-retry:${current.subscriptionContractId}:${currentAttemptNumber}`)
-      .digest('hex');
+    const currentIdempotencyKey = billingRetryKey(current, currentAttemptNumber);
     transaction.update(licenseRef, {
       billingRetryCount: currentAttemptNumber,
       billingRetryAt: null,
@@ -1246,7 +1280,7 @@ async function claimBillingRetry(record, now) {
       billingRetryIdempotencyKey: currentIdempotencyKey,
       updatedAt: now,
     });
-    return { ...current, billingRetryAttemptNumber: currentAttemptNumber, billingRetryIdempotencyKey: currentIdempotencyKey };
+    return { ...current, billingRetryCount: currentAttemptNumber, billingRetryAttemptNumber: currentAttemptNumber, billingRetryIdempotencyKey: currentIdempotencyKey };
   });
 }
 
@@ -1266,6 +1300,24 @@ async function rescheduleBillingRetry(record, now) {
 }
 
 async function createSubscriptionBillingAttempt(record, idempotencyKey) {
+  if (record.trialContractId && record.trialContractId === record.subscriptionContractId) {
+    const id = 'gid://shopify/SubscriptionContract/' + normalizeShopifyContractId(record.subscriptionContractId);
+    const fresh = (await shopifyAdminGraphql(`query ConfirmTrialCharge($id:ID!){
+      subscriptionContract(id:$id) {
+        status originOrder { id test } customerPaymentMethod { id revokedAt }
+        lines(first:2) { nodes { variantId quantity currentPrice { amount currencyCode } } }
+      }
+    }`,{id})).data?.subscriptionContract;
+    const line = fresh?.lines?.nodes?.[0];
+    if (!fresh || fresh.status !== 'ACTIVE' || fresh.originOrder?.test !== false ||
+        shopifyNumericId(fresh.originOrder?.id) !== String(record.orderId) ||
+        !fresh.customerPaymentMethod?.id || fresh.customerPaymentMethod.revokedAt ||
+        fresh.lines.nodes.length !== 1 || shopifyNumericId(line.variantId) !== '68333481230614' ||
+        line.quantity !== 1 || Number(line.currentPrice.amount) !== 19.99 || line.currentPrice.currencyCode !== 'USD' ||
+        Date.parse(record.trialEndsAt) > Date.now()) {
+      return {accepted:false, errorCode:'TRIAL_BILLING_NOT_VERIFIED'};
+    }
+  }
   const billingCycleIndex = Number.isInteger(Number(record?.billingCycleIndex)) && Number(record.billingCycleIndex) >= 1
     ? Number(record.billingCycleIndex)
     : null;
@@ -1345,6 +1397,7 @@ async function claimDueSubscriptionBillingAttempt(record, now) {
     updatedAt: now,
   };
   if (useInMemoryStorage) {
+    if (!billingAttemptClaimAvailable(record.billingAttemptClaimedAt, nowTimestamp)) return null;
     if (isInitial && record.billingAttemptDispatchedAt) return null;
     if (isRecurring && String(record.billingAttemptDispatchedFor || '') === String(record.nextBillingAt || '')) return null;
     Object.assign(record, claim);
@@ -1435,22 +1488,28 @@ async function recordBillingAttemptFailure(record, errorCode, now) {
     return;
   }
   const licenseRef = record._ref || licenses.doc(record.orderId);
-  await licenseRef.update(update);
+  await firestore.runTransaction(async tx => {
+    const current = (await tx.get(licenseRef)).data();
+    if (!current || current.status === 'revoked' || current.subscriptionContractId !== record.subscriptionContractId ||
+        current.nextBillingAt !== record.nextBillingAt || current.subscriptionStatus !== record.subscriptionStatus) return;
+    if (record.billingRetryAttemptNumber
+      ? current.billingRetryIdempotencyKey !== record.billingRetryIdempotencyKey
+      : current.billingAttemptClaimedAt !== record.billingAttemptClaimedAt) return;
+    tx.update(licenseRef, update);
+  });
 }
 
 async function processDueSubscriptionBillingAttempts() {
   const now = new Date().toISOString();
   if (useInMemoryStorage) return { scanned: 0, attempted: 0, accepted: 0, rejected: 0 };
-  const [trialSnapshot, recurringSnapshot] = await Promise.all([
-    licenses.where('trialEndsAt', '<=', now).limit(100).get(),
-    licenses.where('nextBillingAt', '<=', now).limit(100).get(),
-  ]);
-  const documents = new Map();
-  for (const document of [...trialSnapshot.docs, ...recurringSnapshot.docs]) documents.set(document.id, document);
+  const documents = new Set();
   let attempted = 0;
   let accepted = 0;
   let rejected = 0;
-  for (const document of documents.values()) {
+  for await (const document of dueBillingDocuments(now)) {
+    if (attempted >= 100) break;
+    if (documents.has(document.id)) continue;
+    documents.add(document.id);
     const record = { ...document.data(), _ref: document.ref };
     const claimed = await claimDueSubscriptionBillingAttempt(record, now);
     if (!claimed) continue;
@@ -1472,13 +1531,21 @@ async function processDueSubscriptionBillingAttempts() {
   return { scanned: documents.size, attempted, accepted, rejected };
 }
 
+async function* dueBillingDocuments(now) {
+  for (const field of ['trialEndsAt', 'nextBillingAt']) {
+    yield* pagedDocuments(licenses.where(field, '<=', now));
+  }
+}
+
 async function processDueBillingRetries() {
   const now = new Date().toISOString();
   if (useInMemoryStorage) return { scanned: 0, attempted: 0, accepted: 0 };
-  const snapshot = await licenses.where('billingRetryAt', '<=', now).limit(100).get();
+  let scanned = 0;
   let attempted = 0;
   let accepted = 0;
-  for (const document of snapshot.docs) {
+  for await (const document of pagedDocuments(licenses.where('billingRetryAt', '<=', now))) {
+    if (attempted >= 100) break;
+    scanned++;
     const record = { ...document.data(), _ref: document.ref };
     const claimed = await claimBillingRetry(record, now);
     if (!claimed) continue;
@@ -1492,7 +1559,7 @@ async function processDueBillingRetries() {
       await rescheduleBillingRetry(claimed, now);
     }
   }
-  return { scanned: snapshot.size, attempted, accepted };
+  return { scanned, attempted, accepted };
 }
 
 async function updateShopifyState({ record, topic, deliveryId, subscriptionContractId, subscriptionStatus, paymentStatus, nextBillingAt, billingFailureCode }) {
@@ -1532,7 +1599,7 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
       billingAttemptDispatchedFor: null,
       billingCycleIndex: null,
     } : {}),
-    ...(topic === 'subscription_billing_attempts/success' && record.trialEndsAt ? { trialConvertedAt: record.trialConvertedAt || now } : {}),
+    // The paid order, not an attempt notification, converts the trial and funds the wallet.
     updatedAt: now,
   };
   if (useInMemoryStorage) {
@@ -1547,6 +1614,7 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
     if (!licenseSnapshot.exists) return null;
     const current = licenseSnapshot.data();
     if (eventSnapshot.exists) return current;
+    if (current.trialEndsAt && ['cancelled','canceled','expired','failed'].includes(current.subscriptionStatus)) return current;
     transaction.update(licenseRef, update);
     transaction.create(eventRef, {
       topic,
@@ -1561,15 +1629,24 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
   });
 }
 
-async function activateLicense(record, deviceId) {
+async function activateLicense(record, deviceId, presentedKey) {
   const activatedAt = new Date().toISOString();
   const update = { status: 'activated', activatedAt, ...(deviceId ? { deviceId: String(deviceId).slice(0, 256) } : {}) };
   if (useInMemoryStorage) {
     Object.assign(record, update);
     return record;
   }
-  await licenses.doc(record.orderId).update(update);
-  return { ...record, ...update };
+  // Recheck both the presented key and its canonical entitlement in the same
+  // transaction so activation cannot overwrite a concurrent revocation.
+  return firestore.runTransaction(async transaction => {
+    const candidates = await transaction.get(licenses.where('email', '==', normalizeEmail(record.email)));
+    const active = candidates.docs.filter(doc => isEntitlementActive(doc.data()));
+    const canonical = active.find(doc => doc.id === record.orderId);
+    if (!canonical || normalizeKey(canonical.data().licenseKey) !== normalizeKey(record.licenseKey) ||
+        !active.some(doc => normalizeKey(doc.data().licenseKey) === normalizeKey(presentedKey))) return null;
+    transaction.update(canonical.ref, update);
+    return attachCreditSources({ ...canonical.data(), ...update }, active.map(doc => doc.data()));
+  });
 }
 
 async function applyCreditTopUp(orderId, email, tokens) {
@@ -1650,6 +1727,35 @@ function trimHostedResponseCache() {
     if (!oldestKey) break;
     hostedResponseCache.delete(oldestKey);
   }
+}
+
+// A replay lookup alone cannot prevent two Cloud Run instances starting
+// the same paid model call before either has posted its debit.
+async function claimHostedRequest(record, requestId) {
+  const key = hostedResponseCacheKey(record, requestId);
+  if (useInMemoryStorage) {
+    if (testRelayClaims.has(key) || record.creditUsage?.[key]) return null;
+    testRelayClaims.add(key);
+    return async () => { testRelayClaims.delete(key); };
+  }
+  const ref = firestore.collection('automnia_relay_claims').doc(key);
+  const owner = crypto.randomUUID();
+  const claimed = await firestore.runTransaction(async tx => {
+    const [claim, debit] = await tx.getAll(ref, creditUsage.doc(key));
+    if (debit.exists || claim.data()?.expiresAt > Date.now()) return false;
+    tx.set(ref, {owner, expiresAt:Date.now() + 15 * 60_000});
+    return true;
+  });
+  if (!claimed) return null;
+  return async () => {
+    try {
+      await firestore.runTransaction(async tx => {
+        if ((await tx.get(ref)).data()?.owner === owner) tx.delete(ref);
+      });
+    } catch {
+      console.warn(JSON.stringify({event:'relay_claim_cleanup_deferred'}));
+    }
+  };
 }
 
 async function readHostedRequestReplay(record, requestId, requestFingerprint, responseShape) {
@@ -1821,10 +1927,9 @@ async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
     const allocations = [];
     let remainingTokens = 0;
     sourceSnapshots.forEach((snapshot, index) => {
-      if (!snapshot.exists) return;
-      const current = Number.isFinite(Number(snapshot.get('tokenBalance')))
-        ? safeNonNegativeInteger(snapshot.get('tokenBalance'))
-        : safeNonNegativeInteger(snapshot.get('creditBalance'));
+      if (!snapshot.exists || !isEntitlementActive(snapshot.data()) ||
+          normalizeEmail(snapshot.get('email')) !== normalizeEmail(canonical.email)) return;
+      const current = tokenBalanceForSource(snapshot.data());
       const deducted = Math.min(current, remainingToDeduct);
       const nextBalance = current - deducted;
       remainingTokens += nextBalance;
@@ -1975,6 +2080,45 @@ app.get('/api/commerce/checkout', (_req, res) => {
 // The durable customer link points here, never at Cloud Storage. A valid
 // entitlement is checked again before the page or an installer redirect is
 // served, so a GCS URL can remain deliberately short-lived.
+function trialControls(record, query) {
+  if (!record.trialEndsAt || record.trialConvertedAt) return '';
+  return `<section class="downloads">
+    <h2>Starter trial · 10,000 hosted credits</h2>
+    <p>Cancel before ${escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC'))} to avoid the $19.99 monthly charge.</p>
+    <details><summary>Cancel trial</summary>
+      <p>Cancellation ends trial access now and stops renewal.</p>
+      <form action="/download/cancel-trial" method="post">
+        <input type="hidden" name="o" value="${escapeHtml(query.o)}">
+        <input type="hidden" name="t" value="${escapeHtml(query.t)}">
+        <button type="submit" name="decision" value="cancel" style="cursor:pointer;border-radius:10px;padding:12px">Confirm cancellation</button>
+      </form>
+    </details>
+  </section>`;
+}
+
+app.post('/download/cancel-trial', requireWritesEnabled, express.urlencoded({extended:false,limit:'2kb'}), async (req,res) => {
+  res.set({'Cache-Control':'no-store, private','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});
+  try {
+    const orderId = String(req.body?.o || '');
+    if (!/^\d+$/.test(orderId) || req.body?.decision !== 'cancel') return res.sendStatus(400);
+    const account = await findLicenseByOrderId(orderId);
+    if (!account?.trialEndsAt || !validDownloadToken(account, req.body?.t)) return res.sendStatus(404);
+    if (account.subscriptionStatus === 'cancelled') return res.status(200).send('Your trial was already canceled.');
+    if (account.trialConvertedAt || !account.subscriptionContractId || Date.parse(account.trialEndsAt) <= Date.now()) {
+      return res.status(409).send('The trial window has closed. For billing help contact support@automnia.app.');
+    }
+    const id = 'gid://shopify/SubscriptionContract/' + normalizeShopifyContractId(account.subscriptionContractId);
+    const result = await shopifyAdminGraphql(`mutation CancelStarterTrial($id: ID!) {
+      subscriptionContractCancel(subscriptionContractId:$id) { contract { status } userErrors { message } }
+    }`, {id});
+    if (result?.data?.subscriptionContractCancel?.contract?.status !== 'CANCELLED') throw new Error('Cancellation not confirmed.');
+    await updateShopifyState({record:account,topic:'subscription_contracts/cancel',deliveryId:'portal-'+orderId,subscriptionStatus:'cancelled'});
+    return res.status(200).send('Your Starter trial has been canceled. It will not renew.');
+  } catch {
+    return res.status(503).send('We could not confirm cancellation. Please contact support@automnia.app immediately.');
+  }
+});
+
 app.get('/download', async (req, res) => {
   if (!installerPortalConfigured()) return res.status(503).send('Downloads are not configured yet.');
   try {
@@ -2043,7 +2187,8 @@ app.post('/api/activate', requireWritesEnabled, async (req, res) => {
   try {
     const record = await findLicense(email, licenseKey);
     if (!record) return res.status(404).json({ ok: false, error: 'No active paid license found matching this email and key.' });
-    const activated = await activateLicense(record, deviceId);
+    const activated = await activateLicense(record, deviceId, licenseKey);
+    if (!activated) return res.status(404).json({ ok: false, error: 'No active paid license found matching this email and key.' });
     console.log(JSON.stringify({ event: 'license_activated', orderId: activated.orderId, tier: activated.tier, mode: activated.mode, activatedAt: activated.activatedAt }));
     // The local control plane may have presented a legacy key. Return the
     // account's canonical key so the desktop replaces that old local pointer
@@ -2791,12 +2936,23 @@ function addKnowledgeDetailInstruction(body) {
   return body;
 }
 
-function validKnowledgeSessionName(value, sessionPrefix) {
-  return typeof value === 'string'
-    && Boolean(sessionPrefix)
-    && value.startsWith(sessionPrefix)
-    && value.length > sessionPrefix.length
-    && !value.endsWith('/-');
+// The desktop treats sessionName as opaque. Bind it to the authenticated
+// account before accepting it for follow-ups. Old unsigned sessions start fresh.
+function signHelpSession(name, userPseudoId) {
+  if (!name || !adminApiToken || !userPseudoId) return null;
+  const key = crypto.createHmac('sha256', adminApiToken).update('automnia/help-session/v1').digest();
+  const signature = crypto.createHmac('sha256', key).update(JSON.stringify([userPseudoId,name])).digest('base64url');
+  return name + '.' + signature;
+}
+
+function verifiedHelpSession(value, sessionPrefix, userPseudoId) {
+  if (!sessionPrefix || typeof value !== 'string' || value.length > 500 || !value.startsWith(sessionPrefix)) return null;
+  const name = value.slice(0, value.lastIndexOf('.'));
+  const id = name.slice(sessionPrefix.length);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id) || id === '-') return null;
+  const expected = signHelpSession(name, userPseudoId);
+  if (!expected || Buffer.byteLength(value) !== Buffer.byteLength(expected)) return null;
+  return crypto.timingSafeEqual(Buffer.from(value), Buffer.from(expected)) ? name : null;
 }
 
 function isInvalidKnowledgeSessionError(error) {
@@ -2838,7 +2994,7 @@ async function answerAutomniaKnowledge(query, userPseudoId, sessionName) {
   if (!accessToken.token) throw new Error('Unable to obtain a Google Cloud service token for the Automnia knowledge assistant.');
   const engineResource = knowledgeEngineResource();
   const sessionPrefix = engineResource ? `${engineResource}/sessions/` : '';
-  const requestedSessionName = validKnowledgeSessionName(sessionName, sessionPrefix) ? sessionName : null;
+  const requestedSessionName = verifiedHelpSession(sessionName, sessionPrefix, userPseudoId);
   let activeSessionName = requestedSessionName || await createAutomniaKnowledgeSession(userPseudoId, accessToken.token);
   const requestBody = (modelVersion) => ({
     query: { text: query },
@@ -2972,7 +3128,7 @@ app.post('/api/knowledge/answer', async (req, res) => {
       citations: Array.isArray(answer.citations) ? answer.citations : [],
       references: Array.isArray(answer.references) ? answer.references : [],
       skippedReasons: Array.isArray(answer.answerSkippedReasons) ? answer.answerSkippedReasons : [],
-      sessionName: typeof result.payload?.session?.name === 'string' ? result.payload.session.name : result.sessionName || null,
+      sessionName: signHelpSession(result.payload?.session?.name || result.sessionName, userPseudoId),
       modelVersion: result.modelVersion,
     });
   } catch (error) {
@@ -3028,6 +3184,7 @@ function sendOpenAiCompletionResponse(res, payload, streamRequested) {
  * function calls, so OpenClaw keeps ownership of tool execution and delivery.
  */
 app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
+  let releaseRequest;
   let streamEmitter = null;
   let streamAbortController = null;
   let removeCloseListener = null;
@@ -3071,6 +3228,13 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
       if (replay?.kind === 'charged') return openAiError(res, 409, 'This hosted request was already charged but its response is no longer replayable. Retry with a new idempotency key.', 'conflict_error', 'idempotency_replay_unavailable');
     }
     if (access.credits <= 0) return openAiError(res, 402, 'Automnia credits are exhausted. Refill credits before sending another hosted request.', 'insufficient_quota');
+    if (requestIdentity.explicit) {
+      releaseRequest = await claimHostedRequest(access.record, requestIdentity.requestId);
+      if (!releaseRequest) {
+        res.set('Retry-After','2');
+        return openAiError(res, 409, 'This request is already processing. Retry with the same key.', 'conflict_error', 'request_in_progress');
+      }
+    }
     const thinkingConfig = geminiThinkingConfigFromOpenAiRequest(req.body, targetModel);
     const responseId = `chatcmpl_${crypto.randomUUID().replace(/-/g, '')}`;
     const created = Math.floor(Date.now() / 1000);
@@ -3121,6 +3285,8 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
     if (status === 429) res.set('Retry-After', '5');
     console.error('OpenAI-compatible relay error:', error);
     return openAiError(res, status, error?.publicMessage || (status === 429 ? 'Automnia Cloud hosted models are temporarily busy. Retry shortly.' : 'Automnia Cloud provider request failed.'), error?.publicType || (status === 429 ? 'rate_limit_error' : 'api_error'), error?.publicCode);
+  } finally {
+    await releaseRequest?.();
   }
 });
 
@@ -3128,6 +3294,7 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
  * AI Relay Proxy Endpoint for Subscription / Credit Pack Customers
  */
 app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
+  let releaseRequest;
   const email = normalizeEmail(req.body?.email || req.get('X-Automnia-Email'));
   const licenseKey = normalizeKey(req.body?.licenseKey || req.get('X-Automnia-License-Key'));
   const requestIdentity = relayRequestIdentity(req, req.body);
@@ -3188,6 +3355,13 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
     if (!promptText.trim()) {
       return res.status(400).json({ ok: false, error: 'Prompt or message content is required.' });
     }
+    if (requestIdentity.explicit) {
+      releaseRequest = await claimHostedRequest(record, requestIdentity.requestId);
+      if (!releaseRequest) {
+        res.set('Retry-After','2');
+        return res.status(409).json({ok:false, error:'This request is already processing. Retry with the same key.', code:'request_in_progress'});
+      }
+    }
 
     const generated = await generateVertexContentWithHostedFallback({
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
@@ -3215,7 +3389,6 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
     console.log(JSON.stringify({
       event: 'ai_relay_generation',
       orderId: record.orderId,
-      email: record.email,
       tokensUsed,
       deductedCredits: debit.deductedCredits,
       remainingCredits: debit.remainingCredits,
@@ -3233,6 +3406,8 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
       error: status === 429 ? 'Automnia Cloud hosted models are temporarily busy. Retry shortly.' : 'Internal AI proxy error.',
       ...(status === 429 ? { retryable: true } : {}),
     });
+  } finally {
+    await releaseRequest?.();
   }
 });
 
@@ -3289,7 +3464,9 @@ function licenseEmailMessage(record, context = {}) {
       '2. Enter the purchase email and license key below to link your access.',
       '3. Create or sign in with your Automnia password. Google sign-in is optional.',
     ];
-  const intro = context.zeroValueOrder
+  const intro = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
+    ? 'Your Starter trial with 10,000 hosted credits ends at ' + record.trialEndsAt + '. Then $19.99 per month until canceled. Use the secure download page to cancel before that time.'
+    : context.zeroValueOrder
     ? 'This $0 order did not add plan access or credits. This message contains the license key for your existing account.'
     : context.isAccountUpdate
       ? 'Your new plan order is linked to your existing Automnia account. Keep using the same license key below.'
@@ -3311,6 +3488,20 @@ function licenseEmailMessage(record, context = {}) {
 function licenseEmailMimeMessage(record, context = {}) {
   const to = normalizeEmail(record?.email);
   if (!isValidMailbox(to) || !isValidMailbox(emailSender)) throw new Error('License email has an invalid sender or recipient.');
+  if (context.trialReminder) {
+    const end = new Date(record.trialEndsAt).toUTCString();
+    const message = 'Your Automnia Starter trial ends on ' + end +
+      '. Your plan then renews at $19.99 USD per month for 100,000 hosted credits until canceled.';
+    const action = 'To avoid the charge, open your private page and cancel the trial before that time.';
+    return buildLicenseEmailMimeMessage({
+      from: 'Automnia AI Nexus <' + emailSender + '>', to,
+      subject: 'Your Automnia Starter trial ends soon',
+      text: [message, action, record.downloadAccessUrl, 'Need help? Contact support@automnia.app.'].join('\r\n\r\n'),
+      html: '<h2>Your Starter trial ends soon</h2><p>' + escapeHtml(message) + '</p><p>' + action +
+        '</p><p><a href="' + escapeHtml(record.downloadAccessUrl) + '">Manage or cancel your trial</a></p>' +
+        '<p>Need help? <a href="mailto:support@automnia.app">Contact support</a></p>',
+    });
+  }
   return buildLicenseEmailMimeMessage({
     from: `Automnia AI Nexus <${emailSender}>`,
     to,
@@ -3445,6 +3636,11 @@ async function sendMicrosoftGraphLicenseEmail(record, context = {}) {
 }
 
 async function sendLicenseEmail(record, context = {}) {
+  if (testEmailDeliveryStub && context.trialReminder) {
+    const message = licenseEmailMimeMessage(record, context);
+    if (message.includes(record.licenseKey) || !message.includes(record.downloadAccessUrl)) throw new Error('Invalid reminder.');
+    return { stubbed: true, provider: 'stub' };
+  }
   if (emailProvider === 'microsoft_graph') return sendMicrosoftGraphLicenseEmail(record, context);
   return sendGmailLicenseEmail(record, context);
 }
@@ -3773,7 +3969,19 @@ async function scheduleStarterTrialBilling(contractId, billingDate) {
     console.error(JSON.stringify({ event: 'shopify_trial_billing_schedule_failed', contractId: normalizeShopifyContractId(contractId), errorCount: result.userErrors.length }));
     throw new Error('Shopify rejected the Starter trial billing schedule.');
   }
-  if (!result?.billingCycle) throw new Error('Shopify did not return the Starter trial billing cycle.');
+  if (result?.billingCycle?.cycleIndex !== 1 ||
+      Date.parse(result.billingCycle.billingAttemptExpectedDate) !== Date.parse(billingDate)) {
+    throw new Error('Shopify did not confirm the 72-hour trial cycle.');
+  }
+  const next = await shopifyAdminGraphql(`mutation StarterNextDate($id:ID!,$date:DateTime!) {
+    subscriptionContractSetNextBillingDate(contractId:$id,date:$date) {
+      contract { nextBillingDate } userErrors { field message }
+    }
+  }`, { id: 'gid://shopify/SubscriptionContract/' + normalizeShopifyContractId(contractId), date: billingDate });
+  const response = next?.data?.subscriptionContractSetNextBillingDate;
+  if (response?.userErrors?.length || Date.parse(response?.contract?.nextBillingDate) !== Date.parse(billingDate)) {
+    throw new Error('Shopify did not confirm the trial renewal date.');
+  }
   return result.billingCycle;
 }
 
@@ -3801,6 +4009,7 @@ async function setStarterContractRecurringPrice(contractId, tierConfig) {
     }
   }`;
   for (const line of targetLines) {
+    if (line.currentPrice?.currencyCode !== 'USD') throw new Error('Unexpected Starter contract currency.');
     const currentPrice = Number(line?.currentPrice?.amount);
     if (Number.isFinite(currentPrice) && Math.abs(currentPrice - targetPrice) < 0.005) continue;
     const body = await shopifyAdminGraphql(mutation, {
@@ -3814,7 +4023,8 @@ async function setStarterContractRecurringPrice(contractId, tierConfig) {
       console.error(JSON.stringify({ event: 'shopify_starter_price_update_failed', contractId: normalizeShopifyContractId(contractId), errorCount: result.userErrors.length }));
       throw new Error('Shopify rejected the Starter recurring price update.');
     }
-    if (!result?.lineUpdated) throw new Error('Shopify did not return the updated Starter subscription line.');
+    if (Number(result?.lineUpdated?.currentPrice?.amount) !== targetPrice ||
+        result.lineUpdated.currentPrice.currencyCode !== 'USD') throw new Error('Unverified Starter renewal price.');
   }
   return { updatedLines: targetLines.length, price: targetPrice };
 }
@@ -3910,11 +4120,34 @@ function licenseEmailContextForOrder(order, tierConfig, isAccountUpdate) {
 async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   const orderId = String(order?.id || '').trim();
   const customerEmail = customerEmailFromShopify(order);
-  const tierConfig = configuredTierForOrder(order);
+  let tierConfig = configuredTierForOrder(order);
+  if (trialWindow && tierConfig) {
+    tierConfig = { ...tierConfig, initialTokens: tierConfig.trialTokens, initialCredits: tokensToCredits(tierConfig.trialTokens) };
+  }
+  if (order.test === true && tierConfig?.trialDays) return { action: 'test_order_ignored' };
   if (!orderId || !customerEmail) throw new Error('Paid Shopify order is missing an order ID or customer email.');
   if (!tierConfig) throw new Error('Paid Shopify order does not match an owner-configured plan mapping.');
 
+  if (!trialWindow && tierConfig.lines?.some(({ plan }) => plan.trialDays > 0)) {
+    if (shopifyOrderTotalCents(order) === 0) {
+      // The contract webhook normally arrives within seconds. Queue only the
+      // order ID so a missing webhook can be recovered without storing a cart.
+      if (!useInMemoryStorage && order.line_items?.length === 1 && !order.cancelled_at &&
+          order.financial_status === 'paid' && !await paidOrderReceipt(orderId)) {
+        const ref = shopifyWebhookEvents.doc(webhookEventId('starter/recover', '', orderId));
+        await firestore.runTransaction(async tx => {
+          if (!(await tx.get(ref)).exists) tx.create(ref, {
+            orderId, topic:'starter/recover', trialCheckAt:new Date(Date.now() + 120_000).toISOString(),
+            createdAt:new Date().toISOString(), attempts:0,
+          });
+        });
+      }
+      return { action: 'trial_requires_contract' };
+    }
+    if (tierConfig.lines.length !== 1 || !orderPaymentConfirmed(order, tierConfig)) return { action: 'order_rejected_unpaid' };
+  }
   let existing = await findLicenseByEmail(customerEmail);
+  if (trialWindow && existing && existing.orderId !== orderId) return { action: 'trial_already_used' };
   const emailContext = licenseEmailContextForOrder(order, tierConfig, Boolean(existing && String(existing.orderId) !== orderId));
 
   // A subscription-contract webhook can explicitly authorize a configured
@@ -3928,7 +4161,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     const zeroValuePaidOrder = order.test !== true && !order.cancelled_at && financialStatus === 'paid' && shopifyOrderTotalCents(order) === 0;
     if (existing && zeroValuePaidOrder && String(existing.lastShopifyOrderId || '') !== orderId) {
       const contractId = tierConfig.kind === 'subscription'
-        ? normalizePlanId(order.subscription_contract_id || order.subscriptionContractId) || contractIdFromShopify(order, { allowPayloadId: false })
+        ? contractIdFromShopify(order, { allowPayloadId: false })
         : null;
       if (contractId && !existing.subscriptionContractId) {
         existing = await updateShopifyState({
@@ -3957,7 +4190,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   }
 
   const incomingContractId = tierConfig.kind === 'subscription'
-    ? normalizePlanId(order.subscription_contract_id || order.subscriptionContractId) || contractIdFromShopify(order, { allowPayloadId: false })
+    ? contractIdFromShopify(order, { allowPayloadId: false })
     : null;
   if (existing && String(existing.lastShopifyOrderId || '') === orderId) {
     if (incomingContractId && existing.subscriptionContractId !== incomingContractId) {
@@ -3982,8 +4215,30 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     const linked = !incomingContractId && !useInMemoryStorage ? await contractForPaidOrder(orderId) : null;
     const contractId = incomingContractId || normalizeShopifyContractId(linked?.id);
     if (!contractId) throw new Error('Paid subscription order is missing its Shopify subscription contract ID.');
-    const nextBillingAt = shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt')
+    if (tierConfig.trialDays && !trialWindow) {
+      const account = await findLicenseBySubscriptionId(contractId);
+      if (!account?.trialEndsAt || normalizeEmail(account.email) !== customerEmail ||
+          (!account.trialConvertedAt && !trialConversionAllowed(account, tierConfig, contractId, order))) {
+        throw new Error('Unverified trial conversion.');
+      }
+      existing = account;
+    }
+    let nextBillingAt = trialWindow?.nextBillingAt || shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt')
       || linked?.nextBillingDate || await fetchShopifyContractNextBillingDate(contractId);
+    if (tierConfig.trialDays && !trialWindow) {
+      // The original free checkout was monthly. Anchor later renewals to
+      // the paid order, including when the first payment succeeded on retry.
+      const paidAt = shopifyDateFromPayload(order,'processed_at','created_at');
+      const expected = paidAt && nextMonthlyBillingDate(paidAt);
+      if (expected && Date.parse(expected) > Date.now() &&
+          !(Date.parse(nextBillingAt) >= Date.parse(expected))) {
+        const changed = await shopifyAdminGraphql(`mutation SetRenewalDate($id:ID!, $date:DateTime!){
+          subscriptionContractSetNextBillingDate(contractId:$id,date:$date){contract{nextBillingDate} userErrors{message}}
+        }`, {id:'gid://shopify/SubscriptionContract/'+normalizeShopifyContractId(contractId),date:expected});
+        nextBillingAt = changed.data?.subscriptionContractSetNextBillingDate?.contract?.nextBillingDate;
+        if (Date.parse(nextBillingAt) !== Date.parse(expected)) throw new Error('Unconfirmed next monthly billing date.');
+      }
+    }
     if (!nextBillingAt || !Number.isFinite(Date.parse(nextBillingAt)) || Date.parse(nextBillingAt) <= Date.now()) {
       throw new Error('Paid subscription order is missing a future Shopify billing date.');
     }
@@ -4002,8 +4257,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   }
 
   const licenseKey = generateLicenseKey(tierConfig.mode === 'hosted_credits' ? 'AUT-CLOUD' : 'AUT-BYOK');
-  const contractId = normalizePlanId(processedOrder.subscription_contract_id || processedOrder.subscriptionContractId)
-    || contractIdFromShopify(processedOrder, { allowPayloadId: false });
+  const contractId = contractIdFromShopify(processedOrder, { allowPayloadId: false });
   const nextBillingAt = shopifyDateFromPayload(processedOrder, 'next_billing_date', 'nextBillingDate', 'nextBillingAt');
   const createdAt = new Date().toISOString();
   const record = {
@@ -4032,6 +4286,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     subscriptionStatus: planHasPermanentAccess(tierConfig) ? 'permanent' : trialWindow ? 'trialing' : 'active',
     subscriptionContractId: contractId || null,
     ...(trialWindow ? {
+      trialContractId: contractId,
       trialDays: trialWindow.trialDays,
       trialStartedAt: trialWindow.startedAt,
       trialEndsAt: trialWindow.endsAt,
@@ -4072,6 +4327,46 @@ async function handleSubscriptionContractCreated(payload, deliveryId) {
     console.warn(JSON.stringify({ event: 'subscription_contract_ignored', contractId, reason: 'unmapped_plan' }));
     return { action: 'subscription_contract_ignored' };
   }
+  if (tierConfig.trialDays) {
+    if (order.test || order.cancelled_at || order.line_items?.length !== 1 ||
+        shopifyOrderTotalCents(order) !== 0 || (contractStatusFromShopify(payload) && contractStatusFromShopify(payload) !== 'active')) {
+      return { action: 'trial_ineligible' };
+    }
+    const gid = 'gid://shopify/SubscriptionContract/' + contractId;
+    const result = await shopifyAdminGraphql(`query VerifyStarter($id:ID!){
+      subscriptionContract(id:$id) {
+        status currencyCode originOrder { id } customer { id } customerPaymentMethod { id revokedAt }
+        billingPolicy { interval intervalCount }
+        lines(first:2) { nodes { variantId sellingPlanId quantity } }
+      }
+    }`, {id: gid});
+    const c = result.data?.subscriptionContract;
+    const line = c?.lines?.nodes?.[0];
+    const sellingPlanId = shopifyNumericId(line?.sellingPlanId);
+    if (c?.status !== 'ACTIVE' || c.currencyCode !== 'USD' ||
+        shopifyNumericId(c.originOrder?.id) !== String(order.id) ||
+        !c.customerPaymentMethod?.id || c.customerPaymentMethod.revokedAt ||
+        shopifyNumericId(c.customer?.id) !== String(order.customer?.id) ||
+        c.billingPolicy.interval !== 'MONTH' || c.billingPolicy.intervalCount !== 1 ||
+        c.lines.nodes.length !== 1 || line.quantity !== 1 ||
+        shopifyNumericId(line.variantId) !== String(order.line_items[0].variant_id) ||
+        !tierConfig.sellingPlanIds.includes(sellingPlanId)) throw new Error('The trial contract is not verified.');
+    // REST origin orders can omit the selling plan. Only use an ID from the matching contract.
+    tierConfig.sellingPlanId = sellingPlanId;
+    order.line_items[0].selling_plan_id = sellingPlanId;
+    if (order.financial_status === 'pending') throw new Error('Waiting for Shopify to confirm the trial checkout.');
+    if (!isTrialOrder(order, tierConfig)) return { action: 'trial_ineligible' };
+    const prior = await findAnyLicenseByEmail(customerEmailFromShopify(order));
+    if (prior.some(r => r.orderId !== String(order.id)) || !(await reserveTrial(order, contractId))) {
+      const canceled = await shopifyAdminGraphql(`mutation CancelDuplicateTrial($id: ID!) {
+        subscriptionContractCancel(subscriptionContractId:$id){contract{status} userErrors{message}}
+      }`, { id: gid });
+      if (!['CANCELLED', 'CANCELED'].includes(canceled?.data?.subscriptionContractCancel?.contract?.status)) {
+        throw new Error('Duplicate trial cancellation was not confirmed.');
+      }
+      return { action: 'trial_already_used' };
+    }
+  }
   const trialWindow = trialWindowFor(tierConfig, order, payload);
 
   if (trialWindow) {
@@ -4081,14 +4376,6 @@ async function handleSubscriptionContractCreated(payload, deliveryId) {
     // server-calculated date.
     await scheduleStarterTrialBilling(contractId, trialWindow.nextBillingAt);
     await setStarterContractRecurringPrice(contractId, tierConfig);
-    const priorRecords = await findAnyLicenseByEmail(customerEmailFromShopify(order));
-    if (priorRecords.some((record) => record.trialStartedAt || Number(record.trialDays) > 0)) {
-      // Do not silently grant a second trial to the same checkout email. The
-      // later paid order/billing-success event can still activate a legitimate
-      // subscription for this customer.
-      console.warn(JSON.stringify({ event: 'subscription_trial_rejected', contractId, reason: 'trial_already_used' }));
-      return { action: 'trial_already_used' };
-    }
     const result = await handlePaidOrder({
       ...order,
       id: String(order.id || shopifyNumericId(payload.origin_order_id)),
@@ -4136,6 +4423,11 @@ async function handleSubscriptionState(payload, topic, deliveryId) {
     console.warn(JSON.stringify({ event: 'subscription_state_ignored', topic, contractId: contractId || null, reason: 'license_not_found' }));
     return { action: 'ignored' };
   }
+  if (record.trialContractId && topic === 'subscription_billing_attempts/failure' &&
+      record.paymentStatus === 'paid' && Date.parse(record.nextBillingAt) > Date.now() &&
+      !record.billingAttemptClaimedAt && !record.billingAttemptDispatchedFor) {
+    return { action: 'stale_failure_ignored' };
+  }
   const subscriptionStatus = (topic.startsWith('subscription_contracts/') ? contractStatusFromShopify(payload) : null) || (
     topic.endsWith('/cancel') ? 'cancelled'
       : topic.endsWith('/expire') ? 'expired'
@@ -4146,6 +4438,9 @@ async function handleSubscriptionState(payload, topic, deliveryId) {
                 : topic.endsWith('/challenged') ? 'payment_challenged'
                   : null
   );
+  if (record.trialEndsAt && ['cancelled','canceled','expired','failed'].includes(record.subscriptionStatus)) {
+    return { action: 'terminal_subscription_ignored' };
+  }
   const preservesNonBillableContractState = topic === 'subscription_billing_attempts/success'
     && ['paused', 'cancelled', 'expired', 'failed'].includes(String(record.subscriptionStatus || '').trim().toLowerCase());
   let nextBillingAt = shopifyDateFromPayload(payload, 'next_billing_date', 'nextBillingDate');
@@ -4179,7 +4474,9 @@ async function handlePaymentState(payload, topic, deliveryId) {
   // A refund or cancellation is recorded immediately. The existing paid
   // entitlement is not erased automatically because partial refunds and paid
   // subscription periods require an explicit business-policy decision.
-  const updated = await updateShopifyState({ record, topic, deliveryId, paymentStatus });
+  const cancelTrial = record.trialEndsAt && !record.trialConvertedAt && orderId === record.orderId && topic === 'orders/cancelled';
+  const updated = await updateShopifyState({ record, topic, deliveryId, paymentStatus,
+    ...(cancelTrial ? { subscriptionStatus: 'cancelled' } : {}) });
   return { action: 'payment_state_updated', license: updated };
 }
 
@@ -4215,18 +4512,32 @@ app.post('/shopify/webhooks/:webhookName', requireWritesEnabled, express.raw({ t
 
 // Recover submissions even if Shopify stops retrying or a container exits after
 // committing a grant. The normal delivery lease serializes webhooks and sweeps.
+async function* pagedDocuments(query) {
+  let page = query;
+  for (;;) {
+    const snapshot = await page.limit(100).get();
+    yield* snapshot.docs;
+    if (snapshot.size < 100) return;
+    page = query.startAfter(snapshot.docs.at(-1));
+  }
+}
+
+async function* pendingLicenseEmails() {
+  if (useInMemoryStorage) return yield* testLicenseEmailDeliveries.values();
+  for await (const doc of pagedDocuments(licenseEmailDeliveries.where('status', 'in', ['pending', 'sending']))) yield doc.data();
+}
+
 async function retryLicenseEmails() {
-  const rows = useInMemoryStorage ? [...testLicenseEmailDeliveries.values()] :
-    (await licenseEmailDeliveries.where('status', 'in', ['pending', 'sending']).limit(100).get()).docs.map(doc => doc.data());
   let attempted = 0;
   let sent = 0;
-  for (const row of rows) {
+  for await (const row of pendingLicenseEmails()) {
     if (attempted >= 10) break;
-    if (row.status === 'sent' || row.attempts >= 24 || deliveryLeaseIsActive(row) || Date.parse(row.lastAttemptAt || row.createdAt) > Date.now() - emailDeliveryLeaseMs) continue;
-    const record = await findLicenseByOrderId(row.licenseOrderId);
-    if (!isEntitlementActive(record)) continue;
-    attempted++;
+    const delay = Math.min(3600_000, 60_000 * 2 ** Math.max(0, (row.attempts || 0) - 1));
+    if (row.status === 'sent' || row.attempts >= 24 || deliveryLeaseIsActive(row) || Date.parse(row.lastAttemptAt || row.createdAt) > Date.now() - delay) continue;
     try {
+      const record = await findLicenseByOrderId(row.licenseOrderId);
+      if (!isEntitlementActive(record)) continue;
+      attempted++;
       if ((await deliverLicenseEmail(record, row.shopifyOrderId, row)).action === 'email_sent') sent++;
     } catch {
       console.error(JSON.stringify({event:'license_email_retry_failed', orderId:row.shopifyOrderId}));
@@ -4235,17 +4546,159 @@ async function retryLicenseEmails() {
   return { attempted, sent };
 }
 
+const trialNoticeWindow = 24 * 3600_000;
+
+function trialNoticeDue(record, now = Date.now()) {
+  const end = trialEndTimestamp(record);
+  const previous = record?.trialReminder;
+  return end > now && end <= now + trialNoticeWindow && !record.trialConvertedAt &&
+    record.subscriptionStatus === 'trialing' && isEntitlementActive(record, now) &&
+    record.trialContractId && record.trialContractId === record.subscriptionContractId &&
+    Date.parse(record.nextBillingAt) === end && previous?.status !== 'sent' &&
+    !deliveryLeaseIsActive(previous) && !(Date.parse(previous?.retryAt) > now);
+}
+
+async function trialNoticeVerified(record) {
+  const id = 'gid://shopify/SubscriptionContract/' + normalizeShopifyContractId(record.trialContractId);
+  const result = await shopifyAdminGraphql(`query TrialNotice($id:ID!) {
+    subscriptionContract(id:$id) {
+      status nextBillingDate originOrder { id test cancelledAt } customer { id }
+      orders(first:1,reverse:true) { nodes { id } }
+      lines(first:2) { nodes { variantId quantity currentPrice { amount currencyCode } } }
+    }
+  }`, {id});
+  const c = result.data?.subscriptionContract;
+  const line = c?.lines?.nodes?.[0];
+  return c?.status === 'ACTIVE' && c.originOrder?.test === false && !c.originOrder.cancelledAt &&
+    shopifyNumericId(c.originOrder.id) === record.orderId &&
+    shopifyNumericId(c.orders?.nodes?.[0]?.id) === record.orderId &&
+    shopifyNumericId(c.customer?.id) === record.customerId &&
+    Date.parse(c.nextBillingDate) === trialEndTimestamp(record) &&
+    c.lines.nodes.length === 1 && line.quantity === 1 &&
+    starterTrial.variantIds.includes(shopifyNumericId(line.variantId)) &&
+    line.currentPrice.currencyCode === 'USD' && Number(line.currentPrice.amount) === starterTrial.planPriceCents / 100;
+}
+
+// The notice has its own lease. Sending it must never mark a missing key as delivered.
+async function changeTrialNotice(record, attemptId, outcome = null) {
+  const change = (current, save) => {
+    if (!current || current.trialContractId !== record.trialContractId || current.email !== record.email ||
+        current.trialEndsAt !== record.trialEndsAt) return null;
+    if (outcome) {
+      if (current.trialReminder?.attemptId !== attemptId) return null;
+      save({trialReminder: {attemptId, ...outcome}});
+      return true;
+    }
+    if (!trialNoticeDue(current) || !downloadBaseUrl) return null;
+    const patch = { ...downloadRepair(current), trialReminder: {attemptId, status: 'sending', startedAt: new Date(Date.now()).toISOString()} };
+    save(patch);
+    return {...current, ...patch};
+  };
+  if (useInMemoryStorage) return change(record, patch => Object.assign(record, patch));
+  const ref = licenses.doc(record.orderId);
+  return firestore.runTransaction(async tx => change((await tx.get(ref)).data(), patch => tx.update(ref, patch)));
+}
+
+async function* upcomingTrials(now) {
+  if (useInMemoryStorage) return yield* provisionedCustomers.values();
+  const query = licenses.where('trialEndsAt', '>', new Date(now).toISOString())
+    .where('trialEndsAt', '<=', new Date(now + trialNoticeWindow).toISOString());
+  for await (const doc of pagedDocuments(query)) yield doc.data();
+}
+
+async function sendTrialNotices() {
+  let attempted = 0, sent = 0;
+  for await (const record of upcomingTrials(Date.now())) {
+    if (attempted >= 10) break;
+    if (!trialNoticeDue(record)) continue;
+    const attemptId = crypto.randomUUID();
+    const claimed = await changeTrialNotice(record, attemptId);
+    if (!claimed) continue;
+    attempted++;
+    let accepted = false;
+    try {
+      const verified = await trialNoticeVerified(claimed);
+      const latest = await findLicenseByOrderId(record.orderId);
+      if (verified && latest?.trialReminder?.attemptId === attemptId && latest.email === claimed.email &&
+          latest.downloadAccessUrl === claimed.downloadAccessUrl && latest.trialEndsAt === claimed.trialEndsAt &&
+          latest.trialContractId === claimed.trialContractId && trialNoticeDue({...latest, trialReminder: null})) {
+        await sendLicenseEmail(latest, {trialReminder: true});
+        accepted = true;
+        sent++;
+      }
+    } catch {
+      console.error(JSON.stringify({event:'trial_notice_failed', orderId:record.orderId}));
+    }
+    await changeTrialNotice(record, attemptId, accepted
+      ? {status:'sent', sentAt:new Date(Date.now()).toISOString()}
+      : {status:'pending', retryAt:new Date(Date.now() + 15 * 60_000).toISOString()});
+  }
+  return {attempted, sent};
+}
+
+app.post('/admin/email-delivery/sweep', requireWritesEnabled, requireSchedulerIdentity, async (_req, res) => {
+  try {
+    const [emailRetries, trialReminders] = await Promise.all([retryLicenseEmails(), sendTrialNotices()]);
+    return res.json({ok:true, emailRetries, trialReminders});
+  } catch {
+    console.error(JSON.stringify({event:'email_sweep_failed'}));
+    return res.status(503).json({ok:false, retryable:true});
+  }
+});
+
+async function recoverMissingTrials() {
+  if (useInMemoryStorage) return {checked:0, recovered:0};
+  const now = new Date().toISOString();
+  const page = await shopifyWebhookEvents.where('trialCheckAt', '<=', now).limit(10).get();
+  let recovered = 0;
+  for (const doc of page.docs) {
+    const pending = await firestore.runTransaction(async tx => {
+      const item = (await tx.get(doc.ref)).data();
+      if (!item?.trialCheckAt || item.trialCheckAt > now) return null;
+      tx.update(doc.ref, {attempts:item.attempts + 1, trialCheckAt:new Date(Date.now()+600_000).toISOString()});
+      return item;
+    });
+    if (!pending) continue;
+    const {orderId} = pending;
+    let outcome = null;
+    try {
+      if (await paidOrderReceipt(orderId)) outcome = 'already_provisioned';
+      else {
+        const linked = await contractForPaidOrder(orderId);
+        if (linked && shopifyNumericId(linked.originOrder?.id) === orderId) {
+          const order = await fetchShopifyOriginOrder({origin_order_id:orderId});
+          if (String(order?.id) === orderId && configuredTierForOrder(order)?.trialDays &&
+              shopifyOrderTotalCents(order) === 0 && !order.test && !order.cancelled_at) {
+            const result = await handleSubscriptionContractCreated({id:linked.id, status:linked.status, origin_order:order}, 'trial-recovery-'+orderId);
+            outcome = result.action;
+            if (outcome === 'trial_provisioned') recovered++;
+          } else outcome = 'ineligible';
+        }
+      }
+    } catch {
+      console.warn(JSON.stringify({event:'trial_recovery_retry', orderId}));
+    }
+    if (!outcome && pending.attempts >= 11) {
+      outcome = 'needs_review';
+      console.error(JSON.stringify({event:'trial_contract_missing', orderId}));
+    }
+    if (outcome) await doc.ref.update({trialCheckAt:null, outcome});
+  }
+  return {checked:page.size, recovered};
+}
+
 // Cloud Scheduler invokes this endpoint with a Google-signed OIDC token. The
 // handler dispatches due normal subscription billing cycles, then retries only
 // records explicitly marked retryable by Shopify's billing-failure webhook.
 app.post('/admin/shopify/billing-retries', requireWritesEnabled, requireSchedulerIdentity, express.json({ limit: '8kb' }), async (_req, res) => {
   try {
-    const [emailRetries, billingAttempts, billingRetries] = await Promise.all([
+    const [emailRetries, billingAttempts, billingRetries, trialRecovery] = await Promise.all([
       retryLicenseEmails(),
       processDueSubscriptionBillingAttempts(),
       processDueBillingRetries(),
+      recoverMissingTrials(),
     ]);
-    return res.status(200).json({ ok: true, billingAttempts, billingRetries, emailRetries });
+    return res.status(200).json({ ok: true, billingAttempts, billingRetries, emailRetries, trialRecovery });
   } catch (error) {
     console.error('Failed to process Shopify billing retries:', { message: error instanceof Error ? error.message : String(error) });
     return res.status(503).json({ ok: false, retryable: true, error: 'Billing retry processing is temporarily unavailable.' });

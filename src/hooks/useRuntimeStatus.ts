@@ -689,7 +689,13 @@ export function useRuntimeCronJobs(intervalMs = 8_000) {
     const promise = listCronShifts({ timeoutMs: 20_000, signal: controller.signal })
       .then(nextJobs => {
         if (controller.signal.aborted) return
-        setJobs(nextJobs)
+        // Preserve the calendar index on unchanged polls. The API returns flat
+        // records, so compare every field including ownership and timezone.
+        setJobs(previous => previous.length === nextJobs.length && nextJobs.every((job, index) => {
+          const prior = previous[index]
+          const keys = Object.keys(job) as (keyof RuntimeCronJob)[]
+          return keys.length === Object.keys(prior).length && keys.every(key => job[key] === prior[key])
+        }) ? previous : nextJobs)
         setError('')
         setReady(true)
       })
@@ -942,6 +948,8 @@ function runtimeCronJobKey(job: RuntimeCronJob) {
     job.status || '',
     job.scheduleKind || '',
     job.scheduleLabel || '',
+    job.timezone || '',
+    job.systemOwned === true,
     job.payloadKind || '',
     job.lastError || '',
   ].join('|')

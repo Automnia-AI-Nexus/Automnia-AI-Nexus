@@ -16,6 +16,7 @@ export type ChannelActivitySettings = {
 export const DEFAULT_CHANNEL_ACTIVITY_SETTINGS: ChannelActivitySettings = {
   retentionLimit: 50,
   autoTrim: true,
+  telegramProgress: true,
 }
 
 function isRetentionLimit(value: unknown): value is ChannelActivityRetention {
@@ -31,7 +32,7 @@ export function readChannelActivitySettings(): ChannelActivitySettings {
     return {
       retentionLimit: isRetentionLimit(parsed.retentionLimit) ? parsed.retentionLimit : DEFAULT_CHANNEL_ACTIVITY_SETTINGS.retentionLimit,
       autoTrim: typeof parsed.autoTrim === 'boolean' ? parsed.autoTrim : DEFAULT_CHANNEL_ACTIVITY_SETTINGS.autoTrim,
-      ...(parsed.telegramProgress === true ? { telegramProgress: true } : {}),
+      telegramProgress: parsed.telegramProgress !== false,
     }
   } catch {
     return DEFAULT_CHANNEL_ACTIVITY_SETTINGS

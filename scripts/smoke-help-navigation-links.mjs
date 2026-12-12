@@ -90,9 +90,10 @@ assert.ok(nexusShell.includes('resolveAgentEditorId'), 'Shell must resolve an ag
 
 for (const topic of [
   'Customize an agent',
-  'Manage email with an agent',
-  'Give an agent a phone number',
-  'Set up Telegram with an agent',
+  'Manage email',
+  'Add a phone number',
+  'Connect Telegram',
+  'Set up a first agent',
   'Give an agent new skills',
   'Automate a recurring task',
   'Build an advanced agent team',

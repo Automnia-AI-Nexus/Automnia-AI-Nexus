@@ -100,7 +100,7 @@
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 1999,
-    "initialTokens": 100000,
+    "initialTokens": 100000000,
     "productIds": [
       "15507599032598"
     ],
@@ -119,7 +119,7 @@
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 2999,
-    "initialTokens": 500000,
+    "initialTokens": 500000000,
     "productIds": [
       "15507599065366"
     ],
@@ -148,6 +148,27 @@
     ],
     "skus": [
       "AUTO-BYOK-ONETIME"
+    ]
+  },
+  {
+    "tier": "starter",
+    "kind": "subscription",
+    "mode": "hosted_credits",
+    "trialDays": 3,
+    "trialTokens": 10000000,
+    "initialTokens": 100000000,
+    "planPriceCents": 1999,
+    "productIds": [
+      "15580631990550"
+    ],
+    "variantIds": [
+      "68333481230614"
+    ],
+    "sellingPlanIds": [
+      "11368825110"
+    ],
+    "skus": [
+      "AUTO-SUB-STARTER-TRIAL-3D"
     ]
   }
 ]

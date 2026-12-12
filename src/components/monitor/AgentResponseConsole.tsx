@@ -14,14 +14,20 @@ import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
 import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
+import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
+import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
+import { WaveformIcon } from '@phosphor-icons/react/dist/csr/Waveform'
+import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { GatewayStartupIndicator } from '../layout/GatewayStartupIndicator'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
-import { Fragment, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
+import { Fragment, lazy, Suspense, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
-import { useDialogFocus } from '../ui/Dialog'
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
+import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
@@ -96,6 +102,7 @@ import { BookmarkButton, Bookmarks } from '../bookmarks/Bookmarks'
 import { ChatJumpToLatest } from './ChatNavigationControls'
 import './command-console-jump-latest.css'
 import './agent-chat-refinements.css'
+import './compact-conversation.css'
 import './attachment-tray.css'
 import {
   CONSOLE_PREFS_CHANGED_EVENT,
@@ -294,7 +301,7 @@ function paintProfileVoiceWaveforms(level: number) {
 }
 
 function agentBusyMessage(agent: Pick<OpenClawAgent, 'name'>) {
-  return `${agent.name} is working. Send a follow-up and it will start when the current turn finishes.`
+  return `${agent.name} is working. Queue a follow-up…`
 }
 
 function formatMs(value?: number) {
@@ -562,6 +569,7 @@ const ResponseMessage = memo(function ResponseMessage({
     : ''
   const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
   const statusText = runOutcomeLabel(entry)
+  const replyTime = entry.completedAt || entry.timestamp
   const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
   const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
@@ -581,7 +589,7 @@ const ResponseMessage = memo(function ResponseMessage({
 
   const responseDetails = entry.streaming ? null : <section className="dy-chat-response-details" aria-label="Response details">
     <h4>Details</h4>
-      <AgentResponseModelDetails model={meta?.model} />
+      {meta?.model && <AgentResponseModelDetails model={meta.model} />}
       <div className="dy-command-message-meta" aria-label="Response details">
         {firstTokenLabel && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--performance" aria-label="Response timing">
@@ -625,7 +633,7 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
 
-        {(queuePositionLabel || staleQueued || (entry.failureKind && !entry.ok)) && (
+        {(queuePositionLabel || staleQueued) && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--auxiliary" aria-label="Additional response details">
             {staleQueued && (
               <Badge
@@ -646,11 +654,6 @@ const ResponseMessage = memo(function ResponseMessage({
                 size="micro"
               >
                 queue {queuePositionLabel}
-              </Badge>
-            )}
-            {entry.failureKind && !entry.ok && (
-              <Badge className="dy-command-message-chip is-warning" title={`Failure kind: ${entry.failureKind}`} tone="warning" size="micro">
-                {entry.failureKind.replace(/_/g, ' ')}
               </Badge>
             )}
           </div>
@@ -689,6 +692,11 @@ const ResponseMessage = memo(function ResponseMessage({
         <div className="dy-command-message-identity">
           <div className="dy-command-message-title-row">
             <span className="dy-command-agent-name" title={displayName}>{displayName}</span>
+            {!entry.streaming && entry.failureKind && !entry.ok && (
+              <Badge className="dy-command-message-chip is-warning" title={entry.failureKind} tone="warning" size="micro">
+                {entry.failureKind.replace(/_/g, ' ')}
+              </Badge>
+            )}
             {entry.transport === 'command-console-queue' && !entry.streaming && (
               <span className="dy-command-agent-role">System queue notice</span>
             )}
@@ -698,6 +706,9 @@ const ResponseMessage = memo(function ResponseMessage({
               <span className="dy-command-agent-role" title={displayRole}>{displayRole}</span>
             </p>
           )}
+        </div>
+        <div className="dy-command-message-runtime">
+          <time className="dy-chat-reply-time" dateTime={replyTime} title={messageTimestampTitle(replyTime)}>{messageClock(replyTime)}</time>
         </div>
       </div>
 
@@ -729,7 +740,7 @@ const ResponseMessage = memo(function ResponseMessage({
       ) : !entry.streaming && !entry.ok && (
         <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
           <span className="h-1 w-1 rounded-full bg-slate-600" />
-          {entry.ok ? 'No output' : 'Request failed'}
+          Request failed
         </div>
       )}
 
@@ -981,6 +992,8 @@ const ResponseMessages = memo(function ResponseMessages({
 })
 
 interface AgentResponseConsoleProps {
+  helperDraft?: string
+  onDraftConsumed?: (value: string) => void
   onOpenNavigation?: () => void
   navigationOpen?: boolean
   gatewayStarting?: boolean
@@ -1033,12 +1046,27 @@ function VoiceErrorNotice({ message, onDismiss, onOpenPermissions }: { message: 
   )
 }
 
-export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
+const ChannelTraffic = lazy(() => import('./GatewayActivityCard').then(module => ({ default: module.GatewayActivityCard })))
+
+function updateHistoryEdges(list: HTMLElement) {
+  const remaining = list.scrollHeight - list.clientHeight - list.scrollTop
+  list.toggleAttribute('data-fade-start', list.scrollTop > 1)
+  list.toggleAttribute('data-fade-end', remaining > 1)
+}
+
+export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
   const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
   const [historySearchOpen, setHistorySearchOpen] = useState(false)
   const [isFullScreen, setIsFullScreen] = useState(false)
+  const compactChat = useCompactChatLayout()
+  const [compactPanel, setCompactPanel] = useState<'agents' | 'tools' | null>(null)
+  const compactToggleRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    if (!compactChat || !isActive) setCompactPanel(null)
+  }, [compactChat, isActive])
+  const [channelsOpen, setChannelsOpen] = useState(false)
   const [modelSelectorAgentId, setModelSelectorAgentId] = useState('')
   const modelSelectorAnchorRef = useRef<HTMLButtonElement | null>(null)
   const modelSelectorId = useId()
@@ -1367,6 +1395,14 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     textarea.focus({ preventScroll: true })
     textarea.setSelectionRange(caret, caret)
   }, [prompt])
+  useLayoutEffect(() => {
+    if (!isActive || !helperDraft) return
+    const value = prompt.trim() ? [prompt, helperDraft].join('\n\n') : helperDraft
+    promptHistoryRef.current = null
+    pendingPromptCaret.current = value.length
+    setPrompt(value)
+    onDraftConsumed?.('')
+  }, [helperDraft, isActive, onDraftConsumed, prompt, setPrompt])
   const restorePromptHistoryEntry = (value: string) => {
     pendingPromptCaret.current = value.length
     setPrompt(value)
@@ -1581,6 +1617,25 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const chatAgentSelectionValue = selectedTargets.length === 1
     ? selectedTargets[0].id
     : selectedTargets.length > 1 ? '__multiple__' : '__party__'
+
+  // Reveal the chosen recipient without scrolling the conversation or moving keyboard focus.
+  useLayoutEffect(() => {
+    if (!isActive) return
+    const profiles = consoleRootRef.current?.querySelector<HTMLElement>('.dy-chat-profiles')
+    const selected = profiles?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!profiles || !selected) return
+    const reveal = () => {
+      const rail = profiles.getBoundingClientRect()
+      const button = selected.getBoundingClientRect()
+      if (button.left < rail.left) profiles.scrollLeft += button.left - rail.left - 4
+      else if (button.right > rail.right) profiles.scrollLeft += button.right - rail.right + 4
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(profiles)
+    return () => observer.disconnect()
+  }, [isActive, isFullScreen, chatAgentSelectionValue, agents.length, compactPanel])
+
   const chatSettingsAgent = selectedTargets.length === 1
     ? selectedTargets[0]
     : armedTargets.length === 1 ? armedTargets[0] : null
@@ -1592,13 +1647,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const allTargetsBusy = armedTargets.length > 0 && runnableArmedTargets.length === 0
   const hardBlockedSendReason = useMemo(() => {
     return targetCount === 0
-      ? 'Select an agent for Agent Chat or add one to the active party.'
+      ? 'Choose an agent to start chatting.'
       : ''
   }, [targetCount])
   const queuedSendReason = useMemo(() => {
     if (hardBlockedSendReason || !allTargetsBusy) return ''
     if (armedTargets.length === 1) return agentBusyMessage(armedTargets[0])
-    return 'Every addressed agent is already running. Send now to queue this turn until lanes are free.'
+    return 'All selected agents are busy. Send to queue a follow-up.'
   }, [allTargetsBusy, armedTargets, hardBlockedSendReason])
   const voiceBusy = voicePhase !== 'idle'
   const canSend = Boolean(prompt.trim() || uploadedAttachments.length) && !isUploading && !voiceBusy && !hardBlockedSendReason
@@ -1814,8 +1869,12 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
     const list = listRef.current
     if (!list || typeof ResizeObserver === 'undefined') return
 
-    const followRenderedContent = () => followToLatest()
+    const followRenderedContent = () => {
+      updateHistoryEdges(list)
+      followToLatest()
+    }
     const resizeObserver = new ResizeObserver(followRenderedContent)
+    resizeObserver.observe(list)
     for (const child of Array.from(list.children)) resizeObserver.observe(child)
 
     const mutationObserver = new MutationObserver((records) => {
@@ -1836,7 +1895,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       mutationObserver.disconnect()
       resizeObserver.disconnect()
     }
-  }, [followToLatest])
+  }, [followToLatest, isFullScreen])
 
   useEffect(() => () => {
     if (userScrollIdleTimerRef.current !== null) window.clearTimeout(userScrollIdleTimerRef.current)
@@ -1846,6 +1905,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const handleMessageScroll = useCallback(() => {
     const list = listRef.current
     if (!list) return
+    updateHistoryEdges(list)
     const distanceFromBottom = list.scrollHeight - list.scrollTop - list.clientHeight
     const expectedProgrammaticTop = programmaticScrollTopRef.current
     if (expectedProgrammaticTop !== null && Math.abs(list.scrollTop - expectedProgrammaticTop) <= 1) {
@@ -1951,7 +2011,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
 
   useLayoutEffect(() => {
     resizeComposerTextarea()
-  }, [prompt, composerPlaceholder, isActive, isFullScreen, resizeComposerTextarea])
+  }, [prompt, composerPlaceholder, isActive, isFullScreen, compactChat, compactPanel, resizeComposerTextarea])
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -2724,12 +2784,23 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   const fullScreenPortalRoot = isFullScreen && typeof document !== 'undefined'
     ? document.body
     : null
+  const mobileTitle = chatSettingsAgent?.name || (targetCount ? `${selectedTargets.length ? 'Group' : 'Active party'} · ${targetCount}` : 'Choose an agent')
+  const openComposer = () => {
+    setCompactPanel(null)
+    textareaRef.current?.focus({ preventScroll: true })
+  }
+  const toggleCompactPanel = (panel: 'agents' | 'tools', trigger: HTMLButtonElement) => {
+    compactToggleRef.current = trigger
+    setCompactPanel(current => current === panel ? null : panel)
+  }
+  const showVoiceShortcut = compactChat && !prompt.trim() && !uploadedAttachments.length && !isUploading && targetCount > 0 && selectedTargets.length <= 1
   const consolePanel = (
     <section
       ref={consoleRootRef}
       data-dui-panel="command-console"
       data-chat-panel="true"
       data-chat-design="modern"
+      data-compact-panel={compactChat ? compactPanel || 'closed' : undefined}
       data-chat-fullscreen={isFullScreen ? 'true' : 'false'}
       role={isFullScreen ? 'dialog' : undefined}
       aria-modal={isFullScreen || undefined}
@@ -2747,6 +2818,13 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}
       onKeyDown={(event) => {
+        if (event.key === 'Escape' && compactPanel && !historySearchOpen && !modelSelectorOpen) {
+          event.preventDefault()
+          event.stopPropagation()
+          setCompactPanel(null)
+          compactToggleRef.current?.focus({ preventScroll: true })
+          return
+        }
         if (!responses.length || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
           event.preventDefault()
@@ -2761,6 +2839,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px" />
         <div className="dy-command-console__header-inner">
           <div className="dy-command-console__title-row min-w-0">
+            {compactChat && isFullScreen && <button type="button" aria-label="Exit full-screen chat" onClick={() => setIsFullScreen(false)}>
+              <CaretLeftIcon size={21} weight="bold" />
+            </button>}
             {onOpenNavigation && !isFullScreen && <IconButton
               className="dy-command-console__navigation-toggle"
               onClick={onOpenNavigation}
@@ -2770,9 +2851,19 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               aria-haspopup="dialog"
               variant="quiet"
               size="compact"
-              icon={<ListIcon className="dy-phosphor" aria-hidden="true" />}
+              icon={<CaretLeftIcon size={21} weight="bold" aria-hidden="true" />}
             />}
             <GatewayStartupIndicator active={gatewayStarting} inline />
+            {compactChat && <>
+              <button type="button" className="dy-compact-recipient" aria-expanded={compactPanel === 'agents'}
+                aria-controls="chat-agent-profiles" onClick={event => toggleCompactPanel('agents', event.currentTarget)}>
+                <strong>{mobileTitle}</strong>
+                <span title={streamTitle}><i data-state={clawTalkStreamHealth.state} />{composerModelAgent ? activeModelLabel + ' · ' : ''}{streamLabel[clawTalkStreamHealth.state]}</span>
+              </button>
+              <button type="button" aria-label="Compose message" title="Compose message" onClick={openComposer}><NotePencilIcon size={21} weight="bold" /></button>
+              <button type="button" aria-label="Chat options" title="Chat options" aria-controls="chat-tools" aria-expanded={compactPanel === 'tools'}
+                onClick={event => toggleCompactPanel('tools', event.currentTarget)}><DotsThreeIcon size={25} weight="bold" /></button>
+            </>}
             <span className="dy-command-console__mark" aria-hidden="true">
               <svg
                 className="dy-command-console__mark-icon"
@@ -2808,7 +2899,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               </div>
             </div>
           </div>
-          <div className="dy-command-console__action-stack">
+          <div id="chat-tools" className="dy-command-console__action-stack">
             <div className="dy-command-console__meta" role="group" aria-label="Conversation actions">
               <button
                 type="button"
@@ -2830,12 +2921,23 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 onChange={(event) => {
                   if (event.currentTarget.value === '__party__') clearSelectedAgents()
                   else if (event.currentTarget.value !== '__multiple__') selectAgent(event.currentTarget.value)
+                  if (compactChat) setCompactPanel(null)
                 }}
               >
                 {selectedTargets.length > 1 && <option value="__multiple__" disabled>Multiple agents selected</option>}
                 <option value="__party__">Active party ({partyTargetIds.length})</option>
                 {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
               </select>
+              <IconButton
+                onClick={() => setChannelsOpen(true)}
+                className="dy-command-console__action"
+                aria-label="Open channel activity"
+                title="Channel activity · Telegram and other channels"
+                aria-haspopup="dialog"
+                variant="quiet"
+                size="compact"
+                icon={<PaperPlaneTiltIcon className="dy-phosphor" aria-hidden="true" />}
+              />
               <IconButton
                 onClick={() => { if (chatSettingsAgent) openAgentEditor(chatSettingsAgent.id) }}
                 data-agent-editor-trigger="true"
@@ -2877,6 +2979,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                   if (!isFullScreen) {
                     fullScreenReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
                   }
+                  setCompactPanel(null)
                   setIsFullScreen((current) => !current)
                 }}
                 className="dy-command-console__action dy-command-console__fullscreen"
@@ -2910,7 +3013,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
         </div>
       </div>
 
-      <nav className="dy-chat-profiles" aria-label="Choose a conversation">
+      <nav id="chat-agent-profiles" className="dy-chat-profiles" aria-label="Choose a conversation">
         <button
           type="button"
           className="dy-chat-profile dy-chat-profile--party"
@@ -2923,7 +3026,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
           onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
           onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
           onDragStart={(event) => event.preventDefault()}
-          onClick={() => { clearSelectedAgents(); setChatRemovedPartyIds([]) }}
+          onClick={() => { clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
         >
           <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
             <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
@@ -2950,7 +3053,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
               onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
               onDragStart={(event) => event.preventDefault()}
-              onClick={() => selectAgent(agent.id)}
+              onClick={() => { selectAgent(agent.id); setCompactPanel(null) }}
             >
               <span className="dy-chat-profile__avatar" aria-hidden="true">
                 {portraitSrc && !portraitFailed
@@ -3066,7 +3169,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                   aria-live="polite"
                   aria-label={`${runningSurfaceCount} Command Console run${runningSurfaceCount === 1 ? '' : 's'} running`}
                 >
-                  {runningSurfaceCount} Command Console run{runningSurfaceCount === 1 ? '' : 's'} running
+                  {runningSurfaceCount} run{runningSurfaceCount === 1 ? '' : 's'} running
                 </span>
                 <Button
                   className="dy-command-stop-run"
@@ -3283,12 +3386,15 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">
               {targetCount === 1
-                ? `What should ${armedTargets[0].name} build?`
-                : targetCount > 1 ? 'What should we build together?' : 'What can I help with?'}
+                ? `How can ${armedTargets[0].name} help?`
+                : targetCount > 1 ? 'How can the team help?' : 'What can I help with?'}
             </p>
             {targetCount === 0 && <Button variant="quiet" size="compact" onClick={() => {
               const firstProfile = consoleRootRef.current?.querySelector<HTMLButtonElement>('.dy-chat-profile:not(.dy-chat-profile--party)')
-              if (firstProfile) firstProfile.focus({ preventScroll: true })
+              if (firstProfile && compactChat) {
+                setCompactPanel('agents')
+                window.requestAnimationFrame(() => firstProfile.focus({ preventScroll: true }))
+              } else if (firstProfile) firstProfile.focus({ preventScroll: true })
               else useNexusStore.getState().setTab('agents')
             }}>Choose an agent</Button>}
           </div>
@@ -3387,7 +3493,7 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
               <span className="dy-command-upload-size" title={`${uploadedAttachment.file.name} · ${formatFileSize(uploadedAttachment.file.size)}`}>
                 {formatFileSize(uploadedAttachment.file.size)}{uploadedAttachment.uploaded ? ' · Uploaded' : ''}
               </span>
-              {(uploadedAttachment.uploaded?.delivery === 'workspace' || uploadedAttachment.file.size > (uploadedAttachment.kind === 'image' ? 6 : 20) * 1024 * 1024) && <span className="max-w-56 text-xs text-amber-200">Exceeds the inline limit. The agent will need file-reading tools to open the saved file.</span>}
+              {(uploadedAttachment.uploaded?.delivery === 'workspace' || uploadedAttachment.file.size > (uploadedAttachment.kind === 'image' ? 6 : 20) * 1024 * 1024) && <span className="max-w-56 text-xs text-amber-200">Saved to workspace. Requires file access.</span>}
               {uploadedAttachment.error && <div className="max-w-56 text-xs text-rose-200" role="alert">Upload failed. <button type="button" disabled={isUploading} onClick={() => void retryAttachment(uploadedAttachment)} className="underline">Retry upload</button></div>}
             </div>
           ))}</div></section>}
@@ -3427,7 +3533,8 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                   if (!e.repeat) void handleSend()
                 }
               }}
-              placeholder={composerPlaceholder}
+              onFocus={() => setCompactPanel(null)}
+              placeholder={compactChat && chatSettingsAgent && !queuedSendReason ? `Message ${chatSettingsAgent.name}…` : composerPlaceholder}
               rows={1}
               data-run-status={hardBlockedSendReason ? 'blocked' : queuedSendReason ? 'queued' : chatBusyAgents.length ? 'active' : 'idle'}
               className="dy-command-textarea w-full resize-none outline-none"
@@ -3517,8 +3624,17 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                 )}
               />
 
-              {/* Send button */}
-              <IconButton
+              {showVoiceShortcut ? (
+                <button type="button" className="dy-compact-talk" aria-label={`Hold to speak to ${mobileTitle}. Release to send.`}
+                  title="Hold to speak · release to send"
+                  onPointerDown={event => beginProfileVoiceHold(event, { kind: selectedTargets.length ? 'agent' : 'party', agentIds: armedTargets.map(agent => agent.id) })}
+                  onPointerUp={event => endProfileVoiceHold(event.pointerId)}
+                  onPointerCancel={event => cancelProfileVoiceHold(event.pointerId)}
+                  onLostPointerCapture={event => cancelProfileVoiceHold(event.pointerId)}
+                  onClick={() => { if (!voiceBusy) settleVoiceStatus('Hold to speak. Release to send.') }}>
+                  <WaveformIcon size={21} weight="bold" aria-hidden="true" />
+                </button>
+              ) : <IconButton
                 aria-label="Send message"
                 disabled={!canSend}
                 onClick={() => void handleSend()}
@@ -3529,9 +3645,9 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
                     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4 31.4" strokeLinecap="round" />
                   </svg>
                 ) : (
-                  <PaperPlaneRightIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />
+                  compactChat ? <ArrowUpIcon size={19} weight="bold" aria-hidden="true" /> : <PaperPlaneRightIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />
                 )}
-              />
+              />}
             </div>
           </div>
         </div>
@@ -3541,6 +3657,11 @@ export function AgentResponseConsole({ quickLinksOpen, onToggleQuickLinks, isAct
   )
   return <>
     {fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel}
+    {channelsOpen && <Dialog open title="Channel activity" className="dy-chat-channels" onClose={() => setChannelsOpen(false)}>
+      <div className="gw-gateway-panel">
+        <Suspense fallback={<p role="status">Loading activity…</p>}><ChannelTraffic activity={undefined} /></Suspense>
+      </div>
+    </Dialog>}
     {modelSelectorOpen && composerModelAgent && modelSelectorAnchorRef.current && <ChatModelMenu
       id={modelSelectorId}
       anchor={modelSelectorAnchorRef.current}

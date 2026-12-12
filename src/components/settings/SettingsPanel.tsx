@@ -1438,16 +1438,16 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           <div>
             <span>Signed in as</span>
             <strong>{license?.email || 'Account email unavailable'}</strong>
-            <small>{account?.googleLinked ? 'Google sign-in linked' : account?.hasPassword ? 'Automnia password enabled' : account ? 'Google connection required for password setup' : 'Account security details loading'}</small>
+            <small>{account?.googleLinked ? 'Google sign-in linked' : account?.hasPassword ? 'Automnia password enabled' : account ? 'Google connection required for password setup' : 'Checking sign-in…'}</small>
           </div>
           <div data-tone={license?.active ? 'active' : 'inactive'}>
             <span>Account access</span>
             <strong>{license?.active ? `Active · ${entitlement.tierLabel}` : 'Not active'}</strong>
-            <small>{license?.active ? 'Ready to use' : 'Choose a plan to get started'}</small>
+            {!license?.active && <small>Choose a plan to get started</small>}
           </div>
         </div>
         <div className="dui-settings-account-overview">
-          <SettingsCard className="dui-settings-account-card dui-settings-account-profile" title="Profile & sign-in" description="Manage your picture, email and password.">
+          <SettingsCard className="dui-settings-account-card dui-settings-account-profile" title="Profile & sign-in">
             <UserProfilePictureSettings
               identity={resolveUserProfileIdentity(account, license?.email)}
               name={account?.email || license?.email}
@@ -1463,7 +1463,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
                 </h4>
                 <p>
                   {checking || !account
-                    ? 'Loading whether this account already has a password…'
+                    ? 'Checking password…'
                     : account.hasPassword
                       ? account.googleLinked
                         ? 'You can sign in with Google or your Automnia password. Enter your current password below only if you want to change it.'
@@ -1500,15 +1500,13 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
               {passwordChangeError && <p className="dui-settings-account-password__error" role="alert">{passwordChangeError}</p>}
             </div>
           </SettingsCard>
-          <SettingsCard className="dui-settings-account-card dui-settings-account-plans" title="Starter and Pro" description="Compare the options available to you.">
+          <SettingsCard className="dui-settings-account-card dui-settings-account-plans" title="Starter and Pro">
             <section className="dui-plan-catalog" aria-label="Starter and Pro comparison">
               <article className={`dui-plan-card${isCurrentStarterPlan ? ' is-current' : ''}`}>
                 <div className="dui-plan-card__head">
-                  <div><span>STARTER</span><h4>Build your momentum</h4></div>
-                  {isCurrentStarterPlan && <b>Selected</b>}
+                  <h4>Starter</h4>
                 </div>
                 <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, '')} <small>credits</small></strong>
-                <p>Everything you need to explore, build, and run core Automnia workflows.</p>
                 <ul>
                   <li>Ready-to-use AI</li>
                   <li>Essential agents and workflows</li>
@@ -1519,23 +1517,21 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
               </article>
               <article className={`dui-plan-card is-pro${isCurrentProPlan ? ' is-current' : ''}`}>
                 <div className="dui-plan-card__head">
-                  <div><span>MOST CAPABLE</span><h4>Pro</h4></div>
-                  {isCurrentProPlan ? <b>Selected</b> : <b>Full access</b>}
+                  <h4>Pro</h4>
                 </div>
                 <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_PRO_TOKENS, '')} <small>credits</small></strong>
-                <p>Get full access and the flexibility to use your own AI provider.</p>
                 <ul>
                   <li>Everything in Starter</li>
-                  <li>Swift, Balanced, Pro, and Frontier Automnia models</li>
+                  <li>Swift, Balanced, Pro and Frontier</li>
                   <li>Use your own AI provider</li>
-                  <li>Choose which service is used first</li>
+                  <li>Choose service priority</li>
                 </ul>
                 <button type="button" onClick={() => { if (!isCurrentProPlan) void openCheckout() }} disabled={isCurrentProPlan || checkoutBusy}>{isCurrentProPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Upgrade to Pro'}</button>
               </article>
             </section>
           </SettingsCard>
         </div>
-        <SettingsCard className="dui-settings-account-billing" title="Usage & credits" description="Choose your AI service and check your Automnia credits.">
+        <SettingsCard className="dui-settings-account-billing" title="Usage & credits">
           <div className="dui-settings-account-fields">
             <Field label="AI service" hint={usagePriorityLocked ? 'Starter uses Automnia credits.' : hostedCredits || isByok ? 'Choose Automnia credits, or add your connected provider.' : 'Choose a plan to start using Automnia.'}>
               <select
@@ -1685,6 +1681,11 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     <section ref={settingsRoot} data-dui-panel="settings" data-ui-revision="settings-v2" className="dui-settings-panel dui-settings-redesign dui-settings-polished">
       <header className="dui-settings-topbar">
         <div><h2>Preferences</h2></div>
+        <select className="dui-settings-compact-nav" aria-label="Settings category" value={normalizedSearch ? '' : activeSection}
+          onChange={event => { setActiveSection(event.target.value as SettingsSectionId); setSearchQuery('') }}>
+          {normalizedSearch && <option value="" disabled>Search results</option>}
+          {SETTINGS_SECTIONS.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
+        </select>
         <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
       </header>
 

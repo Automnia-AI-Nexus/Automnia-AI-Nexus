@@ -49,11 +49,11 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"][data-recr
   & .dui-recruit-body { display: grid !important; flex: 1 1 0 !important; grid-template-columns: minmax(0, 1fr) 256px !important; align-items: start !important; gap: 24px !important; padding: 24px !important; scroll-padding-block: 20px; scrollbar-gutter: stable; }
   & :is(.dui-recruit-wizard, .dui-recruit-step-window, .dui-recruit-step-content) { display: block !important; min-width: 0 !important; min-height: 0 !important; width: 100% !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important; }
   & .dui-recruit-step-window { animation: recruit-guided-enter 180ms ease-out both; }
-  & .dui-recruit-step-intro { display: block !important; margin: 0 0 22px !important; padding: 0 !important; min-height: 0 !important; }
-  & .dui-recruit-step-intro > span { display: block !important; color: var(--recruit-accent) !important; font-size: 10px !important; font-weight: 600 !important; letter-spacing: .12em !important; margin-bottom: 10px !important; }
-  & .dui-recruit-step-intro h3 { max-width: 100% !important; margin: 0 0 10px !important; font-size: clamp(24px, 2.5vw, 30px) !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -.035em !important; overflow-wrap: anywhere; }
+  & .dui-recruit-body:has(.dui-recruit-wizard[data-step="4"]) { grid-template-columns: minmax(0, 1fr) !important; }
+  & .dui-recruit-step-intro { display: flex !important; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 14px !important; padding: 0 !important; min-height: 0 !important; }
+  & .dui-recruit-step-intro > span { display: block !important; color: var(--recruit-accent) !important; font-size: 10px !important; font-weight: 600 !important; white-space: nowrap; letter-spacing: .04em !important; margin: 0 !important; }
+  & .dui-recruit-step-intro h3 { max-width: 100% !important; margin: 0 !important; font-size: clamp(21px, 2vw, 25px) !important; font-weight: 600 !important; line-height: 1.25 !important; letter-spacing: -.035em !important; overflow-wrap: anywhere; }
   & .dui-recruit-step-intro h3:focus { outline: none; }
-  & .dui-recruit-step-intro p { min-height: 42px !important; max-width: 62ch !important; margin: 0 !important; color: var(--recruit-muted) !important; font-size: 13px !important; font-weight: 400 !important; line-height: 1.65 !important; }
   & :is(.dui-recruit-section, .dui-recruit-template-panel, .dui-recruit-review-overview) { padding: 18px !important; margin: 0 0 16px !important; border: 1px solid var(--recruit-line) !important; border-radius: 10px !important; background: var(--recruit-surface) !important; box-shadow: none !important; }
   & .dui-recruit-section-head { margin: 0 0 15px !important; padding: 0 !important; min-height: 25px !important; border: 0 !important; gap: 9px !important; }
   & .dui-recruit-section-head h3 { font-size: 14px !important; font-weight: 600 !important; }
@@ -138,9 +138,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"][data-recr
   & .dui-recruit-guide dt { color: var(--recruit-muted); flex: none; }
   & .dui-recruit-guide dd { margin: 0; color: var(--recruit-text-soft); text-align: end; overflow-wrap: anywhere; }
   & .dui-recruit-guide__hint { display: flex; align-items: start; gap: 8px; padding-top: 16px; }
-  & .dui-recruit-guide__hint > svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--recruit-accent); }
-  & .dui-recruit-guide__hint p { margin: 0; min-height: 78px; color: var(--recruit-muted); font-size: 11px; line-height: 1.7; }
-  & .dui-recruit-guide__draft { display: block; padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--recruit-line); color: var(--recruit-muted); font-size: 10px; line-height: 1.6; }
   & .dui-recruit-guide-caret { display: none; }
   & .dui-recruit-guide-caret[data-typing="true"] { display: inline-block; width: 1px; height: 1em; margin-left: 2px; background: var(--recruit-accent); vertical-align: -.12em; animation: recruit-guided-caret 850ms steps(2, end) infinite; }
 
@@ -155,10 +152,11 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"][data-recr
   & .dui-recruit-category-chips button[data-active="true"] { background: #a8dcca10 !important; border-color: #a8dcca70 !important; color: var(--recruit-accent) !important; }
   & .dui-recruit-category-chips button small { color: inherit !important; font-size: 9px !important; opacity: .7 !important; }
   & .dui-recruit-template-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
-  & .dui-recruit-template-card { position: relative; padding: 13px !important; min-height: 106px !important; border-radius: 8px !important; border: 1px solid var(--recruit-line) !important; border-left: 1px solid var(--recruit-line) !important; background: transparent !important; box-shadow: none !important; transition: border-color 160ms ease, background 160ms ease !important; }
+  & .dui-recruit-template-card { position: relative; padding: 13px !important; min-height: 82px !important; border-radius: 8px !important; border: 1px solid var(--recruit-line) !important; border-left: 1px solid var(--recruit-line) !important; background: transparent !important; box-shadow: none !important; transition: border-color 160ms ease, background 160ms ease !important; }
   & .dui-recruit-template-card:is(:hover, [data-active="true"]) { border-color: #a8dcca75 !important; background: #a8dcca09 !important; box-shadow: none !important; }
   & .dui-recruit-template-card strong { color: var(--recruit-text) !important; font-size: 12px !important; font-weight: 500 !important; }
   & .dui-recruit-template-card :is(small, span) { color: var(--recruit-muted) !important; font-size: 10px !important; line-height: 1.6 !important; }
+  & .dui-recruit-template-card > span { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   & .dui-recruit-template-card-blank { min-height: 70px !important; }
   & .dui-recruit-template-preview { margin-top: 12px !important; padding: 15px !important; border: 1px solid #a8dcca40 !important; border-left: 2px solid var(--recruit-accent) !important; border-radius: 8px !important; background: #a8dcca06 !important; }
   & .dui-recruit-template-preview strong { font-size: 13px !important; }
@@ -265,8 +263,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"][data-recr
   & .dui-recruit-portrait-preview > span { display: grid !important; place-items: center; width: 100%; height: 100%; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   & .dui-recruit-portrait-preview > span::before, & .dui-recruit-portrait-preview > span::after { display: none !important; }
   & :is(.dui-recruit-guide, .dui-recruit-advanced) { border-radius: 9px !important; }
-  & .dui-recruit-guide__avatar { border-radius: 10px !important; }
-  & .dui-recruit-guide__hint > svg, & .dui-recruit-advanced > summary > svg, & .dui-recruit-model-options-toggle > svg { fill: none !important; stroke: currentColor !important; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  & .dui-recruit-guide__avatar { border-radius: 50% !important; }
   & .dui-recruit-field > small, & .dui-recruit-template-card :is(small, span) { font-weight: 400 !important; }
 }
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] [data-dui-modal="recruit-agent"][data-recruit-design="guided"] *,

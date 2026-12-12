@@ -92,7 +92,7 @@ export function ProviderModelReadinessView({
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">Model compatibility</p>
           <h4 id="provider-model-readiness-title" className="mt-1 text-sm font-semibold text-slate-100">{providerLabel} readiness</h4>
-          <p className="mt-1 text-xs leading-5 text-slate-400">Check authentication, catalog freshness, and advertised model capabilities. Readiness checks never run a model.</p>
+          <p className="mt-1 text-xs leading-5 text-slate-400">Refreshing the catalog does not run a model.</p>
         </div>
         <button type="button" onClick={onRefresh} disabled={loading || refreshing} className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-white/15 bg-white/[0.04] px-3 text-[11px] font-semibold text-slate-200 hover:bg-white/[0.08] disabled:cursor-wait disabled:opacity-50">
           {refreshing ? 'Refreshing catalog…' : loading ? 'Checking…' : 'Refresh catalog'}
@@ -113,13 +113,13 @@ export function ProviderModelReadinessView({
           </dd>
         </div>
         <div className="rounded-xl border border-white/[0.08] bg-slate-950/35 px-3 py-2.5">
-          <dt className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Last catalog discovery</dt>
+          <dt className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Last refresh</dt>
           <dd className="mt-1 text-xs font-medium text-slate-200">
             {catalog ? `${displayDate(catalog.verifiedAt)} · ${catalog.modelCount} model${catalog.modelCount === 1 ? '' : 's'}${catalog.stale ? ' · stale' : ''}` : checkingCatalog ? 'Checking catalog…' : 'No snapshot'}
           </dd>
         </div>
         <div className="rounded-xl border border-white/[0.08] bg-slate-950/35 px-3 py-2.5">
-          <dt className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Advertised capabilities</dt>
+          <dt className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Model features</dt>
           <dd className="mt-1 text-xs leading-5 text-slate-200">
             {summary
               ? `Input: ${summary.modalities} · Output: ${summary.outputModalities}. ${summary.capabilities.reasoningModelCount} reasoning, ${summary.capabilities.toolCapableModelCount} tool-capable, ${summary.capabilities.contextWindowModelCount} with context metadata.`
@@ -137,7 +137,7 @@ export function ProviderModelReadinessView({
       {models.length ? (
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
           <label className="min-w-0 flex-1 text-[10px] font-semibold text-slate-400">
-            Model from the discovered catalog
+            Model
             <select value={selectedModelId} onChange={(event) => onSelectModel(event.target.value)} disabled={loading || refreshing || probing} className="mt-1.5 min-h-10 w-full rounded-lg border border-white/[0.12] bg-slate-950/70 px-3 text-xs text-slate-100 outline-none focus:border-cyan-200/40 disabled:opacity-50">
               {models.map((model) => <option key={model.id} value={model.id}>{model.name ? `${model.name} · ${model.id}` : model.id}</option>)}
             </select>
@@ -148,7 +148,7 @@ export function ProviderModelReadinessView({
         </div>
       ) : (
         <p className="mt-4 rounded-lg border border-white/[0.08] bg-slate-950/35 px-3 py-2.5 text-[11px] leading-5 text-slate-400">
-          {loading || refreshing ? 'Loading the provider catalog…' : 'No discovered models yet. Refresh the catalog after connecting provider authentication.'}
+          {loading || refreshing ? 'Loading the provider catalog…' : 'Connect your account, then refresh the catalog.'}
         </p>
       )}
 

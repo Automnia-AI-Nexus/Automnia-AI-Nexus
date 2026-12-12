@@ -47,6 +47,7 @@ const normalized = source.flatMap((candidate) => {
     kind,
     permanentAccess: !hasProSubscriptionTerms({ tier, mode, planPriceCents })
       && (candidate.permanentAccess === true || mode === 'byok' || hasPermanentTierAccess(tier)),
+    ...(Number.isSafeInteger(candidate.trialTokens) && candidate.trialTokens > 0 ? { trialTokens: candidate.trialTokens } : {}),
     trialDays: Number.isInteger(Number(candidate.trialDays)) && Number(candidate.trialDays) > 0 ? Number(candidate.trialDays) : 0,
     productIds: ids('productIds'),
     variantIds: ids('variantIds'),

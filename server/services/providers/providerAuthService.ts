@@ -37,6 +37,7 @@ export type LocalOAuthCredential = {
 }
 
 export type LocalProviderAuth = {
+  projectId?: string
   mode?: AuthMode
   apiKey?: string
   oauth?: LocalOAuthCredential
@@ -831,6 +832,17 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     const oauthProvider = provider === 'google-vertex' ? 'google' : provider
     await ensureLocalAuthStoreLoaded()
     const existing = localAuthStore.providers[oauthProvider]?.oauth || localOAuthFromMainAuthProfile(oauthProvider) || undefined
+    if (provider === 'google-vertex' && !isOAuthCredentialUsable(existing)) {
+      // ADC and Cloud CLI logins have no OAuth profile to edit. Keep the
+      // project in Automnia without modifying the user's gcloud defaults.
+      const projectId = settings.projectId?.trim()
+      if (!projectId || !/^[a-zA-Z0-9][a-zA-Z0-9.:-]*$/.test(projectId)) throw new Error('Enter a valid project ID.')
+      const updated = { ...localAuthStore.providers[provider], projectId }
+      await saveLocalAuthStore({ providers: { ...localAuthStore.providers, [provider]: updated } })
+      localAuthStore.providers[provider] = updated
+      options.invalidateAvailableModelsForAuthChange()
+      return
+    }
     if (!isOAuthCredentialUsable(existing)) {
       throw new Error(`No ${oauthProvider} OAuth connection is available to update.`)
     }

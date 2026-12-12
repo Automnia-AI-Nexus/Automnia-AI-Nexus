@@ -26,11 +26,11 @@ export function ChatJumpToLatest({ unread, replyLabel, onJump }: { unread: numbe
   const entrance = useSpring({ from: { opacity: 0, y: 6 }, to: { opacity: 1, y: 0 }, immediate: reduced, config: { tension: 320, friction: 30, clamp: true } })
   return <animated.div className="dy-command-jump-latest" style={entrance} data-reduced-motion={reduced}>
     {replyLabel && <span className="dy-chat-jump-reply" role="status">{replyLabel}</span>}
-    <Button size="compact" className="dy-command-jump-latest__button" onClick={onJump}
-      aria-label={`Jump to latest messages${unread ? `, ${unread} new` : ''}`}
-      leadingIcon={<ArrowDownIcon weight="bold" className="dy-phosphor" />}>
-      {unread ? `${unread} new` : 'Latest'}
-    </Button>
+    <button type="button" className="dy-command-jump-latest__button" onClick={onJump}
+      title="Jump to latest messages" aria-label={`Jump to latest messages${unread ? `, ${unread} new` : ''}`}>
+      <ArrowDownIcon size={17} weight="bold" aria-hidden="true" />
+      {unread > 0 && <span aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+    </button>
   </animated.div>
 }
 

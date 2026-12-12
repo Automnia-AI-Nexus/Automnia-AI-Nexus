@@ -2870,6 +2870,7 @@ export const useNexusStore = create<NexusState>()(
         resetCommandConsoleRuntimeState()
         consoleClearPromise = (async () => {
           try {
+            const { clearChatActivity } = await import('./chatActivityHistory')
             const result = await clearAgentTurnSessions()
             if (!result.ok) throw new Error(apiErrorMessage(result.error))
             removeCommandConsoleQueueReceipts(responseIds)
@@ -2879,8 +2880,12 @@ export const useNexusStore = create<NexusState>()(
                 ? { activePartyIds: [], confirmedPartyIds: [], selectedAgentId: null, selectedAgentIds: [] }
                 : {}),
             }))
+            // The reset can complete after a new turn has arrived. Clear the
+            // session cache once, even when no transcript rows are mounted.
+            const preserve = new Set(get().agentResponses.map(entry => entry.id))
+            clearChatActivity(undefined, preserve)
             const outcome = { ok: true, message: party ? 'Party and console sessions cleared.' : 'Console responses and AI sessions cleared.' }
-            if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('automnia:console-clear-result', { detail: { ...outcome, party } }))
+            if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('automnia:console-clear-result', { detail: { ...outcome, party, preserve } }))
             return outcome
           } catch (error) {
             const outcome = { ok: false, message: `AI sessions could not be cleared. Your conversation history is preserved. ${redactDiagnosticText(String(error), 180)}` }

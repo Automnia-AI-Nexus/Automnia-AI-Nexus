@@ -1433,7 +1433,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               size="compact"
               leadingIcon={<MonitorTabIcon tab={item} />}
               className={`flex-1 rounded-none px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.14em] transition-all ${tab === item ? 'bg-white/[0.065] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'}`}>
-              {item === 'heartbeat' ? 'calendar' : item}
+              {item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)}
             </Button>
           ))}
           </div>

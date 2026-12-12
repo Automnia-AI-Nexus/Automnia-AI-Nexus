@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
-import { clearChatActivity, readChatActivity, saveChatActivity } from '../../store/chatActivityHistory'
+import { readChatActivity, saveChatActivity } from '../../store/chatActivityHistory'
 import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
 import './agent-conversation-work.css'
 
@@ -39,15 +39,16 @@ export const AgentConversationWork = memo(function AgentConversationWork({ event
     return () => { window.removeEventListener('pagehide', flush); flush() }
   }, [flush, streaming])
   useEffect(() => {
+    if (!streaming) return
     const onClear = (event: Event) => {
-      if (!(event as CustomEvent<{ok?: boolean}>).detail?.ok) return
+      const result = (event as CustomEvent<{ ok?: boolean; preserve?: Set<string> }>).detail
+      if (!result?.ok || result.preserve?.has(latestHistory.current.responseId || '')) return
       // Clearing the conversation must also cancel the unmount flush.
       latestHistory.current = { ...latestHistory.current, events: noEvents }
-      clearChatActivity()
     }
     window.addEventListener('automnia:console-clear-result', onClear)
     return () => window.removeEventListener('automnia:console-clear-result', onClear)
-  }, [])
+  }, [streaming])
   return <div className="dy-conversation-work" data-streaming={streaming}>
     <AgentResponseActivityTimeline
       events={events} progressLines={progressLines} streaming={streaming} writing={writing} agentName={agentName} elapsed={elapsed} details={details}

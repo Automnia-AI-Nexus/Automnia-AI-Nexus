@@ -84,3 +84,10 @@ export function runDates(job: RuntimeCronJob, start: number, end: number): Date[
   }
   return onlyNext
 }
+
+/** Use the rendered order, including both instances of a repeated local hour. */
+export function calendarRange(cells: Date[], start: number, end: number, base: number[], month: boolean, now: number) {
+  const floor = month ? +localDayStart(new Date(now)) : now + 1
+  const range = cells.slice(Math.min(start, end), Math.max(start, end) + 1).map(Number)
+  return [...new Set([...base, ...range])].filter(time => time >= floor).sort((a, b) => a - b)
+}

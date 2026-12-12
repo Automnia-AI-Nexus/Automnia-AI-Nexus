@@ -64,16 +64,34 @@ export function saveChatActivity(responseId: string, agentId: string, events: Ag
   const clean = normalizeEvents(events)
   if (!clean.length) return
   const entries = [...read(storage).filter(entry => entry.responseId !== responseId || entry.agentId !== agentId), { responseId, agentId, events: clean }].slice(-40)
-  let serialized = JSON.stringify(entries)
-  while (serialized.length > maxChars && entries.length > 1) {
-    entries.shift()
-    serialized = JSON.stringify(entries)
+  // Serialize each retained entry once, newest first. A large tool result
+  // must not force up to forty passes over the same megabyte of JSON.
+  const parts: string[] = []
+  let remaining = maxChars - 2
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const part = JSON.stringify(entries[i])
+    if (part.length > remaining) break
+    parts.push(part)
+    remaining -= part.length + 1
   }
-  if (serialized.length > maxChars) return
+  if (!parts.length) return
+  entries.splice(0, entries.length - parts.length)
+  const serialized = '[' + parts.reverse().join(',') + ']'
   try { storage.setItem(key, serialized); parsedHistory.set(storage, { raw: serialized, entries }) } catch { /* Optional history must never block a response. */ }
 }
 
-export function clearChatActivity(storage = sessionStorage()) {
+export function clearChatActivity(storage = sessionStorage(), preserve?: ReadonlySet<string>) {
+  if (storage && preserve?.size) {
+    const entries = read(storage).filter(entry => preserve.has(entry.responseId))
+    if (entries.length) {
+      try {
+        const raw = JSON.stringify(entries)
+        storage.setItem(key, raw)
+        parsedHistory.set(storage, { raw, entries })
+        return
+      } catch { /* If rewriting fails, clear the stale snapshot below. */ }
+    }
+  }
   if (storage) parsedHistory.delete(storage)
   try { storage?.removeItem(key) } catch { /* Storage may be unavailable. */ }
 }

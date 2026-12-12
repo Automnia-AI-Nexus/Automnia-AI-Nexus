@@ -611,3 +611,18 @@ test('blocks unconfigured model providers while allowing configured and optional
     await harness.cleanup()
   }
 })
+
+test('saves an ADC project across restarts without creating a Google login', async () => {
+  const harness = await createHarness()
+  try {
+    await harness.service.updateProviderOAuthSettings('google-vertex', { projectId: ' example-project ' })
+    const restarted = await createHarness({ stateStore: harness.stateStore })
+    try {
+      await restarted.service.ensureLocalAuthStoreLoaded()
+      assert.equal(restarted.service.getLocalProviderAuth('google-vertex')?.projectId, 'example-project')
+      assert.equal(restarted.service.getLocalProviderOAuth('google'), undefined)
+      assert.equal(restarted.service.providerAuthStatus('google-vertex').configured, false)
+      await assert.rejects(restarted.service.updateProviderOAuthSettings('google-vertex', { projectId: 'not a project' }))
+    } finally { await restarted.cleanup() }
+  } finally { await harness.cleanup() }
+})

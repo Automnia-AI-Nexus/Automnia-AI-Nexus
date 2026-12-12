@@ -38,6 +38,12 @@ export function applyToolSurfaceDefaults(config: { tools?: { toolSearch?: ToolSe
   config.tools.toolSearch = resolveAutomniaToolSearch(config.tools.toolSearch)
 }
 
+// Full access is a Gateway-wide grant. Remove model-tool restrictions that
+// otherwise keep agent sessions from managing shared automation jobs.
+export function applyGatewayWideFullToolAccess(config: { tools?: object }) {
+  if (config.tools) delete (config.tools as { gatewayPolicy?: unknown }).gatewayPolicy
+}
+
 // The safe starting surface for a newly recruited or restricted agent. The
 // operator can replace this list in Permissions; it is never re-applied once
 // an explicit allow/deny policy exists.

@@ -70,7 +70,11 @@ async function inspectRichChat(window, { viewport, outputDir }) {
     const step = timeline.querySelector('details.dy-work-step')
     if (step) {
       step.querySelector('summary').click()
-      await pause(220)
+      // Capture the expanded content after Electron has painted the disclosure.
+      await until(() => step.querySelector('.dy-work-step__content'))
+      await Promise.allSettled(timeline.getAnimations({ subtree: true })
+        .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+        .map(animation => animation.finished))
       step.scrollIntoView({ block: 'center', behavior: 'instant' })
       console.log('review-steps')
       await pause(300)
