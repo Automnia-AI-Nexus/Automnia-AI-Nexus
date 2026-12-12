@@ -234,9 +234,10 @@ assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImpo
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
 assert.ok(
-  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/170-window-layout.css';",
-  'window geometry must follow the shared workspace theme layers',
+  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/172-desktop-refinement.css';",
+  'desktop refinement must remain the final shared theme layer',
 )
+assert.ok(theme.includes("@import './styles/automnia-theme/167-phosphor-controls.css';"), 'Phosphor controls must remain in the shared theme layers')
 assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
 assert.match(responseActivityTimeline, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/162-agent-response-activity\.css['"]/, 'agent activity styles should load with the deferred chat timeline')
 assert.match(pluginsPanel, /import ['"]\.\.\/\.\.\/styles\/automnia-theme\/166-plugin-professional-layout\.css['"]/, 'professional Plugins styles should load with the lazy Plugins workspace')
