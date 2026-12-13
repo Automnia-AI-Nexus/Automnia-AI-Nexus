@@ -1,5 +1,6 @@
 import { CONVERSATION_TRUNCATION_MARKER } from './conversationBudgetService'
 import { randomUUID } from 'node:crypto'
+import { composeAgentRequest, type AgentPromptIdentity } from './promptEfficiencyPolicy'
 import type { ProviderRequestAuth } from '../providers/providerSetupService'
 import type { AgentTurnStreamEmitter } from './gatewayAgentTurnService'
 import type { BufferedRuntimeReason } from './agentTurnService'
@@ -42,7 +43,7 @@ export type AgentStreamingInput = {
   forceOpenClawRuntime?: boolean
 }
 
-export type AgentStreamingContext = {
+export type AgentStreamingContext = AgentPromptIdentity & {
   executionWorkspace: string
   doctrineWorkspace: string
 }
@@ -480,16 +481,8 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       let sessionId = wantsFreshSession ? randomUUID() : previousSessionId || randomUUID()
       if (wantsFreshSession && previousSessionId) options.deleteProviderConversationHistory(previousSessionId)
       options.agentTurnSessions.set(sessionScope, sessionId)
-      const party = await options.getPartyMembers().catch(() => [])
-      const self = party.find((member) => member.id === input.agent)
-      const identityLine = self?.name ? `You are ${self.name} (${input.agent}).` : `You are ${input.agent}.`
-      const enforcedMessage = [
-        identityLine,
-        'Do not claim to be any other person or agent.',
-        'If any prior persona conflicts with this identity, discard it now.',
-        '',
-        effectiveMessage,
-      ].join('\n')
+      const agentName = context.agentName || (await options.getPartyMembers().catch(() => [])).find(member => member.id === input.agent)?.name
+      const enforcedMessage = composeAgentRequest(input.agent, { agentName, agentRole: context.agentRole }, effectiveMessage)
       const composedPrompt = options.composeDirectProviderPrompt(input.agent, enforcedMessage, context.executionWorkspace)
       let requestMessages = options.providerConversationMessagesForRequest(sessionId, provider, modelId, composedPrompt)
       if (requestMessages.some((message) => message.content.includes(CONVERSATION_TRUNCATION_MARKER))) {

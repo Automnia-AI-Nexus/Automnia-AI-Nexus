@@ -740,3 +740,19 @@ test('ClawTalk routes slash and at commands with the same compact aliases', () =
     prompt: 'answer this once',
   })
 })
+
+test('Telegram injects current Automnia identity once for standard and credits models', () => {
+  const route = new Function(TELEGRAM_AGENT_ROUTING_HELPER + '\nreturn withTelegramAgentRouteContext')()
+  for (const primary of ['google/gemini-test', 'automnia-cloud/gemini-4-neon']) {
+    const agent = { id: 'hn-test', identity: { name: 'Dana', role: 'Developer' }, model: { primary } }
+    const params = { config: { agents: { list: [agent] } }, agentId: agent.id, prompt: 'Find the fault.' }
+    const prompt = route(params)
+    assert.match(prompt, /Dana \(agent id: hn-test\)/)
+    assert.match(prompt, /Assigned role: Developer/)
+    assert.match(prompt, /modified OpenClaw backend/)
+    assert.match(prompt, /retest the original case/)
+    assert.ok(prompt.endsWith('\n\nFind the fault.'))
+    assert.equal(route({ ...params, prompt }), prompt)
+    if (primary.includes('automnia-cloud')) assert.match(prompt, /compact identity .*:\nYou are/)
+  }
+})

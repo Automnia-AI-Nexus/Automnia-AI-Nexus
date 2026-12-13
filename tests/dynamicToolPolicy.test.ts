@@ -1,18 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyToolSurfaceDefaults, BASIC_RESTRICTED_TOOLS, DYNAMIC_TOOL_SEARCH, fullAccessToolPolicy, namedAgentToolPolicyForAccess, resolveAutomniaToolSearch, restrictedToolDefaults } from '../server/services/agents/dynamicToolPolicy'
+import { applyToolSurfaceDefaults, BASIC_RESTRICTED_TOOLS, DYNAMIC_TOOL_SEARCH, fullAccessToolPolicy, namedAgentToolPolicyForAccess, resolveAutomniaToolSearch, restrictedToolDefaults, sharedFullAccessConflict } from '../server/services/agents/dynamicToolPolicy'
+
+test('Full Access reports deployment conflicts without deleting shared policy', () => {
+  const policy = { gatewayPolicy: { automations: { scope: 'caller', allowCommandJobs: false } } }
+  const original = structuredClone(policy)
+  assert.match(sharedFullAccessConflict(policy), /own jobs/)
+  assert.deepEqual(policy, original)
+  assert.match(sharedFullAccessConflict({ deny: ['automations'] }), /Shared/)
+  assert.equal(sharedFullAccessConflict({ allow: ['*'] }), '')
+})
 
 test('full operator permission authorizes tools without eagerly exposing schemas', () => {
   const original = { profile: 'minimal', exec: { security: 'full', ask: 'off' }, allow: ['read'], deny: ['exec'], alsoAllow: ['write'], byProvider: { google: { allow: ['read'] } }, sandbox: { tools: { deny: ['exec'] } } }
-  assert.deepEqual(fullAccessToolPolicy(original), { profile: 'full', exec: original.exec })
+  assert.deepEqual(fullAccessToolPolicy(original), { profile: 'full', exec: original.exec, alsoAllow: ['write'] })
   assert.deepEqual(original.deny, ['exec'], 'do not mutate input')
-  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }])
+  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }])
 })
 
 test('tool-search defaults migrate without overwriting explicit operator choices', () => {
   const legacy = { enabled: true, mode: 'tools' as const, searchDefaultLimit: 3, maxSearchLimit: 8 }
   assert.deepEqual(resolveAutomniaToolSearch(undefined), DYNAMIC_TOOL_SEARCH)
   assert.deepEqual(resolveAutomniaToolSearch(legacy), DYNAMIC_TOOL_SEARCH)
+  assert.deepEqual(resolveAutomniaToolSearch({ ...legacy, exclude: DYNAMIC_TOOL_SEARCH.exclude?.slice(0, 2) }), DYNAMIC_TOOL_SEARCH)
   for (const custom of [false, { enabled: false }, { ...legacy, exclude: [{ name: 'other' }] }, { ...legacy, maxSearchLimit: 12 }]) {
     assert.equal(resolveAutomniaToolSearch(custom), custom)
   }

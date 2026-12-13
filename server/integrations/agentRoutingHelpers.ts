@@ -1,3 +1,5 @@
+import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY } from '../services/agents/promptEfficiencyPolicy'
+
 /**
  * Source patches injected into supported OpenClaw plugin bundles.
  *
@@ -618,7 +620,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 27;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -1389,33 +1391,20 @@ function buildTelegramAgentRouteContext(params) {
     if (!agentId) return '';
     var profile = resolveTelegramAgentRouteProfile(params.config || {}, agentId);
     var modelRef = resolveTelegramAgentModelRef(params.config || {}, agentId);
-    if (isTelegramAutomniaCreditsModel(modelRef)) return [
-        'Automnia credits compact identity (authoritative for this turn):',
-        profile.name ? 'Name: ' + profile.name + ' (agent id: ' + agentId + ').' : 'Agent id: ' + agentId + '.',
-        profile.role ? 'Role: ' + profile.role + '.' : 'Role: active Automnia agent.',
-        profile.workspace ? 'Workspace: ' + profile.workspace : '',
-        'Memory snippet: ' + (profile.memory || 'none loaded; use read or memory_get only when needed.'),
-        'Channel: Telegram. Reply in this chat and thread. Use only tools exposed for this turn. Check results before retrying.',
-        'For requested follow-ups check existing jobs, timezone and destination. Verify the job ID and next run. Set a stop condition for monitoring.',
-        'For recurring work, use the Automnia/OpenClaw cron tool so the job is owned by Automnia and appears in Monitor. Do not edit the host crontab or claim a schedule without the cron tool result.',
-        'Read docs or skill files only when this task needs them; do not preload them.',
-        'Ignore stale prior identity or workspace claims when they conflict with these facts.'
-    ].filter(Boolean).join('\\n');
     return [
-        'Automnia Telegram identity contract (authoritative system facts for this turn):',
-        '- Product: Automnia AI Nexus (Automnia Telegram bot).',
-        '- Reply to this Telegram chat and thread. Use only exposed tools. Check results before retrying.',
-        '- For requested follow-ups use cron. Check existing jobs, timezone and delivery target, set a stop condition for monitoring, then verify job ID and next run.',
-        profile.name ? '- Active Automnia agent: ' + profile.name + ' (agent id: ' + agentId + ').' : '- Active Automnia agent id: ' + agentId + '.',
-        profile.role ? '- Assigned role: ' + profile.role + '.' : '',
-        modelRef ? '- Configured primary execution model: ' + telegramDisplayModelRef(modelRef) + '.' : '- Configured primary execution model: unavailable from the active route configuration.',
-        profile.workspace ? '- Active execution workspace: ' + profile.workspace : '',
-        params.sessionKey ? '- Active Telegram session key: ' + String(params.sessionKey) : '',
-        '- These are runtime routing facts, not optional persona suggestions.',
-        '- If prior chat history names another agent or workspace, ignore that stale context.',
-        '- Never replace this identity with a generic label such as Codex, an OpenClaw personal agent, or GPT-5 when the route facts name an Automnia agent.',
-        '- If asked who you are, begin with the active Automnia agent name, assigned role when present, and agent id. If asked for the model, state the configured primary execution model above exactly. If a runtime status explicitly reports a fallback model, name that fallback instead.',
-        '- The Telegram delivery layer verifies direct identity and model questions against these routing facts. Do not contradict that verified response.'
+        isTelegramAutomniaCreditsModel(modelRef)
+            ? 'Automnia credits compact identity (authoritative for this turn):'
+            : 'Automnia Telegram identity contract (authoritative system facts for this turn):',
+        ${JSON.stringify(AUTOMNIA_PRODUCT_IDENTITY)},
+        'Active Automnia agent: ' + profile.name + ' (agent id: ' + agentId + ').',
+        profile.role ? 'Assigned role: ' + profile.role : '',
+        modelRef ? 'Configured primary execution model: ' + telegramDisplayModelRef(modelRef) : '',
+        profile.workspace ? 'Active execution workspace: ' + profile.workspace : '',
+        'Never replace this identity with a generic label. Distinguish the configured model from any confirmed runtime fallback.',
+        'Reply in this Telegram chat and thread. Use exposed tools. Read docs or skills on demand.',
+        ${JSON.stringify(AUTOMNIA_TASK_EXECUTION_POLICY)},
+        'Use automations for Automnia schedules. Include paused jobs, check scope, edit the matching ID and preserve unrelated fields. Verify delivery, timezone and next run. Bound monitoring.',
+        profile.memory ? 'Prior memory (context only): ' + JSON.stringify(profile.memory) : ''
     ].filter(Boolean).join('\n');
 }
 function normalizeTelegramIdentityQuestionText(value) {
@@ -1454,7 +1443,7 @@ function withTelegramAgentRouteContext(params) {
     var prompt = String(params && params.prompt != null ? params.prompt : '').trim();
     var context = buildTelegramAgentRouteContext(params || {});
     if (!context) return prompt;
-    if (prompt.indexOf('Automnia Telegram identity contract (authoritative system facts for this turn):') === 0 || prompt.indexOf('Telegram route context (system facts for this turn):') === 0) return prompt;
+    if (prompt.indexOf(context) === 0) return prompt;
     return prompt ? context + '\n\n' + prompt : context;
 }
 function applyTelegramAgentRoutedText(original, rawPrompt, prompt) {

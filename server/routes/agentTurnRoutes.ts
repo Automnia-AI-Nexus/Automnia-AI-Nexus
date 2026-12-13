@@ -1,5 +1,6 @@
 import type { Express, Response } from 'express'
 import { randomUUID } from 'node:crypto'
+import { composeAgentRequest, type AgentPromptIdentity } from '../services/agents/promptEfficiencyPolicy'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -35,7 +36,7 @@ type AgentRuntimeShortcut = {
   message: string
 }
 
-type AgentRunContext = {
+type AgentRunContext = AgentPromptIdentity & {
   executionWorkspace: string
   doctrineWorkspace: string
 }
@@ -138,27 +139,6 @@ type FilenameResolution = {
   notes: string[]
 }
 
-type GoogleGeminiArtifactTarget = {
-  absolutePath: string
-  relativePath: string
-}
-
-type GoogleGeminiArtifactFallback = {
-  target: GoogleGeminiArtifactTarget
-  contentLength: number
-  reply: string
-}
-
-type GoogleGeminiArtifactFallbackParams = {
-  agentId: string
-  modelId: string
-  thinking: ThinkingLevel
-  message: string
-  context: AgentRunContext
-  envOverrides?: Record<string, string>
-  signal?: AbortSignal
-}
-
 type AgentTurnRoutesOptions = {
   AUTH_TOKEN: string
   CONTROL_CENTER_AGENT_TURN_STREAM_SMOKE_MOCK: boolean
@@ -203,7 +183,6 @@ type AgentTurnRoutesOptions = {
   ensureAgentSandboxCompatibleWithHost(agent: string): Promise<{ changed: boolean; message: string; local: { sandbox: { mode?: string } } }>
   ensureOpenclawAgentRunConfigDefaults(agentId?: string): Promise<unknown>
   extractAgentReply(stdout: string, stderr: string): string
-  fileExists(filePath: string): Promise<boolean>
   getAgentAuthEnv(agent: string): Promise<Record<string, string> | undefined>
   getAgentToAgentPolicy(): Promise<AgentToAgentPolicy>
   getPartyMembers(): Promise<PartyMember[]>
@@ -215,8 +194,6 @@ type AgentTurnRoutesOptions = {
   isBrowserServiceReadyOnlyReply(reply: string): boolean
   isClawTalkIntentMessage(message: string): boolean
   isClawTalkSetupIntentMessage(message: string): boolean
-  isEmptyAgentNoResponseReply(reply: string): boolean
-  isGoogleGeminiModelId(modelId: string): boolean
   isHostedCreditsActive?: () => boolean
   hostedUsagePriority?: () => 'automnia_only' | 'provider_first' | 'automnia_first_with_provider_fallback' | null
   hostedCreditsOnlyBlocker?: () => string | null
@@ -242,17 +219,14 @@ type AgentTurnRoutesOptions = {
   resolveEffectiveAgentFastMode(agent: string, requested?: unknown): Promise<'auto' | 'on' | 'off'>
   resolveEffectiveAgentWorkTimeoutSeconds(agent: string, requested?: number): Promise<number>
   resolveFilenameHintsForMessage(message: string, workspace: string): Promise<FilenameResolution>
-  resolveGoogleGeminiArtifactTarget(message: string, workspace: string): GoogleGeminiArtifactTarget | null
   runControlCenterAgentRuntimeTurn(params: AgentRuntimeTurnParams): Promise<OpenClawResultLike>
   runCwdForContext(context: AgentRunContext): string
   runtimeTimeoutResumeAdvice(agent: string, sessionId: string): string
   shouldRouteBrowserIntentThroughBrowserPlugin(message: string, hostAction: HostActionRequest | null): Promise<boolean>
-  shouldUseGoogleGeminiMinimalToolWriteRuntime(agent: string, message: string): boolean
   splitTextForSse(text: string): string[]
   streamProviderAgentTurn(input: AgentTurnStreamInput, emit: StreamEmitter, signal: AbortSignal): Promise<Record<string, unknown>>
   thinkingForOpenClawRuntimeModel(modelId: string, thinking: ThinkingLevel): ThinkingLevel
   trimTask(value: string, maxChars: number): string
-  tryGoogleGeminiDirectArtifactWriteFallback(params: GoogleGeminiArtifactFallbackParams): Promise<GoogleGeminiArtifactFallback | null>
   tryReleaseBrowserRelayPort(): Promise<{ released: boolean }>
   tryRestartGatewayService(options?: { reason?: string }): Promise<{ restarted: boolean }>
   unwrapCanonicalApiPayload(payload: unknown): unknown
@@ -302,7 +276,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     ensureAgentSandboxCompatibleWithHost,
     ensureOpenclawAgentRunConfigDefaults,
     extractAgentReply,
-    fileExists,
     getAgentAuthEnv,
     getAgentToAgentPolicy,
     getPartyMembers,
@@ -314,8 +287,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     isBrowserServiceReadyOnlyReply,
     isClawTalkIntentMessage,
     isClawTalkSetupIntentMessage,
-    isEmptyAgentNoResponseReply,
-    isGoogleGeminiModelId,
     isHostedCreditsActive,
     hostedUsagePriority,
     hostedCreditsOnlyBlocker,
@@ -338,17 +309,14 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     resolveEffectiveAgentFastMode,
     resolveEffectiveAgentWorkTimeoutSeconds,
     resolveFilenameHintsForMessage,
-    resolveGoogleGeminiArtifactTarget,
     runControlCenterAgentRuntimeTurn,
     runCwdForContext,
     runtimeTimeoutResumeAdvice,
     shouldRouteBrowserIntentThroughBrowserPlugin,
-    shouldUseGoogleGeminiMinimalToolWriteRuntime,
     splitTextForSse,
     streamProviderAgentTurn,
     thinkingForOpenClawRuntimeModel,
     trimTask,
-    tryGoogleGeminiDirectArtifactWriteFallback,
     unwrapCanonicalApiPayload,
     withRuntimeTimeoutResumeAdvice,
     writeSseEvent,
@@ -884,7 +852,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     const clawTalkSetupIntent = isClawTalkSetupIntentMessage(intentText)
     const clawTalkIntent = clawTalkSetupIntent || isClawTalkIntentMessage(intentText)
     const agentPrimaryModelId = readAgentPrimaryModelIdSync(agent)
-    const vertexCompactMode = isGoogleGeminiModelId(agentPrimaryModelId)
     const effectiveThinking = thinkingForOpenClawRuntimeModel(
       agentPrimaryModelId,
       browserIntent || clawTalkIntent ? 'off' : thinking,
@@ -1006,29 +973,18 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     const envOverrides = await getAgentAuthEnv(agent)
     const sessionScope = agentTurnSessionScope(agent, parsed.data.sessionKey)
     const explicitFreshSession = /^\s*\/new\b/i.test(message)
-    const wantsFreshSession = explicitFreshSession || vertexCompactMode
     const cleanedMessage = explicitFreshSession ? message.replace(/^\s*\/new\b\s*/i, '') : message
     const filenameResolution = await resolveFilenameHintsForMessage(cleanedMessage, context.executionWorkspace)
     let effectiveMessage = filenameResolution.message
     if (browserIntent) effectiveMessage = withManagedBrowserGuidance(effectiveMessage)
     if (clawTalkIntent) effectiveMessage = buildClawTalkRuntimeInstruction(effectiveMessage, clawTalkSetupIntent)
-    const googleGeminiToolWriteRuntime = shouldUseGoogleGeminiMinimalToolWriteRuntime(agent, effectiveMessage)
     const previousSessionId = agentTurnSessions.get(sessionScope)
-    let sessionId = wantsFreshSession ? randomUUID() : previousSessionId || randomUUID()
-    const isFreshSession = wantsFreshSession || !agentTurnSessions.has(sessionScope)
-    if (wantsFreshSession && previousSessionId) providerConversationHistories.delete(previousSessionId)
+    let sessionId = explicitFreshSession ? randomUUID() : previousSessionId || randomUUID()
+    const isFreshSession = explicitFreshSession || !agentTurnSessions.has(sessionScope)
+    if (explicitFreshSession && previousSessionId) providerConversationHistories.delete(previousSessionId)
     agentTurnSessions.set(sessionScope, sessionId)
-    const party = await getPartyMembers().catch(() => [])
-    const self = party.find((member) => member.id === agent)
-    const identityLine = self?.name ? `You are ${self.name} (${agent}).` : `You are ${agent}.`
-    const enforcedMessage = [
-      identityLine,
-      'Do not claim to be any other person or agent.',
-      'If any prior persona conflicts with this identity, discard it now.',
-      '',
-      effectiveMessage,
-    ].join('\n')
-
+    const agentName = context.agentName || (await getPartyMembers().catch(() => [])).find(member => member.id === agent)?.name
+    const enforcedMessage = composeAgentRequest(agent, { agentName, agentRole: context.agentRole }, effectiveMessage)
     let fullComposedPrompt: string | undefined
     const getFullComposedPrompt = () => fullComposedPrompt ||= composeAgentDoctrinePrompt(
       agent,
@@ -1089,7 +1045,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       envOverrides,
       signal: requestAbortController.signal,
       gatewayChat: {
-        enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
+        enabled: true,
         sessionId,
         requestedSessionKey: parsed.data.sessionKey,
         freshSession: isFreshSession,
@@ -1152,7 +1108,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         signal: requestAbortController.signal,
         retry: false,
         gatewayChat: {
-          enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
+          enabled: true,
           sessionId,
           requestedSessionKey: parsed.data.sessionKey,
           freshSession: isFreshSession,
@@ -1212,7 +1168,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
         signal: requestAbortController.signal,
         retry: false,
         gatewayChat: {
-          enabled: !googleGeminiToolWriteRuntime || Boolean(parsed.data.attachments?.length),
+          enabled: true,
           sessionId: retrySessionId,
           requestedSessionKey: parsed.data.sessionKey,
           freshSession: true,
@@ -1236,53 +1192,6 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       const interrupted = markBrowserRelayTurnInterrupted(result, reply)
       result = interrupted.result
       reply = interrupted.reply
-    }
-
-    let geminiArtifactFallback:
-      | Awaited<ReturnType<typeof tryGoogleGeminiDirectArtifactWriteFallback>>
-      | null = null
-    if (googleGeminiToolWriteRuntime) {
-      const target = resolveGoogleGeminiArtifactTarget(effectiveMessage, context.executionWorkspace)
-      const targetExists = target ? await fileExists(target.absolutePath) : false
-      if (result.code === 0 && isEmptyAgentNoResponseReply(reply) && targetExists && target) {
-        reply = `${target.relativePath.replace(/\\/g, '/')} - File written.`
-      } else if (result.code !== 0 || isEmptyAgentNoResponseReply(reply) || (target && !targetExists && !reply.trim())) {
-        try {
-          geminiArtifactFallback = await tryGoogleGeminiDirectArtifactWriteFallback({
-            agentId: agent,
-            modelId: agentPrimaryModelId,
-            thinking: effectiveThinking,
-            message: effectiveMessage,
-            context,
-            envOverrides,
-            signal: requestAbortController.signal,
-          })
-          if (geminiArtifactFallback) {
-            result = {
-              stdout: JSON.stringify({
-                status: 'ok',
-                fallback: 'google-vertex-direct-artifact-write',
-                file: geminiArtifactFallback.target.relativePath,
-                contentLength: geminiArtifactFallback.contentLength,
-              }),
-              stderr: result.code === 0 ? result.stderr : [result.stderr, result.stdout].filter(Boolean).join('\n'),
-              code: 0,
-            }
-            reply = geminiArtifactFallback.reply
-          }
-        } catch (error) {
-          const fallbackError = `Google Vertex artifact fallback failed: ${String(error)}`
-          if (result.code === 0 && !reply.trim()) {
-            result = openClawErrorResult(error)
-            reply = String(error)
-          } else {
-            result.stderr = [result.stderr, fallbackError].filter(Boolean).join('\n')
-            if (result.code !== 0) {
-              reply = [reply || result.stderr || result.stdout, fallbackError].filter(Boolean).join('\n')
-            }
-          }
-        }
-      }
     }
 
     if (isAgentRuntimeTimeoutResult(result, reply)) {

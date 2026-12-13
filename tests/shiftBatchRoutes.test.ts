@@ -35,6 +35,7 @@ async function withShiftTestServer<T>(
     failCoordination?: boolean
     activeShifts?: Map<string, Shift>
     extraListedJobs?: RuntimeCronJobSummary[]
+    editCronJob?: Parameters<typeof registerShiftRoutes>[1]['editCronJob']
     onCreateShift?: (input: StartShiftPayload) => void
     onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number } | Promise<{ stdout: string; stderr: string; code: number }>
     onSweep?: () => Promise<unknown>
@@ -79,14 +80,15 @@ async function withShiftTestServer<T>(
     },
     invalidateRuntimeStatusCache: () => undefined,
     isValidAgentId: overrides.isValidAgentId || ((agentId) => /^[a-z0-9-]+$/i.test(agentId)),
-    listActiveCronJobViews: () => ({
+    editCronJob: overrides.editCronJob,
+    listActiveCronJobViews: options => ({
       active: [
         ...Array.from(activeShifts.values()).map((shift) => ({
           ...shift,
           source: 'control-center' as const,
           status: 'active',
         })),
-        ...(overrides.extraListedJobs || []),
+        ...(overrides.extraListedJobs || []).filter(job => options?.includeDisabled || job.status !== 'paused'),
       ],
     }),
     readCronRunHistory: overrides.readCronRunHistory,
@@ -487,6 +489,26 @@ test('editing a raw cron reference updates its registered shift and infers the s
     assert.deepEqual(openClawCalls[0], ['cron', 'edit', 'cron-registered', '--name', 'Updated report', '--system-event', 'Read the report instructions.'])
     assert.equal(activeShifts.get(shift.id)?.name, 'Updated report')
     assert.equal(activeShifts.get(shift.id)?.every, '1h')
+  })
+})
+
+test('the editor includes paused schedules without adding them to active lists or restarting them', async () => {
+  const job: RuntimeCronJobSummary = { id: 'cron:paused', cronId: 'paused', name: 'Daily', agent: 'a', every: '1d', scheduleKind: 'every', durationMinutes: 0, message: 'Daily status', startedAt: new Date().toISOString(), source: 'openclaw', status: 'paused' }
+  const edits: unknown[] = []
+  await withShiftTestServer({ extraListedJobs: [job], editCronJob: async (id, edit) => {
+    edits.push({ id, edit })
+    job.message = edit.message!
+  } }, async (base, { openClawCalls }) => {
+    const read = async (suffix: string) => (await (await fetch(base + '/api/shifts' + suffix)).json()).data.shifts
+    assert.deepEqual(await read(''), [])
+    assert.deepEqual(await read('?includeDisabled=true'), [job])
+    const response = await fetch(base + '/api/shifts/update', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: job.id, message: 'Revised' }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).data.shift.status, 'paused')
+    assert.deepEqual(edits, [{ id: 'paused', edit: { message: 'Revised' } }])
+    assert.deepEqual(openClawCalls, [])
   })
 })
 

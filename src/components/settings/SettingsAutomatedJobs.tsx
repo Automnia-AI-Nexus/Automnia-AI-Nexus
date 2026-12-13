@@ -1,5 +1,7 @@
-import { useMemo } from 'react'
-import { useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
+import { useMemo, useState } from 'react'
+import { updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
+import { CronJobEditDialog } from '../monitor/CronJobEditDialog'
+import '../monitor/gateway-workspace.css'
 import { useNexusStore } from '../../store/nexusStore'
 
 function formatSchedule(job: RuntimeCronJob) {
@@ -25,8 +27,10 @@ function statusLabel(job: RuntimeCronJob) {
 
 export function SettingsAutomatedJobs() {
   const agents = useNexusStore((state) => state.agents)
-  const { jobs, error, loading, ready, refresh } = useRuntimeCronJobs(8_000)
-  const agentNames = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.name])), [agents])
+  const { jobs, error, loading, ready, refresh } = useRuntimeCronJobs(8_000, true)
+  const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents])
+  const [editing, setEditing] = useState<RuntimeCronJob | null>(null)
+  const [saving, setSaving] = useState(false)
 
   return (
     <div className="dui-settings-jobs" data-settings-automated-jobs="true">
@@ -48,15 +52,15 @@ export function SettingsAutomatedJobs() {
 
       {!jobs.length && !error && (
         <div className="dui-settings-jobs__empty">
-          <strong>{loading ? 'Loading active jobs…' : 'No active cron jobs'}</strong>
-          <span>Enabled OpenClaw automations will appear here as soon as they are scheduled.</span>
+          <strong>{loading ? 'Loading schedules…' : 'No scheduled jobs'}</strong>
+          <span>Active and paused automations appear here.</span>
         </div>
       )}
 
       {jobs.length > 0 && (
-        <div className="dui-settings-jobs__list" role="list" aria-label="Active cron jobs">
+        <div className="dui-settings-jobs__list" role="list" aria-label="Scheduled jobs">
           {jobs.map((job) => {
-            const owner = agentNames.get(job.agent) || job.agent || 'Default agent'
+            const owner = agentById.get(job.agent)?.name || job.agent || 'Default agent'
             return (
               <article key={job.cronId || job.id} className="dui-settings-job" role="listitem" data-job-id={job.cronId}>
                 <div className="dui-settings-job__head">
@@ -65,6 +69,9 @@ export function SettingsAutomatedJobs() {
                     <span>{owner} · {job.source === 'control-center' ? 'Automnia schedule' : job.source === 'system-cron' ? 'System crontab' : 'OpenClaw schedule'}</span>
                   </div>
                   <b data-state={job.status || 'active'}>{statusLabel(job)}</b>
+                  {job.source !== 'system-cron' && !job.systemOwned && job.status !== 'completed' && job.status !== 'ended' && (
+                    <button type="button" className="dui-settings-jobs__refresh" aria-label={`Edit schedule for ${job.name}`} onClick={() => setEditing(job)}>Edit</button>
+                  )}
                 </div>
                 <dl className="dui-settings-job__meta">
                   <div><dt>Schedule</dt><dd>{formatSchedule(job)}</dd></div>
@@ -75,6 +82,19 @@ export function SettingsAutomatedJobs() {
           })}
         </div>
       )}
+      {editing && <CronJobEditDialog job={editing} agentById={agentById} saving={saving}
+        onClose={() => setEditing(null)}
+        onSave={async (job, patch) => {
+          setSaving(true)
+          try {
+            await updateCronShift({ shiftId: job.id, ...patch })
+            setEditing(null)
+            await refresh()
+          } finally {
+            setSaving(false)
+          }
+        }}
+      />}
     </div>
   )
 }

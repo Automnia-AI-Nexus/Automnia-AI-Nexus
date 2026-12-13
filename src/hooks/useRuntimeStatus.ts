@@ -661,8 +661,8 @@ export async function updateCronShift(payload: {
   return result.data
 }
 
-export async function listCronShifts(options: ApiRequestOptions = {}): Promise<RuntimeCronJob[]> {
-  const result = await apiRequest<{ shifts?: RuntimeCronJob[]; error?: string }>('/api/shifts', {
+export async function listCronShifts(options: ApiRequestOptions = {}, includeDisabled = false): Promise<RuntimeCronJob[]> {
+  const result = await apiRequest<{ shifts?: RuntimeCronJob[]; error?: string }>(includeDisabled ? '/api/shifts?includeDisabled=true' : '/api/shifts', {
     ...options,
     cache: options.cache ?? 'no-store',
     timeoutMs: options.timeoutMs ?? 20_000,
@@ -673,7 +673,7 @@ export async function listCronShifts(options: ApiRequestOptions = {}): Promise<R
   return result.data.shifts
 }
 
-export function useRuntimeCronJobs(intervalMs = 8_000) {
+export function useRuntimeCronJobs(intervalMs = 8_000, includeDisabled = false) {
   const [jobs, setJobs] = useState<RuntimeCronJob[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -686,7 +686,7 @@ export function useRuntimeCronJobs(intervalMs = 8_000) {
     requestRef.current?.controller.abort()
     const controller = new AbortController()
     setLoading(true)
-    const promise = listCronShifts({ timeoutMs: 20_000, signal: controller.signal })
+    const promise = listCronShifts({ timeoutMs: 20_000, signal: controller.signal }, includeDisabled)
       .then(nextJobs => {
         if (controller.signal.aborted) return
         // Preserve the calendar index on unchanged polls. The API returns flat
@@ -711,7 +711,7 @@ export function useRuntimeCronJobs(intervalMs = 8_000) {
       })
     requestRef.current = { controller, promise }
     return promise
-  }, [])
+  }, [includeDisabled])
   const refresh = useCallback(() => loadCronJobs(true), [loadCronJobs])
   useEffect(() => {
     const initialLoad = window.setTimeout(() => void loadCronJobs(), 0)

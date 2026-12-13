@@ -1650,7 +1650,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     if (section === 'jobs') return (
       <div className="dui-settings-section" id="settings-section-jobs" role="tabpanel">
         <SectionHeader section="jobs" />
-        <SettingsCard title="Active cron jobs" description="This list reads the live OpenClaw scheduler, including jobs created outside the Automnia workspace.">
+        <SettingsCard title="Active and paused cron jobs" description="Edit existing OpenClaw schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
           <SettingsAutomatedJobs />
         </SettingsCard>
       </div>

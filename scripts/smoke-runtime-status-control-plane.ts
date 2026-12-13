@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isChannelTraffic } from '../server/services/runtime/channelTraffic'
 
 const root = process.cwd()
 
@@ -105,11 +106,15 @@ assert(server.includes('Restart diagnostics: ${gatewayDoctorRestartDiagnostics.s
 assert(runtimeActionService.includes("reason: 'manual gateway restart requested'"), 'manual gateway restarts should pass a structured restart reason')
 assert(gatewayLogService.includes('function isGatewayPollingIngressLifecycle'), 'gateway activity should classify polling ingress lifecycle separately')
 assert(
-  gatewayLogService.includes("if (isGatewayPollingIngressLifecycle(text)) return 'system'"),
+  gatewayLogService.includes("if (isGatewayPollingIngressLifecycle(text) || isChannelDiagnostic(text)) return 'system'"),
   'polling ingress startup/shutdown logs should not count as inbound channel traffic',
 )
 assert(
-  gatewayLogService.includes('if (isGatewayPollingIngressLifecycle(text)) return false'),
+  gatewayLogService.includes('if (!isChannelTraffic(entry)) continue')
+    && ['started', 'stopped'].every(state => !isChannelTraffic({
+      id: 1, timestamp: new Date().toISOString(), stream: 'channel', channel: 'telegram',
+      direction: 'inbound', message: `isolated polling ingress ${state}`,
+    })),
   'polling ingress startup/shutdown logs should be excluded from Channel Activity message rows',
 )
 
@@ -170,13 +175,14 @@ assert(liveMonitor.includes('RuntimeGatewayPanel status={runtimeStatus}'), 'Moni
 assert(liveMonitor.includes('GatewayActivityCard activity={activity}'), 'Monitor should render Gateway channel activity evidence')
 assert(liveMonitor.includes('const GatewayActivityWorkspace = memo(function GatewayActivityWorkspace'), 'Monitor should render the unified Gateway activity workspace')
 assert(liveMonitor.includes('<GatewayActivityPanel agentById={agentById} gatewayLogs={projectedGatewayLogs} />'), 'Unified Gateway activity should receive Gateway log-tail evidence')
-assert(liveMonitor.includes('id="gateway-schedules-title">Scheduled runs</h3>'), 'Monitor should render active scheduled-job evidence')
+assert(liveMonitor.includes('id="gateway-schedules-title">Schedules</h3>'), 'Monitor should render the schedule list')
 assert(runtimeHook.includes('export function useRuntimeCronJobs'), 'Runtime hook should expose a dedicated live cron-job reader')
-assert(liveMonitor.includes('useRuntimeCronJobs(8_000)'), 'Monitor should refresh active jobs from the dedicated scheduler endpoint')
+assert(liveMonitor.includes('useRuntimeCronJobs(8_000, true)'), 'Monitor should refresh active and paused schedules')
 assert(settingsPanel.includes("id: 'jobs', label: 'Automated jobs'"), 'Settings should expose an Automated jobs section')
 assert(settingsPanel.includes('<SettingsAutomatedJobs />'), 'Settings should render the live Automated jobs panel')
 assert(settingsAutomatedJobs.includes("data-settings-automated-jobs=\"true\""), 'Settings Automated jobs panel should expose a stable automation selector')
-assert(settingsAutomatedJobs.includes('useRuntimeCronJobs(8_000)'), 'Settings Automated jobs panel should use the dedicated scheduler endpoint')
+assert(settingsAutomatedJobs.includes('useRuntimeCronJobs(8_000, true)'), 'Settings should include paused schedules')
+assert(settingsAutomatedJobs.includes('<CronJobEditDialog') && settingsAutomatedJobs.includes('await updateCronShift('), 'Settings should allow in-place edits to scheduled jobs')
 assert(runtimeHook.includes("typeof result.data.error === 'string'"), 'Cron listing should surface partial scheduler errors instead of treating them as an empty schedule')
 assert(settingsAutomatedJobs.includes("job.source === 'system-cron' ? 'System crontab'"), 'Settings should label host crontab jobs distinctly')
 assert(settingsAutomatedJobs.includes('const timestamp = job.nextRunAt'), 'Settings should not label a job expiry as its next scheduled run')

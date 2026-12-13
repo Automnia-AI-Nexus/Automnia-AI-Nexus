@@ -9,19 +9,21 @@ export type ToolSearchConfig = boolean | {
   exclude?: Array<{ source?: 'openclaw' | 'mcp' | 'client'; name?: string }>
 }
 
-// Keep common web tools directly callable when the runtime provides them.
+// Keep web and scheduler tools directly callable when the runtime provides them.
 // This is presentation only: provider setup and the agent's policy still apply.
 export const DYNAMIC_TOOL_SEARCH: Exclude<ToolSearchConfig, boolean> = {
   enabled: true,
   mode: 'tools',
   searchDefaultLimit: 3,
   maxSearchLimit: 8,
-  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }],
+  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }],
 }
 
 export function resolveAutomniaToolSearch(existing?: ToolSearchConfig): ToolSearchConfig {
   const legacyDefault = existing && typeof existing === 'object'
-    && Object.keys(existing).length === 4
+    && (Object.keys(existing).length === 4 || (Object.keys(existing).length === 5
+      && existing.exclude?.length === 2 && existing.exclude.every((selector, i) =>
+        selector.source === 'openclaw' && selector.name === DYNAMIC_TOOL_SEARCH.exclude?.[i].name)))
     && existing.enabled === true && existing.mode === 'tools'
     && existing.searchDefaultLimit === 3 && existing.maxSearchLimit === 8
   if (existing === undefined || legacyDefault) {
@@ -38,10 +40,19 @@ export function applyToolSurfaceDefaults(config: { tools?: { toolSearch?: ToolSe
   config.tools.toolSearch = resolveAutomniaToolSearch(config.tools.toolSearch)
 }
 
-// Full access is a Gateway-wide grant. Remove model-tool restrictions that
-// otherwise keep agent sessions from managing shared automation jobs.
-export function applyGatewayWideFullToolAccess(config: { tools?: object }) {
-  if (config.tools) delete (config.tools as { gatewayPolicy?: unknown }).gatewayPolicy
+// Agent permissions cannot silently rewrite deployment-wide restrictions.
+export function sharedFullAccessConflict(tools?: {
+  gatewayPolicy?: { automations?: { scope?: string } }
+  allow?: string[]; deny?: string[]; byProvider?: unknown; toolsBySender?: unknown
+}) {
+  if (tools?.gatewayPolicy?.automations?.scope === 'caller') {
+    return 'The shared Gateway automation policy limits all agents to their own jobs. Change that policy before enabling Full Access.'
+  }
+  if ((tools?.allow?.length && !tools.allow.includes('*')) || tools?.deny?.length
+    || Object.keys(tools?.byProvider ?? {}).length || Object.keys(tools?.toolsBySender ?? {}).length) {
+    return 'Shared Gateway tool restrictions prevent Full Access. Review the shared tool policy first.'
+  }
+  return ''
 }
 
 // The safe starting surface for a newly recruited or restricted agent. The
@@ -62,7 +73,6 @@ export function fullAccessToolPolicy<T extends { exec?: { security?: string; ask
   if (policy.exec?.security !== 'full' || policy.exec?.ask !== 'off') return policy
   const next = { ...policy, profile: 'full' }
   delete next.allow
-  delete next.alsoAllow
   delete next.deny
   delete next.byProvider
   delete next.sandbox

@@ -19,15 +19,19 @@ function automniaFullAccessInstruction({ config, agentId, toolsAllow }) {
     || restrictedAllow(toolsAllow) || restrictedTools(shared) || restrictedTools(local)) return ''
 
   return [
-    'Automnia Full Access is enabled for this agent.',
-    'Use the tools available to you, including host commands through exec. Use Tool Search to discover additional tools when needed.',
-    'Carry out authorized work directly and verify the result. Continue routine steps already covered by the user’s authorization.',
-    'Respect the user’s task scope, privacy, and any approval or tool restriction reported by the runtime.',
+    'Automnia Full Access is enabled for this agent on the modified OpenClaw backend.',
+    'Use available administrative tools for authorized tasks, including host commands through exec. Discover deferred tools with Tool Search. Check live grants and credentials before diagnosing missing access.',
+    'For existing schedules use automations list with includeDisabled:true, follow nextOffset, then get the matching jobId. Update only requested fields on that ID and verify with get. Preserve timing and delivery unless asked to change them. Never replace a missing or inaccessible job.',
+    'Carry out authorized work directly. Diagnose failures from evidence and verify the outcome. Respect task scope, privacy, runtime restrictions and approvals.',
   ].join('\n')
 }
 
 function patchOpenClawFullAccessPrompt(source) {
-  if (source.includes('function automniaFullAccessInstruction(')) return source
+  if (source.includes('function automniaFullAccessInstruction(')) {
+    const existing = /function automniaFullAccessInstruction\([\s\S]*?\n\}/
+    if (!existing.test(source)) throw new Error('[openclaw-vendor] Automnia Full Access prompt hook changed')
+    return source.replace(existing, () => automniaFullAccessInstruction.toString())
+  }
   if (!PROMPT_HOOK.test(source)) throw new Error('[openclaw-vendor] OpenClaw system prompt preparation hook changed')
   return source.replace(PROMPT_HOOK, (hook, params, prompt) => [
     automniaFullAccessInstruction.toString(),

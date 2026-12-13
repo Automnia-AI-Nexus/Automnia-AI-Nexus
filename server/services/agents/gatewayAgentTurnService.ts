@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { composeAgentRequest, type AgentPromptIdentity } from './promptEfficiencyPolicy'
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from './contextOverflowRecovery'
 import { gatewayChatAbortError } from '../gateway/gatewayChatService'
 import { isDirectActionProgress } from '../../../src/utils/publicAgentProgress'
@@ -7,10 +8,9 @@ export type AgentTurnThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'hig
 export type AgentTurnFastModePreference = 'auto' | 'on' | 'off'
 export type AgentTurnStreamEmitter = (event: string, data: Record<string, unknown>) => void
 
-export type GatewayAgentTurnContext = {
+export type GatewayAgentTurnContext = AgentPromptIdentity & {
   executionWorkspace: string
   doctrineWorkspace: string
-  agentName?: string
 }
 
 export type GatewayAgentTurnResult = {
@@ -365,15 +365,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         .then((party) => party.find((member) => member.id === agent)?.name?.trim())
         .catch(() => undefined))
     const agentName = configuredAgentName || agent
-    const identityLine = configuredAgentName ? `You are ${configuredAgentName} (${agent}).` : `You are ${agent}.`
-    const enforcedMessage = [
-      identityLine,
-      'Do not claim to be any other person or agent.',
-      'If any prior persona conflicts with this identity, discard it now.',
-      'For this chat, provide brief user-facing progress updates before substantive tool work and when your approach changes. Lead with a concrete action phrase describing the work you are starting, such as "Checking offsets 85–93 in the session", "Inspecting the test script and output", or "Running verification". Choose a specific verb that fits the actual action: checking, inspecting, reading, comparing, tracing, testing, fixing, or verifying. Avoid repetitive openings like "I will", "I’ll", "I am going to", and "Let me". Include the useful target or purpose, and briefly mention a finding when it explains a change in approach. Then perform the action, respecting permissions. Use your normal commentary/preamble channel when available. Keep updates concise, factual, and separate from the final answer. Describe planned work as planned and waiting as waiting; never imply an action has started or succeeded without evidence. Do not expose private chain-of-thought or invent progress. Simple answers do not need a progress update.',
-      '',
-      effectiveMessage,
-    ].join('\n')
+    const enforcedMessage = composeAgentRequest(agent, { agentName, agentRole: context.agentRole }, effectiveMessage, true)
     let fullGatewayMessage: string | undefined
     const getFullGatewayMessage = () => fullGatewayMessage ||= options.composeAgentDoctrinePrompt(
       agent,

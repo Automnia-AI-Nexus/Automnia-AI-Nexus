@@ -80,8 +80,8 @@ assert(
   'updateCronShift should use apiRequest',
 )
 assert(
-  runtimeHook.includes("apiRequest<{ shifts?: RuntimeCronJob[]; error?: string }>('/api/shifts'"),
-  'listCronShifts should use apiRequest',
+  runtimeHook.includes("apiRequest<{ shifts?: RuntimeCronJob[]; error?: string }>(includeDisabled ? '/api/shifts?includeDisabled=true' : '/api/shifts'"),
+  'listCronShifts should use apiRequest and include paused jobs only when requested',
 )
 assert(!runtimeHook.includes("fetchJsonWithTimeout<{ ok?: boolean; error?: string; detail?: unknown; shiftId?: string }>(apiUrl('/api/shifts/stop')"), 'stopCronShift should not use legacy fetch helper')
 assert(!runtimeHook.includes("fetchJsonWithTimeout<{ ok?: boolean; error?: string; detail?: unknown; shift?: RuntimeCronJob }>(apiUrl('/api/shifts/update')"), 'updateCronShift should not use legacy fetch helper')

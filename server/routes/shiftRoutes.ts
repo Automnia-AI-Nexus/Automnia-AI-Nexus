@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
+import type { CronJobEdit } from '../services/runtime/cronJobEdit'
 import { computeShiftDurationMinutes } from '../shiftContracts'
 import { CREDITS_ONLY_MODEL_ACCESS_MESSAGE } from '../services/license/creditsOnlyModelPolicy'
 import type {
@@ -25,8 +26,9 @@ type ShiftRoutesOptions = {
   createShiftFromPayload: (input: StartShiftPayload) => Promise<Shift>
   invalidateRuntimeStatusCache: () => void
   isValidAgentId: (agentId: string) => boolean
-  listActiveCronJobViews: () => { active: RuntimeCronJobSummary[]; error?: string }
+  listActiveCronJobViews: (options?: { includeDisabled?: boolean }) => { active: RuntimeCronJobSummary[]; error?: string }
   readCronRunHistory?: (cronId: string) => Promise<unknown>
+  editCronJob?: (cronId: string, edit: CronJobEdit) => Promise<void>
   mergeHeartbeatRuntimeDefaults: (
     base: HeartbeatRuntimeDefaults,
     patch?: Partial<HeartbeatRuntimeDefaults>,
@@ -390,7 +392,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
   const updateActiveShiftFromCronEdit = (
     shift: Shift | undefined,
-    patch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; timezone?: string; message?: string },
+    patch: CronJobEdit,
   ) => {
     if (!shift) return
     const next: Shift = {
@@ -949,7 +951,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'Invalid cron job id')
     }
 
-    const listedJob = listActiveCronJobViews().active.find(
+    const listedJob = listActiveCronJobViews({ includeDisabled: true }).active.find(
       (job) => job.cronId === cronId || job.id === payload.shiftId,
     )
     if (isReadOnlySystemCron(cronId, listedJob)) {
@@ -957,7 +959,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     }
 
     const args = ['cron', 'edit', cronId]
-    const updatePatch: { name?: string; scheduleKind?: 'every' | 'cron' | 'at'; schedule?: string; timezone?: string; message?: string } = {}
+    const updatePatch: CronJobEdit = {}
 
     if (payload.name !== undefined) {
       const name = payload.name.trim()
@@ -1029,13 +1031,15 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run is being updated. Try again once it finishes.')
     cronMutations.add(cronId)
     try {
-      const result = await runOpenClaw(args, 60000)
-      if (result.code !== 0) {
-        throw new Error(result.stderr || result.stdout || 'Failed to update cron job')
+      if (options.editCronJob) {
+        await options.editCronJob(cronId, updatePatch)
+      } else {
+        const result = await runOpenClaw(args, 60000)
+        if (result.code !== 0) throw new Error(result.stderr || result.stdout || 'Failed to update cron job')
       }
       updateActiveShiftFromCronEdit(shift, updatePatch)
       invalidateRuntimeStatusCache()
-      const updated = listActiveCronJobViews().active.find((job) => job.cronId === cronId || job.id === payload.shiftId)
+      const updated = listActiveCronJobViews({ includeDisabled: true }).active.find((job) => job.cronId === cronId || job.id === payload.shiftId)
       return apiSuccess(res, { shiftId: payload.shiftId, cronId, shift: updated || null })
     } catch (error) {
       return apiFailure(res, 502, 'shift_command_failed', 'Failed to update cron job', String(error))
@@ -1044,12 +1048,12 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     }
   })
 
-  app.get('/api/shifts', async (_req, res) => {
+  app.get('/api/shifts', async (req, res) => {
     try {
       // Expiry already runs on its own coalesced sweep. A read must not wait
       // behind multiple 45-second disable commands while the gateway recovers.
       void sweepExpiredMissionCronJobs('shifts endpoint mission cron expiry sweep').catch(() => undefined)
-      const cronJobs = listActiveCronJobViews()
+      const cronJobs = listActiveCronJobViews({ includeDisabled: req.query.includeDisabled === 'true' })
       return apiSuccess(res, {
         shifts: cronJobs.active,
         ...(cronJobs.error ? { error: cronJobs.error } : {}),
@@ -1062,7 +1066,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
   app.get('/api/shifts/runs', async (req, res) => {
     const parsed = z.string().max(200).safeParse(req.query.cronId)
     if (!parsed.success || !isValidCronJobId(parsed.data)) return apiFailure(res, 400, 'invalid_payload', 'Invalid schedule ID')
-    const job = listActiveCronJobViews().active.find(entry => entry.cronId === parsed.data)
+    const job = listActiveCronJobViews({ includeDisabled: true }).active.find(entry => entry.cronId === parsed.data)
     if (!job || job.systemOwned || isReadOnlySystemCron(parsed.data, job)) return apiFailure(res, 404, 'resource_not_found', 'Schedule not found')
     if (!options.readCronRunHistory) return apiFailure(res, 503, 'shift_operation_failed', 'Gateway history is unavailable')
     try {

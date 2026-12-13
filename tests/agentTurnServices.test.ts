@@ -546,7 +546,7 @@ test('agent runtime service uses the local runtime only when the fallback is exp
     allowLocalAgentRuntimeFallback: true,
     controlCenterGatewayChatClient: false,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async (_agentId, _message, _context, args) => {
+    runAgentWithTrafficGate: async (args) => {
       const mode = args.includes('--local') ? 'local' : 'gateway'
       modes.push(mode)
       if (mode === 'gateway') {
@@ -605,7 +605,7 @@ test('healthy Gateway CLI turns use lifecycle readiness without a second service
     allowLocalAgentRuntimeFallback: false,
     controlCenterGatewayChatClient: false,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async () => {
+    runAgentWithTrafficGate: async () => {
       gatewayRuns += 1
       return { stdout: 'gateway ok', stderr: '', code: 0 }
     },
@@ -646,7 +646,7 @@ test('offline Gateway CLI turns run only after lifecycle confirms startup readin
     allowLocalAgentRuntimeFallback: false,
     controlCenterGatewayChatClient: false,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async () => {
+    runAgentWithTrafficGate: async () => {
       gatewayRuns += 1
       return { stdout: 'gateway ok', stderr: '', code: 0 }
     },
@@ -689,7 +689,7 @@ test('agent runtime service identifies a safe Gateway chat client to Gateway fal
     allowLocalAgentRuntimeFallback: true,
     controlCenterGatewayChatClient: true,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async () => {
+    runAgentWithTrafficGate: async () => {
       gatewayCliRuns += 1
       return { stdout: 'gateway agent reply', stderr: '', code: 0 }
     },
@@ -735,7 +735,7 @@ test('agent runtime service keeps a console turn on a ready Gateway chat client'
     allowLocalAgentRuntimeFallback: true,
     controlCenterGatewayChatClient: true,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async () => {
+    runAgentWithTrafficGate: async () => {
       cliRuns += 1
       return { stdout: 'unexpected CLI turn', stderr: '', code: 0 }
     },
@@ -793,7 +793,7 @@ test('agent runtime service returns a recoverable Gateway error instead of start
     allowLocalAgentRuntimeFallback: false,
     controlCenterGatewayChatClient: false,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async (_agentId, _message, _context, args) => {
+    runAgentWithTrafficGate: async (args) => {
       const mode = args.includes('--local') ? 'local' : 'gateway'
       modes.push(mode)
       return { stdout: '', stderr: 'Gateway disconnected', code: 1, failureKind: 'gateway_disconnect' }
@@ -836,7 +836,7 @@ test('agent runtime service aborts before local fallback after Gateway failure',
     allowLocalAgentRuntimeFallback: false,
     controlCenterGatewayChatClient: false,
     gatewayHttpPort: 18789,
-    runOpenClawWithGeminiToolWritePolicy: async (_agentId, _message, _context, args) => {
+    runAgentWithTrafficGate: async (args) => {
       const mode = args.includes('--local') ? 'local' : 'gateway'
       modes.push(mode)
       if (mode === 'gateway') {
@@ -1443,7 +1443,7 @@ test('an accepted or uncertain Gateway chat turn is never replayed through the C
     const service = createAgentRuntimeService({
       controlCenterGatewayAgentSessions: true, forceLocalAgentRuntime: false,
       allowLocalAgentRuntimeFallback: true, controlCenterGatewayChatClient: true, gatewayHttpPort: 18789,
-      runOpenClawWithGeminiToolWritePolicy: async () => {
+      runAgentWithTrafficGate: async () => {
         cliExecutions += 1
         return { stdout: '', stderr: '', code: 0 }
       },
