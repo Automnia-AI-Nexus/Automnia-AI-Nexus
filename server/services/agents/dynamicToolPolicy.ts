@@ -16,13 +16,13 @@ export const DYNAMIC_TOOL_SEARCH: Exclude<ToolSearchConfig, boolean> = {
   mode: 'tools',
   searchDefaultLimit: 3,
   maxSearchLimit: 8,
-  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }],
+  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }],
 }
 
 export function resolveAutomniaToolSearch(existing?: ToolSearchConfig): ToolSearchConfig {
   const legacyDefault = existing && typeof existing === 'object'
     && (Object.keys(existing).length === 4 || (Object.keys(existing).length === 5
-      && (existing.exclude?.length === 2 || existing.exclude?.length === 3) && existing.exclude.slice(0, 2).every((selector, i) =>
+      && existing.exclude?.length === 2 && existing.exclude.every((selector, i) =>
         selector.source === 'openclaw' && selector.name === DYNAMIC_TOOL_SEARCH.exclude?.[i].name)))
     && existing.enabled === true && existing.mode === 'tools'
     && existing.searchDefaultLimit === 3 && existing.maxSearchLimit === 8

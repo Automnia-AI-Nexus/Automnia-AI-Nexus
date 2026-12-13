@@ -2559,6 +2559,13 @@ function vertexSchemaFromOpenAiSchema(value, depth = 0) {
     const items = vertexSchemaFromOpenAiSchema(value.items, depth + 1);
     if (items && Object.keys(items).length) schema.items = items;
   }
+  // A flattened union can leave an array without an element schema, e.g.
+  // automations.job.schedule.command (argv). Vertex rejects the entire turn
+  // for one such declaration, even when the caller never invokes that tool.
+  if (schema.type?.toLowerCase() === 'array' && !schema.items?.type) {
+    const type = schema.items?.properties ? 'object' : schema.items?.items ? 'array' : 'string';
+    schema.items = { ...schema.items, type };
+  }
   if (value.properties && typeof value.properties === 'object' && !Array.isArray(value.properties)) {
     const properties = {};
     for (const [name, property] of Object.entries(value.properties)) {
