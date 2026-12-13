@@ -15,7 +15,7 @@ test('full operator permission authorizes tools without eagerly exposing schemas
   const original = { profile: 'minimal', exec: { security: 'full', ask: 'off' }, allow: ['read'], deny: ['exec'], alsoAllow: ['write'], byProvider: { google: { allow: ['read'] } }, sandbox: { tools: { deny: ['exec'] } } }
   assert.deepEqual(fullAccessToolPolicy(original), { profile: 'full', exec: original.exec, alsoAllow: ['write'] })
   assert.deepEqual(original.deny, ['exec'], 'do not mutate input')
-  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }])
+  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }])
 })
 
 test('tool-search defaults migrate without overwriting explicit operator choices', () => {
