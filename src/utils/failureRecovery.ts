@@ -1,4 +1,4 @@
-export type FailureRecoveryAction = 'restart-gateway' | 'open-settings'
+export type FailureRecoveryAction = 'restart-gateway' | 'open-settings' | 'open-codex-plugin'
 
 export type FailureRecovery = {
   label: string
@@ -110,8 +110,15 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
   },
 }
 
-export function failureRecoveryForKind(failureKind?: string): FailureRecovery | null {
+export function failureRecoveryForKind(failureKind?: string, response = ''): FailureRecovery | null {
   const kind = failureKind?.trim().toLowerCase()
   if (!kind) return null
+  if (kind === 'plugin_loader_error' && /owner plugin ["']codex["'] is absent from this prepared plugin generation/i.test(response)) {
+    return {
+      label: 'Check the Codex plugin',
+      detail: 'Install or enable Codex in Plugins. Once the Gateway restarts, resend your message.',
+      action: 'open-codex-plugin',
+    }
+  }
   return FAILURE_RECOVERY[kind] || null
 }

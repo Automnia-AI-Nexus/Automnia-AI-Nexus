@@ -457,8 +457,8 @@ export function NexusShell() {
       selectTab('chat')
       return
     }
-    if (target === 'plugins-clawtalk' || target === 'plugins-telegram') {
-      setPluginsFocusQuery(target === 'plugins-clawtalk' ? 'ClawTalk' : 'Telegram')
+    if (target === 'plugins-clawtalk' || target === 'plugins-telegram' || target === 'plugins-codex') {
+      setPluginsFocusQuery({ 'plugins-clawtalk': 'ClawTalk', 'plugins-telegram': 'Telegram', 'plugins-codex': 'Codex' }[target])
       selectTab('plugins')
       return
     }
@@ -470,7 +470,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'missions' && target !== 'monitor') return
+      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'missions' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)

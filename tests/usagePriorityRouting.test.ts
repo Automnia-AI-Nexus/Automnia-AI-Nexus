@@ -2,11 +2,35 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyUsagePriorityModelOrder,
+  awaitUsageRoute,
   withUsagePriorityChannelDefault,
 } from '../server/services/license/usagePriorityRouting'
 import { AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS } from '../server/services/license/creditsOnlyModelPolicy'
 
 const AUTOMNIA = 'automnia-cloud/gemini-4-hydrogen'
+
+test('a cached config parse failure requires fresh Gateway confirmation before chat', async () => {
+  const stale = Promise.reject(new SyntaxError('Unexpected token "\u0000"'))
+  const attempts: boolean[] = []
+  await awaitUsageRoute(stale, () => false, async (confirm) => { attempts.push(confirm) })
+  assert.deepEqual(attempts, [true])
+  await assert.rejects(awaitUsageRoute(stale, () => false, async (confirm) => {
+    attempts.push(confirm)
+    throw new SyntaxError('still invalid')
+  }), /still invalid/)
+  assert.deepEqual(attempts, [true, true])
+})
+
+test('route confirmation retries stay limited to pending or unreadable routes', async () => {
+  const blocked = Promise.reject(new Error('route unavailable'))
+  const attempts: boolean[] = []
+  const synchronize = async (confirm: boolean) => { attempts.push(confirm) }
+  await assert.rejects(awaitUsageRoute(blocked, () => false, synchronize), /route unavailable/)
+  await awaitUsageRoute(Promise.resolve(), () => false, synchronize)
+  assert.deepEqual(attempts, [])
+  await awaitUsageRoute(blocked, () => true, synchronize)
+  assert.deepEqual(attempts, [false])
+})
 
 test('Telegram channel defaults mirror the selected billing route without replacing explicit chats', () => {
   const providerFirst = applyUsagePriorityModelOrder(

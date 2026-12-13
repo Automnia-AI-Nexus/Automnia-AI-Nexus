@@ -100,7 +100,7 @@ import { createLoginAttemptLimiter } from './loginAttemptLimiter'
 import { createSessionTokenStore } from './sessionTokenStore'
 import { resolveAgencyAgentTemplateSourceRoot } from './services/recruit/agencyAgentTemplateService'
 import { createLicenseService } from './services/license/licenseService'
-import { applyUsagePriorityModelOrder } from './services/license/usagePriorityRouting'
+import { applyUsagePriorityModelOrder, awaitUsageRoute } from './services/license/usagePriorityRouting'
 import {
   AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS,
   AUTOMNIA_CREDITS_MODEL_IDS,
@@ -10495,6 +10495,7 @@ type PluginCommandResult = {
 }
 
 type PluginPostInstallRepairSummary = {
+  restart?: GatewayRestartRequest
   applied: boolean
   reason: string
   actions: string[]
@@ -12933,8 +12934,9 @@ async function repairCodexPluginPostInstallState(options: {
   // Unlike ordinary settings, the Codex harness is registered while the
   // Gateway process starts. An explicit install queues a restart and holds
   // new turn admission while any current work drains.
+  let restart: GatewayRestartRequest | undefined
   if (await isGatewayHealthy().catch(() => false)) {
-    const restart = schedulePluginGatewayRestart({
+    restart = schedulePluginGatewayRestart({
       reason: 'Codex plugin activation requires a fresh Gateway harness',
       gateNewTurns: true,
       quietDuringAgentRunDrain: true,
@@ -12949,6 +12951,7 @@ async function repairCodexPluginPostInstallState(options: {
   return {
     applied: actions.length > 0,
     reason: 'Codex plugin install/config repair completed.',
+    ...(restart ? { restart } : {}),
     actions,
     ...(warnings.length ? { warnings } : {}),
     ...(options.bundledSource ? { bundledSource: options.bundledSource } : {}),
@@ -19574,14 +19577,11 @@ registerAgentTurnRoutes(app, {
     }
     return 'Automnia credits are exhausted for the selected Automnia-only route. Automnia Relay agent runtime is paused. Open Settings → Account & License to refill credits, or switch Usage Priority to a provider route with fallback enabled.'
   },
-  awaitBillingRouteReady: async () => {
-    try {
-      await billingRouteSyncPromise
-    } catch (error) {
-      if (!billingRouteGatewayConfirmationPending) throw error
-      await synchronizeBillingRouteWithGateway()
-    }
-  },
+  awaitBillingRouteReady: () => awaitUsageRoute(
+    billingRouteSyncPromise,
+    () => billingRouteGatewayConfirmationPending,
+    synchronizeBillingRouteWithGateway,
+  ),
   billingRoutePresentation: () => {
     const status = licenseService.getStatus()
     const usagePriority = effectiveHostedUsagePriority()

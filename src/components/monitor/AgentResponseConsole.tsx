@@ -486,7 +486,7 @@ function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null
   if (entry.streaming && (entry.runtimeNoticeActive || isRuntimeNoticeTransport(entry.transport))) return null
   if (entry.streaming) return null
   if (!entry.ok && entry.failureKind) {
-    const recovery = failureRecoveryForKind(entry.failureKind)
+    const recovery = failureRecoveryForKind(entry.failureKind, entry.response)
     if (recovery) return recovery
   }
   return null
@@ -760,6 +760,15 @@ const ResponseMessage = memo(function ResponseMessage({
             <p>{cta.label}</p>
             {cta.detail && <span>{cta.detail}</span>}
           </div>
+          {cta.action === 'open-codex-plugin' && (
+            <Button
+              onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'plugins-codex' }))}
+              size="compact"
+              variant="secondary"
+            >
+              Open Codex plugin
+            </Button>
+          )}
           {cta.action === 'restart-gateway' && (
             <Button
               disabled={actionBusy}

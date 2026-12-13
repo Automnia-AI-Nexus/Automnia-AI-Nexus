@@ -50,6 +50,16 @@ test('only existing safe recovery buttons are exposed', () => {
   assert.equal(failureRecoveryForKind('timeout')?.action, undefined)
 })
 
+test('a missing Codex harness directs the user to Plugins without restarting or installing on its own', () => {
+  const message = 'Agent harness runtime "codex" is unavailable. (reason=owner-plugin-not-activatable, ownerPluginId=codex). Owner plugin "codex" is absent from this prepared plugin generation.'
+  const recovery = failureRecoveryForKind('plugin_loader_error', message)
+  assert.equal(recovery?.action, 'open-codex-plugin')
+  assert.match(recovery?.detail || '', /Install or enable Codex/)
+  assert.equal(failureRecoveryForKind('plugin_loader_error', message.replaceAll('codex', 'other'))?.action, 'restart-gateway')
+  assert.equal(failureRecoveryForKind('plugin_loader_error', 'Codex failed to load')?.action, 'restart-gateway')
+  assert.equal(failureRecoveryForKind('gateway_disconnect', message)?.action, 'restart-gateway')
+})
+
 test('unknown future failure kinds do not show generic recovery guidance', () => {
   assert.equal(failureRecoveryForKind('future_failure_kind'), null)
   assert.equal(failureRecoveryForKind('  '), null)

@@ -14,6 +14,7 @@ export type HelpNavigationTarget =
   | 'monitor'
   | 'plugins'
   | 'plugins-clawtalk'
+  | 'plugins-codex'
   | 'plugins-telegram'
   | 'settings'
   | 'settings-account'

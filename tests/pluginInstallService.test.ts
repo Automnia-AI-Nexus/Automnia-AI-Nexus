@@ -288,6 +288,36 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
   assert.equal(state.warnings.length, 1)
 })
 
+test('freshly loaded Codex needs no second enable or duplicate Gateway restart', async () => {
+  const loaded = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.11.6' }])
+  loaded.cache.refreshedAt = Date.now() + 1000
+  const restart = { scheduled: true, restarted: false, detail: 'waiting for active turns' }
+  const { service, state } = createHarness({
+    controls: [controlsPayload([]), loaded],
+    repairCodexPluginPostInstallState: async () => ({ applied: true, reason: 'verified', actions: [], restart }),
+  })
+  const result = await service.installOpenClawPlugin({
+    spec: 'npm:@openclaw/codex@2026.11.6', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+  })
+  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@openclaw/codex@2026.11.6', '--pin']])
+  assert.equal(state.codexRepairCalls.length, 1)
+  assert.equal(state.restartCount, 0)
+  assert.deepEqual(result.restart, restart)
+  assert.equal(state.runtimeState.installs?.codex?.enabled, true)
+  assert.deepEqual(state.persistedAllowlist, [['codex']])
+})
+
+test('a stale Codex inventory cannot suppress activation', async () => {
+  const stale = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.11.6' }])
+  stale.cache.refreshedAt = 0
+  const { service, state } = createHarness({ controls: [controlsPayload([]), stale] })
+  await service.installOpenClawPlugin({
+    spec: 'npm:@openclaw/codex@2026.11.6', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+  })
+  assert.deepEqual(state.runs[1].args, ['plugins', 'enable', 'codex'])
+  assert.equal(state.restartCount, 1)
+})
+
 test('plugin install retries activation offline after an ownership refusal and reports queued Gateway recovery', async () => {
   const codexPlugin = pluginEntry('codex')
   const { service, state } = createHarness({

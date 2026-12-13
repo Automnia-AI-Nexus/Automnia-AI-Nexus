@@ -1091,6 +1091,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   useEffect(() => {
     const nextQuery = focusQuery.trim()
     if (!nextQuery) return
+    setFilter('all')
     setQuery(nextQuery)
     window.requestAnimationFrame(() => {
       document.querySelector<HTMLInputElement>('[data-plugin-search]')?.focus()

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, promises as fs } from 'node:fs'
 import path from 'node:path'
+import { codexPluginAvailableForRuntime } from './codexPluginHealth'
 import {
   PLUGIN_ID_PATTERN,
   missingRequiredPluginConfigFields,
@@ -41,6 +42,7 @@ export type PluginInstallRepairSummary = {
 }
 
 export type PluginPostInstallRepairSummary = {
+  restart?: PluginGatewayRestartRequest
   applied: boolean
   reason: string
   actions: string[]
@@ -673,6 +675,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       throw error
     }
 
+    const refreshStartedAt = Date.now()
     await options.refreshPluginListCache().catch((error) => {
       warn('[plugins] refresh after install failed:', error)
     })
@@ -699,7 +702,14 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
           fields: missingRequiredFields,
         }
       : undefined
-    if (params.enable && activationId && !activationBlocked) {
+    // Installing an already configured Codex package can load it immediately.
+    // A second enable drains active turns and can time out despite a healthy plugin.
+    const codexAlreadyActive = activationId === 'codex' && controls.cache.source === 'openclaw' &&
+      controls.cache.refreshedAt >= refreshStartedAt && !controls.cliError &&
+      installedPlugin?.installed === true && installedPlugin.configuredEnabled === true &&
+      installedPlugin.status === 'loaded' && installedPlugin.runtimeLoaded !== false &&
+      codexPluginAvailableForRuntime(installedPlugin)
+    if (params.enable && activationId && !activationBlocked && !codexAlreadyActive) {
       const activationArgs = ['plugins', 'enable', activationId]
       activation = await runOpenClawWithMaintenanceRetry(activationArgs, 120_000)
       if (isOfflinePluginMutationRefusal(activation)) {
@@ -725,7 +735,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       // An offline package retry can restart the Gateway before activation.
       // Keep the requested post-activation restart so startup-only plugin
       // surfaces are registered after `plugins enable` completes.
-      restart = params.restart ? options.schedulePluginGatewayRestart() : restart
+      if (params.restart && activationId !== 'codex') restart = options.schedulePluginGatewayRestart()
       controls = await options.listPluginControls()
     }
     let postInstallRepair: PluginPostInstallRepairSummary | undefined
@@ -738,6 +748,8 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
           verifyRoutes: routesNeedCodex,
           ...(bundledCodexSource ? { bundledSource: bundledCodexSource } : {}),
         })
+        // Codex repair already queues a restart with the agent drain guard.
+        restart = postInstallRepair.restart ?? (params.restart ? options.schedulePluginGatewayRestart() : restart)
         controls = await options.listPluginControls({ forceRefresh: true })
       }
     }

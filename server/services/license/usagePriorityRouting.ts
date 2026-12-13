@@ -4,6 +4,22 @@ import {
   isAutomniaRelayModelId,
 } from './creditsOnlyModelPolicy'
 
+// A failed startup read can remain cached after the configuration is repaired.
+// Retry once through the normal route check and keep blocking if it still fails.
+export async function awaitUsageRoute(
+  current: Promise<void>,
+  confirmationPending: () => boolean,
+  synchronize: (confirmRoute: boolean) => Promise<void>,
+) {
+  try {
+    await current
+  } catch (error) {
+    const parseFailed = error instanceof SyntaxError
+    if (!parseFailed && !confirmationPending()) throw error
+    await synchronize(parseFailed)
+  }
+}
+
 export type UsagePriority =
   | 'automnia_only'
   | 'provider_first'
