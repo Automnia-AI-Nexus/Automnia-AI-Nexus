@@ -5,6 +5,9 @@ import {
   AUTOMNIA_PRODUCT_IDENTITY,
   AUTOMNIA_TASK_EXECUTION_POLICY,
   composeAutomniaContinuationPrompt,
+  composeAutomniaRuntimePrompt,
+  composeAutomniaTextPrompt,
+  composeAgentRequest,
 } from '../server/services/agents/promptEfficiencyPolicy'
 
 test('continuation prompts preserve the runtime contract with a small stable prefix', () => {
@@ -12,13 +15,34 @@ test('continuation prompts preserve the runtime contract with a small stable pre
   const prompt = composeAutomniaContinuationPrompt(message)
 
   assert.equal(prompt, `${AUTOMNIA_CONTINUATION_PROMPT_PREFIX}${message}`)
-  assert.match(prompt, /same tools and permissions/)
-  assert.match(prompt, /Batch independent tool calls/)
-  assert.match(prompt, /bounded output/)
-  assert.match(prompt, /ISO-8601 timestamps/)
-  assert.match(prompt, new RegExp(`${message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))
-  assert.ok(AUTOMNIA_CONTINUATION_PROMPT_PREFIX.length < 1400)
-  assert.ok(prompt.includes(AUTOMNIA_TASK_EXECUTION_POLICY))
   assert.ok(prompt.startsWith(AUTOMNIA_PRODUCT_IDENTITY))
-  assert.match(prompt, /You are an Automnia agent working inside Automnia/)
+  assert.match(prompt, /modified OpenClaw backend/)
+  assert.match(prompt, /Check current access/)
+  assert.match(prompt, /ISO-8601 timestamps/)
+  assert.ok(AUTOMNIA_CONTINUATION_PROMPT_PREFIX.length < 600)
+  assert.ok(!prompt.includes(AUTOMNIA_TASK_EXECUTION_POLICY))
+})
+
+test('runtime variants retain identity and the entire request exactly once', () => {
+  const message = 'Review game.html without writing.\n' + 'Preserve animation details. '.repeat(800) + 'Report 2026-12-10T16:30:00Z.  '
+  const request = composeAgentRequest('hn-design', { agentName: 'Sky', agentRole: 'UI designer' }, message, true)
+  for (const hosted of [false, true]) for (const continuation of [false, true]) {
+    const prompt = composeAutomniaRuntimePrompt(request, {
+      agentId: 'hn-design', hosted, continuation, compactArtifact: true, skillsRoot: 'skills', teamPort: 4050, workspace: 'C:/demo',
+    })
+    assert.ok(prompt.endsWith(message))
+    assert.equal(prompt.indexOf(message), prompt.lastIndexOf(message))
+    assert.match(prompt, /Sky \(hn-design\)/)
+    assert.match(prompt, /Assigned role: UI designer/)
+    assert.ok(prompt.includes('C:/demo'))
+    if (!continuation) {
+      assert.match(prompt, /retest the original case/)
+      assert.match(prompt, /Before retrying a write/)
+      assert.match(prompt, /paused ones/)
+    }
+  }
+  const text = composeAutomniaTextPrompt(request)
+  assert.ok(text.endsWith(message))
+  assert.match(text, /No tools are attached/)
+  assert.doesNotMatch(text, /dispatch_action/)
 })

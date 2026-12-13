@@ -56,10 +56,7 @@ export type AgentRuntimeServiceOptions = {
     localAiAllowed: boolean
     blockMessage: string | null
   }
-  runOpenClawWithGeminiToolWritePolicy: (
-    agentId: string,
-    message: string,
-    context: { executionWorkspace: string; doctrineWorkspace: string },
+  runAgentWithTrafficGate: (
     args: string[],
     timeoutMs: number,
     options?: {
@@ -116,10 +113,7 @@ export function createAgentRuntimeService(options: AgentRuntimeServiceOptions) {
     }
 
     const run = (mode: AgentRuntimeFlagMode, extraEnv?: Record<string, string>) =>
-      options.runOpenClawWithGeminiToolWritePolicy(
-        params.agentId,
-        params.message,
-        params.context,
+      options.runAgentWithTrafficGate(
         options.withAgentRuntimeFlags(params.args, { mode }),
         params.timeoutMs,
         {

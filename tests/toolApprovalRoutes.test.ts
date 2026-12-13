@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import express from 'express'
+import { AUTOMNIA_OPERATOR_SCOPES, gatewayHasAdminGrant } from '../server/services/gateway/gatewayChatService'
 import { registerToolApprovalRoutes } from '../server/routes/toolApprovalRoutes'
 
 test('approval polls report an unavailable Gateway without calling the auto-start request path', async () => {
@@ -528,4 +529,36 @@ test('same-agent permission saves do not interleave config and approval updates'
     assert.deepEqual((await Promise.all([first, second])).map((response) => response.status), [200, 200])
     assert.deepEqual(calls, ['config:off', 'approval:off', 'reset', 'config:on-miss', 'approval:on-miss', 'reset'])
   } finally { release(); await new Promise<void>((resolve) => server.close(() => resolve())) }
+})
+
+test('Full Access checks admin before interrupting work and rejects mismatched approvals', async () => {
+  assert.equal(gatewayHasAdminGrant({ scopes: AUTOMNIA_OPERATOR_SCOPES }), false)
+  assert.equal(gatewayHasAdminGrant({ auth: { scopes: ['operator.write'] } }), false)
+  const app = express()
+  app.use(express.json())
+  const calls: string[] = []
+  let admin = false
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true,
+    hasGatewayAdminGrant: async () => gatewayHasAdminGrant({ auth: { scopes: admin ? AUTOMNIA_OPERATOR_SCOPES : [] } }),
+    interruptAgent: async () => { calls.push('interrupt'); return 0 },
+    configure: async () => { calls.push('configure') },
+    resetAgentContext: () => { calls.push('reset') },
+    request: async (method) => {
+      calls.push(method)
+      return { hash: 'revision', file: { agents: { demo: { security: 'deny', ask: 'always' } } } }
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const save = () => fetch('http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/party/agent/demo/tool-access', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'full' }),
+    })
+    assert.equal((await save()).status, 409)
+    assert.deepEqual(calls, [])
+    admin = true
+    assert.equal((await save()).status, 503)
+    assert.deepEqual(calls, ['interrupt', 'exec.approvals.get', 'configure', 'exec.approvals.set', 'reset'])
+  } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
 })

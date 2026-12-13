@@ -46,7 +46,8 @@ import { registerChannelDeliveryRoutes } from './routes/channelDeliveryRoutes'
 import { registerDiagnosticsRoutes } from './routes/diagnosticsRoutes'
 import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
-import { applyGatewayWideFullToolAccess, applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
+import { applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, sharedFullAccessConflict, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
+import { editGatewayCronJob } from './services/runtime/cronJobEdit'
 import { removeGeneratedHostedToolAllowlist } from './services/agents/hostedToolPolicy'
 import { registerAgentConfigRoutes } from './routes/agentConfigRoutes'
 import { registerFilesystemRoutes } from './routes/filesystemRoutes'
@@ -151,7 +152,6 @@ import {
 } from './services/providers/automniaGeminiThinking'
 import { applyGoogleVertexModelLimits } from './services/providers/googleVertexModelPolicy'
 import {
-  googleGeminiModelDisallowsCustomSampling,
   googleGeminiThinkingForModel,
 } from './services/providers/googleGeminiModelPolicy'
 import {
@@ -224,12 +224,12 @@ import {
   migrateAutomniaCompactBaseline,
   type AutomniaCompactionSettings,
 } from './services/gateway/compactionPolicy'
-import { createGatewayChatService } from './services/gateway/gatewayChatService'
+import { createGatewayChatService, gatewayHasAdminGrant } from './services/gateway/gatewayChatService'
 import { createBufferedAgentTurnService } from './services/agents/agentTurnService'
 import { createGatewayAgentTurnService } from './services/agents/gatewayAgentTurnService'
 import { createAgentRuntimeService } from './services/agents/agentRuntimeService'
 import { createAgentStreamingService } from './services/agents/agentStreamingService'
-import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY, composeAutomniaContinuationPrompt } from './services/agents/promptEfficiencyPolicy'
+import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY, composeAutomniaRuntimePrompt, composeAutomniaTextPrompt } from './services/agents/promptEfficiencyPolicy'
 import {
   createRuntimeStatusService,
   type RuntimeStatusService,
@@ -1612,6 +1612,7 @@ type OpenClawConfigFile = {
     profile?: string
     exec?: { host?: 'gateway' | 'node' | 'sandbox' | 'auto'; security?: 'deny' | 'allowlist' | 'full'; ask?: 'off' | 'on-miss' | 'always' }
     toolSearch?: ToolSearchConfig
+    gatewayPolicy?: { automations?: { scope?: 'caller'; allowCommandJobs?: boolean } }
     codeMode?: unknown
     alsoAllow?: string[]
     allow?: string[]
@@ -6650,16 +6651,6 @@ function geminiThinkingConfig(model: string, thinking: ThinkingLevel) {
   return undefined
 }
 
-/**
- * Gemini 3.6 and 3.7 Flash reject deprecated custom sampling parameters in
- * the current Gemini generation contract. The usual streaming path already
- * omits them; this guard keeps the direct Vertex artifact fallback aligned
- * with that same request contract.
- */
-function geminiDisallowsCustomSampling(model: string) {
-  return googleGeminiModelDisallowsCustomSampling(model)
-}
-
 async function streamOpenAiCompatibleCompletion(params: {
   provider: string
   model: string
@@ -7806,10 +7797,6 @@ function extractAgentReply(stdout: string, stderr: string): string {
   }
 
   return sanitizeUserVisibleRuntimeText(stderr) || 'No response returned.'
-}
-
-function isEmptyAgentNoResponseReply(text: string): boolean {
-  return /Agent couldn't generate a response/i.test(text || '')
 }
 
 function isBrowserIntentMessage(text: string): boolean {
@@ -9389,7 +9376,10 @@ function applyAutomniaCreditsCompactToolPolicy(config: OpenClawConfigFile) {
   const providers = config.tools?.byProvider
   const policy = providers?.[AUTOMNIA_CREDITS_PROVIDER_ID]
   if (!providers || !policy) return
-  providers[AUTOMNIA_CREDITS_PROVIDER_ID] = removeGeneratedHostedToolAllowlist(policy)
+  const remaining = removeGeneratedHostedToolAllowlist(policy)
+  // An empty legacy provider entry would still look like a shared restriction.
+  if (Object.keys(remaining).length) providers[AUTOMNIA_CREDITS_PROVIDER_ID] = remaining
+  else delete providers[AUTOMNIA_CREDITS_PROVIDER_ID]
 }
 
 function applyTokenEfficientContextLimits(
@@ -11245,7 +11235,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v19'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v20'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11449,7 +11439,7 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 26;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 27;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
     next = next.replace(routingHelperPattern, () => TELEGRAM_AGENT_ROUTING_HELPER)
@@ -15224,28 +15214,6 @@ function readAgentPrimaryModelIdSync(agentId: string) {
   return ''
 }
 
-function readAutomniaCompactAgentIdentitySync(
-  agentId: string,
-  executionWorkspace?: string,
-) {
-  const config = readJsonFileSyncLoose(OPENCLAW_CONFIG_PATH) as OpenClawConfigFile | null
-  const entry = (config?.agents?.list || []).find((candidate) => candidate.id?.trim().toLowerCase() === agentId.trim().toLowerCase())
-  let local: Record<string, unknown> | null = null
-  for (const candidate of agentLocalConfigPathCandidates(agentId)) {
-    local = readJsonFileSyncLoose(candidate)
-    if (local) break
-  }
-  const localIdentity = isLooseRecord(local?.identity) ? local.identity : {}
-  const localProfile = isLooseRecord(local?.profile) ? local.profile : {}
-  const entryIdentity = isLooseRecord(entry?.identity) ? entry.identity : {}
-  const localRouting = isLooseRecord(local?.routing) ? local.routing : {}
-  return {
-    name: String(entryIdentity.name || entry?.name || localIdentity.name || agentId).trim(),
-    role: String(localProfile.role || '').trim(),
-    workspace: String(executionWorkspace || entry?.workspace || localRouting.workspace || '').trim(),
-  }
-}
-
 function readAutomniaCompactMemorySnippetSync(
   agentId: string,
   executionWorkspace?: string,
@@ -15286,73 +15254,8 @@ function isLikelyCodeArtifactRequest(message: string) {
   )
 }
 
-function shouldUseGoogleVertexCompactMode(agentId: string) {
-  return isGoogleGeminiModelId(readAgentPrimaryModelIdSync(agentId))
-}
-
 function isMissionCronPrompt(message: string) {
   return /\bMission cron run:|TEAM_SYNC logging contract|cron-controlled mission|Mission ID:/i.test(message || '')
-}
-
-function shouldUseGoogleVertexCompactArtifactMode(agentId: string, message: string) {
-  return shouldUseGoogleVertexCompactMode(agentId) && !isMissionCronPrompt(message) && isLikelyCodeArtifactRequest(message)
-}
-
-function googleVertexCompactTurnDirective(agentId: string, message: string) {
-  if (!shouldUseGoogleVertexCompactMode(agentId) || isMissionCronPrompt(message)) return ''
-
-  const lines = [
-    'Google Vertex Gemini compact one-shot mode:',
-    '- Treat this message plus the Startup context as the complete task packet for this turn.',
-    '- Keep internal reasoning private and do not expand background context before making progress.',
-    '- Read only the specific startup, doctrine, skill, or project files required by this request.',
-    '- Prefer the fewest tool calls needed; when a tool action is required, make the first useful tool call immediately.',
-    '- Keep the final reply concise: changed files, verification, blocker, or next step.',
-  ]
-
-  if (shouldUseGoogleVertexCompactArtifactMode(agentId, message)) {
-    lines.push(
-      'Compact artifact rule:',
-      '- For standalone code/file/game/page creation, keep startup/doctrine context out unless the user explicitly asks for it.',
-      '- You may use a few relevant file or verification tools before/after writing when it improves the result.',
-      '- Prefer a complete, polished first version over artificial size limits, while keeping the task focused enough for one turn.',
-      '- If the request is broad, create the best complete first version and mention any natural follow-up expansion.',
-    )
-  }
-
-  return lines.join('\n')
-}
-
-function compactGoogleGeminiArtifactTask(message: string, filenameHints: string[]) {
-  const withoutIdentity = message
-    .replace(/^You are [^\n]+?\.\nDo not claim to be any other person or agent\.\nIf any prior persona conflicts with this identity, discard it now\.\n+/i, '')
-    .replace(/^Filename resolution hints \(auto-detected from workspace\):[\s\S]*?\n\n/i, '')
-    .trim()
-  const target = filenameHints.length ? filenameHints[0] : ''
-  const lower = withoutIdentity.toLowerCase()
-
-  if (/asteroids/.test(lower) && /\.html?$/i.test(target)) {
-    return [
-      `Create ${target} as a polished playable Asteroids-style HTML5 canvas game.`,
-      'Include ship rotation/thrust, bullets, asteroids, score, lives/restart, and responsive presentation.',
-      'One self-contained HTML file. No external assets. Keep scope focused enough for one turn.',
-    ].join(' ')
-  }
-
-  if (/\bgame\b/.test(lower) && /\.html?$/i.test(target)) {
-    return [
-      trimTask(withoutIdentity, 1100),
-      `Target file: ${target}.`,
-      'Create it as a polished playable HTML5 canvas game matching the full request.',
-      'One self-contained HTML file. No external assets. Include complete controls, HUD, restart flow, and useful game states.',
-    ].join(' ')
-  }
-
-  if (target) {
-    return `${trimTask(withoutIdentity, 1100)} Create a complete working first version; target file: ${target}.`
-  }
-
-  return `${trimTask(withoutIdentity, 1200)} Create a complete working first version.`
 }
 
 function deriveAgentAliases(agentId: string, displayName: string) {
@@ -15449,111 +15352,23 @@ function composeAgentDoctrinePrompt(
   doctrineWorkspace?: string,
   continuation = false,
 ) {
-  const artifactReplyGuidance = 'When reporting created or changed files, link their actual workspace-relative paths in Markdown, such as [file](src/file.ts). To show an image in chat, use ![description](relative/path.png). Do not invent paths.'
-  if (continuation) return composeAutomniaContinuationPrompt([
-    executionWorkspace ? `Project workspace: ${executionWorkspace}. Search and write project files there.` : '',
-    artifactReplyGuidance,
-    message,
-  ].filter(Boolean).join('\n'))
-
-  const profileDir = doctrineWorkspace || openclawAgentFolder(agentId)
-  const toolDiscoveryDirective = 'Follow the exposed tool descriptions. Use direct tools when available. In OpenClaw Tool Search use tool_search and tool_describe, then dispatch_action with the tool id and args. In OpenClaw Code Mode use exec to call catalog.search and the returned tool handles; use wait when needed. A model may also provide native hosted web search outside the direct tool list. Tool access depends on provider setup and policy. If denied, ask the operator to change Permissions; never change your own permission policy.'
-  const vertexCompactMode = shouldUseGoogleVertexCompactMode(agentId)
-  const vertexCompactArtifactMode = shouldUseGoogleVertexCompactArtifactMode(agentId, message)
-  const vertexCompactDirective = googleVertexCompactTurnDirective(agentId, message)
-  if (vertexCompactArtifactMode) {
-    const filenameHints = extractFilenameHints(message).slice(0, 5)
-    const compactTask = compactGoogleGeminiArtifactTask(message, filenameHints)
-    return [
-      'Google Vertex Gemini compact tool-write turn.',
-      AUTOMNIA_PRODUCT_IDENTITY,
-      AUTOMNIA_TASK_EXECUTION_POLICY,
-      executionWorkspace ? `Workspace: ${executionWorkspace}` : '',
-      filenameHints.length
-        ? `Target file(s): ${filenameHints.join(', ')}`
-        : 'Target file(s): infer from task; create the requested file directly in Workspace.',
-      'Use direct tools or discover additional tools on demand.',
-      'Use tools freely when they help: write/edit the artifact, read it back, run a lightweight verification command, or check memory only if the request asks for prior context.',
-      toolDiscoveryDirective,
-      'Avoid broad startup/doctrine/team/project-file reads; inspect only directly relevant files.',
-      'Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
-      'No hard character cap: make the artifact complete and polished, but keep the scope focused enough for one turn.',
-      'Final reply: changed file path plus concise verification or blocker only.',
-      artifactReplyGuidance,
-      '',
-      `Compact task: ${compactTask}`,
-    ].filter(Boolean).join('\n')
-  }
-
-  if (isAutomniaOpenClawModel(readAgentPrimaryModelIdSync(agentId))) {
-    const identity = readAutomniaCompactAgentIdentitySync(agentId, executionWorkspace)
-    const memory = readAutomniaCompactMemorySnippetSync(agentId, executionWorkspace, doctrineWorkspace)
-    return [
-      'Automnia credits compact runtime context:',
-      AUTOMNIA_PRODUCT_IDENTITY,
-      AUTOMNIA_TASK_EXECUTION_POLICY,
-      `Name: ${identity.name || agentId}`,
-      `Role: ${identity.role || 'active Automnia agent'}`,
-      identity.workspace ? `Workspace: ${identity.workspace}` : '',
-      `Memory snippet: ${memory || 'none loaded; use memory_get or read only when needed.'}`,
-      'Use direct tools or discover additional tools on demand.',
-      toolDiscoveryDirective,
-      'For recurring work, use the Automnia/OpenClaw cron tool so the job is owned by Automnia and appears in Monitor. Do not edit the host crontab or claim a schedule without the cron tool result.',
-      'For anything else, read the relevant local docs or skill file only when this task requires it; do not preload docs or workspace files.',
-      'Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
-      'Keep the turn focused on the current request and keep the final reply concise.',
-      artifactReplyGuidance,
-      '',
-      message,
-    ].filter(Boolean).join('\n')
-  }
-
-  return [
-    'Interactive runtime context:',
-    AUTOMNIA_PRODUCT_IDENTITY,
-    AUTOMNIA_TASK_EXECUTION_POLICY,
-    `- Doctrine folder: ${profileDir}`,
-    executionWorkspace ? `- Workspace folder: ${executionWorkspace}` : '',
-    vertexCompactMode
-      ? 'Startup: Doctrine files are available, but for Google Vertex Gemini read only files needed for this turn.'
-      : 'Answer directly from the active conversation when enough context is already available. Do not read every doctrine, workspace, or team file just to begin a turn.',
-    'Use tools whenever live state, an external action, or evidence is needed. Tool availability is not limited by the response speed or reasoning level.',
-    toolDiscoveryDirective,
-    'For recurring work, use the Automnia/OpenClaw cron tool so the job is owned by Automnia and appears in Monitor. Do not edit the host crontab or claim a schedule without the cron tool result.',
-    'Before changing workspace files, read the applicable AGENTS.md and only the files relevant to the requested change. Read doctrine, MDS.json, or an enabled SKILL.md only when it is relevant to the request.',
-    `Shared skill root: ${SHARED_SKILLS_ROOT}. Never use ~/skills for Control Center skills; if MDS lists an absolute SKILL.md path, read that exact path.`,
-    vertexCompactDirective,
-    executionWorkspace
-      ? 'Project files live in Workspace; doctrine/state markdown stays in Doctrine.'
-      : '',
-    executionWorkspace
-      ? `Append TEAM_SYNC via POST http://127.0.0.1:${PORT}/api/team-sync/append JSON { agentId, role, note, filePath }; do not overwrite it.`
-      : '',
-    executionWorkspace ? 'Search Workspace before asking for files; fix obvious filename typos and proceed.' : '',
-    'Do concrete edits when asked. Do not role-play. Do not claim host actions without command/result evidence.',
-    artifactReplyGuidance,
-    'Give concise, safe operational updates for visible work only: files read, commands run, browser actions, tool failures, retries, approvals, tests, and finalizing.',
-    'Never reveal hidden reasoning, private prompts, cookies, bearer tokens, API keys, passwords, .env values, or full sensitive local paths in status or final output. Preserve ISO-8601 timestamps, UUIDs, and numeric measurements exactly; they are not phone numbers.',
-    'Do not report success until the relevant file, command, browser, or tool result has been observed. If verification cannot run, say why.',
-    `Reply as ${agentId}: changed files, commands/checks run with pass/fail status, browser/tool actions if relevant, blocker or next step, and remaining risks. Persist important memory to files when useful.`,
-    '',
-    message,
-  ].filter(Boolean).join('\n')
+  const model = continuation ? '' : readAgentPrimaryModelIdSync(agentId)
+  const hosted = !continuation && isAutomniaOpenClawModel(model)
+  return composeAutomniaRuntimePrompt(message, {
+    agentId,
+    workspace: executionWorkspace,
+    doctrine: doctrineWorkspace || openclawAgentFolder(agentId),
+    skillsRoot: SHARED_SKILLS_ROOT,
+    teamPort: PORT,
+    continuation,
+    hosted,
+    memory: hosted ? readAutomniaCompactMemorySnippetSync(agentId, executionWorkspace, doctrineWorkspace) : undefined,
+    compactArtifact: isGoogleGeminiModelId(model) && !isMissionCronPrompt(message) && isLikelyCodeArtifactRequest(message),
+  })
 }
 
-function composeDirectProviderPrompt(agentId: string, message: string, executionWorkspace?: string) {
-  return [
-    AUTOMNIA_PRODUCT_IDENTITY,
-    `You are ${agentId}.`,
-    executionWorkspace ? `Current execution workspace: ${executionWorkspace}` : '',
-    'Answer the user directly and concisely using the information already present in the conversation.',
-    'This direct streaming path has no filesystem, terminal, browser, or app-control tools.',
-    'Do not claim to inspect files, run commands, open apps, or edit the workspace from this path.',
-    'If the request requires tools or workspace edits, state the specific missing tool action without telling the user to send a slash command.',
-    'Never role-play, use theatrical personas, or stylized historical voices unless the user explicitly requests it.',
-    '',
-    message,
-  ].filter(Boolean).join('\n')
+function composeDirectProviderPrompt(_agentId: string, message: string, executionWorkspace?: string) {
+  return composeAutomniaTextPrompt(message, executionWorkspace)
 }
 
 const MISSION_PROMPT_DUMP_PATH = path.join(WORKSPACE_ROOT, 'MISSION_PROMPT_DUMP.txt')
@@ -15599,46 +15414,6 @@ async function appendAgentPromptDump(params: {
     finalMessage,
     '',
   ].filter((line) => line !== '').join('\n')
-
-  try {
-    await fs.appendFile(MISSION_PROMPT_DUMP_PATH, `${section}\n`, 'utf-8')
-  } catch (error) {
-    console.warn(`[prompt-dump] failed to write ${MISSION_PROMPT_DUMP_PATH}:`, error)
-  }
-}
-
-async function appendGoogleVertexPayloadDump(params: {
-  route: string
-  agent: string
-  modelId: string
-  thinking: ThinkingLevel
-  endpoint: string
-  targetRelativePath: string
-  prompt: string
-  body: Record<string, unknown>
-}) {
-  const prompt = params.prompt || ''
-  const section = [
-    '',
-    '='.repeat(120),
-    `Captured: ${new Date().toISOString()}`,
-    `Route: ${params.route}`,
-    `Agent: ${params.agent}`,
-    `Model: ${params.modelId}`,
-    `Thinking: ${params.thinking}`,
-    `Target file: ${params.targetRelativePath}`,
-    `Endpoint: ${params.endpoint}`,
-    'Auth: omitted',
-    `Prompt chars: ${prompt.length}`,
-    `Payload rough token estimate (chars/4): ${Math.ceil(JSON.stringify(params.body).length / 4)}`,
-    '',
-    '--- FINAL Google Vertex REST prompt text ---',
-    prompt,
-    '',
-    '--- FINAL Google Vertex REST JSON body (auth omitted) ---',
-    JSON.stringify(params.body, null, 2),
-    '',
-  ].join('\n')
 
   try {
     await fs.appendFile(MISSION_PROMPT_DUMP_PATH, `${section}\n`, 'utf-8')
@@ -16077,10 +15852,9 @@ function buildMissionPrompt(agent: AgentConfigEntry, profile: AgentProfile): str
     '',
     `You are ${agentLabel} (${agent.id}).`,
     '',
-    '## Mission Contract (Refined 10x)',
-    '',
-    'Execute objectives with zero ambiguity, measurable outputs, and explicit verification.',
-    '',
+    AUTOMNIA_PRODUCT_IDENTITY,
+    AUTOMNIA_TASK_EXECUTION_POLICY,
+
     '### Operating Profile',
     classLine,
     roleLine,
@@ -16091,14 +15865,9 @@ function buildMissionPrompt(agent: AgentConfigEntry, profile: AgentProfile): str
     toolsLine,
     '',
     '### Execution Rules',
-    '1. Restate objective in one sentence with explicit success criteria.',
-    '2. Decide mode: `independent` for isolated work, `parallel` for concurrent slices, `team` for coordinated handoffs.',
-    '3. Inspect current files/runtime/browser/tool state before making assumptions.',
-    '4. Build the smallest shippable slice first, then extend.',
-    '5. Use tools when they materially reduce uncertainty; report tool failures, approval waits, and sandbox refusals plainly.',
-    '6. Verify before reporting completion (tests/checks/manual/browser proof).',
-    '7. Report only concrete outcomes: changed files, commands run, browser/tool actions, evidence, residual risks.',
-    '',
+    'Check the latest mission state and completed outputs before acting. Verify the assigned result and record progress for the next run.',
+    'Use the live tool inventory and current permissions. A profile lists expertise, not authorization.',
+
     '### Team Routing',
     '- If party mode is `parallel`: split work by non-overlapping files/components.',
     '- If party mode is `team`: coordinator scopes, builder implements, reviewer validates.',
@@ -16382,6 +16151,7 @@ type ResolvedAgentRunContext = {
   doctrineWorkspace: string
   executionWorkspace: string
   agentName?: string
+  agentRole?: string
 }
 
 const agentRunContextPending = new Map<string, Promise<ResolvedAgentRunContext>>()
@@ -16419,6 +16189,7 @@ async function resolveAgentRunContextUnshared(agentId: string): Promise<Resolved
     doctrineWorkspace,
     executionWorkspace: workspace,
     agentName: local?.identity?.name?.trim() || local?.agent?.displayName?.trim() || undefined,
+    agentRole: local?.profile?.role?.trim() || undefined,
   }
 }
 
@@ -16439,231 +16210,11 @@ function agentRuntimeContextPayload(agentId: string, context: { executionWorkspa
   }
 }
 
-const GOOGLE_GEMINI_TOOL_WRITE_ALLOWLIST = [
-  'write',
-  'read',
-  'edit',
-  'exec',
-  'process',
-  'memory_search',
-  'memory_get',
-  'session_status',
-] as const
-const GOOGLE_GEMINI_SKIP_OPTIONAL_BOOTSTRAP_FILES = ['SOUL.md', 'USER.md', 'HEARTBEAT.md', 'IDENTITY.md'] as const
-const GOOGLE_GEMINI_DIRECT_ARTIFACT_MAX_OUTPUT_TOKENS = 55_000
-
-function googleGeminiToolWritePolicy(): AgentToolsConfig {
-  const allow = [...GOOGLE_GEMINI_TOOL_WRITE_ALLOWLIST]
-  return {
-    allow,
-    byProvider: {
-      google: { allow },
-      'google-vertex': { allow },
-    },
-    sandbox: {
-      tools: { allow },
-    },
-    elevated: { enabled: false },
-  }
-}
-
-function shouldUseGoogleGeminiMinimalToolWriteRuntime(agentId: string, message: string) {
-  return shouldUseGoogleVertexCompactArtifactMode(agentId, message)
-}
-
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-function applyGoogleGeminiToolWritePolicyToGlobalTools(config: OpenClawConfigFile) {
-  const allow = [...GOOGLE_GEMINI_TOOL_WRITE_ALLOWLIST]
-  const current = config.tools || {}
-  config.tools = {
-    ...current,
-    profile: undefined,
-    allow,
-    deny: undefined,
-    byProvider: {
-      ...(current.byProvider || {}),
-      google: { allow },
-      'google-vertex': { allow },
-    },
-    sandbox: {
-      ...(current.sandbox || {}),
-      tools: {
-        ...(current.sandbox?.tools || {}),
-        allow,
-        deny: undefined,
-      },
-    },
-    elevated: { enabled: false },
-  }
-}
-
-function applyGoogleGeminiPluginPolicy(config: OpenClawConfigFile) {
-  const current = config.plugins || {}
-  const googleEntry = current.entries?.google
-  const clawtalkEntry = current.entries?.clawtalk
-  const clawtalkConfig = isLooseRecord(clawtalkEntry?.config) ? clawtalkEntry.config : {}
-  const clawtalkMissions = isLooseRecord(clawtalkConfig.missions) ? clawtalkConfig.missions : {}
-  const clawtalkObserver = isLooseRecord(clawtalkMissions.observer) ? clawtalkMissions.observer : {}
-  const clawtalkDisabled = clawtalkEntry?.enabled === false
-    || clawtalkConfig.enabled === false
-    || (Array.isArray(current.deny) && current.deny.includes('clawtalk'))
-  const load = current.load || {}
-  const configuredLoadPaths = sanitizedPluginLoadPaths(load.paths)
-  const clawtalkLoadPaths = (
-    clawtalkDisabled
-      ? configuredLoadPaths.filter((entry) => !isClawTalkPluginPath(entry))
-      : configuredLoadPaths
-  ).filter((entry) => existsSync(path.join(entry, 'openclaw.plugin.json')))
-  const allow = clawtalkDisabled
-    ? uniqueStrings(current.allow, 'google').filter((entry) => entry !== 'clawtalk')
-    : uniqueStrings(current.allow, 'google', 'clawtalk')
-  const deny = clawtalkDisabled
-    ? uniqueStrings(current.deny, 'clawtalk')
-    : uniqueStrings(current.deny).filter((entry) => entry !== 'clawtalk')
-  config.plugins = {
-    ...current,
-    allow,
-    bundledDiscovery: 'compat',
-    deny: deny.length ? deny : undefined,
-    load: {
-      ...load,
-      paths: clawtalkLoadPaths,
-    },
-    entries: {
-      ...(current.entries || {}),
-      google: {
-        ...(googleEntry || {}),
-        enabled: true,
-      },
-      clawtalk: {
-        ...(clawtalkEntry || {}),
-        enabled: !clawtalkDisabled,
-        ...(clawtalkDisabled
-          ? {
-              config: {
-                ...clawtalkConfig,
-                enabled: false,
-                autoConnect: false,
-                missions: {
-                  ...clawtalkMissions,
-                  enabled: false,
-                  observer: {
-                    ...clawtalkObserver,
-                    enabled: false,
-                  },
-                },
-              },
-            }
-          : {}),
-      },
-    },
-  }
-  ensureClawTalkBundledPluginDefaults(config)
-}
-
-async function writeGoogleGeminiMinimalOpenClawConfig(params: {
-  agentId: string
-  context: { executionWorkspace: string; doctrineWorkspace: string }
-}) {
-  const baseConfig = await readOpenclawConfig().catch(() => createInitialOpenclawConfig())
-  const config = cloneJson(baseConfig)
-  pruneOpenClawLegacyConfigKeys(config)
-  const existingEntry = (config.agents?.list || []).find((entry) => entry.id === params.agentId)
-  const local = await readAgentLocalConfigIfPresent(params.agentId).catch(() => null)
-  const executionWorkspace = path.resolve(params.context.executionWorkspace || existingEntry?.workspace || defaultAgentWorkspace(params.agentId))
-  const primaryModel =
-    local?.model?.primary?.trim() ||
-    existingEntry?.model?.primary?.trim() ||
-    config.agents?.defaults?.model?.primary?.trim() ||
-    DEFAULT_AGENT_MODEL_ID
-  const fallbacks = (local?.model?.fallbacks?.length ? local.model.fallbacks : existingEntry?.model?.fallbacks || [])
-    .map((model) => model.trim())
-    .filter((model) => model && model !== primaryModel)
-  const identity = sanitizeAgentIdentityForOpenClaw(
-    existingEntry?.identity || {
-      name: local?.identity?.name || local?.agent?.displayName || params.agentId,
-      emoji: local?.identity?.emoji || '@',
-      theme: local?.identity?.theme || 'adventurer',
-      avatar: local?.identity?.avatar || '',
-    },
-    executionWorkspace,
-    params.agentId,
-  )
-
-  applyGoogleGeminiToolWritePolicyToGlobalTools(config)
-  applyGoogleGeminiPluginPolicy(config)
-  config.agents = {
-    ...(config.agents || {}),
-    defaults: {
-      ...(config.agents?.defaults || {}),
-      workspace: executionWorkspace,
-      model: { primary: primaryModel, ...(fallbacks.length ? { fallbacks } : {}) },
-      skipBootstrap: true,
-      contextInjection: 'never',
-      bootstrapMaxChars: 1,
-      bootstrapTotalMaxChars: 1,
-      bootstrapPromptTruncationWarning: 'off',
-      skipOptionalBootstrapFiles: [...GOOGLE_GEMINI_SKIP_OPTIONAL_BOOTSTRAP_FILES],
-      startupContext: { enabled: false, applyOn: [] },
-    },
-    list: [
-      applyNoBootstrapAgentConfig({
-        ...(existingEntry || {}),
-        id: params.agentId,
-        name: existingEntry?.name || local?.identity?.name || local?.agent?.displayName || params.agentId,
-        workspace: executionWorkspace,
-        agentDir: path.resolve(existingEntry?.agentDir || openclawAgentFolder(params.agentId)),
-        ...(identity ? { identity } : {}),
-        model: { primary: primaryModel, ...(fallbacks.length ? { fallbacks } : {}) },
-        sandbox: normalizeSandboxConfig({
-          ...(existingEntry?.sandbox || {}),
-          workspaceRoot: executionWorkspace,
-          workspaceAccess: 'rw',
-        }),
-        skills: [],
-        tools: googleGeminiToolWritePolicy(),
-      }),
-    ],
-  }
-  pruneOpenClawLegacyConfigKeys(config)
-
-  const tempDir = path.join(OPENCLAW_STATE_ROOT, 'tmp')
-  const tempConfigPath = path.join(tempDir, `gemini-tool-write-${params.agentId}-${randomUUID()}.json`)
-  await fs.mkdir(tempDir, { recursive: true })
-  await fs.writeFile(tempConfigPath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8')
-  return tempConfigPath
-}
-
-async function withGoogleGeminiMinimalToolWriteConfig<T>(
-  agentId: string,
-  message: string,
-  context: { executionWorkspace: string; doctrineWorkspace: string },
-  envOverrides: Record<string, string> | undefined,
-  run: (envOverrides: Record<string, string>) => Promise<T>,
-): Promise<T> {
-  if (!shouldUseGoogleGeminiMinimalToolWriteRuntime(agentId, message)) {
-    return run(envOverrides || {})
-  }
-
-  const tempConfigPath = await writeGoogleGeminiMinimalOpenClawConfig({ agentId, context })
-  try {
-    return await run({
-      ...(envOverrides || {}),
-      OPENCLAW_CONFIG_PATH: tempConfigPath,
-      OPENCLAW_STATE_DIR: OPENCLAW_STATE_ROOT,
-    })
-  } finally {
-    await fs.unlink(tempConfigPath).catch(() => undefined)
-  }
-}
-
-async function runOpenClawWithGeminiToolWritePolicy(
-  agentId: string,
-  message: string,
-  context: { executionWorkspace: string; doctrineWorkspace: string },
+async function runAgentWithTrafficGate(
   args: string[],
   timeoutMs: number,
   options?: { cwd?: string; envOverrides?: Record<string, string>; signal?: AbortSignal; retry?: boolean },
@@ -16677,165 +16228,11 @@ async function runOpenClawWithGeminiToolWritePolicy(
     const message = 'Starter Subscription and credit-refill access cannot use local AI runtime features.'
     return { stdout: '', stderr: message, code: 403, failureKind: 'provider_forbidden' as const, elapsedMs: 0 }
   }
-  return withGoogleGeminiMinimalToolWriteConfig(agentId, message, context, options?.envOverrides, (envOverrides) => {
-    const runOptions = { cwd: options?.cwd, envOverrides, signal: options?.signal }
-    return options?.retry === false
-      ? runOpenClaw(args, timeoutMs, runOptions)
-      : runOpenClawWithRetry(args, timeoutMs, runOptions)
-  })
-}
-
-function resolveGoogleGeminiArtifactTarget(message: string, executionWorkspace: string) {
-  const hint = extractFilenameHints(message)[0]
-  if (!hint) return null
-  const cleaned = hint.replace(/^[`'"]+|[`'".,;:]+$/g, '').replace(/\\/g, path.sep)
-  if (!cleaned) return null
-  const workspace = path.resolve(executionWorkspace)
-  const absolutePath = path.isAbsolute(cleaned) ? path.resolve(cleaned) : path.resolve(workspace, cleaned)
-  if (!isPathUnder(workspace, absolutePath)) return null
-  return {
-    absolutePath,
-    relativePath: path.relative(workspace, absolutePath) || path.basename(absolutePath),
-  }
-}
-
-function googleVertexRestThinkingConfig(model: string, thinking: ThinkingLevel) {
-  const config = geminiThinkingConfig(model, thinking)
-  if (!config) return undefined
-  const thinkingLevel = (config as { thinkingLevel?: unknown }).thinkingLevel
-  if (typeof thinkingLevel === 'string') {
-    return { ...config, thinkingLevel: thinkingLevel.toUpperCase() }
-  }
-  return config
-}
-
-function stripMarkdownCodeFence(content: string) {
-  const trimmed = content.trim()
-  const fenced = trimmed.match(/^```[a-z0-9_-]*\s*\n([\s\S]*?)\n```$/i)
-  return (fenced?.[1] || trimmed).trim()
-}
-
-function buildGoogleGeminiDirectArtifactPrompt(message: string, targetRelativePath: string) {
-  const compactTask = compactGoogleGeminiArtifactTask(message, [targetRelativePath])
-  return [
-    `Return only the complete file content for ${targetRelativePath}.`,
-    'Do not use markdown fences. Do not explain. Do not include a preface or suffix.',
-    targetRelativePath.toLowerCase().endsWith('.html') ? 'Start immediately with <!DOCTYPE html>.' : 'Start the file content immediately.',
-    'For generated code or games, make a polished, complete, self-contained first version.',
-    'No external assets or network dependencies. Keep the scope focused enough to finish in one response.',
-    compactTask,
-  ].join('\n')
-}
-
-async function generateGoogleVertexArtifactContent(params: {
-  agentId: string
-  modelId: string
-  thinking: ThinkingLevel
-  message: string
-  targetRelativePath: string
-  envOverrides: Record<string, string>
-  signal: AbortSignal
-}) {
-  const auth = await resolveProviderRequestAuth('google-vertex', params.envOverrides, GOOGLE_VERTEX_ACCESS_TOKEN_KEYS, params.signal)
-  if (!auth || auth.type !== 'oauth') {
-    throw new Error('Google Vertex fallback requires gcloud or a Google access token.')
-  }
-  const modelName = googleVertexModelName(splitModelId(params.modelId).model)
-  const route = await resolveGoogleVertexModelRoute({
-    auth,
-    modelName,
-    preferredLocation: auth.location,
-    signal: directProviderRequestSignal(params.signal),
-  })
-  const endpoint = googleVertexModelMethodEndpoint(
-    auth.projectId || '',
-    route.location,
-    modelName,
-    'generateContent',
-  )
-  const thinkingConfig = googleVertexRestThinkingConfig(modelName, params.thinking)
-  const prompt = buildGoogleGeminiDirectArtifactPrompt(params.message, params.targetRelativePath)
-  const body: Record<string, unknown> = {
-    contents: [
-      {
-        role: 'user',
-        parts: [{ text: prompt }],
-      },
-    ],
-    generationConfig: {
-      maxOutputTokens: GOOGLE_GEMINI_DIRECT_ARTIFACT_MAX_OUTPUT_TOKENS,
-      ...(geminiDisallowsCustomSampling(modelName) ? {} : {
-        temperature: 0.7,
-        topP: 0.95,
-      }),
-      ...(thinkingConfig ? { thinkingConfig } : {}),
-    },
-  }
-
-  await appendGoogleVertexPayloadDump({
-    route: '/api/openclaw/agent-turn google-vertex-direct-artifact-write',
-    agent: params.agentId,
-    modelId: params.modelId,
-    thinking: params.thinking,
-    endpoint,
-    targetRelativePath: params.targetRelativePath,
-    prompt,
-    body,
-  })
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${auth.accessToken}`,
-      'Content-Type': 'application/json',
-      'x-goog-user-project': auth.projectId || '',
-    },
-    body: JSON.stringify(body),
-    signal: directProviderRequestSignal(params.signal),
-  })
-  await assertUpstreamOk(response, 'google-vertex')
-  const payload = await response.json() as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>
-  }
-  const finishReason = payload.candidates?.[0]?.finishReason
-  const content = stripMarkdownCodeFence((payload.candidates?.[0]?.content?.parts || [])
-    .map((part) => part.text || '')
-    .join(''))
-  if (!content) {
-    throw new Error(`Google Vertex fallback returned empty file content${finishReason ? ` (finishReason: ${finishReason})` : ''}.`)
-  }
-  return content
-}
-
-async function tryGoogleGeminiDirectArtifactWriteFallback(params: {
-  agentId: string
-  modelId: string
-  thinking: ThinkingLevel
-  message: string
-  context: { executionWorkspace: string; doctrineWorkspace: string }
-  envOverrides: Record<string, string>
-  signal: AbortSignal
-}) {
-  if (!shouldUseGoogleGeminiMinimalToolWriteRuntime(params.agentId, params.message)) return null
-  const target = resolveGoogleGeminiArtifactTarget(params.message, params.context.executionWorkspace)
-  if (!target) return null
-
-  const content = await generateGoogleVertexArtifactContent({
-    agentId: params.agentId,
-    modelId: params.modelId,
-    thinking: params.thinking,
-    message: params.message,
-    targetRelativePath: target.relativePath.replace(/\\/g, '/'),
-    envOverrides: params.envOverrides,
-    signal: directProviderRequestSignal(params.signal),
-  })
-  await fs.mkdir(path.dirname(target.absolutePath), { recursive: true })
-  await fs.writeFile(target.absolutePath, content.endsWith('\n') ? content : `${content}\n`, 'utf-8')
-  return {
-    target,
-    contentLength: content.length,
-    reply: `${target.relativePath.replace(/\\/g, '/')} - File written via Google Vertex compact artifact fallback (${content.length} chars).`,
-  }
+  // Use the live agent policy for every model, including file and artifact requests.
+  const runOptions = { cwd: options?.cwd, envOverrides: options?.envOverrides, signal: options?.signal }
+  return options?.retry === false
+    ? runOpenClaw(args, timeoutMs, runOptions)
+    : runOpenClawWithRetry(args, timeoutMs, runOptions)
 }
 
 async function sha256File(filePath: string) {
@@ -17348,7 +16745,7 @@ function cronScheduleLabel(row: Record<string, unknown>) {
   const kind = cleanCronString(row.schedule_kind)
   if (kind === 'every') return cronCadenceFromMs(row.every_ms) || 'every'
   if (kind === 'cron') return cleanCronString(row.schedule_expr) || 'cron'
-  if (kind === 'at') return 'once'
+  if (kind === 'at') return cleanCronString(row.at) || 'once'
   return kind || 'schedule'
 }
 
@@ -17664,18 +17061,20 @@ function cronRowToRuntimeCronJob(row: Record<string, unknown>, shift?: Shift): R
     id: shift?.id || `cron:${cronId}`,
     cronId,
     source: shift || controlCenterExpiry ? 'control-center' : 'openclaw',
-    status: runningAt ? 'running' : 'active',
-    name: shift?.name || cleanCronString(row.name) || 'OpenClaw cron job',
-    agent: shift?.agent || cleanCronString(row.agent_id) || 'default',
-    every: shift?.every || scheduleLabel,
+    status: runningAt ? 'running' : Number(row.enabled) === 0 ? 'paused' : 'active',
+    // The agent can edit an existing registration through the Gateway. Its
+    // persisted definition supersedes the original in-memory creation data.
+    name: cleanCronString(row.name) || shift?.name || 'OpenClaw cron job',
+    agent: cleanCronString(row.agent_id) || 'default',
+    every: scheduleLabel,
     durationMinutes: shift?.durationMinutes ?? 0,
-    message: redactSensitiveText(shift?.message || cronPayloadMessage(row)),
-    model: shift?.model || cleanCronString(row.payload_model) || undefined,
-    thinking: shift?.thinking || normalizeCronThinking(row.payload_thinking),
-    timeoutSeconds: shift?.timeoutSeconds || (timeoutSeconds !== null ? timeoutSeconds : undefined),
-    wake: shift?.wake || normalizeCronWake(row.wake_mode),
-    session: shift?.session || normalizeCronSession(row.session_target),
-    announce: shift?.announce ?? cleanCronString(row.delivery_mode) === 'announce',
+    message: redactSensitiveText(cronPayloadMessage(row)),
+    model: cleanCronString(row.payload_model) || undefined,
+    thinking: normalizeCronThinking(row.payload_thinking),
+    timeoutSeconds: timeoutSeconds ?? undefined,
+    wake: normalizeCronWake(row.wake_mode),
+    session: normalizeCronSession(row.session_target),
+    announce: cleanCronString(row.delivery_mode) === 'announce',
     startedAt: shift?.startedAt || createdAt,
     endsAt: shift ? shift.endsAt : controlCenterExpiry?.expiresAt || null,
     nextRunAt,
@@ -17690,7 +17089,7 @@ function cronRowToRuntimeCronJob(row: Record<string, unknown>, shift?: Shift): R
   }
 }
 
-function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCronService.listJobs()): { active: RuntimeCronJobSummary[]; activeCount: number } {
+function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCronService.listJobs(), includeDisabled = false): { active: RuntimeCronJobSummary[]; activeCount: number } {
   const inMemoryJobs = Array.from(activeShifts.values()).map(shiftToRuntimeCronJob)
   const fallbackJobs = [...inMemoryJobs, ...systemCronJobs]
   const normalizedLimit = Number.isFinite(limit)
@@ -17742,8 +17141,8 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
         last_error,
         job_json
       FROM ${cronJobsCompatibleSource(db)}
-      WHERE enabled = 1
-      ORDER BY COALESCE(next_run_at_ms, running_at_ms, created_at_ms) ASC, name ASC
+      ${includeDisabled ? '' : 'WHERE enabled = 1'}
+      ORDER BY enabled DESC, COALESCE(next_run_at_ms, running_at_ms, created_at_ms) ASC, name ASC
       ${normalizedLimit ? 'LIMIT ?' : ''}
     `)
     const rows = normalizedLimit ? rowsStatement.all(normalizedLimit) : rowsStatement.all()
@@ -17754,7 +17153,7 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
       const job = cronRowToRuntimeCronJob(row, shiftsByCronId.get(cleanCronString(row.job_id)))
       if (!job) continue
       missingShiftSince.delete(job.cronId)
-      if (job.scheduleKind === 'at' && !job.nextRunAt && job.status !== 'running' && /^(ok|success|completed|succeeded)$/i.test(cleanCronString(row.last_run_status))) {
+      if (job.scheduleKind === 'at' && !job.nextRunAt && job.status === 'active' && /^(ok|success|completed|succeeded)$/i.test(cleanCronString(row.last_run_status))) {
         job.status = 'completed'
         job.endsAt = cronIsoFromMs(row.last_run_at_ms)
       }
@@ -17787,6 +17186,7 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
 
     const active = Array.from(jobsByCronId.values())
       .sort((left, right) => {
+        if ((left.status === 'paused') !== (right.status === 'paused')) return left.status === 'paused' ? 1 : -1
         const leftTime = Date.parse(left.nextRunAt || left.endsAt || left.startedAt)
         const rightTime = Date.parse(right.nextRunAt || right.endsAt || right.startedAt)
         return (Number.isFinite(leftTime) ? leftTime : Number.MAX_SAFE_INTEGER)
@@ -17807,7 +17207,7 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
   }
 }
 
-function listActiveCronJobViews(options: { sqlite?: boolean; limit?: number } = {}): { active: RuntimeCronJobSummary[]; activeCount: number; error?: string } {
+function listActiveCronJobViews(options: { sqlite?: boolean; limit?: number; includeDisabled?: boolean } = {}): { active: RuntimeCronJobSummary[]; activeCount: number; error?: string } {
   const inMemoryJobs = Array.from(activeShifts.values()).map(shiftToRuntimeCronJob)
   const systemCronJobs = systemCronService.listJobs()
   const fallbackJobs = [...inMemoryJobs, ...systemCronJobs]
@@ -17821,7 +17221,7 @@ function listActiveCronJobViews(options: { sqlite?: boolean; limit?: number } = 
     }
   }
   try {
-    return listActiveCronJobsFromStateDb(normalizedLimit || undefined, systemCronJobs)
+    return listActiveCronJobsFromStateDb(normalizedLimit || undefined, systemCronJobs, options.includeDisabled)
   } catch (error) {
     return {
       active: normalizedLimit ? fallbackJobs.slice(0, normalizedLimit) : fallbackJobs,
@@ -19854,7 +19254,7 @@ registerPartyCoordinationRoutes(app, {
   resolveSharedTeamSyncPath,
   runCwdForContext,
   runOpenClaw,
-  runOpenClawWithGeminiToolWritePolicy,
+  runAgentWithTrafficGate,
   samePath,
   shouldRouteBrowserIntentThroughBrowserPlugin,
   splitTextForAppend,
@@ -19962,7 +19362,7 @@ const agentRuntimeService = createAgentRuntimeService({
   controlCenterGatewayChatClient: CONTROL_CENTER_GATEWAY_CHAT_CLIENT,
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   trafficGate: () => licenseService.getTrafficGate(),
-  runOpenClawWithGeminiToolWritePolicy,
+  runAgentWithTrafficGate,
   withAgentRuntimeFlags,
   ensureGatewayReady: () => ensureGatewayReady(),
   startGatewayHealthMonitor,
@@ -20138,6 +19538,7 @@ const synchronizeBillingRouteWithGateway = (confirmRoute = false) => {
 }
 
 registerToolApprovalRoutes(app, {
+  hasGatewayAdminGrant: async () => gatewayHasAdminGrant((await gatewayChatService.ensureClient(AbortSignal.timeout(10_000))).lastHello),
   interruptAgent: (agentId) => gatewayChatService.interruptAgent(agentId),
   waitForAgentRunsToFinish: (agentId, timeoutMs) => gatewayChatService.waitForAgentRunsToFinish(agentId, timeoutMs),
   request: async (method, params, requestOptions) => (await gatewayChatService.ensureClient(requestOptions?.signal)).client.request(method, params, requestOptions),
@@ -20162,8 +19563,12 @@ registerToolApprovalRoutes(app, {
   resetAgentContext: (agentId) => resetAgentTurnSessionsForAgentContextChange(agentId, 'command permissions changed'),
   configure: async (agentId, exec) => {
     const config = await readOpenclawConfig()
-    if (exec.security === 'full' && exec.ask === 'off') applyGatewayWideFullToolAccess(config)
     const entry = config.agents?.list?.find((agent) => agent.id === agentId)
+    if (exec.security === 'full' && exec.ask === 'off') {
+      applyAutomniaCreditsCompactToolPolicy(config)
+      const conflict = sharedFullAccessConflict(entry ? config.tools : { gatewayPolicy: config.tools?.gatewayPolicy })
+      if (conflict) throw new ToolAccessPolicyConflictError(conflict)
+    }
     if (!entry && isImplicitMainAgentId(agentId)) {
       const otherAgents = (config.agents?.list || []).filter((agent) => agent.id !== agentId)
       const globalTools = config.tools || {}
@@ -20249,7 +19654,6 @@ registerAgentTurnRoutes(app, {
   ensureAgentSandboxCompatibleWithHost,
   ensureOpenclawAgentRunConfigDefaults,
   extractAgentReply,
-  fileExists,
   getAgentAuthEnv,
   getAgentToAgentPolicy,
   getPartyMembers,
@@ -20261,8 +19665,6 @@ registerAgentTurnRoutes(app, {
   isBrowserServiceReadyOnlyReply,
   isClawTalkIntentMessage,
   isClawTalkSetupIntentMessage,
-  isEmptyAgentNoResponseReply,
-  isGoogleGeminiModelId,
   isHostedCreditsActive: () => {
     const hosted = licenseService.getActiveRelayCredentials()
     return Boolean(hosted && hosted.usagePriority !== 'byok_only')
@@ -20320,17 +19722,14 @@ registerAgentTurnRoutes(app, {
   resolveEffectiveAgentFastMode,
   resolveEffectiveAgentWorkTimeoutSeconds,
   resolveFilenameHintsForMessage,
-  resolveGoogleGeminiArtifactTarget,
   runControlCenterAgentRuntimeTurn,
   runCwdForContext,
   runtimeTimeoutResumeAdvice,
   shouldRouteBrowserIntentThroughBrowserPlugin,
-  shouldUseGoogleGeminiMinimalToolWriteRuntime,
   splitTextForSse,
   streamProviderAgentTurn,
   thinkingForOpenClawRuntimeModel,
   trimTask,
-  tryGoogleGeminiDirectArtifactWriteFallback,
   tryReleaseBrowserRelayPort,
   tryRestartGatewayService,
   unwrapCanonicalApiPayload,
@@ -20573,6 +19972,7 @@ registerShiftRoutes(app, {
   invalidateRuntimeStatusCache,
   isValidAgentId,
   listActiveCronJobViews,
+  editCronJob: async (id, edit) => editGatewayCronJob((await gatewayChatService.ensureClient()).client, id, edit),
   readCronRunHistory: async cronId => {
     const client = getGatewayDiagnosticsClient()
     if (!client) throw new Error('Gateway unavailable')

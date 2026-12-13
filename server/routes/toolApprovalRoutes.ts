@@ -26,6 +26,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
   request: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown>
   requestIfGatewayHealthy?: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown | null>
   configure: (agentId: string, access: ExecAccess) => Promise<void>
+  hasGatewayAdminGrant?: () => Promise<boolean>
   interruptAgent: (agentId: string) => Promise<unknown>
   waitForAgentRunsToFinish?: (agentId: string, timeoutMs?: number) => Promise<{ drained: boolean; activeRuns: number; waitedMs: number }>
   resetAgentContext: (agentId: string) => unknown | Promise<unknown>
@@ -166,6 +167,9 @@ export function registerToolApprovalRoutes(app: Express, options: {
     let policyMayHaveChanged = false
     let approvalsSynchronized = false
     try {
+      if (parsed.data.mode === 'full' && options.hasGatewayAdminGrant && !await options.hasGatewayAdminGrant()) {
+        return apiFailure(res, 409, 'shared_tool_policy_conflict', 'The connected Gateway did not grant operator.admin. Reconnect Automnia with an administrator account to enable Full Access.')
+      }
       let interrupted: unknown
       let waitedMs = 0
       if (parsed.data.stopActiveTurns || !options.waitForAgentRunsToFinish) {
@@ -204,12 +208,18 @@ export function registerToolApprovalRoutes(app: Express, options: {
       await options.configure(agentId, access)
       for (let attempt = 0; ; attempt++) {
         try {
-          await options.request('exec.approvals.set', {
+          const saved = await options.request('exec.approvals.set', {
             baseHash: snapshot.hash,
             file: { ...snapshot.file, agents: { ...snapshot.file.agents, [agentId]: {
               ...snapshot.file.agents?.[agentId], security: access.security, ask: access.ask, askFallback: 'deny',
             } } },
-          }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+          }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS }) as Partial<ApprovalSnapshot> | undefined
+          if (saved?.file) {
+            const persisted = saved.file.agents?.[agentId]
+            if (persisted?.security !== access.security || persisted.ask !== access.ask) {
+              throw new Error('Gateway did not persist the requested command policy.')
+            }
+          }
           approvalsSynchronized = true
           break
         } catch (error) {

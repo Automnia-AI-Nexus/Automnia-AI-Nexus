@@ -118,10 +118,7 @@ export type PartyCoordinationRoutesOptions = {
   resolveSharedTeamSyncPath: (agentId?: string) => Promise<string>
   runCwdForContext: (context: { executionWorkspace?: string; doctrineWorkspace?: string }) => string
   runOpenClaw: (args: string[], timeoutMs?: number, options?: { cwd?: string; envOverrides?: Record<string, string>; signal?: AbortSignal }) => Promise<OpenClawResultLike>
-  runOpenClawWithGeminiToolWritePolicy: (
-    agentId: string,
-    message: string,
-    context: AgentRunContext,
+  runAgentWithTrafficGate: (
     args: string[],
     timeoutMs: number,
     options?: { cwd?: string; envOverrides?: Record<string, string>; signal?: AbortSignal; retry?: boolean },
@@ -178,7 +175,7 @@ export function registerPartyCoordinationRoutes(app: Express, options: PartyCoor
     resolveSharedTeamSyncPath,
     runCwdForContext,
     runOpenClaw,
-    runOpenClawWithGeminiToolWritePolicy,
+    runAgentWithTrafficGate,
     samePath,
     shouldRouteBrowserIntentThroughBrowserPlugin,
     splitTextForAppend,
@@ -433,10 +430,7 @@ app.post('/api/party/dispatch', async (req, res) => {
       let result: OpenClawResultLike
       let assignmentReply = ''
       try {
-        result = await runOpenClawWithGeminiToolWritePolicy(
-          assignment.agent,
-          effectiveAssignmentMessage,
-          context,
+        result = await runAgentWithTrafficGate(
           withAgentRuntimeFlags([
             'agent',
             '--agent',
@@ -473,10 +467,7 @@ app.post('/api/party/dispatch', async (req, res) => {
           )
 
           const retrySessionId = randomUUID()
-          const retry = await runOpenClawWithGeminiToolWritePolicy(
-            assignment.agent,
-            effectiveAssignmentMessage,
-            context,
+          const retry = await runAgentWithTrafficGate(
             withAgentRuntimeFlags([
               'agent',
               '--agent',
@@ -512,10 +503,7 @@ app.post('/api/party/dispatch', async (req, res) => {
               context.doctrineWorkspace,
             )
             const retrySessionId = randomUUID()
-            const retry = await runOpenClawWithGeminiToolWritePolicy(
-              assignment.agent,
-              effectiveAssignmentMessage,
-              context,
+            const retry = await runAgentWithTrafficGate(
               withAgentRuntimeFlags([
                 'agent',
                 '--agent',

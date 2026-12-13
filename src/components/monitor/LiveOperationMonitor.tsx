@@ -637,9 +637,10 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit,
 }) {
   const agentName = agentById.get(job.agent)?.name || job.agent
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const timing = cronJobDisplayTime(job)
+  const paused = job.status === 'paused'
+  const timing = paused ? null : cronJobDisplayTime(job)
   const finished = job.status === 'completed' || job.status === 'ended'
-  const timingValue = timing ? formatRuntimeDateTime(timing) : running ? 'In progress' : finished ? 'Ended' : 'Awaiting scheduler'
+  const timingValue = paused ? 'Paused' : timing ? formatRuntimeDateTime(timing) : running ? 'In progress' : finished ? 'Ended' : 'Awaiting scheduler'
   const title = cronMissionTitle(job)
   const status = running ? 'running' : job.status || 'active'
   const manageable = job.source !== 'system-cron' && !finished
@@ -664,7 +665,13 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit,
             {manageable && job.cronId && <CronRunHistory key={`${job.cronId}:${job.nextRunAt || job.startedAt}:${running}`} cronId={job.cronId} />}
           </>}
         </details>
-        {manageable ? <div className="gw-job__actions"><IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} /><IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} /></div> : <span className="gw-readonly">{finished ? 'Finished' : 'Managed by your system'}</span>}
+        {manageable ? (
+          <div className="gw-job__actions">
+            {!paused && <IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} />}
+            <IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} />
+            {!paused && <IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} />}
+          </div>
+        ) : <span className="gw-readonly">{finished ? 'Finished' : 'Managed by your system'}</span>}
       </div>
     </article>
   )
@@ -682,7 +689,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   onRefresh: () => void
 }) {
   const gateway = status?.gateway
-  const { jobs: listedCronJobs, error: listedCronError, ready: listedCronReady, loading: cronLoading, refresh: refreshCronJobs } = useRuntimeCronJobs(8_000)
+  const { jobs: listedCronJobs, error: listedCronError, ready: listedCronReady, loading: cronLoading, refresh: refreshCronJobs } = useRuntimeCronJobs(8_000, true)
   const activeCronJobs = useMemo(() => {
     const seen = new Set<string>()
     const sourceJobs = listedCronReady && (!listedCronError || listedCronJobs.length) ? listedCronJobs : status?.shifts?.active || []
@@ -697,7 +704,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   }, [listedCronError, listedCronJobs, listedCronReady, status?.shifts?.active])
   const cronSyncError = listedCronError || (!listedCronReady ? status?.shifts?.error : '')
   const activeCronCount = listedCronReady && !listedCronError ? activeCronJobs.length : status?.shifts?.activeCount ?? activeCronJobs.length
-  const manageableCronJobs = useMemo(() => activeCronJobs.filter(job => job.source !== 'system-cron' && job.status !== 'ended' && job.status !== 'completed'), [activeCronJobs])
+  const manageableCronJobs = useMemo(() => activeCronJobs.filter(job => job.source !== 'system-cron' && job.status !== 'paused' && job.status !== 'ended' && job.status !== 'completed'), [activeCronJobs])
   const cronListTruncated = activeCronCount > activeCronJobs.length
   const [cronSearch, setCronSearch] = useState('')
   const [cronSource, setCronSource] = useState('')

@@ -90,6 +90,18 @@ const GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS = 5 * 60_000
 const GATEWAY_CHAT_RECOVERY_RETRY_BASE_MS = 1_000
 const GATEWAY_CHAT_RECOVERY_RETRY_MAX_MS = 15_000
 
+// These are requested by the authenticated desktop operator. The Gateway
+// still intersects them with its grant and each turn's agent/tool policy.
+export const AUTOMNIA_OPERATOR_SCOPES = [
+  'operator.admin', 'operator.read', 'operator.write', 'operator.sessions.read', 'operator.sessions.write',
+  'operator.approvals', 'operator.questions', 'operator.pairing', 'operator.talk', 'operator.talk.secrets',
+] as const
+
+export function gatewayHasAdminGrant(hello: unknown) {
+  if (!isLooseRecord(hello) || !isLooseRecord(hello.auth)) return false
+  return Array.isArray(hello.auth.scopes) && hello.auth.scopes.includes('operator.admin')
+}
+
 export type GatewayClientState = {
   client: GatewayClientLike
   ready: boolean
@@ -1751,8 +1763,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       platform: process.platform,
       mode: 'backend',
       role: 'operator',
-      scopes: ['operator.admin', 'operator.read', 'operator.write', 'operator.approvals', 'operator.talk.secrets'],
-      caps: ['tool-events', 'exec-approvals'],
+      scopes: [...AUTOMNIA_OPERATOR_SCOPES],
+      caps: ['tool-events', 'exec-approvals', 'automnia-operator-chat'],
       deviceIdentity: null,
       instanceId: randomUUID(),
       minProtocol: 4,

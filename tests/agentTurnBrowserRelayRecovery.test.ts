@@ -21,7 +21,7 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     PORT: 3811,
     agentRuntimeContextPayload: () => ({ ready: true }),
     agentTurnSessionScope: (agent: string, key?: string) => `${agent}:${key || 'default'}`,
-    agentTurnSessions: new Map<string, string>(),
+    agentTurnSessions: new Map([['agent-a:default', 'existing-session']]),
     agentWorkTimeoutWrapperMs: (seconds: number) => seconds * 1000,
     appendAgentDailyMemory: async () => undefined,
     appendAgentPromptDump: async () => undefined,
@@ -37,7 +37,11 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     compactClawTalkConsoleValue: (value: string) => value,
     compactFinalSsePayload: (payload: Record<string, unknown>) => payload,
     compactHttpJsonPayload: (payload: Record<string, unknown>) => payload,
-    composeAgentDoctrinePrompt: (_agent: string, message: string) => message,
+    composeAgentDoctrinePrompt: (_agent: string, message: string, _cwd: string, _profile: string, continuation: boolean) => {
+      assert.equal(continuation, true, 'Gemini must continue the existing session')
+      assert.match(message, /Agent A/)
+      return message
+    },
     delayMs: async () => undefined,
     detectHostActionRequest: () => null,
     emitClawTalkConsoleFrame: () => false,
@@ -45,7 +49,6 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     ensureAgentSandboxCompatibleWithHost: async () => ({ changed: false, message: '', local: { sandbox: { mode: 'off' } } }),
     ensureOpenclawAgentRunConfigDefaults: async () => undefined,
     extractAgentReply: (stdout: string) => JSON.parse(stdout).reply,
-    fileExists: async () => false,
     getAgentAuthEnv: async () => undefined,
     getAgentToAgentPolicy: async () => ({ enabled: false, allow: [] }),
     getPartyMembers: async () => [{ id: 'agent-a', name: 'Agent A' }],
@@ -57,8 +60,6 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     isBrowserServiceReadyOnlyReply: () => false,
     isClawTalkIntentMessage: () => false,
     isClawTalkSetupIntentMessage: () => false,
-    isEmptyAgentNoResponseReply: () => false,
-    isGoogleGeminiModelId: () => false,
     isHostedCreditsActive: () => false,
     isRetiredAgentId: () => false,
     isValidAgentId: () => true,
@@ -67,7 +68,7 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     parseAgentRuntimeShortcut: () => null,
     parseDelegationIntent: () => null,
     providerConversationHistories: new Map<string, unknown>(),
-    readAgentPrimaryModelIdSync: () => 'openai:gpt-test',
+    readAgentPrimaryModelIdSync: () => 'google/gemini-test',
     readOpenclawConfig: async () => ({}),
     redactHiddenReasoningAndSecrets: (value: string) => value,
     redactSensitiveText: (value: string) => value,
@@ -77,7 +78,6 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     resolveEffectiveAgentFastMode: async () => 'auto',
     resolveEffectiveAgentWorkTimeoutSeconds: async () => 60,
     resolveFilenameHintsForMessage: async (message: string) => ({ message, notes: [] }),
-    resolveGoogleGeminiArtifactTarget: () => null,
     runControlCenterAgentRuntimeTurn: async () => {
       runtimeCalls += 1
       return {
@@ -89,12 +89,10 @@ test('Agent Chat preserves an ambiguous browser result without probing or replay
     runCwdForContext: (context: { executionWorkspace: string }) => context.executionWorkspace,
     runtimeTimeoutResumeAdvice: () => '',
     shouldRouteBrowserIntentThroughBrowserPlugin: async () => true,
-    shouldUseGoogleGeminiMinimalToolWriteRuntime: () => false,
     splitTextForSse: (value: string) => [value],
     streamProviderAgentTurn: async () => ({}),
     thinkingForOpenClawRuntimeModel: (_modelId: string, thinking: string) => thinking,
     trimTask: (value: string) => value,
-    tryGoogleGeminiDirectArtifactWriteFallback: async () => null,
     tryReleaseBrowserRelayPort: async () => ({ released: false }),
     tryRestartGatewayService: async () => {
       gatewayChecks += 1

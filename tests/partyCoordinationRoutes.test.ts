@@ -83,7 +83,7 @@ async function withPartyServer<T>(
       openClawCalls.push(args)
       return { stdout: 'OK', stderr: '', code: 0 }
     },
-    runOpenClawWithGeminiToolWritePolicy: async (_agentId, _message, _context, args) => {
+    runAgentWithTrafficGate: async (args) => {
       openClawCalls.push(args)
       return { stdout: 'STEP_DONE', stderr: '', code: 0 }
     },
@@ -182,8 +182,8 @@ test('parallel dispatch isolates unexpected runtime rejections, cleans up doctri
       cleanupDoctrineMirrorsAfterRun: async (agentId) => {
         cleanedMirrors.push(agentId)
       },
-      runOpenClawWithGeminiToolWritePolicy: async (agentId) => {
-        if (agentId === 'hn-architect') {
+      runAgentWithTrafficGate: async (args) => {
+        if (args[args.indexOf('--agent') + 1] === 'hn-architect') {
           throw new Error('simulated transient spawn failure')
         }
         return { stdout: 'Independent verification complete.', stderr: '', code: 0 }
@@ -235,7 +235,7 @@ test('browser relay disconnect does not restart the Gateway or replay an uncerta
     {
       shouldRouteBrowserIntentThroughBrowserPlugin: async () => true,
       hasBrowserRelayDisconnected: (value) => /gateway closed/i.test(value),
-      runOpenClawWithGeminiToolWritePolicy: async () => {
+      runAgentWithTrafficGate: async () => {
         runtimeCalls += 1
         return {
           stdout: 'The requested page change may have completed.',
