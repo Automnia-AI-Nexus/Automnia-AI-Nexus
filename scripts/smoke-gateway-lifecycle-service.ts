@@ -18,6 +18,7 @@ class FakeGatewayProcess extends EventEmitter {
 }
 
 type LifecycleContextOptions = {
+  requireOwnedGateway?: boolean
   healthSequence?: boolean[]
   listenerPid?: number | null
   spawnReadyOutput?: string
@@ -43,6 +44,7 @@ function createLifecycleContext(contextOptions: LifecycleContextOptions = {}) {
   const healthSequence = contextOptions.healthSequence || [false]
   const portBusySequence = contextOptions.portBusySequence ? [...contextOptions.portBusySequence] : null
   const options: GatewayLifecycleServiceOptions = {
+    requireOwnedGateway: contextOptions.requireOwnedGateway,
     gatewayHttpPort: 4567,
     controlCenterPort: 4050,
     openClawConfigPath: 'C:/automnia/openclaw.json',
@@ -241,5 +243,25 @@ assert.equal(startContext.terminated.some((entry) => entry.pid === 4242), true)
 assert.equal(startContext.sweeps.includes('gateway stop'), true)
 assert.equal(startContext.invalidations() > 0, true)
 startContext.service.stopGatewayHealthMonitor()
+
+const switchAccount = createLifecycleContext({ requireOwnedGateway: true, healthSequence: [false, true] })
+await switchAccount.service.ensureGatewayRunning(true)
+assert.equal(switchAccount.spawnCalls.length, 1)
+await switchAccount.service.stopGatewayRuntime('signed out')
+await switchAccount.service.ensureGatewayRunning()
+assert.equal(switchAccount.spawnCalls.length, 1, 'background probes cannot undo logout')
+await switchAccount.service.ensureGatewayRunning(true)
+assert.equal(switchAccount.spawnCalls.length, 2, 'the next login starts a fresh child')
+switchAccount.service.stopGatewayHealthMonitor()
+
+const occupied = createLifecycleContext({
+  requireOwnedGateway: true, healthSequence: [true], portBusySequence: [true, true], listenerPid: 777,
+})
+assert.equal(await occupied.service.ensureGatewayReady(true), false)
+assert.equal(occupied.spawnCalls.length, 0)
+assert.equal(occupied.logs.some(line => line.includes('already occupied')), true)
+await occupied.service.stopGatewayRuntime('logout')
+assert.equal(occupied.terminated.length, 0, 'sign-out must never terminate another Gateway')
+occupied.service.stopGatewayHealthMonitor()
 
 console.log('gateway lifecycle service contract ok')

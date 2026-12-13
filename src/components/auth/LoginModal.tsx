@@ -1,220 +1,117 @@
-import { useState } from 'react'
-import { Button } from '../ui/Button'
-import { FormFeedback } from '../ui/FormFeedback'
+import { useRef, useState } from 'react'
 import { useAuth } from '../../context/useAuth'
+import './sign-in.css'
 
-const AUTOMNIA_LOCKUP_SRC = '/brand/automnia-ai-nexus-logo-transparent-cropped.png'
-const AUTOMNIA_BRAND_LABEL = 'Automnia AI Nexus'
-const AUTOMNIA_PURCHASE_URL = 'https://automnia.app/collections/automnia-plans-and-refills'
+const plans = 'https://automnia.app/collections/automnia-plans-and-refills'
 
 export function LoginModal() {
   const { login, setupAccount, loginWithGoogle, cancelGoogleLogin, skipDesktopSessionBootstrap, checking } = useAuth()
-  const [mode, setMode] = useState<'login' | 'setup'>('login')
+  const [setup, setSetup] = useState(false)
   const [email, setEmail] = useState('')
   const [licenseKey, setLicenseKey] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [googleLoading, setGoogleLoading] = useState(false)
+  const [busy, setBusy] = useState<'password' | 'google' | null>(null)
+  const attempt = useRef(0)
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  function switchMode() {
+    if (busy) return
+    setSetup(!setup)
     setError('')
-    if (mode === 'setup' && password !== confirmPassword) {
-      setError('The passwords do not match.')
-      return
+    setVisible(false)
+    setLicenseKey('')
+    setPassword('')
+    setConfirm('')
+  }
+
+  async function authenticate(method: 'password' | 'google') {
+    if (busy) return
+    setError('')
+    if (method === 'password' && setup) {
+      if (!licenseKey.trim()) return setError('Enter the license key from your Automnia email.')
+      if (password !== confirm) return setError('The passwords do not match.')
     }
-    setLoading(true)
+    const current = ++attempt.current
+    setBusy(method)
     try {
-      if (mode === 'setup') await setupAccount(email.trim(), licenseKey.trim(), password)
+      if (method === 'google') await loginWithGoogle()
+      else if (setup) await setupAccount(email.trim(), licenseKey.trim(), password)
       else await login(email.trim(), password)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.')
+      if (attempt.current === current) setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.')
     } finally {
-      setLoading(false)
+      if (attempt.current === current) setBusy(null)
     }
   }
 
-  const handleGoogle = async () => {
-    setError('')
-    setLoading(true)
-    setGoogleLoading(true)
-    try {
-      await loginWithGoogle()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.')
-    } finally {
-      setLoading(false)
-      setGoogleLoading(false)
-    }
-  }
-
-  const handleGoogleCancel = () => {
+  function cancel() {
+    attempt.current++
     cancelGoogleLogin()
-    setError('Google sign-in was cancelled. You can retry Google or use your Automnia password.')
-    setLoading(false)
-    setGoogleLoading(false)
+    setBusy(null)
+    setError('')
   }
 
-  if (checking) {
-    return (
-      <div className="dui-auth-screen fixed inset-0 z-50 grid place-items-center bg-[linear-gradient(180deg,rgba(255,255,255,0.018),rgba(255,255,255,0)_220px),linear-gradient(135deg,#050607_0%,#090b0f_44%,#0c1015_72%,#050607_100%)] px-4">
-        <div className="dui-auth-card w-full max-w-sm rounded-lg border border-slate-200/15 bg-[linear-gradient(180deg,rgba(18,22,25,0.96),rgba(8,10,11,0.96))] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_44px_-34px_rgba(180,200,190,0.34)]">
-          <div className="dui-login-brand mx-auto flex w-full max-w-[260px] items-center justify-center" aria-label={AUTOMNIA_BRAND_LABEL}>
-            <img src={AUTOMNIA_LOCKUP_SRC} alt={AUTOMNIA_BRAND_LABEL} className="dui-login-logo-lockup" draggable={false} />
-          </div>
-          <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-            <div className="h-full w-1/2 animate-[shimmer_1.4s_linear_infinite] rounded-full bg-slate-200/70" />
-          </div>
-          <p className="mt-4 text-center text-sm font-semibold text-slate-100">Opening secure session</p>
-          <p className="mt-1 text-center text-xs text-slate-400">Verifying the local Automnia runtime.</p>
-          <button
-            type="button"
-            onClick={skipDesktopSessionBootstrap}
-            className="mt-5 w-full rounded-lg border border-slate-200/15 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-          >
-            Continue to account sign-in
-          </button>
-          <p className="mt-2 text-center text-xs text-slate-500">If Google sign-in did not finish, use this to return to password or retry Google.</p>
-        </div>
-      </div>
-    )
-  }
-
-  const isSetup = mode === 'setup'
   return (
-    <div className="dui-auth-screen fixed inset-0 z-50 grid place-items-center bg-[radial-gradient(circle_at_18%_10%,rgba(160,176,184,0.10),transparent_28%),radial-gradient(circle_at_82%_4%,rgba(255,255,255,0.035),transparent_30%),linear-gradient(160deg,#030303_0%,#101214_48%,#050505_100%)] px-4">
-      <div className="dui-auth-card dy-surface-enter w-full max-w-md rounded-2xl border border-slate-200/15 bg-[linear-gradient(180deg,rgba(20,23,25,0.96),rgba(6,7,8,0.96))] p-8 shadow-[0_30px_80px_-48px_rgba(160,176,184,0.28),inset_0_1px_0_rgba(255,255,255,0.08)]">
-        <div className="mb-6 text-center">
-          <div className="dui-login-brand mx-auto flex w-full max-w-[360px] items-center justify-center" aria-label={AUTOMNIA_BRAND_LABEL}>
-            <img src={AUTOMNIA_LOCKUP_SRC} alt={AUTOMNIA_BRAND_LABEL} className="dui-login-logo-lockup" draggable={false} />
-          </div>
-          <h1 className="mt-4 text-lg font-semibold text-slate-100">{isSetup ? 'Activate your Automnia account' : 'Sign in to Automnia'}</h1>
-          <p className="mt-1 text-sm text-slate-300">
-            {isSetup ? 'Create the password you will use on this device and future devices.' : 'Use your Automnia account password to continue.'}
-          </p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="account-email" className="mb-2 block text-sm text-slate-200">Account email</label>
-            <input
-              id="account-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              className="w-full rounded-lg bg-slate-950/70 px-4 py-3 text-slate-100 placeholder-slate-500"
-              required
-            />
-          </div>
-
-          {isSetup && (
-            <div>
-              <label htmlFor="subscription-key" className="mb-2 block text-sm text-slate-200">Automnia license key (first account link)</label>
-              <input
-                id="subscription-key"
-                type="password"
-                autoComplete="off"
-                value={licenseKey}
-                onChange={(event) => setLicenseKey(event.target.value)}
-                placeholder="From your Automnia order"
-                className="w-full rounded-lg bg-slate-950/70 px-4 py-3 text-slate-100 placeholder-slate-500"
-                required
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="account-password" className="mb-2 block text-sm text-slate-200">{isSetup ? 'Create password' : 'Password'}</label>
-            <input
-              id="account-password"
-              type="password"
-              autoComplete={isSetup ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="At least 12 characters"
-              className="w-full rounded-lg bg-slate-950/70 px-4 py-3 text-slate-100 placeholder-slate-500"
-              minLength={12}
-              required
-            />
-          </div>
-
-          {isSetup && (
-            <div>
-              <label htmlFor="confirm-password" className="mb-2 block text-sm text-slate-200">Confirm password</label>
-              <input
-                id="confirm-password"
-                type="password"
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Enter it again"
-                className="w-full rounded-lg bg-slate-950/70 px-4 py-3 text-slate-100 placeholder-slate-500"
-                minLength={12}
-                required
-              />
-            </div>
-          )}
-
-          <FormFeedback>{error}</FormFeedback>
-
-          <Button
-            type="submit"
-            loading={loading && !googleLoading}
-            variant="primary"
-            disabled={loading || !email.trim() || !password}
-            className="w-full rounded-lg border border-slate-100/20 bg-[linear-gradient(180deg,rgba(214,224,228,0.18),rgba(116,132,140,0.12))] px-4 py-3 font-semibold text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_18px_36px_-30px_rgba(190,206,214,0.52)] transition disabled:opacity-50"
-          >
-            {isSetup ? 'Activate account' : 'Sign in'}
-          </Button>
-
+    <main className="account-entry">
+      <section aria-labelledby="account-heading">
+        <img src="/brand/automnia-ai-nexus-logo-transparent-cropped.png" alt="Automnia" draggable={false} />
+        <h1 id="account-heading">{checking ? 'Opening your workspace' : setup ? 'Link your purchase' : 'Sign in to Automnia'}</h1>
+        {checking ? (
           <>
-            <button
-              type="button"
-              onClick={handleGoogle}
-              disabled={loading}
-              className="w-full rounded-lg border border-slate-200/15 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-            >
-              {googleLoading ? 'Waiting for Google...' : isSetup ? 'Continue with Google to activate' : 'Continue with Google'}
-            </button>
-            {googleLoading && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={handleGoogleCancel}
-                  className="w-full rounded-lg border border-amber-300/30 bg-amber-300/[0.06] px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-300/[0.12]"
-                >
-                  Cancel and use password
-                </button>
-                <p className="text-center text-xs text-slate-500">If the Google window closed or did not finish, cancel here to return to a usable login screen.</p>
-              </div>
-            )}
-            {!googleLoading && <p className="text-center text-xs text-slate-500">Your default browser will open for secure Google sign-in. Only active Automnia subscriber emails can continue; the Google email must match your Automnia purchase.</p>}
+            <p role="status">Checking your desktop session…</p>
+            <button type="button" onClick={skipDesktopSessionBootstrap}>Continue to account sign-in</button>
           </>
-
-          <div className="pt-2 text-center text-xs text-slate-400">
-            <button type="button" className="text-slate-200 underline decoration-slate-500 underline-offset-4" onClick={() => { setError(''); setMode(isSetup ? 'login' : 'setup') }}>
-              {isSetup ? 'Already linked? Sign in' : 'First time here? Link your Automnia purchase'}
+        ) : (
+          <>
+            <p>{busy === 'google' ? 'Finish signing in with your purchase email in the browser.'
+              : setup ? 'Use the key from your order email or sign in with the matching Google account.' : 'Use the email you used at checkout.'}</p>
+            <button type="button" disabled={!!busy} onClick={() => void authenticate('google')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.63h6.46a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.27-2.09 3.58-5.17 3.58-8.8Z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.93l-3.87-3A7.3 7.3 0 0 1 12 19.22c-3.13 0-5.78-2.11-6.73-4.96H1.28v3.1A12 12 0 0 0 12 24Z"/>
+                <path fill="#FBBC05" d="M5.27 14.26a7.17 7.17 0 0 1 0-4.52V6.64H1.28a12 12 0 0 0 0 10.72Z"/>
+                <path fill="#EA4335" d="M12 4.78c1.76 0 3.34.6 4.58 1.8l3.43-3.43A11.48 11.48 0 0 0 12 0 12 12 0 0 0 1.28 6.64l3.99 3.1C6.22 6.89 8.87 4.78 12 4.78Z"/>
+              </svg>
+              {busy === 'google' ? 'Waiting for Google…' : 'Continue with Google'}
             </button>
-            <p className="mt-3">Use the email associated with your Automnia purchase.</p>
-          </div>
-
-          <div className="mt-5 rounded-xl border border-slate-200/10 bg-white/[0.025] px-4 py-3 text-center">
-            <p className="text-xs text-slate-400">Don’t have an Automnia license yet?</p>
-            <a
-              href={AUTOMNIA_PURCHASE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-slate-200/15 bg-white/[0.04] px-3 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-200/40"
-            >
-              Browse plans and purchase <span aria-hidden="true">↗</span>
-            </a>
-          </div>
-        </form>
-      </div>
-    </div>
+            {busy === 'google' && <button className="text-action" type="button" onClick={cancel}>Cancel and use password</button>}
+            <div className="account-divider">or</div>
+            <form onSubmit={event => { event.preventDefault(); void authenticate('password') }}>
+              <fieldset disabled={!!busy}>
+                <label htmlFor="account-email">Account email</label>
+                <input id="account-email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required />
+                {setup && <>
+                  <label htmlFor="subscription-key">Automnia license key</label>
+                  <input id="subscription-key" type="password" autoComplete="off" value={licenseKey}
+                    onChange={e => setLicenseKey(e.target.value)} placeholder="Paste your key" required />
+                </>}
+                <label htmlFor="account-password">{setup ? 'Create password' : 'Password'}</label>
+                <div className="password-field">
+                  <input id="account-password" type={visible ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'}
+                    value={password} onChange={e => setPassword(e.target.value)} minLength={setup ? 12 : undefined}
+                    placeholder={setup ? 'At least 12 characters' : 'Enter password'} required />
+                  <button type="button" className="text-action" onClick={() => setVisible(!visible)}
+                    aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button>
+                </div>
+                {setup && <>
+                  <label htmlFor="confirm-password">Confirm password</label>
+                  <input id="confirm-password" type="password" autoComplete="new-password" value={confirm}
+                    onChange={e => setConfirm(e.target.value)} minLength={12} placeholder="Repeat your password" required />
+                </>}
+                {error && <div role="alert">{error}</div>}
+                <button type="submit">{busy === 'password' ? 'Please wait…' : setup ? 'Activate account' : 'Sign in'}</button>
+              </fieldset>
+            </form>
+            <button type="button" className="text-action" disabled={!!busy} onClick={switchMode}>
+              {setup ? 'Already linked? Sign in' : 'Link your Automnia purchase'}
+            </button>
+            <footer>Need a license? <a href={plans} target="_blank" rel="noopener noreferrer">Browse plans</a></footer>
+          </>
+        )}
+      </section>
+    </main>
   )
 }

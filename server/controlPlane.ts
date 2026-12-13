@@ -1,3 +1,4 @@
+import { configureManagedState } from '../electron/managed-state.cjs'
 // No new domain logic goes here. Keep this file to dependency wiring and
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
@@ -299,16 +300,8 @@ const PORT = Number(process.env.CONTROL_CENTER_PORT || 4050)
 const CONFIGURED_AUTH_TOKEN = process.env.CONTROL_CENTER_TOKEN?.trim()
 const AUTH_TOKEN = CONFIGURED_AUTH_TOKEN || randomBytes(32).toString('base64url')
 const AUTH_TOKEN_SOURCE = CONFIGURED_AUTH_TOKEN ? 'environment' : 'generated'
-const CONTROL_CENTER_SESSION_STORE_PATH = path.resolve(
-  process.env.CONTROL_CENTER_SESSION_STORE_PATH?.trim()
-    || path.join(
-      process.env.OPENCLAW_STATE_DIR?.trim()
-        || process.env.OPENCLAW_HOME?.trim()
-        || path.join(process.env.USERPROFILE || process.env.HOME || process.cwd(), '.openclaw'),
-      'control-center',
-      'sessions.json',
-    ),
-)
+const managedRuntime = configureManagedState()
+const CONTROL_CENTER_SESSION_STORE_PATH = managedRuntime.sessions
 const sessionTokens = createSessionTokenStore({
   ttlMs: Number(process.env.CONTROL_CENTER_SESSION_TTL_MS || 12 * 60 * 60 * 1000),
   maxSessions: Number(process.env.CONTROL_CENTER_MAX_SESSIONS || 64),
@@ -351,9 +344,9 @@ type SqliteDatabase = {
 type SqliteModule = {
   DatabaseSync?: new (filePath: string, options?: { readOnly?: boolean }) => SqliteDatabase
 }
-const WORKSPACE_ROOT = path.resolve(process.env.CONTROL_CENTER_WORKSPACE_ROOT || process.cwd())
+const WORKSPACE_ROOT = managedRuntime.workspace
 const HOME_DIR = process.env.USERPROFILE || process.env.HOME || WORKSPACE_ROOT
-const NATIVE_OPENCLAW_STATE_ROOT = path.join(HOME_DIR, '.openclaw')
+
 function getElectronResourcesPath() {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: unknown }).resourcesPath
   return typeof resourcesPath === 'string' ? resourcesPath : ''
@@ -363,29 +356,10 @@ function mutableRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-function isBundledOpenClawPath(value: string | undefined) {
-  if (!value) return false
-  const normalized = value.replace(/\\/g, '/').toLowerCase()
-  return normalized.includes('/automnia-control-center/openclaw') || normalized.includes('/automnia-ai-nexus/openclaw')
-}
-
-const CONFIGURED_OPENCLAW_STATE_ROOT = process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || ''
-const OPENCLAW_STATE_ROOT = path.resolve(
-  CONFIGURED_OPENCLAW_STATE_ROOT && !isBundledOpenClawPath(CONFIGURED_OPENCLAW_STATE_ROOT)
-    ? CONFIGURED_OPENCLAW_STATE_ROOT
-    : NATIVE_OPENCLAW_STATE_ROOT,
-)
-const OPENCLAW_PROFILE = (process.env.OPENCLAW_PROFILE || 'default').trim() || 'default'
-const OPENCLAW_CONFIG_PATH = path.resolve(
-  process.env.OPENCLAW_CONFIG_PATH && !isBundledOpenClawPath(process.env.OPENCLAW_CONFIG_PATH)
-    ? process.env.OPENCLAW_CONFIG_PATH
-    : path.join(OPENCLAW_STATE_ROOT, 'openclaw.json'),
-)
-const OPENCLAW_GATEWAY_LOG_PATH = path.resolve(
-  process.env.OPENCLAW_GATEWAY_LOG_PATH && !isBundledOpenClawPath(process.env.OPENCLAW_GATEWAY_LOG_PATH)
-    ? process.env.OPENCLAW_GATEWAY_LOG_PATH
-    : path.join(OPENCLAW_STATE_ROOT, 'gateway.log'),
-)
+const OPENCLAW_STATE_ROOT = managedRuntime.state
+const OPENCLAW_PROFILE = 'default'
+const OPENCLAW_CONFIG_PATH = managedRuntime.config
+const OPENCLAW_GATEWAY_LOG_PATH = managedRuntime.log
 const OPENCLAW_ENV_PATH = path.join(OPENCLAW_STATE_ROOT, '.env')
 process.env.OPENCLAW_STATE_DIR = OPENCLAW_STATE_ROOT
 process.env.OPENCLAW_CONFIG_PATH = OPENCLAW_CONFIG_PATH
@@ -441,7 +415,7 @@ const accountAuthService = createAccountAuthService({
     // entitlement. Refresh the provisioner-owned balance first, then apply
     // the new hosted/provider route to the live Gateway before the next turn.
     await licenseService.refresh().catch(() => undefined)
-    await synchronizeBillingRouteWithGateway()
+    await synchronizeBillingRouteWithGateway(true)
   },
 })
 
@@ -1239,6 +1213,10 @@ function resolveOpenClawBin() {
     return configured
   }
 
+  if (process.env.CONTROL_CENTER_ALLOW_EXTERNAL_OPENCLAW_RUNTIME !== '1') {
+    // Never install, update or patch a user's global OpenClaw as fallback.
+    return embeddedCandidates[0] || path.join(OPENCLAW_STATE_ROOT, 'missing-runtime', 'openclaw.mjs')
+  }
   const cliCandidates = cliOpenClawBinCandidates()
   const cli = cliCandidates.find((candidate) => isUsableOpenClawBin(candidate))
   if (cli) return cli
@@ -1325,7 +1303,7 @@ function openClawProcessEnv(overrides: Record<string, string | undefined> = {}):
     OPENCLAW_BIN: openclawBin,
     OPENCLAW_RUNTIME: openclawBin,
     OPENCLAW_STATE_DIR: OPENCLAW_STATE_ROOT,
-    OPENCLAW_HOME: HOME_DIR,
+    OPENCLAW_HOME: OPENCLAW_STATE_ROOT,
     OPENCLAW_CONFIG_PATH,
     OPENCLAW_GATEWAY_LOG_PATH,
     OPENCLAW_PROFILE,
@@ -1335,6 +1313,7 @@ function openClawProcessEnv(overrides: Record<string, string | undefined> = {}):
     ...getGatewayAuthEnv(),
     ...getLocalAuthEnv(),
     ...overrides,
+    OPENCLAW_STATE_ROOT: overrides.OPENCLAW_STATE_DIR || OPENCLAW_STATE_ROOT,
   }
 
   return Object.fromEntries(
@@ -2472,12 +2451,6 @@ function findFallbackGatewayToken(): string {
 
   const envToken = readDotEnvValueSync(OPENCLAW_ENV_PATH, 'OPENCLAW_GATEWAY_TOKEN')
   if (envToken) return envToken
-
-  const defaultConfigPath = path.join(HOME_DIR, '.openclaw', 'openclaw.json')
-  if (path.resolve(defaultConfigPath) !== path.resolve(OPENCLAW_CONFIG_PATH)) {
-    const defaultToken = gatewayConfigToken(readJsonFileSyncLoose(defaultConfigPath))
-    if (defaultToken) return defaultToken
-  }
 
   return ''
 }
@@ -3770,7 +3743,7 @@ type GatewayLedgerSnapshot = {
   recentRestarts: GatewayRestartLifecycleSnapshot[]
 }
 
-const GATEWAY_HTTP_PORT = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)
+const GATEWAY_HTTP_PORT = managedRuntime.port
 let gatewayAutostartTimer: NodeJS.Timeout | null = null
 let shuttingDown = false
 let desktopParentWatchdogTimer: NodeJS.Timeout | null = null
@@ -3847,7 +3820,7 @@ let getGatewayDiagnosticsClient: () => GatewayDiagnosticsClient | null = () => n
 const gatewayLogService = createGatewayLogService({
   openClawGatewayLogPath: OPENCLAW_GATEWAY_LOG_PATH,
   openClawStateRoot: OPENCLAW_STATE_ROOT,
-  nativeOpenClawStateRoot: NATIVE_OPENCLAW_STATE_ROOT,
+  nativeOpenClawStateRoot: OPENCLAW_STATE_ROOT,
   controlCenterStartedAtMs: CONTROL_CENTER_STARTED_AT_MS,
   readOpenclawConfig,
   getGatewayClient: () => getGatewayDiagnosticsClient(),
@@ -4397,6 +4370,7 @@ const gatewayLifecycle = createGatewayLifecycleService({
   startupHealthConfirmTimeoutMs: GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS,
   startupHealthPollMs: GATEWAY_STARTUP_HEALTH_POLL_MS,
   startupMaintenanceMode: CONTROL_CENTER_GATEWAY_STARTUP_MAINTENANCE,
+  requireOwnedGateway: true,
   isGatewayStartAllowed: () => !licenseService.getTrafficGate().blocked,
   isShuttingDown: () => shuttingDown,
   isOpenClawRuntimeAvailable,
@@ -8015,7 +7989,7 @@ function withRuntimeTimeoutResumeAdvice(reply: string, agentId: string, sessionI
 
 function hasBrowserRelayPortConflict(stderr: string): boolean {
   const text = (stderr || '').toLowerCase()
-  return text.includes('eaddrinuse') && text.includes('127.0.0.1:18792')
+  return text.includes('eaddrinuse') && text.includes('127.0.0.1:' + managedRuntime.relay)
 }
 
 function hasBrowserRelayDisconnected(stderr: string): boolean {
@@ -8155,7 +8129,7 @@ async function tryApprovePendingDeviceScopeUpgrade(detail: string): Promise<{ ap
   const requestId = extractDevicePairingRequestId(detail)
   if (!requestId) return { approved: false, detail: 'no pending device request id found' }
 
-  const baseDirs = uniqueStrings(OPENCLAW_STATE_ROOT, path.join(HOME_DIR, '.openclaw'))
+  const baseDirs = [OPENCLAW_STATE_ROOT]
   const logs: string[] = []
   for (const baseDir of baseDirs) {
     const result = await approveLocalDevicePairingRequest(requestId, baseDir)
@@ -8232,106 +8206,24 @@ async function tryStartBrowserRelay(): Promise<{ started: boolean; detail: strin
   }
 }
 
-async function tryReleaseBrowserRelayPort(): Promise<{ released: boolean; detail: string }> {
-  if (process.platform !== 'win32') {
-    return tryReleaseTcpPortUnix(18792)
+// Port occupancy alone never proves ownership. Only the lifecycle service's
+// own child handle can authorize shutdown. Wait for its sockets to close.
+async function waitForManagedPort(port: number) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    if (!await checkTcpPort('127.0.0.1', port, 350)) {
+      return { released: true, detail: 'PORT_CLEAR:' + port }
+    }
+    await new Promise(resolve => setTimeout(resolve, 200))
   }
-
-  const command = [
-    "$listeners = Get-NetTCPConnection -State Listen -LocalPort 18792 -ErrorAction SilentlyContinue;",
-    'if (-not $listeners) { Write-Output "PORT_CLEAR"; exit 0 };',
-    '$pids = $listeners | Select-Object -ExpandProperty OwningProcess -Unique;',
-    'Stop-Process -Id $pids -Force -ErrorAction SilentlyContinue;',
-    'Start-Sleep -Milliseconds 500;',
-    '$still = Get-NetTCPConnection -State Listen -LocalPort 18792 -ErrorAction SilentlyContinue;',
-    'if ($still) { Write-Output "PORT_STILL_BUSY"; exit 1 } else { Write-Output "PORT_RELEASED"; exit 0 }',
-  ].join(' ')
-  const result = await spawnText('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { timeoutMs: 5000 })
-  if (result.timedOut) return { released: false, detail: 'PORT_RELEASE_TIMEOUT:18792' }
-  const combined = `${result.stdout}\n${result.stderr}`.trim()
-  return {
-    released: result.code === 0 && /PORT_RELEASED|PORT_CLEAR/i.test(combined),
-    detail: combined || `exit:${result.code ?? 1}`,
-  }
+  return { released: false, detail: 'PORT_STILL_BUSY:' + port + ' (listener left running)' }
 }
 
-async function tryReleaseGatewayPort(): Promise<{ released: boolean; detail: string }> {
-  const port = GATEWAY_HTTP_PORT
-  if (process.platform !== 'win32') {
-    return tryReleaseTcpPortUnix(port)
-  }
-
-  const command = [
-    `$listeners = Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue;`,
-    'if (-not $listeners) { Write-Output "PORT_CLEAR"; exit 0 };',
-    '$pids = $listeners | Select-Object -ExpandProperty OwningProcess -Unique;',
-    'Stop-Process -Id $pids -Force -ErrorAction SilentlyContinue;',
-    'Start-Sleep -Milliseconds 700;',
-    `$still = Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue;`,
-    'if ($still) { Write-Output "PORT_STILL_BUSY"; exit 1 } else { Write-Output "PORT_RELEASED"; exit 0 }',
-  ].join(' ')
-  const result = await spawnText('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { timeoutMs: 5000 })
-  if (result.timedOut) return { released: false, detail: `PORT_RELEASE_TIMEOUT:${port}` }
-  const combined = `${result.stdout}\n${result.stderr}`.trim()
-  return {
-    released: result.code === 0 && /PORT_RELEASED|PORT_CLEAR/i.test(combined),
-    detail: combined || `exit:${result.code ?? 1}`,
-  }
+function tryReleaseBrowserRelayPort() {
+  return waitForManagedPort(managedRuntime.relay)
 }
 
-async function tryReleaseTcpPortUnix(port: number): Promise<{ released: boolean; detail: string }> {
-  if (process.platform === 'win32') return { released: false, detail: 'unsupported-platform' }
-
-  const run = async (cmd: string, args: string[]) => {
-    const result = await spawnText(cmd, args, { timeoutMs: 5000 })
-    return {
-      code: result.code ?? (result.timedOut ? 124 : 127),
-      stdout: result.stdout,
-      stderr: result.stderr,
-    }
-  }
-
-  const before = await checkTcpPort('127.0.0.1', port, 500)
-  if (!before) return { released: true, detail: `PORT_CLEAR:${port}` }
-
-  const fuser = await run('fuser', ['-k', `${port}/tcp`])
-  await new Promise((resolve) => setTimeout(resolve, 700))
-  const afterFuser = await checkTcpPort('127.0.0.1', port, 500)
-  if (!afterFuser) {
-    return { released: true, detail: `PORT_RELEASED:${port} via fuser ${stripAnsi(`${fuser.stdout}\n${fuser.stderr}`).trim()}` }
-  }
-
-  const lsof = await run('lsof', ['-tiTCP:' + String(port), '-sTCP:LISTEN'])
-  const pids = lsof.stdout
-    .split(/\s+/)
-    .map((pid) => Number(pid))
-    .filter((pid) => Number.isInteger(pid) && pid > 0 && pid !== process.pid)
-  for (const pid of pids) {
-    try {
-      process.kill(pid, 'SIGTERM')
-    } catch {
-      // Process may have exited after lsof; ignore and recheck.
-    }
-  }
-  await new Promise((resolve) => setTimeout(resolve, 900))
-  const afterTerm = await checkTcpPort('127.0.0.1', port, 500)
-  if (!afterTerm) return { released: true, detail: `PORT_RELEASED:${port} via SIGTERM ${pids.join(',')}` }
-
-  for (const pid of pids) {
-    try {
-      process.kill(pid, 'SIGKILL')
-    } catch {
-      // Process may have exited after SIGTERM; ignore and recheck.
-    }
-  }
-  await new Promise((resolve) => setTimeout(resolve, 500))
-  const afterKill = await checkTcpPort('127.0.0.1', port, 500)
-  return {
-    released: !afterKill,
-    detail: afterKill
-      ? `PORT_STILL_BUSY:${port} fuser=${stripAnsi(`${fuser.stdout}\n${fuser.stderr}`).trim()} lsof=${stripAnsi(`${lsof.stdout}\n${lsof.stderr}`).trim()}`
-      : `PORT_RELEASED:${port} via SIGKILL ${pids.join(',')}`,
-  }
+function tryReleaseGatewayPort() {
+  return waitForManagedPort(GATEWAY_HTTP_PORT)
 }
 
 async function tryRestartGatewayService(options: {
@@ -11116,7 +11008,6 @@ function bundledClawTalkPluginRootCandidates() {
     return uniqueStrings(
       path.join(openclawDir, 'dist', 'extensions', CLAWTALK_PLUGIN_ID),
       path.join(OPENCLAW_STATE_ROOT, 'extensions', CLAWTALK_PLUGIN_ID),
-      path.join(HOME_DIR, '.openclaw', 'extensions', CLAWTALK_PLUGIN_ID),
     )
   }
   return uniqueStrings(
@@ -11126,7 +11017,6 @@ function bundledClawTalkPluginRootCandidates() {
     path.resolve(process.cwd(), 'resources', 'openclaw', 'dist', 'extensions', CLAWTALK_PLUGIN_ID),
     electronResourcesPath ? path.join(electronResourcesPath, 'openclaw', 'dist', 'extensions', CLAWTALK_PLUGIN_ID) : '',
     path.join(OPENCLAW_STATE_ROOT, 'extensions', CLAWTALK_PLUGIN_ID),
-    path.join(HOME_DIR, '.openclaw', 'extensions', CLAWTALK_PLUGIN_ID),
   )
 }
 
@@ -19455,7 +19345,7 @@ async function synchronizeBillingRoutePass(version: number, confirmRoute: boolea
   }
   if (gatewayTrafficWasBlocked) {
     gatewayTrafficWasBlocked = false
-    await ensureGatewayRunning()
+    await ensureGatewayRunning(true)
     startGatewayHealthMonitor()
   }
 
@@ -20202,6 +20092,10 @@ registerAuthRoutes(app, {
     try {
       licenseService.deactivate()
     } finally {
+      gatewayTrafficWasBlocked = true
+      pluginGatewayRestartCoordinator.cancelPending()
+      const result = await stopGatewayRuntime('Automnia account signed out')
+      if (!result.stopped) pushGatewayLog('lifecycle', result.detail, 'warning')
       await synchronizeBillingRouteWithGateway()
     }
   },

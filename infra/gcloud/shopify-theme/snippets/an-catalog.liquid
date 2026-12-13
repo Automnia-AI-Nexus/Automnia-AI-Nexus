@@ -1,0 +1,40 @@
+<section class="plans space" id="automnia-pricing">
+  <div class="wrap">
+    <header class="center">
+      <p class="kicker">Plans &amp; pricing</p>
+      {% if request.page_type == 'index' %}
+        <h2>{{ title | escape }}</h2>
+      {% else %}
+        <h1>Choose your Automnia plan</h1>
+      {% endif %}
+      <p>{% if request.page_type == 'index' %}Starter and Pro include AI and the desktop app{% else %}Every plan includes the desktop app{% endif %} for Windows, Mac and Linux.</p>
+    </header>
+    {% capture trial_card %}{% if request.page_type == 'index' %}{% render 'an-trial', placement: 'card' %}{% endif %}{% endcapture %}
+    <div class="advisor js-only" role="group" aria-label="Highlight a plan for your needs">
+      {% if trial_card != blank %}<button type="button" data-plan="trial" aria-pressed="false">Try it first</button>{% endif %}
+      <button type="button" data-plan="starter" aria-pressed="true">Everyday tasks</button>
+      <button type="button" data-plan="pro" aria-pressed="false">Team workflows</button>
+      {% unless request.page_type == 'index' %}<button type="button" data-plan="byok" aria-pressed="false">I have an AI provider</button>{% endunless %}
+    </div>
+    <div class="tiers{% if request.page_type == 'index' and trial_card == blank %} duo{% endif %}">
+      {{ trial_card }}
+      {% assign handles = 'automnia-starter|automnia-pro|automnia-byok' | split: '|' %}
+      {% for handle in handles %}
+        {% if request.page_type == 'index' and handle == 'automnia-byok' %}{% continue %}{% endif %}
+        {% assign item = all_products[handle] %}
+        {% if item != blank %}{% render 'an-offer', item: item %}{% endif %}
+      {% endfor %}
+    </div>
+    <p class="center note">Prices in {{ cart.currency.iso_code }}. Longer chats and larger files use more credits.</p>
+    {% if request.page_type == 'index' %}
+      <div class="plan-help">
+        <p>Want to see a result first?</p>
+        <a class="text-link" href="#examples">Explore example tasks {% render 'an-icon' %}</a>
+      </div>
+    {% endif %}
+    {% assign refill = all_products['automnia-credit-refill'] %}
+    {% if refill != blank %}
+      <p class="refill">Already have an account? <a href="{{ refill.url }}">Refill credits from {{ refill.price_min | money }} {% render 'an-icon' %}</a></p>
+    {% endif %}
+  </div>
+</section>

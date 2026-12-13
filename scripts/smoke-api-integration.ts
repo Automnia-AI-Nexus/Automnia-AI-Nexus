@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -73,9 +73,11 @@ async function reservePort() {
   })
 }
 
-function spawnServer(port: number, workspaceRoot: string, stateDir: string, homeDir: string) {
+function spawnServer(port: number, stateDir: string, homeDir: string) {
   mkdirSync(stateDir, { recursive: true })
-  const openClawConfigPath = path.join(stateDir, 'openclaw.json')
+  const native = path.join(homeDir, '.openclaw')
+  mkdirSync(native, { recursive: true })
+  const openClawConfigPath = path.join(native, 'openclaw.json')
   writeFileSync(openClawConfigPath, '{}\n', 'utf-8')
 
   const child = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], {
@@ -99,10 +101,15 @@ function spawnServer(port: number, workspaceRoot: string, stateDir: string, home
       CONTROL_CENTER_STARTUP_AGENT_CONFIG_SYNC: '0',
       CONTROL_CENTER_INCLUDE_SHARED_OPENCLAW_TEMP_LOGS: '0',
       CONTROL_CENTER_MISSION_SCHEDULER_DRY_RUN: '1',
-      CONTROL_CENTER_WORKSPACE_ROOT: workspaceRoot,
-      OPENCLAW_STATE_DIR: stateDir,
+      AUTOMNIA_STATE_DIR: '',
+      AUTOMNIA_USER_DATA_DIR: '',
+      AUTOMNIA_GATEWAY_PORT: '',
+      CONTROL_CENTER_WORKSPACE_ROOT: '',
+      CONTROL_CENTER_SESSION_STORE_PATH: '',
+      OPENCLAW_GATEWAY_PORT: '18789',
+      OPENCLAW_STATE_DIR: native,
       OPENCLAW_CONFIG_PATH: openClawConfigPath,
-      OPENCLAW_GATEWAY_LOG_PATH: path.join(stateDir, 'gateway.log'),
+      OPENCLAW_GATEWAY_LOG_PATH: path.join(native, 'gateway.log'),
     },
     windowsHide: true,
   })
@@ -193,9 +200,8 @@ function assertSuccess<T>(payload: ApiEnvelope<T>): T {
 
 async function main() {
   const port = await reservePort()
-  const workspaceRoot = mkdtempSync(path.join(tmpdir(), 'automnia-api-workspace-'))
-  const stateDir = mkdtempSync(path.join(tmpdir(), 'automnia-api-state-'))
   const homeDir = mkdtempSync(path.join(tmpdir(), 'automnia-api-home-'))
+  const stateDir = path.join(homeDir, '.automnia-control-center', 'runtime-state')
   const seededAt = '2026-08-11T12:00:00.000Z'
   const runtimeLedgerStore = createRuntimeLedgerStore(runtimeLedgerPathsForStateRoot(stateDir))
   try {
@@ -222,7 +228,7 @@ async function main() {
   } finally {
     runtimeLedgerStore.close()
   }
-  const child = spawnServer(port, workspaceRoot, stateDir, homeDir)
+  const child = spawnServer(port, stateDir, homeDir)
 
   try {
     await waitForServer(child, port)
@@ -401,6 +407,18 @@ async function main() {
     assert.ok(existsSync(missionRecordLedger), 'mission record ledger should be written under the temp OpenClaw state root')
     assert.match(readFileSync(missionRecordLedger, 'utf-8'), new RegExp(launchData.mission.id))
 
+    const abandoned = await request<{ token: string }>(port, 'POST', '/api/auth/login', {
+      body: { token: CONTROL_TOKEN }, requestId: 'abandoned-login',
+    })
+    const discard = await request<{ revoked: boolean }>(port, 'POST', '/api/auth/logout', {
+      token: assertSuccess(abandoned.payload).token, body: { discardSession: true }, requestId: 'discard-stale-login',
+    })
+    assert.equal(assertSuccess(discard.payload).revoked, true)
+    const retained = await request<{ authenticated: boolean }>(port, 'GET', '/api/auth/status', {
+      token: sessionToken, requestId: 'integration-retained-session',
+    })
+    assert.equal(assertSuccess(retained.payload).authenticated, true)
+
     const logout = await request<{ revoked: boolean }>(port, 'POST', '/api/auth/logout', {
       token: sessionToken,
       requestId: 'integration-logout',
@@ -421,6 +439,9 @@ async function main() {
     })
     assert.equal(revokedSessionRequest.response.status, 401)
     assertError(revokedSessionRequest.payload, 'auth_required', 401)
+    const native = path.join(homeDir, '.openclaw')
+    assert.deepEqual(readdirSync(native), ['openclaw.json'])
+    assert.equal(readFileSync(path.join(native, 'openclaw.json'), 'utf8'), '{}\n')
   } finally {
     child.kill('SIGTERM')
     await new Promise((resolve) => {
@@ -433,8 +454,6 @@ async function main() {
         resolve(undefined)
       })
     })
-    rmSync(workspaceRoot, { recursive: true, force: true })
-    rmSync(stateDir, { recursive: true, force: true })
     rmSync(homeDir, { recursive: true, force: true })
   }
 }

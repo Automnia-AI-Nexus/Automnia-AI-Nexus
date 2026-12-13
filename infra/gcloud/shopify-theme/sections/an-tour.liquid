@@ -1,0 +1,62 @@
+{% render 'an-academy' %}
+
+<section class="wrap space tour" id="capabilities">
+  <div id="live-monitor" class="tour-copy">
+    <p class="kicker">Hands-on demo</p>
+    <h2>{{ section.settings.title | escape }}</h2>
+    <p class="lab-intro">Watch a guided demo or click anywhere in the app to take over. Your changes stay in this practice workspace.</p>
+    {% assign screens = 'work|fix|history|models|recruit|agents|chat|help|settings|plugins' | split: '|' %}
+    {% assign titles = 'Follow a task from start to finish|Fix a bug and run tests|Search previous conversations|Choose a model and a backup|Recruit an agent|Build your team|Ask a quick question|Get help with a schedule|Explore settings|Explore plugins' | split: '|' %}
+    {% assign descriptions = 'Give Mira three quotes and open the breakdown to see how a setup fee changes the result.|Finn reproduces a search bug, edits the file and reruns two tests. Watch the test results appear in Activity.|Find a supplier decision or an action item in a past conversation. Search by a name or a word you remember.|Switch Mira from Swift to Pro and add Swift as a backup. Available models depend on your plan and connected providers.|Give a new agent a name and instructions in your own words. Review command approval before adding it to the team.|Add Mira, Leo and Finn to the active team. Each has a separate role and its own instructions.|Compare two monthly prices and watch the answer appear in Agent Chat.|Ask Automnia Assistant how to turn a one-time comparison into a weekly report.|Adjust appearance, permissions, voice and Telegram preferences.|Find Telegram in the registry, then switch to ClawHub and inspect a browser plugin.' | split: '|' %}
+    {% for screen in screens %}
+      {% assign asset = 'an-film-' | append: screen %}
+      {% assign poster = asset | append: '.webp' %}
+      {% assign clip = asset | append: '.mp4' %}
+      <details data-scene="{{ screen }}" name="workspace" data-shot="{{ poster | asset_url }}" data-alt="{{ titles[forloop.index0] | escape }}" data-video="{{ clip | asset_url }}" {% if forloop.first %}open{% endif %}>
+        <summary>{{ titles[forloop.index0] }} {% render 'an-icon', name: 'next' %}</summary>
+        <p>{{ descriptions[forloop.index0] }}</p>
+        <noscript><a href="{{ clip | asset_url }}">View {{ screen }}</a></noscript>
+      </details>
+    {% endfor %}
+    <p class="note">Sample data and simulated replies.</p>
+  </div>
+  <div class="film-box">
+    <div class="now-playing"><span data-now aria-live="polite">Follow a task from start to finish</span></div>
+    <div class="film-stage"><an-sandbox aria-label="Interactive Automnia practice workspace"></an-sandbox>
+
+      <img src="{{ 'an-film-work.webp' | asset_url }}" width="960" height="750" loading="lazy" alt="Supplier comparison in Automnia">
+    </div>
+    <div class="js-only lab-under"><div data-guide><b data-count></b><span data-instruction aria-live="polite"></span></div>
+      <div class="lab-actions">
+       <button type="button" data-auto aria-label="Toggle automatic walkthrough">Pause</button><button type="button" data-reset-tour aria-label="Restart in hands-on mode" title="Restart in hands-on mode">↺</button><span></span><button type="button" data-skip>Next →</button><button type="button" data-full aria-label="Enlarge practice workspace">{% render 'an-icon', name:'zoom' %}</button>
+      </div></div>
+    <p role="status" class="film-note"></p>
+  </div>
+  <dialog id="enlarged" aria-label="Automnia desktop tour">
+    <button class="close" type="button" data-close aria-label="Close enlarged view">{% render 'an-icon', name: 'close' %}</button>
+    <div class="room-tools"><strong>Workspace</strong><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="0">Fit</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button></div>
+    <div class="screen-room"></div>
+  </dialog>
+</section>
+<script src="{{ 'an-desktop.js' | asset_url }}" data-plugtelegram="{{ 'an-plug-telegram.png' | asset_url }}" data-plugbrowser="{{ 'an-plug-browser.png' | asset_url }}" data-plugopenai="{{ 'an-plug-openai.png' | asset_url }}" data-plugcodex="{{ 'an-plug-codex.png' | asset_url }}" data-plugimessage="{{ 'an-plug-imessage.png' | asset_url }}" data-pluganthropic="{{ 'an-plug-anthropic.png' | asset_url }}" data-pluggoogle="{{ 'an-plug-google.png' | asset_url }}" data-plugelevenlabs="{{ 'an-plug-elevenlabs.png' | asset_url }}" data-plugopenrouter="{{ 'an-plug-openrouter.png' | asset_url }}" data-pluggithubcopilot="{{ 'an-plug-githubcopilot.png' | asset_url }}" data-plugdeepgram="{{ 'an-plug-deepgram.png' | asset_url }}" data-plughuggingface="{{ 'an-plug-huggingface.png' | asset_url }}" data-plugollama="{{ 'an-plug-ollama.png' | asset_url }}" data-pluglmstudio="{{ 'an-plug-lmstudio.png' | asset_url }}" data-plugcloudflare="{{ 'an-plug-cloudflare.png' | asset_url }}" data-plugnvidia="{{ 'an-plug-nvidia.png' | asset_url }}" data-plugmistral="{{ 'an-plug-mistral.png' | asset_url }}" data-plugminimax="{{ 'an-plug-minimax.png' | asset_url }}" data-plugalibaba="{{ 'an-plug-alibaba.png' | asset_url }}" data-plugx="{{ 'an-plug-x.png' | asset_url }}" data-css="{{ 'an-desktop.css' | asset_url }}" data-logo="{{ 'an-lab-logo.png' | asset_url }}" data-elena="{{ 'an-desk-elena.jpg' | asset_url }}" data-marcus="{{ 'an-desk-marcus.jpg' | asset_url }}" data-mira="{{ 'an-vivid-mira.webp' | asset_url }}" data-leo="{{ 'an-vivid-leo.webp' | asset_url }}" data-iris="{{ 'an-vivid-iris.webp' | asset_url }}" data-finn="{{ 'an-vivid-finn.webp' | asset_url }}" data-workspace="{{ 'an-nav-workspace.png' | asset_url }}" data-recruit="{{ 'an-nav-recruit.png' | asset_url }}" data-agents="{{ 'an-nav-agents.png' | asset_url }}" data-monitor="{{ 'an-nav-monitor.png' | asset_url }}" data-settings="{{ 'an-nav-settings.png' | asset_url }}" data-help="{{ 'an-nav-help.png' | asset_url }}" data-plugins="{{ 'an-nav-plugins.png' | asset_url }}" defer></script>
+{% render 'an-controls' %}
+{% style %}
+#capabilities .now-playing{display:flex;gap:10px;justify-content:space-between;color:#e1e9e9;background:#111619;padding:13px 18px;font-size:14px}
+#capabilities .now-playing:after{content:"Practice";font-size:11px;font-weight:500;letter-spacing:.02em;color:#a4b5b7}
+#capabilities .watching .now-playing:after{content:"Recording"}
+#capabilities .film-box{border:1px solid #ffffff25;box-shadow:0 12px 44px #0004,0 0 0 5px #ffffff05}
+#capabilities .film-box .lab-under{background:#13191c}
+#capabilities [data-guide]:before{height:1px}
+#capabilities .lab-actions [data-auto]{background:#253a36;color:#beebda;border:1px solid #5d928340}
+#capabilities .lab-actions [data-auto]:hover{background:#35544f}
+#capabilities .lab-actions [data-reset-tour]{color:#c1cbcc}
+#capabilities .film-box .film-stage{background:#191d20}
+#capabilities .lab-actions button:focus-visible{outline:2px solid #a5d2ca;outline-offset:1px}
+#capabilities .watching .lab-actions [data-skip],#capabilities .watching .lab-actions [data-full]{display:none}
+#capabilities #enlarged .now-playing{padding-right:64px}
+@media(max-width:899px){#capabilities .tour-copy .now-playing{display:none}}
+{% endstyle %}
+
+{% schema %}
+{"name":"Desktop tour","settings":[{"type":"text","id":"title","label":"Heading","default":"Explore the workspace."}]}
+{% endschema %}

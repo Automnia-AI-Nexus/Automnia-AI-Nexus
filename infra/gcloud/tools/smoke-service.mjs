@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildLicenseEmailHtml } from '../service/welcomeEmail.js'
+import { buildLicenseEmailHtml, buildTrialReminderHtml } from '../service/welcomeEmail.js'
 import { AUTOMNIA_DESKTOP_VERSION } from '../service/releaseMetadata.js'
 import {
   buildLicenseEmailMimeMessage,
@@ -23,14 +23,17 @@ const rootPackage = JSON.parse(await readFile(path.resolve(infraRoot, '..', '..'
 assert.equal(AUTOMNIA_DESKTOP_VERSION, rootPackage.version, 'The email and private installer portal release must match the desktop package version')
 assert.match(shopifyDownloadPage, new RegExp(`Desktop release v${AUTOMNIA_DESKTOP_VERSION.replaceAll('.', '\\.')}`))
 assert.match(shopifyDownloadPage, /automnia-public-downloads-98780848640\/releases\/current\//)
-assert.match(welcomeEmail, /AUTMNIA/)
-assert.match(welcomeEmail, /AI NEXUS/)
-assert.match(welcomeEmail, /automnia-ai-nexus-logo\.png/)
-assert.match(welcomeEmail, /#2EFCE6/)
-assert.doesNotMatch(welcomeEmail, /#48E8FF|#58AAFF/)
+assert.match(welcomeEmail, /an-automnia-lockup\.png/)
+assert.doesNotMatch(welcomeEmailPreview, /automnia-ai-nexus-logo\.png/)
+const notice = buildTrialReminderHtml({downloadAccessUrl:'https://example.test/trial?a=b&c=d'}, 'Ends <soon>', 'Review details')
+assert.match(notice, /Ends &lt;soon&gt;/)
+assert.match(notice, /a=b&amp;c=d/)
+assert.match(notice, /Manage or cancel your trial/)
+assert.doesNotMatch(notice, /License key/)
+assert.doesNotMatch(buildLicenseEmailHtml({downloadAccessUrl:'javascript:alert(1)'}), /javascript:/)
 assert.match(welcomeEmail, /role="presentation"/)
 assert.match(welcomeEmail, /Your secure access details/)
-assert.match(welcomeEmail, /Get started in four steps/)
+assert.match(welcomeEmail, /Get started/)
 assert.match(welcomeEmail, /Google sign-in is optional/)
 const newCustomerEmail = buildLicenseEmailHtml({ email: 'new@example.test', licenseKey: 'AUT-TEST-0001', tier: 'starter' })
 assert.match(newCustomerEmail, /Create or sign in with your Automnia password\. Google sign-in is optional\./)

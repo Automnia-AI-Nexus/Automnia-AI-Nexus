@@ -29,7 +29,7 @@ import {
   resolveRelayOutputTokenBudget,
   AUTOMNIA_RELAY_TOKEN_OPTIMIZATION_VERSION,
 } from './tokenOptimization.js';
-import { buildLicenseEmailHtml } from './welcomeEmail.js';
+import { automniaLogoUrl, buildLicenseEmailHtml, buildTrialReminderHtml } from './welcomeEmail.js';
 import { AUTOMNIA_DESKTOP_VERSION } from './releaseMetadata.js';
 import {
   buildLicenseEmailMimeMessage,
@@ -697,10 +697,10 @@ function downloadPage(record, query, availablePlatforms) {
     <meta name="referrer" content="no-referrer">
     <title>Automnia AI Nexus v${AUTOMNIA_DESKTOP_VERSION} download</title>
     <style>
-      :root{color-scheme:light;--ink:#030913;--canvas:#07111E;--cyan:#2EFCE6;--text:#132238;--muted:#52657C;--panel:#F5F9FD;--white:#fff}
+      :root{color-scheme:light;--ink:#0b1012;--canvas:#151c1e;--cyan:#9befd8;--text:#132238;--muted:#52657C;--panel:#F5F9FD;--white:#fff}
       *{box-sizing:border-box}body{margin:0;background:var(--ink);color:var(--text);font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
       .wrap{max-width:720px;margin:0 auto;padding:40px 18px}.card{overflow:hidden;border:1px solid #1D3950;border-radius:18px;background:var(--white);box-shadow:0 24px 70px rgba(0,0,0,.28)}
-      .brand{padding:28px 30px 24px;text-align:center;background:var(--canvas);border-bottom:1px solid #1D3950}.brand img{display:block;width:260px;max-width:100%;height:auto;margin:0 auto}.eyebrow{margin:17px 0 0;color:#A7B5C8;font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+      .brand{padding:28px 30px 24px;text-align:center;background:var(--canvas);border-bottom:1px solid #1D3950}.brand img{display:block;width:196px;max-width:100%;height:auto;margin:0 auto}.eyebrow{margin:17px 0 0;color:#A7B5C8;font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
       .release{display:inline-block;margin:14px 0 0;padding:7px 11px;border:1px solid rgba(46,252,230,.45);border-radius:999px;background:rgba(46,252,230,.08);color:var(--cyan);font-size:12px;font-weight:800;letter-spacing:.05em}
       .content{padding:34px;background:var(--panel)}h1{margin:0 0 10px;color:var(--text);font-size:28px;line-height:1.2;letter-spacing:-.02em}.intro{margin:0;color:var(--muted);line-height:1.65}.downloads{margin-top:26px;padding:22px;border:1px solid #A9D4F2;border-radius:15px;background:var(--white)}
       .downloads h2{margin:0 0 8px;color:var(--text);font-size:18px}.downloads > p{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.6}
@@ -714,7 +714,7 @@ function downloadPage(record, query, availablePlatforms) {
     <main class="wrap">
       <article class="card">
         <header class="brand">
-          <a href="https://automnia.app" aria-label="Automnia AI Nexus home"><img src="https://automnia.app/cdn/shop/t/3/assets/automnia-ai-nexus-logo.png" alt="Automnia AI Nexus"></a>
+          <a href="https://automnia.app" aria-label="Automnia AI Nexus home"><img src="${automniaLogoUrl}" alt="Automnia AI Nexus"></a>
           <p class="eyebrow">Your intelligent command center</p>
           <p class="release">Desktop release v${AUTOMNIA_DESKTOP_VERSION}</p>
         </header>
@@ -933,7 +933,7 @@ function buildOnboardingPackage(order, licenseKey, tierConfig) {
     customerName,
     customerEmail,
     instructions: [
-      '1. Open the Automnia AI Nexus app and choose Link a purchase or Account & License.',
+      '1. Open the Automnia AI Nexus app and choose Link your Automnia purchase or Account & License.',
       `2. Enter your purchase email (${customerEmail}) and license key (${licenseKey}) to link your access.`,
       '3. Create or sign in with your Automnia password. Google sign-in is optional.',
       `4. ${planHasPermanentAccess(tierConfig) ? 'Permanent access is tied to your Automnia account.' : tierConfig.mode === 'hosted_credits' ? 'Your Automnia Cloud credits are available in this account.' : 'Connect your own provider keys in Automnia Settings.'} Future plan changes keep the same account and license key.`,
@@ -3467,7 +3467,7 @@ function licenseEmailMessage(record, context = {}) {
     : Array.isArray(onboarding.instructions) && onboarding.instructions.length
     ? onboarding.instructions
     : [
-      '1. Open the Automnia AI Nexus app and choose Link a purchase or Account & License.',
+      '1. Open the Automnia AI Nexus app and choose Link your Automnia purchase or Account & License.',
       '2. Enter the purchase email and license key below to link your access.',
       '3. Create or sign in with your Automnia password. Google sign-in is optional.',
     ];
@@ -3504,9 +3504,7 @@ function licenseEmailMimeMessage(record, context = {}) {
       from: 'Automnia AI Nexus <' + emailSender + '>', to,
       subject: 'Your Automnia Starter trial ends soon',
       text: [message, action, record.downloadAccessUrl, 'Need help? Contact support@automnia.app.'].join('\r\n\r\n'),
-      html: '<h2>Your Starter trial ends soon</h2><p>' + escapeHtml(message) + '</p><p>' + action +
-        '</p><p><a href="' + escapeHtml(record.downloadAccessUrl) + '">Manage or cancel your trial</a></p>' +
-        '<p>Need help? <a href="mailto:support@automnia.app">Contact support</a></p>',
+      html: buildTrialReminderHtml(record, message, action),
     });
   }
   return buildLicenseEmailMimeMessage({

@@ -37,8 +37,9 @@ guardMainProcessOutputStream(process.stderr)
 
 const APP_PORT = Number(process.env.CONTROL_CENTER_PORT || 4050)
 const DEV_FRONTEND_PORT = Number(process.env.CONTROL_CENTER_FRONTEND_PORT || 5173)
-const GATEWAY_PORT = Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)
-const BROWSER_RELAY_PORT = Number(process.env.OPENCLAW_BROWSER_RELAY_PORT || 18792)
+const managedRuntime = require('./managed-state.cjs').configureManagedState()
+const GATEWAY_PORT = managedRuntime.port
+const BROWSER_RELAY_PORT = managedRuntime.relay
 const CONTROL_SERVER_STARTUP_TIMEOUT_MS = Math.max(
   20_000,
   Number(process.env.CONTROL_CENTER_STARTUP_TIMEOUT_MS || 180_000) || 180_000,
@@ -53,8 +54,6 @@ const MANAGED_PORTS = Array.from(new Set([
   GATEWAY_PORT,
   BROWSER_RELAY_PORT,
   4050,
-  18789,
-  18792,
   4051,
   4052,
   ...Array.from({ length: 16 }, (_, index) => 5173 + index),
@@ -1812,12 +1811,7 @@ function resolveAppIcon() {
 }
 
 function resolveOpenClawHomeDir() {
-  const configured = process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || ''
-  if (configured && !isBundledOpenClawStatePath(configured)) {
-    return path.resolve(configured)
-  }
-  const homeDir = process.env.USERPROFILE || process.env.HOME || app.getPath('home')
-  return path.join(homeDir, '.openclaw')
+  return managedRuntime.state
 }
 
 function sleep(ms) {
@@ -1826,11 +1820,6 @@ function sleep(ms) {
 
 function normalizeForMatch(value) {
   return String(value || '').replace(/\\/g, '/').toLowerCase()
-}
-
-function isBundledOpenClawStatePath(value) {
-  const normalized = normalizeForMatch(value)
-  return normalized.includes('/automnia-control-center/openclaw') || normalized.includes('/automnia-ai-nexus/openclaw')
 }
 
 function powerShellQuote(value) {
@@ -2254,6 +2243,7 @@ function isAppOwnedCommand(commandLine) {
   // `node dist-server/index.cjs`, so there is no absolute workspace root to
   // match. It is still an Automnia-managed helper and should be recoverable
   // on the next desktop launch instead of producing a false port collision.
+  if (command.includes('/.openclaw/') || command.includes('/.openclaw ')) return false
   const relativeAutomniaServer = /(?:^|\s)node\s+dist-server\/index\.cjs(?:\s|$)/.test(command)
   return relativeAutomniaServer || appOwnershipRoots().some((root) => command.includes(root))
 }
@@ -4679,7 +4669,10 @@ app.whenReady().then(async () => {
     process.env.OPENCLAW_GATEWAY_LOG_PATH = path.join(openclawStateDir, 'gateway.log')
     process.env.CONTROL_CENTER_AUTOSTART_GATEWAY = process.env.CONTROL_CENTER_AUTOSTART_GATEWAY || '1'
     process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP = process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP || '1'
-    if (openclawRuntime) process.env.OPENCLAW_BIN = openclawRuntime
+    if (openclawRuntime) {
+      process.env.OPENCLAW_BIN = openclawRuntime
+      process.env.AUTOMNIA_BUNDLED_RUNTIME = openclawRuntime
+    }
 
     const bundledNode = preferBundledNodeRuntime()
     if (app.isPackaged && process.platform === 'darwin' && !bundledNode) {

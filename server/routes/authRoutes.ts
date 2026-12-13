@@ -54,8 +54,11 @@ function accountFailure(res: Response, error: unknown) {
 export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
   const loginAttempts = options.loginAttempts || createLoginAttemptLimiter()
   const googleSessionLogins = new GoogleSessionLoginCache()
+  // A second renderer may open the same device while teardown is pending.
+  let signingOut = Promise.resolve()
 
   app.post('/api/auth/login', async (req, res) => {
+    await signingOut
     const attemptKey = loginAttemptKey(req)
     const decision = loginAttempts.check(attemptKey)
     if (!decision.allowed) {
@@ -117,6 +120,7 @@ export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
   })
 
   app.post('/api/auth/account/setup', async (req, res) => {
+    await signingOut
     if (!options.accountAuth) return apiFailure(res, 503, 'account_service_unavailable', 'Account activation is not configured in this build.')
     const parsed = z.object({
       email: z.string().trim().email().max(320),
@@ -133,6 +137,7 @@ export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
   })
 
   app.post('/api/auth/account/google/start', async (req, res) => {
+    await signingOut
     if (!options.startGoogleAccountOAuthSession) {
       return apiFailure(res, 503, 'oauth_operation_failed', 'Google sign-in is not configured in this build.')
     }
@@ -171,6 +176,9 @@ export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
     if (session.status === 'pending') return apiSuccess(res, { sessionId, status: 'pending' })
     if (session.status === 'error') return apiFailure(res, 400, 'oauth_operation_failed', session.error || 'Google sign-in failed.')
     const previous = googleSessionLogins.get(sessionId)
+    if (previous && !options.sessionTokens.has(previous.token)) {
+      return apiFailure(res, 401, 'oauth_operation_failed', 'This session has ended. Start a new Google sign-in.')
+    }
     if (previous) return apiSuccess(res, { sessionId, status: 'complete', ...previous })
     if (session.purpose === 'account') {
       if (!session.account) return apiFailure(res, 409, 'oauth_operation_failed', 'Google sign-in completed, but Automnia could not verify the subscriber account yet.')
@@ -247,7 +255,13 @@ export function registerAuthRoutes(app: Express, options: AuthRouteOptions) {
       // Only an authenticated logout may clear the local account/license.
       // The auth routes are public so that signed-out users can reach setup;
       // an unauthenticated POST must not log the current user out for them.
-      if (revoked || isLaunchToken) await options.onLogout?.()
+      // A discarded OAuth response may arrive after a different account has
+      // already signed in. Only revoke its bearer, never the active license.
+      if ((revoked || isLaunchToken) && req.body?.discardSession !== true) {
+        options.sessionTokens.clear()
+        signingOut = signingOut.then(() => options.onLogout?.()).catch(() => undefined)
+        await signingOut
+      }
     } catch {
       // Session revocation is still authoritative. The next account login or
       // agent-turn recovery will reconcile the hosted route again.

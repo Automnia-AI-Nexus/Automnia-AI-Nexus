@@ -1,0 +1,20 @@
+{% doc %}Getting started video shortcuts.{% enddoc %}
+<section class="onboarding wrap" aria-labelledby="install-title">
+ <div><p class="kicker">Getting started</p><h2 id="install-title">Your first ten minutes.</h2><p>For Windows, macOS and Linux.</p></div>
+ <ol>
+ {% assign lessons = '34|1|7' | split:'|' %}
+ {% assign times = '0:35|1:00|1:00' | split:'|' %}
+ {% assign titles = 'Activate the desktop app|Start with one task|Make it a routine' | split:'|' %}
+ {% assign descriptions = 'Install Automnia from your checkout email and link your purchase.|Choose an agent and turn a short brief into a draft in Agent Chat.|Edit a repeating task and confirm the next run. Keep Automnia running for local jobs.' | split:'|' %}
+ {% for lesson in lessons %}
+   {% assign i = forloop.index0 %}
+   <li>
+     <a href="#lesson-{{ lesson }}" data-watch="{{ lesson }}">
+       <span class="lesson-symbol">{% render 'an-icon', name:'play' %}</span>
+       <strong>{{ titles[i] }}</strong><span class="runtime">{{ times[i] }}</span>
+     </a>
+     <p>{{ descriptions[i] }}</p>
+   </li>
+ {% endfor %}
+ </ol>
+</section>

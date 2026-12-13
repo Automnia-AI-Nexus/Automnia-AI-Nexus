@@ -191,7 +191,7 @@ function envelopeData(payload, label) {
 
 function probeGatewayUrl() {
   if (process.env.AUTOMNIA_READINESS_GATEWAY_URL) return loopbackBaseUrl(process.env.AUTOMNIA_READINESS_GATEWAY_URL, 'Gateway')
-  return `http://127.0.0.1:${Number(process.env.OPENCLAW_GATEWAY_PORT || 18789)}`
+  return `http://127.0.0.1:${Number(process.env.AUTOMNIA_GATEWAY_PORT || 19789)}`
 }
 
 function safeSmokeOutput(output) {

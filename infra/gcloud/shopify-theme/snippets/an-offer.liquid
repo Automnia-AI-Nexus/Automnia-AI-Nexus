@@ -1,0 +1,126 @@
+{% liquid
+  assign variant = item.selected_or_first_available_variant
+  assign code = item.handle | remove_first: 'automnia-'
+  assign active = false
+  assign refill = false
+  assign monthly = false
+  assign ready = variant.available
+  case code
+    when 'starter'
+      assign label = 'Starter'
+      assign subtitle = 'For everyday writing, research and reminders.'
+      assign benefits = '100,000 hosted credits per month|Create agents with your own instructions|Schedule repeat tasks and review the files your agents change|Start without an API key' | split: '|'
+      assign active = true
+      assign monthly = true
+    when 'pro'
+      assign label = 'Pro'
+      assign subtitle = 'Run a team across sales, support and operations.'
+      assign benefits = '500,000 hosted credits per month|Everything in Starter, plus 5× the monthly credits|200+ preconfigured specialists|Automnia Pro models and advanced priority routing|Use your own supported AI providers|Voice dictation and team workflows|Early access to new Automnia builds as available' | split: '|'
+      assign monthly = true
+    when 'byok'
+      assign label = 'Bring your own key'
+      assign subtitle = 'Connect an AI provider you already use.'
+      assign benefits = 'One-time desktop license|Use a compatible provider login or API key|Provider bills usage separately. No hosted credits included.' | split: '|'
+    when 'credit-refill'
+      assign label = 'Credit refill'
+      assign subtitle = 'Top up an existing Automnia account.'
+      assign refill = true
+  endcase
+  if monthly
+    assign expected_id = '11294179606'
+    if code == 'pro'
+      assign expected_id = '11294212374'
+    endif
+    for candidate in variant.selling_plan_allocations
+      assign plan_id = candidate.selling_plan.id | append: ''
+      if plan_id == expected_id and candidate.price > 0
+        assign allocation = candidate
+        break
+      endif
+    endfor
+    if allocation == blank or allocation.selling_plan.recurring_deliveries == false
+      assign ready = false
+    endif
+  elsif item.requires_selling_plan
+    assign ready = false
+  endif
+  assign in_cart = false
+  assign other_plan = false
+  for line in cart.items
+    if line.variant_id == 68333481230614
+      assign other_plan = true
+    endif
+    if refill == false and line.product.handle contains 'automnia-' and line.product.handle != 'automnia-credit-refill' and line.product_id != item.id
+      assign other_plan = true
+    endif
+    if line.product_id == item.id and refill == false
+      assign in_cart = true
+    endif
+  endfor
+%}
+<article class="tier{% if active or detail %} recommended{% endif %}" data-tier="{{ code }}">
+  {% if detail %}<img class="product-mark" src="{{ 'an-product-icon.png' | asset_url }}" width="62" height="62" alt="">{% endif %}
+  {% if detail %}
+    <p class="kicker">Automnia · {{ cart.currency.iso_code }}</p>
+    <h1>{{ label }}</h1>
+  {% else %}
+    <h3>{{ label }}</h3>
+  {% endif %}
+  <p class="subtitle">{{ subtitle }}</p>
+  <div class="price">
+    <strong data-price>{{ allocation.price | default: variant.price | money }}</strong>
+    {% if monthly %}/ month{% else %}one time{% endif %}
+  </div>
+  {% unless refill %}
+    <ul>
+      {% for benefit in benefits %}
+        <li>{% render 'an-icon', name: 'check' %}{{ benefit }}</li>
+      {% endfor %}
+    </ul>
+  {% endunless %}
+  {% if code == 'pro' %}<a class="refund-link" href="{{ pages.contact.url }}">7-day money-back guarantee</a>{% endif %}
+  <div class="buy">
+    {% if other_plan %}
+      <a class="btn" href="{{ routes.cart_url }}">Review plan in cart {% render 'an-icon' %}</a>
+      <p class="note">Remove your current selection to switch plans.</p>
+    {% elsif in_cart %}
+      <a class="btn" href="{{ routes.cart_url }}">In cart · Review order {% render 'an-icon' %}</a>
+    {% else %}
+      {% form 'product', item, class: 'buy-form' %}
+        {% if refill %}
+          <label>Choose an amount
+            <select name="id" data-refills>
+              {% for pack in item.variants %}
+                {% if pack.available %}
+                  <option value="{{ pack.id }}" data-money="{{ pack.price | money | escape }}" {% if pack.id == variant.id %}selected{% endif %}>
+                    {{ pack.price | money }} · {{ pack.title | split: ' - ' | last | split: ' Automnia' | first | escape }} credits
+                  </option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </label>
+          <p class="note">Use your Automnia account email at checkout. This purchase adds credits only.</p>
+        {% else %}
+          <input type="hidden" name="id" value="{{ variant.id }}">
+        {% endif %}
+        {% if monthly and allocation != blank %}
+          <input type="hidden" name="selling_plan" value="{{ allocation.selling_plan.id }}">
+        {% endif %}
+        <input type="hidden" name="quantity" value="1">
+        <button class="btn" type="submit" {% unless ready %}disabled{% endunless %}>
+          {% if ready %}
+            Add {% if code == 'byok' %}license{% elsif refill %}credits{% else %}{{ label }}{% endif %} to cart
+            {% render 'an-icon', name: 'bag' %}
+          {% else %}
+            Currently unavailable
+          {% endif %}
+        </button>
+        <div class="purchase-error" hidden role="alert">
+          <span></span> <a href="{{ routes.cart_url }}">Check cart</a>
+        </div>
+      {% endform %}
+    {% endif %}
+    <p class="terms">{% if monthly %}Renews monthly until canceled{% else %}No recurring charge{% endif %}</p>
+    {% unless detail %}<a class="more" href="{{ item.url }}">Explore {{ label }} {% render 'an-icon' %}</a>{% endunless %}
+  </div>
+</article>

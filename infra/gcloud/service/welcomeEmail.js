@@ -8,28 +8,45 @@ function escapeHtml(value) {
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
 }
-// AUTMNIA AI NEXUS email lockup is the same brand asset served by the Shopify
-// storefront and used in the app UI. Keeping it on the public storefront gives
-// email clients a stable, cacheable image URL instead of relying on an inline
-// SVG or a local asset.
-const automniaLogoUrl = 'https://automnia.app/cdn/shop/t/3/assets/automnia-ai-nexus-logo.png';
-const automniaAppUrl = 'https://automnia.app';
+export const automniaLogoUrl = 'https://automnia.app/cdn/shop/t/15/assets/an-automnia-lockup.png';
 
-const brand = Object.freeze({
-  ink: '#030913',
-  canvas: '#07111E',
-  // Sampled from the supplied Automnia lockup: bright hyper-teal on the
-  // exact #07111E app surface. Use one accent family so the email matches
-  // the logo instead of introducing a separate blue.
-  cyan: '#2EFCE6',
-  blue: '#2EFCE6',
-  text: '#DCE8F5',
-  muted: '#A7B5C8',
-  lightCanvas: '#F5F9FD',
-  lightPanel: '#FFFFFF',
-  lightText: '#132238',
-  lightMuted: '#52657C',
-});
+function privatePage(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? escapeHtml(parsed.href) : '';
+  } catch {
+    return '';
+  }
+}
+
+function messageFrame(preview, content) {
+  return `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
+<body style="margin:0;background:#eff3f2;font:16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#172827">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(preview)}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#eff3f2"><tr><td align="center" style="padding:24px 10px">
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:580px;text-align:left;background:#fff;border:1px solid #d9e1de;border-radius:16px;border-spacing:0">
+<tr><td style="background:#12191b;border-radius:15px 15px 0 0;padding:26px 6%">
+<a href="https://automnia.app" style="color:#a2f2dc;text-decoration:none"><img src="${automniaLogoUrl}" alt="Automnia" width="182" style="display:block;width:182px;height:auto;max-width:100%"></a>
+</td></tr>
+<tr><td style="padding:28px 6%;overflow-wrap:anywhere">${content}</td></tr>
+<tr><td style="padding:20px 6%;border-top:1px solid #dce6e2;color:#516463;font-size:14px">
+Need help? <a href="mailto:support@automnia.app" style="color:#106655">Contact Automnia support</a>
+</td></tr></table></td></tr></table></body></html>`;
+}
+
+function actionButton(url, label) {
+  const href = privatePage(url);
+  return href ? `<a href="${href}" style="display:inline-block;border-radius:9px;padding:13px 20px;background:#13372f;color:#aff6df;text-decoration:none;font-weight:600">${escapeHtml(label)}</a>` : '';
+}
+
+export function buildTrialReminderHtml(record, message, action) {
+  return messageFrame('Review your renewal date and manage your Starter trial.', `
+    <h1 style="font-size:25px;line-height:1.25;margin:0 0 16px">Your Starter trial ends soon</h1>
+    <p>${escapeHtml(message)}</p><p>${escapeHtml(action)}</p>
+    ${actionButton(record.downloadAccessUrl, 'Manage or cancel your trial')}`);
+}
 
 function accessDescription(record) {
   if (record?.mode === 'byok') return 'BYOK access is active. You can connect your own provider from Automnia Settings.';
@@ -50,7 +67,7 @@ function onboardingInstructions(record, context = {}) {
     ? instructions
     : [
       'Open the Automnia AI Nexus app.',
-      'Choose Link a purchase or Account & License.',
+      'Choose Link your Automnia purchase or Account & License.',
       'Enter the purchase email and license key from this message.',
       'Create or sign in with your Automnia password. Google sign-in is optional.',
     ];
@@ -65,9 +82,8 @@ export function buildLicenseEmailHtml(record, context = {}) {
   const access = escapeHtml(accessDescription(record));
   const downloadAccessUrl = String(record?.downloadAccessUrl || '').trim();
   const greeting = name === 'there' ? 'Welcome to Automnia.' : `Welcome, ${name}.`;
-  const headline = context.zeroValueOrder
-    ? 'Existing account · Your license key is enclosed'
-    : context.isAccountUpdate ? 'Account updated · Your license key is ready' : 'Access provisioned · Ready to activate';
+  const heading = context.zeroValueOrder ? 'Your existing license key'
+    : context.isAccountUpdate ? 'Your account is updated' : greeting;
   const introduction = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
     ? 'Your Starter trial with 10,000 hosted credits ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 100,000 hosted credits until canceled. To cancel before then, open the private download page below and choose Cancel trial.'
     : context.zeroValueOrder
@@ -75,49 +91,24 @@ export function buildLicenseEmailHtml(record, context = {}) {
     : context.isAccountUpdate
     ? 'Your new plan order is linked to your existing Automnia account. Keep using the same license key below to access your account.'
     : 'Thank you for choosing Automnia AI Nexus. Your purchase has been provisioned and your account is ready to link.';
-  const downloadSection = downloadAccessUrl
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0;border:1px solid #B9D8F1;border-radius:14px;background:#EEF7FF;"><tr><td style="padding:22px 22px 20px;"><div style="margin:0 0 8px;color:${brand.blue};font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;">Your secure download · v${AUTOMNIA_DESKTOP_VERSION}</div><p style="margin:0 0 16px;color:${brand.lightMuted};font-size:14px;line-height:1.6;">Use this private page whenever you need an installer. It checks your active access and creates a fresh, short-lived download link.</p><a href="${escapeHtml(downloadAccessUrl)}" style="display:inline-block;padding:13px 18px;border-radius:8px;background:${brand.ink};color:${brand.cyan};font-size:14px;font-weight:800;text-decoration:none;">Download Automnia v${AUTOMNIA_DESKTOP_VERSION} <span aria-hidden="true">→</span></a></td></tr></table>`
-    : '';
+  const download = privatePage(downloadAccessUrl) ? `
+    <p style="margin:24px 0 8px">${actionButton(downloadAccessUrl, 'Download Automnia v' + AUTOMNIA_DESKTOP_VERSION)}</p>
+    <div style="font-size:13px;color:#50635f">Your secure download · v${AUTOMNIA_DESKTOP_VERSION} · Keep this link private.</div>` : '';
   const instructions = onboardingInstructions(record, context)
-    .map((instruction, index) => `<tr><td valign="top" style="padding:0 12px 14px 0;"><div style="width:26px;height:26px;border-radius:50%;background:${brand.ink};color:${brand.cyan};font-size:12px;font-weight:800;line-height:26px;text-align:center;">${index + 1}</div></td><td valign="top" style="padding:2px 0 14px;color:${brand.lightMuted};font-size:14px;line-height:1.55;">${escapeHtml(String(instruction).replace(/^\d+\.\s*/, ''))}</td></tr>`)
-    .join('');
-
-  return `<!doctype html>
-<html lang="en">
-  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Your Automnia access is ready</title></head>
-  <body style="margin:0;padding:0;background:${brand.ink};color:${brand.text};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${brand.ink};">
-      <tr><td align="center" style="padding:34px 12px 42px;background:${brand.ink};">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;border:1px solid #1D3950;border-radius:18px;overflow:hidden;background:${brand.lightPanel};">
-          <tr><td align="center" style="padding:34px 30px 30px;background:${brand.canvas};border-bottom:1px solid #1D3950;">
-            <a href="${automniaAppUrl}" style="display:inline-block;text-decoration:none;"><img src="${automniaLogoUrl}" width="300" alt="Automnia AI Nexus" style="display:block;width:300px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;"></a>
-            <div style="margin-top:18px;color:${brand.muted};font-size:11px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;">Your intelligent command center</div>
-          </td></tr>
-          <tr><td style="padding:14px 24px;text-align:center;background:${brand.cyan};color:${brand.ink};font-size:12px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;">${headline}</td></tr>
-          <tr><td style="padding:38px 34px 30px;background:${brand.lightCanvas};">
-            <h1 style="margin:0 0 12px;color:${brand.lightText};font-size:28px;line-height:1.2;letter-spacing:-.02em;">${greeting}</h1>
-            <p style="margin:0 0 26px;color:${brand.lightMuted};font-size:15px;line-height:1.7;">${introduction}</p>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #A9D4F2;border-radius:15px;background:${brand.lightPanel};">
-              <tr><td style="padding:24px 24px 22px;border-left:4px solid ${brand.cyan};">
-                <div style="margin:0 0 16px;color:${brand.blue};font-size:11px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;">Your secure access details</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr><td style="padding:0 0 10px;color:${brand.lightMuted};font-size:13px;line-height:1.5;"><strong style="color:${brand.lightText};">Purchase email</strong><br>${email}</td></tr>
-                  <tr><td style="padding:0;color:${brand.lightMuted};font-size:13px;line-height:1.5;"><strong style="color:${brand.lightText};">Plan</strong><br>${tier}</td></tr>
-                  ${purchasePlan ? `<tr><td style="padding:10px 0 0;color:${brand.lightMuted};font-size:13px;line-height:1.5;"><strong style="color:${brand.lightText};">This purchase</strong><br>${purchasePlan}</td></tr>` : ''}
-                  <tr><td style="padding:18px 0 0;"><div style="padding:16px 17px;border:1px solid #2B5D78;border-radius:10px;background:${brand.ink};color:${brand.cyan};font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:900;letter-spacing:.08em;line-height:1.45;word-break:break-word;">${licenseKey}</div></td></tr>
-                  <tr><td style="padding:12px 0 0;color:${brand.lightMuted};font-size:13px;line-height:1.6;">${access}</td></tr>
-                </table>
-              </td></tr>
-            </table>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px;"><tr><td style="padding:0 0 7px;color:${brand.blue};font-size:11px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;">Get started in four steps</td></tr><tr><td style="padding:0 0 12px;color:${brand.lightText};font-size:19px;font-weight:850;line-height:1.3;">Activate your access</td></tr>${instructions}</table>
-            ${downloadSection}
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;border-radius:12px;background:#EAF2F9;"><tr><td style="padding:17px 18px;color:${brand.lightMuted};font-size:13px;line-height:1.65;"><strong style="color:${brand.lightText};">Keep this message private.</strong> Automnia support will never ask you to publish your license key. Use the same purchase email whenever you sign in or link an upgrade.</td></tr></table>
-            <p style="margin:28px 0 0;color:${brand.lightMuted};font-size:13px;line-height:1.65;">We are glad to have you with us.<br><strong style="color:${brand.lightText};">The Automnia AI Nexus team</strong></p>
-          </td></tr>
-          <tr><td style="padding:25px 30px;text-align:center;background:${brand.canvas};border-top:1px solid #1D3950;color:${brand.muted};font-size:11px;line-height:1.7;">Automnia AI Nexus<br><a href="mailto:support@automnia.app" style="color:${brand.cyan};text-decoration:none;">support@automnia.app</a> · Secure account activation</td></tr>
-        </table>
-      </td></tr>
-    </table>
-  </body>
-</html>`;
+    .map(text => `<li style="margin-bottom:8px">${escapeHtml(text)}</li>`).join('');
+  return messageFrame(context.isAccountUpdate ? 'Review your plan and access your installers.' : 'Your license and a private link to your desktop app.', `
+    <h1 style="font-size:26px;line-height:1.25;letter-spacing:-.5px;margin:0 0 12px">${heading}</h1>
+    <p style="margin:0 0 22px;color:#435754">${introduction}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;background:#f1f8f5;border:1px solid #cee4db;border-radius:12px">
+    <tr><td style="padding:18px;word-break:break-word">
+      <div style="font-size:13px;color:#236953;font-weight:600">Your secure access details</div>
+      <div style="margin:8px 0 4px;overflow-wrap:anywhere">${email}</div>
+      <div style="color:#4a605c;font-size:14px">${purchasePlan || tier} · ${access}</div>
+      <div style="font-size:13px;margin:16px 0 5px;font-weight:600">License key</div>
+      <div style="font:600 16px/1.6 Consolas,monospace;letter-spacing:.3px;word-break:break-all;color:#103a30">${licenseKey}</div>
+    </td></tr></table>
+    ${download}
+    <h2 style="font-size:18px;margin:26px 0 12px">${context.isAccountUpdate ? 'Use your existing account' : 'Get started'}</h2>
+    <ol style="margin:0;padding-left:22px;font-size:15px;color:#435754">${instructions}</ol>
+    <p style="margin:24px 0 0;font-size:13px;color:#50635f">Keep this message private. Automnia support will never ask you to post your license key publicly.</p>`);
 }

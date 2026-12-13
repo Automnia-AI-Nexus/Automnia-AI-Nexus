@@ -25,6 +25,12 @@ type GoogleLoginAttempt = {
   sessionId?: string
 }
 
+function discardLogin(authToken: string) {
+  void apiRequest('/api/auth/logout', {
+    method: 'POST', authToken, body: { discardSession: true }, timeoutMs: 5_000,
+  })
+}
+
 function sleep(ms: number) {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
@@ -46,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountInfo | null>(null)
   const [checking, setChecking] = useState(false)
   const authEpochRef = useRef(0)
+  const signOutBarrier = useRef<Promise<void>>(Promise.resolve())
   const googleLoginAttemptRef = useRef<GoogleLoginAttempt | null>(null)
 
   const completeLogin = (
@@ -116,10 +123,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (email: string, password: string) => {
     const epoch = authEpochRef.current
+    await signOutBarrier.current
+    if (epoch !== authEpochRef.current) return
     const result = await apiRequest<{ token?: string; account?: AccountInfo }>('/api/auth/login', {
       method: 'POST',
       authToken: '',
-      timeoutMs: 10_000,
+      timeoutMs: 45_000,
       body: { email, password },
     })
 
@@ -128,23 +137,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     if (!completeLogin(result.data.token, result.data.account || null, { allowExplicitSignIn: true, epoch })) {
-      void apiRequest('/api/auth/logout', { method: 'POST', authToken: result.data.token, timeoutMs: 5_000 })
+      discardLogin(result.data.token)
     }
   }
 
   const setupAccount = async (email: string, licenseKey: string, password: string) => {
     const epoch = authEpochRef.current
+    await signOutBarrier.current
+    if (epoch !== authEpochRef.current) return
     const result = await apiRequest<{ token?: string; account?: AccountInfo }>('/api/auth/account/setup', {
       method: 'POST',
       authToken: '',
-      timeoutMs: 30_000,
+      timeoutMs: 45_000,
       body: { email, licenseKey, password },
     })
     if (!result.ok || !result.data.token) {
       throw new Error(result.ok ? 'Account activation did not include a session token' : apiErrorMessage(result.error))
     }
     if (!completeLogin(result.data.token, result.data.account || null, { allowExplicitSignIn: true, epoch })) {
-      void apiRequest('/api/auth/logout', { method: 'POST', authToken: result.data.token, timeoutMs: 5_000 })
+      discardLogin(result.data.token)
     }
   }
 
@@ -162,6 +173,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let authWindow: Window | null = null
     try {
+      await signOutBarrier.current
+      if (loginAttempt.cancelled || epoch !== authEpochRef.current) return
       const start = await apiRequest<{ sessionId: string; authorizationUrl?: string; openedBrowser?: boolean }>('/api/auth/account/google/start', {
         method: 'POST',
         authToken: '',
@@ -175,8 +188,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginAttempt.sessionId = start.data.sessionId
 
       if (!start.data.openedBrowser && start.data.authorizationUrl) {
-        authWindow = window.open(start.data.authorizationUrl, '_blank', 'noopener,noreferrer')
+        // Opening directly with noopener returns null even when the browser
+        // allowed the popup. Detach the blank window before navigation.
+        const destination = new URL(start.data.authorizationUrl)
+        if (destination.origin !== 'https://accounts.google.com') throw new Error('Unexpected Google sign-in address.')
+        authWindow = window.open('about:blank', '_blank')
         if (!authWindow) throw new Error('Your browser blocked the Google sign-in window. Allow pop-ups for Automnia AI Nexus and try again.')
+        authWindow.opener = null
+        authWindow.location.replace(destination.href)
       } else if (!start.data.openedBrowser) {
         throw new Error('Automnia could not open Google sign-in. Start it again when you are ready.')
       }
@@ -191,9 +210,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (loginAttempt.cancelled) return
         if (!result.ok) throw new Error(apiErrorMessage(result.error))
         if (result.data.token) {
-          await ensureGoogleLicenseWasImported(result.data.token)
-          if (!completeLogin(result.data.token, result.data.account || null, { allowExplicitSignIn: true, epoch })) {
-            void apiRequest('/api/auth/logout', { method: 'POST', authToken: result.data.token, timeoutMs: 5_000 })
+          try {
+            await ensureGoogleLicenseWasImported(result.data.token)
+          } catch (error) {
+            discardLogin(result.data.token)
+            throw error
+          }
+          if (loginAttempt.cancelled || !completeLogin(result.data.token, result.data.account || null, { allowExplicitSignIn: true, epoch })) {
+            discardLogin(result.data.token)
           }
           return
         }
@@ -274,11 +298,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccount(null)
     setChecking(false)
     if (activeToken) {
-      void apiRequest('/api/auth/logout', {
+      signOutBarrier.current = apiRequest('/api/auth/logout', {
         method: 'POST',
         authToken: activeToken,
-        timeoutMs: 5_000,
-      })
+        timeoutMs: 30_000,
+      }).then(() => undefined, () => undefined)
     }
   }
 

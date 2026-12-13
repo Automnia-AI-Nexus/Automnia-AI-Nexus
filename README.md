@@ -4,19 +4,25 @@
 
 # Automnia AI Nexus
 
-### Your desktop command center for building, directing, and supervising AI agents.
+**Recruit a team of agents and give each one a job.**
 
-Create one capable general agent or assemble a team of specialists. Give each agent a role, model, workspace, tools, and rules. Launch missions, schedule recurring work, and follow activity from a live operations view.
-
-<p><a href="#run-automnia-from-source">Quick start</a> · <a href="#whats-new-in-1032">What’s new in 1.0.32</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/BETA_SUPPORT.md">Support</a></p>
+[Run from source](#run-automnia-from-source) · [Explore the workspace](#explore-the-workspace) · [User guide](docs/USER_GUIDE.md) · [Support](docs/BETA_SUPPORT.md)
 
 </div>
 
-![Automnia AI Nexus agent workspace](docs/assets/readme/automnia-ui-agents.png)
+![Agent Registry with Mira, Iris and Leo in the active party and Finn available to deploy](docs/assets/readme/automnia-registry.png)
 
-## AI work, with an operations layer
+## Open a store with a morning plan
 
-Automnia turns a chat with an AI into work you can shape and supervise. Start with one agent for everyday tasks. Add specialists when a job benefits from distinct roles, permissions, tools, or model routes. Use missions and schedules to make repeat work consistent, then use Monitor to see what ran, what is running, and what needs attention.
+Imagine a weekend sale starts in two hours. You need to know which products you can promote, which orders need attention and what to tell customers. Give three agents the same deadline and different responsibilities.
+
+| Agent | Assignment | What you review |
+| --- | --- | --- |
+| **Mira** | Compare yesterday’s orders with available stock and incoming deliveries. | Products at risk of selling out, reorder quantities and the dates you need them. |
+| **Leo** | Find overdue shipments for repeat buyers and check the latest carrier updates. | A prioritized list of orders with a draft reply for each customer. |
+| **Iris** | Use Mira’s stock report to prepare a weekend campaign. | Two emails featuring available products, with subject lines and links to check. |
+
+Start with read access to sample exports. Schedule Mira’s stock check for 7 a.m. on weekdays in **Monitor → Calendar**. Keep sending messages and placing orders subject to review.
 
 The desktop app and control plane run locally. Agents can use local or hosted model routes and connected services; what leaves the machine depends on the providers and integrations you configure. See [Data Handling](DATA_HANDLING.md).
 
@@ -30,15 +36,6 @@ The desktop app and control plane run locally. Agents can use local or hosted mo
 | **Stay in the loop** | Chat directly with an agent, watch activity in Monitor, and use review rules for actions that need your attention. |
 | **Recover with context** | Inspect Gateway health, sessions, logs, scheduled jobs, errors, and recovery status in one workspace. |
 
-### Example workflows
-
-- **Software work:** delegate research, implementation, review, and validation across agents with scoped repository access.
-- **Research:** compare sources, preserve useful context, and return a decision-ready brief.
-- **Support and operations:** prepare customer replies, review store or business data, and route follow-ups through configured tools.
-- **Content and monitoring:** plan campaigns or check selected signals on a schedule, with results returned for review.
-
-What an agent can do depends on the selected model, connected tools, workspace access, and the rules you configure.
-
 ## What’s new in 1.0.32
 
 **A more polished workspace, with stronger Agent Chat and Gateway reliability.**
@@ -46,28 +43,31 @@ What an agent can do depends on the selected model, connected tools, workspace a
 - Refine Agent Chat, recruit, settings, navigation, and shared controls with clearer spacing and more accessible feedback.
 - Search and review conversations more easily, and navigate large model catalogs without losing responsive performance.
 - Preserve agent work through Gateway startup and recovery while improving provider and Telegram routing.
-- Receive a version-matched welcome email and secure v1.0.32 installer page after a successful Shopify order.
+- Use the private installer link in your welcome email to download the build available for your account.
 
 See the complete [1.0.32 changelog](CHANGELOG.md#1032---2026-12-04).
 
 ## Explore the workspace
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/assets/readme/automnia-ui-missions.png" alt="Automnia Mission Control" /></td>
-    <td width="33%"><img src="docs/assets/readme/automnia-ui-monitor.png" alt="Automnia Monitor showing runtime activity" /></td>
-    <td width="33%"><img src="docs/assets/readme/automnia-ui-plugins.png" alt="Automnia plugin management" /></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>Mission Control</strong></td>
-    <td align="center"><strong>Monitor</strong></td>
-    <td align="center"><strong>Plugins</strong></td>
-  </tr>
-</table>
+The desktop screenshots show an example workspace with sample agents and data. Select an image for a closer look.
+
+| Account sign-in | Agent calendar |
+| --- | --- |
+| [![Sign in with Google or a purchase email](docs/assets/readme/automnia-sign-in.png)](docs/assets/readme/automnia-sign-in.png) | [![Agent calendar with scheduled morning tasks](docs/assets/readme/automnia-calendar.png)](docs/assets/readme/automnia-calendar.png) |
+| **Monitor** | **Plugins** |
+| [![Monitor with channel messages and schedules](docs/assets/readme/automnia-monitor.png)](docs/assets/readme/automnia-monitor.png) | [![Manage browser, Telegram and OpenAI plugins](docs/assets/readme/automnia-plugins.png)](docs/assets/readme/automnia-plugins.png) |
+
+### Running alongside OpenClaw
+
+This source build keeps Automnia’s configuration, credentials, sessions, workspace and local ledger under `~/.automnia-control-center/runtime-state`. On Windows, look in `%USERPROFILE%\.automnia-control-center\runtime-state`. The managed Gateway uses port `19789` and the browser relay uses `19792`.
+
+An existing `~/.openclaw` profile stays separate. Automnia does not import, move or delete that profile on startup. If you used a build that shared it, the new workspace starts empty. Keep your original profile and reconnect your accounts in Automnia. Sign out to close the managed Gateway. Signing in with an eligible account refreshes its model route.
+
+To use another location, set `AUTOMNIA_STATE_DIR` to a dedicated directory outside the OpenClaw profile. If another service already uses the port, choose a free `AUTOMNIA_GATEWAY_PORT` with the port three numbers above it also available. See [the isolation checks](scripts/smoke-managed-state.cjs).
 
 ## Run Automnia from source
 
-Recommended: Node.js 24. Node.js 22.19+ is supported for compatibility. You’ll also need npm and Git.
+Use Node.js 24 or a supported version from 22.19 onward. You’ll also need npm and Git.
 
 ```bash
 git clone https://github.com/hotboysupreme12-hash/Automnia-AI-Nexus.git
@@ -77,7 +77,7 @@ npm run prepare:openclaw-vendor
 npm run desktop
 ```
 
-For the live development server, run:
+For the live development server, use the following command.
 
 ```bash
 npm run dev

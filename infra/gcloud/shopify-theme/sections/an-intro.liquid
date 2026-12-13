@@ -1,0 +1,57 @@
+{{ 'an-edition.css' | asset_url | stylesheet_tag }}
+{% liquid
+  assign names = 'Mira|Leo|Iris|Finn' | split: '|'
+  assign roles = 'Business Savings Analyst|Retention Specialist|Email Marketing Strategist|Checkout Optimization Engineer' | split: '|'
+%}
+<section id="hero-banner" class="intro" aria-labelledby="intro-title">
+  <div class="wrap">
+    <div class="stage" id="product">
+      <div class="promise">
+        <p class="kicker"><i></i>{{ section.settings.label | escape }}</p>
+        <h1 id="intro-title">{{ section.settings.heading | escape }}<br><span>{{ section.settings.accent | escape }}</span></h1>
+        <p class="summary-copy">{{ section.settings.description | escape }}</p>
+        {% capture trial_button %}{% render 'an-trial', placement: 'hero' %}{% endcapture %}
+        <div class="row">
+          {% if trial_button != blank %}{{ trial_button }}{% else %}<a href="#automnia-pricing" class="btn">Choose a plan {% render 'an-icon' %}</a>{% endif %}
+          <a class="btn ghost" href="#launch-film">{% render 'an-icon', name: 'play' %} Meet the team</a>
+        </div>
+        {% if trial_button != blank %}{% render 'an-trial', placement: 'note' %}{% else %}<p class="note">Starter and Pro include AI. No API key required.</p>{% endif %}
+      </div>
+      <div id="agent-demo" class="registry-view">
+        <button class="tilt" type="button" aria-label="Enlarge the Agent Registry">
+          <img width="1860" height="1148" fetchpriority="high" src="{{ 'an-hero.webp' | asset_url }}" alt="Automnia desktop with Mira, Iris and Leo in the active party and four agents in the registry">
+          <span class="shine"></span><span class="magnify">{% render 'an-icon', name:'zoom' %}</span>
+        </button>
+        <dialog class="ui-detail" aria-label="Agent Registry"><button type="button" data-close aria-label="Close preview">×</button><img width="1860" height="1148" loading="lazy" src="{{ 'an-hero.webp' | asset_url }}" alt="Agent Registry with four agents and a three-person team"></dialog>
+      </div>
+    </div>
+    <div id="specialists" class="cast js-only">
+      <div class="cast-intro"><h2>Create powerful autonomous agents.</h2><a href="#roles">Meet more agents {% render 'an-icon',name:'next' %}</a></div>
+      <div class="cast-grid">
+        {% assign jobs = 'Find hidden expenses|Win back customers|Launch my email campaign|Recover lost sales' | split: '|' %}
+        {% assign projects = '4,3,0,2' | split: ',' %}
+        {% for name in names %}
+          {% assign photo = name | downcase | prepend: 'an-vivid-' | append: '.webp' %}
+          <button type="button" data-cast="{{ name | downcase }}" data-project="{{ projects[forloop.index0] }}" aria-controls="examples">
+            <img width="580" height="580" src="{{ photo | asset_url }}" alt="">
+            <span class="cast-name"><strong>{{ name }}</strong><span>{{ roles[forloop.index0] }}</span></span>
+            <span class="cast-action">{{ jobs[forloop.index0] }}</span>
+          </button>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{% schema %}
+{
+  "name": "Agent showcase",
+  "settings": [
+    {"type":"text","id":"label","label":"Eyebrow","default":"Automnia for desktop"},
+    {"type":"text","id":"heading","label":"Headline","default":"Build your own"},
+    {"type":"text","id":"accent","label":"Accent","default":"AI team."},
+    {"type":"textarea","id":"description","label":"Description","default":"Give each agent a role, connect your tools and schedule the work you repeat. Review their results in one desktop app."}
+  ]
+}
+{% endschema %}

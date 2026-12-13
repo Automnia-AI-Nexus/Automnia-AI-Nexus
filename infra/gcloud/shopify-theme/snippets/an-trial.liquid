@@ -1,0 +1,39 @@
+{% assign trial = all_products['starter-3day-175045bb7337f272f646138ef9867adaf047'] %}
+{% assign trial_variant = trial.selected_or_first_available_variant %}
+{% for option in trial_variant.selling_plan_allocations %}
+  {% if trial_variant.id == 68333481230614 and trial_variant.available and option.selling_plan.id == 11368825110 and option.price == 0 and option.checkout_charge_amount == 0 and cart.currency.iso_code == 'USD' and trial_variant.price == 1999 %}
+    {% if placement == 'hero' %}
+      <a href="#starter-trial" class="btn">Try free for 3 days {% render 'an-icon' %}</a>
+    {% elsif placement == 'note' %}
+      <p class="note">10,000 hosted credits · Then $19.99/month until canceled.</p>
+    {% else %}
+      <article class="tier trial-tier" data-tier="trial" id="starter-trial">
+        {% if placement == 'detail' %}<h1>3-day trial</h1>{% else %}<h3>3-day trial</h3>{% endif %}
+        <p class="subtitle">Try Starter on your own computer.</p>
+        <div class="price"><strong>$0</strong> today</div>
+        <ul>
+          <li>{% render 'an-icon', name: 'check' %}10,000 hosted credits for 72 hours</li>
+          <li>{% render 'an-icon', name: 'check' %}Full Starter tools and Agent Chat</li>
+          <li>{% render 'an-icon', name: 'check' %}Then 100,000 credits for $19.99/month until canceled</li>
+          <li>{% render 'an-icon', name: 'check' %}One trial per new customer</li>
+        </ul>
+        <div class="buy">
+          {% if cart.empty? %}
+            {% form 'product', trial, class: 'buy-form' %}
+              <input type="hidden" name="id" value="{{ trial_variant.id }}">
+              <input type="hidden" name="selling_plan" value="{{ option.selling_plan.id }}">
+              <input type="hidden" name="quantity" value="1">
+              <button class="btn" type="submit">Start free trial {% render 'an-icon' %}</button>
+              <div class="purchase-error" hidden role="alert"><span></span> <a href="{{ routes.cart_url }}">Check cart</a></div>
+            {% endform %}
+          {% else %}
+            <a class="btn" href="{{ routes.cart_url }}">Review cart {% render 'an-icon' %}</a>
+            <p class="note">Check out with just the trial in your cart.</p>
+          {% endif %}
+          <p class="terms">Card required. Cancel before day 4 on your private download page.</p>
+          <a class="more" href="{{ routes.root_url }}#trial-details">How the trial works</a>
+        </div>
+      </article>
+    {% endif %}
+  {% endif %}
+{% endfor %}

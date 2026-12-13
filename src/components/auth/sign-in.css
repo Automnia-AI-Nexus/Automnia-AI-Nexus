@@ -1,0 +1,67 @@
+/* automnia-ui-size-scaled-once */
+/* Scoped overrides beat the desktop’s global button and input rules. The account screen also appears outside the desktop shell. Keep touch targets at their authored dimensions. */
+html body #root .account-entry {
+  --mint: #95ecd6;
+  --quiet: #a7b5b5;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  overflow-y: auto;
+  padding: clamp(12px, 4vh, 48px) 14px !important;
+  color-scheme: dark;
+  background: radial-gradient(ellipse at 50% 0%, #16302e 0%, transparent 60%), #090c0e !important;
+  color: #f5f8f8 !important;
+  font: 14px/1.5 Inter, "Segoe UI", sans-serif !important;
+  text-align: center;
+  -webkit-app-region: no-drag;
+}
+html body #root .account-entry section {
+  margin: auto;
+  width: min(100%, 426px);
+  padding: clamp(20px, 5vw, 36px) !important;
+  border: 1px solid #ffffff20 !important;
+  border-radius: 22px !important;
+  background: linear-gradient(160deg, #1a2224, #111619 62%) !important;
+  box-shadow: 0 32px 90px #0006, inset 0 1px #ffffff09 !important;
+}
+html body #root .account-entry img { width: 172px; height: auto; margin: 0 auto 26px; display: block }
+html body #root .account-entry h1 { margin: 0; font: 600 25px/1.2 Inter,"Segoe UI",sans-serif !important; letter-spacing: -.04em }
+html body #root .account-entry p { margin: 8px 0 24px; color: var(--quiet) !important; text-wrap: balance }
+html body #root .account-entry fieldset { border: 0 !important; padding: 0 !important; min-width: 0; margin: 0 }
+html body #root .account-entry label { display: block; margin: 14px 0 6px; text-align: left; font-weight: 500 !important; font-size: 13px !important }
+html body #root .account-entry label:first-child { margin-top: 0 }
+html body #root .account-entry :is(button, input) {
+  border: 1px solid #fff3 !important;
+  border-radius: 10px !important;
+  background: #ffffff09 !important;
+  width: 100%;
+  height: 44px;
+  padding: 0 13px !important;
+  color: inherit !important;
+  font: inherit !important;
+  transition: border-color .16s, background-color .16s;
+}
+html body #root .account-entry input { background: #0b1012 !important; border-color: #384144 !important }
+html body #root .account-entry input::placeholder { color: #879699 !important }
+html body #root .account-entry button { cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 600 !important }
+html body #root .account-entry button:hover { background: #ffffff15 !important }
+html body #root .account-entry button:disabled { opacity: .65; cursor: wait }
+html body #root .account-entry button[type=submit] { margin-top: 22px; background: var(--mint) !important; color: #092720 !important }
+html body #root .account-entry button[type=submit]:hover { background: #b3f6e5 !important }
+html body #root .account-entry :focus-visible { outline: 2px solid var(--mint) !important; outline-offset: 3px }
+html body #root .account-entry .account-divider { display: flex; gap: 14px; align-items: center; margin: 16px 0; font-size: 13px !important; color: var(--quiet) !important }
+.account-divider::before, .account-divider::after { content: ""; height: 1px; flex: 1; background: #ffffff1a !important }
+html body #root .account-entry .text-action { font-size: 13px !important; font-weight: 500 !important; border: none !important; background: none !important; color: var(--mint) !important; height: auto; padding: 18px 0 0 !important }
+html body #root .account-entry :is(.text-action, a):hover { text-decoration: underline; text-underline-offset: 3px }
+html body #root .account-entry .password-field { position: relative }
+html body #root .account-entry .password-field input { padding-right: 70px }
+html body #root .account-entry .password-field button { position: absolute; inset: 5px 5px 5px auto; width: 54px; padding: 0 !important; color: var(--quiet) !important }
+html body #root .account-entry [role=alert] { color: #ffb4a8 !important; text-align: left; margin-top: 14px; overflow-wrap: anywhere }
+html body #root .account-entry footer { margin-top: 22px; border-top: 1px solid #ffffff14; padding-top: 18px; color: var(--quiet) !important; font-size: 13px !important }
+html body #root .account-entry a { color: #f5f8f8 !important; margin-left: 3px }
+@media (max-height: 740px) {
+  html body #root .account-entry section { padding-block: 21px }
+  html body #root .account-entry img { margin-bottom: 16px; width: 146px }
+  html body #root .account-entry p { margin-bottom: 15px }
+}

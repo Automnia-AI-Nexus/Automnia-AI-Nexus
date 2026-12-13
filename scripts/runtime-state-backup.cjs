@@ -9,7 +9,7 @@ const {
 
 const command = process.argv[2] || 'backup'
 const home = process.env.USERPROFILE || process.env.HOME || os.homedir()
-const sourceRoot = path.resolve(process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || path.join(home, '.openclaw'))
+const sourceRoot = require('../electron/managed-state.cjs').managedState().state
 const backupParent = path.resolve(process.env.AUTOMNIA_STATE_BACKUP_DIR || path.join(home, 'Automnia Backups'))
 
 try {

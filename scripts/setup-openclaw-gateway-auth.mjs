@@ -1,7 +1,7 @@
 #!/usr/bin/env node
+import managed from '../electron/managed-state.cjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 
 function usage() {
@@ -11,7 +11,7 @@ Usage: node scripts/setup-openclaw-gateway-auth.mjs [options]
 Creates or repairs OpenClaw gateway shared-secret auth for a local machine.
 
 Options:
-  --home <path>       OpenClaw home directory (default: OPENCLAW_HOME or ~/.openclaw)
+  --home <path>       OpenClaw home directory (default: Automnia runtime-state directory)
   --config <path>     Config path (default: <home>/openclaw.json)
   --token <token>     Use this gateway token instead of existing/generated token
   --password <value>  Also store an explicit password fallback (token-only by default)
@@ -77,8 +77,7 @@ function parseArgs(argv) {
 
 function resolveOpenClawHome(explicitHome) {
   if (explicitHome) return path.resolve(explicitHome)
-  if (process.env.OPENCLAW_HOME?.trim()) return path.resolve(process.env.OPENCLAW_HOME.trim())
-  return path.join(os.homedir(), '.openclaw')
+  return managed.managedState().state
 }
 
 function readJsonFile(filePath) {
@@ -164,6 +163,7 @@ function main() {
   const openclawHome = resolveOpenClawHome(args.home)
   const configPath = path.resolve(args.config || path.join(openclawHome, 'openclaw.json'))
   const envPath = path.join(openclawHome, '.env')
+  managed.assertSeparateProfile(process.env, [openclawHome, configPath, envPath])
   const config = readJsonFile(configPath)
   const envFile = readDotEnv(envPath)
 

@@ -197,6 +197,7 @@ export type GatewayLifecycleServiceOptions = {
   startupMaintenanceMode?: GatewayStartupMaintenanceMode
   isShuttingDown: () => boolean
   isGatewayStartAllowed?: () => boolean
+  requireOwnedGateway?: boolean
   isOpenClawRuntimeAvailable: () => boolean
   openClawRuntimeUnavailableMessage: () => string
   openClawSpawnSpec: (args: string[]) => GatewaySpawnSpec
@@ -670,6 +671,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function isGatewayLivenessHealthy(): Promise<boolean> {
+    if (options.requireOwnedGateway && (!gatewayProcess || !gatewayProcessOwnedByControlCenter)) return false
     const health = await options.fetchGatewayHealthPayload()
     return health.healthy
   }
@@ -726,6 +728,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function isGatewayReady(initialLivenessCheckResult?: boolean): Promise<boolean> {
+    if (options.requireOwnedGateway && (!gatewayProcess || !gatewayProcessOwnedByControlCenter)) return false
     const ensureGeneration = gatewayEnsureGeneration
     const child = gatewayProcess
     const live = initialLivenessCheckResult === undefined
@@ -801,6 +804,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   async function waitForExistingGatewayHealth(listenerPid: number): Promise<boolean> {
+    if (options.requireOwnedGateway && (!gatewayProcess || !gatewayProcessOwnedByControlCenter)) return false
     const timeoutMs = Math.min(options.startupHealthConfirmTimeoutMs, 15_000)
     const deadline = Date.now() + timeoutMs
     markGatewayStartupGrace()
@@ -1349,6 +1353,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
   async function ensureGatewayRunningInner(generation: number, initialHealthCheckResult?: boolean): Promise<boolean> {
     if (!isGatewayEnsureCurrent(generation)) return false
+    if (options.requireOwnedGateway && !gatewayProcess && await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)) {
+      options.pushGatewayLog('lifecycle', 'The Automnia Gateway port is already occupied. The existing process was left alone. Choose another AUTOMNIA_GATEWAY_PORT.', 'warning')
+      return false
+    }
+    if (!isGatewayEnsureCurrent(generation)) return false
     const initiallyHealthy = await isGatewayReady(initialHealthCheckResult)
     if (initiallyHealthy) {
       if (!isGatewayEnsureCurrent(generation)) return false
@@ -1565,7 +1574,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   }
 
   function stopGateway(): void {
-    if (!gatewayProcess) return
+    if (!gatewayProcess || !gatewayProcessOwnedByControlCenter) return
+    const stoppingChild = gatewayProcess
     completeGatewayMigration()
     log.log('[gateway] stopping...')
     options.pushGatewayLog('lifecycle', 'stopping gateway process')
@@ -1575,9 +1585,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       // Process may already be gone.
     }
     const exitTimer = setTimeout(() => {
-      if (gatewayProcess) {
+      if (gatewayProcess === stoppingChild && stoppingChild.exitCode === null) {
         try {
-          void options.terminateProcessTree(gatewayProcess.pid, 'gateway stop escalation', true)
+          void options.terminateProcessTree(stoppingChild.pid, 'gateway stop escalation', true)
         } catch {
           // Process may already be gone.
         }
@@ -1585,6 +1595,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }, 5000)
     gatewayProcess.on('close', () => {
       clearTimeout(exitTimer)
+      if (gatewayProcess !== stoppingChild) return
       log.log('[gateway] stopped')
       options.pushGatewayLog('lifecycle', 'gateway stopped')
       gatewayProcess = null
@@ -1608,10 +1619,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     stopGatewayHealthMonitor()
     options.stopControlCenterGatewayClient(`${reason}: gateway runtime stop`)
 
-    const pid = gatewayProcess?.pid || await gatewayListenerPidForPort(options.gatewayHttpPort)
-    if (gatewayProcess?.pid) {
+    const pid = gatewayProcessOwnedByControlCenter ? gatewayProcess?.pid : undefined
+    if (pid) {
       try {
-        await options.terminateProcessTree(gatewayProcess.pid, 'manual gateway stop')
+        await options.terminateProcessTree(pid, 'manual gateway stop')
       } catch {
         // The port release path below is authoritative.
       }
@@ -1901,7 +1912,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       if (gatewayRestartTimer) clearRestartTimer()
 
       if (gatewayProcess) {
-        const pid = gatewayProcess.pid
+        const restartingChild = gatewayProcess
+        const pid = restartingChild.pid
         const drain = await waitForGatewayAgentRunsToDrain(
           restartReason,
           recoveryChild ? GATEWAY_RESTART_IDLE_CONFIRMATION_MS : undefined,
@@ -1937,7 +1949,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           options.pushGatewayLog('lifecycle', 'Gateway liveness failed for at least five minutes and final probes could not reach the idle process. Restarting it.', 'warning')
         }
         recordGatewayRestartRequest(restartReason, 'started')
-        expectedRestartChild = gatewayProcess
+        if (!gatewayProcessOwnedByControlCenter || restartingChild !== gatewayProcess || !pid || !options.isPidAlive(pid)) {
+          return { restarted: false, detail: 'Gateway process changed before restart.' }
+        }
+        expectedRestartChild = restartingChild
         try {
           await options.terminateProcessTree(pid, 'gateway restart')
         } catch {
@@ -1960,6 +1975,9 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
               return { restarted: false, detail }
             }
 
+            if (gatewayProcess !== restartingChild || !isGatewayEnsureCurrent(generation)) {
+              return { restarted: false, detail: 'Gateway process changed during shutdown.' }
+            }
             await options.terminateProcessTree(pid, 'gateway restart force escalation', true).catch(() => undefined)
             const forceDeadline = Date.now() + GATEWAY_RESTART_FORCE_EXIT_TIMEOUT_MS
             while (Date.now() <= forceDeadline && options.isPidAlive(pid)) {
