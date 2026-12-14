@@ -5,7 +5,7 @@ This product includes third-party software. The applicable license files
 shipped with those packages remain controlling. This inventory is generated
 from package-lock.json and is intended to make review easier.
 
-Generated package count: 833
+Generated package count: 834
 
 @electron/get@3.1.0
   License: MIT
@@ -784,6 +784,8 @@ node_modules/cookie@0.7.2
 node_modules/core-util-is@1.0.3
   License: MIT
 node_modules/cors@2.8.6
+  License: MIT
+node_modules/croner@10.0.1
   License: MIT
 node_modules/cross-dirname@0.1.0
   License: MIT

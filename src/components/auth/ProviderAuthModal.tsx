@@ -312,7 +312,7 @@ function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, 
           <input type="password" autoComplete="new-password" value={apiKey} disabled={saving} placeholder="Paste your API key" onChange={event => setApiKey(event.target.value)} />
         </label>
         <div className="pa-row"><small>Saved on this device.</small>{activeProviderStatus?.apiKeyUrl && <a href={activeProviderStatus.apiKeyUrl} target="_blank" rel="noreferrer">Get API key ↗</a>}</div>
-        <button className="pa-primary" disabled={busy || !apiKey.trim()}>{saving ? 'Saving…' : 'Save API key'}</button>
+        <button type="submit" className="pa-primary" disabled={busy || !apiKey.trim()}>{saving ? 'Saving…' : 'Save API key'}</button>
       </form> : <div className="pa-stack">
         {isGoogleVertex && <>
           <div className="pa-row"><strong>Google Cloud project</strong><a href="https://console.cloud.google.com/cloud-resource-manager" target="_blank" rel="noreferrer">Find project ↗</a></div>
@@ -330,7 +330,7 @@ function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, 
         {authorizationUrl && <a href={authorizationUrl} target="_blank" rel="noreferrer">Reopen sign-in ↗</a>}
         {manualSessionId && <form onSubmit={event => { event.preventDefault(); void handleManualSubmit() }}>
           <label className="pa-field">{manualPrompt}<textarea aria-label="Authorization code or redirect URL" rows={2} value={manualCode} autoComplete="off" onChange={event => setManualCode(event.target.value)} /></label>
-          <button className="pa-primary" disabled={manualSubmitting || !manualCode.trim()}>Finish sign-in</button>
+          <button type="submit" className="pa-primary" disabled={manualSubmitting || !manualCode.trim()}>Finish sign-in</button>
         </form>}
         {!oauthSupported && !gcloud && !subscriptionAuth && <p>Check provider setup for connection options.</p>}
       </div>}
