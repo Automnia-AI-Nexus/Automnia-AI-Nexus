@@ -1,0 +1,43 @@
+{% assign is_refill = false %}
+{% if product.handle == 'automnia-credit-refill' %}{% assign is_refill = true %}{% endif %}
+<div class="wrap product-view">
+  <a class="back" href="{{ routes.root_url }}#automnia-pricing">← Compare plans</a>
+  <div class="an-product-layout">
+    {% if product.id == 15580631990550 %}
+      {% capture detail_trial %}{% render 'an-trial', placement: 'detail' %}{% endcapture %}
+      {% if detail_trial != blank %}{{ detail_trial }}{% else %}<p>The trial is unavailable for this currency. <a href="{{ routes.root_url }}#automnia-pricing">See plans</a></p>{% endif %}
+    {% else %}
+      {% render 'an-offer', item: product, detail: true %}
+    {% endif %}
+    <div class="about">
+      {% if is_refill %}
+        <p class="kicker">Existing customers</p>
+        <h2>Keep your agents working.</h2>
+        <p>Each refill credit covers 1,000 metered AI tokens. A 50-credit refill adds 50,000 tokens. Your balance updates after Shopify confirms payment.</p>
+        <p>A refill doesn’t start a subscription or include a desktop license.</p>
+      {% else %}
+        <p class="kicker">Desktop app</p>
+        {% case product.handle %}
+          {% when 'automnia-pro' %}
+            <h2>Put a team on the job.</h2>
+            <p>Let one agent compare sources, another draft a report and a third check it. Review their work in one place.</p>
+            <p><strong>Included today</strong> · Pick from 200+ specialist agents, connect supported models and APIs, and use priority routing. Each month includes 50,000 hosted credits. External providers may charge separately.</p>
+            <p><strong>As Automnia grows</strong> · Pro includes early access to new features as they become available. Specific releases and dates can change.</p>
+          {% when 'automnia-starter', 'starter-3day-175045bb7337f272f646138ef9867adaf047' %}
+            <h2>Start with one weekly task.</h2>
+            <p>Give an agent your meeting notes and ask for a list of decisions, owners and next steps. Save the instructions for next week.</p>
+          {% else %}
+            <h2>Keep the AI provider you know.</h2>
+            <p>Set up your agents in Automnia and connect a supported account. Check that your provider allows access from third-party apps before you buy.</p>
+        {% endcase %}
+        <a href="{{ routes.root_url }}#capabilities" class="app-shot">
+          <img src="{{ 'an-agents.webp' | asset_url }}" width="650" height="618" alt="Explore the Automnia desktop workspace">
+        </a>
+        <p class="note">After checkout, look for setup instructions and an installer link at your checkout email. Available for Windows, macOS and Linux.</p>
+      {% endif %}
+      <a class="text-link" href="{{ pages.contact.url }}">Ask a question {% render 'an-icon' %}</a>
+    </div>
+  </div>
+</div>
+{% unless is_refill %}{% render 'an-faq' %}{% endunless %}
+

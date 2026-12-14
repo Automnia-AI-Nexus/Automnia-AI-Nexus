@@ -51,7 +51,7 @@ const specs = [
   {
     handle: 'automnia-starter',
     title: 'Automnia Starter',
-    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 100,000 hosted credits added after each successful paid billing cycle. Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Starter hosted AI subscription for Automnia AI Nexus. $19.99 per month. 36,000 hosted credits added after each successful paid billing cycle. Monthly credits are metered by model, input and output, including reasoning. Refills keep their stated token amounts. Managed Automnia model access with no provider API key required. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits'],
     requiresSellingPlan: true,
@@ -62,7 +62,7 @@ const specs = [
   {
     handle: 'automnia-pro',
     title: 'Automnia Pro',
-    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 500,000 hosted credits added after each successful paid billing cycle. Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
+    descriptionHtml: '<p>Complete Automnia hosted AI subscription for customers who want every advanced capability. $29.99 per month. 50,000 hosted credits added after each successful paid billing cycle. Monthly credits are metered by model, input and output, including reasoning. Refills keep their stated token amounts. Everything in Starter, plus all advanced Automnia capabilities, access to 200+ specialized agents, priority routing, bring your own AI providers, models, and APIs, and early access to new features. Upgrade or refill at any time.</p>',
     productType: 'Digital Subscription',
     tags: ['automnia', 'subscription', 'monthly', 'digital', 'hosted-credits', 'pro'],
     requiresSellingPlan: true,

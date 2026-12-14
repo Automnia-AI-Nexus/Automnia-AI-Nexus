@@ -43,15 +43,15 @@ const config = readFileSync(path.join(infra, 'config.psd1'), 'utf8')
 assert.match(config, /TokensPerCredit\s*=\s*1000/, 'gcloud config must keep the 1,000-token credit ratio explicit')
 assert.equal(mappings.length, 10, 'the production catalog contains six refills, two monthly plans, one trial, and one BYOK license')
 assert.deepEqual(mappings.filter(p => p.trialDays).map(p => [p.tier, p.trialDays, p.trialTokens, p.initialTokens, p.planPriceCents]),
-  [['starter', 3, 10_000_000, 100_000_000, 1999]])
+  [['starter', 3, 1_000_000, 36_000_000, 1999]])
 assert.equal(mappings.every((entry) => Number.isSafeInteger(entry.initialTokens) && entry.initialTokens >= 0), true, 'Shopify grants must be declared in raw tokens')
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.kind === 'subscription' && entry.tier === 'starter' && !entry.trialDays).map((entry) => [entry.tier, entry.initialTokens])),
-  { starter: 100_000_000 },
+  { starter: 36_000_000 },
 )
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.tier === 'pro').map((entry) => [entry.tier, entry.initialTokens])),
-  { pro: 500_000_000 },
+  { pro: 50_000_000 },
 )
 assert.deepEqual(
   Object.fromEntries(mappings.filter((entry) => entry.kind === 'subscription').map((entry) => [entry.tier, entry.planPriceCents])),

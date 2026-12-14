@@ -22,7 +22,7 @@ test('the introductory grant requires one new, verified, zero dollar Starter ord
     {line_items:[{...product,sku:'AUTO-SUB-STARTER-MONTHLY'}]}]) {
     assert.equal(isTrialOrder({...origin,...change}, config, start),false);
   }
-  for (const change of [{trialTokens:10000},{initialTokens:100000},{trialDays:30},{trialTokens:100000},{sellingPlanId:'1'},{initialTokens:10000}])
+  for (const change of [{trialTokens:15000},{initialTokens:100000},{trialDays:30},{trialTokens:100000},{sellingPlanId:'1'},{initialTokens:10000}])
     assert.equal(isTrialOrder(origin,{...config,...change},start),false);
   assert.equal(isTrialOrder(origin,config,Date.parse(end)),false);
   assert.deepEqual(trialClaims(origin.email,10001), trialClaims('TrialUser+more@googlemail.com',10001));
@@ -39,7 +39,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
     const mod = next(url,ctx);
     if (!url.endsWith('/service/server.js')) return mod;
     return {...mod,source: String(mod.source).replace('app.listen(port,', "export const listener = app.listen(0,'127.0.0.1',")+
-      '\nexport { findLicenseBySubscriptionId, isEntitlementActive, claimDueSubscriptionBillingAttempt, billingRetryAtFor, claimBillingRetry, deductCredits, sendTrialNotices, licenseEmailMimeMessage, trialNoticeDue, pagedDocuments, signHelpSession, verifiedHelpSession, claimHostedRequest };'};
+      '\nexport { findLicenseBySubscriptionId, isEntitlementActive, claimDueSubscriptionBillingAttempt, billingRetryAtFor, claimBillingRetry, deductCredits, sendTrialNotices, licenseEmailMimeMessage, trialNoticeDue, pagedDocuments, signHelpSession, verifiedHelpSession, claimHostedRequest, trialControls, retryTrialRetirements };'};
   }});
   let now = start;
   t.mock.method(Date,'now',()=>now);
@@ -48,11 +48,20 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   let current = origin;
   let badDate = false;
   let liveStatus = 'CANCELLED';
+  const contracts = new Map();
+  const retired = [];
+  let outage = true;
   t.mock.method(globalThis,'fetch', async (url,options) => {
     assert.match(url,/^https:\/\/example\.myshopify\.com\/admin\/api\/[^/]+\/graphql.json$/);
     const {query,variables:v} = JSON.parse(options.body);
     const op=query.split('(')[0].trim().split(' ').at(-1);
     calls.push(op);
+    if (op === 'VerifyUpgrade') return Response.json({data:{subscriptionContract:contracts.get(v.id.split('/').pop())}});
+    if (op === 'RetireTrial') {
+      if (outage) return Response.json({}, {status:503});
+      retired.push(v.id.split('/').pop());
+      return Response.json({data:{subscriptionContractCancel:{contract:{status:'CANCELLED'}}}});
+    }
     const price = {amount:'19.99',currencyCode:'USD'};
     const line={id:'gid://shopify/SubscriptionLine/123',quantity:1,variantId:product.variant_id,sellingPlanId:plan.sellingPlanIds[0],currentPrice:{...price,amount:'0.00'}};
     const contract={status:'ACTIVE',originOrder:{id:current.id},currencyCode:'USD',customer:current.customer,customerPaymentMethod:{id:'fixture'},
@@ -101,17 +110,57 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   assert.equal(await service.claimHostedRequest(wallet,'demo'),null);
   await release();
   await (await service.claimHostedRequest(wallet,'demo'))();
-  assert.equal(wallet.tokenBalance,10_000_000);
-  assert.equal(wallet.creditBalance,10_000);
+  assert.equal(wallet.tokenBalance,1_000_000);
+  assert.equal(wallet.creditBalance,1000);
   assert.equal(wallet.trialEndsAt,end);
   assert.equal(wallet.nextBillingAt,end);
-  assert.equal(wallet.onboarding.initialTokens,10_000_000);
+  assert.equal(wallet.onboarding.initialTokens,1_000_000);
   assert.equal(service.isEntitlementActive(wallet,Date.parse(end)-1),true);
   assert.equal(service.isEntitlementActive(wallet,Date.parse(end)),false);
   assert.equal(await create('702',{...origin,id:'5002',email:'trialuser+again@gmail.com',customer:{id:'20001'}}),'trial_already_used');
   assert.equal(await create('703',{...origin,id:'5003',email:'other@example.test'}),'trial_already_used');
   assert.equal(calls.filter(x=>x==='ScheduleStarterTrial').length,1);
   assert.equal(calls.filter(x=>x==='CancelDuplicateTrial').length,2);
+  for (const [index,tier] of ['starter','pro'].entries()) {
+    const trialId=String(810+index), replacement=String(910+index);
+    const order={...origin,id:String(7100+index),email:tier+'@example.test',customer:{id:String(3100+index)}};
+    assert.equal(await create(trialId,order),'trial_provisioned');
+    const original=await service.findLicenseBySubscriptionId(trialId);
+    const key=original.licenseKey;
+    const page=service.trialControls(original,{o:order.id,t:'private'});
+    assert.match(page,/products\/automnia-starter/);
+    assert.match(page,/products\/automnia-pro/);
+    assert.match(page,/cancel-trial/);
+    const monthly=mappings.find(p=>p.tier===tier && !p.trialDays);
+    const amount=(monthly.planPriceCents/100).toFixed(2);
+    const paidOrder={...order,id:String(7200+index),subscription_contract_id:replacement,total_price:amount,
+      next_billing_date:end,line_items:[{variant_id:monthly.variantIds[0],quantity:1,price:amount}]};
+    const contract=(id,p)=>({status:'ACTIVE',customer:order.customer,originOrder:{id},nextBillingDate:future,
+      lines:{nodes:[{quantity:1,variantId:p.variantIds[0],sellingPlanId:p.sellingPlanIds[0],
+        currentPrice:{amount,currencyCode:'USD'}}]}});
+    contracts.set(trialId,contract(order.id,plan));
+    contracts.set(replacement,contract(paidOrder.id,monthly));
+    await post('orders-paid',{...paidOrder,customer:{id:'99999'}},503);
+    assert.equal(original.tokenBalance,1_000_000);
+    assert.equal(await post('orders-paid',paidOrder),'subscription_updated');
+    assert.equal(await post('orders-paid',paidOrder),'duplicate_ignored');
+    const upgraded=await service.findLicenseBySubscriptionId(replacement);
+    assert.equal(upgraded.trialRetirementPending,outage);
+    outage=false;
+    await service.retryTrialRetirements();
+    await service.retryTrialRetirements();
+    assert.equal(retired.filter(id=>id===trialId).length,1);
+    assert.equal(retired.includes(replacement),false);
+    assert.equal(await post('subscription-contracts-cancel',{id:trialId,status:'cancelled'}),'ignored');
+    assert.equal(await create(trialId,order),'trial_already_converted');
+    assert.equal(upgraded.licenseKey,key);
+    assert.equal(upgraded.tier,tier);
+    assert.equal(upgraded.nextBillingAt,future);
+    assert.equal(upgraded.tokenBalance,1_000_000+monthly.initialTokens);
+    assert.equal(service.trialControls(upgraded,{}),'');
+    assert.equal(service.isEntitlementActive(upgraded),true);
+    assert.equal(await service.claimDueSubscriptionBillingAttempt(upgraded,end),null);
+  }
   const second={...origin,id:'5004',email:'second@example.test',customer:{id:'20002'}};
   assert.equal(await create('704',second),'trial_provisioned');
   const other=await service.findLicenseBySubscriptionId('704');
@@ -151,7 +200,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   const page = (offset=0)=>({limit:n=>({get:async()=>({docs:docs.slice(offset,offset+n),size:Math.min(n,docs.length-offset)})}),
     startAfter:doc=>page(doc.id+1)});
   assert.deepEqual(await Array.fromAsync(service.pagedDocuments(page())),docs);
-  const result=await service.deductCredits(wallet,10_000_000,'demo');
+  const result=await service.deductCredits(wallet,1_000_000,'demo');
   assert.equal(await service.claimHostedRequest(wallet,'demo'),null);
   assert.equal(result.remainingTokens,0);
   assert.equal(await service.claimDueSubscriptionBillingAttempt(wallet,new Date(start+71*hour).toISOString()),null);
@@ -174,8 +223,8 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   assert.equal(await post('orders-paid',paid),'subscription_updated');
   assert.equal(await post('orders-paid',paid),'duplicate_ignored');
   const updated=await service.findLicenseBySubscriptionId('701');
-  assert.equal(updated.tokenBalance,100_000_000);
-  assert.equal(updated.creditBalance,100_000);
+  assert.equal(updated.tokenBalance,36_000_000);
+  assert.equal(updated.creditBalance,36_000);
   assert.equal(updated.licenseKey,wallet.licenseKey);
   assert.equal(service.isEntitlementActive(updated),true);
 });

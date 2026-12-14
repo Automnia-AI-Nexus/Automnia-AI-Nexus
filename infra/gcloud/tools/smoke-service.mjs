@@ -155,7 +155,7 @@ async function runMode(writeMode) {
     assert.equal(health.billing?.displayUnit, 'credits')
     assert.equal(health.billing?.tokensPerCredit, 1_000)
     assert.equal(health.billing?.billingUnitVersion, 2)
-    assert.equal(20_000_000 / health.billing.tokensPerCredit, 20_000, '20M tokens must map to 20,000 displayed credits')
+    assert.equal(36_000_000 / health.billing.tokensPerCredit, 36_000, '36M tokens must map to 36,000 displayed credits')
     assert.equal(health.commerce.planMappingCount, mappings.length)
     assert.equal(health.commerce.checkoutConfigured, true)
     assert.equal(health.commerce.webhookSecretsConfigured, true)
@@ -238,7 +238,7 @@ async function runMode(writeMode) {
       assert.equal(provisioned.records[0]?.permanentAccess, false)
       assert.equal(provisioned.records[0]?.accessType, 'subscription')
       assert.equal(provisioned.records[0]?.usagePriority, 'automnia_only')
-      assert.equal(provisioned.records[0]?.creditBalance, 100_000, 'Starter must grant 100,000 hosted credits')
+      assert.equal(provisioned.records[0]?.creditBalance, 36_000, 'Starter must grant 36,000 hosted credits')
 
       const duplicateStarterOrder = await sendPaidOrder('smoke-starter', 'AUTO-SUB-STARTER-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: 'starter-contract-smoke',
@@ -252,49 +252,49 @@ async function runMode(writeMode) {
       assert.equal((await refillOrder.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
       const refilledOwner = provisioned.records.find((record) => record.email === 'owner@example.test')
-      assert.equal(refilledOwner?.creditBalance, 101_000, '1M Shopify refill must display as 1,000 credits and add to the existing Starter wallet')
+      assert.equal(refilledOwner?.creditBalance, 37_000, '1M Shopify refill must display as 1,000 credits and add to the existing Starter wallet')
 
       const duplicateRefill = await sendPaidOrder('smoke-owner-refill-1m', 'AUTO-REFILL-1M')
       assert.equal(duplicateRefill.status, 200)
       assert.equal((await duplicateRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 101_000, 'Duplicate Shopify delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_000, 'Duplicate Shopify delivery must not double-credit the wallet')
 
       const dollarRefill = await sendPaidOrder('smoke-owner-refill-10k', 'AUTO-REFILL-10K')
       assert.equal(dollarRefill.status, 200)
       assert.equal((await dollarRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 101_010, '$1 Shopify refill must add 10 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_010, '$1 Shopify refill must add 10 credits')
 
       const duplicateDollarRefill = await sendPaidOrder('smoke-owner-refill-10k', 'AUTO-REFILL-10K')
       assert.equal(duplicateDollarRefill.status, 200)
       assert.equal((await duplicateDollarRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 101_010, 'Duplicate $1 Shopify delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_010, 'Duplicate $1 Shopify delivery must not double-credit the wallet')
 
       const quantityRefill = await sendPaidOrder('smoke-owner-refill-10k-quantity-2', 'AUTO-REFILL-10K', 'owner@example.test', 2)
       assert.equal(quantityRefill.status, 200)
       assert.equal((await quantityRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 101_030, 'A quantity-2 10K refill must add 20 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_030, 'A quantity-2 10K refill must add 20 credits')
 
       const duplicateQuantityRefill = await sendPaidOrder('smoke-owner-refill-10k-quantity-2', 'AUTO-REFILL-10K', 'owner@example.test', 2)
       assert.equal(duplicateQuantityRefill.status, 200)
       assert.equal((await duplicateQuantityRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 101_030, 'A duplicate quantity-2 delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_030, 'A duplicate quantity-2 delivery must not double-credit the wallet')
 
       const quantityLargeRefill = await sendPaidOrder('smoke-owner-refill-1m-quantity-2', 'AUTO-REFILL-1M', 'owner@example.test', 2)
       assert.equal(quantityLargeRefill.status, 200)
       assert.equal((await quantityLargeRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 103_030, 'A quantity-2 1M refill must add 2,000 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 39_030, 'A quantity-2 1M refill must add 2,000 credits')
 
       const duplicateQuantityLargeRefill = await sendPaidOrder('smoke-owner-refill-1m-quantity-2', 'AUTO-REFILL-1M', 'owner@example.test', 2)
       assert.equal(duplicateQuantityLargeRefill.status, 200)
       assert.equal((await duplicateQuantityLargeRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 103_030, 'A duplicate quantity-2 large refill must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 39_030, 'A duplicate quantity-2 large refill must not double-credit the wallet')
 
       const uncontractedProOrder = await sendPaidOrder('smoke-pro-without-contract', 'AUTO-SUB-PRO-MONTHLY')
       assert.equal(uncontractedProOrder.status, 503, 'A subscription SKU without a Shopify contract must not create or extend access')
@@ -317,7 +317,7 @@ async function runMode(writeMode) {
       assert.equal(provisioned.records[0]?.subscriptionStatus, 'active')
       assert.equal(provisioned.records[0]?.nextBillingAt, nextProBillingAt)
       assert.equal(provisioned.records[0]?.usagePriority, 'automnia_only')
-      assert.equal(provisioned.records[0]?.creditBalance, 603_030, 'Pro must add 500,000 credits to the existing wallet')
+      assert.equal(provisioned.records[0]?.creditBalance, 89_030, 'Pro must add 50,000 credits to the existing wallet')
 
       const duplicateProOrder = await sendPaidOrder('smoke-pro', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: '123456789',
@@ -346,7 +346,7 @@ async function runMode(writeMode) {
       assert.equal(zeroValueDuplicateProOrder.status, 200)
       assert.equal((await zeroValueDuplicateProOrder.json()).action, 'order_rejected_unpaid', 'A zero-value replay must be rejected before duplicate delivery recovery')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 603_030, 'Rejecting a zero-value replay must not change an existing balance')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 89_030, 'Rejecting a zero-value replay must not change an existing balance')
 
       const zeroValueExistingAccountOrder = await sendPaidOrder('smoke-owner-free-plan-key', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: 'owner-free-plan-contract',
@@ -356,7 +356,7 @@ async function runMode(writeMode) {
       assert.equal(zeroValueExistingAccountOrder.status, 200)
       assert.equal((await zeroValueExistingAccountOrder.json()).action, 'zero_value_order_key_emailed', 'An existing customer should receive their current key after a zero-dollar Shopify order, without a new entitlement')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 603_030, 'A zero-dollar order email must not add credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 89_030, 'A zero-dollar order email must not add credits')
       const duplicateZeroValueExistingAccountOrder = await sendPaidOrder('smoke-owner-free-plan-key', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: 'owner-free-plan-contract',
         total_price: '0.00',
@@ -391,7 +391,7 @@ async function runMode(writeMode) {
       assert.equal(upgradedProRecord?.permanentAccess, false)
       assert.equal(upgradedProRecord?.accessType, 'subscription')
       assert.equal(upgradedProRecord?.byokAllowed, true, 'Pro includes the complete provider capability set')
-      assert.equal(upgradedProRecord?.creditBalance, 600_000, 'Starter credits must survive a Pro upgrade and combine with Pro credits')
+      assert.equal(upgradedProRecord?.creditBalance, 86_000, 'Starter credits must survive a Pro upgrade and combine with Pro credits')
       assert.equal(upgradedProRecord?.usagePriority, 'automnia_only', 'Pro with carried-over credits should default to the preserved credit route')
 
       const lowerOrder = await sendPaidOrder('smoke-starter-again', 'AUTO-SUB-STARTER-MONTHLY', 'owner@example.test', 1, {
@@ -509,7 +509,7 @@ async function runMode(writeMode) {
       assert.equal(unpaidContractCreate.status, 200)
       assert.equal((await unpaidContractCreate.json()).action, 'subscription_contract_waiting_for_payment')
       let contractLinkRecord = (await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())).records.find((record) => record.email === 'contract-link@example.test')
-      assert.equal(contractLinkRecord?.creditBalance, 500_000, 'Linking an unpaid contract must not grant credits')
+      assert.equal(contractLinkRecord?.creditBalance, 50_000, 'Linking an unpaid contract must not grant credits')
       const pauseLinkedContract = await sendShopifyWebhook('subscription-contracts-pause', 'smoke-contract-link-pause', {
         id: 'contract-link-after-unpaid-create',
         status: 'PAUSED',

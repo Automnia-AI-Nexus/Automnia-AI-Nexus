@@ -1513,7 +1513,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
                   <li>Ready-to-use AI</li>
                   <li>Essential agents and workflows</li>
                   <li>Secure processing</li>
-                  <li>Simple credit billing</li>
+                  <li>Credits vary by model and usage</li>
                 </ul>
                 <button type="button" onClick={() => { if (!isCurrentStarterPlan) void openCheckout() }} disabled={isCurrentStarterPlan || checkoutBusy}>{isCurrentStarterPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Choose Starter'}</button>
               </article>
@@ -1526,6 +1526,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
                   <li>Everything in Starter</li>
                   <li>Swift, Balanced, Pro and Frontier</li>
                   <li>Use your own AI provider</li>
+                  <li>Credits vary by model and usage</li>
                   <li>Choose service priority</li>
                 </ul>
                 <button type="button" onClick={() => { if (!isCurrentProPlan) void openCheckout() }} disabled={isCurrentProPlan || checkoutBusy}>{isCurrentProPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Upgrade to Pro'}</button>
