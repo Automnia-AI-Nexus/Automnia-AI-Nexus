@@ -32,6 +32,7 @@ export type ChannelReliabilitySummary = {
   lastConnectedAt: string | null
   lastTransportActivityAt: string | null
   lastProbeAt: string | null
+  sendLimitedUntil?: string
   activity: ChannelActivitySummary
   /** Observational evidence only. A send or log line never becomes a receipt by inference. */
   deliveryEvidence: ChannelDeliveryEvidence
@@ -76,6 +77,7 @@ export type ChannelDeliveryStatus = {
 type OpenClawCommandResult = { stdout?: string; stderr?: string; code: number }
 
 type ChannelDeliveryStatusOptions = {
+  probeChannels?: () => Promise<unknown>
   runOpenClaw: (args: string[], timeoutMs: number) => Promise<OpenClawCommandResult>
   readChannelActivity: (limit: number) => Promise<GatewayLogEntry[]>
   now?: () => Date
@@ -206,6 +208,8 @@ function labelForChannel(payload: JsonRecord | null, channelId: string): string 
 }
 
 function accountConnected(account: JsonRecord): boolean | undefined {
+  // A successful bot API probe can still belong to a stopped poller.
+  if (account.running === false || account.enabled === false || account.configured === false) return false
   const probe = isRecord(account.probe) ? account.probe : {}
   const direct = getBoolean(account, ['connected', 'online'])
   if (direct !== undefined) return direct
@@ -296,7 +300,20 @@ function deliveryEvidence(events: ChannelEvent[]): ChannelDeliveryEvidence {
   return 'unavailable'
 }
 
-function summarizeChannel(payload: JsonRecord | null, entries: GatewayLogEntry[], channelId: string): ChannelReliabilitySummary {
+function telegramSendLimit(entries: GatewayLogEntry[], nowMs: number): string | undefined {
+  let until = nowMs
+  for (const entry of entries) {
+    if (entry.channel !== 'telegram' || entry.direction === 'inbound' || !/^(warn|warning|error)$/i.test(entry.level || '')) continue
+    const match = /Telegram flood control on sendMessage: all calls for this bot wait (\d+)s/i.exec(entry.message)
+      ?? /telegram (?:final reply|sendMessage) failed:.*429: Too Many Requests: retry after (\d+)/i.exec(entry.message)
+    if (!match) continue
+    const at = Date.parse(entry.timestamp)
+    if (at <= nowMs && Number(match[1]) <= 86_400) until = Math.max(until, at + Number(match[1]) * 1000)
+  }
+  return until > nowMs ? new Date(until).toISOString() : undefined
+}
+
+function summarizeChannel(payload: JsonRecord | null, entries: GatewayLogEntry[], channelId: string, nowMs: number): ChannelReliabilitySummary {
   const accounts = accountsForChannel(payload, channelId)
   const events = channelEvents(entries, channelId)
   const configuredAccounts = accounts.filter((account) => getBoolean(account, ['configured']) !== false).length
@@ -310,17 +327,16 @@ function summarizeChannel(payload: JsonRecord | null, entries: GatewayLogEntry[]
   const activity = summarizeActivity(events, accounts)
   const hasConnectionEvidence = accounts.some((account) => accountConnected(account) !== undefined)
   const hasAccountError = accounts.some((account) => typeof account.lastError === 'string' && Boolean(account.lastError.trim()))
-  const status: ChannelConnectionStatus = blockedAccounts > 0
-    ? 'blocked'
-    : recoveringAccounts > 0
-      ? 'starting'
-      : connectedAccounts > 0
-        ? 'connected'
-        : configuredAccounts === 0
-          ? 'not-configured'
-          : hasConnectionEvidence || hasAccountError || issues.length > 0
-            ? 'attention'
-            : 'unknown'
+  const stoppedTelegram = channelId === 'telegram' && accounts.some(account =>
+    account.enabled !== false && account.configured !== false && account.running === false)
+  const sendLimitedUntil = channelId === 'telegram' ? telegramSendLimit(entries, nowMs) : undefined
+  let status: ChannelConnectionStatus = 'unknown'
+  if (blockedAccounts > 0) status = 'blocked'
+  else if (recoveringAccounts > 0) status = 'starting'
+  else if (stoppedTelegram || sendLimitedUntil) status = 'attention'
+  else if (connectedAccounts > 0) status = 'connected'
+  else if (configuredAccounts === 0) status = 'not-configured'
+  else if (hasConnectionEvidence || hasAccountError || issues.length > 0) status = 'attention'
   return {
     id: channelId,
     label: labelForChannel(payload, channelId),
@@ -333,6 +349,7 @@ function summarizeChannel(payload: JsonRecord | null, entries: GatewayLogEntry[]
     recoveringAccounts,
     activeRuns,
     issueCount: issues.length,
+    ...(sendLimitedUntil ? { sendLimitedUntil } : {}),
     lastConnectedAt: latestTimestamp(accounts.map((account) => timestampFromUnknown(account.lastConnectedAt))),
     lastTransportActivityAt: latestTimestamp(accounts.map((account) => timestampFromUnknown(account.lastTransportActivityAt))),
     lastProbeAt: latestTimestamp(accounts.map((account) => timestampFromUnknown(account.lastProbeAt))),
@@ -381,18 +398,28 @@ function legacyTelegram(channels: ChannelReliabilitySummary[]): ChannelDeliveryS
 export function createChannelDeliveryStatusService(options: ChannelDeliveryStatusOptions) {
   const now = options.now || (() => new Date())
 
+  async function probe() {
+    // Avoid a second OpenClaw startup when the desktop already has a managed client.
+    const live = options.probeChannels ? await options.probeChannels().catch(() => null) : null
+    if (isRecord(live) && (isRecord(live.channelAccounts) || live.status === 'starting')) {
+      return { payload: live, ok: true }
+    }
+    const result = await options.runOpenClaw(['channels', 'status', '--probe', '--timeout', '10000', '--json'], 25_000)
+      .catch(() => ({ stdout: '', code: 1 }))
+    return { payload: parseJson(result.stdout), ok: result.code === 0 }
+  }
+
   return {
     async getStatus(): Promise<ChannelDeliveryStatus> {
-      const [channelResult, clawTalkResult, activityEntries] = await Promise.all([
-        options.runOpenClaw(['channels', 'status', '--probe', '--timeout', '10000', '--json'], 25_000)
-          .catch(() => ({ stdout: '', stderr: '', code: 1 })),
+      const [{ payload, ok }, clawTalkResult, activityEntries] = await Promise.all([
+        probe(),
         options.runOpenClaw(['clawtalk', 'doctor'], 20_000)
           .catch(() => ({ stdout: '', stderr: '', code: 1 })),
         options.readChannelActivity(160).catch(() => []),
       ])
-      const payload = parseJson(channelResult.stdout)
+      const checkedAt = now()
       const channels = channelIds(payload)
-        .map((channelId) => summarizeChannel(payload, activityEntries, channelId))
+        .map((channelId) => summarizeChannel(payload, activityEntries, channelId, checkedAt.getTime()))
         .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
       const aggregateActivity: ChannelActivitySummary = {
         lastInboundObservedAt: latestTimestamp(channels.map((channel) => channel.activity.lastInboundObservedAt)),
@@ -404,8 +431,8 @@ export function createChannelDeliveryStatusService(options: ChannelDeliveryStatu
         lastFailureObservedAt: latestTimestamp(channels.map((channel) => channel.activity.lastFailureObservedAt)),
       }
       return {
-        checkedAt: now().toISOString(),
-        probe: probeState(payload, channelResult.code === 0),
+        checkedAt: checkedAt.toISOString(),
+        probe: probeState(payload, ok),
         totals: {
           channels: channels.length,
           configuredAccounts: channels.reduce((count, channel) => count + channel.configuredAccounts, 0),
