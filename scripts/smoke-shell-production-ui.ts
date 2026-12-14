@@ -213,6 +213,8 @@ assert.deepEqual(layersAfterTypography, [
   { order: 169, name: 'ui-moments-workspaces' },
   { order: 171, name: 'agents-refinement' },
   { order: 170, name: 'window-layout' },
+  { order: 172, name: 'desktop-refinement' },
+  { order: 173, name: 'workspace-fit' },
 ], 'global automnia theme layers should remain in the reviewed cascade order')
 assert.doesNotMatch(theme, /99-mission-quiet-redesign/, 'mission quiet redesign should no longer be a global late layer')
 assert.ok(
@@ -234,8 +236,8 @@ assert.ok(theme.indexOf(settingsSystemImport) < theme.indexOf(cronJobsSystemImpo
 assert.ok(theme.indexOf(monitorLogsImport) < theme.indexOf(monitorReadableImport), 'Monitor Logs must load before Monitor Readability')
 assert.ok(theme.includes(obsidianAgentCardsImport), 'Obsidian agent card constraints must remain in the cascade')
 assert.ok(
-  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/172-desktop-refinement.css';",
-  'desktop refinement must remain the final shared theme layer',
+  themeLayerImports[themeLayerImports.length - 1]?.[0] === "@import './styles/automnia-theme/173-workspace-fit.css';",
+  'workspace fit must remain the final shared theme layer',
 )
 assert.ok(theme.includes("@import './styles/automnia-theme/167-phosphor-controls.css';"), 'Phosphor controls must remain in the shared theme layers')
 assert.doesNotMatch(theme, /@import '\.\/styles\/automnia-theme\/(?:162-agent-response-activity|163-user-profile-picture|165-settings-graphite|166-plugin-professional-layout|166-recruit-graphite)\.css';/, 'feature-specific activity, profile, settings, Plugins, and Recruit styles should stay out of the critical global theme bundle')
@@ -275,10 +277,10 @@ assert.match(operatorExperience, /Recruit Markdown legibility and file-tab align
 assert.match(operatorExperience, /\.dui-recruit-file-tabs button\[data-md-tone\]::before[\s\S]*?content: none !important;[\s\S]*?display: none !important;/, 'recruit Markdown tabs should suppress the retired decorative pseudo-icon')
 assert.match(operatorExperience, /grid-template-columns: 20px minmax\(0, 1fr\) 28px !important;/, 'recruit Markdown tabs should align one document icon, filename, and MD badge')
 assert.match(missionPanel, /import '\.\/MissionDeploymentPanel\.css'/, 'mission late overrides should be owned by the mission component')
-assert.match(monitorPanel, /import \{ Badge, Button, IconButton, StatusChip \} from '\.\.\/ui'/, 'Monitor controls and status chips should use local UI primitives')
+assert.match(monitorPanel, /import \{ Badge, Button, IconButton \} from '\.\.\/ui'/, 'Monitor controls and status chips should use local UI primitives')
 assert.match(monitorPanel, /data-cron-job/, 'Cron cards should expose a stable automation selector')
-assert.match(monitorPanel, /className="gw-job__glyph"/, 'Cron cards should expose a glanceable schedule glyph')
-assert.match(monitorPanel, /className="gw-job__summary"/, 'Cron cards should explain the scheduled run clearly')
+assert.match(monitorPanel, /className="gw-job__header"/, 'Cron cards should expose a clear schedule header')
+assert.match(monitorPanel, /className="gw-job__timing"/, 'Cron cards should explain the scheduled run clearly')
 assert.match(commandConsole, /import \{ Badge, Button, IconButton, StatusChip \} from '\.\.\/ui'/, 'Command Console controls and runtime chips should use local UI primitives')
 assert.match(commandConsole, /import \{ createPortal \} from 'react-dom'/, 'full-screen chat should escape monitor containment through a portal')
 assert.match(commandConsole, /createPortal\(consolePanel, fullScreenPortalRoot\)/, 'full-screen chat should render at the app root instead of inside the clipped monitor panel')
@@ -313,11 +315,10 @@ assert.match(commandConsole, /data-runtime-notice=\{runtimeNoticeActive \? 'true
 assert.match(commandConsole, /className="dy-automnia-runtime-notice"/, 'active runtime runs should render as Automnia runtime notices')
 assert.match(commandConsole, /<strong>Automnia<\/strong>[\s\S]*<span>Runtime task<\/span>/, 'runtime notices should identify Automnia and the runtime task role')
 assert.match(missionPanel, /import \{ Badge, Button, StatusChip \} from '\.\.\/ui'/, 'Mission action rows and mission status should use local UI primitives')
-assert.match(pluginsPanel, /import \{ Badge, Button, IconButton, StatusChip \} from '\.\.\/ui'/, 'Plugin action rows and summary chips should use local UI primitives')
+assert.match(pluginsPanel, /import \{ Badge, Button, IconButton \} from '\.\.\/ui'/, 'Plugin action rows and summary chips should use local UI primitives')
 for (const [sourceName, source, primitive] of [
   ['Monitor', monitorPanel, 'Button'],
   ['Monitor', monitorPanel, 'IconButton'],
-  ['Monitor', monitorPanel, 'StatusChip'],
   ['Monitor', monitorPanel, 'Badge'],
   ['Command Console', commandConsole, 'Button'],
   ['Command Console', commandConsole, 'IconButton'],
@@ -328,7 +329,6 @@ for (const [sourceName, source, primitive] of [
   ['Missions', missionPanel, 'Badge'],
   ['Plugins', pluginsPanel, 'Button'],
   ['Plugins', pluginsPanel, 'IconButton'],
-  ['Plugins', pluginsPanel, 'StatusChip'],
   ['Plugins', pluginsPanel, 'Badge'],
 ] as const) {
   assert.match(source, new RegExp(`<${primitive}\\b`), `${sourceName} should render ${primitive} primitives`)

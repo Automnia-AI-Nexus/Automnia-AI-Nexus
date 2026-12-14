@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtemp, writeFile, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, symlink } from 'node:fs/promises'
 import express from 'express'
 import { once } from 'node:events'
 import os from 'node:os'
@@ -19,6 +19,7 @@ test('finds images only in image-viewing tool results and keeps multiple distinc
 })
 
 test('viewed image endpoint returns verified image bytes and rejects invalid paths', async () => {
+  await mkdir(path.join(process.cwd(), '.tmp'), { recursive: true })
   const root = await mkdtemp(path.join(process.cwd(), '.tmp', 'viewed-image-route-'))
   const image = path.join(root, 'image.png')
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII=', 'base64')

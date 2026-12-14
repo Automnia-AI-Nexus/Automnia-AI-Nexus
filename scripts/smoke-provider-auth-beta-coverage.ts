@@ -111,7 +111,7 @@ assert.match(
 )
 assert.match(
   agentConsole,
-  /failureRecoveryForKind\(entry\.failureKind\)/,
+  /failureRecoveryForKind\(entry\.failureKind, entry\.response\)/,
   'Monitor command-console failures must render the shared provider auth recovery mapping',
 )
 assert.match(

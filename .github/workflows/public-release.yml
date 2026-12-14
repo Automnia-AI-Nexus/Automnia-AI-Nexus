@@ -14,16 +14,28 @@ on:
         options:
           - all
           - windows
+      publish_run_id:
+        description: Explicitly publish artifacts from a successful all-platform candidate run
+        type: string
+        required: false
+        default: ''
+      release_version:
+        description: Release version for the selected artifacts, for example v1.0.32
+        type: string
+        required: false
+        default: ''
 
 concurrency:
   group: public-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   windows:
+    if: ${{ inputs.publish_run_id == '' }}
     name: Windows x64 installer and lifecycle evidence
     runs-on: windows-2025
     timeout-minutes: 90
@@ -157,7 +169,7 @@ jobs:
           retention-days: 90
 
   macos:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' }}
+    if: ${{ inputs.publish_run_id == '' && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all') }}
     name: Intel macOS DMG and ZIP
     runs-on: macos-15-intel
     timeout-minutes: 150
@@ -290,7 +302,7 @@ jobs:
           retention-days: 90
 
   macos-arm64:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' }}
+    if: ${{ inputs.publish_run_id == '' && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all') }}
     name: Apple silicon macOS DMG and ZIP
     runs-on: macos-15
     timeout-minutes: 120
@@ -423,7 +435,7 @@ jobs:
           retention-days: 90
 
   linux:
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' }}
+    if: ${{ inputs.publish_run_id == '' && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all') }}
     name: Linux AppImage and Debian package
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -661,7 +673,7 @@ jobs:
 
   publish-updates:
     name: Publish verified desktop update channel to Google Cloud
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && github.ref_type == 'tag') }}
+    if: ${{ always() && ((github.event_name == 'push' && needs.windows.result == 'success' && needs.macos.result == 'success' && needs['macos-arm64'].result == 'success' && needs.linux.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.publish_run_id != '' && inputs.release_version != '' && inputs.platforms == 'all')) }}
     needs: [windows, macos, macos-arm64, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -669,6 +681,7 @@ jobs:
       group: desktop-update-stable-channel
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: read
       id-token: write
     env:
@@ -690,35 +703,59 @@ jobs:
       - name: Install locked release tooling
         run: npm ci
 
+      - name: Validate explicit release source run
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.publish_run_id }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]] || { echo "publish_run_id must be a numeric successful Public Release Candidate run ID" >&2; exit 1; }
+          test "${RELEASE_VERSION#v}" = "$(node -p "require('./package.json').version")" || { echo "release_version must match package.json" >&2; exit 1; }
+          source_run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          jq -e '.name == "Public Release Candidate" and .event == "workflow_dispatch" and .head_branch == "main" and .conclusion == "success"' <<< "$source_run" >/dev/null || {
+            echo "The selected run must be a successful all-platform Public Release Candidate run on main." >&2
+            exit 1
+          }
+
       - name: Download Windows release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-windows-public-release
           path: release-downloads/windows
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Download macOS release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-macos-public-release
           path: release-downloads/macos
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Download Apple silicon macOS release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-macos-arm64-public-release
           path: release-downloads/macos-arm64
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Download Linux release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: automnia-linux-public-release
           path: release-downloads/linux
+          run-id: ${{ inputs.publish_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Stage one coherent update channel
         env:
           AUTOMNIA_UPDATE_STAGE_INPUT: release-downloads
           AUTOMNIA_UPDATE_STAGE_OUTPUT: release/update-channel
-          AUTOMNIA_RELEASE_VERSION: ${{ github.ref_name }}
+          AUTOMNIA_RELEASE_VERSION: ${{ inputs.release_version || github.ref_name }}
           AUTOMNIA_UPDATE_ROLLOUT_PERCENTAGE: ${{ vars.AUTOMNIA_UPDATE_ROLLOUT_PERCENTAGE || '100' }}
         run: npm run release:update-stage
 
@@ -731,7 +768,7 @@ jobs:
           AUTOMNIA_UPDATE_ROLLOUT_PERCENTAGE: ${{ vars.AUTOMNIA_UPDATE_ROLLOUT_PERCENTAGE || '100' }}
           AUTOMNIA_UPDATE_MINIMUM_VERSION: ${{ vars.AUTOMNIA_UPDATE_MINIMUM_VERSION }}
           AUTOMNIA_UPDATE_MANDATORY_AFTER: ${{ vars.AUTOMNIA_UPDATE_MANDATORY_AFTER }}
-          AUTOMNIA_UPDATE_RELEASE_NOTES_URL: https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md
+          AUTOMNIA_UPDATE_RELEASE_NOTES_URL: https://github.com/${{ github.repository }}/blob/${{ inputs.release_version || github.ref_name }}/CHANGELOG.md
         run: npm run release:update-manifest
 
       - name: Verify complete update channel before publication
@@ -742,7 +779,7 @@ jobs:
 
       - name: Verify installed-client trust and channel
         env:
-          AUTOMNIA_RELEASE_VERSION: ${{ github.ref_name }}
+          AUTOMNIA_RELEASE_VERSION: ${{ inputs.release_version || github.ref_name }}
         run: node scripts/publish-update-channel.cjs verify
 
       - name: Authenticate to Google Cloud without a service-account key
@@ -756,7 +793,7 @@ jobs:
 
       - name: Preflight both update buckets
         env:
-          AUTOMNIA_RELEASE_VERSION: ${{ github.ref_name }}
+          AUTOMNIA_RELEASE_VERSION: ${{ inputs.release_version || github.ref_name }}
         run: |
           # Immutable publication intentionally avoids composite uploads because
           # the publisher identity does not need storage.objects.delete.
@@ -765,7 +802,7 @@ jobs:
 
       - name: Publish x64 update channel to both buckets
         env:
-          AUTOMNIA_RELEASE_VERSION: ${{ github.ref_name }}
+          AUTOMNIA_RELEASE_VERSION: ${{ inputs.release_version || github.ref_name }}
         run: node scripts/publish-update-channel.cjs release
 
       - name: Publish customer installers to the private download bucket

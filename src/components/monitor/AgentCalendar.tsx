@@ -409,15 +409,15 @@ export const AgentCalendar = memo(function AgentCalendar() {
       onClick={() => setMenu(null)}>
       {menu.event ? <>
         <strong>{menu.event.job.name}</strong>
-        <button onClick={() => setEditing(menu.event!.job)}>Edit schedule</button>
-        <button disabled={!canCopy(menu.event.job)} onClick={() => copy(menu.event!)}>Copy task <kbd>Ctrl C</kbd></button>
-        <button onClick={() => void operate(menu.event!.job, 'run')}>Run now</button>
-        <button onClick={() => { setStoppingJob(menu.event!.job.id); setDetails({ title: menu.event!.job.name, events: [menu.event!] }) }}>Stop schedule</button>
-        <button data-danger onClick={() => setDeleting(menu.event!.job)}>Delete job <kbd>Del</kbd></button>
+        <button type="button" onClick={() => setEditing(menu.event!.job)}>Edit schedule</button>
+        <button type="button" disabled={!canCopy(menu.event.job)} onClick={() => copy(menu.event!)}>Copy task <kbd>Ctrl C</kbd></button>
+        <button type="button" onClick={() => void operate(menu.event!.job, 'run')}>Run now</button>
+        <button type="button" onClick={() => { setStoppingJob(menu.event!.job.id); setDetails({ title: menu.event!.job.name, events: [menu.event!] }) }}>Stop schedule</button>
+        <button type="button" data-danger onClick={() => setDeleting(menu.event!.job)}>Delete job <kbd>Del</kbd></button>
       </> : <>
-        {isMonth && <button onClick={() => openDay(menu.date)}>View day</button>}
-        <button onClick={() => select(menu.date)}>{multi ? 'Toggle selection' : 'Schedule task'}</button>
-        <button disabled={!clipboard} onClick={() => clipboard && void transfer(clipboard, menu.date, true)}>Paste task <kbd>Ctrl V</kbd></button>
+        {isMonth && <button type="button" onClick={() => openDay(menu.date)}>View day</button>}
+        <button type="button" onClick={() => select(menu.date)}>{multi ? 'Toggle selection' : 'Schedule task'}</button>
+        <button type="button" disabled={!clipboard} onClick={() => clipboard && void transfer(clipboard, menu.date, true)}>Paste task <kbd>Ctrl V</kbd></button>
       </>}
     </div>, document.body)}
     {seriesMove && <Dialog open title="Move repeating task?" onClose={() => setSeriesMove(null)} footer={<>

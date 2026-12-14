@@ -1,7 +1,7 @@
-import { configureManagedState } from '../electron/managed-state.cjs'
 // No new domain logic goes here. Keep this file to dependency wiring and
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
+import { configureManagedState } from '../electron/managed-state.cjs'
 import { createIdempotentShiftService, ShiftCreationRejected, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'

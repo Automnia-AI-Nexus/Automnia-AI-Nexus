@@ -30,7 +30,7 @@ assert.equal(existsSync(path.join(root, 'scripts', 'apply-production-readiness-d
 const workflow = read('.github/workflows/control-plane-ci.yml')
 const publicRelease = read('.github/workflows/public-release.yml')
 assert.match(publicRelease, /workflow_dispatch:[\s\S]*?inputs:[\s\S]*?platforms:[\s\S]*?default:\s*all[\s\S]*?options:[\s\S]*?- all[\s\S]*?- windows/, 'manual release candidates must default to all platforms and allow a focused Windows lifecycle run')
-assert.ok((publicRelease.match(/if: \$\{\{ github\.event_name != 'workflow_dispatch' \|\| inputs\.platforms == 'all' \}\}/g) || []).length === 3, 'Windows-only manual candidates must skip both Mac jobs and Linux while tag releases keep all platforms')
+assert.ok((publicRelease.match(/if: \$\{\{ inputs\.publish_run_id == '' && \(github\.event_name != 'workflow_dispatch' \|\| inputs\.platforms == 'all'\) \}\}/g) || []).length === 3, 'Windows-only manual candidates must skip both Mac jobs and Linux, while publication-only runs reuse existing artifacts')
 const updatePromotion = read('.github/workflows/promote-desktop-update.yml')
 const quality = read('.github/workflows/quality-matrix.yml')
 const dependencyAudit = read('.github/workflows/dependency-audit.yml')
@@ -116,7 +116,8 @@ for (const command of order) {
 
 assert.match(publicRelease, /tags:\s*\n\s*- 'v\*'/, 'version tags must trigger the dedicated public release workflow')
 assert.match(publicRelease, /workflow_dispatch:/, 'public release workflow must support a build-only manual verification run')
-assert.match(publicRelease, /publish-updates:[\s\S]*?if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*\}\}/, 'manual installer verification must never publish production aliases')
+assert.match(publicRelease, /publish-updates:[\s\S]*?if:[^\r\n]*github\.event_name\s*==\s*'push'/, 'tag publication must wait for successful platform builds')
+assert.match(publicRelease, /github\.event_name\s*==\s*'workflow_dispatch'[\s\S]*?inputs\.publish_run_id\s*!=\s*''[\s\S]*?inputs\.release_version\s*!=\s*''[\s\S]*?inputs\.platforms\s*==\s*'all'/, 'manual publication must require an explicit successful artifact run, release version, and all-platform selection')
 assert.ok(publicRelease.includes("(github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')"), 'unsigned installer policy must stay guarded by the exact v1.0.28 through v1.0.32 tags')
 assert.match(publicRelease, /AUTOMNIA_RELEASE_REQUIRE_SIGNING:[^\r\n]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_32/, 'distribution-signing evidence may be skipped only for an explicitly enabled version-specific exception')
 assert.match(publicRelease, /AUTOMNIA_UPDATE_REQUIRE_SIGNING:\s*'1'/, 'public releases must fail closed without update signing')
