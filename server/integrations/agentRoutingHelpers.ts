@@ -719,13 +719,13 @@ function telegramCreditsOnlyModelSelectionAllowed(config, callback) {
     if (!creditsOnly || !callback || callback.type !== 'select') return true;
     var provider = String(callback.provider || '').trim().toLowerCase();
     var model = String(callback.model || '').trim().toLowerCase();
-    return provider === 'automnia-cloud' && new Set(['gemini-3.8-flash', 'gemini-4-hydrogen']).has(model);
+    return provider === 'automnia-cloud' && new Set(['gemini-3.8-flash']).has(model);
 }
 function telegramCreditsOnlyModelData(config, data) {
     var vars = config && config.env && config.env.vars;
     if (!vars || String(vars.AUTOMNIA_CREDITS_ONLY || '') !== '1' || !data) return data;
     var byProvider = new Map();
-    byProvider.set('automnia-cloud', new Set(['gemini-3.8-flash', 'gemini-4-hydrogen']));
+    byProvider.set('automnia-cloud', new Set(['gemini-3.8-flash']));
     return Object.assign({}, data, {
         byProvider: byProvider,
         providers: ['automnia-cloud']
@@ -784,8 +784,9 @@ function telegramExposeConfiguredAgentModels(config, data, agentId) {
         if (!provider || !model) continue;
         if (provider === 'automnia-cloud') {
             if (model === 'gemini-4-argon') continue;
-            var hostedAllowed = new Set(['gemini-3.8-flash', 'gemini-4-hydrogen']);
+            var hostedAllowed = new Set(['gemini-3.8-flash']);
             if (String(config && config.env && config.env.vars && config.env.vars.AUTOMNIA_FRONTIER_ALLOWED || '') === '1') {
+                hostedAllowed.add('gemini-4-hydrogen');
                 hostedAllowed.add('gemini-4-neon');
                 hostedAllowed.add('gemini-4-carbon');
             }
@@ -814,7 +815,7 @@ function telegramExposeConfiguredAgentModels(config, data, agentId) {
 function telegramBillingModelData(config, data, agentId) {
     var vars = config && config.env && config.env.vars || {};
     if (!data) return data;
-    // Starter/refill access remains hard-locked to the two credits models
+    // Starter/refill access remains hard-locked to the Swift model
     // above. Eligible Pro, Enterprise, and Frontier routes may expose both
     // named Pro and Frontier models even when OpenClaw returned a sparse catalog.
     var restricted = telegramCreditsOnlyModelData(config, data);

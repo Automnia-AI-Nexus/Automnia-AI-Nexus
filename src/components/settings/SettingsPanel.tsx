@@ -1510,7 +1510,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
                 </div>
                 <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, '')} <small>credits</small></strong>
                 <ul>
-                  <li>Ready-to-use AI</li>
+                  <li>Automnia Swift included</li>
                   <li>Essential agents and workflows</li>
                   <li>Secure processing</li>
                   <li>Credits vary by model and usage</li>

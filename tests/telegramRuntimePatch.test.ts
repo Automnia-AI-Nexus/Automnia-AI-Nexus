@@ -71,7 +71,7 @@ test('Telegram hosted model menus retire Argon and offer Neon only to eligible a
   assert.equal(ordinary.byProvider.get('automnia-cloud')?.has('gemini-4-argon'), false)
   assert.equal(ordinary.byProvider.get('automnia-cloud')?.has('gemini-4-neon'), false)
   const starter = project({ env: { vars: { AUTOMNIA_CREDITS_ONLY: '1' } } }, input())
-  assert.deepEqual([...starter.byProvider.get('automnia-cloud') || []], ['gemini-3.8-flash', 'gemini-4-hydrogen'])
+  assert.deepEqual([...starter.byProvider.get('automnia-cloud') || []], ['gemini-3.8-flash'])
 })
 
 test('Telegram model picker patch applies the routed agent model stack', () => {

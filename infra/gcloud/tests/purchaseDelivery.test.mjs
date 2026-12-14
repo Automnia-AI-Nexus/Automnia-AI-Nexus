@@ -87,6 +87,6 @@ test('Graph rejection recovers through the scheduler, then a repeat order delive
     assert.ok(mime.includes('Google sign-in is optional'));
   }
   const login = await (await post('/api/account/login', { email, password })).json();
-  assert.equal(login.creditBalance, 2000);
+  assert.equal(login.creditBalance, 320000);
   assert.equal(login.licenseKey, key);
 });

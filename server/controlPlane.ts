@@ -9960,7 +9960,7 @@ function modelSelectionForActiveBillingRoute(selection: OpenClawModelSelection) 
   const canonicalPrimary = canonicalAgentModelId(requestedPrimary)
   const primary = !frontierAllowed && (
     isAutomniaFrontierModelId(canonicalAgentModelId(requestedPrimary))
-    || isAutomniaProModelId(canonicalAgentModelId(requestedPrimary))
+    || isAutomniaProModelId(canonicalAgentModelId(requestedPrimary)) || canonicalPrimary === AUTOMNIA_CREDITS_MODEL_ID
   )
     ? AUTOMNIA_OPENCLAW_MODEL
     : creditsOnly && !isAutomniaCreditsModelId(canonicalAgentModelId(requestedPrimary))
@@ -9970,7 +9970,7 @@ function modelSelectionForActiveBillingRoute(selection: OpenClawModelSelection) 
     ...(Array.isArray(selection?.fallbacks) ? selection.fallbacks : []),
   ).map((modelId) => canonicalAgentModelId(modelId)).filter((modelId) => {
     const canonical = canonicalAgentModelId(modelId)
-    if (!frontierAllowed && (isAutomniaFrontierModelId(canonical) || isAutomniaProModelId(canonical))) return false
+    if (!frontierAllowed && (isAutomniaFrontierModelId(canonical) || isAutomniaProModelId(canonical) || canonical === AUTOMNIA_CREDITS_MODEL_ID)) return false
     return !creditsOnly || isAutomniaCreditsModelId(canonical)
   }).filter((modelId) => modelId !== primary)
   return {
@@ -9981,7 +9981,7 @@ function modelSelectionForActiveBillingRoute(selection: OpenClawModelSelection) 
 
 function modelSelectionBlocked(modelId: string) {
   const canonical = canonicalAgentModelId(modelId)
-  if (isAutomniaProModelId(canonical) && !licenseService.isAutomniaFrontierAccessAllowed()) {
+  if ((isAutomniaProModelId(canonical) || canonical === AUTOMNIA_CREDITS_MODEL_ID) && !licenseService.isAutomniaFrontierAccessAllowed()) {
     return AUTOMNIA_PRO_MODEL_ACCESS_MESSAGE
   }
   if (isAutomniaFrontierModelId(canonical) && !licenseService.isAutomniaFrontierAccessAllowed()) {

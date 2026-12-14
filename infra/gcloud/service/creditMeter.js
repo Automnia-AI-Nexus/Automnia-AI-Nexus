@@ -1,6 +1,6 @@
 // One paid credit is 1,000 ledger units and budgets $0.00025 of model
 // inference. These are integer units per token at global list prices.
-// Trial tokens, legacy balances and separately sold token packs stay 1:1.
+// Legacy balances keep their original raw token value. New grants use model cost.
 export function modelRates(model, now = Date.now()) {
   switch (model) {
     case 'gemini-3.8-flash':
@@ -13,10 +13,11 @@ export function modelRates(model, now = Date.now()) {
 }
 
 export function paidGrant(plan) {
-  if (plan.kind !== 'subscription' || plan.introductoryGrant) return 0;
+  if (plan.introductoryGrant) return plan.initialTokens;
+  if (plan.kind !== 'subscription' && !plan.meterByCost) return 0;
   // A mixed cart may contain raw-token packs in addition to the subscription.
   return (plan.lines || [{plan}]).reduce((sum, {plan: item}) =>
-    sum + (item.kind === 'subscription' ? item.initialTokens : 0), 0);
+    sum + (item.kind === 'subscription' ? item.initialTokens : item.meterByCost ? item.initialTokens * (item.quantity || 1) : 0), 0);
 }
 
 // Scale discounted purchases after a conservative payment-fee reserve.

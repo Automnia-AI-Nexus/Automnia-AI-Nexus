@@ -50,7 +50,7 @@ const modelOptionFromId = (modelId: string): AvailableModel | null => {
 }
 
 export const isAutomniaPaidTierModel = (modelId: string) =>
-  isAutomniaFrontierModelId(modelId) || isAutomniaProModelId(modelId)
+  isAutomniaFrontierModelId(modelId) || isAutomniaProModelId(modelId) || modelId === 'automnia-cloud/gemini-4-hydrogen'
 
 export const isAllowedAutomniaHostedModel = (modelId: string, frontierAllowed: boolean) =>
   isAutomniaCreditsModelId(modelId) || (frontierAllowed && isAutomniaPaidTierModel(modelId))

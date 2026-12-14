@@ -5,14 +5,14 @@ Production uses the global Vertex endpoint. Recheck rates before changing locati
 
 | Product | Price | New allowance | Model cost at full use |
 | --- | --- | --- | --- |
-| Three day trial | $0 | 1,000,000 raw tokens | Up to $7.50 on Starter models |
+| Three day trial | $0 | 10,000 credits with Swift | $2.50 |
 | Starter monthly | $19.99 | 36,000 credits | $9.00 |
 | Pro monthly | $29.99 | 50,000 credits | $12.50 |
-| Refill | $1 per unit | 10 credits / 10,000 raw tokens | Up to $0.20 per unit on Carbon |
+| Refill | $1 per unit | 1,600 credits | $0.40 per unit |
 | BYOK | $29.99 one time | No hosted grant | Customer pays their provider |
 
-Each monthly credit budgets $0.00025 of model usage. The ledger uses 1,000 integer units per credit.
-New paid monthly grants carry modelCreditUnits. Existing raw balances, trials and refill tokens keep their original value.
+Each new credit budgets $0.00025 of model usage. The ledger uses 1,000 integer units per credit.
+All new trial, monthly and refill grants carry modelCreditUnits. Existing balances retain their original terms. Trial and Starter can use Swift only. Pro includes Swift, Balanced, Pro and Frontier.
 
 | Model | Input dollars per million | Output including reasoning dollars per million | Credits per 1,000 input / output tokens |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ New paid monthly grants carry modelCreditUnits. Existing raw balances, trials an
 At full-price billing, Starter leaves $10.99 and Pro leaves $17.49 before payment fees and other expenses.
 Using a conservative planning reserve of 5% plus $0.30 per payment leaves about $9.69 and $15.69 respectively.
 This fee reserve is an assumption, not the store's verified payment processor rate. Shopify lists US Basic card rates starting at 2.9% plus $0.30 at https://www.shopify.com/pricing.
-The worst-case trial cost would reduce the first Starter month's amount after this reserve to about $2.19.
+The worst-case trial cost would reduce the first Starter month's amount after this reserve to about $7.19.
 Discounted grants scale down after the same fee reserve, capped at the advertised full-price allowance.
 
 These amounts are contribution toward hosting, fixed Shopify fees, support, taxes, refunds, chargebacks and acquisition costs. They are not a guarantee of net profit.
@@ -37,4 +37,4 @@ Unknown network failures or worker crashes can still leave provider usage requir
 The service caps requested generation output at 32,768 tokens. No grounding, paid search or other separately billed provider features are enabled by this change.
 
 Release evidence includes 39 cloud-service tests, the credit display test, service smoke checks, a successful standalone build and 21 passing production health checks.
-Cloud Run revision automnia-shopify-provisioner-meter1213 serves all production traffic.
+Cloud Run revision automnia-shopify-provisioner-swiftcredit1213 serves all production traffic.
