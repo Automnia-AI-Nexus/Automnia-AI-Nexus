@@ -3819,6 +3819,7 @@ let getGatewayDiagnosticsClient: () => GatewayDiagnosticsClient | null = () => n
 
 const gatewayLogService = createGatewayLogService({
   openClawGatewayLogPath: OPENCLAW_GATEWAY_LOG_PATH,
+  sharedOpenClawTempLogDirs: () => [path.join(OPENCLAW_STATE_ROOT, 'tmp', 'openclaw')],
   openClawStateRoot: OPENCLAW_STATE_ROOT,
   nativeOpenClawStateRoot: OPENCLAW_STATE_ROOT,
   controlCenterStartedAtMs: CONTROL_CENTER_STARTED_AT_MS,
@@ -19655,7 +19656,18 @@ registerClawTalkConsoleRoutes(app, {
 
 const channelDeliveryStatusService = createChannelDeliveryStatusService({
   runOpenClaw,
-  readChannelActivity: readExternalChannelActivityEntries,
+  probeChannels: async () => {
+    const signal = AbortSignal.timeout(12_000)
+    const state = await connectControlCenterGatewayClientIfHealthy(signal)
+    return state?.client.request('channels.status', { probe: true, timeoutMs: 10_000 }, { signal, timeoutMs: 12_000 })
+  },
+  readChannelActivity: async limit => {
+    const [external, gateway] = await Promise.all([
+      readExternalChannelActivityEntries(limit).catch(() => []),
+      readExternalGatewayLogEntries(1000).catch(() => []),
+    ])
+    return dedupeGatewayLogEntries([...external, ...gateway.filter(entry => entry.channel === 'telegram')], limit)
+  },
 })
 registerChannelDeliveryRoutes(app, {
   getChannelDeliveryStatus: () => channelDeliveryStatusService.getStatus(),

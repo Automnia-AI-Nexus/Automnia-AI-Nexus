@@ -84,6 +84,7 @@
     "smoke:ui-primitives": "tsx scripts/smoke-ui-primitives.ts",
     "smoke:session-tokens": "tsx scripts/smoke-session-token-store.ts",
     "smoke:managed-state": "node scripts/smoke-managed-state.cjs",
+    "telegram:restore": "node scripts/restore-managed-telegram.cjs",
     "smoke:gateway-auth-hardening": "tsx scripts/smoke-gateway-auth-hardening.ts",
     "smoke:gateway-lifecycle": "tsx scripts/smoke-gateway-lifecycle-service.ts",
     "smoke:gateway-diagnostics": "tsx scripts/smoke-gateway-diagnostics-service.ts",

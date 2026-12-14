@@ -110,6 +110,63 @@ test('channel reliability projects every configured channel without exposing ide
   }
 })
 
+test('a successful bot probe does not hide a stopped Telegram poller alongside a running bot', async () => {
+  const commands: string[] = []
+  const service = createChannelDeliveryStatusService({
+    probeChannels: async () => ({ channelAccounts: { telegram: [
+      { configured: true, running: true, probe: { ok: true } },
+      { configured: true, running: false, probe: { ok: true }, connected: true },
+    ] } }),
+    runOpenClaw: async args => {
+      commands.push(args[0])
+      return { code: 1 }
+    },
+    readChannelActivity: async () => [],
+  })
+  const result = await service.getStatus()
+  assert.deepEqual(commands, ['clawtalk'])
+  assert.equal(result.probe.state, 'live')
+  assert.equal(result.telegram.connectedAccounts, 1)
+  assert.equal(result.telegram.status, 'attention')
+})
+
+test('Telegram flood waits flag live polling until the reported retry time without leaking errors', async () => {
+  let time = '2026-11-17T10:00:10Z'
+  const service = createChannelDeliveryStatusService({
+    now: () => new Date(time),
+    probeChannels: async () => ({ channelAccounts: { telegram: [{ running: true, connected: true }] } }),
+    runOpenClaw: async () => ({ code: 1 }),
+    readChannelActivity: async () => [
+      { id: 1, timestamp: '2026-11-17T10:00:00Z', stream: 'channel', channel: 'telegram', level: 'warn',
+        message: 'Telegram flood control on sendMessage: all calls for this bot wait 90s' },
+      { id: 2, timestamp: '2026-11-17T10:00:01Z', stream: 'channel', channel: 'telegram', level: 'error',
+        message: 'telegram final reply failed: private detail (429: Too Many Requests: retry after 90)' },
+      { id: 3, timestamp: '2026-11-17T10:00:02Z', stream: 'channel', channel: 'telegram', level: 'warn', direction: 'inbound',
+        message: 'Telegram flood control on sendMessage: all calls for this bot wait 900s' },
+    ],
+  })
+  const result = await service.getStatus()
+  assert.equal(result.telegram.status, 'attention')
+  assert.equal(result.telegram.connectedAccounts, 1)
+  assert.equal(result.channels[0].sendLimitedUntil, '2026-11-17T10:01:31.000Z')
+  assert.equal(JSON.stringify(result).includes('private detail'), false)
+  time = '2026-11-17T10:01:32Z'
+  assert.equal((await service.getStatus()).telegram.status, 'connected')
+})
+
+test('managed probe failure falls back to CLI and ignores intentionally disabled bots', async () => {
+  const service = createChannelDeliveryStatusService({
+    probeChannels: async () => { throw new Error('unavailable') },
+    runOpenClaw: async () => ({ code: 0, stdout: JSON.stringify({ channelAccounts: { telegram: [
+      { running: true, connected: true }, { enabled: false, running: false, probe: { ok: true } },
+    ] } }) }),
+    readChannelActivity: async () => [],
+  })
+  const result = await service.getStatus()
+  assert.equal(result.telegram.connectedAccounts, 1)
+  assert.equal(result.telegram.status, 'connected')
+})
+
 test('channel reliability reports Gateway startup without treating it as a failed channel probe', async () => {
   const service = createChannelDeliveryStatusService({
     runOpenClaw: async (args) => args[0] === 'channels'

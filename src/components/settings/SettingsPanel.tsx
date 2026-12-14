@@ -156,6 +156,7 @@ type ChannelDeliveryStatus = {
       failureObservedCount: number
       lastFailureObservedAt: string | null
     }
+    sendLimitedUntil?: string
     deliveryEvidence: 'unavailable' | 'send-observed' | 'provider-confirmed' | 'failure-observed'
   }>
   telegram: {
@@ -1058,6 +1059,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
               <span>{channel.label}</span>
               <strong>{channel.status.replace(/-/g, ' ')} · {channel.connectedAccounts}/{channel.configuredAccounts} connected</strong>
               <small>{[
+                channel.sendLimitedUntil ? `Telegram limited replies on at least one bot until ${new Date(channel.sendLimitedUntil).toLocaleString()}` : '',
                 channel.recoveringAccounts ? `${channel.recoveringAccounts} recovering` : '',
                 channel.blockedAccounts ? `${channel.blockedAccounts} blocked` : '',
                 channel.activeRuns ? `${channel.activeRuns} active run${channel.activeRuns === 1 ? '' : 's'}` : '',

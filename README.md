@@ -65,6 +65,18 @@ An existing `~/.openclaw` profile stays separate. Automnia does not import, move
 
 To use another location, set `AUTOMNIA_STATE_DIR` to a dedicated directory outside the OpenClaw profile. If another service already uses the port, choose a free `AUTOMNIA_GATEWAY_PORT` with the port three numbers above it also available. See [the isolation checks](scripts/smoke-managed-state.cjs).
 
+#### Restore Telegram from a previous Automnia profile
+
+If you used Telegram before the desktop profiles were separated, stop the previous bot poller first. Start Automnia once to initialize the managed profile. From a prepared source checkout in PowerShell, run this command only for a trusted profile you control.
+
+```powershell
+npm run telegram:restore -- --from "$HOME\.openclaw"
+```
+
+This one-time command restores Telegram bot credentials, access settings, approved senders, Telegram command owners and agent bindings. It preserves managed agents and creates missing bound identities with the managed workspace and default model. It leaves session history, tool grants and provider credentials in the previous profile. It requires an enabled Telegram channel with agent bindings and local tokens. It refuses to overwrite existing managed Telegram settings or credential files, validates the proposed configuration with the bundled OpenClaw CLI and saves a local configuration backup before activation.
+
+Check each account in Automnia after the Gateway reloads. Telegram may deliver pending messages immediately. Running both profiles with the same polling bots can interrupt delivery.
+
 ## Run Automnia from source
 
 Use Node.js 24 or a supported version from 22.19 onward. You’ll also need npm and Git.
