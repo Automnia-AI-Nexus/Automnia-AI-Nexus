@@ -1,3 +1,4 @@
+import {trialAllowanceLabel} from './starterTrial.js';
 import { AUTOMNIA_DESKTOP_VERSION } from './releaseMetadata.js';
 
 function escapeHtml(value) {
@@ -85,7 +86,7 @@ export function buildLicenseEmailHtml(record, context = {}) {
   const heading = context.zeroValueOrder ? 'Your existing license key'
     : context.isAccountUpdate ? 'Your account is updated' : greeting;
   const introduction = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
-    ? 'Your Starter trial with 10,000 hosted credits ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 100,000 hosted credits until canceled. To cancel before then, open the private download page below and choose Cancel trial.'
+    ? 'Your Starter trial with ' + trialAllowanceLabel(record) + ' ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 36,000 hosted credits until canceled. Open your private download page to upgrade early with the same email or choose Cancel trial before renewal.'
     : context.zeroValueOrder
     ? 'This $0 order did not add plan access or credits. This message contains the license key for your existing account, which remains available to you.'
     : context.isAccountUpdate

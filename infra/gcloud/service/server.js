@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import { trialClaims, isTrialOrder, trialConversionAllowed, starterTrial } from './starterTrial.js';
+import { trialAllowanceLabel, trialClaims, isTrialOrder, trialConversionAllowed, starterTrial, verifyEarlyUpgrade, retireReplacedTrial } from './starterTrial.js';
+import { paidGrant, splitBalance, planTurn, settleTurn, discountedGrant } from './creditMeter.js';
 import express from 'express';
-import { Firestore } from '@google-cloud/firestore';
+import { Firestore, FieldValue } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
 import { GoogleAuth, OAuth2Client } from 'google-auth-library';
 import { geminiThinkingConfigFromOpenAiRequest } from './geminiThinking.js';
@@ -105,8 +106,8 @@ const emailDeliveryConfigured = testEmailDeliveryStub || (emailProvider === 'mic
 const emailDeliveryLeaseMs = 5 * 60 * 1000;
 // Vertex meters raw tokens. Automnia exposes a smaller, friendlier credit
 // balance to customers while keeping token precision in the server ledger.
-// One credit is intentionally fixed at 1,000 tokens so plan grants such as
-// 20,000,000 tokens are shown as 20,000 credits without changing their value.
+// The v2 wallet holds thousandths of a credit. Only the modelCreditUnits
+// subset uses model pricing. Older grants, trials and refills remain raw tokens.
 const TOKENS_PER_CREDIT = Math.max(1, Math.floor(Number(process.env.AUTOMNIA_TOKENS_PER_CREDIT || 1_000) || 1_000));
 const CREDIT_DISPLAY_DECIMALS = 3;
 const planMappings = readPlanMappings(process.env.SHOPIFY_PLAN_MAPPINGS);
@@ -807,10 +808,10 @@ function legacyTierConfiguration(tierName, itemTitles = '') {
     return { tier: 'credit_pack_topup', mode: 'hosted_credits', initialTokens: 1_000_000, kind: 'topup' };
   }
   if (normalizedTier.includes('cloud') || normalizedTitles.includes('cloud') || normalizedTitles.includes('hosting')) {
-    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 100_000 * TOKENS_PER_CREDIT, kind: 'subscription' };
+    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 36_000 * TOKENS_PER_CREDIT, kind: 'subscription' };
   }
   if (normalizedTier.includes('pro') || normalizedTitles.includes('pro')) {
-    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 500_000 * TOKENS_PER_CREDIT, kind: 'subscription', permanentAccess: false };
+    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 50_000 * TOKENS_PER_CREDIT, kind: 'subscription', permanentAccess: false };
   }
   return { tier: 'founding_beta_byok', mode: 'byok', initialTokens: 0, kind: 'license' };
 }
@@ -834,7 +835,17 @@ function planForLine(item) {
 
 function configuredTierForOrder(order) {
   const lineItems = Array.isArray(order?.line_items) ? order.line_items : [];
-  const lines = lineItems.map(item => ({ item, plan: planForLine(item) })).filter(line => line.plan);
+  const lines = lineItems.map(item => {
+    let plan = planForLine(item);
+    if (plan && plan.mode === 'hosted_credits' && !(plan.trialDays && shopifyOrderTotalCents(order) === 0)) {
+      const quantity = Math.max(1, Number(item.quantity) || 1);
+      const price = shopifyMoneyCents(item.price_set || item.price) || 0;
+      const discount = Math.max(shopifyMoneyCents(item.total_discount_set || item.total_discount) || 0,
+        (item.discount_allocations || []).reduce((sum, allocation) => sum + (shopifyMoneyCents(allocation.amount_set || allocation.amount) || 0), 0));
+      plan = {...plan, initialTokens:discountedGrant(plan, Math.max(0, price - discount / quantity))};
+    }
+    return {item, plan};
+  }).filter(line => line.plan);
   if (lines.length) {
     // Choose a base entitlement regardless of cart order and sum every paid refill.
     const base = lines.find(line => line.plan.kind === 'subscription') ||
@@ -1128,7 +1139,7 @@ function webhookEventId(topic, deliveryId, fallback) {
   return crypto.createHash('sha256').update(source).digest('hex');
 }
 
-async function updateHostedEntitlement({ record, order, tierConfig, topic, deliveryId, emailContext }) {
+async function updateHostedEntitlement({ record, order, tierConfig, topic, deliveryId, emailContext, earlyUpgrade }) {
   const orderId = String(order.id || 'unknown');
   const eventId = paidOrderEventId(orderId);
   const now = new Date().toISOString();
@@ -1169,7 +1180,9 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
       permanentAccess: nextPermanentAccess,
       accessType: nextPermanentAccess ? 'permanent' : 'subscription',
       ...materializeTokenBalance(record, nextTokenBalance),
+      modelCreditUnits: splitBalance(record, tokenBalanceForSource(record)).paid + paidGrant(tierConfig),
       subscriptionStatus: nextSubscriptionStatus,
+      ...(earlyUpgrade ? { trialRetirementPending: true } : {}),
       ...(record.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: record.trialConvertedAt || now } : {}),
       subscriptionContractId: contractId || record.subscriptionContractId || null,
       ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
@@ -1190,6 +1203,9 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
       if (eventSnapshot.get('licenseOrderId') !== current.orderId) throw new Error('Order already applied to another account.');
       return current;
     }
+    if (earlyUpgrade && (current.trialConvertedAt || current.subscriptionContractId !== record.trialContractId ||
+        current.trialContractId !== record.trialContractId || current.customerId !== record.customerId ||
+        current.billingAttemptClaimedAt || current.billingAttemptDispatchedAt)) throw new Error('Trial changed during upgrade.');
     if (current.trialEndsAt && !current.trialConvertedAt && tierConfig.trialDays) {
       if (!trialConversionAllowed(current, tierConfig, contractId, order)) throw new Error('Trial account changed during checkout.');
     } else if (!isEntitlementActive(current)) throw new Error('Account changed during checkout.');
@@ -1207,10 +1223,12 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
       permanentAccess: recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig),
       accessType: (recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig)) ? 'permanent' : 'subscription',
       ...materializeTokenBalance(current, nextTokenBalance),
+      modelCreditUnits: splitBalance(current, tokenBalanceForSource(current)).paid + paidGrant(tierConfig),
       subscriptionStatus: (recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig))
         ? 'permanent'
         : tierConfig.kind === 'subscription' ? 'active' : current.subscriptionStatus || null,
       subscriptionContractId: contractId || current.subscriptionContractId || null,
+      ...(earlyUpgrade ? { trialRetirementPending: true } : {}),
       ...(current.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: current.trialConvertedAt || now } : {}),
       ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
       lastShopifyOrderId: orderId,
@@ -1614,6 +1632,9 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
     if (!licenseSnapshot.exists) return null;
     const current = licenseSnapshot.data();
     if (eventSnapshot.exists) return current;
+    // The old trial's final webhook may already be in flight when a paid
+    // replacement commits. Never roll back the new contract in that race.
+    if (current.trialConvertedAt && record.subscriptionContractId !== current.subscriptionContractId) return current;
     if (current.trialEndsAt && ['cancelled','canceled','expired','failed'].includes(current.subscriptionStatus)) return current;
     transaction.update(licenseRef, update);
     transaction.create(eventRef, {
@@ -1847,8 +1868,59 @@ function relayRequestFingerprint(value) {
   return crypto.createHash('sha256').update(JSON.stringify(value || null)).digest('hex');
 }
 
-async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
+function availableBudget(records) {
+  return records.reduce((sum, record) => {
+    const part = splitBalance(record, tokenBalanceForSource(record));
+    return {raw:sum.raw + part.raw, paid:sum.paid + part.paid};
+  }, {raw:0, paid:0});
+}
+
+// Reserve both pools together across Cloud Run instances before sending a
+// billable request. A crashed worker's reservation expires without a debit.
+async function reserveTurn(record, input, model) {
+  const client = await vertexAuth.getClient();
+  const auth = await client.getAccessToken();
+  const endpoint = `https://${vertexApiHost(vertexLocation)}/v1/projects/${gcpProjectId}/locations/${vertexLocation}/publishers/google/models/${model}:countTokens`;
+  const response = await fetch(endpoint, {
+    method:'POST', headers:{Authorization:'Bearer ' + auth.token, 'Content-Type':'application/json'},
+    body:JSON.stringify({contents:input.contents, systemInstruction:input.systemInstruction, tools:input.tools}),
+    signal:AbortSignal.timeout(12000),
+  });
+  const count = response.ok && (await response.json()).totalTokens;
+  if (!Number.isSafeInteger(count)) throw Object.assign(new Error('Cannot verify hosted request size'), {status:503,retryable:true});
+  const maximum = Math.min(32768, input.generationConfig.maxOutputTokens);
+  if (useInMemoryStorage) return planTurn(availableBudget(creditSourcesFor(record)), {}, count, maximum, model);
+  const id = crypto.randomUUID();
+  const ref = firestore.collection('automnia_relay_budgets').doc(crypto.createHash('sha256').update(normalizeEmail(record.email)).digest('hex'));
+  const refs = creditSourcesFor(record).map(source => source._ref || licenses.doc(source.orderId));
+  const hold = await firestore.runTransaction(async tx => {
+    const [reserved, ...sources] = await tx.getAll(ref, ...refs);
+    const balances = sources.map(snapshot => snapshot.data()).filter(source => source && isEntitlementActive(source)
+      && normalizeEmail(source.email) === normalizeEmail(record.email));
+    const holds = Object.fromEntries(Object.entries(reserved.data() || {}).filter(([, value]) => value.expiresAt > Date.now()));
+    const next = planTurn(availableBudget(balances), holds, count, maximum, model);
+    tx.set(ref, {...holds, [id]:next});
+    return next;
+  });
+  return {...hold, release:async () => {
+    try { await ref.update({[id]:FieldValue.delete()}); }
+    catch { console.warn(JSON.stringify({event:'budget_release_deferred'})); }
+  }};
+}
+
+async function deductCredits(recordOrOrderId, tokensUsed, requestId, hold, promptTokens) {
   const safeTokensUsed = Math.max(0, Math.floor(Number(tokensUsed) || 0));
+  const priced = settleTurn(hold, safeTokensUsed, promptTokens);
+  function take(source, remaining) {
+    const current = tokenBalanceForSource(source);
+    const balance = splitBalance(source, current);
+    const raw = Math.min(balance.raw, remaining.raw);
+    const paid = Math.min(balance.paid, remaining.paid);
+    remaining.raw -= raw;
+    remaining.paid -= paid;
+    const deducted = raw + paid;
+    return {deducted, nextBalance:current - deducted, modelCreditUnits:balance.paid - paid};
+  }
   const safeRequestId = String(requestId || '').trim().slice(0, 160);
   const canonical = typeof recordOrOrderId === 'object' && recordOrOrderId
     ? recordOrOrderId
@@ -1868,20 +1940,18 @@ async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
         duplicate: true,
       };
     }
-    let remainingToDeduct = safeTokensUsed;
+    const remaining = {...priced};
     let deductedTokens = 0;
     const allocations = [];
     for (const source of sources) {
-      const current = tokenBalanceForSource(source);
-      const deducted = Math.min(current, remainingToDeduct);
+      const {deducted, nextBalance, modelCreditUnits} = take(source, remaining);
       if (deducted > 0) {
-        Object.assign(source, materializeTokenBalance(source, current - deducted));
+        Object.assign(source, materializeTokenBalance(source, nextBalance), {modelCreditUnits});
         source.updatedAt = new Date().toISOString();
         deductedTokens += deducted;
-        remainingToDeduct -= deducted;
         allocations.push({ orderId: source.orderId, deductedTokens: deducted, deductedCredits: tokensToCredits(deducted) });
       }
-      if (remainingToDeduct <= 0) break;
+      if (!remaining.raw && !remaining.paid) break;
     }
     const remainingTokens = pooledTokenBalance(canonical);
     const remainingCredits = tokensToCredits(remainingTokens);
@@ -1922,21 +1992,18 @@ async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
       };
     }
     const updatedAt = new Date().toISOString();
-    let remainingToDeduct = safeTokensUsed;
+    const remaining = {...priced};
     let deductedTokens = 0;
     const allocations = [];
     let remainingTokens = 0;
     sourceSnapshots.forEach((snapshot, index) => {
       if (!snapshot.exists || !isEntitlementActive(snapshot.data()) ||
           normalizeEmail(snapshot.get('email')) !== normalizeEmail(canonical.email)) return;
-      const current = tokenBalanceForSource(snapshot.data());
-      const deducted = Math.min(current, remainingToDeduct);
-      const nextBalance = current - deducted;
+      const {deducted, nextBalance, modelCreditUnits} = take(snapshot.data(), remaining);
       remainingTokens += nextBalance;
       if (deducted > 0) {
         deductedTokens += deducted;
-        remainingToDeduct -= deducted;
-        transaction.update(sourceRefs[index], { ...materializeTokenBalance(sources[index], nextBalance), updatedAt });
+        transaction.update(sourceRefs[index], { ...materializeTokenBalance(sources[index], nextBalance), modelCreditUnits, updatedAt });
         allocations.push({ orderId: sources[index].orderId, deductedTokens: deducted, deductedCredits: tokensToCredits(deducted) });
       }
     });
@@ -1948,6 +2015,7 @@ async function deductCredits(recordOrOrderId, tokensUsed, requestId) {
         walletId,
         requestId: safeRequestId,
         tokensUsed: safeTokensUsed,
+        ...(hold ? {model:hold.model, rates:hold.rates, modelUnitsDebited:priced.paid - remaining.paid, rawTokensDebited:priced.raw - remaining.raw} : {}),
         billingUnitVersion: 2,
         remainingTokens,
         deductedTokens,
@@ -2022,6 +2090,9 @@ app.get('/health', (_req, res) => res.status(200).json({
   },
   billing: {
     accountingUnit: 'tokens',
+    paidCreditMeter: 'model-cost-v1',
+    unitsPerCredit: 1000,
+    trialTokens: starterTrial.trialTokens,
     displayUnit: 'credits',
     tokensPerCredit: TOKENS_PER_CREDIT,
     displayDecimals: CREDIT_DISPLAY_DECIMALS,
@@ -2083,8 +2154,13 @@ app.get('/api/commerce/checkout', (_req, res) => {
 function trialControls(record, query) {
   if (!record.trialEndsAt || record.trialConvertedAt) return '';
   return `<section class="downloads">
-    <h2>Starter trial · 10,000 hosted credits</h2>
-    <p>Cancel before ${escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC'))} to avoid the $19.99 monthly charge.</p>
+    <h2>Starter trial · ${trialAllowanceLabel(record)}</h2>
+    <p>Starter renews at $19.99/month on ${escapeHtml(new Date(record.trialEndsAt).toUTCString())}. Cancel before then to avoid the charge.</p>
+    <h2>Ready to upgrade early?</h2>
+    <p>Use the same email at Shopify checkout. Payment starts your monthly plan immediately and replaces the trial renewal. Keep your license key and remaining credits.</p>
+    <p>Monthly credits are metered by model, input and output, including reasoning. Refills keep their stated token amounts.</p>
+    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-starter"><strong>Start Starter · $19.99/month</strong><span>36,000 hosted credits</span></a>
+    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-pro"><strong>Upgrade to Pro · $29.99/month</strong><span>50,000 hosted credits</span></a>
     <details><summary>Cancel trial</summary>
       <p>Cancellation ends trial access now and stops renewal.</p>
       <form action="/download/cancel-trial" method="post">
@@ -2721,13 +2797,16 @@ async function generateVertexContentStream(input, targetModel = automniaRelayMod
   }
 }
 
-async function generateVertexContentWithHostedFallback(input, startingModel = automniaRelayModel, thinkingRequest, options = {}) {
+async function generateVertexContentWithHostedFallback(record, input, startingModel = automniaRelayModel, thinkingRequest, options = {}) {
   const resolvedStartingModel = resolveAutomniaRelayModel(startingModel) || automniaRelayModel;
-  const relayModels = automniaRelayModelsForRequest(resolvedStartingModel);
+  const relayModels = automniaRelayModelsForRequest(resolvedStartingModel).filter(model =>
+    (model !== 'gemini-4-carbon' || frontierModelAllowedForTier(record.tier)) &&
+    (model !== 'gemini-4-neon' || proModelAllowedForTier(record.tier)));
   if (!relayModels.length) throw new Error('Automnia hosted relay has no enabled model for this request.');
   let lastError = null;
   let streamedOutput = false;
   for (const targetModel of relayModels) {
+    let hold;
     try {
       let pendingPrefix = '';
       const candidateInput = thinkingRequest
@@ -2740,10 +2819,12 @@ async function generateVertexContentWithHostedFallback(input, startingModel = au
                 : {}),
             },
           }
-        : input;
+        : { ...input, generationConfig:{...input.generationConfig} };
       if (thinkingRequest && !geminiThinkingConfigFromOpenAiRequest(thinkingRequest, targetModel)) {
         delete candidateInput.generationConfig.thinkingConfig;
       }
+      hold = await reserveTurn(record, candidateInput, targetModel);
+      candidateInput.generationConfig.maxOutputTokens = hold.output;
       const payload = options.onTextDelta
         ? await generateVertexContentStream(candidateInput, targetModel, {
             signal: options.signal,
@@ -2768,10 +2849,12 @@ async function generateVertexContentWithHostedFallback(input, startingModel = au
         : await generateVertexContent(candidateInput, targetModel);
       const result = vertexCandidateResult(payload);
       if (!result.toolCalls.length && !hasVisibleVertexText(result.text) && !streamedOutput) {
+        if (result.totalTokens) await deductCredits(record, result.totalTokens, crypto.randomUUID(), hold, result.promptTokens);
         throw emptyVertexCandidateError(payload);
       }
-      return { payload, model: targetModel };
+      return { payload, model: targetModel, hold };
     } catch (error) {
+      await hold?.release?.();
       lastError = error;
       if (streamedOutput || !error?.retryable || targetModel === relayModels.at(-1)) throw error;
       console.warn(JSON.stringify({
@@ -3192,6 +3275,7 @@ function sendOpenAiCompletionResponse(res, payload, streamRequested) {
  */
 app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
   let releaseRequest;
+  let hold;
   let streamEmitter = null;
   let streamAbortController = null;
   let removeCloseListener = null;
@@ -3199,12 +3283,14 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
     const requestIdentity = relayRequestIdentity(req, req.body);
     const access = await resolveHostedRelayAccess(req, { allowZeroForReplay: requestIdentity.explicit });
     if (access.error) return openAiError(res, access.status, access.error, access.status === 402 ? 'insufficient_quota' : 'authentication_error');
-    const messageOptimization = compactOpenAiMessages(req.body?.messages);
+    const smallTrial = access.record.trialEndsAt && !access.record.trialConvertedAt && pooledTokenBalance(access.record) <= 10000;
+    const messageOptimization = compactOpenAiMessages(req.body?.messages, smallTrial ? {maxInputTokens:2400, maxSystemChars:4000, maxHistoryMessages:4} : {});
     const activeToolNames = messageOptimization.messages.flatMap((message) => [
       ...(Array.isArray(message?.tool_calls) ? message.tool_calls : []),
       ...(message?.function_call ? [message.function_call] : []),
     ]).map((call) => String(call?.function?.name || call?.name || '').trim()).filter(Boolean);
-    const toolOptimization = compactOpenAiTools(req.body?.tools, { requiredToolNames: activeToolNames });
+    const toolOptimization = compactOpenAiTools(req.body?.tools, { requiredToolNames: activeToolNames,
+      ...(smallTrial ? {maxToolTokens:1600, maxTools:12, maxToolDescriptionChars:80} : {}) });
     const messages = messageOptimization.messages;
     const converted = vertexContentsFromOpenAiMessages(messages);
     if (!converted.contents.length) return openAiError(res, 400, 'At least one text, tool-call, or tool-response message is required.');
@@ -3249,13 +3335,13 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
     if (streamRequested) {
       streamAbortController = new AbortController();
       const onResponseClose = () => {
-        if (!res.writableEnded) streamAbortController?.abort(new Error('The client closed the response stream.'));
+        // Finish collecting provider usage after a disconnected client so it is accounted for.
       };
       res.once('close', onResponseClose);
       removeCloseListener = () => res.off('close', onResponseClose);
       streamEmitter = createOpenAiStreamEmitter(res, { id: responseId, created, model: targetModel });
     }
-    const generated = await generateVertexContentWithHostedFallback({
+    const generated = await generateVertexContentWithHostedFallback(access.record, {
       ...converted,
       ...(vertexToolsFromOpenAi(toolOptimization.tools) ? { tools: vertexToolsFromOpenAi(toolOptimization.tools) } : {}),
       ...(vertexToolConfigFromOpenAi(req.body?.tool_choice) ? { toolConfig: vertexToolConfigFromOpenAi(req.body?.tool_choice) } : {}),
@@ -3265,12 +3351,13 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
       },
     }, targetModel, req.body, streamRequested ? {
       signal: streamAbortController.signal,
-      onTextDelta: (delta, actualModel) => streamEmitter.textDelta(delta, actualModel),
+      onTextDelta: (delta, actualModel) => res.destroyed ? undefined : streamEmitter.textDelta(delta, actualModel),
     } : {});
+    hold = generated.hold;
     const payload = generated.payload;
     const result = vertexCandidateResult(payload);
     const tokensUsed = result.totalTokens || estimateRelayTokens({ messages, tools: toolOptimization.tools, output: result.text });
-    const debit = await deductCredits(access.record, tokensUsed, requestIdentity.requestId);
+    const debit = await deductCredits(access.record, tokensUsed, requestIdentity.requestId, hold, result.promptTokens);
     const model = generated.model;
     const message = {
       role: 'assistant',
@@ -3293,6 +3380,7 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
     console.error('OpenAI-compatible relay error:', error);
     return openAiError(res, status, error?.publicMessage || (status === 429 ? 'Automnia Cloud hosted models are temporarily busy. Retry shortly.' : 'Automnia Cloud provider request failed.'), error?.publicType || (status === 429 ? 'rate_limit_error' : 'api_error'), error?.publicCode);
   } finally {
+    await hold?.release?.();
     await releaseRequest?.();
   }
 });
@@ -3302,6 +3390,7 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
  */
 app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
   let releaseRequest;
+  let hold;
   const email = normalizeEmail(req.body?.email || req.get('X-Automnia-Email'));
   const licenseKey = normalizeKey(req.body?.licenseKey || req.get('X-Automnia-License-Key'));
   const requestIdentity = relayRequestIdentity(req, req.body);
@@ -3370,14 +3459,15 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
       }
     }
 
-    const generated = await generateVertexContentWithHostedFallback({
+    const generated = await generateVertexContentWithHostedFallback(record, {
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
       generationConfig: { maxOutputTokens: outputBudget.maxOutputTokens },
     });
+    hold = generated.hold;
     const payload = generated.payload;
     const generatedText = payload.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const tokensUsed = payload.usageMetadata?.totalTokenCount || estimateRelayTokens({ promptText, output: generatedText });
-    const debit = await deductCredits(record, tokensUsed, requestIdentity.requestId);
+    const debit = await deductCredits(record, tokensUsed, requestIdentity.requestId, hold, payload.usageMetadata?.promptTokenCount);
 
     const responsePayload = {
       ok: true,
@@ -3407,6 +3497,7 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
   } catch (error) {
     console.error('AI Proxy Relay error:', error);
     const status = Number(error?.status) || 500;
+    if (status === 402) return res.status(402).json({ok:false,error:error.publicMessage});
     if (status === 429) res.set('Retry-After', '5');
     return res.status(status === 429 ? 429 : 500).json({
       ok: false,
@@ -3414,6 +3505,7 @@ app.post('/api/ai/generate', requireWritesEnabled, async (req, res) => {
       ...(status === 429 ? { retryable: true } : {}),
     });
   } finally {
+    await hold?.release?.();
     await releaseRequest?.();
   }
 });
@@ -3472,7 +3564,7 @@ function licenseEmailMessage(record, context = {}) {
       '3. Create or sign in with your Automnia password. Google sign-in is optional.',
     ];
   const intro = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
-    ? 'Your Starter trial with 10,000 hosted credits ends at ' + record.trialEndsAt + '. Then $19.99 per month until canceled. Use the secure download page to cancel before that time.'
+    ? 'Your Starter trial with ' + trialAllowanceLabel(record) + ' ends at ' + record.trialEndsAt + '. Then $19.99 per month until canceled. Open the secure download page to upgrade early with the same email or cancel before renewal.'
     : context.zeroValueOrder
     ? 'This $0 order did not add plan access or credits. This message contains the license key for your existing account.'
     : context.isAccountUpdate
@@ -3498,8 +3590,8 @@ function licenseEmailMimeMessage(record, context = {}) {
   if (context.trialReminder) {
     const end = new Date(record.trialEndsAt).toUTCString();
     const message = 'Your Automnia Starter trial ends on ' + end +
-      '. Your plan then renews at $19.99 USD per month for 100,000 hosted credits until canceled.';
-    const action = 'To avoid the charge, open your private page and cancel the trial before that time.';
+      '. Your plan then renews at $19.99 USD per month for 36,000 hosted credits until canceled.';
+    const action = 'Open your private page to upgrade early with the same email or cancel before renewal to avoid the charge.';
     return buildLicenseEmailMimeMessage({
       from: 'Automnia AI Nexus <' + emailSender + '>', to,
       subject: 'Your Automnia Starter trial ends soon',
@@ -4127,7 +4219,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   const customerEmail = customerEmailFromShopify(order);
   let tierConfig = configuredTierForOrder(order);
   if (trialWindow && tierConfig) {
-    tierConfig = { ...tierConfig, initialTokens: tierConfig.trialTokens, initialCredits: tokensToCredits(tierConfig.trialTokens) };
+    tierConfig = { ...tierConfig, introductoryGrant:true, initialTokens: tierConfig.trialTokens, initialCredits: tokensToCredits(tierConfig.trialTokens) };
   }
   if (order.test === true && tierConfig?.trialDays) return { action: 'test_order_ignored' };
   if (!orderId || !customerEmail) throw new Error('Paid Shopify order is missing an order ID or customer email.');
@@ -4216,6 +4308,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   }
 
   let processedOrder = order;
+  let earlyUpgrade = false;
   if (tierConfig.kind === 'subscription') {
     const linked = !incomingContractId && !useInMemoryStorage ? await contractForPaidOrder(orderId) : null;
     const contractId = incomingContractId || normalizeShopifyContractId(linked?.id);
@@ -4230,6 +4323,11 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     }
     let nextBillingAt = trialWindow?.nextBillingAt || shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt')
       || linked?.nextBillingDate || await fetchShopifyContractNextBillingDate(contractId);
+    const upgradeDate = await verifyEarlyUpgrade(existing, tierConfig, order, contractId, shopifyAdminGraphql);
+    if (upgradeDate) {
+      earlyUpgrade = true;
+      nextBillingAt = upgradeDate;
+    }
     if (tierConfig.trialDays && !trialWindow) {
       // The original free checkout was monthly. Anchor later renewals to
       // the paid order, including when the first payment succeeded on retry.
@@ -4247,15 +4345,16 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     if (!nextBillingAt || !Number.isFinite(Date.parse(nextBillingAt)) || Date.parse(nextBillingAt) <= Date.now()) {
       throw new Error('Paid subscription order is missing a future Shopify billing date.');
     }
-    processedOrder = { ...order, subscription_contract_id: contractId, nextBillingAt };
+    processedOrder = { ...order, subscription_contract_id: contractId, next_billing_date: nextBillingAt, nextBillingAt };
   }
 
   // An upgrade or top-up updates the existing entitlement and retains its
   // license key. A BYOK customer can therefore upgrade without reactivating
   // the desktop app or losing their connected provider configuration.
   if (existing) {
-    const updated = await updateHostedEntitlement({ record: existing, order: processedOrder, tierConfig, topic: 'orders/paid', deliveryId, emailContext });
+    const updated = await updateHostedEntitlement({ record: existing, order: processedOrder, tierConfig, topic: 'orders/paid', deliveryId, emailContext, earlyUpgrade });
     if (!updated) throw new Error('The active license disappeared while applying the Shopify entitlement update.');
+    if (updated.trialRetirementPending) await finishTrialUpgrade(await findLicenseByOrderId(updated.orderId));
     const delivery = await deliverLicenseEmail(updated, orderId, { ...emailContext, isAccountUpdate: true });
     console.log(JSON.stringify({ event: tierConfig.kind === 'topup' ? 'credits_topped_up' : 'subscription_updated', orderId, licenseOrderId: updated.orderId, tier: updated.tier, mode: updated.mode, creditBalance: pooledCreditBalance(updated), tokenBalance: pooledTokenBalance(updated) }));
     return { action: tierConfig.kind === 'topup' ? 'topup_applied' : 'subscription_updated', license: delivery.record || updated };
@@ -4277,6 +4376,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     permanentAccess: planHasPermanentAccess(tierConfig),
     accessType: planHasPermanentAccess(tierConfig) ? 'permanent' : 'subscription',
     ...materializeTokenBalance(null, tokensGrantedForTier(tierConfig)),
+    modelCreditUnits: paidGrant(tierConfig),
     licenseKey,
     ...(() => {
       const downloadAccess = newDownloadAccess();
@@ -4333,6 +4433,8 @@ async function handleSubscriptionContractCreated(payload, deliveryId) {
     return { action: 'subscription_contract_ignored' };
   }
   if (tierConfig.trialDays) {
+    const original = await findLicenseByOrderId(order.id);
+    if (original?.trialConvertedAt && original.trialContractId === contractId) return {action:'trial_already_converted'};
     if (order.test || order.cancelled_at || order.line_items?.length !== 1 ||
         shopifyOrderTotalCents(order) !== 0 || (contractStatusFromShopify(payload) && contractStatusFromShopify(payload) !== 'active')) {
       return { action: 'trial_ineligible' };
@@ -4641,9 +4743,26 @@ async function sendTrialNotices() {
   return {attempted, sent};
 }
 
+async function finishTrialUpgrade(record) {
+  try {
+    await retireReplacedTrial(record, shopifyAdminGraphql);
+  } catch {
+    // The paid contract already owns the license and is the sole billing target.
+    // A temporary Shopify error must not withhold access or duplicate the grant.
+    console.error(JSON.stringify({event:'trial_retirement_pending', orderId:record?.orderId}));
+  }
+}
+
+async function retryTrialRetirements() {
+  const records = useInMemoryStorage
+    ? [...provisionedCustomers.values()].filter(record => record.trialRetirementPending)
+    : (await licenses.where('trialRetirementPending', '==', true).limit(10).get()).docs.map(doc => ({...doc.data(), _ref:doc.ref}));
+  await Promise.all(records.map(finishTrialUpgrade));
+}
+
 app.post('/admin/email-delivery/sweep', requireWritesEnabled, requireSchedulerIdentity, async (_req, res) => {
   try {
-    const [emailRetries, trialReminders] = await Promise.all([retryLicenseEmails(), sendTrialNotices()]);
+    const [emailRetries, trialReminders] = await Promise.all([retryLicenseEmails(), sendTrialNotices(), retryTrialRetirements()]);
     return res.json({ok:true, emailRetries, trialReminders});
   } catch {
     console.error(JSON.stringify({event:'email_sweep_failed'}));

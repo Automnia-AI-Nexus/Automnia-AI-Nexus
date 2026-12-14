@@ -1,0 +1,73 @@
+<section class="wrap cart-view">
+  <p class="kicker">Automnia</p>
+  {% if cart.empty? %}
+    <h1>Your cart is empty.</h1>
+    <p>Explore what an agent can do, then choose how you want to run it.</p>
+    <a class="btn" href="{{ routes.root_url }}#automnia-pricing">Compare plans {% render 'an-icon' %}</a>
+  {% else %}
+    <h1>Your cart</h1>
+    <div class="cart-grid">
+      <div>
+        {% assign has_trial = false %}
+        {% assign licenses = 0 %}
+        {% assign recurring = false %}
+        {% assign refill = false %}
+        {% for line in cart.items %}
+          {% if line.variant_id == 68333481230614 %}
+            {% assign has_trial = true %}
+            {% assign licenses = licenses | plus: line.quantity %}
+          {% elsif line.product.handle == 'automnia-credit-refill' %}
+            {% assign refill = true %}
+          {% elsif line.product.handle contains 'automnia-' %}
+            {% assign licenses = licenses | plus: line.quantity %}
+          {% endif %}
+          <article class="cart-line">
+            <div>
+              <h2 class="cart-item-name"><img width="48" height="48" src="{{ 'an-product-icon.png' | asset_url }}" alt="">{% if line.variant_id == 68333481230614 %}Starter trial{% else %}<a href="{{ line.url }}">{{ line.product.title | escape }}</a>{% endif %}</h2>
+              {% if line.selling_plan_allocation %}
+                {% assign recurring = true %}
+                <p>{{ line.selling_plan_allocation.selling_plan.name | escape }}{% unless line.variant_id == 68333481230614 %} · Renews until canceled{% endunless %}</p>
+              {% else %}
+                <p>{{ line.variant.title | escape }} · One-time purchase</p>
+              {% endif %}
+              {% for discount in line.line_level_discount_allocations %}
+                <p>{{ discount.discount_application.title | escape }} −{{ discount.amount | money }}</p>
+              {% endfor %}
+              <div class="row">
+                <span>Qty {{ line.quantity }}</span>
+                {% if line.quantity > 1 %}
+                  <a href="{{ routes.cart_change_url }}?line={{ forloop.index }}&amp;quantity={{ line.quantity | minus: 1 }}">Reduce by one</a>
+                {% endif %}
+                <a href="{{ line.url_to_remove }}" aria-label="Remove {{ line.product.title | escape }}">Remove</a>
+              </div>
+            </div>
+            <strong>{{ line.final_line_price | money }}</strong>
+          </article>
+        {% endfor %}
+        {% if has_trial and cart.item_count > 1 %}
+          <p class="warning">Check out with the trial on its own, or remove the trial to buy a paid plan.</p>
+        {% elsif licenses > 1 %}
+          <p class="warning">Choose one license for this account. Remove the other plan or reduce the quantity to continue.</p>
+        {% endif %}
+        <a class="back" href="{{ routes.root_url }}#automnia-pricing">← Compare plans</a>
+      </div>
+      <div class="summary">
+        {% for discount in cart.cart_level_discount_applications %}
+          <p>{{ discount.title | escape }} −{{ discount.total_allocated_amount | money }}</p>
+        {% endfor %}
+        <h2>Subtotal <span>{{ cart.total_price | money_with_currency }}</span></h2>
+        <p>Final total and taxes shown at checkout.</p>
+        {% if has_trial %}
+          <p>Get 1,000,000 AI tokens for 72 hours. Then pay $19.99/month for 36,000 credits until canceled. Cancel on your private download page before the trial ends to avoid being charged.</p>
+        {% elsif recurring %}<p>Your first month starts with payment. Your plan renews monthly until canceled.</p>{% endif %}
+        <form method="post" action="{{ routes.cart_url }}">
+          <button type="submit" class="btn" name="checkout" {% if licenses > 1 or has_trial and cart.item_count > 1 %}disabled{% endif %}>Checkout {% render 'an-icon' %}</button>
+        </form>
+        {% if has_trial %}<p>New customers only. We’ll email your license and a link to manage the trial.</p>{% elsif licenses > 0 %}<p>Use an email you can access. We’ll send setup instructions there after payment.</p>{% endif %}
+        {% if refill %}<p>Use your existing Automnia email to receive your credits.</p>{% endif %}
+        <a href="{{ pages.contact.url }}">Need help with your order?</a>
+      </div>
+    </div>
+  {% endif %}
+</section>
+
