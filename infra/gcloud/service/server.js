@@ -786,6 +786,7 @@ function readPlanMappings(value) {
         kind,
         permanentAccess: !hasProSubscriptionTerms({ tier, mode, planPriceCents })
           && (candidate.permanentAccess === true || mode === 'byok' || hasPermanentTierAccess(tier)),
+        ...(candidate.meterByCost === true ? {meterByCost:true} : {}),
         ...(Number.isSafeInteger(candidate.trialTokens) && candidate.trialTokens > 0 ? { trialTokens: candidate.trialTokens } : {}),
         trialDays: Number.isInteger(Number(candidate.trialDays)) && Number(candidate.trialDays) > 0 ? Number(candidate.trialDays) : 0,
         productIds: ids('productIds'),
@@ -2799,7 +2800,7 @@ async function generateVertexContentStream(input, targetModel = automniaRelayMod
 
 async function generateVertexContentWithHostedFallback(record, input, startingModel = automniaRelayModel, thinkingRequest, options = {}) {
   const resolvedStartingModel = resolveAutomniaRelayModel(startingModel) || automniaRelayModel;
-  const relayModels = automniaRelayModelsForRequest(resolvedStartingModel).filter(model =>
+  const relayModels = (proModelAllowedForTier(record.tier) ? automniaRelayModelsForRequest(resolvedStartingModel) : ['gemini-3.8-flash']).filter(model =>
     (model !== 'gemini-4-carbon' || frontierModelAllowedForTier(record.tier)) &&
     (model !== 'gemini-4-neon' || proModelAllowedForTier(record.tier)));
   if (!relayModels.length) throw new Error('Automnia hosted relay has no enabled model for this request.');
@@ -3294,7 +3295,8 @@ app.post('/v1/chat/completions', requireWritesEnabled, async (req, res) => {
     const messages = messageOptimization.messages;
     const converted = vertexContentsFromOpenAiMessages(messages);
     if (!converted.contents.length) return openAiError(res, 400, 'At least one text, tool-call, or tool-response message is required.');
-  const targetModel = resolveAutomniaRelayModel(req.body?.model);
+  const targetModel = resolveAutomniaRelayModel(req.body?.model || (proModelAllowedForTier(access.record.tier) ? automniaRelayModel : 'gemini-3.8-flash'));
+    if (targetModel && targetModel !== 'gemini-3.8-flash' && !proModelAllowedForTier(access.record.tier)) return openAiError(res, 403, 'Trial and Starter include Automnia Swift. Upgrade to Pro for Balanced, Pro and Frontier.', 'model_not_allowed', 'automnia_pro_entitlement_required');
     if (!targetModel) return openAiError(res, 400, 'The requested model is not an enabled Automnia hosted relay model.');
     if (targetModel === 'gemini-4-neon' && !proModelAllowedForTier(access.record.tier)) {
       return openAiError(res, 403, 'Automnia Pro requires a Pro, Enterprise, or Automnia Frontier entitlement.', 'model_not_allowed', 'automnia_pro_entitlement_required');
@@ -4377,6 +4379,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
     accessType: planHasPermanentAccess(tierConfig) ? 'permanent' : 'subscription',
     ...materializeTokenBalance(null, tokensGrantedForTier(tierConfig)),
     modelCreditUnits: paidGrant(tierConfig),
+    ...(trialWindow ? {trialCreditMeter:true} : {}),
     licenseKey,
     ...(() => {
       const downloadAccess = newDownloadAccess();

@@ -51,7 +51,7 @@ export async function retireReplacedTrial(record, graphql) {
 // discount, refill, or a missing selling plan must never activate a trial.
 export const starterTrial = Object.freeze({
   tier: 'starter', kind: 'subscription', mode: 'hosted_credits',
-  trialDays: 3, trialTokens: 1_000_000, initialTokens: 36_000_000, planPriceCents: 1999,
+  trialDays: 3, trialTokens: 10_000_000, initialTokens: 36_000_000, planPriceCents: 1999,
   productIds: ['15580631990550'], variantIds: ['68333481230614'],
   sellingPlanIds: ['11368825110'], skus: ['AUTO-SUB-STARTER-TRIAL-3D'],
 });
@@ -100,5 +100,5 @@ export function trialConversionAllowed(record, plan, contract, order, now = Date
 
 export function trialAllowanceLabel(record) {
   const tokens = record?.onboarding?.initialTokens || starterTrial.trialTokens;
-  return Number(tokens).toLocaleString('en-US') + ' AI tokens';
+  return record?.trialCreditMeter ? (Number(tokens) / 1000).toLocaleString('en-US') + ' trial credits' : Number(tokens).toLocaleString('en-US') + ' AI tokens';
 }

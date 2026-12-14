@@ -37,8 +37,8 @@ test('credits-only policy exposes a bounded Automnia-hosted fallback chain', () 
   })
   assert.equal(AUTOMNIA_DEFAULT_MODEL_ID, AUTOMNIA_SWIFT_MODEL_ID)
   assert.equal(AUTOMNIA_CREDITS_MODEL_ID, 'automnia-cloud/gemini-4-hydrogen')
-  assert.deepEqual(AUTOMNIA_CREDITS_MODEL_IDS, [AUTOMNIA_CREDITS_MODEL_ID, AUTOMNIA_SWIFT_MODEL_ID])
-  assert.equal(isAutomniaCreditsModelId(AUTOMNIA_CREDITS_MODEL_ID), true)
+  assert.deepEqual(AUTOMNIA_CREDITS_MODEL_IDS, [AUTOMNIA_SWIFT_MODEL_ID])
+  assert.equal(isAutomniaCreditsModelId(AUTOMNIA_CREDITS_MODEL_ID), false)
   assert.equal(isAutomniaCreditsModelId(AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS[0]), true)
   assert.equal(isAutomniaRelayModelId(AUTOMNIA_SWIFT_MODEL_ID), true)
   assert.equal(isAutomniaCreditsModelId(AUTOMNIA_SWIFT_MODEL_ID), true)
@@ -74,7 +74,6 @@ test('credits-only policy exposes a bounded Automnia-hosted fallback chain', () 
       { id: 'openai/gpt-5.5', name: 'Provider model' },
     ]),
     [
-      { id: AUTOMNIA_CREDITS_MODEL_ID, name: 'Automnia credits' },
       { id: AUTOMNIA_SWIFT_MODEL_ID, name: 'Automnia Swift' },
       { id: AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS[0], name: 'Automnia fallback' },
     ],

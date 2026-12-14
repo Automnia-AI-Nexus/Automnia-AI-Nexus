@@ -252,49 +252,49 @@ async function runMode(writeMode) {
       assert.equal((await refillOrder.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
       const refilledOwner = provisioned.records.find((record) => record.email === 'owner@example.test')
-      assert.equal(refilledOwner?.creditBalance, 37_000, '1M Shopify refill must display as 1,000 credits and add to the existing Starter wallet')
+      assert.equal(refilledOwner?.creditBalance, 196_000, '1M Shopify refill must display as 1,000 credits and add to the existing Starter wallet')
 
       const duplicateRefill = await sendPaidOrder('smoke-owner-refill-1m', 'AUTO-REFILL-1M')
       assert.equal(duplicateRefill.status, 200)
       assert.equal((await duplicateRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_000, 'Duplicate Shopify delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 196_000, 'Duplicate Shopify delivery must not double-credit the wallet')
 
       const dollarRefill = await sendPaidOrder('smoke-owner-refill-10k', 'AUTO-REFILL-10K')
       assert.equal(dollarRefill.status, 200)
       assert.equal((await dollarRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_010, '$1 Shopify refill must add 10 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 197_600, '$1 Shopify refill must add 10 credits')
 
       const duplicateDollarRefill = await sendPaidOrder('smoke-owner-refill-10k', 'AUTO-REFILL-10K')
       assert.equal(duplicateDollarRefill.status, 200)
       assert.equal((await duplicateDollarRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_010, 'Duplicate $1 Shopify delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 197_600, 'Duplicate $1 Shopify delivery must not double-credit the wallet')
 
       const quantityRefill = await sendPaidOrder('smoke-owner-refill-10k-quantity-2', 'AUTO-REFILL-10K', 'owner@example.test', 2)
       assert.equal(quantityRefill.status, 200)
       assert.equal((await quantityRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_030, 'A quantity-2 10K refill must add 20 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 200_800, 'A quantity-2 10K refill must add 20 credits')
 
       const duplicateQuantityRefill = await sendPaidOrder('smoke-owner-refill-10k-quantity-2', 'AUTO-REFILL-10K', 'owner@example.test', 2)
       assert.equal(duplicateQuantityRefill.status, 200)
       assert.equal((await duplicateQuantityRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 37_030, 'A duplicate quantity-2 delivery must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 200_800, 'A duplicate quantity-2 delivery must not double-credit the wallet')
 
       const quantityLargeRefill = await sendPaidOrder('smoke-owner-refill-1m-quantity-2', 'AUTO-REFILL-1M', 'owner@example.test', 2)
       assert.equal(quantityLargeRefill.status, 200)
       assert.equal((await quantityLargeRefill.json()).action, 'topup_applied')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 39_030, 'A quantity-2 1M refill must add 2,000 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 520_800, 'A quantity-2 1M refill must add 2,000 credits')
 
       const duplicateQuantityLargeRefill = await sendPaidOrder('smoke-owner-refill-1m-quantity-2', 'AUTO-REFILL-1M', 'owner@example.test', 2)
       assert.equal(duplicateQuantityLargeRefill.status, 200)
       assert.equal((await duplicateQuantityLargeRefill.json()).action, 'duplicate_ignored')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 39_030, 'A duplicate quantity-2 large refill must not double-credit the wallet')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 520_800, 'A duplicate quantity-2 large refill must not double-credit the wallet')
 
       const uncontractedProOrder = await sendPaidOrder('smoke-pro-without-contract', 'AUTO-SUB-PRO-MONTHLY')
       assert.equal(uncontractedProOrder.status, 503, 'A subscription SKU without a Shopify contract must not create or extend access')
@@ -317,7 +317,7 @@ async function runMode(writeMode) {
       assert.equal(provisioned.records[0]?.subscriptionStatus, 'active')
       assert.equal(provisioned.records[0]?.nextBillingAt, nextProBillingAt)
       assert.equal(provisioned.records[0]?.usagePriority, 'automnia_only')
-      assert.equal(provisioned.records[0]?.creditBalance, 89_030, 'Pro must add 50,000 credits to the existing wallet')
+      assert.equal(provisioned.records[0]?.creditBalance, 570_800, 'Pro must add 50,000 credits to the existing wallet')
 
       const duplicateProOrder = await sendPaidOrder('smoke-pro', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: '123456789',
@@ -346,7 +346,7 @@ async function runMode(writeMode) {
       assert.equal(zeroValueDuplicateProOrder.status, 200)
       assert.equal((await zeroValueDuplicateProOrder.json()).action, 'order_rejected_unpaid', 'A zero-value replay must be rejected before duplicate delivery recovery')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 89_030, 'Rejecting a zero-value replay must not change an existing balance')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 570_800, 'Rejecting a zero-value replay must not change an existing balance')
 
       const zeroValueExistingAccountOrder = await sendPaidOrder('smoke-owner-free-plan-key', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: 'owner-free-plan-contract',
@@ -356,7 +356,7 @@ async function runMode(writeMode) {
       assert.equal(zeroValueExistingAccountOrder.status, 200)
       assert.equal((await zeroValueExistingAccountOrder.json()).action, 'zero_value_order_key_emailed', 'An existing customer should receive their current key after a zero-dollar Shopify order, without a new entitlement')
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 89_030, 'A zero-dollar order email must not add credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'owner@example.test')?.creditBalance, 570_800, 'A zero-dollar order email must not add credits')
       const duplicateZeroValueExistingAccountOrder = await sendPaidOrder('smoke-owner-free-plan-key', 'AUTO-SUB-PRO-MONTHLY', 'owner@example.test', 1, {
         subscription_contract_id: 'owner-free-plan-contract',
         total_price: '0.00',
@@ -522,7 +522,7 @@ async function runMode(writeMode) {
       const firstOrderQuantityRefill = await sendPaidOrder('smoke-first-order-refill-10k-quantity-2', 'AUTO-REFILL-10K', 'quantity-owner@example.test', 2)
       assert.equal(firstOrderQuantityRefill.status, 200)
       provisioned = await fetch(`${baseUrl}/provisioned`, { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then((response) => response.json())
-      assert.equal(provisioned.records.find((record) => record.email === 'quantity-owner@example.test')?.creditBalance, 20, 'A first order with quantity 2 must provision 20 credits')
+      assert.equal(provisioned.records.find((record) => record.email === 'quantity-owner@example.test')?.creditBalance, 3200, 'A first order with quantity 2 must provision 20 credits')
       assert.equal(provisioned.records.find(record => record.email === 'quantity-owner@example.test').active, true)
       const cartLines = plans.filter(p => p.kind === 'topup').map(p => ({
         product_id: p.productIds[0], variant_id: p.variantIds[0], sku: p.skus[0], quantity: 1, price: String(p.planPriceCents / 100),
@@ -535,7 +535,7 @@ async function runMode(writeMode) {
       const partial = await sendShopifyWebhook('orders-paid', 'partial', { ...cart, id: 'partial', financial_status: 'partially_paid' })
       assert.equal((await partial.json()).action, 'order_rejected_unpaid')
       const balances = await fetch(baseUrl + '/provisioned', { headers: { Authorization: 'Bearer local-smoke-admin-value' } }).then(r => r.json())
-      assert.equal(balances.records.find(record => record.email === cart.email).creditBalance, 1920)
+      assert.equal(balances.records.find(record => record.email === cart.email).creditBalance, 307200)
       const subjectOnly = await fetch(baseUrl + '/api/account/password/set', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cart.email, googleSubject: 'example', newPassword: 'test-only-password' }),

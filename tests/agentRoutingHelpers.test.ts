@@ -518,7 +518,7 @@ test('Telegram identity replies are verified against the selected agent profile 
   assert.equal(guarded.text, 'I am Marcus Chen, Lead Alpha Hunter (agent id: hn-crypto-lead). I am the Automnia agent selected for this Telegram message.')
 })
 
-test('Telegram model callbacks allow only Swift and Balanced for Starter runtime config', () => {
+test('Telegram model callbacks allow only Swift for Starter runtime config', () => {
   const selectionAllowed = new Function(`
     ${TELEGRAM_AGENT_ROUTING_HELPER}
     return telegramCreditsOnlyModelSelectionAllowed
@@ -526,7 +526,7 @@ test('Telegram model callbacks allow only Swift and Balanced for Starter runtime
 
   const starterConfig = { env: { vars: { AUTOMNIA_CREDITS_ONLY: '1' } } }
   assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-3.8-flash' }), true)
-  assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-4-hydrogen' }), true)
+  assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-4-hydrogen' }), false)
   assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-3.7-flash' }), false)
   assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-4-argon' }), false)
   assert.equal(selectionAllowed(starterConfig, { type: 'select', provider: 'automnia-cloud', model: 'gemini-4-carbon' }), false)
@@ -591,7 +591,7 @@ test('Telegram model menus include the active agent primary and configured fallb
     providerModels[provider] = models
   }
   const config = {
-    env: { vars: {} },
+    env: { vars: { AUTOMNIA_FRONTIER_ALLOWED: '1' } },
     agents: {
       entries: configuredAgents,
       defaults: { models: {} },
@@ -643,7 +643,7 @@ test('Telegram Automnia model detection does not leak a regex flag as a variable
   assert.equal(isAutomniaCreditsModel('openai/gpt-5.5'), false)
 })
 
-test('Telegram model menus expose only Swift and Balanced for Starter runtime config', () => {
+test('Telegram model menus expose only Swift for Starter runtime config', () => {
   const restrictModelData = new Function(`
     ${TELEGRAM_AGENT_ROUTING_HELPER}
     return telegramCreditsOnlyModelData
@@ -659,7 +659,6 @@ test('Telegram model menus expose only Swift and Balanced for Starter runtime co
   assert.deepEqual(restricted.providers, ['automnia-cloud'])
   assert.deepEqual(Array.from(restricted.byProvider.get('automnia-cloud') || []), [
     'gemini-3.8-flash',
-    'gemini-4-hydrogen',
   ])
 })
 

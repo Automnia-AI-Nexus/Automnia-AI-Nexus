@@ -44,7 +44,6 @@ export const AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS = [
   AUTOMNIA_SWIFT_MODEL_ID,
 ] as const
 export const AUTOMNIA_CREDITS_MODEL_IDS = [
-  AUTOMNIA_CREDITS_MODEL_ID,
   ...AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS,
 ] as const
 
@@ -88,7 +87,7 @@ export function isAutomniaProModelId(value: unknown) {
 
 export function automniaHostedModelIdsForTier(tier: unknown) {
   return AUTOMNIA_RELAY_MODEL_IDS.filter((modelId) =>
-    (!isAutomniaFrontierModelId(modelId) && !isAutomniaProModelId(modelId)) || isAutomniaFrontierEligibleTier(tier),
+    modelId === AUTOMNIA_SWIFT_MODEL_ID || isAutomniaFrontierEligibleTier(tier),
   )
 }
 
@@ -96,9 +95,9 @@ export const CREDITS_ONLY_MODEL_ACCESS_MESSAGE =
   'Starter Subscription is locked to Automnia credits only. Connect your own provider or choose a provider model after upgrading to a BYOK-eligible tier.'
 
 export const AUTOMNIA_FRONTIER_MODEL_ACCESS_MESSAGE =
-  'Automnia Frontier requires a Pro, Enterprise, or Automnia Frontier entitlement. Choose Automnia Balanced or connect an eligible provider instead.'
+  'Automnia Frontier requires a Pro, Enterprise, or Automnia Frontier entitlement. Choose Automnia Swift or connect an eligible provider instead.'
 export const AUTOMNIA_PRO_MODEL_ACCESS_MESSAGE =
-  'Automnia Pro requires a Pro, Enterprise, or Automnia Frontier entitlement. Choose Automnia Balanced or connect an eligible provider instead.'
+  'Automnia Pro requires a Pro, Enterprise, or Automnia Frontier entitlement. Choose Automnia Swift or connect an eligible provider instead.'
 
 export type CreditsOnlyModelSelection = {
   primary: string

@@ -4,7 +4,7 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 100,
-    "initialTokens": 10000,
+    "initialTokens": 1600000,
     "productIds": [
       "15507599098134"
     ],
@@ -13,14 +13,15 @@
     ],
     "skus": [
       "AUTO-REFILL-10K"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 500,
-    "initialTokens": 50000,
+    "initialTokens": 8000000,
     "productIds": [
       "15507599098134"
     ],
@@ -29,14 +30,15 @@
     ],
     "skus": [
       "AUTO-REFILL-50K"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 1000,
-    "initialTokens": 100000,
+    "initialTokens": 16000000,
     "productIds": [
       "15507599098134"
     ],
@@ -45,14 +47,15 @@
     ],
     "skus": [
       "AUTO-REFILL-100K"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 2500,
-    "initialTokens": 250000,
+    "initialTokens": 40000000,
     "productIds": [
       "15507599098134"
     ],
@@ -61,14 +64,15 @@
     ],
     "skus": [
       "AUTO-REFILL-250K"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 5000,
-    "initialTokens": 500000,
+    "initialTokens": 80000000,
     "productIds": [
       "15507599098134"
     ],
@@ -77,14 +81,15 @@
     ],
     "skus": [
       "AUTO-REFILL-500K"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 10000,
-    "initialTokens": 1000000,
+    "initialTokens": 160000000,
     "productIds": [
       "15507599098134"
     ],
@@ -93,7 +98,8 @@
     ],
     "skus": [
       "AUTO-REFILL-1M"
-    ]
+    ],
+    "meterByCost": true
   },
   {
     "tier": "starter",
@@ -155,7 +161,7 @@
     "kind": "subscription",
     "mode": "hosted_credits",
     "trialDays": 3,
-    "trialTokens": 1000000,
+    "trialTokens": 10000000,
     "initialTokens": 36000000,
     "planPriceCents": 1999,
     "productIds": [

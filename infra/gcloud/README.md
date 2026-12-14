@@ -44,7 +44,7 @@ Chirp 3 using the Cloud Run service identity and project. Deployment enables
 
 ### Token accounting and customer credits
 
-The 72-hour trial grants 1,000,000 actual tokens. Starter and Pro add 36,000 and 50,000 credits after confirmed monthly payments. The v2 tokenBalance field stores thousandths of a credit. Its modelCreditUnits subset uses the global model rates in service/creditMeter.js. Existing balances and separate refill packs keep their raw token value and are used first. Each 4,000 paid credits budget $1 of inference at list prices. The service reserves funds before generation and settles using actual input and total token counts, including reasoning. The usage ledger keeps raw tokensUsed separate from weighted deductions.
+The 72-hour trial grants 10,000 model-metered credits with Automnia Swift. Starter and Pro add 36,000 and 50,000 credits after confirmed monthly payments. The v2 tokenBalance field stores thousandths of a credit. Its modelCreditUnits subset uses the global model rates in service/creditMeter.js. Existing balances keep their original value and are used first. Each 4,000 paid credits budget $1 of inference at list prices. The service reserves funds before generation and settles using actual input and total token counts, including reasoning. The usage ledger keeps raw tokensUsed separate from weighted deductions.
 
 The service accepts old plan maps that used `initialCredits` and old license
 documents that only have `creditBalance`; during the transition those values
