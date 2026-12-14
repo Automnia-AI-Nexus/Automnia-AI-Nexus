@@ -41,7 +41,9 @@ assert.match(scripts['test:ci'] || '', /npm run smoke:release-signing/, 'test:ci
 assert.match(workflowSource, /AUTOMNIA_RELEASE_SIGNING_ENABLED/, 'branch CI must expose an explicit optional evidence-signing switch')
 assert.match(publicReleaseSource, /workflow_dispatch:/, 'public-release CI must support a manual build-only candidate run')
 assert.match(publicReleaseSource, /tags:\s*\n\s*- 'v\*'/, 'dedicated public-release CI must run for version tags')
-assert.match(publicReleaseSource, /publish-updates:\s*[\s\S]*?if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*\}\}/, 'manual candidate runs must never publish customer downloads or update channels')
+assert.match(publicReleaseSource, /publish-updates:[\s\S]*?if:[^\r\n]*github\.event_name\s*==\s*'push'/, 'tag pushes must publish only after every platform installer job succeeds')
+assert.match(publicReleaseSource, /github\.event_name\s*==\s*'workflow_dispatch'[\s\S]*?inputs\.publish_run_id\s*!=\s*''[\s\S]*?inputs\.release_version\s*!=\s*''[\s\S]*?inputs\.platforms\s*==\s*'all'/, 'manual publication must require an explicit successful source run, release version, and all-platform selection')
+assert.match(publicReleaseSource, /run-id:\s*\$\{\{\s*inputs\.publish_run_id\s*\|\|\s*github\.run_id\s*\}\}/, 'manual publication must download the explicitly selected run artifacts')
 const unsignedTag28 = "(github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true')"
 const unsignedTag29 = "(github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true')"
 const unsignedTag30 = "(github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true')"
