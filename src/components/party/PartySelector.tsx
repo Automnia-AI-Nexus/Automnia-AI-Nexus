@@ -1,13 +1,12 @@
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { createAgentActivitySelector } from '../../store/agentActivitySelector'
+import { createAgentActivitySelector, type CardWork } from '../../store/agentActivitySelector'
 import { boundedEditDistance } from '../../utils/searchDistance'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AgentCard } from './AgentCard'
 import { Panel } from '../common/Panel'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentRarity, OpenClawAgent } from '../../types/nexus'
-import { useRuntimeSummaryStatus, type RuntimeStatus } from '../../hooks/useRuntimeStatus'
 import {
   DEFAULT_REGISTRY_PREFERENCES,
   REGISTRY_DISPLAY_OPTIONS,
@@ -33,7 +32,6 @@ const gridClassByMode: Record<AgentDisplayMode, string> = {
 }
 
 const FLOW_GRID_MODES = new Set<AgentDisplayMode>(['grid8', 'grid10'])
-const EXTERNAL_CHANNEL_RUNNING_WINDOW_MS = 90_000
 const SELECT_CHEVRON_STYLE = {
   backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%239aa9a3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")`,
   backgroundRepeat: 'no-repeat',
@@ -45,32 +43,6 @@ function countRenderedGridColumns(element: HTMLElement | null): number {
   const columns = window.getComputedStyle(element).gridTemplateColumns
   if (!columns || columns === 'none') return 1
   return Math.max(1, columns.split(' ').filter(Boolean).length)
-}
-
-function activeExternalChannelAgentIds(status: RuntimeStatus | null): Set<string> {
-  const active = new Set<string>()
-  if (!status) return active
-
-  for (const session of status.sessions || []) {
-    if (session.active && session.agentId) active.add(session.agentId)
-  }
-
-  const newestActivityByAgent = new Map<string, { direction: string; timestamp: string }>()
-  for (const event of status.gateway.activity?.events || []) {
-    if (!event.agentId || newestActivityByAgent.has(event.agentId)) continue
-    newestActivityByAgent.set(event.agentId, event)
-  }
-  const now = Date.now()
-  for (const [agentId, event] of newestActivityByAgent) {
-    const ageMs = now - Date.parse(event.timestamp)
-    // An inbound message starts the external turn. A later outbound message
-    // ends it; a bounded window prevents a missing provider delivery log from
-    // leaving an agent card in the Running state indefinitely.
-    if (event.direction === 'inbound' && Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= EXTERNAL_CHANNEL_RUNNING_WINDOW_MS) {
-      active.add(agentId)
-    }
-  }
-  return active
 }
 
 const RARITY_ORDER: Record<AgentRarity, number> = {
@@ -179,7 +151,7 @@ function scoreAgentForSearch(agent: OpenClawAgent, tokens: string[], expanded: s
   return score
 }
 
-export function PartySelector() {
+export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<string, CardWork> }) {
   const agents = useNexusStore((s) => s.agents)
   const selectedAgentIds = useNexusStore((s) => s.selectedAgentIds)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
@@ -187,10 +159,8 @@ export function PartySelector() {
   const activitySelector = useMemo(() => createAgentActivitySelector(), [])
   const activityStatusByAgent = useNexusStore(activitySelector)
   const activeMission = useNexusStore((s) => s.activeMission)
-  // Agent cards only need the lightweight activity/run summary. Keeping the
-  // full session/config/diagnostics payload out of this high-traffic surface
-  // prevents the registry from waking the expensive runtime status path.
-  const { status: runtimeStatus } = useRuntimeSummaryStatus(15000)
+  const [quickAgentId, setQuickAgentId] = useState<string | null>(null)
+  const drafts = useRef(new Map<string, string>())
   const missionRunning = activeMission?.status === 'running'
   const registryScrollRef = useRef<HTMLDivElement | null>(null)
   const registryGridRef = useRef<HTMLDivElement | null>(null)
@@ -225,10 +195,7 @@ export function PartySelector() {
   const pinnedAgentSet = useMemo(() => new Set(pinnedAgentIds), [pinnedAgentIds])
   const pinnedAgentCount = useMemo(() => agents.filter((agent) => pinnedAgentSet.has(agent.id)).length, [agents, pinnedAgentSet])
   const pinnedOnly = pinnedFilterRequested && pinnedAgentCount > 0
-  const busyAgentSet = useMemo(() => new Set([
-    ...busyAgentIds,
-    ...activeExternalChannelAgentIds(runtimeStatus),
-  ]), [busyAgentIds, runtimeStatus])
+  const busyAgentSet = useMemo(() => new Set(busyAgentIds), [busyAgentIds])
   const searchIndex = useMemo(() => new Map(agents.map((agent) => {
     const haystack = agentSearchText(agent)
     return [agent.id, {
@@ -595,6 +562,10 @@ export function PartySelector() {
                       slotNumber={slotNumber}
                       partyIndex={inParty && slotNumber ? slotNumber - 1 : null}
                       isBusy={busyAgentSet.has(agent.id)}
+                      quickOpen={quickAgentId === agent.id}
+                      onQuickChange={setQuickAgentId}
+                      drafts={drafts}
+                      externalWork={externalWork.get(agent.id)}
                       activityStatus={activityStatusByAgent.get(agent.id)}
                       missionRunning={missionRunning}
                       cardTheme={resolveAgentCardTheme(agent.rarity, { overlayPreset, rarityColorsEnabled })}

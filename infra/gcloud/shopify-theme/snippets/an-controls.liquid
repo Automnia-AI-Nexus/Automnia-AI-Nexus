@@ -9,7 +9,7 @@
  {% for lesson in lessons %}
    {% assign i = forloop.index0 %}
    <li>
-     <a href="#lesson-{{ lesson }}" data-watch="{{ lesson }}">
+     <a href="{{ pages['academy'].url | default: '/pages/academy' }}#lesson-{{ lesson }}" data-watch="{{ lesson }}">
        <span class="lesson-symbol">{% render 'an-icon', name:'play' %}</span>
        <strong>{{ titles[i] }}</strong><span class="runtime">{{ times[i] }}</span>
      </a>

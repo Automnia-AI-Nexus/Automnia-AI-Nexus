@@ -1,3 +1,5 @@
+import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
+import { AgentCardWork, AgentQuickMessage, type QuickMessageProps } from './AgentCardWork'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
@@ -10,7 +12,7 @@ function portraitSrcForAgent(agent: OpenClawAgent) {
   return agentPortraitSrc(agent.id, agent.portrait)
 }
 
-interface AgentCardProps {
+interface AgentCardProps extends QuickMessageProps {
   agent: OpenClawAgent
   isSelected: boolean
   slotNumber?: number | null
@@ -20,11 +22,9 @@ interface AgentCardProps {
   missionRunning?: boolean
   cardTheme: AgentCardTheme
   displayMode?: 'grid8' | 'grid10' | 'list'
-  activityStatus?: {
-    label: string
-    detail: string
-    kind: 'working' | 'queued' | 'approval' | 'reply'
-  }
+  activityStatus?: AgentCardActivityStatus
+  externalWork?: CardWork
+  quickOpen: boolean
   isPinned?: boolean
   onTogglePinned?: (agentId: string) => void
 }
@@ -61,7 +61,7 @@ function useCardTilt(enabled: boolean) {
   return { move, reset }
 }
 
-export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, isPinned = false, onTogglePinned }: AgentCardProps) {
+export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, externalWork, quickOpen, onQuickChange, drafts, isPinned = false, onTogglePinned }: AgentCardProps) {
   const selectAgent = useNexusStore((s) => s.selectAgent)
   const togglePartyMember = useNexusStore((s) => s.togglePartyMember)
   const partyFull = useNexusStore((s) => s.activePartyIds.length >= 6)
@@ -69,10 +69,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null)
 
   const listMode = displayMode === 'list'
-  const busy = isBusy
+  const work = cardWork(activityStatus, isBusy, externalWork)
   const inP = Boolean(inParty)
-  const liveStatusLabel = activityStatus?.label || 'Working'
-  const liveStatusDetail = activityStatus?.detail || `${agent.name} is handling an active turn.`
   const displaySlot = slotNumber ?? (partyIndex != null ? partyIndex + 1 : 0)
   const portraitSrc = portraitSrcForAgent(agent)
   const showPortrait = Boolean(portraitSrc && failedPortraitSrc !== portraitSrc)
@@ -90,6 +88,11 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
     // party membership is controlled by the explicit Deploy/Remove button.
     if (event.detail > 1) return
     selectAgent(agent.id, { toggle: true })
+  }
+
+  const openQuickMessage = () => {
+    selectAgent(agent.id)
+    onQuickChange(agent.id)
   }
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -142,8 +145,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       data-agent-card-theme={cardTheme}
       data-agent-display-mode={displayMode}
       data-agent-in-party={inP ? 'true' : 'false'}
-      data-agent-running={busy ? 'true' : 'false'}
-      data-agent-activity={activityStatus?.kind || (busy ? 'working' : 'idle')}
+      data-agent-running={work ? 'true' : 'false'}
+      data-agent-activity={work?.kind || 'idle'}
       data-agent-pinned={isPinned ? 'true' : 'false'}
       data-agent-selected={isSelected ? 'true' : 'false'}
       data-agent-model-label={modelDisplay.cardLabel}
@@ -152,12 +155,18 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       role="group"
       tabIndex={0}
       aria-label={`${agent.name}, ${agent.role}. ${modelDisplay.cardLabel}${routeDiffersFromConfigured ? ` active route; configured model is ${configuredModelDisplay.cardLabel}` : ''}. ${isPinned ? 'Pinned favorite.' : ''} ${inP ? `In party slot ${displaySlot}.` : 'Not in party.'} ${isSelected ? 'Selected for Agent Chat.' : 'Not selected for Agent Chat.'}`}
-      draggable={!missionRunning}
+      aria-description="Double-click or press Shift+Enter to send a quick message."
+      aria-keyshortcuts="Shift+Enter"
+      draggable={!missionRunning && !quickOpen}
       onDragStart={handleDragStart}
       onClick={handleCardClick}
+      onDoubleClick={event => {
+        if (!(event.target as Element).closest('button, form')) openQuickMessage()
+      }}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
         event.preventDefault()
+        if (event.key === 'Enter' && event.shiftKey) return openQuickMessage()
         selectAgent(agent.id, { toggle: true })
       }}
       onContextMenu={handleContextMenu}
@@ -206,17 +215,6 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                   <path d="m12 3 2.75 5.58 6.16.9-4.45 4.34 1.05 6.13L12 17.06l-5.51 2.9 1.05-6.14L3.1 9.48l6.15-.9L12 3Z" />
                 </svg>
               </button>
-            )}
-            {busy && (
-              <span
-                className="agent-card-status-pill is-live shrink-0"
-                data-status-kind={activityStatus?.kind || 'working'}
-                title={liveStatusDetail}
-                aria-label={`${agent.name}: ${liveStatusLabel}. ${liveStatusDetail}`}
-              >
-                <span aria-hidden="true" />
-                {liveStatusLabel}
-              </span>
             )}
           </div>
         </div>
@@ -278,57 +276,62 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </div>
         )}
 
-        <div className="agent-card-actions mt-auto grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 border-t border-white/[0.07] pt-3">
-          <button
-            type="button"
-            aria-label={inP ? `Remove ${agent.name} from active party` : `Deploy ${agent.name} to active party`}
-            onClick={(e) => { e.stopPropagation(); togglePartyMember(agent.id) }}
-            disabled={!!missionRunning || (!inP && partyFull)}
-            title={missionRunning ? 'Party locked during active mission' : !inP && partyFull ? 'All six party slots are occupied' : inP ? 'Remove from active party' : 'Add to active party'}
-            className="agent-card-action-primary inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
-          >
-            <span aria-hidden="true" className="agent-card-action-icon">{inP ? '-' : '+'}</span>
-            {inP ? 'Remove' : 'Deploy'}
-          </button>
-          <button
-            type="button"
-            aria-label={`Chat with ${agent.name}`}
-            title="Open Command Console"
-            onClick={(event) => {
-              event.stopPropagation()
-              selectAgent(agent.id)
-              window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
-            }}
-            className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
-          >
-            Chat
-          </button>
-          {!listMode ? (
+        {work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
+        {quickOpen ? (
+          <AgentQuickMessage id={agent.id} name={agent.name} drafts={drafts} onQuickChange={onQuickChange} />
+        ) : (
+          <div className="agent-card-actions mt-auto grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 border-t border-white/[0.07] pt-3">
             <button
               type="button"
-              aria-label={`Edit ${agent.name}`}
-              onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
-              className="agent-card-action-secondary inline-flex items-center justify-center border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
-              title="Configure agent"
+              aria-label={inP ? `Remove ${agent.name} from active party` : `Deploy ${agent.name} to active party`}
+              onClick={(e) => { e.stopPropagation(); togglePartyMember(agent.id) }}
+              disabled={!!missionRunning || (!inP && partyFull)}
+              title={missionRunning ? 'Party locked during active mission' : !inP && partyFull ? 'All six party slots are occupied' : inP ? 'Remove from active party' : 'Add to active party'}
+              className="agent-card-action-primary inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
             >
-              Edit
+              <span aria-hidden="true" className="agent-card-action-icon">{inP ? '-' : '+'}</span>
+              {inP ? 'Remove' : 'Deploy'}
             </button>
-          ) : (
             <button
               type="button"
-              aria-label={`Edit ${agent.name}`}
-              title={`Edit ${agent.name}`}
-              onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
-              className="agent-card-list-edit agent-card-action-secondary inline-flex items-center justify-center gap-1.5 border px-2.5 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
+              aria-label={`Chat with ${agent.name}`}
+              title="Open Command Console"
+              onClick={(event) => {
+                event.stopPropagation()
+                selectAgent(agent.id)
+                window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
+              }}
+              className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
             >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
-                <path d="m4 16.5-.8 3.3 3.3-.8L17.9 7.6a2.3 2.3 0 0 0-3.3-3.3L4 16.5Z" />
-                <path d="m13.5 5.5 5 5" />
-              </svg>
-              <span>Edit</span>
+              Chat
             </button>
-          )}
-        </div>
+            {!listMode ? (
+              <button
+                type="button"
+                aria-label={`Edit ${agent.name}`}
+                onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
+                className="agent-card-action-secondary inline-flex items-center justify-center border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
+                title="Configure agent"
+              >
+                Edit
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Edit ${agent.name}`}
+                title={`Edit ${agent.name}`}
+                onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
+                className="agent-card-list-edit agent-card-action-secondary inline-flex items-center justify-center gap-1.5 border px-2.5 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
+                  <path d="m4 16.5-.8 3.3 3.3-.8L17.9 7.6a2.3 2.3 0 0 0-3.3-3.3L4 16.5Z" />
+                  <path d="m13.5 5.5 5 5" />
+                </svg>
+                <span>Edit</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

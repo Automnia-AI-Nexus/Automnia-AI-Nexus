@@ -1,5 +1,5 @@
 /* global document, getComputedStyle, innerWidth, Event,
-   CustomEvent, KeyboardEvent, HTMLInputElement */
+   CustomEvent, KeyboardEvent, MouseEvent, HTMLInputElement, HTMLTextAreaElement */
 const fs = require('node:fs')
 const path = require('node:path')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -144,6 +144,34 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     await wait(300)
     modes.push(await run(inspectAgentFrame))
     screenshots.push(await capture(label.toLowerCase()))
+    await run(async () => {
+      const pause = () => new Promise(resolve => setTimeout(resolve, 100))
+      const [card, other] = document.querySelectorAll('[data-agent-card]')
+      const dbl = node => node.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }))
+      const summaries = [...document.querySelectorAll('.registry-work')].map(node => node.title)
+      for (const label of ['Telegram · Executing command', 'Cron · Reading file', 'Slack · Thinking']) {
+        if (!summaries.includes(label)) throw new Error('Missing card work ' + label + ' in ' + summaries)
+      }
+      dbl(card.querySelector('button'))
+      await pause()
+      if (document.querySelector('.registry-quick')) throw new Error('Button opened composer')
+      dbl(card)
+      await pause()
+      const field = card.querySelector('.registry-quick input')
+      if (!field || document.activeElement !== field) throw new Error('Quick message missing focus')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Quick message fixture')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      dbl(other)
+      await pause()
+      if (other.querySelector('.registry-quick input').value) throw new Error('Draft crossed agents')
+      dbl(card)
+      await pause()
+      if (card.querySelector('.registry-quick input').value !== 'Quick message fixture') throw new Error('Draft lost')
+      if (card.scrollWidth > card.clientWidth + 1) throw new Error('Quick composer overflow')
+    })
+    screenshots.push(await capture(label.toLowerCase() + '-quick'))
+    await run(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await wait(100)
     if (viewport.label === 'desktop' && label === 'Detailed') {
       const tilt = await run(async () => {
         const card = document.querySelector('[data-agent-card]')
@@ -215,10 +243,21 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
   await wait(200)
   const largeText = await run(inspectAgentFrame)
   screenshots.push(await capture('large-text'))
-  const requestedAgent = await run(() => {
+  const requestedAgent = await run(async () => {
     document.documentElement.dataset.duiTextSize = 'standard'
     const card = document.querySelector('[data-agent-card][data-agent-selected="false"]') || document.querySelector('[data-agent-card]')
     const name = card.querySelector('.agent-card-name').title
+    card.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const field = card.querySelector('.registry-quick input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Direct registry turn')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    const stats = async () => (await fetch('/api/ui-smoke/agent-turn-stream-stats')).json()
+    const before = await stats()
+    card.querySelector('.registry-quick button[type="submit"]').click()
+    await new Promise(resolve => setTimeout(resolve, 900))
+    const after = await stats()
+    if (after.opened !== before.opened + 1 || after.agent !== card.dataset.agentId || card.querySelector('.registry-quick') || card.querySelector('.registry-work-source')?.textContent !== 'Chat') throw new Error('Quick message routing failed ' + JSON.stringify(after))
     card.querySelector('.agent-card-action-chat').click()
     return name
   })
@@ -228,11 +267,42 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     const heights = profiles.map(profile => profile.getBoundingClientRect().height)
     const composer = document.querySelector('.dy-command-textarea')
     const selectedAgent = document.querySelector('.dy-chat-profile[aria-pressed="true"] .dy-chat-profile__name')?.textContent
+    if (!document.querySelector('.dy-chat-workspace')?.textContent.includes('Direct registry turn')) throw new Error('Missing quick message in Agent Chat')
     const typing = Boolean(composer && document.activeElement === composer && profiles.every(profile => profile.dataset.voicePhase === 'idle'))
-    profiles[1]?.click()
     return { ok: profiles.length > 1 && heights.every(height => height > 0) && Math.max(...heights) - Math.min(...heights) < 1 && typing, selectedAgent, typing, heights, count: profiles.length }
   })
   screenshots.push(await capture('chat'))
+  await run(async () => {
+    const until = async predicate => {
+      for (let i = 0; i < 60; i++) {
+        if (predicate()) return
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      throw new Error('Timed out waiting for ' + predicate.toString())
+    }
+    if (!(await fetch('/api/ui-smoke/activity-finish', { method: 'POST' })).ok) throw new Error('Quick turn did not finish')
+    const input = document.querySelector('.dy-command-textarea')
+    await until(() => document.querySelector('.dy-chat-workspace')?.textContent.includes('Fixture completed.'))
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'Ordinary chat turn')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await until(() => document.querySelector('button[aria-label="Send message"]:enabled'))
+    document.querySelector('button[aria-label="Send message"]').click()
+    await until(() => document.querySelector('.dy-chat-workspace')?.textContent.includes('Private streaming answer continued'))
+    const { agent } = await (await fetch('/api/ui-smoke/agent-turn-stream-stats')).json()
+    document.querySelector('#nexus-nav-agents').click()
+    const card = () => document.querySelector('[data-agent-card][data-agent-id="' + agent + '"]')
+    await until(() => card()?.dataset.agentActivity === 'reply' && card()?.querySelector('.registry-work-action')?.textContent === 'Writing response')
+    if (card().querySelector('.registry-work-source').textContent !== 'Chat' || card().textContent.includes('Private streaming answer')) throw new Error('Incorrect Agent Chat activity')
+  })
+  screenshots.push(await capture('chat-reply'))
+  await run(async () => {
+    if (!(await fetch('/api/ui-smoke/activity-finish', { method: 'POST' })).ok) throw new Error('Chat turn did not finish')
+    for (let i = 0; i < 40; i++) {
+      if (!document.querySelector('[data-agent-activity="reply"]')) return
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    throw new Error('Reply status remained after final answer')
+  })
   window.destroy()
   return { label: viewport.label, ok: modes.every(mode => mode.ok) && largeText.ok && Object.values(interactions).every(Boolean) && chat.ok && chat.selectedAgent === requestedAgent && chat.count === totalAgents + 1, modes, largeText, interactions, chat, screenshots }
 }

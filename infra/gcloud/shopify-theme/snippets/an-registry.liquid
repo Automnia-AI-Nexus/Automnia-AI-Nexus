@@ -1,0 +1,36 @@
+<section class="registry" aria-labelledby="registry-title">
+  <div class="wrap">
+    <p class="kicker">Agent registry</p>
+    <div class="registry-head">
+      <h2 id="registry-title">Who will you recruit?</h2>
+    </div>
+    <p>Start with a role like these, then choose the skills and permissions your agent needs.</p>
+  </div>
+  {% assign people = 'Elena Vasquez|David Okafor|Marcus Chen|Sarah Cooper|Nina Patel|Amir Williams|Maya Laurent|Jordan Kim|Ethan Brooks|Mateo Ramirez' | split: '|' %}
+  {% assign roles = 'Project lead|Developer|Market analyst|Executive assistant|Researcher|Reliability engineer|Creative producer|Content strategist|QA tester|Transcriptionist' | split: '|' %}
+  {% assign tasks = 'Turn a launch brief into a task list.|Trace a bug and propose a patch.|Compare this week’s prices to last week’s.|Pull deadlines out of meeting notes.|Check a product claim against sources.|Summarize errors in a log file.|Turn an outline into a shot list.|Draft a month of post ideas.|Test a fix and list any regressions.|Turn a recording into speaker notes.' | split: '|' %}
+  <div id="roles">
+    <div class="registry-rail" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Example agents">
+      <div class="registry-track">
+        <ul>
+          {% for person in people %}
+            {% assign index = forloop.index0 %}
+            {% assign portrait = 'an-g-role' | append: index | append: '.webp' %}
+            {% if index == 6 or index == 7 or index == 4 or index == 9 %}
+              {% assign portrait = person | split: ' ' | first | downcase | prepend: 'an-creator-' | append: '.webp' %}
+            {% endif %}
+            <li>
+              <img src="{{ portrait | asset_url }}" alt="" width="320" height="390" loading="lazy" draggable="false">
+              <div>
+                <strong>{{ person }}</strong>
+                <span>{{ roles[index] }}</span>
+                <p>{{ tasks[index] }}</p>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="wrap recruit-link"><a class="text-link" href="#capabilities" data-recruit-demo>Try recruiting an agent {% render 'an-icon' %}</a></div>
+</section>

@@ -47,7 +47,7 @@
     const panels=all('.project',area)
     let current=0, timer, visible=false, cards=[]
     const brief=one('[data-brief]',area)
-    const clear=()=>{ clearInterval(timer);timer=null }
+    const clear=()=>{ cancelAnimationFrame(timer);timer=null }
     const write=(el,txt)=>{
       if(el.textContent!==txt)el.textContent=txt
     }
@@ -59,11 +59,21 @@
       const ink=document.createElement('span')
       ink.className='preview-ink'
       ink.setAttribute('aria-hidden','true')
+      // Keep the whole line laid out so a half-typed word never jumps to the next line.
+      const typed=document.createTextNode('')
+      const rest=document.createElement('span')
+      rest.className='preview-rest'
+      ink.append(typed,rest)
       node.classList.add('typed-preview')
       node.replaceChildren(source,ink)
+      let count=-1
       return t=>{
-        write(ink,text.slice(0,Math.round(text.length*Math.max(0,Math.min(t,1)))))
-        ink.classList.toggle('writing',t>=0&&t<1)
+        const next=Math.floor(text.length*Math.max(0,Math.min(t,1)))
+        if(count===next)return
+        count=next
+        typed.data=text.slice(0,count)
+        rest.textContent=text.slice(count)
+        ink.classList.toggle('writing',count>0&&count<text.length)
       }
     }
     function thread(card,index) {
@@ -71,11 +81,12 @@
       const state=one('.phase',card),log=one('details',card)
       const steps=all('li span',log),progress=one('.work-line',card)
       const artifact=one('.result-file',card)
-      const askTime=one('h3',card).textContent.length*21
-      const answerTime=one('.answer',card).textContent.length*23
-      const working=askTime+4000
+      const askTime=one('h3 .preview-source',card).textContent.length*19
+      const answerTime=one('.answer .preview-source',card).textContent.length*22
+      const stepTime=760
+      const working=askTime+steps.length*stepTime
       const done=working+answerTime
-      let elapsed=index?-index*420:24
+      let elapsed=index?-index*280:24, lastStage, lastPhase
       const draw=(delta)=>{
         const held=reduce.matches||elapsed>=done&&(log.open||log.matches(':focus-within')||card.matches(':hover'))
         if(!held)elapsed+=delta
@@ -83,15 +94,21 @@
         const t=held?done+1:elapsed
         ask(t/askTime)
         reply((t-working)/answerTime)
-        const stage=Math.min(4,Math.floor((t-askTime)/1000))
-        write(state,stage<0?'Briefing':stage<4?'Working':t<done?'Replying':'Complete')
-        card.classList.toggle('responding',t<done)
+        const stage=Math.max(-1,Math.min(steps.length,Math.floor((t-askTime)/stepTime)))
+        const phase=stage<0?'Briefing':stage<steps.length?'Working':t<done?'Writing':'Complete'
         card.classList.toggle('clearing',t>done+9000)
+        if(phase!==lastPhase){
+          lastPhase=phase
+          write(state,phase)
+          card.classList.toggle('responding',t<done)
+          artifact.classList.toggle('ready',t>=done)
+        }
+        if(stage===lastStage)return
+        lastStage=stage
         steps.forEach((el,i)=>{
           el.parentElement.dataset.state=i<stage?'done':i===stage?'active':'queued'
         })
-        write(progress,stage<0?'Reading instructions…':stage<4?steps[stage].textContent:'4 steps complete')
-        artifact.classList.toggle('ready',t>=done)
+        write(progress,stage<0?'Reading instructions…':stage<steps.length?steps[stage].textContent:steps.length+' steps complete')
       }
       log.ontoggle=()=>draw(0)
       return draw
@@ -99,16 +116,20 @@
     function sync(){
       clear()
       let last=performance.now()
-      const tick=()=>{
-        const now=performance.now()
-        cards.forEach(draw=>draw(Math.min(160,now-last)))
+      cards.forEach(draw=>draw(0))
+      if(reduce.matches||!visible||document.hidden)return
+      const tick=now=>{
+        const delta=Math.max(0,Math.min(48,now-last))
+        cards.forEach(draw=>draw(delta))
         last=now
+        timer=requestAnimationFrame(tick)
       }
-      tick()
-      if(!reduce.matches&&visible&&!document.hidden)timer=setInterval(tick,45)
+      timer=requestAnimationFrame(tick)
     }
     function choose(i,agent){
       current=i
+      observer.disconnect()
+      visible=false
       tabs.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)))
       panels.forEach((panel,j)=>panel.hidden=i!==j)
       const panel=panels[i],row=one('.handoff',panel)
@@ -116,6 +137,7 @@
       const focus=list.find(el=>el.dataset.actor===agent)
       if(focus)list.unshift(...list.splice(list.indexOf(focus),1))
       row.append(...list)
+      observer.observe(row)
       list.forEach(el=>{
         const details=one('details',el)
         details.open=false
@@ -134,7 +156,7 @@
       cancelAnimationFrame(jumpFrame)
       panels.forEach(panel=>one('.selected-task',panel)?.classList.remove('selected-task'))
       choose(index,agent)
-      const target=agent?one('.selected-task',area):area
+      const target=(agent&&one('.selected-task',area))||area
       target.focus({preventScroll:true})
       // Let the new row settle before measuring it. On a phone, keep the
       // agent name and prompt below the sticky header even for tall cards.
@@ -144,19 +166,23 @@
         window.scrollTo({top:scrollY+rect.top-inset,behavior:reduce.matches?'instant':'smooth'})
       })
     }
-    all('[data-cast]',root).forEach(button=>button.onclick=()=>{
+    const openAgent=e=>{
+      const button=e.target.closest('[data-cast][data-project]')
+      if(!button||button.closest('[inert]')||!panels[button.dataset.project])return
+      e.preventDefault()
       jump(Number(button.dataset.project),button.dataset.cast)
       track('example_opened',{role:button.dataset.cast})
-    })
+    }
+    document.addEventListener('click',openAgent)
     const store=one('[data-store-example]',root)
     if(store)store.onclick=e=>{e.preventDefault();jump(3)}
-    const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()})
-    observer.observe(area)
+    const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()},{rootMargin:'0px 0px -15% 0px'})
     choose(current)
     reduce.addEventListener('change',sync)
     document.addEventListener('visibilitychange',sync)
     area.closest('.shopify-section')?.addEventListener('shopify:section:unload',()=>{
       clear();observer.disconnect()
+      document.removeEventListener('click',openAgent)
       document.removeEventListener('visibilitychange',sync)
       reduce.removeEventListener('change',sync)
     },{once:true})
@@ -224,6 +250,15 @@
     if(e.target.matches('.academy video,.feature-film video'))all('.academy video,.feature-film video').forEach(v=>{if(v!==e.target)v.pause()})
   },true)
 
+  function forwardLesson(){
+    if(!one('#hero-banner') || !/^#(academy|lesson-\d+)$/.test(location.hash))return
+    const url=new URL(one('[data-academy-link]').href)
+    if(location.hash!=='#academy')url.hash=location.hash
+    location.replace(url)
+  }
+  forwardLesson()
+  window.addEventListener('hashchange',forwardLesson)
+
   function bindAcademy(root){
     const q=sel=>one(sel,root),video=q('video'),list=all('[data-lesson]',root),filters=all('[data-filter]',root),box=q('.lessons')
     const tracks=JSON.parse(q('[data-tracks]').textContent),cover=q('.movie-start'),error=q('[data-error]'),next=q('[data-next]')
@@ -237,6 +272,30 @@
       row.prepend(preview)
     }
     let current,group,sub,category
+    const find=q('[data-find]')
+    q('.chapter-box').open=innerWidth>=991
+    q('.academy-browse').onclick=()=>{
+      const library=q('#lesson-library')
+      library.focus({preventScroll:true})
+      library.scrollIntoView({block:'start',behavior:reduce.matches?'instant':'smooth'})
+    }
+    const labels=new Map(list.map(row=>[row, [row.textContent,row.dataset.group,row.closest('details')?.querySelector('summary')?.textContent].join(' ').toLowerCase()]))
+    function search(){
+      const words=find.value.trim().toLowerCase().split(/\s+/)
+      const hits=group.filter(row=>words.every(w=>labels.get(row).includes(w)))
+      list.forEach(row=>row.hidden=!hits.includes(row))
+      for(const d of series){
+        d.hidden=!all('[data-lesson]',d).some(b=>!b.hidden)
+        if(find.value.trim())d.open=!d.hidden
+        else d.open=d.contains(current)&&!d.hidden
+      }
+      q('[data-total]').textContent=hits.length+(hits.length===1?' lesson':' lessons')
+      q('[data-empty]').hidden=hits.length!==0
+      box.hidden=hits.length===0
+      box.scrollTop=0
+    }
+    find.oninput=search
+    q('[data-clear]').onclick=()=>{filter('All');find.focus()}
     const locate=id=>list.find(b=>b.dataset.lesson===String(id))
     function start(){
       video.controls=true
@@ -273,10 +332,13 @@
     }
     function choose(row,play=false){
       if(!row)return
+      if(row.hidden){find.value='';search()}
       current=row
       list.forEach(b=>b.setAttribute('aria-pressed',String(row===b)))
       const id=row.dataset.lesson,meta=tracks[id],title=one('strong',row).textContent
       selectSeries(row)
+      q('[data-course]').textContent=one('span',row).textContent
+      q('[data-length]').textContent=one('small',row).textContent
       q('.poster-title').textContent=title
       cover.setAttribute('aria-label','Play '+title)
       q('[data-title]').textContent=title;video.setAttribute('aria-label',title)
@@ -295,6 +357,7 @@
         btn.append(stamp,document.createTextNode(text));btn.onclick=()=>{video.currentTime=at;start()};chapters.append(btn)
       }
       reveal(row)
+      if(!play && group.length && location.hash.startsWith('#lesson-') && location.hash!=='#lesson-'+id)history.replaceState(history.state,'','#lesson-'+id)
       if(play){
         start();track('lesson_selected',{lesson:id})
         history.replaceState(history.state,'','#lesson-'+id)
@@ -307,11 +370,10 @@
       const select=q('.topics select')
       select.value=Array.from(select.options).some(o=>o.value===cat)?cat:'All'
 
-      group=list.filter(b=>cat==='All'||cat===b.dataset.group||(cat==='Advanced'&&Number(b.dataset.lesson)>10&&b.dataset.lesson!=="34")||(cat==='Basics'&&(Number(b.dataset.lesson)<=10||b.dataset.lesson==="34"))||(cat==='Scheduling'&&b.dataset.part==='4')||(cat==='Extensions'&&b.dataset.part==='2')||(cat==='Channels'&&b.dataset.part==='3'))
+      group=list.filter(b=>cat==='All'||cat===b.dataset.group||(cat==='Advanced'&&Number(b.dataset.lesson)>10&&!b.dataset.series&&b.dataset.lesson!=="34")||(cat==='Basics'&&(Number(b.dataset.lesson)<=10||b.dataset.lesson==="34"))||(cat==='Scheduling'&&b.dataset.part==='4')||(cat==='Extensions'&&b.dataset.part==='2')||(cat==='Channels'&&b.dataset.part==='3'))
       filters.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===cat)))
-      list.forEach(b=>b.hidden=!group.includes(b))
-      for(const d of series){d.hidden=!all('[data-lesson]',d).some(b=>!b.hidden);d.open=false}
-      box.scrollTop=0
+      find.value=''
+      search()
       if(id||!group.includes(current))choose(locate(id)||group[0])
       else {selectSeries(current);reveal(current)}
     }
@@ -322,6 +384,7 @@
     list.forEach(b=>b.onclick=()=>choose(b,true))
     all('[data-watch]').forEach(b=>b.onclick=e=>{e.preventDefault();filter(locate(b.dataset.watch)?.dataset.group || 'All',b.dataset.watch);choose(current,true);video.scrollIntoView({block:'center',behavior:'instant'})})
     next.onclick=()=>{
+      if(find.value){find.value='';search()}
       const b=current.closest('[data-path]'),n=+current.dataset.part
       if(b&&n<4){
         const row=one('[data-part="'+(n+1)+'"]',b)
@@ -332,8 +395,10 @@
     q('[data-practice]').onclick=()=>{
       video.pause()
       const index=+current.dataset.series,part=+current.dataset.part
-      document.querySelector('#capabilities').dispatchEvent(new CustomEvent('practice-role',{detail:{index,part}}))
+      const practice=new URL(q('.academy-try').href)
+      practice.hash='practice-'+index+'-'+part
       track('practice_started',{lesson:current.dataset.lesson})
+      location.assign(practice)
     }
     for(const b of all('[data-copy]',root))b.onclick=async()=>{
       const text=one('pre',b.parentElement).textContent
@@ -353,7 +418,8 @@
       const pick=list.find(b=>location.hash==='#lesson-'+b.dataset.lesson)
       if(!pick)return false
       filter(pick.dataset.series?'Specialists':'All',pick.dataset.lesson)
-      root.scrollIntoView({block:'start'});return true
+      if(video.getBoundingClientRect().bottom>innerHeight || video.getBoundingClientRect().top<0)video.scrollIntoView({block:'center'})
+      return true
     }
     if(!visit())filter('All')
     window.addEventListener('hashchange',visit)
@@ -378,98 +444,47 @@
     });
   }
   function bindRegistry(section) {
-    const pause = one(".rail-toggle", section);
-    const rows = all(".registry-rail", section).map((rail, index) => ({
-      rail,
-      group: one("ul", rail),
-      direction: index ? -1 : 1,
-      x: 0,
-      width: 0,
-    }));
-    let frame,
-      last,
-      visible = false,
-      stopped = reduce.matches,
-      hover = false;
-    function measure() {
-      rows.forEach((row) => {
-        const width = row.group.getBoundingClientRect().width;
-        if (!width) return;
-        row.x = row.width
-          ? (row.x * width) / row.width
-          : row.direction < 0
-            ? width
-            : 0;
-        row.width = width;
-        row.rail.scrollLeft = row.x;
-      });
+    const rail = one(".registry-rail", section);
+    const track = one(".registry-track", rail);
+    const group = one("ul", track);
+    let motion, drag;
+    function setMotion() {
+      motion?.cancel();
+      motion = null;
+      track.querySelector('ul[aria-hidden="true"]')?.remove();
+      if (reduce.matches || !track.animate) return;
+      const copy = group.cloneNode(true);
+      copy.setAttribute("aria-hidden", "true");
+      track.append(copy);
+      rail.scrollLeft = 0;
+      motion = track.animate(
+        [{ transform: "translateX(0)" }, { transform: "translateX(-50%)" }],
+        { duration: 95000, iterations: Infinity, easing: "linear" }
+      );
     }
-    function move(now) {
-      if (!section.isConnected) return;
-      const delta = last ? Math.min(50, now - last) * 0.028 : 0;
-      rows.forEach((row) => {
-        if (!row.width) return;
-        row.x = (row.x + delta * row.direction + row.width) % row.width;
-        row.rail.scrollLeft = row.x;
-      });
-      last = now;
-      frame = requestAnimationFrame(move);
-    }
-    function update() {
-      cancelAnimationFrame(frame);
-      pause.textContent = stopped ? "Play" : "Pause";
-      pause.setAttribute("aria-label", pause.textContent + " agent list");
-      last = 0;
-      rows.forEach((row) => (row.x = row.rail.scrollLeft));
-      if (visible && !stopped && !hover && section.isConnected)
-        frame = requestAnimationFrame(move);
-    }
-    function stop() {
-      stopped = true;
-      update();
-    }
-    all("[data-step]", section).forEach(
-      (button) =>
-        (button.onclick = () => {
-          stop();
-          rows.forEach(({ rail, group, width, x }) => {
-            const stride = width / group.children.length;
-            rail.scrollLeft =
-              ((Math.round(x / stride) +
-                Number(button.dataset.step) +
-                group.children.length) %
-                group.children.length) *
-              stride;
-          });
-        }),
-    );
-    pause.onclick = () => {
-      stopped = !stopped;
-      update();
+    rail.onscroll = () => {
+      if (!motion || !rail.scrollLeft) return;
+      const offset = rail.scrollLeft;
+      motion.currentTime += offset * 95000 / group.getBoundingClientRect().width;
+      rail.scrollLeft = 0;
+      if (drag) drag.start -= offset;
     };
-    const list = one("#roles", section);
-    list.onmouseenter = () => {
-      hover = true;
-      update();
+    rail.onpointerdown = event => {
+      if (event.button !== 0) return;
+      if (event.pointerType !== "mouse") return;
+      rail.setPointerCapture(event.pointerId);
+      drag = { x: event.clientX, start: rail.scrollLeft };
     };
-    list.onmouseleave = () => {
-      hover = false;
-      update();
+    rail.onpointermove = event => {
+      if (drag) rail.scrollLeft = drag.start + drag.x - event.clientX;
     };
-    list.onpointerdown = list.onkeydown = list.onfocusin = stop;
-    list.onwheel = (e) => {
-      if (e.deltaX) stop();
-    };
-    reduce.addEventListener("change", () => {
-      stopped = reduce.matches;
-      update();
-    });
-    measure();
-    new ResizeObserver(measure).observe(rows[0].group);
-    new IntersectionObserver((entries) => {
-      visible = entries[0].isIntersecting;
-      update();
-    }).observe(list);
+    rail.onlostpointercapture = () => { drag = null; };
+    reduce.addEventListener("change", setMotion);
+    setMotion();
+    section.closest(".shopify-section")?.addEventListener("shopify:section:unload", () => {
+      motion?.cancel();
+      reduce.removeEventListener("change", setMotion);
+    }, { once: true });
   }
 
   function init(parent) {

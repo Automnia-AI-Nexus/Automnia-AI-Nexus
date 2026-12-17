@@ -1,0 +1,36 @@
+<footer id="contacts" class="foot">
+  <div class="wrap">
+    <div class="bottom-nav">
+      <div>
+        {% render 'an-brand' %}
+        <p>AI agents for your desktop.</p>
+      </div>
+      <div>
+        <strong>Product</strong>
+        <a href="{{ routes.root_url }}#product">Meet the agents</a>
+        <a href="{{ routes.root_url }}#capabilities">App tour</a>
+        <a href="{{ routes.root_url }}#automnia-pricing">Compare plans</a>
+        <a href="{{ routes.root_url }}#registry-title">Agent registry</a>
+      </div>
+      <div>
+        <strong>Customers</strong>
+        <a href="{{ pages.downloads.url }}">Downloads</a>
+        <a href="{{ all_products['automnia-credit-refill'].url }}">Refill credits</a>
+        {% if shop.customer_accounts_enabled %}<a href="{{ routes.account_url }}">My account</a>{% endif %}
+      </div>
+      <div>
+        <strong>Help</strong>
+        <a href="{{ pages['academy'].url | default: '/pages/academy' }}">Automnia Academy</a>
+        <a href="{{ routes.root_url }}#faq">Common questions</a>
+        <a href="{{ pages.contact.url }}">Contact support</a>
+        <a href="{{ routes.search_url }}">Search</a>
+      </div>
+    </div>
+    <div class="legal">
+      <span>© {{ 'now' | date: '%Y' }} Automnia</span>
+      {% for policy in shop.policies %}
+        {% if policy != blank %}<a href="{{ policy.url }}">{{ policy.title | escape }}</a>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+</footer>

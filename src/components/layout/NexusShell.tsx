@@ -19,6 +19,7 @@ import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 import type { SettingsSectionId } from '../settings/SettingsPanel'
 import { ActivePartyStrip } from '../party/ActivePartyStrip'
 import { PartySelector } from '../party/PartySelector'
+import { useRegistryWork } from '../../hooks/useRegistryWork'
 import { applyStoredUiSettings } from '../settings/uiSettings'
 import { Button, StatusChip } from '../ui'
 
@@ -213,7 +214,7 @@ export function NexusShell() {
   const agentCount = useNexusStore((s) => s.agents.length)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const activePartyCount = useNexusStore((s) => s.activePartyIds.length)
-  const busyAgentCount = useNexusStore((s) => s.busyAgentIds.length)
+  const busyAgentIds = useNexusStore((s) => s.busyAgentIds)
   const responseCount = useNexusStore((s) => s.agentResponses.length)
   const activeMission = useNexusStore((s) => s.activeMission)
   const isEditorOpen = useNexusStore((s) => s.isEditorOpen)
@@ -254,6 +255,10 @@ export function NexusShell() {
   // lower-powered PCs; polling also pauses when the window is not focused.
   const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
+  const registryWork = useRegistryWork(tab === 'agents', runtimeError ? null : runtimeStatus)
+  const busyAgentCount = tab === 'agents'
+    ? agents.filter(agent => busyAgentIds.includes(agent.id) || registryWork.has(agent.id)).length
+    : busyAgentIds.length
   const gateway = runtimeStatus?.gateway
   const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
   const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
@@ -897,7 +902,7 @@ export function NexusShell() {
           {tab === 'agents' && (
             <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
               <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
-              <div className="agent-registry-pane min-h-0"><StablePartySelector /></div>
+              <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} /></div>
             </div>
           )}
 

@@ -10,6 +10,7 @@ type RuntimeRoutesOptions = {
   getRuntimeStatusPayload: (forcePluginRefresh: boolean) => Promise<Record<string, unknown>>
   getRuntimeSummaryPayload: (forceRefresh: boolean) => Promise<Record<string, unknown>>
   getGatewayActivityFeed: (limit?: number, query?: GatewayChannelHistoryQuery) => Promise<GatewayActivityFeed>
+  getRegistryWork: () => { working: { agentId: string; channel: string; label: string }[]; runningCronAgents: string[] | null }
   isValidAgentId: (agentId: string) => boolean
   runtimeActions: RuntimeActionService
   runtimeStateBackups: RuntimeStateBackupService
@@ -34,7 +35,7 @@ const RuntimeRunAbortSchema = z.object({
 
 const RuntimeActivityQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(48),
-  scope: z.literal('channels').optional(),
+  scope: z.enum(['channels', 'work']).optional(),
   before: z.string().regex(/^[sj]:[1-9]\d{0,14}$/u).optional(),
   channel: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{0,80}$/u).optional(),
   direction: z.enum(['inbound', 'outbound', 'system']).optional(),
@@ -159,6 +160,7 @@ export function registerRuntimeRoutes(app: Express, options: RuntimeRoutesOption
 
     try {
       const { limit, scope, ...query } = parsed.data
+      if (scope === 'work') return apiSuccess(res, options.getRegistryWork())
       return apiSuccess(res, await options.getGatewayActivityFeed(limit, scope === 'channels' ? query : undefined))
     } catch (error) {
       return apiFailure(res, 500, 'runtime_activity_failed', 'Failed to fetch Gateway activity', String(error))

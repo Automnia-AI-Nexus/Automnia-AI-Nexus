@@ -16533,6 +16533,31 @@ function cronJobsCompatibleSource(db: SqliteDatabase) {
   return projections.length ? `(SELECT *, ${projections.join(', ')} FROM cron_jobs)` : 'cron_jobs'
 }
 
+// A job can run in the main session or start before the Gateway observer
+// connects. Read only running owners, independent of the paged schedule list.
+let registryCronCache: { expires: number; agents: string[] | null } | undefined
+function runningCronAgents(): string[] | null {
+  const now = Date.now()
+  if (registryCronCache && registryCronCache.expires > now) return registryCronCache.agents
+  let db: SqliteDatabase | undefined
+  let agents: string[] | null = null
+  try {
+    const file = cronStateDbPath()
+    const { DatabaseSync } = optionalRequire('node:sqlite') as SqliteModule
+    if (DatabaseSync && existsSync(file)) {
+      db = new DatabaseSync(file, { readOnly: true })
+      const rows = db.prepare(`SELECT DISTINCT agent_id FROM ${cronJobsCompatibleSource(db)} WHERE running_at_ms > 0`).all()
+      agents = rows.map(row => cleanCronString(row.agent_id)).filter(Boolean)
+    }
+  } catch {
+    // The renderer can still use live Gateway events and the shared summary.
+  } finally {
+    db?.close?.()
+  }
+  registryCronCache = { expires: now + 1500, agents }
+  return agents
+}
+
 function cleanCronString(value: unknown) {
   return typeof value === 'string' ? value.trim() : ''
 }
@@ -18481,6 +18506,7 @@ const runtimeStateBackupService = createRuntimeStateBackupService({
 
 registerRuntimeRoutes(app, {
   getGatewayActivityFeed,
+  getRegistryWork: () => ({ working: gatewayLogService.channelWork.registry(), runningCronAgents: runningCronAgents() }),
   getRuntimeStatusPayload,
   getRuntimeSummaryPayload,
   isValidAgentId,

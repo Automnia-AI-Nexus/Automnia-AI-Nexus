@@ -1,0 +1,36 @@
+{
+  "sections": {
+    "intro": {
+      "type": "an-intro",
+      "settings": {}
+    },
+    "tour": {
+      "type": "an-tour",
+      "settings": {}
+    },
+    "plans": {
+      "type": "an-plans",
+      "settings": {}
+    },
+    "answers": {
+      "type": "an-answers",
+      "settings": {}
+    },
+    "morning": {
+      "type": "an-morning",
+      "settings": {}
+    },
+    "recruit": {
+      "type": "an-recruit",
+      "settings": {}
+    }
+  },
+  "order": [
+    "intro",
+    "morning",
+    "recruit",
+    "tour",
+    "plans",
+    "answers"
+  ]
+}

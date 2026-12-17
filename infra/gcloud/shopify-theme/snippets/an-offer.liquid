@@ -78,7 +78,7 @@
       {% endfor %}
     </ul>
   {% endunless %}
-  {% if code == 'pro' %}<a class="refund-link" href="{{ pages.contact.url }}">7-day money-back guarantee</a>{% endif %}
+  {% if code == 'starter' or code == 'pro' %}<a class="refund-link" href="{{ pages.contact.url }}">7-day money-back guarantee</a>{% endif %}
   <div class="buy">
     {% if other_plan %}
       <a class="btn" href="{{ routes.cart_url }}">Review plan in cart {% render 'an-icon' %}</a>

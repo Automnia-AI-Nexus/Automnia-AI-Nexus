@@ -313,7 +313,7 @@ function startStaticServer() {
         sendJson(response, 200, { ok: true })
         return
       }
-      if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-finish') {
+      if ((process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') && requestPath === '/api/ui-smoke/activity-finish') {
         if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
           sendJson(response, 503, { ok: false })
           return
@@ -480,6 +480,18 @@ function startStaticServer() {
       }
       if (requestPath === '/api/openclaw/runtime/activity') {
         const scope = requestUrl.searchParams.get('scope')
+        if (scope === 'work') {
+          const registry = process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1'
+          sendJson(response, 200, {
+            working: registry ? [
+              { agentId: 'hn-architect', channel: 'telegram', label: 'Running git status' },
+              { agentId: 'hn-coordinator', channel: 'cron', label: 'Using read' },
+              { agentId: 'hn-crypto-lead', channel: 'slack', label: 'Thinking' },
+            ] : [],
+            runningCronAgents: registry ? ['hn-coordinator'] : [],
+          })
+          return
+        }
         let entries = scope === 'channels' ? gatewayHistory : uiSmokeRuntimeStatus().gateway.logs
         for (const field of ['channel', 'direction']) { const value = requestUrl.searchParams.get(field); if (value) entries = entries.filter(entry => entry[field] === value) }
         const query = requestUrl.searchParams.get('query')?.toLowerCase()
@@ -667,6 +679,7 @@ function startStaticServer() {
       }
       if (requestPath === '/api/openclaw/agent-turn/stream') {
         const requestBody = await readRequestBody(request)
+        if (process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') agentTurnStreamStats.agent = JSON.parse(requestBody).agent
         if (chatModelMenuFixture) {
           const { agent, thinking } = JSON.parse(requestBody)
           chatModelMenuTurn = { agent, thinking }
@@ -717,6 +730,11 @@ function startStaticServer() {
           response.write('event: delta\ndata: {"text":"Partial answer."}\n\n')
           response.write('event: final\ndata: {"ok":true,"reply":"Complete answer from final.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
           response.write('event: delta\ndata: {"text":" Late text must be ignored."}\n\n')
+        } else if (process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') {
+          activityFixtureStream = response
+          response.write('event: delta\ndata: {"text":"Private streaming answer"}\n\n')
+          response.write('event: progress\ndata: {"text":"Working on the answer","transport":"gateway-chat"}\n\n')
+          response.write('event: delta\ndata: {"text":" continued"}\n\n')
         } else if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1') activityFixtureStream = response
         else response.write('event: progress\ndata: {"transport":"gateway-chat","text":"UI smoke keeps this run active so the stop control can render. api_key=sk-ui-smoke-secret-123456 +15555550123 user@example.com","agent":"hn-commander","runId":"ui-smoke-run","liveTokens":true}\n\n')
         const keepAlive = setInterval(() => {
