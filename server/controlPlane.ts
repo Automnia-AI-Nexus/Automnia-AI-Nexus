@@ -2,6 +2,7 @@
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
 import { configureManagedState } from '../electron/managed-state.cjs'
+import { npmVersionCommand, runtimeLayout } from '../electron/runtime-layout.cjs'
 import { createIdempotentShiftService, ShiftCreationRejected, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
@@ -49,6 +50,7 @@ import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
 import { applyToolSurfaceDefaults, fullAccessToolPolicy, isImplicitMainAgentId, mainAgentToolPolicyForAccess, namedAgentToolPolicyForAccess, restrictedToolDefaults, sharedFullAccessConflict, type ToolSearchConfig } from './services/agents/dynamicToolPolicy'
 import { editGatewayCronJob } from './services/runtime/cronJobEdit'
+import { runGatewayCronJob } from './services/runtime/cronJobRun'
 import { removeGeneratedHostedToolAllowlist } from './services/agents/hostedToolPolicy'
 import { registerAgentConfigRoutes } from './routes/agentConfigRoutes'
 import { registerFilesystemRoutes } from './routes/filesystemRoutes'
@@ -349,7 +351,7 @@ const HOME_DIR = process.env.USERPROFILE || process.env.HOME || WORKSPACE_ROOT
 
 function getElectronResourcesPath() {
   const resourcesPath = (process as NodeJS.Process & { resourcesPath?: unknown }).resourcesPath
-  return typeof resourcesPath === 'string' ? resourcesPath : ''
+  return process.env.AUTOMNIA_RESOURCES_PATH || (typeof resourcesPath === 'string' ? resourcesPath : '')
 }
 
 function mutableRecord(value: unknown): Record<string, unknown> {
@@ -894,6 +896,9 @@ function nodeRuntimeCandidatesFromToolchainRoot(root: string) {
 
 function nodeRuntimeToolchainRoots() {
   const electronResourcesPath = getElectronResourcesPath()
+  if (electronResourcesPath && process.env.AUTOMNIA_DESKTOP_SERVER_CHILD === '1' && process.env.AUTOMNIA_BUNDLED_RUNTIME) {
+    return [path.join(electronResourcesPath, 'toolchains', 'node')]
+  }
   return uniqueStrings(
     electronResourcesPath ? path.join(electronResourcesPath, 'toolchains', 'node') : '',
     path.resolve(process.cwd(), '.cache', 'runtime-bundles', 'toolchains', 'node'),
@@ -963,17 +968,6 @@ function windowsCmdShellSpec(command: string, args: string[]) {
     args: ['/d', '/s', '/c', [command, ...args].map(quoteCmdArgument).join(' ')],
     shell: false,
   } as const
-}
-
-function shelllessSpawnSpecForCommand(command: string, args: string[], options: { wrapWindowsPathLookup?: boolean } = {}) {
-  if (
-    process.platform === 'win32' &&
-    (isWindowsCommandScript(command) ||
-      (options.wrapWindowsPathLookup && !path.isAbsolute(command) && !/\.(?:exe|com)$/i.test(command)))
-  ) {
-    return windowsCmdShellSpec(command, args)
-  }
-  return { command, args, shell: false } as const
 }
 
 function openClawSpawnSpecForBin(bin: string, args: string[]) {
@@ -1055,18 +1049,12 @@ function prepareSourceOpenClawVendorIfMissing() {
 }
 
 function openClawExecutableCandidatesForDir(dir: string) {
-  return process.platform === 'win32'
-    ? [
-        path.join(dir, 'openclaw.cmd'),
-        path.join(dir, 'openclaw.mjs'),
-        path.join(dir, 'dist', 'entry.js'),
-        path.join(dir, 'dist', 'entry.mjs'),
-      ]
-    : [
-        path.join(dir, 'openclaw.mjs'),
-        path.join(dir, 'dist', 'entry.js'),
-        path.join(dir, 'dist', 'entry.mjs'),
-      ]
+  return [
+    path.join(dir, 'openclaw.mjs'),
+    path.join(dir, 'dist', 'entry.js'),
+    path.join(dir, 'dist', 'entry.mjs'),
+    ...(process.platform === 'win32' ? [path.join(dir, 'openclaw.cmd')] : []),
+  ]
 }
 
 function sourceReleaseOpenClawBinCandidates() {
@@ -1151,23 +1139,12 @@ function embeddedOpenClawBinCandidates() {
   const sourceVendorCandidates = sourceRootCandidates().flatMap((root) => (
     openClawExecutableCandidatesForDir(path.join(root, 'vendor', 'openclaw'))
   ))
-  const candidates = process.platform === 'win32'
-    ? [
-        path.resolve(process.cwd(), 'vendor', 'openclaw', 'openclaw.cmd'),
-        path.resolve(process.cwd(), 'vendor', 'openclaw', 'openclaw.mjs'),
-        path.resolve(process.cwd(), 'resources', 'openclaw', 'openclaw.cmd'),
-        path.resolve(process.cwd(), 'resources', 'openclaw', 'openclaw.mjs'),
-        ...sourceVendorCandidates,
-        ...resourceCandidates,
-        ...sourceReleaseOpenClawBinCandidates(),
-      ]
-    : [
-        path.resolve(process.cwd(), 'vendor', 'openclaw', 'openclaw.mjs'),
-        path.resolve(process.cwd(), 'resources', 'openclaw', 'openclaw.mjs'),
-        ...sourceVendorCandidates,
-        ...resourceCandidates,
-        ...sourceReleaseOpenClawBinCandidates(),
-      ]
+  const candidates = [
+    ...resourceCandidates,
+    ...sourceVendorCandidates,
+    ...openClawExecutableCandidatesForDir(path.resolve(process.cwd(), 'resources', 'openclaw')),
+    ...sourceReleaseOpenClawBinCandidates(),
+  ]
   return uniqueStrings(...candidates)
 }
 
@@ -5749,13 +5726,12 @@ type AgentRuntimePreflightCheck = {
   detail?: string
 }
 
-function commandCheck(command: string, args: string[], label: string): AgentRuntimePreflightCheck {
-  const spec = shelllessSpawnSpecForCommand(command, args)
-  const result = spawnSync(spec.command, spec.args, {
+function commandCheck(command: string, args: string[], label: string, severity: 'error' | 'warning' = 'error'): AgentRuntimePreflightCheck {
+  const result = spawnSync(command, args, {
     cwd: WORKSPACE_ROOT,
     env: openClawProcessEnv(),
     encoding: 'utf8',
-    shell: spec.shell,
+    shell: false,
     timeout: 5000,
     ...(process.platform === 'win32' ? { windowsHide: true } : {}),
   })
@@ -5773,7 +5749,7 @@ function commandCheck(command: string, args: string[], label: string): AgentRunt
     id: label.toLowerCase(),
     label,
     ok: false,
-    severity: 'error',
+    severity,
     message: `${label} is not available to the agent runtime process.`,
     detail: output || `${command} ${args.join(' ')} failed`,
   }
@@ -5796,9 +5772,12 @@ let cachedAgentToolchainChecks: AgentRuntimePreflightCheck[] | undefined
 
 function agentToolchainChecks() {
   if (cachedAgentToolchainChecks) return cachedAgentToolchainChecks
+  const node = resolveNodeRuntimeExecutable()
+  const npm = npmVersionCommand(node, resolveNpmRuntimeExecutable)
   const checks = [
-    commandCheck(resolveNodeRuntimeExecutable(), ['--version'], 'Node.js'),
-    commandCheck(resolveNpmRuntimeExecutable(), ['--version'], 'npm'),
+    commandCheck(node, ['--version'], 'Node.js'),
+    // Existing agents do not need a package manager to take commands.
+    commandCheck(npm.command, npm.args, 'npm', 'warning'),
   ]
   if (checks.every((check) => check.ok)) cachedAgentToolchainChecks = checks
   return checks
@@ -12599,40 +12578,8 @@ function bundledCodexPluginRootCandidates() {
   ).filter(Boolean)
 }
 
-function codexNativePackageNameForCurrentPlatform() {
-  const arch = process.arch === 'x64' || process.arch === 'arm64' ? process.arch : ''
-  if (!arch) return ''
-  if (process.platform === 'win32') return `codex-win32-${arch}`
-  if (process.platform === 'linux') return `codex-linux-${arch}`
-  if (process.platform === 'darwin') return `codex-darwin-${arch}`
-  return ''
-}
-
-function codexTargetTripleForCurrentPlatform() {
-  if (process.platform === 'win32') return process.arch === 'arm64' ? 'aarch64-pc-windows-msvc' : process.arch === 'x64' ? 'x86_64-pc-windows-msvc' : ''
-  if (process.platform === 'linux') return process.arch === 'arm64' ? 'aarch64-unknown-linux-musl' : process.arch === 'x64' ? 'x86_64-unknown-linux-musl' : ''
-  if (process.platform === 'darwin') return process.arch === 'arm64' ? 'aarch64-apple-darwin' : process.arch === 'x64' ? 'x86_64-apple-darwin' : ''
-  return ''
-}
-
-function bundledCodexNativeBinaryPath(root: string) {
-  const packageName = codexNativePackageNameForCurrentPlatform()
-  const targetTriple = codexTargetTripleForCurrentPlatform()
-  if (!packageName || !targetTriple) return ''
-  return path.join(
-    root,
-    'node_modules',
-    '@openai',
-    packageName,
-    'vendor',
-    targetTriple,
-    'bin',
-    process.platform === 'win32' ? 'codex.exe' : 'codex',
-  )
-}
-
 function bundledCodexNativeBinaryIsUsable(root: string) {
-  const binaryPath = bundledCodexNativeBinaryPath(root)
+  const binaryPath = path.join(root, runtimeLayout().codexBinary)
   if (!binaryPath || !existsSync(binaryPath)) return false
   if (process.platform === 'win32') return true
   try {
@@ -12645,10 +12592,8 @@ function bundledCodexNativeBinaryIsUsable(root: string) {
 }
 
 function bundledCodexPluginSupportsCurrentPlatform(root: string) {
-  const packageName = codexNativePackageNameForCurrentPlatform()
-  if (!packageName) return false
   return existsSync(path.join(root, 'node_modules', '@openai', 'codex', 'package.json')) &&
-    existsSync(path.join(root, 'node_modules', '@openai', packageName, 'package.json')) &&
+    existsSync(path.join(root, runtimeLayout().codexPackage, 'package.json')) &&
     bundledCodexNativeBinaryIsUsable(root)
 }
 
@@ -19875,6 +19820,13 @@ registerShiftRoutes(app, {
   isValidAgentId,
   listActiveCronJobViews,
   editCronJob: async (id, edit) => editGatewayCronJob((await gatewayChatService.ensureClient()).client, id, edit),
+  runCronJob: async id => {
+    try {
+      return await runGatewayCronJob((await gatewayChatService.ensureClient()).client, id)
+    } catch (error) {
+      throw new Error(redactSensitiveText(error instanceof Error ? error.message : String(error)).slice(0, 600))
+    }
+  },
   readCronRunHistory: async cronId => {
     const client = getGatewayDiagnosticsClient()
     if (!client) throw new Error('Gateway unavailable')

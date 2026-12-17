@@ -586,12 +586,12 @@ export function HeartbeatSchedulerPanel() {
     setRunningShiftId(shift.id)
     setStatus(`Running cron job ${shift.name} (${shift.agent})...`)
     try {
-      await schedulerApiData<{ shiftId: string; cronId: string; status: string }>('/api/shifts/run', {
+      const result = await schedulerApiData<{ shiftId: string; cronId: string; status: string }>('/api/shifts/run', {
         method: 'POST',
         body: { shiftId: shift.id },
         timeoutMs: 125_000,
       }, 'Failed to run cron job.')
-      setStatus(`Completed immediate run for ${shift.name} (${shift.agent}).`)
+      setStatus(result.status === 'completed' ? `Completed immediate run for ${shift.name} (${shift.agent}).` : `Queued ${shift.name} (${shift.agent}).`)
       await refreshShifts()
     } catch (error) {
       setStatus(`Run failed: ${schedulerErrorMessage(error)}`)

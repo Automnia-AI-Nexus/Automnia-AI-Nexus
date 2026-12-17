@@ -1418,6 +1418,7 @@ async function main() {
   patchAutomniaTelegramHostedRetryDist(distRoot)
   applyOpenClawFullAccessPrompt(distRoot)
   require('./lib/openclaw-automnia-cron.cjs').applyAutomniaCronManagement(distRoot)
+  require('./lib/openclaw-automnia-cron-models.cjs').applyAutomniaCronModels(distRoot)
   ensureGoogleGemini4Models()
 
   // Keep package preparation incremental. At runtime, stale or missing

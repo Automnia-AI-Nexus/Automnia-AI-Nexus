@@ -265,7 +265,7 @@ assert.match(
 )
 assert.match(
   serverControlPlane,
-  /commandCheck\(resolveNodeRuntimeExecutable\(\), \['--version'\], 'Node\.js'\)[\s\S]*commandCheck\(resolveNpmRuntimeExecutable\(\), \['--version'\], 'npm'\)/,
+  /const node = resolveNodeRuntimeExecutable\(\)[\s\S]*npmVersionCommand\(node, resolveNpmRuntimeExecutable\)[\s\S]*commandCheck\(node, \['--version'\], 'Node\.js'\)[\s\S]*commandCheck\(npm.command, npm.args, 'npm', 'warning'\)/,
   'agent preflight must validate Automnia bundled Node and npm rather than requiring a user-installed toolchain',
 )
 assert.match(

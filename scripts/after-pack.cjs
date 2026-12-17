@@ -1,6 +1,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
+const { Arch } = require('builder-util')
+const { runtimeLayout } = require('../electron/runtime-layout.cjs')
+const { verifyBundledTools } = require('./lib/verify-bundled-tools.cjs')
 const { extractFile } = require('@electron/asar')
 const { brandWindowsExecutable } = require('./lib/windows-app-branding.cjs')
 
@@ -215,16 +218,26 @@ function copyBundledExtensionSkills(root, resourcesDir) {
   }
 }
 
-function copyBundledNodeToolchain(root, resourcesDir) {
+function copyBundledNodeToolchain(root, resourcesDir, layout) {
   const source = path.join(root, '.cache', 'runtime-bundles', 'toolchains', 'node')
   const target = path.join(resourcesDir, 'toolchains', 'node')
   if (!fs.existsSync(source)) {
     throw new Error(`[afterPack] Missing bundled Node/npm toolchain at ${source}; run npm run prepare:runtime-bundles first.`)
   }
 
-  copyDirectorySync(source, target, 'Node/npm toolchain')
+  const version = (process.env.AUTOMNIA_BUNDLED_NODE_VERSION || 'v24.22.1').trim().replace(/^node-/, '')
+  if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid bundled Node version')
+  const name = 'node-' + version + '-' + layout.nodeSuffix
+  const dir = path.join(target, name)
+  copyDirectorySync(path.join(source, name), dir, 'Node/npm toolchain')
   normalizeUnixNodeShims(target)
+  for (const file of [layout.node, layout.npm, layout.npmCli]) {
+    const artifact = path.join(dir, file)
+    if (!fs.statSync(artifact).isFile()) throw new Error('Incomplete packaged runtime at ' + artifact)
+    if (file !== layout.npmCli && process.platform !== 'win32') fs.accessSync(artifact, fs.constants.X_OK)
+  }
   console.log(`[afterPack] bundled Node/npm toolchain -> ${target}`)
+  return dir
 }
 
 function normalizeUnixNodeShims(root) {
@@ -267,7 +280,7 @@ function normalizeUnixNodeShims(root) {
   }
 }
 
-function copyBundledCodexPlugin(root, resourcesDir) {
+function copyBundledCodexPlugin(root, resourcesDir, layout) {
   const source = path.join(root, '.cache', 'runtime-bundles', 'openclaw-codex', 'codex')
   const target = path.join(resourcesDir, 'openclaw', 'dist', 'extensions', 'codex')
   const required = [
@@ -275,6 +288,9 @@ function copyBundledCodexPlugin(root, resourcesDir) {
     path.join(source, 'openclaw.plugin.json'),
     path.join(source, 'dist', 'index.js'),
     path.join(source, 'node_modules', '@openai', 'codex', 'package.json'),
+    path.join(source, 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+    path.join(source, layout.codexPackage, 'package.json'),
+    path.join(source, layout.codexBinary),
   ]
   const missing = required.find((filePath) => !fs.existsSync(filePath))
   if (missing) {
@@ -282,6 +298,9 @@ function copyBundledCodexPlugin(root, resourcesDir) {
   }
 
   copyDirectorySync(source, target, 'Codex plugin')
+  const binary = path.join(target, layout.codexBinary)
+  if (!fs.statSync(binary).isFile()) throw new Error('Missing packaged Codex executable at ' + binary)
+  if (process.platform !== 'win32') fs.chmodSync(binary, 0o755)
   console.log(`[afterPack] bundled Codex plugin -> ${target}`)
 }
 
@@ -326,9 +345,13 @@ module.exports = async function afterPack(context) {
   copyDirectorySync(source, target, 'OpenClaw node_modules')
   copyDirectorySync(docsSource, docsTarget, 'OpenClaw docs templates')
   copyBundledExtensionSkills(root, resourcesDir)
-  copyBundledNodeToolchain(root, resourcesDir)
-  copyBundledCodexPlugin(root, resourcesDir)
+  const layout = runtimeLayout(context.electronPlatformName, Arch[context.arch])
+  const nodeDir = copyBundledNodeToolchain(root, resourcesDir, layout)
+  copyBundledCodexPlugin(root, resourcesDir, layout)
   validateBundledOpenClawRuntime(resourcesDir)
+  if (context.electronPlatformName === process.platform && Arch[context.arch] === process.arch) {
+    verifyBundledTools(resourcesDir, nodeDir)
+  }
   validatePackagedElectronDependencies(resourcesDir)
   validateEmbeddedUpdateTrustConfig(resourcesDir)
 

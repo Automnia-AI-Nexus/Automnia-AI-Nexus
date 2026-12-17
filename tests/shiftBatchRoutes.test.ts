@@ -12,6 +12,42 @@ import {
   registerShiftRoutes,
 } from '../server/routes/shiftRoutes'
 import type { RuntimeCronJobSummary, Shift, StartShiftPayload } from '../server/shiftContracts'
+import { runGatewayCronJob } from '../server/services/runtime/cronJobRun'
+
+test('manual runs force one early occurrence and distinguish queued, completed and failed responses', async () => {
+  const shift: Shift = { id: 'registered-shift', cronId: 'cron-registered', name: 'Report', agent: 'a', every: '1h', durationMinutes: 60, message: 'Report', startedAt: new Date().toISOString(), endsAt: null }
+  const job: RuntimeCronJobSummary = { ...shift, source: 'openclaw', status: 'active', nextRunAt: new Date(Date.now() + 36e5).toISOString() }
+  const before = structuredClone(job)
+  const replies = [
+    { ok: true, enqueued: true, runId: 'queued' },
+    { ok: true, enqueued: true, runId: 'done', run: { status: 'ok', completionStatus: 'succeeded' } },
+    { ok: true, ran: false, reason: 'already-running' },
+    { ok: true, enqueued: true, runId: 'failed', run: { status: 'error', error: 'Hosted credits unavailable' } },
+  ]
+  let calls = 0
+  await withShiftTestServer({
+    extraListedJobs: [job],
+    runCronJob: id => runGatewayCronJob({ request: async (method, params) => {
+      assert.equal(method, 'cron.run')
+      assert.deepEqual(params, { id: job.cronId, mode: 'force', waitTimeoutMs: 8000 })
+      return replies[calls++]
+    } }, id),
+  }, async (base, { openClawCalls }) => {
+    const trigger = async (shiftId = 'cron:cron-registered') => (await fetch(base + '/api/shifts/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId }),
+    })).json()
+    assert.equal((await trigger()).data.status, 'queued')
+    assert.equal((await trigger()).data.status, 'completed')
+    assert.match((await trigger()).error.message, /already/)
+    assert.match((await trigger()).error.message, /credits unavailable/)
+    assert.equal((await trigger('cron:missing')).ok, false)
+    assert.deepEqual(job, before)
+    job.status = 'paused'
+    assert.equal((await trigger()).ok, false)
+    assert.equal(calls, 4)
+    assert.deepEqual(openClawCalls, [])
+  })
+})
 
 test('calendar creation accepts dates beyond the shift window and validates recurring time zones', async () => {
   await withShiftTestServer({}, async (base, state) => {
@@ -40,6 +76,7 @@ async function withShiftTestServer<T>(
     onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number } | Promise<{ stdout: string; stderr: string; code: number }>
     onSweep?: () => Promise<unknown>
     readCronRunHistory?: (id: string) => Promise<unknown>
+    runCronJob?: Parameters<typeof registerShiftRoutes>[1]['runCronJob']
     isValidAgentId?: (agentId: string) => boolean
   },
   run: (baseUrl: string, state: { created: Shift[]; attempted: string[]; inputs: StartShiftPayload[]; openClawCalls: string[][] }) => Promise<T>,
@@ -92,6 +129,7 @@ async function withShiftTestServer<T>(
       ],
     }),
     readCronRunHistory: overrides.readCronRunHistory,
+    runCronJob: overrides.runCronJob ?? (async () => { throw new Error('Unexpected cron run') }),
     mergeHeartbeatRuntimeDefaults: (base, patch) => ({ ...base, ...(patch || {}) }),
     readHeartbeatRuntimeDefaults: async () => ({
       model: 'fixture/model',

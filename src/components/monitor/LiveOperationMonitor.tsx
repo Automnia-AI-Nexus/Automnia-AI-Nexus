@@ -835,8 +835,8 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
     setActionError('')
     setRuntimeNotice(`Running ${job.name}…`)
     try {
-      await runCronShift(job.id)
-      setRuntimeNotice(`Finished scheduled run ${job.name}.`)
+      const result = await runCronShift(job.id)
+      setRuntimeNotice(result.status === 'completed' ? `Finished scheduled run ${job.name}.` : `Queued ${job.name}. Check Details for the result.`)
     } catch (runError) {
       setRuntimeNotice('')
       setActionError(runError instanceof Error ? runError.message : 'The scheduled run could not be started.')

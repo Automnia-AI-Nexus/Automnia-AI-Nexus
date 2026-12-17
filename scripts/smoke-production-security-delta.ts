@@ -29,7 +29,7 @@ assert.match(electronMain, /bootstrap-control-center-session/, 'Electron must ex
 assert.match(oauthCallbackService, /server\.listen\(openAiCodexCallbackPort, '127\.0\.0\.1'/, 'OAuth callback listeners must remain loopback-only')
 assert.match(client, /readAuthToken/, 'canonical API client must use shared persistent token storage')
 assert.match(electronMain, /SHASUMS256\.txt/, 'managed Node fallback must fetch Node checksums')
-assert.match(electronMain, /sha256File\(zipPath\)/, 'managed Node fallback must hash the downloaded archive')
+assert.match(electronMain, /sha256File\(archive\)/, 'managed Node fallback must hash the downloaded archive')
 assert.match(runtimeDownloadSecurity, /parsed\.protocol !== 'https:'/, 'runtime download helper must enforce HTTPS')
 assert.match(runtimeDownloadSecurity, /untrusted host/, 'runtime download helper must enforce a hostname allowlist')
 assert.match(packageJson.scripts?.['test:ci'] || '', /test:unit/, 'CI must execute behavioral unit tests')
