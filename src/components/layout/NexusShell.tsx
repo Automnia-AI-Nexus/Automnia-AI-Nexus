@@ -18,7 +18,6 @@ import { useWorkspaceScroll } from '../../hooks/useWorkspaceScroll'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 import type { SettingsSectionId } from '../settings/SettingsPanel'
 import { ActivePartyStrip } from '../party/ActivePartyStrip'
-import { PartySelector } from '../party/PartySelector'
 import type { CardWork } from '../../store/agentActivitySelector'
 import { applyStoredUiSettings } from '../settings/uiSettings'
 import { Button, StatusChip } from '../ui'
@@ -68,7 +67,7 @@ function recoverableLazyImport<T>(key: string, loader: () => Promise<T>): Promis
 }
 
 const StableActivePartyStrip = memo(ActivePartyStrip)
-const StablePartySelector = memo(PartySelector)
+const StablePartySelector = memo(lazy(() => recoverableLazyImport('party-selector', () => import('../party/PartySelector').then((module) => ({ default: module.PartySelector }))))
 const RegistryWorkReporter = lazy(() => import('../party/RegistryWorkReporter').then((module) => ({ default: module.RegistryWorkReporter })))
 
 // Keep secondary workspaces lazy while chat is the default landing workspace.
@@ -906,7 +905,11 @@ export function NexusShell() {
                 <RegistryWorkReporter enabled summary={runtimeError ? null : runtimeStatus} onWork={setRegistryWork} />
               </Suspense>
               <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
-              <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} /></div>
+              <div className="agent-registry-pane min-h-0">
+                <Suspense fallback={<PanelLoader workspace="agents" />}>
+                  <StablePartySelector externalWork={registryWork} />
+                </Suspense>
+              </div>
             </div>
           )}
 
