@@ -1,9 +1,18 @@
 {% doc %}
   Sample team assignments linked to the matching interactive work.
-  @param {string} team - production, social, finance or support
+  @param {string} team - morning, production, social, events, finance or support
 {% enddoc %}
 {% liquid
   case team
+    when 'morning'
+      assign title = 'morning crew'
+      assign area = 'Store operations'
+      assign brief = 'Your sale starts at noon. Mira checks stock, Leo flags late orders and Iris rewrites the offer around what’s available.'
+      assign project = 3
+      assign lead = 'mira'
+      assign result = 'Before the noon sale'
+      assign output = 'Morning schedule'
+      assign roles = 'Mira|Operations Manager|Check sale inventory|6:30 AM;Leo|Support Responder|Flag delayed orders|7:15 AM;Iris|Content Creator|Revise the noon offer|9:30 AM'
     when 'production'
       assign title = 'production team'
       assign area = 'Video studio'
@@ -22,6 +31,15 @@
       assign result = 'Friday bakery drop'
       assign output = 'Publishing plan'
       assign roles = 'Mira|Analytics Reporter|Compare orders by post|8 AM;Iris|Social Media Strategist|Publish the cake reveal|10 AM;Leo|Support Responder|Review pickup questions|Noon'
+    when 'events'
+      assign title = 'events team'
+      assign area = 'Event planning'
+      assign brief = 'Plan a launch for 80 guests on $4,000. Nia shortlists venues, Ken prices dinner and Sofia drafts the invitations.'
+      assign project = 5
+      assign lead = 'nia'
+      assign result = 'Launch night for 80'
+      assign output = 'Event schedule'
+      assign roles = 'Nia|Venue Scout|Compare venue quotes|1:15 PM;Ken|Budget Analyst|Check catering costs|2:30 PM;Sofia|Invitation Writer|Draft the invitations|4:45 PM'
     when 'finance'
       assign title = 'finance team'
       assign area = 'Business savings'
@@ -65,7 +83,11 @@
           endif
         %}
         <div class="team-line">
-          <img loading="lazy" src="{{ photo | asset_url }}" alt="" width="50" height="50">
+          {% if team == 'events' %}
+            <span class="crew-face face-{{ forloop.index0 }}" aria-hidden="true"></span>
+          {% else %}
+            <img loading="lazy" src="{{ photo | asset_url }}" alt="" width="50" height="50">
+          {% endif %}
           <div><span>{{ parts[0] }} · {{ parts[1] }}</span><b>{{ parts[2] }}</b></div>
           <em>{{ parts[3] }}</em>
         </div>

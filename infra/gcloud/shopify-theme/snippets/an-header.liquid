@@ -10,6 +10,7 @@
       <a href="{{ pages['academy'].url | default: '/pages/academy' }}" data-academy-link{% if page.handle == 'academy' %} aria-current="page"{% endif %}>Academy</a>
       <a href="{{ routes.root_url }}#automnia-pricing">Pricing</a>
       <a href="{{ routes.root_url }}#faq">FAQ</a>
+      <a href="{{ pages.downloads.url | default: '/pages/downloads' }}"{% if page.handle == 'downloads' %} aria-current="page"{% endif %}>Downloads</a>
     {% endcapture %}
     <nav class="desktop" aria-label="Main">{{ links }}</nav>
     <div class="actions">
@@ -20,10 +21,17 @@
       <details class="mobile">
         <summary aria-label="Menu">{% render 'an-icon', name: 'menu' %}</summary>
         <nav aria-label="Mobile">{{ links }}
-          <a href="{{ pages.downloads.url }}">Downloads</a>
           <a href="{{ pages.contact.url }}">Contact support</a>
         </nav>
       </details>
     </div>
   </div>
 </header>
+{% style %}
+  .mast .desktop { gap: clamp(16px, 2vw, 38px); }
+  @media (min-width: 960px) and (max-width: 1099px) {
+    .mast .bar .desktop { display: flex; gap: 1.4vw; }
+    .mast .bar .desktop a { font-size: 14px; }
+    .mast .bar .mobile { display: none; }
+  }
+{% endstyle %}

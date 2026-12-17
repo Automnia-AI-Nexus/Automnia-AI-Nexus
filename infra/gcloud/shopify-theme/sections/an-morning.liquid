@@ -1,36 +1,12 @@
-<div class="studio-deck film-deck" data-deck>
-<div class="studio-track">
-<section class="wrap premiere" id="launch-film" data-slide="Morning crew" aria-labelledby="premiere-title">
- <div class="premiere-copy">
-  <p class="kicker">Store operations</p>
-  <h2 id="premiere-title">Meet your new<br>morning crew.</h2>
-  <p>Mira checks stock, Leo flags late orders and Iris rewrites the noon promotion around what’s available.</p>
-  <a class="text-link" href="#examples" data-store-example>See the store team at work {% render 'an-icon' %}</a>
- </div>
-<div class="feature-film" data-film="launch">
- <video preload="none" controls playsinline width="1440" height="810" poster="{{ 'an-noon.webp' | asset_url }}" aria-label="The rush before noon. Managing a store with Mira, Leo and Iris." src="{{ 'an-noon.mp4' | asset_url }}"></video>
- <div class="seek js-only" role="group" aria-label="Film chapters"><button type="button" data-seek="0" aria-pressed="true"><span>0:00</span> Store</button><button type="button" data-seek="14" aria-pressed="false"><span>0:14</span> Recruit</button><button type="button" data-seek="28" aria-pressed="false"><span>0:28</span> Stock</button><button type="button" data-seek="42" aria-pressed="false"><span>0:42</span> Orders</button><button type="button" data-seek="56" aria-pressed="false"><span>0:56</span> Sale</button><button type="button" data-seek="77" aria-pressed="false"><span>1:17</span> Repeat</button></div></div>
-</section>
-{% render 'an-team-scene', team: 'production' %}
-{% render 'an-team-scene', team: 'social' %}
-<section class="wrap premiere experts" data-slide="Experts" aria-labelledby="experts-title">
- <div class="feature-film">
-  <video controls playsinline preload="none" width="1440" height="810" aria-label="Four specialists plan a launch event" poster="{{ 'an-experts.webp' | asset_url }}" src="{{ 'an-experts.mp4' | asset_url }}"></video>
-  <div class="seek" aria-label="Video chapters">
-   {% assign chapters = 'Brief|Venue|Budget|Invite|Show' | split: '|' %}
-   {% for chapter in chapters %}<button type="button" data-expert-time="{{ forloop.index0 | times: 5 }}"><span>0:{{ forloop.index0 | times: 5 | prepend: '0' | slice: -2, 2 }}</span> {{ chapter }}</button>{% endfor %}
+<div class="studio-deck film-deck" id="team-stories" data-deck>
+  <div class="studio-track">
+    {% render 'an-team-scene', team: 'morning' %}
+    {% render 'an-team-scene', team: 'production' %}
+    {% render 'an-team-scene', team: 'social' %}
+    {% render 'an-team-scene', team: 'events' %}
+    {% render 'an-team-scene', team: 'finance' %}
+    {% render 'an-team-scene', team: 'support' %}
   </div>
- </div>
- <div class="premiere-copy">
-  <p class="kicker">Event planning</p>
-  <h2 id="experts-title">Meet your new<br>events team.</h2>
-  <p>A launch for 80 guests on $4,000. Nia finds a venue, Ken prices dinner and Sofia prepares the invitations.</p>
-  <a class="text-link" href="#examples" data-project="5" data-cast="nia">Explore their work {% render 'an-icon' %}</a>
- </div>
-</section>
-{% render 'an-team-scene', team: 'finance' %}
-{% render 'an-team-scene', team: 'support' %}
-</div>
 </div>
 {% schema %}
 {"name": "Meet your teams", "settings": []}

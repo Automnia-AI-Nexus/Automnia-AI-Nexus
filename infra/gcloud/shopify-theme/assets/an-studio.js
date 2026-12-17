@@ -36,7 +36,6 @@
       if(!deck.classList.contains('film-deck'))button.textContent = slide.dataset.slide
       button.onclick = () => show(i)
       nav.append(button)
-      slide.querySelector('video')?.addEventListener('play',()=>show(i))
       return button
     })
     let paused=false
@@ -59,7 +58,7 @@
       clearTimeout(timer)
       if(paused || !visible || reduced.matches || document.hidden) return
       timer = setTimeout(()=>{
-        if(deck.querySelector('dialog[open], [data-slide] :focus-visible') || [...deck.querySelectorAll('video')].some(v=>!v.paused)) schedule()
+        if(deck.querySelector('dialog[open], [data-slide] :focus-visible')) schedule()
         else show(current+1)
       },deck.id==="specialists"?5200:3000)
     }
@@ -73,7 +72,6 @@
         slide.inert = i !== current
         slide.style.setProperty('--offset',i===current || swapping && i<slides.length-1?'0%':i<current?'-104%':'104%')
         buttons[i].setAttribute('aria-pressed',String(i===current))
-        if(i!==current)slide.querySelector('video')?.pause()
       })
       schedule()
     }
@@ -81,7 +79,7 @@
     deck.addEventListener('pointerdown',()=>clearTimeout(timer))
     ;['pointerup','pointercancel','pointerleave'].forEach(event=>deck.addEventListener(event,schedule))
     deck.addEventListener('click',schedule)
-    deck.addEventListener('touchstart',e=>{start=e.target.closest('video')?null:e.touches[0]}, {passive:true})
+    deck.addEventListener('touchstart',e=>{start=e.touches[0]}, {passive:true})
     deck.addEventListener('touchend',e=>{
       if(!start || deck.querySelector('dialog[open]'))return
       const end=e.changedTouches[0], dx=start.clientX-end.clientX
@@ -90,21 +88,12 @@
     const observer = new IntersectionObserver(([entry])=>{
       if(!visible && entry.isIntersecting && entry.intersectionRatio>=.24)typeTitle(slides[current].querySelector('.premiere-copy h2, .cast-intro h2'))
       visible=entry.isIntersecting && entry.intersectionRatio>=.24
-      if(!visible)deck.querySelector('.experts video')?.pause()
       schedule()
     },{threshold:[0,.24]})
     observer.observe(deck)
     document.addEventListener('visibilitychange',schedule)
     reduced.addEventListener('change',schedule)
   })
-  const film = document.querySelector('.experts video')
-  const chapters = document.querySelectorAll('[data-expert-time]')
-  chapters.forEach(button=>button.onclick=()=>{
-    film.currentTime=Number(button.dataset.expertTime)
-    film.play().catch(()=>{})
-  })
-  film?.addEventListener('timeupdate',()=>chapters.forEach((button,i)=>
-    button.setAttribute('aria-pressed',String(i===Math.min(4,Math.floor(film.currentTime/5))))))
   document.querySelectorAll('[data-dictation]').forEach(panel=>{
     const field=panel.querySelector('textarea'),toggle=panel.querySelector('button')
     const samples=[field.value,'Draft a follow-up for the customer and leave it for review.','Compare the two supplier quotes and show annual savings.']
@@ -112,9 +101,9 @@
     function sync(){
       clearTimeout(timer)
       const active=visible&&!document.hidden&&!paused&&!reduced.matches
-      panel.classList.toggle('is-speaking',active && count<samples[step].length)
       toggle.hidden=reduced.matches
       toggle.textContent=editing?'Replay sample':paused?'Resume':'Pause'
+      toggle.setAttribute('aria-label',editing?'Replay sample dictation':paused?'Resume sample dictation':'Pause sample dictation')
       if(!active)return
       if(count===samples[step].length){
         timer=setTimeout(()=>{step=(step+1)%samples.length;count=0;sync()},2800)
