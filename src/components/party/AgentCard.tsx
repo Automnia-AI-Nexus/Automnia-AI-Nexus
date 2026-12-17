@@ -1,15 +1,12 @@
 import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
-import type { QuickMessageProps } from './AgentCardWork'
+import { AgentCardWork, AgentQuickMessage, type QuickMessageProps } from './AgentCardWork'
 import { AvatarFallback } from '../ui/AvatarFallback'
-import { lazy, memo, Suspense, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
 import { useNexusStore } from '../../store/nexusStore'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentCardTheme } from '../settings/workspaceSettings'
-
-const AgentCardWork = lazy(() => import('./AgentCardWork').then(module => ({ default: module.AgentCardWork })))
-const AgentQuickMessage = lazy(() => import('./AgentCardWork').then(module => ({ default: module.AgentQuickMessage })))
 
 function portraitSrcForAgent(agent: OpenClawAgent) {
   return agentPortraitSrc(agent.id, agent.portrait)
@@ -279,9 +276,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </div>
         )}
 
-        {work && <Suspense fallback={null}><AgentCardWork key={work.source} name={agent.name} work={work} /></Suspense>}
+        {work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
         {quickOpen ? (
-          <Suspense fallback={null}><AgentQuickMessage id={agent.id} name={agent.name} drafts={drafts} onQuickChange={onQuickChange} /></Suspense>
+          <AgentQuickMessage id={agent.id} name={agent.name} drafts={drafts} onQuickChange={onQuickChange} />
         ) : (
           <div className="agent-card-actions mt-auto grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 border-t border-white/[0.07] pt-3">
             <button
