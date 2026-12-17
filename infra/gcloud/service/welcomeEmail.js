@@ -86,7 +86,7 @@ export function buildLicenseEmailHtml(record, context = {}) {
   const heading = context.zeroValueOrder ? 'Your existing license key'
     : context.isAccountUpdate ? 'Your account is updated' : greeting;
   const introduction = record.trialEndsAt && !record.trialConvertedAt && !context.isAccountUpdate
-    ? 'Your Starter trial with ' + trialAllowanceLabel(record) + ' ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 36,000 hosted credits until canceled. Open your private download page to upgrade early with the same email or choose Cancel trial before renewal.'
+    ? 'Your Starter trial with ' + trialAllowanceLabel(record) + ' ends at ' + escapeHtml(record.trialEndsAt.replace('T',' ').replace('.000Z',' UTC')) + '. After that, Starter costs $19.99 per month for 23,400 hosted credits until canceled. Open your private download page to upgrade early with the same email or choose Cancel trial before renewal.'
     : context.zeroValueOrder
     ? 'This $0 order did not add plan access or credits. This message contains the license key for your existing account, which remains available to you.'
     : context.isAccountUpdate

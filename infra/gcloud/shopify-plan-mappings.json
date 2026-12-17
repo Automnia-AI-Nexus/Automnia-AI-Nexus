@@ -3,25 +3,8 @@
     "tier": "credit_refill",
     "mode": "hosted_credits",
     "kind": "topup",
-    "planPriceCents": 100,
-    "initialTokens": 1600000,
-    "productIds": [
-      "15507599098134"
-    ],
-    "variantIds": [
-      "68331972788502"
-    ],
-    "skus": [
-      "AUTO-REFILL-10K"
-    ],
-    "meterByCost": true
-  },
-  {
-    "tier": "credit_refill",
-    "mode": "hosted_credits",
-    "kind": "topup",
     "planPriceCents": 500,
-    "initialTokens": 8000000,
+    "initialTokens": 5200000,
     "productIds": [
       "15507599098134"
     ],
@@ -38,7 +21,7 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 1000,
-    "initialTokens": 16000000,
+    "initialTokens": 10400000,
     "productIds": [
       "15507599098134"
     ],
@@ -55,7 +38,7 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 2500,
-    "initialTokens": 40000000,
+    "initialTokens": 26000000,
     "productIds": [
       "15507599098134"
     ],
@@ -72,7 +55,7 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 5000,
-    "initialTokens": 80000000,
+    "initialTokens": 52000000,
     "productIds": [
       "15507599098134"
     ],
@@ -89,7 +72,7 @@
     "mode": "hosted_credits",
     "kind": "topup",
     "planPriceCents": 10000,
-    "initialTokens": 160000000,
+    "initialTokens": 104000000,
     "productIds": [
       "15507599098134"
     ],
@@ -106,7 +89,7 @@
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 1999,
-    "initialTokens": 36000000,
+    "initialTokens": 23400000,
     "productIds": [
       "15507599032598"
     ],
@@ -125,7 +108,7 @@
     "mode": "hosted_credits",
     "kind": "subscription",
     "planPriceCents": 2999,
-    "initialTokens": 50000000,
+    "initialTokens": 32500000,
     "productIds": [
       "15507599065366"
     ],
@@ -161,8 +144,8 @@
     "kind": "subscription",
     "mode": "hosted_credits",
     "trialDays": 3,
-    "trialTokens": 10000000,
-    "initialTokens": 36000000,
+    "trialTokens": 5000000,
+    "initialTokens": 23400000,
     "planPriceCents": 1999,
     "productIds": [
       "15580631990550"

@@ -9,13 +9,13 @@
     when 'starter'
       assign label = 'Starter'
       assign subtitle = 'For everyday writing, research and reminders.'
-      assign benefits = '36,000 credits per month|Automnia Swift included|Create agents with your own instructions|Schedule repeat tasks and review the files your agents change|Start without an API key' | split: '|'
+      assign benefits = '23,400 credits per month|Automnia Swift included|Create agents with your own instructions|Schedule repeat tasks and review the files your agents change|Start without an API key' | split: '|'
       assign active = true
       assign monthly = true
     when 'pro'
       assign label = 'Pro'
       assign subtitle = 'Run a team across sales, support and operations.'
-      assign benefits = '50,000 credits per month|Everything in Starter, plus more monthly credits|200+ preconfigured specialists|Swift, Balanced, Pro and Frontier models|Use your own supported AI providers|Voice dictation and team workflows|Early access to new Automnia builds as available' | split: '|'
+      assign benefits = '32,500 credits per month|Everything in Starter, plus more monthly credits|200+ preconfigured specialists|Swift, Balanced, Pro and Frontier models|Use your own supported AI providers|Voice dictation and team workflows|Early access to new Automnia builds as available' | split: '|'
       assign monthly = true
     when 'byok'
       assign label = 'Bring your own key'
@@ -25,6 +25,10 @@
       assign label = 'Credit refill'
       assign subtitle = 'Top up an existing Automnia account.'
       assign refill = true
+      if variant.available == false or variant.id == 68331972788502
+        assign variant = item.first_available_variant
+        assign ready = variant.available
+      endif
   endcase
   if monthly
     assign expected_id = '11294179606'
@@ -91,7 +95,7 @@
           <label>Choose an amount
             <select name="id" data-refills>
               {% for pack in item.variants %}
-                {% if pack.available %}
+                {% if pack.available and pack.id != 68331972788502 %}
                   <option value="{{ pack.id }}" data-money="{{ pack.price | money | escape }}" {% if pack.id == variant.id %}selected{% endif %}>
                     {{ pack.price | money }} · {{ pack.title | split: ' - ' | last | split: ' Automnia' | first | escape }} credits
                   </option>

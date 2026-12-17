@@ -530,6 +530,22 @@
     address.searchParams.set("variant", select.value);
     history.replaceState(history.state, "", address);
   });
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href="#starter-trial"],a[href="#automnia-pricing"]');
+    if (!link) return;
+    track("offer_clicked", {
+      offer: link.hash === "#starter-trial" ? "trial" : "plans",
+      source: link.closest("#first-task") ? "sample" : link.closest(".promise") ? "hero" : "store"
+    });
+  });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (form.matches(".buy-form")) {
+      track("plan_submitted", { plan: form.closest("[data-tier]")?.dataset.tier || "other" });
+    } else if (event.submitter?.name === "checkout" && form.closest(".cart-view")) {
+      track("checkout_requested", {});
+    }
+  });
   let pending = false;
   document.addEventListener("submit", async (event) => {
     const form = event.target.closest(".buy-form");
@@ -567,6 +583,7 @@
         track("cart_error", { status: response.status });
         return;
       }
+      track("cart_confirmed", { plan: form.closest("[data-tier]")?.dataset.tier || "other" });
       location.assign(one("a.bag").href);
     } catch {
       one("span", error).textContent =

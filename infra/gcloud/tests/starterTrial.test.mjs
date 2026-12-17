@@ -110,11 +110,11 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   assert.equal(await service.claimHostedRequest(wallet,'demo'),null);
   await release();
   await (await service.claimHostedRequest(wallet,'demo'))();
-  assert.equal(wallet.tokenBalance,10_000_000);
-  assert.equal(wallet.creditBalance,10000);
+  assert.equal(wallet.tokenBalance,5_000_000);
+  assert.equal(wallet.creditBalance,5000);
   assert.equal(wallet.trialEndsAt,end);
   assert.equal(wallet.nextBillingAt,end);
-  assert.equal(wallet.onboarding.initialTokens,10_000_000);
+  assert.equal(wallet.onboarding.initialTokens,5_000_000);
   assert.equal(service.isEntitlementActive(wallet,Date.parse(end)-1),true);
   assert.equal(service.isEntitlementActive(wallet,Date.parse(end)),false);
   assert.equal(await create('702',{...origin,id:'5002',email:'trialuser+again@gmail.com',customer:{id:'20001'}}),'trial_already_used');
@@ -141,7 +141,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
     contracts.set(trialId,contract(order.id,plan));
     contracts.set(replacement,contract(paidOrder.id,monthly));
     await post('orders-paid',{...paidOrder,customer:{id:'99999'}},503);
-    assert.equal(original.tokenBalance,10_000_000);
+    assert.equal(original.tokenBalance,5_000_000);
     assert.equal(await post('orders-paid',paidOrder),'subscription_updated');
     assert.equal(await post('orders-paid',paidOrder),'duplicate_ignored');
     const upgraded=await service.findLicenseBySubscriptionId(replacement);
@@ -156,7 +156,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
     assert.equal(upgraded.licenseKey,key);
     assert.equal(upgraded.tier,tier);
     assert.equal(upgraded.nextBillingAt,future);
-    assert.equal(upgraded.tokenBalance,10_000_000+monthly.initialTokens);
+    assert.equal(upgraded.tokenBalance,5_000_000+monthly.initialTokens);
     assert.equal(service.trialControls(upgraded,{}),'');
     assert.equal(service.isEntitlementActive(upgraded),true);
     assert.equal(await service.claimDueSubscriptionBillingAttempt(upgraded,end),null);
@@ -200,7 +200,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   const page = (offset=0)=>({limit:n=>({get:async()=>({docs:docs.slice(offset,offset+n),size:Math.min(n,docs.length-offset)})}),
     startAfter:doc=>page(doc.id+1)});
   assert.deepEqual(await Array.fromAsync(service.pagedDocuments(page())),docs);
-  const result=await service.deductCredits(wallet,1_000_000,'demo',{input:0,raw:0,paid:10_000_000,rates:[10,10]},0);
+  const result=await service.deductCredits(wallet,500_000,'demo',{input:0,raw:0,paid:5_000_000,rates:[10,10]},0);
   assert.equal(await service.claimHostedRequest(wallet,'demo'),null);
   assert.equal(result.remainingTokens,0);
   assert.equal(await service.claimDueSubscriptionBillingAttempt(wallet,new Date(start+71*hour).toISOString()),null);
@@ -223,8 +223,8 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   assert.equal(await post('orders-paid',paid),'subscription_updated');
   assert.equal(await post('orders-paid',paid),'duplicate_ignored');
   const updated=await service.findLicenseBySubscriptionId('701');
-  assert.equal(updated.tokenBalance,36_000_000);
-  assert.equal(updated.creditBalance,36_000);
+  assert.equal(updated.tokenBalance,23_400_000);
+  assert.equal(updated.creditBalance,23_400);
   assert.equal(updated.licenseKey,wallet.licenseKey);
   assert.equal(service.isEntitlementActive(updated),true);
 });

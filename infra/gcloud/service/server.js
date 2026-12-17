@@ -809,10 +809,10 @@ function legacyTierConfiguration(tierName, itemTitles = '') {
     return { tier: 'credit_pack_topup', mode: 'hosted_credits', initialTokens: 1_000_000, kind: 'topup' };
   }
   if (normalizedTier.includes('cloud') || normalizedTitles.includes('cloud') || normalizedTitles.includes('hosting')) {
-    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 36_000 * TOKENS_PER_CREDIT, kind: 'subscription' };
+    return { tier: 'cloud_starter_subscription', mode: 'hosted_credits', planPriceCents: 1_999, initialTokens: 23_400 * TOKENS_PER_CREDIT, kind: 'subscription' };
   }
   if (normalizedTier.includes('pro') || normalizedTitles.includes('pro')) {
-    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 50_000 * TOKENS_PER_CREDIT, kind: 'subscription', permanentAccess: false };
+    return { tier: 'pro_tier', mode: 'hosted_credits', initialTokens: 32_500 * TOKENS_PER_CREDIT, kind: 'subscription', permanentAccess: false };
   }
   return { tier: 'founding_beta_byok', mode: 'byok', initialTokens: 0, kind: 'license' };
 }
@@ -2160,8 +2160,8 @@ function trialControls(record, query) {
     <h2>Ready to upgrade early?</h2>
     <p>Use the same email at Shopify checkout. Payment starts your monthly plan immediately and replaces the trial renewal. Keep your license key and remaining credits.</p>
     <p>Monthly credits are metered by model, input and output, including reasoning. Refills keep their stated token amounts.</p>
-    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-starter"><strong>Start Starter · $19.99/month</strong><span>36,000 hosted credits</span></a>
-    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-pro"><strong>Upgrade to Pro · $29.99/month</strong><span>50,000 hosted credits</span></a>
+    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-starter"><strong>Start Starter · $19.99/month</strong><span>23,400 hosted credits</span></a>
+    <a class="download" rel="noreferrer" href="https://automnia.app/products/automnia-pro"><strong>Upgrade to Pro · $29.99/month</strong><span>32,500 hosted credits</span></a>
     <details><summary>Cancel trial</summary>
       <p>Cancellation ends trial access now and stops renewal.</p>
       <form action="/download/cancel-trial" method="post">
@@ -3592,7 +3592,7 @@ function licenseEmailMimeMessage(record, context = {}) {
   if (context.trialReminder) {
     const end = new Date(record.trialEndsAt).toUTCString();
     const message = 'Your Automnia Starter trial ends on ' + end +
-      '. Your plan then renews at $19.99 USD per month for 36,000 hosted credits until canceled.';
+      '. Your plan then renews at $19.99 USD per month for 23,400 hosted credits until canceled.';
     const action = 'Open your private page to upgrade early with the same email or cancel before renewal to avoid the charge.';
     return buildLicenseEmailMimeMessage({
       from: 'Automnia AI Nexus <' + emailSender + '>', to,

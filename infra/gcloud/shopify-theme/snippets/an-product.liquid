@@ -13,7 +13,7 @@
       {% if is_refill %}
         <p class="kicker">Existing customers</p>
         <h2>Keep your agents working.</h2>
-        <p>A $5 refill adds 8,000 credits. Credits vary by model and usage. Your balance updates after Shopify confirms payment.</p>
+        <p>A $5 refill adds 5,200 credits. Credits vary by model and usage. Your balance updates after Shopify confirms payment.</p>
         <p>A refill doesn’t start a subscription or include a desktop license.</p>
       {% else %}
         <p class="kicker">Desktop app</p>
@@ -21,7 +21,7 @@
           {% when 'automnia-pro' %}
             <h2>Put a team on the job.</h2>
             <p>Let one agent compare sources, another draft a report and a third check it. Review their work in one place.</p>
-            <p><strong>Included today</strong> · Pick from 200+ specialist agents, connect supported models and APIs, and use priority routing. Each month includes 50,000 hosted credits. External providers may charge separately.</p>
+            <p><strong>Included today</strong> · Pick from 200+ specialist agents, connect supported models and APIs, and use priority routing. Each month includes 32,500 hosted credits. External providers may charge separately.</p>
             <p><strong>As Automnia grows</strong> · Pro includes early access to new features as they become available. Specific releases and dates can change.</p>
           {% when 'automnia-starter', 'starter-3day-175045bb7337f272f646138ef9867adaf047' %}
             <h2>Start with one weekly task.</h2>
@@ -40,4 +40,3 @@
   </div>
 </div>
 {% unless is_refill %}{% render 'an-faq' %}{% endunless %}
-

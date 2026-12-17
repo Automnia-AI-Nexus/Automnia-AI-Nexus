@@ -1,3 +1,6 @@
+{% if product.handle == 'automnia-starter' or product.handle == 'automnia-pro' or product.handle == 'automnia-byok' or product.handle == 'automnia-credit-refill' or product.id == 15580631990550 %}
+  {% render 'an-product' %}
+{% else %}
 {% style %}
   .automnia-dossier-hero {
     position: relative;
@@ -297,7 +300,7 @@
 
 <section class="automnia-dossier-hero" id="ProductDossier-{{ section.id }}">
   <div class="automnia-dossier-shell">
-
+    
     <!-- Top Header -->
     <header class="automnia-dossier-top-header">
       <a href="{{ routes.root_url }}#automnia-pricing" class="automnia-dossier-top-subtitle">← Compare plans</a>
@@ -314,13 +317,13 @@
           {% if is_enterprise_plan %}
             Permanent enterprise access, high hosted capacity, and hands-on support for ambitious agent workflows.
           {% elsif is_pro_plan %}
-            Automnia Pro combines 50,000 hosted credits each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.
+            Automnia Pro combines 32,500 hosted credits each month with every advanced capability, priority routing, and the flexibility to use your own AI providers, models, and APIs.
           {% elsif is_starter_plan %}
-            Start with managed model access and 36,000 hosted credits each month—no provider API key required.
+            Start with managed model access and 23,400 hosted credits each month—no provider API key required.
           {% elsif is_byok_plan %}
             Connect your own supported model provider for permanent, local-first Automnia access with no recurring license fee.
           {% elsif is_refill_plan %}
-            Every $1 adds 10,000 tokens (10 credits). Use your Automnia account email at checkout.
+            Refills start at $5 for 5,200 credits. Use your Automnia account email at checkout.
           {% else %}
             {{ product.description | default: 'A clear way to add Automnia access or capacity to your account.' | strip_html }}
           {% endif %}
@@ -389,7 +392,7 @@
               {% endif %}
             </fieldset>
           {% endif %}
-
+          
           <div class="automnia-dossier-buy-row">
             {% if is_refill_plan %}
             <div class="automnia-qty-picker">
@@ -423,7 +426,7 @@
             <li>White-glove service</li>
             <li>Test the latest features early</li>
           {% elsif is_pro_plan %}
-            <li>50,000 hosted credits each month</li>
+            <li>32,500 hosted credits each month</li>
             <li>Everything in Starter</li>
             <li>All advanced Automnia capabilities</li>
             <li>Access to 200+ specialized agents</li>
@@ -431,7 +434,7 @@
             <li>Bring your own AI providers, models, and APIs</li>
             <li>Early access to new features</li>
           {% elsif is_starter_plan %}
-            <li>36,000 hosted credits each month</li>
+            <li>23,400 hosted credits each month</li>
             <li>Managed Automnia model access</li>
             <li>No provider API key required</li>
             <li>Upgrade or add credits at any time</li>
@@ -459,6 +462,7 @@
   </div>
 </section>
 
+{% endif %}
 {% schema %}
 {
   "name": "Product Entitlement Hero",
@@ -472,6 +476,7 @@
   ]
 }
 {% endschema %}
+{% unless product.handle == 'automnia-starter' or product.handle == 'automnia-pro' or product.handle == 'automnia-byok' or product.handle == 'automnia-credit-refill' or product.id == 15580631990550 %}
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -494,7 +499,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (btn?.disabled) return;
     if (btn) btn.disabled = true;
     const originalText = btn ? btn.innerHTML : 'Add to Cart';
-
+    
     if (btn) {
       btn.innerHTML = '<span>Adding...</span>';
       btn.style.opacity = '0.7';
@@ -544,3 +549,5 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 </script>
+
+{% endunless %}

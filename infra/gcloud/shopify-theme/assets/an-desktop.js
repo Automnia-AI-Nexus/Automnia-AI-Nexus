@@ -837,7 +837,11 @@ function point(){
  clearGuide()
  if(!auto||!allowed()||work||s.free)return
  const key=active()?.[0],el=key&&([...pane.querySelectorAll('[data-k="'+key+'"]')].at(-1))
- if(!key){if(!small.matches)delay=setTimeout(()=>go((idx+1)%rows.length),4400);return}
+ if(!key){
+  if(sample==='chat')delay=setTimeout(()=>reset(6),3600)
+  else if(!small.matches)delay=setTimeout(()=>go((idx+1)%rows.length),4400)
+  return
+ }
  if(!el){
   stop();tip.textContent='Restart this exercise to follow the guide.';return
  }
@@ -925,7 +929,7 @@ rows.forEach((r,i)=>{
  }
  r.addEventListener('toggle',()=>{if(!r.open)return;if(i!==idx){;reset(i)}position()})
 })
-q('[data-skip]').onclick=()=>{auto=!reduced.matches;go((idx+1)%rows.length)}
+q('[data-skip]').onclick=()=>{auto=!reduced.matches;go(sample==='chat'?(idx===6?0:6):(idx+1)%rows.length)}
 play.onclick=()=>{
  if(!active()&&replayRole())return
  if(!active()){auto=true;reset(idx)}
@@ -997,6 +1001,12 @@ small.addEventListener('change',position)
 new ResizeObserver(point).observe(shell)
 q('link',root).onload=point
 if(calendarOnly){reset(0);continue}
+if(sample==='chat'&&!mini&&!reduced.matches){
+ // The price comparison includes a second message that uses the first answer.
+ auto=true
+ reset(6)
+ continue
+}
 if(sample){
  auto=false
  s=state()

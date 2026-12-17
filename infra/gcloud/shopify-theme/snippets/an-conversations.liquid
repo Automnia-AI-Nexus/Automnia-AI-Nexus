@@ -10,6 +10,19 @@
   <p class="kicker">Voice to text</p>
   <h2 id="studio-voice">Speak your next task.</h2>
   <p>Dictate a task or follow-up in Agent Chat. Your words appear as an editable draft, so you can check names, dates and details before you send.</p>
-  <div class="studio-wave" aria-hidden="true"><i style="--h:12%;--d:-0ms"></i><i style="--h:26%;--d:-71ms"></i><i style="--h:14%;--d:-142ms"></i><i style="--h:56%;--d:-213ms"></i><i style="--h:84%;--d:-284ms"></i><i style="--h:62%;--d:-355ms"></i><i style="--h:25%;--d:-426ms"></i><i style="--h:84%;--d:-497ms"></i><i style="--h:93%;--d:-568ms"></i><i style="--h:51%;--d:-639ms"></i><i style="--h:26%;--d:-710ms"></i><i style="--h:49%;--d:-781ms"></i><i style="--h:34%;--d:-852ms"></i><i style="--h:13%;--d:-923ms"></i><i style="--h:18%;--d:-994ms"></i><i style="--h:48%;--d:-1065ms"></i><i style="--h:64%;--d:-1136ms"></i><i style="--h:37%;--d:-1207ms"></i><i style="--h:47%;--d:-1278ms"></i><i style="--h:95%;--d:-1349ms"></i><i style="--h:89%;--d:-1420ms"></i><i style="--h:34%;--d:-1491ms"></i><i style="--h:50%;--d:-1562ms"></i><i style="--h:71%;--d:-1633ms"></i><i style="--h:49%;--d:-1704ms"></i><i style="--h:16%;--d:-1775ms"></i><i style="--h:14%;--d:-1846ms"></i><i style="--h:29%;--d:-1917ms"></i><i style="--h:41%;--d:-1988ms"></i><i style="--h:16%;--d:-2059ms"></i><i style="--h:59%;--d:-2130ms"></i><i style="--h:93%;--d:-2201ms"></i><i style="--h:73%;--d:-2272ms"></i><i style="--h:14%;--d:-2343ms"></i><i style="--h:74%;--d:-2414ms"></i><i style="--h:87%;--d:-2485ms"></i><i style="--h:51%;--d:-2556ms"></i><i style="--h:18%;--d:-2627ms"></i><i style="--h:33%;--d:-2698ms"></i><i style="--h:18%;--d:-2769ms"></i><i style="--h:20%;--d:-2840ms"></i><i style="--h:20%;--d:-2911ms"></i><i style="--h:58%;--d:-2982ms"></i><i style="--h:78%;--d:-3053ms"></i></div>
+  <div class="voice-sample" data-dictation>
+    <div class="studio-wave" aria-hidden="true">
+      {% assign levels = '10,16,26,42,52,34,22,15,23,47,72,61,36,23,30,52,82,68,43,55,74,97' | split: ',' %}
+      {% for bar in (0..42) %}
+        {% assign distance = bar | minus: 21 | abs %}
+        {% assign index = 21 | minus: distance %}
+        <i style="--h:{{ levels[index] }}%;--d:-{{ distance | times: 91 }}ms"></i>
+      {% endfor %}
+    </div>
+    <div class="voice-draft">
+      <div><span>Sample dictation</span><button type="button" data-voice-toggle hidden>Pause</button></div>
+      <textarea rows="2" maxlength="360" aria-label="Edit the sample voice draft" spellcheck="false">Summarize today’s orders and flag late deliveries.</textarea>
+    </div>
+  </div>
  </section>
 </div>

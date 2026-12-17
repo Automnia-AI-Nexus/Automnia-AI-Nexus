@@ -1,0 +1,52 @@
+/* Desktop showcase and cross-device links */
+#hero-banner .stage{padding-block:clamp(36px,4.5vw,72px) 36px;z-index:1}
+#hero-banner .promise .row{gap:10px}
+#hero-banner .promise .btn{padding:12px 18px;min-height:50px;font-size:15px}
+#hero-banner .promise .note{margin-top:10px;color:#b8ccc9}
+.desktop-showcase{min-width:0}
+.first-desktop{position:relative;text-align:center;margin-top:clamp(26px,2.6vw,40px);font-size:14px;line-height:1.55}
+.first-desktop>a{color:var(--sea);font-weight:650}
+.first-desktop p{margin-top:3px;font-size:13px;color:#bfcbcc}
+.ft-pass,#before-install{position:relative;z-index:1;min-width:0}
+.ft-pass,.ft-tools,#before-install summary{display:flex;align-items:center;gap:10px}
+.ft-tools>*{font-size:13px;font-weight:600;color:var(--sea);text-decoration:none;display:inline-flex;align-items:center}
+.ft-tools>*:hover{background:#ffffff13}
+.ft-pass input{display:block;width:100%;background:#101617;color:#fff;font-size:16px;min-width:0;padding:8px 10px;margin-top:5px;border-radius:9px;border:1px solid #ffffff30;height:44px}
+[data-pass-status]:not(:empty){color:var(--mint);margin-top:8px}
+.ft-pass,#before-install{border-top:1px solid var(--hair);padding:18px 0}
+.ft-pass{flex-wrap:wrap;justify-content:space-between;gap:4px 18px}
+.ft-pass strong,#before-install strong{font-size:17px;letter-spacing:-.025em;font-weight:600}
+.ft-pass p,#before-install p,#before-install a{font-size:14px}
+.ft-pass [data-pass-status]:empty{display:none}
+.ft-pass [data-pass-status]{width:100%}
+.ft-tools{gap:8px;flex-wrap:wrap}
+.ft-tools>*{padding:8px 16px;border:1px solid #ffffff32;border-radius:10px;min-height:44px}
+#before-install{margin-bottom:22px}
+#hero-banner #specialists .cast-intro{border-top:0;padding-top:0}
+#before-install summary{font-weight:600}
+#before-install summary:after{content:"+";color:var(--mint);font-size:22px;margin-left:auto}
+#before-install[open] summary:after{content:"−"}
+#before-install summary span{font-weight:400;color:#b4c5c7;font-size:14px}
+#before-install>div{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin:24px 0}
+#before-install p{margin:5px 0}
+#before-install a{color:var(--sea)}
+.ft-mobile{display:none}
+@media(max-width:899px){
+ #hero-banner .stage{padding-block:32px 26px;gap:24px}
+ #hero-banner .promise .row{justify-content:center}
+ #hero-banner .promise .summary-copy{margin-block:16px 20px}
+ #hero-banner .registry-view{width:100%;max-width:650px}
+ .first-desktop .ft-mobile{display:inline-flex;min-height:40px;align-items:center}
+ .ft-pass{gap:12px}
+ #before-install>div{grid-template-columns:1fr;gap:18px}
+}
+@media(max-width:600px){
+ #hero-banner .stage{padding-top:23px}
+ #hero-banner .promise .kicker{margin-bottom:12px}
+ #hero-banner .promise .btn{padding:9px 11px;min-height:46px;font-size:14px}
+ #hero-banner .promise .summary-copy{font-size:16px}
+ #hero-banner .promise h1{font-size:clamp(42px,11.5vw,56px)}
+ .ft-tools>*{padding-inline:12px}
+ #before-install summary span{display:none}
+}
+@media(max-width:370px){#hero-banner .promise .btn{width:100%}}

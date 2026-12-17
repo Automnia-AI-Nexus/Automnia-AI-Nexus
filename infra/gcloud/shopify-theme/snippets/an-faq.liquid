@@ -5,11 +5,15 @@
     <a class="text-link" href="{{ pages.contact.url }}">Contact support {% render 'an-icon' %}</a>
   </div>
   <div>
+    <details>
+      <summary>Can I try it on my phone without a card?</summary>
+      <p>Yes. <a href="{{ routes.root_url }}#capabilities">Explore the desktop workspace</a> in your browser or <a href="{{ routes.root_url }}#on-desktop">send yourself a link</a>. You can practice with sample data without starting a trial. To run your own agents, install the desktop app on Windows, macOS or Linux.</p>
+    </details>
     {% if cart.currency.iso_code == 'USD' %}
       <details id="trial-details">
         <summary>How does the free trial work?</summary>
-        <p>New customers get 10,000 trial credits to use over 72 hours. You’ll need a card, but checkout is $0. Your setup email includes the deadline and a private download link. Open that link and choose Cancel trial before the deadline to stop renewal. Cancellation ends trial access immediately.</p>
-        <p>Using all 10,000 trial credits pauses hosted AI. It won’t charge you early. If you keep Starter, Shopify bills $19.99 after three days, then monthly until canceled. Your first payment adds 36,000 credits. <a href="{{ pages.contact.url }}">Get billing help</a>.</p>
+        <p>New customers get 5,000 trial credits to use over 72 hours. You’ll need a card, but checkout is $0. Your setup email includes the deadline and a private download link. Open that link and choose Cancel trial before the deadline to stop renewal. Cancellation ends trial access immediately.</p>
+        <p>Using all 5,000 trial credits pauses hosted AI. It won’t charge you early. If you keep Starter, Shopify bills $19.99 after three days, then monthly until canceled. Your first payment adds 23,400 credits. <a href="{{ pages.contact.url }}">Get billing help</a>.</p>
       </details>
     {% endif %}
     <details><summary>Do Starter and Pro both have a money-back guarantee?</summary>

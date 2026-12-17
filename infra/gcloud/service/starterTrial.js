@@ -51,7 +51,7 @@ export async function retireReplacedTrial(record, graphql) {
 // discount, refill, or a missing selling plan must never activate a trial.
 export const starterTrial = Object.freeze({
   tier: 'starter', kind: 'subscription', mode: 'hosted_credits',
-  trialDays: 3, trialTokens: 10_000_000, initialTokens: 36_000_000, planPriceCents: 1999,
+  trialDays: 3, trialTokens: 5_000_000, initialTokens: 23_400_000, planPriceCents: 1999,
   productIds: ['15580631990550'], variantIds: ['68333481230614'],
   sellingPlanIds: ['11368825110'], skus: ['AUTO-SUB-STARTER-TRIAL-3D'],
 });

@@ -5,31 +5,45 @@
   assign names = 'Mira|Leo|Iris|Finn' | split: '|'
   assign roles = 'Business Savings Analyst|Retention Specialist|Email Marketing Strategist|Checkout Optimization Engineer' | split: '|'
 %}
+{{ 'an-first.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'an-first.js' | asset_url }}" defer></script>
 <section id="hero-banner" class="intro" aria-labelledby="intro-title">
   <div class="wrap">
     <div class="stage" id="product">
       <div class="promise">
         <p class="kicker"><i></i>{{ section.settings.label | escape }}</p>
         <h1 id="intro-title">{{ section.settings.heading | escape }}<br><span>{{ section.settings.accent | escape }}</span></h1>
-        <p class="summary-copy">{{ section.settings.description | escape }}</p>
+        <p class="summary-copy" data-brief-copy>{{ section.settings.description | escape }}</p>
         {% capture trial_button %}{% render 'an-trial', placement: 'hero' %}{% endcapture %}
         <div class="row">
-          {% if trial_button != blank %}{{ trial_button }}{% else %}<a href="#automnia-pricing" class="btn">Choose a plan {% render 'an-icon' %}</a>{% endif %}
-          <a class="btn ghost" href="#launch-film">{% render 'an-icon', name: 'play' %} Meet the team</a>
+          <a class="btn" data-first-start href="#capabilities">Try a task free {% render 'an-icon' %}</a>
+          <a class="btn ghost" href="#launch-film">{% render 'an-icon', name: 'play' %} Watch the team</a>
         </div>
-        {% if trial_button != blank %}{% render 'an-trial', placement: 'note' %}{% else %}<p class="note">Starter and Pro include AI. No API key required.</p>{% endif %}
       </div>
-      <div id="agent-demo" class="registry-view">
-        <button class="tilt" type="button" aria-label="Enlarge the Agent Registry">
-          <img width="1860" height="1148" fetchpriority="high" src="{{ 'an-hero.webp' | asset_url }}" alt="Automnia desktop with Mira, Iris and Leo in the active party and four agents in the registry">
-          <span class="shine"></span><span class="magnify">{% render 'an-icon', name:'zoom' %}</span>
-        </button>
-        <dialog class="ui-detail" aria-label="Agent Registry"><button type="button" data-close aria-label="Close preview">×</button><img width="1860" height="1148" loading="lazy" src="{{ 'an-hero.webp' | asset_url }}" alt="Agent Registry with four agents and a three-person team"></dialog>
+      <div class="desktop-showcase">
+        <div id="agent-demo" class="registry-view">
+          <button class="tilt" type="button" aria-label="Enlarge the Agent Registry">
+            <img width="1860" height="1148" fetchpriority="high" src="{{ 'an-hero.webp' | asset_url }}" alt="Automnia desktop with Mira, Iris and Leo in the active party and four agents in the registry">
+            <span class="shine"></span><span class="magnify">{% render 'an-icon', name:'zoom' %}</span>
+          </button>
+          <dialog class="ui-detail" aria-label="Agent Registry"><button type="button" data-close aria-label="Close preview">×</button><img width="1860" height="1148" loading="lazy" src="{{ 'an-hero.webp' | asset_url }}" alt="Agent Registry with four agents and a three-person team"></dialog>
+        </div>
+        <div class="first-desktop">
+          {% if trial_button != blank %}
+            <a href="#starter-trial">Try the desktop app for 3 days</a>
+            <p>Card required. $0 today, then $19.99/month until canceled.</p>
+          {% else %}
+            <a href="#automnia-pricing">Compare desktop plans</a>
+          {% endif %}
+          <p>Windows, macOS and Linux · <a href="#before-install">How setup works</a></p>
+          <a class="ft-mobile" href="#on-desktop">Send this to my computer ↗</a>
+        </div>
       </div>
     </div>
+    {% render 'an-handoff' %}
     <div id="specialists" class="cast js-only studio-deck" data-deck>
      <div class="studio-track">
-     <div data-slide="Agents">
+     <div data-slide="Business">
       <div class="cast-intro"><h2>Create powerful autonomous agents.</h2><a href="#roles">Meet more agents {% render 'an-icon',name:'next' %}</a></div>
       <div class="cast-grid">
         {% assign jobs = 'Find hidden expenses|Win back customers|Launch my email campaign|Recover lost sales' | split: '|' %}
@@ -58,7 +72,7 @@
     {"type":"text","id":"label","label":"Eyebrow","default":"Automnia for desktop"},
     {"type":"text","id":"heading","label":"Headline","default":"Build your own"},
     {"type":"text","id":"accent","label":"Accent","default":"AI team."},
-    {"type":"textarea","id":"description","label":"Description","default":"Tell your agents what you want to accomplish. They can research an idea, build an app, create a video, or run your daily tasks while you sleep."}
+    {"type":"textarea","id":"description","label":"Description","default":"Give one agent your stock report and another your launch email. See what you can sell, then get a draft ready for review."}
   ]
 }
 {% endschema %}

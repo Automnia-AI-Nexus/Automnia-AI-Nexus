@@ -45,11 +45,11 @@
       when 'automnia-starter'
         assign automnia_tier_summary = 'Managed model access for starting your first agents and recurring workflows.'
         assign automnia_price_note = 'PER MONTH'
-        assign automnia_tier_capabilities = '36,000 hosted credits each month|Managed Automnia model access|No provider API key required|Upgrade or add credits at any time|New features and updates' | split: '|'
+        assign automnia_tier_capabilities = '23,400 hosted credits each month|Managed Automnia model access|No provider API key required|Upgrade or add credits at any time|New features and updates' | split: '|'
       when 'automnia-pro'
-        assign automnia_tier_summary = '50,000 hosted credits, advanced capabilities, priority routing, and the flexibility to use your own AI providers, models, and APIs.'
+        assign automnia_tier_summary = '32,500 hosted credits, advanced capabilities, priority routing, and the flexibility to use your own AI providers, models, and APIs.'
         assign automnia_price_note = 'PER MONTH'
-        assign automnia_tier_capabilities = '50,000 hosted credits each month|Everything in Starter|All advanced Automnia capabilities|Access to 200+ specialized agents|Priority routing|Bring your own AI providers, models, and APIs|Early access to new features' | split: '|'
+        assign automnia_tier_capabilities = '32,500 hosted credits each month|Everything in Starter|All advanced Automnia capabilities|Access to 200+ specialized agents|Priority routing|Bring your own AI providers, models, and APIs|Early access to new features' | split: '|'
       when 'automnia-enterprise'
         assign automnia_tier_summary = 'Permanent enterprise access, high hosted capacity, and hands-on support.'
         assign automnia_tier_capabilities = 'Connect your own supported model provider|10,000,000 hosted AI credits included|Permanent Automnia access|24/7 agent support|White-glove service|Early feature access' | split: '|'
@@ -59,7 +59,7 @@
       when 'automnia-credit-refill'
         assign automnia_tier_summary = 'Add hosted credits when your workspace needs more runway.'
         assign automnia_price_note = 'CREDIT PACK'
-        assign automnia_tier_capabilities = '10,000 tokens (10 credits) for every $1|Choose $1, $5, $10, $25, $50, or $100|Available immediately after purchase|Credits are automatically applied to your account' | split: '|'
+        assign automnia_tier_capabilities = '1,040 credits per dollar|Choose $5, $10, $25, $50, or $100|Available immediately after purchase|Credits are automatically applied to your account' | split: '|'
       else
         assign automnia_tier_summary = 'A connected operating path for your Automnia workspace.'
     endcase

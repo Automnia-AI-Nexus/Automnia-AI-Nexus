@@ -20,7 +20,7 @@ included in the sanitized corpus by `npm run publish:knowledge`.
 | `switch-traffic.ps1` | Freezes source writes, performs a final delta migration, re-verifies, moves the permanent domain, and restores the source automatically on failure. |
 | `rollback.ps1` | Freezes the active target, reverse-migrates post-cutover changes, verifies, and moves the domain back. |
 | `configure-domain.ps1` | One-time domain mapping and optional Cloud DNS record setup. |
-| `shopify-plan-mappings.json` | The authoritative product mappings. Monthly grants use 1,000 ledger units per credit. Trial and refill grants count raw tokens. Google Cloud merges purchases by account email into one highest-tier entitlement and canonical license key. |
+| `shopify-plan-mappings.json` | The authoritative product mappings. Monthly grants use 1,000 ledger units per credit. Trial and refill grants use the same model-based rates. Google Cloud merges purchases by account email into one highest-tier entitlement and canonical license key. |
 | `firestore.indexes.json` | The authoritative composite-index contract. It is empty because the current query plan needs no composite index. |
 | `shopify.app.toml.template` | One-time Shopify webhook migration from a project URL to the permanent Automnia URL. |
 | `service/` | Deployable Node 22 Cloud Run service for account activation/sign-in, Google linking, license activation, Shopify webhooks, credits, Vertex AI relay, authenticated Agent Search answers, and authenticated Google Cloud Speech-to-Text requests. |
@@ -44,7 +44,7 @@ Chirp 3 using the Cloud Run service identity and project. Deployment enables
 
 ### Token accounting and customer credits
 
-The 72-hour trial grants 10,000 model-metered credits with Automnia Swift. Starter and Pro add 36,000 and 50,000 credits after confirmed monthly payments. The v2 tokenBalance field stores thousandths of a credit. Its modelCreditUnits subset uses the global model rates in service/creditMeter.js. Existing balances keep their original value and are used first. Each 4,000 paid credits budget $1 of inference at list prices. The service reserves funds before generation and settles using actual input and total token counts, including reasoning. The usage ledger keeps raw tokensUsed separate from weighted deductions.
+The 72-hour trial grants 5,000 model-metered credits with Automnia Swift. Starter and Pro add 23,400 and 32,500 credits after confirmed monthly payments. The v2 tokenBalance field stores thousandths of a credit. Its modelCreditUnits subset uses the global model rates in service/creditMeter.js. Existing balances keep their original value and are used first. Each 4,000 paid credits budget $1 of inference at list prices. The service reserves funds before generation and settles using actual input and total token counts, including reasoning. The usage ledger keeps raw tokensUsed separate from weighted deductions.
 
 The service accepts old plan maps that used `initialCredits` and old license
 documents that only have `creditBalance`; during the transition those values

@@ -1,0 +1,75 @@
+{% doc %}
+  Sample team assignments linked to the matching interactive work.
+  @param {string} team - production, social, finance or support
+{% enddoc %}
+{% liquid
+  case team
+    when 'production'
+      assign title = 'production team'
+      assign area = 'Video studio'
+      assign brief = 'From a coffee recipe to a 30-second short. Maya plans the shots, Jordan writes the hook and Mateo times the captions.'
+      assign project = 6
+      assign lead = 'maya'
+      assign result = 'Pour-over in 30 seconds'
+      assign output = 'Shot list'
+      assign roles = 'Maya|Studio Producer|Open on the pour|0:00–0:03;Jordan|Content Creator|Show the grind and bloom|0:03–0:24;Mateo|Transcriptionist|Caption the final reveal|0:24–0:30'
+    when 'social'
+      assign title = 'social media team'
+      assign area = 'Audience growth'
+      assign brief = 'Which posts actually bring in orders? Iris compares formats, Mira finds the best time to post and Leo drafts replies to buyers.'
+      assign project = 1
+      assign lead = 'iris'
+      assign result = 'Friday bakery drop'
+      assign output = 'Publishing plan'
+      assign roles = 'Mira|Analytics Reporter|Compare orders by post|8 AM;Iris|Social Media Strategist|Publish the cake reveal|10 AM;Leo|Support Responder|Review pickup questions|Noon'
+    when 'finance'
+      assign title = 'finance team'
+      assign area = 'Business savings'
+      assign brief = 'Find duplicate charges before your next renewal. Mira checks the bills, Leo drafts a supplier request and Finn maps the follow-up.'
+      assign project = 4
+      assign lead = 'mira'
+      assign result = 'Subscription review'
+      assign output = 'Savings estimate'
+      assign roles = 'Mira|Finance Tracker|Unused software seats|4 seats;Leo|Supplier Relations|Estimated monthly saving|$96;Finn|Automation Engineer|Potential annual saving|$1,152'
+    when 'support'
+      assign title = 'support team'
+      assign area = 'Customer care'
+      assign brief = 'A delivery missed its deadline. Leo finds the affected orders, Mira checks replacements and Iris prepares an update for your approval.'
+      assign project = 3
+      assign lead = 'leo'
+      assign result = 'Late delivery inbox'
+      assign output = 'Priority queue'
+      assign roles = 'Leo|Support Responder|Group orders by carrier|12 orders;Mira|Operations Manager|Check replacement stock|3 items;Iris|Content Creator|Review customer replies|3 drafts'
+  endcase
+  assign rows = roles | split: ';'
+%}
+<section class="wrap premiere team-scene scene-{{ team }}" data-slide="{{ title | capitalize | escape }}" aria-labelledby="team-{{ team }}">
+  <div class="premiere-copy">
+    <p class="kicker">{{ area }}</p>
+    <h2 id="team-{{ team }}">Meet your new<br>{{ title }}.</h2>
+    <p>{{ brief }}</p>
+    <a class="text-link" href="#examples" data-project="{{ project }}" data-cast="{{ lead }}">See the {{ title }} at work {% render 'an-icon', name:'next' %}</a>
+  </div>
+  <div class="team-window" aria-label="Sample {{ output | downcase }}">
+    <div class="team-bar"><img src="{{ 'an-atom.png' | asset_url }}" alt="" width="22" height="22" loading="lazy"> Automnia <span> / </span> {{ output }}<small>Sample</small></div>
+    <div class="team-body">
+      <strong>{{ result }}</strong>
+      {% for row in rows %}
+        {% liquid
+          assign parts = row | split: '|'
+          assign actor = parts[0] | downcase
+          if team == 'production'
+            assign photo = 'an-creator-' | append: actor | append: '.webp'
+          else
+            assign photo = 'an-vivid-' | append: actor | append: '-sm.webp'
+          endif
+        %}
+        <div class="team-line">
+          <img loading="lazy" src="{{ photo | asset_url }}" alt="" width="50" height="50">
+          <div><span>{{ parts[0] }} · {{ parts[1] }}</span><b>{{ parts[2] }}</b></div>
+          <em>{{ parts[3] }}</em>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,23 @@
+{% doc %}Cross-device access without gathering addresses or subscribing visitors.{% enddoc %}
+<aside class="ft-pass" aria-label="Continue on a computer" id="on-desktop">
+  <div>
+    <strong>On your phone? Save this for your computer.</strong>
+    <p>Send yourself a link to explore Automnia on desktop.</p>
+  </div>
+  <div class="ft-tools">
+    <a data-self href="mailto:?subject=Try%20Automnia%20on%20desktop&amp;body={{ routes.root_url | prepend: shop.url | url_encode }}">Email myself</a>
+    <button type="button" data-share hidden>Share</button>
+    <button type="button" data-link hidden>Copy link</button>
+  </div>
+  <p data-pass-status role="status"></p>
+  <input type="text" readonly aria-label="Desktop link" hidden>
+</aside>
+<details id="before-install">
+  <summary>Before you install</summary>
+  <div>
+    <div><strong>1. Choose a plan</strong><p>Get your private download link and license at your checkout email. Use Windows 10+ (64-bit), macOS 13.5+ or Linux x86-64.</p><a href="#automnia-pricing">Compare plans</a></div>
+    <div><strong>2. Start with one task</strong><p>Activate Automnia and paste your task into Agent Chat. Review the answer before giving an agent more work. Keep your computer awake for local schedules.</p><a href="{{ pages['academy'].url | default: '/pages/academy' }}#lesson-1">Watch your first chat</a></div>
+    <div><strong>3. Choose what to share</strong><p>Start with a sample file. Choose tools and folders for each agent. Hosted models and connected services can receive task data.</p>{% if shop.privacy_policy != blank %}<a href="{{ shop.privacy_policy.url }}">Privacy policy</a>{% else %}<a href="#faq">Permissions FAQ</a>{% endif %}</div>
+  </div>
+  <p>For help with setup, billing or cancellation, <a href="{{ pages.contact.url | default: '/pages/contact' }}">contact Automnia support</a>.</p>
+</details>
