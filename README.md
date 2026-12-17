@@ -36,16 +36,16 @@ The desktop app and control plane run locally. Agents can use local or hosted mo
 | **Stay in the loop** | Chat directly with an agent, watch activity in Monitor, and use review rules for actions that need your attention. |
 | **Recover with context** | Inspect Gateway health, sessions, logs, scheduled jobs, errors, and recovery status in one workspace. |
 
-## What’s new in 1.0.32
+## What’s new in 1.0.33
 
-**A more polished workspace, with stronger Agent Chat and Gateway reliability.**
+**More dependable agent workflows, with clearer progress and a refreshed storefront.**
 
-- Refine Agent Chat, recruit, settings, navigation, and shared controls with clearer spacing and more accessible feedback.
-- Search and review conversations more easily, and navigate large model catalogs without losing responsive performance.
-- Preserve agent work through Gateway startup and recovery while improving provider and Telegram routing.
-- Use the private installer link in your welcome email to download the build available for your account.
+- Follow agent and background work more clearly, with more resilient runtime scheduling and recovery.
+- Improve access to bundled desktop tools and run isolated scheduled tasks through your configured Swift fallback.
+- Keep Starter access and trial or credit allowances clearer and more consistent.
+- Explore the refreshed storefront, with expanded Academy, creator, and specialist content.
 
-See the complete [1.0.32 changelog](CHANGELOG.md#1032---2026-12-04).
+See the complete [1.0.33 changelog](CHANGELOG.md#1033---2026-12-17).
 
 ## Explore the workspace
 

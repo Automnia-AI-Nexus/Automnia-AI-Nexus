@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.33 - 2026-12-17
+
+### More reliable agent workflows and an expanded storefront
+
+- Improves visibility into agent work and background operations with clearer activity reporting and more resilient runtime scheduling.
+- Repairs bundled desktop tool discovery and runs isolated scheduled tasks through the configured Swift fallback.
+- Makes Starter model access more predictable and keeps trial and credit allowances consistent across the product.
+- Refreshes the storefront with expanded Academy, creator, and specialist content, plus clearer product and learning pages.
+- Updates installer-page and welcome-email version details for desktop release v1.0.33.
+- Builds Windows x64, Intel and Apple silicon macOS, and Linux x86_64 installers through the version-tagged release workflow.
+
 ## 1.0.32 - 2026-12-04
 
 ### A more polished, resilient desktop experience

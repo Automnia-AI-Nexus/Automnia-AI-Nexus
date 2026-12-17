@@ -20,7 +20,7 @@ on:
         required: false
         default: ''
       release_version:
-        description: Release version for the selected artifacts, for example v1.0.32
+        description: Release version for the selected artifacts, for example v1.0.33
         type: string
         required: false
         default: ''
