@@ -5,6 +5,7 @@ const https = require('node:https')
 const http = require('node:http')
 const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { autoUpdater } = require('electron-updater')
+const { runtimeLayout } = require('./runtime-layout.cjs')
 const { createAppUpdater } = require('./app-updater.cjs')
 const { assertTrustedHttpsUrl, parseSha256Manifest, sha256File } = require('./runtime-download-security.cjs')
 const path = require('node:path')
@@ -82,8 +83,7 @@ const CONTROL_CENTER_TOKEN_FILE = path.resolve(
 const CONTROL_CENTER_TOKEN_HELP_FILE = path.join(path.dirname(CONTROL_CENTER_TOKEN_FILE), 'README.txt')
 const NPM_TOOLCHAIN_ROOT = path.join(AUTOMNIA_USER_DATA_DIR, 'toolchains', 'node')
 const BUNDLED_NPM_TOOLCHAIN_ROOT = path.join(process.resourcesPath || '', 'toolchains', 'node')
-const MIN_NPM_NODE_MAJOR = 22
-const MIN_NPM_NODE_MINOR = 19
+const MANAGED_NODE_VERSION = 'v24.22.1'
 const WINDOWS_RENDERER_STABILITY = process.platform === 'win32' && process.env.AUTOMNIA_WINDOWS_RENDERER_STABILITY !== '0'
 function readWindowsGpuRecoveryState() {
   try {
@@ -1482,18 +1482,12 @@ function resolveStaticDir() {
 }
 
 function openClawRuntimeCandidatesForDir(dir) {
-  return process.platform === 'win32'
-    ? [
-        path.join(dir, 'openclaw.cmd'),
-        path.join(dir, 'openclaw.mjs'),
-        path.join(dir, 'dist', 'entry.js'),
-        path.join(dir, 'dist', 'entry.mjs'),
-      ]
-    : [
-        path.join(dir, 'openclaw.mjs'),
-        path.join(dir, 'dist', 'entry.js'),
-        path.join(dir, 'dist', 'entry.mjs'),
-      ]
+  return [
+    path.join(dir, 'openclaw.mjs'),
+    path.join(dir, 'dist', 'entry.js'),
+    path.join(dir, 'dist', 'entry.mjs'),
+    ...(process.platform === 'win32' ? [path.join(dir, 'openclaw.cmd')] : []),
+  ]
 }
 
 function safeRuntimeSegment(value) {
@@ -1553,19 +1547,26 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   const targetRoot = path.join(AUTOMNIA_USER_DATA_DIR, 'runtimes', 'openclaw', stamp)
   const targetRuntime = path.join(targetRoot, path.relative(bundledRoot, resolvedBundledRuntime))
   const readyMarker = path.join(targetRoot, '.automnia-runtime-ready')
-  const codexRuntimeRelative = path.join('dist', 'extensions', 'codex', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
-  const openAiPolicyApiRelative = path.join('dist', 'extensions', 'openai', 'provider-policy-api.js')
-  const expectedArtifacts = [
-    targetRuntime,
-    path.join(targetRoot, 'package.json'),
-    path.join(targetRoot, 'dist'),
-    ...(fs.existsSync(path.join(bundledRoot, codexRuntimeRelative))
-      ? [path.join(targetRoot, codexRuntimeRelative)]
-      : []),
-    ...(fs.existsSync(path.join(bundledRoot, openAiPolicyApiRelative))
-      ? [path.join(targetRoot, openAiPolicyApiRelative)]
-      : []),
+  const layout = runtimeLayout()
+  const codexRoot = path.join('dist', 'extensions', 'codex')
+  const artifacts = [
+    path.relative(bundledRoot, resolvedBundledRuntime),
+    'package.json',
+    'dist',
+    ...[
+      path.join('dist', 'entry.js'),
+      path.join('node_modules', 'json5', 'package.json'),
+      path.join('dist', 'extensions', 'openai', 'provider-policy-api.js'),
+      ...['package.json', 'openclaw.plugin.json', 'dist/index.js',
+        'node_modules/@openai/codex/package.json', 'node_modules/@openai/codex/bin/codex.js',
+        path.join(layout.codexPackage, 'package.json'), layout.codexBinary,
+      ].map((file) => path.join(codexRoot, file)),
+    ].filter((file) => fs.existsSync(path.join(bundledRoot, file))),
   ]
+  const missingArtifactIn = (root) => artifacts.find((file) => !fs.existsSync(path.join(root, file)))
+  // Junctions and symlinks point into a specific installation. Rebuild them
+  // on relocation even when the old installation is still on disk.
+  const source = bundledRoot
   let readyMetadata = null
   try {
     readyMetadata = JSON.parse(fs.readFileSync(readyMarker, 'utf8'))
@@ -1573,7 +1574,9 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   if (
     readyMetadata?.schema === 1 &&
     readyMetadata?.stamp === stamp &&
-    expectedArtifacts.every((candidate) => fs.existsSync(candidate))
+    readyMetadata.source === source &&
+    readyMetadata.arch === process.arch &&
+    !missingArtifactIn(targetRoot)
   ) return targetRuntime
 
   const parent = path.dirname(targetRoot)
@@ -1686,7 +1689,7 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
         if (process.platform === 'win32') {
           await stageWritableDistOverlay(source, target)
         } else {
-          await fs.promises.cp(source, target, { recursive: true, force: true })
+          await fs.promises.cp(source, target, { recursive: true, force: true, verbatimSymlinks: true })
         }
         return
       } catch (error) {
@@ -1718,10 +1721,10 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
           // and package resolution still work from the user's writable path.
           await fs.promises.cp(source, target, { recursive: true, force: true })
         }
-      } else if (process.platform === 'win32') {
+      } else if (process.platform === 'win32' || !entry.isDirectory()) {
         await fs.promises.copyFile(source, target)
       } else {
-        await fs.promises.symlink(source, target, entry.isDirectory() ? 'dir' : 'file')
+        await fs.promises.symlink(source, target, 'dir')
       }
     }
     for (const candidate of openClawRuntimeCandidatesForDir(tempRoot)) {
@@ -1730,9 +1733,13 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
         await fs.promises.chmod(candidate, 0o755)
       } catch {}
     }
+    const incomplete = missingArtifactIn(tempRoot)
+    if (incomplete) throw new Error('Incomplete OpenClaw runtime copy, missing ' + incomplete)
     await fs.promises.writeFile(path.join(tempRoot, '.automnia-runtime-ready'), `${JSON.stringify({
       schema: 1,
       stamp,
+      source,
+      arch: process.arch,
       generatedAt: new Date().toISOString(),
     }, null, 2)}\n`, 'utf8')
     let finalRoot = targetRoot
@@ -1747,17 +1754,7 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
       await fs.promises.rename(tempRoot, finalRoot).catch(() => { throw replaceError })
     }
     const finalRuntime = path.join(finalRoot, path.relative(bundledRoot, resolvedBundledRuntime))
-    const missingArtifact = [
-      finalRuntime,
-      path.join(finalRoot, 'package.json'),
-      path.join(finalRoot, 'dist'),
-      ...(fs.existsSync(path.join(bundledRoot, codexRuntimeRelative))
-        ? [path.join(finalRoot, codexRuntimeRelative)]
-        : []),
-      ...(fs.existsSync(path.join(bundledRoot, openAiPolicyApiRelative))
-        ? [path.join(finalRoot, openAiPolicyApiRelative)]
-        : []),
-    ].find((candidate) => !fs.existsSync(candidate))
+    const missingArtifact = missingArtifactIn(finalRoot)
     if (missingArtifact) throw new Error(`writable OpenClaw runtime copy is incomplete; missing ${missingArtifact}`)
     console.log(`[automnia] hydrated writable OpenClaw runtime -> ${finalRoot}`)
     return finalRuntime
@@ -1791,17 +1788,11 @@ function releaseOpenClawRuntimeCandidates(root) {
 
 async function resolveOpenClawRuntime() {
   const root = appRoot()
-  const candidates = process.platform === 'win32'
-    ? [
-        ...openClawRuntimeCandidatesForDir(resourcePath('openclaw')),
-        ...openClawRuntimeCandidatesForDir(path.join(root, 'vendor', 'openclaw')),
-        ...releaseOpenClawRuntimeCandidates(root),
-      ]
-    : [
-        ...openClawRuntimeCandidatesForDir(resourcePath('openclaw')),
-        ...openClawRuntimeCandidatesForDir(path.join(root, 'vendor', 'openclaw')),
-        ...releaseOpenClawRuntimeCandidates(root),
-      ]
+  const candidates = [
+    ...openClawRuntimeCandidatesForDir(resourcePath('openclaw')),
+    ...openClawRuntimeCandidatesForDir(path.join(root, 'vendor', 'openclaw')),
+    ...releaseOpenClawRuntimeCandidates(root),
+  ]
   const found = candidates.find((c) => fs.existsSync(c)) || ''
   return ensureWritablePackagedOpenClawRuntime(found)
 }
@@ -1953,12 +1944,18 @@ function rememberNodeForNpm(npmBin) {
   process.env.AUTOMNIA_NODE_BIN = process.env.AUTOMNIA_NODE_BIN || nodeBin
 }
 
+function completeNodeToolchain(dir) {
+  return isRunnableNodeBinary(nodeBinInNodeDir(dir)) &&
+    isRunnableNodeBinary(npmBinInNodeDir(dir)) &&
+    isExecutableFile(path.join(dir, runtimeLayout().npmCli))
+}
+
 function existingNpmBinInToolchainRoot(root) {
   if (!root || !fs.existsSync(root)) return ''
   return fs.readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
     .map((entry) => path.join(root, entry.name))
-    .filter((dir) => isExecutableFile(npmBinInNodeDir(dir)) && isExecutableFile(nodeBinInNodeDir(dir)))
+    .filter(completeNodeToolchain)
     .sort((a, b) => compareNodeToolchainVersions(path.basename(b), path.basename(a)))
     .map(npmBinInNodeDir)[0] || ''
 }
@@ -1971,9 +1968,9 @@ function existingNodeBinInToolchainRoot(root) {
   if (!root || !fs.existsSync(root)) return ''
   return fs.readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
+    .sort((a, b) => compareNodeToolchainVersions(b.name, a.name))
     .map((entry) => nodeBinInNodeDir(path.join(root, entry.name)))
-    .filter(isRunnableNodeBinary)
-    .sort((a, b) => compareNodeToolchainVersions(path.basename(path.dirname(b)), path.basename(path.dirname(a))))[0] || ''
+    .find(isRunnableNodeBinary) || ''
 }
 
 function preferBundledNodeRuntime() {
@@ -2088,29 +2085,6 @@ async function downloadFile(url, targetPath, timeoutMs = 180_000, redirects = 3)
   }
 }
 
-function parseNodeVersion(version) {
-  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(version || '').trim())
-  if (!match) return null
-  return { raw: match[0].startsWith('v') ? match[0] : `v${match[0]}`, major: Number(match[1]), minor: Number(match[2]) }
-}
-
-function isSupportedNpmNodeVersion(version) {
-  return version && (version.major > MIN_NPM_NODE_MAJOR || (version.major === MIN_NPM_NODE_MAJOR && version.minor >= MIN_NPM_NODE_MINOR))
-}
-
-async function resolveNodeToolchainVersion() {
-  const raw = await requestBuffer('https://nodejs.org/dist/index.json')
-  const releases = JSON.parse(raw.toString('utf8'))
-  if (!Array.isArray(releases)) throw new Error('Node release index did not return a list.')
-  for (const release of releases) {
-    const version = parseNodeVersion(release?.version)
-    if (isSupportedNpmNodeVersion(version) && Array.isArray(release.files) && release.files.includes('win-x64')) {
-      return version.raw
-    }
-  }
-  throw new Error(`No Node.js ${MIN_NPM_NODE_MAJOR}.${MIN_NPM_NODE_MINOR}+ win-x64 release found.`)
-}
-
 function expandZip(zipPath, destination) {
   const powershell = process.env.SystemRoot
     ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -2130,17 +2104,17 @@ function expandZip(zipPath, destination) {
 }
 
 async function installManagedNodeToolchain() {
-  if (process.platform !== 'win32') throw new Error('automatic npm provisioning is only implemented for Windows desktop builds')
-  const version = await resolveNodeToolchainVersion()
-  const archiveName = `node-${version}-win-x64`
+  const version = MANAGED_NODE_VERSION
+  const layout = runtimeLayout()
+  const archiveName = 'node-' + version + '-' + layout.nodeSuffix
   const finalDir = path.join(NPM_TOOLCHAIN_ROOT, archiveName)
   const finalNpm = npmBinInNodeDir(finalDir)
-  if (isExecutableFile(finalNpm) && isExecutableFile(nodeBinInNodeDir(finalDir))) return finalNpm
+  if (completeNodeToolchain(finalDir)) return finalNpm
 
   const downloadsDir = path.join(NPM_TOOLCHAIN_ROOT, '.downloads')
   const extractDir = path.join(downloadsDir, `extract-${process.pid}-${Date.now()}`)
-  const archiveFileName = `${archiveName}.zip`
-  const zipPath = path.join(downloadsDir, archiveFileName)
+  const archiveFileName = archiveName + '.' + layout.archiveExtension
+  const archive = path.join(downloadsDir, archiveFileName)
   const checksumManifest = await requestBuffer(
     `https://nodejs.org/dist/${version}/SHASUMS256.txt`,
     30_000,
@@ -2149,67 +2123,51 @@ async function installManagedNodeToolchain() {
   )
   const expectedSha256 = parseSha256Manifest(checksumManifest.toString('utf8')).get(archiveFileName)
   if (!expectedSha256) throw new Error(`Node.js checksum manifest did not include ${archiveFileName}`)
-  await downloadFile(`https://nodejs.org/dist/${version}/${archiveFileName}`, zipPath)
-  const actualSha256 = sha256File(zipPath)
-  if (actualSha256 !== expectedSha256) {
-    fs.rmSync(zipPath, { force: true })
-    throw new Error(`Node.js archive checksum mismatch for ${archiveFileName}`)
+  await downloadFile(`https://nodejs.org/dist/${version}/${archiveFileName}`, archive)
+  try {
+    if (sha256File(archive) !== expectedSha256) throw new Error('Node.js archive checksum mismatch for ' + archiveFileName)
+    fs.mkdirSync(extractDir, { recursive: true })
+    if (process.platform === 'win32') {
+      expandZip(archive, extractDir)
+    } else {
+      const result = spawnSync('/usr/bin/tar', ['-xf', archive, '-C', extractDir], { encoding: 'utf8', timeout: 180_000 })
+      if (result.error || result.status !== 0) throw result.error || new Error(result.stderr || 'Node extraction failed')
+    }
+    const extractedDir = path.join(extractDir, archiveName)
+    if (!completeNodeToolchain(extractedDir)) throw new Error('Incomplete downloaded Node/npm runtime')
+    if (completeNodeToolchain(finalDir)) return finalNpm
+    if (fs.existsSync(finalDir)) fs.renameSync(finalDir, finalDir + '.incomplete-' + Date.now())
+    fs.renameSync(extractedDir, finalDir)
+    return finalNpm
+  } finally {
+    fs.rmSync(extractDir, { recursive: true, force: true })
+    fs.rmSync(archive, { force: true })
   }
-  console.log(`[automnia] verified Node.js archive ${archiveFileName} against the published SHA-256 manifest`)
-  fs.rmSync(extractDir, { recursive: true, force: true })
-  fs.mkdirSync(extractDir, { recursive: true })
-  expandZip(zipPath, extractDir)
-  const extractedDir = path.join(extractDir, archiveName)
-  if (!isExecutableFile(npmBinInNodeDir(extractedDir)) || !isExecutableFile(nodeBinInNodeDir(extractedDir))) {
-    throw new Error(`downloaded Node.js archive did not contain npm.cmd`)
-  }
-  fs.mkdirSync(NPM_TOOLCHAIN_ROOT, { recursive: true })
-  if (!fs.existsSync(finalDir)) fs.renameSync(extractedDir, finalDir)
-  fs.rmSync(extractDir, { recursive: true, force: true })
-  fs.rmSync(zipPath, { force: true })
-  return finalNpm
+}
+
+function activateToolchain(npmBin) {
+  const node = nodeBinForNpmBin(npmBin)
+  prependProcessPath(path.dirname(node))
+  process.env.NODE_EXE = node
+  process.env.AUTOMNIA_NODE_BIN = node
+  process.env.AUTOMNIA_NPM_BIN = npmBin
 }
 
 async function ensureNpmToolchainAvailable() {
-  if (process.env.AUTOMNIA_AUTO_INSTALL_NPM === '0') return
+  const local = existingBundledNpmBin() || existingManagedNpmBin()
+  if (local) return activateToolchain(local)
+  if (process.env.AUTOMNIA_AUTO_INSTALL_NPM !== '0' && !isDev) {
+    try {
+      return activateToolchain(await installManagedNodeToolchain())
+    } catch (err) {
+      console.warn('[automnia] automatic npm provisioning failed:', err?.message || err)
+    }
+  }
   const configured = process.env.AUTOMNIA_NPM_BIN || process.env.NPM_BIN || ''
-  if (configured && isExecutableFile(configured)) {
-    prependProcessPath(path.dirname(configured))
-    rememberNodeForNpm(configured)
-    return
-  }
-  const pathNpm = findNpmOnPath()
-  if (pathNpm) {
-    rememberNodeForNpm(pathNpm)
-    return
-  }
-
-  const bundled = existingBundledNpmBin()
-  if (bundled) {
-    prependProcessPath(path.dirname(bundled))
-    process.env.AUTOMNIA_NPM_BIN = bundled
-    rememberNodeForNpm(bundled)
-    return
-  }
-
-  const managed = existingManagedNpmBin()
-  if (managed) {
-    prependProcessPath(path.dirname(managed))
-    process.env.AUTOMNIA_NPM_BIN = managed
-    rememberNodeForNpm(managed)
-    return
-  }
-
-  if (process.platform !== 'win32') return
-  try {
-    console.log('[automnia] npm not found; provisioning app-local Node/npm toolchain...')
-    const npmBin = await installManagedNodeToolchain()
-    prependProcessPath(path.dirname(npmBin))
-    process.env.AUTOMNIA_NPM_BIN = npmBin
-    rememberNodeForNpm(npmBin)
-    console.log('[automnia] npm toolchain ready:', npmBin)
-  } catch (err) {
-    console.warn('[automnia] automatic npm provisioning failed:', err?.message || err)
+  const fallback = isExecutableFile(configured) ? configured : findNpmOnPath()
+  if (fallback) {
+    prependProcessPath(path.dirname(fallback))
+    rememberNodeForNpm(fallback)
   }
 }
 
@@ -4674,10 +4632,7 @@ app.whenReady().then(async () => {
       process.env.AUTOMNIA_BUNDLED_RUNTIME = openclawRuntime
     }
 
-    const bundledNode = preferBundledNodeRuntime()
-    if (app.isPackaged && process.platform === 'darwin' && !bundledNode) {
-      throw new Error('The packaged Automnia app is missing an executable bundled Node.js runtime. Reinstall a complete macOS build; do not install Node globally as a workaround.')
-    }
+    preferBundledNodeRuntime()
     logE2e('npm-toolchain-check-start')
     await ensureNpmToolchainAvailable()
     logE2e('npm-toolchain-check-complete')

@@ -3,6 +3,7 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const https = require('node:https')
 const path = require('node:path')
+const { runtimeLayout } = require('../electron/runtime-layout.cjs')
 
 const root = path.resolve(__dirname, '..')
 const bundleRoot = path.join(root, '.cache', 'runtime-bundles')
@@ -57,12 +58,10 @@ if (!/^sha512-[A-Za-z0-9+/=]+$/.test(bundledCodexIntegrity)) {
   throw new Error('AUTOMNIA_BUNDLED_CODEX_INTEGRITY must be provided as the expected sha512 npm integrity for the pinned Codex package.')
 }
 
+const layout = runtimeLayout(process.platform, targetArch)
+
 function platformArchive() {
-  const arch = targetArch
-  if (process.platform === 'win32') return { ext: 'zip', name: `node-${bundledNodeVersion}-win-${arch}` }
-  if (process.platform === 'darwin') return { ext: 'tar.gz', name: `node-${bundledNodeVersion}-darwin-${arch}` }
-  if (process.platform === 'linux') return { ext: 'tar.xz', name: `node-${bundledNodeVersion}-linux-${arch}` }
-  throw new Error(`Unsupported platform for bundled Node.js: ${process.platform}/${process.arch}`)
+  return { ext: layout.archiveExtension, name: 'node-' + bundledNodeVersion + '-' + layout.nodeSuffix }
 }
 
 function npmCommandSpec() {
@@ -183,15 +182,16 @@ function executableExists(filePath) {
 }
 
 function nodeBinFor(dir) {
-  return process.platform === 'win32' ? path.join(dir, 'node.exe') : path.join(dir, 'bin', 'node')
+  return path.join(dir, layout.node)
 }
 
 function npmBinFor(dir) {
-  return process.platform === 'win32' ? path.join(dir, 'npm.cmd') : path.join(dir, 'bin', 'npm')
+  return path.join(dir, layout.npm)
 }
 
 function validateBundledNode(dir) {
-  return executableExists(nodeBinFor(dir)) && executableExists(npmBinFor(dir))
+  return executableExists(nodeBinFor(dir)) && executableExists(npmBinFor(dir)) &&
+    executableExists(path.join(dir, layout.npmCli))
 }
 
 function runtimeMetadataPath(dir) {
@@ -269,23 +269,11 @@ async function prepareNodeBundle() {
 }
 
 function codexNativePackageName() {
-  const arch = targetArch
-  if (process.platform === 'win32') return `codex-win32-${arch}`
-  if (process.platform === 'linux') return `codex-linux-${arch}`
-  if (process.platform === 'darwin') return `codex-darwin-${arch}`
-  return ''
-}
-
-function codexTargetTriple() {
-  if (process.platform === 'win32') return targetArch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc'
-  if (process.platform === 'linux') return targetArch === 'arm64' ? 'aarch64-unknown-linux-musl' : 'x86_64-unknown-linux-musl'
-  if (process.platform === 'darwin') return targetArch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin'
-  return ''
+  return path.basename(layout.codexPackage)
 }
 
 function validateCodexBundle(rootDir) {
   const nativePackage = codexNativePackageName()
-  const triple = codexTargetTriple()
   let codexPackage
   try {
     codexPackage = readJson(path.join(rootDir, 'package.json'))
@@ -293,22 +281,14 @@ function validateCodexBundle(rootDir) {
     return false
   }
   if (codexPackage.name !== '@openclaw/codex' || codexPackage.version !== bundledCodex.version) return false
-  const nativeBin = path.join(
-    rootDir,
-    'node_modules',
-    '@openai',
-    nativePackage,
-    'vendor',
-    triple,
-    'bin',
-    process.platform === 'win32' ? 'codex.exe' : 'codex',
-  )
+  const nativeBin = path.join(rootDir, layout.codexBinary)
   return (
     fs.existsSync(path.join(rootDir, 'package.json')) &&
     fs.existsSync(path.join(rootDir, 'openclaw.plugin.json')) &&
     fs.existsSync(path.join(rootDir, 'dist', 'index.js')) &&
     fs.existsSync(path.join(rootDir, 'node_modules', '@openai', 'codex', 'package.json')) &&
     fs.existsSync(path.join(rootDir, 'node_modules', '@openai', nativePackage, 'package.json')) &&
+    executableExists(path.join(rootDir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')) &&
     executableExists(nativeBin)
   )
 }

@@ -29,6 +29,7 @@ type ShiftRoutesOptions = {
   listActiveCronJobViews: (options?: { includeDisabled?: boolean }) => { active: RuntimeCronJobSummary[]; error?: string }
   readCronRunHistory?: (cronId: string) => Promise<unknown>
   editCronJob?: (cronId: string, edit: CronJobEdit) => Promise<void>
+  runCronJob: (cronId: string) => Promise<{ status: 'queued' | 'completed'; runId?: string }>
   mergeHeartbeatRuntimeDefaults: (
     base: HeartbeatRuntimeDefaults,
     patch?: Partial<HeartbeatRuntimeDefaults>,
@@ -901,7 +902,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'Invalid cron job id')
     }
 
-    const listedJob = listActiveCronJobViews().active.find(
+    const listedJob = listActiveCronJobViews({ includeDisabled: true }).active.find(
       (job) => job.cronId === cronId || job.id === parsed.data.shiftId,
     )
     if (isReadOnlySystemCron(cronId, listedJob)) {
@@ -910,23 +911,20 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
     if (listedJob?.systemOwned) {
       return apiFailure(res, 400, 'invalid_payload', 'System-owned monitor jobs cannot be manually triggered here')
     }
+    if (!listedJob) return apiFailure(res, 404, 'resource_not_found', 'Refresh schedules to find this job.')
+    if (listedJob.status === 'paused') return apiFailure(res, 409, 'shift_operation_failed', 'Resume this schedule before running it.')
+    if (listedJob.status === 'running') return apiFailure(res, 409, 'shift_busy', 'This schedule already has a run in progress.')
 
     if (cronMutations.has(cronId)) return apiFailure(res, 409, 'shift_busy', 'This scheduled run already has an operation in progress.')
     cronMutations.add(cronId)
     try {
-      const result = await runOpenClaw(
-        ['cron', 'run', cronId, '--wait', '--expect-final', '--wait-timeout', '120s', '--timeout', '120000'],
-        130_000,
-      )
-      if (result.code !== 0) {
-        throw new Error(result.stderr || result.stdout || 'Failed to run cron job')
-      }
-      invalidateRuntimeStatusCache()
-      return apiSuccess(res, { shiftId: parsed.data.shiftId, cronId, status: 'completed' })
+      const result = await options.runCronJob(cronId)
+      return apiSuccess(res, { shiftId: parsed.data.shiftId, cronId, ...result })
     } catch (error) {
-      return apiFailure(res, 502, 'shift_operation_failed', 'Failed to run cron job', String(error))
+      return apiFailure(res, 502, 'shift_operation_failed', error instanceof Error ? error.message : 'Check the Gateway and run history before retrying.')
     } finally {
       cronMutations.delete(cronId)
+      invalidateRuntimeStatusCache()
     }
   })
 
