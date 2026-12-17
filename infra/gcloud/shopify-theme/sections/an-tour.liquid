@@ -1,4 +1,36 @@
-{% render 'an-academy' %}
+<section class="planner" id="schedule">
+ <div class="wrap duo-demo">
+  <div class="editorial">
+   <p class="kicker">Agent calendar</p>
+   <h2>Wake up to finished work.</h2>
+   <p>Have an agent compare flights for your next trip, prepare a brief for tomorrow’s meeting, or send you a spending summary every Friday. Schedule it once or set it to repeat.</p>
+   <p>Choose <strong>8 AM · Weekdays</strong> and select <strong>Schedule</strong>. Now reschedule Mira’s check to fit your morning. Open the calendar entry, pick a new time, and select <strong>Save changes</strong>.</p>
+  </div>
+<section class="feature-film calendar-lab calendar-practice tour" id="calendar-practice" data-calendar-only="true" aria-label="Interactive Automnia calendar practice">
+ <div class="tour-copy" hidden>
+  <details data-scene="calendar" data-alt="Agent calendar" open><summary>Agent calendar</summary><p>Choose a day and set up a recurring task.</p></details>
+ </div>
+ <div class="film-box">
+  <div class="now-playing"><span data-now aria-live="polite">Agent calendar</span></div>
+  <div class="film-stage"><an-sandbox aria-label="Interactive calendar practice workspace"></an-sandbox></div>
+  <div class="js-only lab-under">
+   <div data-guide><b data-count>Practice</b><span data-instruction aria-live="polite">Choose a day to create a sample schedule.</span></div>
+   <div class="lab-actions"><button type="button" data-auto hidden>Pause</button><button type="button" data-reset-tour hidden aria-label="Reset calendar practice">↺</button><span></span><button type="button" data-skip hidden>Next</button><button type="button" data-full aria-label="Enlarge calendar practice">{% render 'an-icon', name:'zoom' %}</button></div>
+  </div>
+  <p role="status" class="film-note"></p>
+ </div>
+ <dialog id="calendar-practice-dialog" aria-label="Expanded calendar practice">
+  <button class="close" type="button" data-close aria-label="Close enlarged view">{% render 'an-icon', name: 'close' %}</button>
+  <div class="room-tools"><strong>Agent calendar</strong><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="0">Fit</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button></div>
+  <div class="screen-room"></div>
+ </dialog>
+</section>
+ </div>
+
+</section>
+{% render 'an-conversations' %}
+{% render 'an-chat' %}
+{% render 'an-built-for' %}
 
 <section class="wrap space tour" id="capabilities">
   <div id="live-monitor" class="tour-copy">
@@ -12,7 +44,7 @@
       {% assign asset = 'an-film-' | append: screen %}
       {% assign poster = asset | append: '.webp' %}
       {% assign clip = asset | append: '.mp4' %}
-      <details data-scene="{{ screen }}" name="workspace" data-shot="{{ poster | asset_url }}" data-alt="{{ titles[forloop.index0] | escape }}" data-video="{{ clip | asset_url }}" {% if forloop.first %}open{% endif %}>
+      <details data-scene="{{ screen }}" name="workspace" data-shot="{{ poster | asset_url }}" data-alt="{{ titles[forloop.index0] | escape }}" data-video="{{ clip | asset_url }}" {% if screen == 'recruit' %}open{% endif %}>
         <summary>{{ titles[forloop.index0] }} {% render 'an-icon', name: 'next' %}</summary>
         <p>{{ descriptions[forloop.index0] }}</p>
         <noscript><a href="{{ clip | asset_url }}">View {{ screen }}</a></noscript>
@@ -21,7 +53,7 @@
     <p class="note">Sample data and simulated replies.</p>
   </div>
   <div class="film-box">
-    <div class="now-playing"><span data-now aria-live="polite">Follow a task from start to finish</span></div>
+    <div class="now-playing"><span data-now aria-live="polite">Recruit an agent</span></div>
     <div class="film-stage"><an-sandbox aria-label="Interactive Automnia practice workspace"></an-sandbox>
 
       <img src="{{ 'an-film-work.webp' | asset_url }}" width="960" height="750" loading="lazy" alt="Supplier comparison in Automnia">
@@ -39,7 +71,6 @@
   </dialog>
 </section>
 <script src="{{ 'an-desktop.js' | asset_url }}" data-plugtelegram="{{ 'an-plug-telegram.png' | asset_url }}" data-plugbrowser="{{ 'an-plug-browser.png' | asset_url }}" data-plugopenai="{{ 'an-plug-openai.png' | asset_url }}" data-plugcodex="{{ 'an-plug-codex.png' | asset_url }}" data-plugimessage="{{ 'an-plug-imessage.png' | asset_url }}" data-pluganthropic="{{ 'an-plug-anthropic.png' | asset_url }}" data-pluggoogle="{{ 'an-plug-google.png' | asset_url }}" data-plugelevenlabs="{{ 'an-plug-elevenlabs.png' | asset_url }}" data-plugopenrouter="{{ 'an-plug-openrouter.png' | asset_url }}" data-pluggithubcopilot="{{ 'an-plug-githubcopilot.png' | asset_url }}" data-plugdeepgram="{{ 'an-plug-deepgram.png' | asset_url }}" data-plughuggingface="{{ 'an-plug-huggingface.png' | asset_url }}" data-plugollama="{{ 'an-plug-ollama.png' | asset_url }}" data-pluglmstudio="{{ 'an-plug-lmstudio.png' | asset_url }}" data-plugcloudflare="{{ 'an-plug-cloudflare.png' | asset_url }}" data-plugnvidia="{{ 'an-plug-nvidia.png' | asset_url }}" data-plugmistral="{{ 'an-plug-mistral.png' | asset_url }}" data-plugminimax="{{ 'an-plug-minimax.png' | asset_url }}" data-plugalibaba="{{ 'an-plug-alibaba.png' | asset_url }}" data-plugx="{{ 'an-plug-x.png' | asset_url }}" data-css="{{ 'an-desktop.css' | asset_url }}" data-logo="{{ 'an-lab-logo.png' | asset_url }}" data-elena="{{ 'an-desk-elena.jpg' | asset_url }}" data-marcus="{{ 'an-desk-marcus.jpg' | asset_url }}" data-mira="{{ 'an-vivid-mira.webp' | asset_url }}" data-leo="{{ 'an-vivid-leo.webp' | asset_url }}" data-iris="{{ 'an-vivid-iris.webp' | asset_url }}" data-finn="{{ 'an-vivid-finn.webp' | asset_url }}" data-workspace="{{ 'an-nav-workspace.png' | asset_url }}" data-recruit="{{ 'an-nav-recruit.png' | asset_url }}" data-agents="{{ 'an-nav-agents.png' | asset_url }}" data-monitor="{{ 'an-nav-monitor.png' | asset_url }}" data-settings="{{ 'an-nav-settings.png' | asset_url }}" data-help="{{ 'an-nav-help.png' | asset_url }}" data-plugins="{{ 'an-nav-plugins.png' | asset_url }}" defer></script>
-{% render 'an-controls' %}
 {% style %}
 #capabilities .now-playing{display:flex;gap:10px;justify-content:space-between;color:#e1e9e9;background:#111619;padding:13px 18px;font-size:14px}
 #capabilities .now-playing:after{content:"Practice";font-size:11px;font-weight:500;letter-spacing:.02em;color:#a4b5b7}
@@ -56,6 +87,7 @@
 #capabilities #enlarged .now-playing{padding-right:64px}
 @media(max-width:899px){#capabilities .tour-copy .now-playing{display:none}}
 {% endstyle %}
+{% render 'an-models' %}
 
 {% schema %}
 {"name":"Desktop tour","settings":[{"type":"text","id":"title","label":"Heading","default":"Explore the workspace."}]}

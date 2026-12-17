@@ -26,15 +26,5 @@
       {% endfor %}
     </div>
     <p class="center note">Prices in {{ cart.currency.iso_code }}. Longer chats and larger files use more credits.</p>
-    {% if request.page_type == 'index' %}
-      <div class="plan-help">
-        <p>Want to see a result first?</p>
-        <a class="text-link" href="#examples">Explore example tasks {% render 'an-icon' %}</a>
-      </div>
-    {% endif %}
-    {% assign refill = all_products['automnia-credit-refill'] %}
-    {% if refill != blank %}
-      <p class="refill">Already have an account? <a href="{{ refill.url }}">Refill credits from {{ refill.price_min | money }} {% render 'an-icon' %}</a></p>
-    {% endif %}
   </div>
 </section>

@@ -1,0 +1,25 @@
+<section class="model-choice" aria-labelledby="models-heading">
+ <div class="wrap">
+  <div class="model-intro">
+   <p class="kicker">Models &amp; providers</p>
+   <h2 id="models-heading">Your agents.<br>Your choice of model.</h2>
+   <p>Build your AI team in one desktop sandbox for coding and agentic work. Let one agent debug a checkout issue while another compares customer reports and a third drafts the release notes.</p>
+   <div class="model-marks" aria-hidden="true">
+    {% assign marks = 'google|openai|anthropic|mistral|openrouter|ollama' | split: '|' %}
+    {% for mark in marks %}
+     {% assign logo = mark | prepend: 'an-plug-' | append: '.png' %}
+     <img src="{{ logo | asset_url }}" loading="lazy" width="30" height="30" alt="">
+    {% endfor %}
+   </div>
+  </div>
+  <div class="model-notes">
+   <h3>Match the model to the job.</h3>
+   <p>Choose from Gemini, Claude, OpenAI Codex, DeepSeek, Grok, Mistral, Qwen and more. Explore additional models through OpenRouter.</p>
+   <h3>Bring an account or an API key.</h3>
+   <p>Sign in with an account you already use or bring your own API key. Pick a model for each agent and set a fallback for the next task.</p>
+   <h3>Run a model on your own machine.</h3>
+   <p>Connect Ollama or LM Studio to try a local model. Give the agent a project folder, choose its tools and review the work in Agent Chat.</p>
+   <a class="text-link" href="#try-agents">Explore providers {% render 'an-icon', name:'next' %}</a>
+  </div>
+ </div>
+</section>

@@ -403,3 +403,101 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspa
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] :is(.party-slot-content, .active-party-avatar, .party-agent-name, .party-agent-role, .party-agent-model, .party-agent-footer) { animation: none !important; clip-path: none !important; opacity: 1 !important; transform: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell.agent-card-pro.agent-card-modern[data-agent-card="true"] { transition: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-profiles .dy-chat-profile { transition: none !important; }
+/* Live work stays in the card footer. The quick composer occupies the action row. */
+#automnia-main #nexus-workspace-agents [data-agent-card] {
+  & .registry-work {
+    display: flex;
+    align-items: center;
+    grid-column: 1 / -1;
+    min-width: 0;
+    gap: .36rem;
+    margin: 0 0 .48rem;
+    white-space: nowrap;
+    font: 450 max(11px, .73rem)/1.4 var(--font-body);
+    color: var(--text-secondary);
+    --signal: #89dec7;
+  }
+  &[data-agent-activity="queued"] .registry-work { --signal: #acc4e5; }
+  &[data-agent-activity="approval"] .registry-work { --signal: #f4ca88; }
+  & .registry-work::before {
+    content: "";
+    flex: none;
+    width: .36rem;
+    height: .36rem;
+    background: var(--signal);
+    border-radius: 50% !important;
+  }
+  & .registry-work-source, & .registry-work-action {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .registry-work-source {
+    color: var(--signal);
+    font-weight: 550;
+    flex: none;
+    max-width: 40%;
+  }
+  & .registry-work-action {
+    min-width: 0;
+    color: var(--text-primary);
+  }
+  & .registry-quick {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: .16rem;
+    border: 1px solid var(--border-default);
+    border-radius: .7rem !important;
+    background: color-mix(in srgb, var(--surface-0) 55%, transparent);
+    scroll-margin: 1rem;
+    cursor: text;
+  }
+  & .registry-quick:focus-within { border-color: color-mix(in srgb, var(--text-primary) 42%, transparent); }
+  & .registry-quick input {
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 0 .3rem !important;
+    height: 1.6rem !important;
+    min-height: 0 !important;
+    font: 400 max(.78rem, 12px)/1.4 var(--font-body) !important;
+    color: var(--text-primary) !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    outline: 0 !important;
+    user-select: text;
+    text-overflow: ellipsis;
+  }
+  & .registry-quick button {
+    display: grid !important;
+    place-items: center;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    width: 1.55rem !important;
+    height: 1.55rem !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--text-secondary) !important;
+  }
+  & .registry-quick button[type="submit"] {
+    background: var(--text-primary) !important;
+    color: var(--surface-0) !important;
+  }
+  & .registry-quick button :is(svg, path) {
+    background: none !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    fill: currentColor !important;
+    border: 0 !important;
+  }
+  & .registry-quick:invalid button[type="submit"] { opacity: .5; }
+  & .registry-quick button:hover { opacity: .8; }
+  & .registry-quick [role="alert"] { grid-column: 1 / -1; font-size: .75rem; color: #ffb6ad; }
+  &[data-agent-display-mode="list"] .registry-work { margin: .3rem 0 0; }
+  &[data-agent-display-mode="list"] .registry-quick { grid-column: 1 / -1; margin-top: .35rem; }
+}

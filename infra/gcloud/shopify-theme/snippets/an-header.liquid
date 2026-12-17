@@ -1,0 +1,29 @@
+<a class="skip" href="#MainContent">Skip to content</a>
+<header class="mast">
+  <div class="wrap bar">
+    {% render 'an-brand' %}
+    {% capture links %}
+      <a href="{{ routes.root_url }}#specialists">Agents</a>
+      <a href="{{ routes.root_url }}#schedule">Scheduling</a>
+      <a href="{{ routes.root_url }}#try-agents">Plugins</a>
+      <a href="{{ routes.root_url }}#capabilities">Workspace</a>
+      <a href="{{ pages['academy'].url | default: '/pages/academy' }}" data-academy-link{% if page.handle == 'academy' %} aria-current="page"{% endif %}>Academy</a>
+      <a href="{{ routes.root_url }}#automnia-pricing">Pricing</a>
+      <a href="{{ routes.root_url }}#faq">FAQ</a>
+    {% endcapture %}
+    <nav class="desktop" aria-label="Main">{{ links }}</nav>
+    <div class="actions">
+      <a class="bag" href="{{ routes.cart_url }}" aria-label="Cart, {{ cart.item_count }} items">
+        {% render 'an-icon', name: 'bag' %}
+        {% if cart.item_count > 0 %}<b>{{ cart.item_count }}</b>{% endif %}
+      </a>
+      <details class="mobile">
+        <summary aria-label="Menu">{% render 'an-icon', name: 'menu' %}</summary>
+        <nav aria-label="Mobile">{{ links }}
+          <a href="{{ pages.downloads.url }}">Downloads</a>
+          <a href="{{ pages.contact.url }}">Contact support</a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>

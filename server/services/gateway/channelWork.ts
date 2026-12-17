@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { isKnownTrafficChannel } from '../runtime/channelTraffic'
+import { INTERNAL_CHANNEL_NAMES, isKnownTrafficChannel } from '../runtime/channelTraffic'
 
 export type ChannelWork = {
   run: string
@@ -38,26 +38,40 @@ export function createChannelWork(now: () => number) {
     if (!['agent', 'session.tool', 'chat'].includes(event) || typeof payload.runId !== 'string' || !payload.runId || payload.runId.length > 256) return
     const run = 'gw-' + createHash('sha256').update(payload.runId).digest('hex').slice(0, 20)
     const previous = runs.get(run)
-    const route = typeof payload.sessionKey === 'string' && /^agent:([a-z0-9_-]{1,80}):([a-z0-9-]{1,32}):/iu.exec(payload.sessionKey)
+    const route = typeof payload.sessionKey === 'string' && /^agent:([a-z0-9_-]{1,80}):([a-z0-9_-]{1,32}):(?:(direct|group|channel|dm):)?/iu.exec(payload.sessionKey)
     const channel = route ? route[2].toLowerCase() : previous?.channel
     const agent = route ? route[1] : previous?.agentId
     // Telegram has its own authoritative progress stream, including DM routes
     // that use an unqualified main session. Avoid double counting those runs.
-    if (!agent || !channel || channel === 'telegram' || !isKnownTrafficChannel(channel)) return
+    if (!agent || !channel || channel === 'telegram') return
+    if (channel !== 'cron' && !isKnownTrafficChannel(channel)) {
+      // Plugin channels use the same peer-qualified routes. Never treat
+      // an internal session name as a channel.
+      if (channel === 'control-center' || INTERNAL_CHANNEL_NAMES.some(name => name === channel)) return
+      if (previous?.channel !== channel && !(route && route[3])) return
+    }
     const data = payload.data && typeof payload.data === 'object' ? payload.data as Record<string, unknown> : payload
-    const phase = data.phase ?? data.state
+    const phase = String(data.phase ?? data.state ?? data.status ?? payload.phase ?? payload.state ?? '').toLowerCase()
     if (event === 'chat' || payload.stream === 'lifecycle') {
-      if (['end','error','aborted','final','cancelled'].includes(String(phase))) runs.delete(run)
+      if (['end','error','aborted','final','cancelled','canceled','failed','completed','finished'].includes(phase)) runs.delete(run)
       else if (phase === 'start' || phase === 'delta') update(run, channel, agent, phase === 'start' ? 'Thinking' : 'Writing reply')
     } else if (event === 'session.tool' || payload.stream === 'tool') {
-      if (['result','end','error','complete'].includes(String(phase))) {
+      if (['result','end','error','complete','completed','finished','failed','done'].includes(phase)) {
         if (previous) update(run, channel, agent, 'Reviewing results')
-      } else if (['start','started','begin'].includes(String(phase))) {
-        const name = data.name ?? data.toolName
+      } else if (['start','started','begin','running','call'].includes(phase)) {
+        const name = data.name ?? data.toolName ?? payload.toolName
         update(run, channel, agent, typeof name === 'string' ? workLabel('Using ' + name) : 'Running a tool')
       }
+    } else if (/^(command|exec|shell)$/.test(String(payload.stream))) {
+      update(run, channel, agent, /^(end|result|error|completed|finished|failed|done)$/.test(phase) ? 'Reviewing results' : 'Using exec')
     } else if (payload.stream === 'thinking') update(run, channel, agent, 'Thinking')
     else if (payload.stream === 'assistant') update(run, channel, agent, 'Writing reply')
+  }
+
+  function current() {
+    const cutoff = now() - 5 * 60_000
+    for (const [key, item] of runs) if (item.updatedAt < cutoff) runs.delete(key)
+    return [...runs.values()].reverse()
   }
 
   return {
@@ -70,9 +84,10 @@ export function createChannelWork(now: () => number) {
       for (const [key, item] of runs) if (!disconnected || item.channel !== 'telegram') runs.delete(key)
     },
     list(channel?: string) {
-      const cutoff = now() - 5 * 60_000
-      for (const [key, item] of runs) if (item.updatedAt < cutoff) runs.delete(key)
-      return [...runs.values()].reverse().filter(item => !channel || item.channel === channel).slice(0, 12)
+      return current().filter(item => item.channel !== 'cron' && (!channel || item.channel === channel)).slice(0, 12)
+    },
+    registry() {
+      return current().filter(item => item.agentId).map(({ agentId, channel, label }) => ({ agentId, channel, label }))
     },
   }
 }

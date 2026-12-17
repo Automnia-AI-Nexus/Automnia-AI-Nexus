@@ -1,0 +1,8 @@
+{{ 'an-edition.css' | asset_url | stylesheet_tag }}
+{{ 'an-academy.css' | asset_url | stylesheet_tag }}
+{% render 'an-academy' %}
+{% render 'an-controls' %}
+
+{% schema %}
+{"name": "Automnia Academy", "settings": []}
+{% endschema %}

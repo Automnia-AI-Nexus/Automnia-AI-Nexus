@@ -18,7 +18,7 @@ import { useWorkspaceScroll } from '../../hooks/useWorkspaceScroll'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 import type { SettingsSectionId } from '../settings/SettingsPanel'
 import { ActivePartyStrip } from '../party/ActivePartyStrip'
-import { PartySelector } from '../party/PartySelector'
+import type { CardWork } from '../../store/agentActivitySelector'
 import { applyStoredUiSettings } from '../settings/uiSettings'
 import { Button, StatusChip } from '../ui'
 
@@ -67,7 +67,8 @@ function recoverableLazyImport<T>(key: string, loader: () => Promise<T>): Promis
 }
 
 const StableActivePartyStrip = memo(ActivePartyStrip)
-const StablePartySelector = memo(PartySelector)
+const StablePartySelector = memo(lazy(() => recoverableLazyImport('party-selector', () => import('../party/PartySelector').then((module) => ({ default: module.PartySelector })))))
+const RegistryWorkReporter = lazy(() => import('../party/RegistryWorkReporter').then((module) => ({ default: module.RegistryWorkReporter })))
 
 // Keep secondary workspaces lazy while chat is the default landing workspace.
 const MissionDeploymentPanel = memo(lazy(() => recoverableLazyImport('mission-deployment-panel', () => import('../mission/MissionDeploymentPanel').then((module) => ({ default: module.MissionDeploymentPanel })))))
@@ -213,7 +214,7 @@ export function NexusShell() {
   const agentCount = useNexusStore((s) => s.agents.length)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const activePartyCount = useNexusStore((s) => s.activePartyIds.length)
-  const busyAgentCount = useNexusStore((s) => s.busyAgentIds.length)
+  const busyAgentIds = useNexusStore((s) => s.busyAgentIds)
   const responseCount = useNexusStore((s) => s.agentResponses.length)
   const activeMission = useNexusStore((s) => s.activeMission)
   const isEditorOpen = useNexusStore((s) => s.isEditorOpen)
@@ -254,6 +255,10 @@ export function NexusShell() {
   // lower-powered PCs; polling also pauses when the window is not focused.
   const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
+  const [registryWork, setRegistryWork] = useState<ReadonlyMap<string, CardWork>>(() => new Map())
+  const busyAgentCount = tab === 'agents'
+    ? agents.filter(agent => busyAgentIds.includes(agent.id) || registryWork.has(agent.id)).length
+    : busyAgentIds.length
   const gateway = runtimeStatus?.gateway
   const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
   const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
@@ -896,8 +901,15 @@ export function NexusShell() {
 
           {tab === 'agents' && (
             <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
+              <Suspense fallback={null}>
+                <RegistryWorkReporter enabled summary={runtimeError ? null : runtimeStatus} onWork={setRegistryWork} />
+              </Suspense>
               <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
-              <div className="agent-registry-pane min-h-0"><StablePartySelector /></div>
+              <div className="agent-registry-pane min-h-0">
+                <Suspense fallback={<PanelLoader workspace="agents" />}>
+                  <StablePartySelector externalWork={registryWork} />
+                </Suspense>
+              </div>
             </div>
           )}
 

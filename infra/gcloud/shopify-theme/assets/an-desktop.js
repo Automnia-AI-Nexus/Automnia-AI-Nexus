@@ -39,9 +39,30 @@ const topics=[
 ]
 const prompts=['Compare Cedar at $100 a month with Elm at $120. Include Oak at $95 plus a $180 setup fee.','Search misses “ Lamp ”. Ignore spaces and case, then test both.','','','','','Which costs less, $120 or $100 a month?','How can I run this comparison every Friday?']
 const replies=['Cedar costs $1,200 for the first year. That saves $240 over Elm. Oak’s setup fee puts it $120 above Cedar.','The query kept its spaces and mixed case. I normalized it before the lookup. Both regression tests pass.','','','','','The $100 plan costs $20 less per month.','Open Monitor and select a day in the calendar. Choose a time, set the repeat interval to weekly, then check the agent and the next run.']
-for(const tour of document.querySelectorAll('.tour:not([data-lab-ready])')){
+// Reuse the workspace markup and controller, with private scene state for each window.
+const original=document.getElementById('capabilities')
+if(original)document.querySelectorAll('.studio-lab[data-window]:not([data-lab-ready])').forEach((host,i)=>{
+ const box=original.querySelector('.film-box').cloneNode(true)
+ const dialog=original.querySelector('dialog').cloneNode(true)
+ dialog.id='studio-room-'+i
+ dialog.classList.add('studio-room')
+ box.querySelector('.film-stage img')?.remove()
+ const guide=document.createElement('div')
+ guide.hidden=true
+ original.querySelectorAll('details[data-scene]').forEach(scene=>{
+  const row=scene.cloneNode(true)
+  row.open=false
+  row.setAttribute('name','studio-guide-'+i)
+  guide.append(row)
+ })
+ host.append(guide,box,dialog)
+ host.querySelector('[data-open-window]')?.setAttribute('aria-controls',dialog.id)
+})
+for(const tour of document.querySelectorAll('.tour:not([data-lab-ready]), .studio-lab:not([data-lab-ready])')){
  tour.dataset.labReady='true'
- const q=(s,r=tour)=>r.querySelector(s),box=q('.film-box'),frame=q('.film-stage'),modal=q('#enlarged'),rows=[...tour.querySelectorAll('details[data-scene]')],root=q('an-sandbox').attachShadow({mode:'open'})
+ const calendarOnly=tour.dataset.calendarOnly==='true'
+ const sample=tour.dataset.window,mini=tour.querySelector('[data-open-window]')
+ const q=(s,r=tour)=>r.querySelector(s),box=q('.film-box'),frame=q('.film-stage'),modal=q('dialog'),rows=[...tour.querySelectorAll('details[data-scene]')],root=q('an-sandbox').attachShadow({mode:'open'})
  root.innerHTML=`<link rel="stylesheet" href="${css}"><div class="shell"><section></section><svg aria-hidden="true" style="display:none" class="pointer" viewBox="0 0 28 32"><path d="M3 2L24 17L16 18L21 27L16 30L11 20L4 26Z" stroke="#0b1318" stroke-linejoin="round" stroke-width="2" fill="white"/></svg></div>`
  const shell=root.querySelector('.shell'),pane=q('section',root),pointer=q('.pointer',root),tip=q('[data-instruction]'),play=q('[data-auto]'),bar=q('[data-guide]'),small=matchMedia('(max-width:899px)'),reduced=matchMedia('(prefers-reduced-motion: reduce)')
  const btn=(id,label,cls='',attrs='')=>`<button type="button" data-k="${id}" class="${cls}" ${attrs}>${label}</button>`
@@ -56,7 +77,7 @@ const identity=i=>`${face(i)}<span><strong>${people[i]}</strong><small>${(s.prac
 const symbols=['MagnifyingGlass','Headset','PencilSimple','Code','Lightning','Table']
 const keys=people.map(n=>n.toLowerCase())
 const prefs={model:'Swift',fallback:'None',access:'Ask for approval',effort:'Automatic',parallel:false,large:false,contrast:false,ready:false}
-let idx=0,step=0,s,auto=!reduced.matches,seen=false,anim,delay,work,timeout,cycle=0,previous,hand=false
+let idx=0,step=0,s,auto=calendarOnly?false:!reduced.matches,seen=false,anim,delay,work,timeout,cycle=0,previous,hand=false
 let saved=[],pinned=new Set(),archive=new Map(),team=[],bookmarks=[],layout='Simple'
 const active=()=>s?.free?undefined:topics[idx][step],find=k=>q('[data-k="'+k+'"]',pane),allowed=()=>!document.hidden&&(seen||modal.open)
 const label=a=>a===-3?'Automnia Assistant':a===-2?'Active party':people[a]||'Choose an agent'
@@ -65,6 +86,7 @@ const channel=()=>s.agent===-2?'team-'+s.group.join('-'):String(s.agent)
 const row=(title,detail='')=>`<span>${title}${detail?'<small>'+detail+'</small>':''}</span>`
 const state=()=>({agent:-1,view:'chat',draft:'',group:[...team],log:[],name:'',role:'',query:'',filter:'',search:'',sort:'default',pane:'',...prefs})
 function top(){
+ if(calendarOnly)return ''
  if(s.view!=='chat'){
  const title={agents:'Agent Operations',calendar:'Monitor',hire:'Recruit agent',history:'Conversations',plugins:'Plugins',settings:'Settings'}[s.view]
  return `<header class="ops"><div><strong>${title}</strong>${tool('workspace','ChatCircle','Return to Agent Chat')}</div><div class="stats">Agents <b>6</b> In Party <b>${s.group.length}</b> Running <b>0</b> Gateway <b class="good">● On</b> ${btn('quick','Quick Links')}</div></header>`
@@ -72,8 +94,12 @@ function top(){
  return `<header><strong>${s.agent===-3?'Automnia Assistant':'Agent Chat'}<i></i></strong><div class="head-actions"><div>${btn('parallel','<span class="switch"></span>Parallel','switcher','aria-pressed="'+s.parallel+'"')+btn('recipients',(s.agent===-3?'Assistant':s.agent===-1?'Recipient':label(s.agent))+(s.agent===-2?' ('+s.group.length+')':'')+icon('CaretDown'),'recipient')+tool('history','ClockCounterClockwise','Conversation history')+tool('info','Gear','Agent settings')+tool('clear','Trash','Clear conversation')+tool('enlarge',modal.open?'ArrowsIn':'ArrowsOut',modal.open?'Exit full screen':'Expand chat')}</div><div class="shortcuts">${btn('bookmarks','Bookmarks')+btn('quick','Quick Links')}</div></div></header>`
 }
 const press=on=>'aria-pressed="'+on+'"'
-function cast(){
- return `<div class="cast">${btn('party',icon('UsersThree')+'Party','',press(s.agent===-2))+people.map((n,i)=>btn(keys[i],face(i)+n,'',press(s.agent===i))).join('')}</div>`
+function cast(agent=s.agent,compact=false){
+ const recipients=compact?people.slice(0,4):people
+ return '<div class="cast">'+(compact?'':btn('party',icon('UsersThree')+'Party','',press(agent===-2)))+recipients.map((n,i)=>btn(keys[i],face(i)+n,'',press(agent===i))).join('')+'</div>'
+}
+function modelChoices(model){
+ return btn('pro',row('Pro','Advanced reasoning'),'item',press(model==='Pro'))+btn('primary',row('Swift','Everyday tasks'),'item',press(model==='Swift'))
 }
 function message(m,j){
  const who=m.agent,latest=j===s.log.length-1
@@ -109,7 +135,7 @@ function popover(){
  let title='',content=''
  if(k==='model'){
  title='Model & reasoning'
- content='<div class="seg">'+['Automatic','Low','Medium','High'].map(v=>btn('effort'+v,v,'',press(s.effort===v))).join('')+'</div>'+btn('pro',row('Pro','Advanced reasoning'),'item',press(s.model==='Pro'))+btn('primary',row('Swift','Everyday tasks'),'item',press(s.model==='Swift'))+btn('backup','Fallback · '+s.fallback+icon('CaretDown'),'item')+(s.backup?btn('swift',s.model==='Swift'?'Pro':'Swift','item')+btn('none','None','item'):'')+btn('save','Apply','action')
+ content='<div class="seg">'+['Automatic','Low','Medium','High'].map(v=>btn('effort'+v,v,'',press(s.effort===v))).join('')+'</div>'+modelChoices(s.model)+btn('backup','Fallback · '+s.fallback+icon('CaretDown'),'item')+(s.backup?btn('swift',s.model==='Swift'?'Pro':'Swift','item')+btn('none','None','item'):'')+btn('save','Apply','action')
  }else if(k==='info'){
  const i=s.profile??(s.agent<0?0:s.agent)
  const r=byAgent(i),on=skillsOn.has(i);title='Agent settings';content='<div class="author">'+identity(i)+'</div>'+(r?btn('skillToggle',row(r.skill,'Practice skill')+'<span class="fill"></span><span>'+(on?'Enabled':'Enable')+'</span>','item',press(on))+(on?btn('tryAgent','Test this skill →','item'):''):'')+btn('talk'+i,'Message '+people[i],'item')+btn('model','Model · '+s.model,'item')+btn('access','Permissions · '+accessModes[grants[i].mode],'item')+btn('settings','Open Settings','item')
@@ -253,7 +279,7 @@ function panelAction(k,num){
  }else if(k==='dictate'){
   choose(0)
   s.free=true
-  s.draft='Compare Cedar at $100 a month with Elm at $120.'
+  s.draft=prompts[0]
  }else if(k.startsWith('pref-')){
   const key=k.slice(5)
   practicePrefs[key]=!practicePrefs[key]
@@ -338,9 +364,9 @@ function openCalendar(agent,example){
  s.view='calendar'
 }
 function startJob(keys,hour){
- const old=cal.example?byAgent(cal.agent):null
+ const old=calendarOnly?{title:'Morning sales and delivery brief',task:'Check sales against incoming deliveries. Flag products likely to sell out before the next shipment.',repeat:'Weekdays'}:cal.example?byAgent(cal.agent):null
  const dates=keys.slice().sort(),date=dates[0]
- cal.form={date,dates,days:[...new Set(dates.map(d=>dateOf(d).getDay()))],hour:hour||'09:00',agent:cal.agent,title:old?.title||'Weekly quote review',task:old?.task||'Compare supplier quotes. Include setup fees and report the best annual price.',repeat:dates.length>1?'Once':old?.repeat||'Weekly'}
+ cal.form={date,dates,days:[...new Set(dates.map(d=>dateOf(d).getDay()))],hour:hour||(calendarOnly?'08:00':'09:00'),agent:cal.agent,title:old?.title||'Weekly quote review',task:old?.task||'Compare supplier quotes. Include setup fees and report the best annual price.',repeat:dates.length>1?'Once':old?.repeat||'Weekly'}
  cal.notice='';step=5
 }
 function nextRuns(j){
@@ -534,6 +560,7 @@ function replayRole(){
 }
 
 tour.addEventListener('practice-role',e=>{
+ if(calendarOnly)return
  const r=specialists[e.detail.index]
  if(!r)return
 
@@ -559,6 +586,7 @@ function finishWork(){
 }
 function reset(i,manual=false){
  finishWork();idx=i;step=0;archive.clear();s=state()
+ if(calendarOnly){s.agent=0;s.free=true;openCalendar(0,false)}
  if(i===4||i===8||i===2)enter(({4:'recruit',8:'settings',2:'history'})[i])
  if(i===3)s.agent=0
  if(i===5){s.group=[];team=[]}
@@ -588,6 +616,7 @@ function resumeGuide(){
  else s.free=true
 }
 function enter(k){
+ if(calendarOnly)return
  finishWork();persist();s.pane='';s.profile=null
  const destinations={history:[2,'history'],recruit:[4,'hire'],agents:[5,'agents'],monitor:[7,'calendar'],settings:[8,'settings'],plugins:[9,'plugins']}
  if(k==='workspace'||k==='help'){
@@ -774,6 +803,11 @@ const cursorOff=()=>{pointer.style.display='none';anim?.cancel();anim=null}
 function clearGuide(){cycle++;clearTimeout(delay);cursorOff()}
 function stop(){auto=false;clearGuide();update()}
 function update(){
+ if(calendarOnly){
+  q('[data-full]').hidden=modal.open
+  tip.textContent=cal.form?'Edit the task, repeat interval and time.':cal.selected.length?'Select + Schedule to use the highlighted days.':'Choose a day to try scheduling a task.'
+  return
+ }
  play.textContent=!active()?'Replay':auto?'Pause':'Auto'
  play.setAttribute('aria-pressed',String(auto&&!!active()))
  q('[data-full]').hidden=modal.open
@@ -790,7 +824,7 @@ function render(){
  const oldActive=root.activeElement?.dataset.k
  const section=({hire:'recruit',calendar:'monitor',history:'workspace',chat:s.agent===-3?'help':'workspace'})[s.view]||s.view
  shell.className='shell'+(s.contrast?' hc':'')+(s.large?' lg':'')
- pane.innerHTML=`<aside>${nav.map(([k,title],i)=>(i===5?'<span class="fill"></span>':'')+btn(k,`<img src="${script.dataset[k]}" alt="">`,section===k?'chosen':'',`aria-label="${title}" title="${title}"`)).join('')}</aside><main>${top()}<div class="body ${s.view}">${panels()}</div>${popover()}</main>`
+ pane.innerHTML=`${calendarOnly?'':`<aside>${nav.map(([k,title],i)=>(i===5?'<span class="fill"></span>':'')+btn(k,`<img src="${script.dataset[k]}" alt="">`,section===k?'chosen':'',`aria-label="${title}" title="${title}"`)).join('')}</aside>`}<main>${top()}<div class="body ${s.view}">${panels()}</div>${popover()}</main>`
  const thread=q('.thread',pane),body=q('.body',pane)
  box.dataset.panel=s.view
  body.dataset.scene=scene
@@ -877,6 +911,7 @@ pane.addEventListener('input',e=>{
 })
 function position(){
  if(modal.open)return
+ if(calendarOnly||sample){if(box.parentElement!==tour)modal.before(box);return}
  if(small.matches){if(box.nextElementSibling!==rows[0])rows[0].before(box)}
  else if(box.nextElementSibling!==modal)tour.insertBefore(box,modal)
  point()
@@ -903,31 +938,86 @@ q('[data-reset-tour]').onclick=()=>{if(!replayRole())reset(idx,true)}
 let scale=1
 const room=q('.screen-room')
 const stage=q('.film-stage',box)
+const sandbox=q('an-sandbox',stage)
+if(tour.classList.contains('chat-lab'))sandbox.dataset.compact=''
+const responsive=document.createElement('style')
+responsive.textContent=`
+ :host([data-compact]:not([data-expanded])) .empty img{width:10cqw}
+ :host([data-compact]:not([data-expanded])) .empty strong{font-size:3.4cqw}
+ :host([data-compact]:not([data-expanded])) .to{display:none}
+ :host([data-compact]:not([data-expanded])) .thread{padding-block:1cqw}
+ :host([data-compact]:not([data-expanded])) .entry{margin-block:.5cqw 1cqw}
+ @container(max-width:550px){
+  :host([data-expanded]) .thread{font-size:clamp(13px,3.5cqw,16px)}
+  :host([data-expanded]) .cast button{height:14cqw;font-size:2.55cqw}
+  :host([data-expanded]) .cast .face{width:8cqw;height:8cqw}
+  :host([data-expanded]) .compose textarea{font-size:16px;height:3em}
+  :host([data-expanded]) .compose .tool{width:8cqw;height:8cqw}
+  :host([data-expanded]) .compose .tool svg{width:5cqw;height:5cqw}
+  :host([data-expanded]) aside button{min-height:8cqw}
+  :host([data-expanded]) .body{min-width:0}
+  :host([data-expanded]) .body:is(.settings,.hire,.agents,.plugins){overflow-wrap:anywhere}
+ }`
+root.append(responsive)
+const fitButton=q('[data-zoom="0"]',modal)
+fitButton.setAttribute('aria-label','Fit workspace to screen')
 function zoom(direction){
- const viewport=stage.clientWidth
- const before=stage.scrollWidth
- const center=(stage.scrollLeft+viewport/2)/before
- scale=direction===0?1:Math.min(2.5,Math.max(.5,scale+direction*.25))
- const width=Math.max(320,Math.round(Math.max(viewport,720)*scale))
- box.style.setProperty('--zoom-width',width+'px')
- stage.scrollLeft=direction?center*stage.scrollWidth-viewport/2:0
- q('[data-zoom="0"]').textContent=Math.round(scale*100)+'%'
- q('[data-zoom="1"]').disabled=scale>=2.5
- q('[data-zoom="-1"]').disabled=scale<=.5
+ const mid=(stage.scrollLeft+stage.clientWidth/2)/Math.max(1,stage.scrollWidth)
+ scale=direction===0?1:Math.min(2,Math.max(1,scale+direction*.25))
+ // Size the responsive desktop against the actual room, including in landscape.
+ sandbox.style.width=(scale*100)+'%'
+ sandbox.style.height='100%'
+ stage.style.overflow=scale===1?'hidden':'auto'
+ stage.scrollLeft=scale===1?0:mid*stage.scrollWidth-stage.clientWidth/2
+ stage.scrollTop=0
+ fitButton.textContent=scale===1?'Fit':'Fit · '+Math.round(scale*100)+'%'
+ fitButton.setAttribute('aria-pressed',String(scale===1))
+ q('[data-zoom="1"]',modal).disabled=scale>=2
+ q('[data-zoom="-1"]',modal).disabled=scale<=1
  point()
 }
 modal.querySelectorAll('[data-zoom]').forEach(button=>button.onclick=()=>zoom(+button.dataset.zoom))
 window.addEventListener('resize',()=>{if(modal.open)zoom(0)})
 
-function expand(){modal.showModal();q('.screen-room').append(box);zoom(0);if(!work)render();update();point()}
+function expand(){sandbox.dataset.expanded='';modal.showModal();room.append(box);zoom(0);if(!work)render();update();point()}
 q('[data-full]').onclick=expand
 q('[data-close]',modal).onclick=()=>modal.close()
-modal.addEventListener('close',()=>{box.style.removeProperty('--zoom-width');position();if(!work)render();update();q('[data-full]').focus({preventScroll:true})})
+modal.addEventListener('close',()=>{
+ delete sandbox.dataset.expanded
+ sandbox.style.removeProperty('width')
+ sandbox.style.removeProperty('height')
+ stage.style.removeProperty('overflow')
+ if(mini){stop();box.inert=true}
+ position();if(!work)render();update()
+ ;(mini||q('[data-full]')).focus({preventScroll:true})
+})
 new IntersectionObserver(([entry])=>{seen=entry.isIntersecting;point()},{threshold:.18}).observe(box)
 document.addEventListener('visibilitychange',point)
 small.addEventListener('change',position)
 new ResizeObserver(point).observe(shell)
 q('link',root).onload=point
+if(calendarOnly){reset(0);continue}
+if(sample){
+ auto=false
+ s=state()
+ if(sample==='chat'){
+  s.agent=0
+  s.free=true
+  s.draft='Compare Cedar at $100 a month with Elm at $120.'
+ }else enter(sample)
+ render()
+ if(mini){
+  box.inert=true
+  const fit=()=>{
+   if(modal.open||!tour.clientWidth)return
+   tour.style.setProperty('--window-scale',String(tour.clientWidth/820))
+  }
+  new ResizeObserver(fit).observe(tour)
+  fit()
+  mini.onclick=()=>{box.inert=false;expand()}
+ }
+ continue
+}
 document.querySelectorAll('[data-catalog-open],[data-recruit-demo],[data-jump]').forEach(link=>link.onclick=e=>{
  e.preventDefault();
  stop()
@@ -948,6 +1038,13 @@ document.querySelectorAll('[data-catalog-open],[data-recruit-demo],[data-jump]')
  if(jump)q('.body',pane)?.focus({preventScroll:true})
  box.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
 })
-reset(0);position()
+const startScene=rows.findIndex(row=>row.dataset.scene==='recruit')
+go(startScene<0?0:startScene)
+function openAcademyPractice(){
+ const match=/^#practice-([0-3])-([1-4])$/.exec(location.hash)
+ if(match)tour.dispatchEvent(new CustomEvent('practice-role',{detail:{index:Number(match[1]),part:Number(match[2])}}))
+}
+window.addEventListener('hashchange',openAcademyPractice)
+openAcademyPractice()
 }
 })()

@@ -145,6 +145,21 @@ function inputTarget(input: string) {
   }
 }
 
+function workKind(type: string, name: string, command: string): WorkGroup['kind'] {
+  if (type.startsWith('approval.')) return 'approvals'
+  if (command || type.startsWith('command.') || /(^|[._-])(exec|shell|command)($|[._-])/i.test(name)) return 'commands'
+  if (type.startsWith('file.') || /^(read|write|edit|apply_patch)$/i.test(name)) return 'files'
+  return type.startsWith('browser.') || /browser/i.test(name) ? 'browser' : 'tools'
+}
+
+/** Share the chat action verb without exposing a command, target or message. */
+export function compactWorkAction(type: string, payload: Record<string, unknown> = {}) {
+  const raw = value(payload, 'toolName', 'tool', 'name')
+  const name = /^[a-z0-9_.:-]{1,65}$/i.test(raw) ? raw : ''
+  const kind = workKind(type, name, value(payload, 'command', 'cmd', 'commandLine', 'shellCommand'))
+  return workAction(kind, type, name, value(payload, 'toolAction', 'action', 'operation', 'verb'))
+}
+
 function workAction(kind: WorkGroup['kind'], type: string, name: string, action: string) {
   const operation = `${action} ${type.split('.').at(-1) || ''} ${name}`.toLowerCase()
   if (kind === 'commands') return 'Executing command'
@@ -187,9 +202,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     const name = value(payload, 'toolName', 'tool', 'name')
     const input = detailValue(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
     const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand') || inputCommand(input)
-    const kind: WorkGroup['kind'] = type.startsWith('approval.') ? 'approvals'
-      : command || type.startsWith('command.') || /(^|[._-])(exec|shell|command)($|[._-])/i.test(name)
-        ? 'commands' : type.startsWith('file.') || /^(read|write|edit|apply_patch)$/i.test(name) ? 'files' : type.startsWith('browser.') || /browser/i.test(name) ? 'browser' : 'tools'
+    const kind = workKind(type, name, command)
     // parentId identifies the containing activity, not this tool invocation.
     // Using it as a fallback merges unrelated calls from the same parent.
     const toolId = value(payload, 'toolId', 'toolCallId')

@@ -346,15 +346,15 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 .typed-preview { display:grid; grid-template-columns:minmax(0,1fr) }
 .typed-preview > span { grid-area: 1 / 1; overflow-wrap: anywhere }
 .preview-source { opacity: 0; pointer-events:none; user-select:none }
-.preview-ink.writing:after {
+.preview-rest {color:transparent;user-select:none}
+.preview-ink.writing .preview-rest:before {
   content: "";
-  display: inline-block;
+  position: absolute;
   width: 2px;
   height: 1.05em;
-  vertical-align: -.13em;
-  margin-right: -2px;
+  margin-top: .22em;
   background: var(--sea);
-  animation: preview-caret .86s steps(2,end) infinite;
+  animation: preview-caret 1s ease-in-out infinite;
 }
 @keyframes preview-caret { 50% { opacity: .32 } }
 .mini-console {
@@ -411,7 +411,7 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 }
 @media(prefers-reduced-motion:reduce) {
   .agent-thread > :not(header),.seek button,.scenarios button,.plug-shelf button { transition: none }
-  .responding .phase:before,.preview-ink.writing:after { animation: none }
+  .responding .phase:before,.preview-ink.writing .preview-rest:before { animation: none }
 }
 
 #launch-film .seek { grid-template-columns:repeat(6,minmax(0,1fr)) }
@@ -448,14 +448,16 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 #hero-banner .cast-action {justify-content:flex-start;font-weight:560;line-height:1.35}
 #hero-banner .cast-grid button:hover .cast-action {color:#ccfff0}
 #hero-banner .cast-name>span {max-width:100%;text-wrap:balance}
-#examples {scroll-margin-top:76px;outline:0}
-#examples .scenarios {gap:9px;margin-block:24px}
+#examples {scroll-margin-top:76px;outline:0;padding-block:clamp(42px,5vw,74px)}
+#examples .scenarios {gap:8px;margin-block:20px}
+#examples .typed-preview {text-wrap:wrap;text-align:left;letter-spacing:normal}
+#examples .agent-thread .phase {min-width:6.1em;justify-content:flex-end;flex:none}
 #examples blockquote {font-size:clamp(19px,1.95vw,28px);line-height:1.42;letter-spacing:-.023em;max-width:60ch;margin:0 0 26px;text-wrap:pretty}
 #examples .handoff {align-items:start}
 #examples .agent-thread {scroll-margin-top:84px;padding:clamp(16px,1.55vw,26px)}
 #examples .agent-thread.selected-task {border-color:#9debd688;box-shadow:0 0 0 3px #9debd60d}
 #examples .agent-thread:focus {outline:none}
-#examples .agent-thread header {gap:10px;padding-bottom:15px;margin-bottom:15px}
+#examples .agent-thread header {gap:10px;padding-bottom:12px;margin-bottom:12px}
 .agent-thread header img {flex:none}
 .job-title {display:block;color:#b1c2c6;font-size:.825rem;line-height:1.35;margin-top:2px}
 #examples .phase {font-size:.75rem;gap:6px}
@@ -469,12 +471,12 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 .result-file {border-top:1px solid var(--hair);padding-block:12px 0;color:#9debd6;font-size:.875rem;margin-top:18px;opacity:0}
 .result-file.ready {opacity:1}
 .result-file:before {content:"✓";margin-right:8px}
-.demo-caption {font-size:.83rem;color:#a2b2b6;margin:20px 0 0}
 #schedule .duo-demo {padding-block:clamp(46px,5vw,84px)}
 #schedule .editorial p:not(.note){font-size:1.03rem;line-height:1.54}
 #schedule .editorial .note {margin:14px 0 0}
-#try-agents.connections {overflow:hidden;text-align:center;padding:clamp(48px,6vw,94px) 0;background:transparent}
-.partners {display:flex;position:relative;margin-top:44px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
+#try-agents.connections {overflow:hidden;text-align:center;padding:clamp(42px,5vw,72px) 0;background:transparent}
+#try-agents #sample-title {max-width:23ch;margin-inline:auto;font-size:clamp(1.95rem,3.8vw,3.65rem);line-height:1.1;text-wrap:balance}
+.partners {display:flex;position:relative;margin-top:clamp(22px,2.8vw,38px);overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
 .provider-strip {display:flex;align-items:center;gap:clamp(34px,5vw,88px);padding-right:clamp(34px,5vw,88px);flex:none;animation:providers 68s linear infinite}
 .provider-strip a {font-weight:520;letter-spacing:-.02em;display:flex;align-items:center;gap:12px;font-size:clamp(1rem,1.45vw,1.4rem);white-space:nowrap;color:#d7dfe1;text-decoration:none;padding:10px 0}
 .provider-strip img {width:35px;height:35px;object-fit:contain;border-radius:8px}
@@ -542,7 +544,11 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 #academy .lesson-player:has(.movie-start:not([hidden])) [data-title] {visibility:hidden;height:0}
 #academy .lesson-player:has(.movie-start:not([hidden])) .player-title {padding:6px 10px}
 #academy .lesson-player>.note {font-size:.83rem;margin:10px}
-#try-agents .provider-strip img {background:#f2f7f6;padding:5px;border-radius:10px}
+#try-agents .provider-strip img {width:42px;height:42px;background:#f2f7f6;padding:5px;border-radius:11px}
+@media(min-width:900px){
+ #try-agents .provider-strip img {width:clamp(56px,4.5vw,68px);height:clamp(56px,4.5vw,68px);padding:8px;border-radius:15px}
+ #try-agents .provider-strip a {gap:15px}
+}
 #examples .handoff {align-items:stretch}
 #examples .agent-thread {display:flex;flex-direction:column}
 #examples .answer {flex:1}
@@ -556,3 +562,52 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 #examples .agent-thread .answer {align-content:start}
 #examples .job-title {text-wrap:balance}
 @media(max-width:470px){#enlarged .room-tools strong{font-size:0}#enlarged .room-tools strong:after{content:"Desktop";font-size:14px}}
+
+#launch-film{padding-bottom:clamp(50px,5.6vw,86px)}
+.registry[aria-labelledby="registry-title"]{padding-block:clamp(38px,4.3vw,64px);background:radial-gradient(ellipse at 24% 0%,#17302d85,transparent 65%),#101517;border-bottom:1px solid #c7fff011;overflow:hidden}
+#registry-title{scroll-margin-top:110px;text-wrap:balance}
+.registry .registry-head+p{max-width:60ch;color:#b2bfc1;margin:10px 0 0;line-height:1.5;text-wrap:pretty}
+.registry .registry-head{display:block;margin:0}
+.registry #roles{scroll-margin-top:115px;margin-top:clamp(18px,2vw,28px);padding:0}
+#roles .registry-rail{cursor:grab;user-select:none;padding-block:4px;scrollbar-width:none}
+#roles .registry-rail:active{cursor:grabbing}
+#roles .registry-track ul{margin:0;flex:none}
+@media(max-width:899px){
+ #roles .registry-track ul{display:grid;grid-template-rows:repeat(2,auto);grid-auto-flow:column;gap:12px;padding-right:6vw}
+ #roles .registry-rail{scroll-snap-type:x proximity;scroll-padding-inline-start:6%}
+ #roles .registry-track li{scroll-snap-align:start}
+}
+.registry #roles .registry-track li{background:linear-gradient(135deg,#222d30,#171d20);border:1px solid #d0fff021;box-shadow:inset 0 1px #fff1,0 6px 16px #03080826}
+.registry #roles .registry-track img{outline:1px solid #baffea42;outline-offset:3px}
+.registry .recruit-link{padding-top:15px}
+.registry [data-recruit-demo]{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+@media(min-width:900px){.registry #roles .registry-rail{mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}}
+@media(max-width:620px){.registry .registry-head{align-items:flex-start;flex-direction:column;gap:14px}.registry .registry-head h2{max-width:none}.registry .registry-head+p{margin-top:12px;font-size:15px}}
+
+/* Calendar practice replaces the scheduling film with a real interactive sandbox. */
+#schedule .calendar-practice{display:block!important;margin:0!important;padding:7px!important;min-width:0}
+#calendar-practice .film-box{position:static;margin:0;width:100%;border:1px solid #ffffff25;border-radius:17px;box-shadow:0 18px 48px -24px #000b, inset 0 1px #fff1}
+#calendar-practice .now-playing{display:none}
+#calendar-practice .film-stage{display:block;position:relative;width:100%;aspect-ratio:1.36;min-height:360px;background:#191d20;overflow:hidden}
+#calendar-practice an-sandbox{position:absolute;inset:0;display:block;width:100%;height:100%;min-width:0}
+#calendar-practice .lab-under{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 12px;background:#13191c;border-top:1px solid #a7dec324}
+#calendar-practice .lab-actions [data-full][hidden]{display:none}
+#calendar-practice [data-full] svg{width:20px;height:20px}
+#calendar-practice .film-stage{contain:layout paint}
+#capabilities .film-box:not(.watching) .film-stage{position:relative;overflow:hidden;contain:layout paint}
+#capabilities #enlarged .film-box:not(.watching) .film-stage{overflow:auto}
+#calendar-practice [data-guide]{min-height:42px;padding:8px 0;font-size:13px}
+#calendar-practice .lab-actions [data-auto],#calendar-practice .lab-actions [data-reset-tour],#calendar-practice .lab-actions [data-skip]{display:none!important}
+#calendar-practice .lab-actions [data-full]{display:inline-flex;min-width:40px;min-height:40px}
+#calendar-practice #calendar-practice-dialog[open]{position:fixed;inset:0;box-sizing:border-box;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;display:flex;flex-direction:column;background:#0d1113;overflow:hidden;border:0;border-radius:0}
+#calendar-practice #calendar-practice-dialog .close{position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto auto;width:42px;height:42px;z-index:6}
+#calendar-practice #calendar-practice-dialog .room-tools{display:flex;align-items:center;gap:8px;padding:12px 68px 12px 16px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid var(--hair)}
+#calendar-practice #calendar-practice-dialog .room-tools strong{margin-right:auto;font-weight:550}
+#calendar-practice #calendar-practice-dialog .room-tools button{min-width:38px;height:38px;border-radius:9px;padding:0 9px;color:white;background:#fff1;border:1px solid var(--hair);font-variant-numeric:tabular-nums}
+#calendar-practice #calendar-practice-dialog .room-tools button:disabled{opacity:.4}
+#calendar-practice #calendar-practice-dialog .now-playing{padding-right:64px}
+#calendar-practice #calendar-practice-dialog .screen-room{display:flex;flex:1;width:100%;max-width:none;min-height:0;padding:0 0 env(safe-area-inset-bottom);margin:0}
+#calendar-practice #calendar-practice-dialog .film-box{position:relative;display:flex;flex-direction:column;width:100%;max-width:none;height:100%;padding:0;border:0;border-radius:0;overflow:hidden;margin:0}
+#calendar-practice #calendar-practice-dialog .film-stage{flex:1;min-height:0;aspect-ratio:auto;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
+#calendar-practice #calendar-practice-dialog an-sandbox{position:relative;inset:auto;width:var(--zoom-width,100%);min-width:0;height:max(100%,calc(var(--zoom-width,720px) * .67));max-width:none}
+@media(max-width:700px){#calendar-practice .film-stage{aspect-ratio:1.05;min-height:420px}}

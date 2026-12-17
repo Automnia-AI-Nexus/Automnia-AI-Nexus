@@ -1,0 +1,29 @@
+<section class="build-lab" aria-labelledby="build-title">
+ <div class="wrap build-layout">
+  <div class="build-story">
+   <p class="kicker">Team workflows</p>
+   <h2 id="build-title">Built for<br><em>agentic work.</em></h2>
+   <p>Your sale starts at noon. Give each agent a part of the morning’s work, then review what needs your attention.</p>
+   <ol>
+    <li><strong>Delegate by role.</strong><p>Ask Mira to check stock, Leo to flag late orders and Iris to prepare the campaign.</p></li>
+    <li><strong>Pass findings between agents.</strong><p>When Mira spots a shortage, share her report with Iris so the email features a product you can ship.</p></li>
+    <li><strong>Decide what repeats.</strong><p>Review the drafts before sending. Schedule the stock check for every weekday at 8 AM.</p></li>
+   </ol>
+  </div>
+  <div class="build-example">
+   <header><strong>Friday’s sale</strong><span>Sample workflow</span></header>
+   <p>Choose an agent to see the task and reply.</p>
+   {% assign crew = 'Mira|Leo|Iris' | split: '|' %}
+   {% assign jobs = 'Inventory check|Customer follow-ups|Campaign draft' | split: '|' %}
+   {% assign findings = 'Totes may sell out two days before delivery.|Three repeat buyers have waited over 48 hours.|The revised email features the travel bag.' | split: '|' %}
+   {% for name in crew %}
+    {% assign photo = name | downcase | prepend: 'an-vivid-' | append: '-sm.webp' %}
+    <button type="button" data-cast="{{ name | downcase }}" data-project="3" aria-controls="examples">
+     <img src="{{ photo | asset_url }}" alt="" width="44" height="44" loading="lazy">
+     <span><strong>{{ name }} · {{ jobs[forloop.index0] }}</strong><small>{{ findings[forloop.index0] }}</small></span>
+    </button>
+   {% endfor %}
+   <a href="#schedule">Try scheduling a stock check</a>
+  </div>
+ </div>
+</section>

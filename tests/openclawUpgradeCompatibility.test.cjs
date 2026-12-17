@@ -306,6 +306,32 @@ test('OpenClaw exposes native thinking-level controls for Telegram sessions', ()
   assert.match(telegramDocs, /`commands\.native: "auto"` enables native commands for Telegram/u)
   assert.match(thinkingDocs, /\/think default/u)
 })
+test('registry reads only executing cron owners and clears them after completion', () => {
+  const db = new DatabaseSync(':memory:')
+  let now = 10000
+  const read = load('runningCronAgents', {
+    Date: { now: () => now }, registryCronCache: undefined,
+    cronStateDbPath: () => 'fixture', existsSync: () => true,
+    optionalRequire: () => ({ DatabaseSync: class {
+      constructor(_path, options) { assert.equal(options.readOnly, true) }
+      prepare(sql) { return db.prepare(sql) }
+    } }),
+    cronJobsCompatibleSource: load('cronJobsCompatibleSource'), cleanCronString: load('cleanCronString'),
+  })
+  try {
+    db.exec('CREATE TABLE cron_jobs(agent_id TEXT, job_json TEXT, state_json TEXT)')
+    const insert = db.prepare("INSERT INTO cron_jobs VALUES (?, '{}', ?)")
+    insert.run('scheduled', '{"nextRunAtMs":10000}')
+    insert.run('done', '{"lastRunAtMs":123}')
+    insert.run('live', '{"runningAtMs":123}')
+    insert.run('live', '{"runningAtMs":456}')
+    assert.deepEqual([...read()], ['live'])
+    db.exec("UPDATE cron_jobs SET state_json='{}'")
+    now += 2000
+    assert.deepEqual([...read()], [])
+  } finally { db.close() }
+})
+
 test('cron projection reads runtime state from schema-15 JSON and supports legacy columns', () => {
   const project = load('cronJobsCompatibleSource')
   const db = new DatabaseSync(':memory:')
