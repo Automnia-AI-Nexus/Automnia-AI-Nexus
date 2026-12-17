@@ -67,7 +67,7 @@ function recoverableLazyImport<T>(key: string, loader: () => Promise<T>): Promis
 }
 
 const StableActivePartyStrip = memo(ActivePartyStrip)
-const StablePartySelector = memo(lazy(() => recoverableLazyImport('party-selector', () => import('../party/PartySelector').then((module) => ({ default: module.PartySelector }))))
+const StablePartySelector = memo(lazy(() => recoverableLazyImport('party-selector', () => import('../party/PartySelector').then((module) => ({ default: module.PartySelector })))))
 const RegistryWorkReporter = lazy(() => import('../party/RegistryWorkReporter').then((module) => ({ default: module.RegistryWorkReporter })))
 
 // Keep secondary workspaces lazy while chat is the default landing workspace.
