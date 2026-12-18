@@ -5,6 +5,12 @@
 }
 .nuance-fields,.nuance-settings,.nuance-panel { display:flex; flex-direction:column; gap:10px; }
 .nuance-fields label { display:grid; gap:5px; font-weight:550; }
+.nuance-settings fieldset { min-width:0; border:0; padding:0; margin:0; }
+.nuance-character { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); padding-block:12px; border-block:1px solid #afffe41c; }
+.nuance-character label { min-width:0; }
+.nuance-character p,.nuance-character label:has(input),.nuance-character label:has(option[value="mira"]) { grid-column:1/-1; }
+.nuance-character select,.nuance-character input[type=text] { min-width:0; width:100%; color-scheme:dark; background:#0b1217; color:#e5f5f1; border:1px solid #acebd833; border-radius:8px; font:inherit; padding:9px; }
+.nuance-character select { cursor:pointer; }
 .nuance-heading,.nuance-send,.nuance-devices,.nuance-links,.nuance-choices { display:flex; align-items:center; gap:6px; }
 .nuance-heading,.nuance-links { justify-content:space-between; }
 .nuance-heading strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

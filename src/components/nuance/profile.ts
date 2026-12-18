@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 
 export type LiveProfile = {
+  personaId: string
+  style: 'custom' | 'assistant' | 'creative' | 'practice'
+  expressiveness: number
   prompt: string
   microphone: boolean
   camera: boolean
@@ -16,9 +19,14 @@ export type NuanceDesktop = {
   open(page: 'keys' | 'emma'): Promise<void>
 }
 export const blankSetup = (): LiveSetup => ({
+  personaId: 'mira', style: 'custom', expressiveness: 1,
   apiKey: '', microphone: false, camera: false,
   prompt: 'Help me rehearse conversations and brainstorm ideas. Ask one question at a time and keep answers brief.',
 })
+
+export function characterLabel(id = 'mira') {
+  return id === 'mira' ? 'Mira' : id || 'Nuance character'
+}
 
 export function liveError(error: unknown) {
   return error instanceof Error ? error.message.replace(/^.*?Error: /, '').replace(/nk_\S+|st_\S+/g, '[hidden]') : 'Nuance Labs is unavailable.'

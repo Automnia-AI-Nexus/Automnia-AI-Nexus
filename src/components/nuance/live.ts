@@ -1,5 +1,5 @@
 import { Room, RoomEvent, Track } from 'livekit-client'
-import type { NuanceDesktop } from './profile'
+import { characterLabel, type NuanceDesktop } from './profile'
 import { WorkerLink, type WorkerView } from './worker'
 
 const endpoint = 'https://api.nuancelabs.ai/conversation'
@@ -86,7 +86,7 @@ export class NuanceCall {
       const grant = await this.desktop.start(id, name, Boolean(this.worker))
       if (this.closing) { await this.desktop.end(grant.ticket); return }
       this.grant = grant
-      view.status('Preparing Mira…')
+      view.status('Preparing ' + characterLabel(grant.personaId) + '…')
       const response = await fetch(endpoint, {
         method: 'POST', headers: { ...this.auth(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, max_session_seconds: 300 }),

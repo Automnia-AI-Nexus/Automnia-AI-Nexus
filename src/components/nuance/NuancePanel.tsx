@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { NuanceCall } from './live'
-import type { LiveProfile } from './profile'
+import { characterLabel, type LiveProfile } from './profile'
 import type { Proposal } from './worker'
 import { useNexusStore } from '../../store/nexusStore'
 import './nuance.css'
@@ -157,7 +157,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       <button type="button" className="nuance-end" onClick={close}>{idle ? 'Close' : 'End call'}</button>
     </div>
     <div role="status">{error || status || (!desktop ? 'Open the updated desktop app.' : !profile ? 'Set up your Nuance key in Agent settings.' :
-      idle ? 'Mira · Up to 5 min using Nuance credits. Mic and camera off.' : 'Live · Nuance Labs')}</div>
+      idle ? characterLabel(profile.personaId) + ' · Up to 5 min using Nuance credits. Mic and camera off.' : 'Live · ' + characterLabel(profile.personaId))}</div>
     {idle && <button type="button" onClick={settings}>Agent settings</button>}
     {idle && desktop && profile && <div className="nuance-worker">
       <label>Automnia worker
@@ -186,7 +186,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     </div>}
     {phase === 'live' && <>
       <div className="nuance-devices">
-        <button type="button" title="Stop Mira speaking. Worker tasks continue." onClick={() => void call.current?.interrupt().then(() => field.current?.focus()).catch(() => setStatus('Could not interrupt.'))}>Interrupt</button>
+        <button type="button" title="Stop the current reply. Worker tasks continue." onClick={() => void call.current?.interrupt().then(() => field.current?.focus()).catch(() => setStatus('Could not interrupt.'))}>Interrupt</button>
         {(['microphone','camera'] as const).map(device =>
           <button type="button" key={device} aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
             title={profile?.[device] ? 'Toggle ' + device : 'Allow ' + device + ' in Agent settings first'}
