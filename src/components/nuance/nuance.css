@@ -39,5 +39,14 @@
 .nuance-panel .nuance-transcript { overflow:auto; max-height:72px; min-height:36px; overflow-wrap:anywhere; user-select:text; }
 .nuance-panel .nuance-transcript p:last-child { color:#e0fff7; }
 .nuance-panel input { user-select:text; }
+.nuance-worker,.nuance-review { display:grid; min-width:0; gap:6px; }
+.nuance-worker select { display:block; width:100%; margin-top:4px; border:1px solid #fff2; border-radius:7px; background:#101b20; color:#d9efe9; padding:6px; }
+.nuance-worker label { min-width:0; font-size:11px; }
+.nuance-panel .nuance-worker input[type=checkbox] { width:14px; height:14px; appearance:auto; accent-color:#93e6d7; vertical-align:middle; }
+.nuance-review,.nuance-work { background:#95efd912; color:#a2f6dd; padding:7px; border-radius:8px; overflow-wrap:anywhere; }
+.nuance-review p { white-space:pre-wrap; user-select:text; max-height:110px; overflow:auto; }
+.nuance-review button:last-child { background:#95efd9; color:#102122; }
+.agent-card-shell .nuance-panel:has(.nuance-worker,.nuance-review,.nuance-work) { max-height:440px; }
+.nuance-panel>* { flex-shrink:0; }
 .nuance-panel .nuance-send { margin-top:auto; }
 .nuance-panel :focus-visible,.nuance-fields :focus-visible { outline:2px solid #9af5de; outline-offset:1px; }

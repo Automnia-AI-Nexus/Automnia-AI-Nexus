@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('automniaDesktop', {
     profile: id => ipcRenderer.invoke('nuance:profile', id),
     save: (id, options) => ipcRenderer.invoke('nuance:save', id, options),
     forget: id => ipcRenderer.invoke('nuance:forget', id),
-    start: (id, name) => ipcRenderer.invoke('nuance:start', id, name),
+    start: (id, name, delegate) => ipcRenderer.invoke('nuance:start', id, name, delegate),
     camera: ticket => ipcRenderer.invoke('nuance:camera', ticket),
     end: ticket => ipcRenderer.invoke('nuance:end', ticket),
     open: page => ipcRenderer.invoke('nuance:open', page),

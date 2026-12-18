@@ -16,7 +16,7 @@ function latestVisibleActivity(response: AgentResponse): AgentActivityEvent | un
   }
 }
 
-function cardActivityStatus(response: AgentResponse): AgentCardActivityStatus {
+export function cardActivityStatus(response: AgentResponse): AgentCardActivityStatus {
   const event = latestVisibleActivity(response)
   const type = event?.type.toLowerCase() || ''
   if (response.transport === 'command-console-queue' || type.startsWith('run.queued')) {

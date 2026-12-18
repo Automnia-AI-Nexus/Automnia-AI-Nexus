@@ -10,7 +10,7 @@ export type NuanceDesktop = {
   profile(id: string): Promise<LiveProfile | null>
   save(id: string, options: LiveSetup): Promise<LiveProfile>
   forget(id: string): Promise<void>
-  start(id: string, name: string): Promise<LiveProfile & { token: string; ticket: string }>
+  start(id: string, name: string, delegate: boolean): Promise<LiveProfile & { token: string; ticket: string }>
   end(ticket: string): Promise<void>
   camera(ticket: string): Promise<boolean>
   open(page: 'keys' | 'emma'): Promise<void>

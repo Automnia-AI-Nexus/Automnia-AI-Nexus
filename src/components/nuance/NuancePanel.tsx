@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { NuanceCall } from './live'
 import type { LiveProfile } from './profile'
+import type { Proposal } from './worker'
+import { useNexusStore } from '../../store/nexusStore'
 import './nuance.css'
 
 type Props = {
@@ -29,6 +31,18 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const [switching, setSwitching] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const idle = phase === 'idle'
+  const agents = useNexusStore(state => state.agents)
+  const workers = agents.filter(a => a.id !== id && a.className !== 'Nuance Labs')
+  const [workerId, setWorkerId] = useState('')
+  const worker = workers.find(a => a.id === workerId)
+  const activeId = useNexusStore(state => workerId && state.agentResponses.find(r =>
+    r.agentId === workerId && r.streaming && r.transport !== 'command-console-queue')?.id)
+  const [followId, setFollowId] = useState('')
+  const [share, setShare] = useState(false)
+  const [proposal, review] = useState<Proposal | null>(null)
+  const [progress, setProgress] = useState('')
+  const reviewBox = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (proposal) reviewBox.current?.scrollIntoView({ block: 'nearest' }) }, [proposal])
 
   useEffect(() => {
     const stop = () => {
@@ -87,6 +101,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     setDevices({ microphone: false, camera: false })
     setCaption('')
     setLast('')
+    setProgress('')
     try {
       const { NuanceCall } = await import('./live')
       if (revision !== generation.current || !video.current || !audio.current || document.hidden) {
@@ -95,6 +110,8 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       }
       audio.current.muted = false
       const current = new NuanceCall(desktop, {
+        worker: worker ? { id: worker.id, followId: activeId && activeId === followId ? activeId : undefined,
+          store: useNexusStore, share, review, progress: setProgress } : undefined,
         video: video.current, audio: audio.current,
         status: setStatus, caption: setCaption, soundBlocked: setBlocked,
         hardware: (microphone, camera) => setDevices({ microphone, camera }),
@@ -142,8 +159,34 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     <div role="status">{error || status || (!desktop ? 'Open the updated desktop app.' : !profile ? 'Set up your Nuance key in Agent settings.' :
       idle ? 'Mira · Up to 5 min using Nuance credits. Mic and camera off.' : 'Live · Nuance Labs')}</div>
     {idle && <button type="button" onClick={settings}>Agent settings</button>}
+    {idle && desktop && profile && <div className="nuance-worker">
+      <label>Automnia worker
+        <select value={worker?.id || ''} onChange={e => { setWorkerId(e.target.value); setShare(false); setFollowId('') }}>
+          <option value="">Conversation only</option>
+          {workers.map(a => <option value={a.id} key={a.id}>{a.name} · {a.role}</option>)}
+        </select>
+      </label>
+      {worker && <>
+        <small>Review each assignment here. Nuance receives task status. Approved work continues in Agent Chat after hang-up.</small>
+        {activeId && <label><input type="checkbox" checked={activeId === followId} onChange={e => setFollowId(e.target.checked ? activeId : '')} /> Follow this agent’s current task</label>}
+        <label><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share up to 850 characters of each reply with Nuance</label>
+      </>}
+    </div>}
+    {phase === 'live' && worker && <div className="nuance-work" role="status">
+      {worker.name} · {progress || 'Ready for an assignment'}
+    </div>}
+    {proposal && <div className="nuance-review" ref={reviewBox}>
+      <strong>Send to {worker?.name || 'worker'}?</strong>
+      <p>{proposal.task}</p>
+      <small>Uses this agent’s permissions and model credits.</small>
+      <div className="nuance-links">
+        <button type="button" onClick={() => proposal.resolve(false)}>Decline</button>
+        <button type="button" disabled={!worker} onClick={() => proposal.resolve(true)}>Assign task</button>
+      </div>
+    </div>}
     {phase === 'live' && <>
       <div className="nuance-devices">
+        <button type="button" title="Stop Mira speaking. Worker tasks continue." onClick={() => void call.current?.interrupt().then(() => field.current?.focus()).catch(() => setStatus('Could not interrupt.'))}>Interrupt</button>
         {(['microphone','camera'] as const).map(device =>
           <button type="button" key={device} aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
             title={profile?.[device] ? 'Toggle ' + device : 'Allow ' + device + ' in Agent settings first'}

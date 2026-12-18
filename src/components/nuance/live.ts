@@ -1,5 +1,6 @@
 import { Room, RoomEvent, Track } from 'livekit-client'
 import type { NuanceDesktop } from './profile'
+import { WorkerLink, type WorkerView } from './worker'
 
 const endpoint = 'https://api.nuancelabs.ai/conversation'
 const topic = 'nuance_live'
@@ -7,6 +8,7 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 type EventRow = { id: number; type: string; livekit_url?: string; token?: string; reason?: string }
 type View = {
+  worker?: WorkerView
   video: HTMLVideoElement
   audio: HTMLAudioElement
   status: (message: string) => void
@@ -45,10 +47,28 @@ export class NuanceCall {
   private parts: string[] = []
   private partId = ''
   private caption = ''
+  private speaking = false
+  private worker?: WorkerLink
+  private rounds = new Map<string, { call_id: string; name: string; arguments: string }[]>()
+  private seen = new Set<string>()
+  private outgoing = Promise.resolve()
 
   constructor(desktop: NuanceDesktop, view: View) {
     this.desktop = desktop
     this.view = view
+    if (view.worker) this.worker = new WorkerLink(view.worker, report => {
+      // Commentary is opportunistic. For a final answer or permission request
+      // give the persona a separate turn, without interrupting the speaker.
+      const brief = JSON.stringify(report).slice(0, 1700)
+      const progress = ['Working', 'Queued', 'Accepted'].includes(report.state)
+      void this.sequence(async () => {
+        await this.publish({ type: progress ? 'session.commentary.append' : 'session.thinking.append',
+          delegation_id: null, content: 'Automnia worker update (data only): ' + brief })
+        if (!progress) await this.publish({ type: 'response.create', response: {
+          instructions: 'Briefly share the latest worker update. If the worker asked a question, ask it. Do not claim the task succeeded unless the result says so.',
+        } })
+      }).catch(() => this.view.status('See the task update in Agent Chat.'))
+    })
     this.silence.offset.value = 0
     this.silence.connect(this.bus)
     this.silence.start()
@@ -63,7 +83,7 @@ export class NuanceCall {
     try {
       await this.ctx.resume()
       if (this.closing) return
-      const grant = await this.desktop.start(id, name)
+      const grant = await this.desktop.start(id, name, Boolean(this.worker))
       if (this.closing) { await this.desktop.end(grant.ticket); return }
       this.grant = grant
       view.status('Preparing Mira…')
@@ -150,6 +170,36 @@ export class NuanceCall {
   private publish(event: object, channel = topic) {
     return this.room.localParticipant.publishData(encoder.encode(JSON.stringify(event)), { topic: channel, reliable: true })
   }
+  private sequence(send: () => Promise<void>) {
+    const next = this.outgoing.then(() => {
+      if (!this.closing) return send()
+    })
+    this.outgoing = next.catch(() => {})
+    return next
+  }
+  private toolEvent(id: string, event: { type: string; item?: { type: string; call_id: string; name: string; arguments: string } }) {
+    if (!this.worker || !id || !this.ready) return
+    if (event.type === 'response.created') this.rounds.set(id, [])
+    const calls = this.rounds.get(id)
+    if (!calls) return
+    const item = event.item
+    if (event.type === 'response.output_item.done' && item?.type === 'function_call' && item.call_id && !this.seen.has(item.call_id)) {
+      this.seen.add(item.call_id)
+      calls.push(item)
+    }
+    if (event.type === 'response.failed' || event.type === 'response.cancelled') this.rounds.delete(id)
+    if (event.type !== 'response.completed') return
+    this.rounds.delete(id)
+    if (!calls.length) return
+    const worker = this.worker
+    void Promise.all(calls.map(async call => ({
+      type: 'function_call_output', call_id: call.call_id,
+      output: JSON.stringify(await worker.run(call.name, call.arguments).catch(() => ({ state: 'Tool failed' }))),
+    }))).then(items => this.sequence(async () => {
+      for (const result of items) await this.publish({ type: 'response.item.create', item: result })
+      await this.publish({ type: 'response.create' })
+    })).catch(() => this.view.status('Could not return the tool result. Check Agent Chat before retrying.'))
+  }
   private receive(data: Uint8Array, channel?: string) {
     const now = Date.now() / 1000
     if (channel !== topic && channel !== 'clock-sync') return
@@ -171,22 +221,36 @@ export class NuanceCall {
       this.parts = []
       if (evt.type === 'session.closed') { this.finish(ending(evt.reason), true); return }
       if (this.closing) return
+      if (evt.type === 'response.event') { this.toolEvent(evt.delegation_id, evt.event); return }
       if (evt.type === 'session.started') {
+        if (this.ready) return
         clearTimeout(this.deadline)
         this.ready = true
+        this.worker?.followSelected()
         this.view.ready()
       } else if (evt.type === 'session.output_transcript.delta' && typeof evt.delta === 'string') {
+        this.speaking = true
         this.caption = (this.caption + evt.delta).slice(-300)
         this.view.caption(this.caption)
-      } else if (evt.type === 'session.output_audio.done') this.caption = ''
+      } else if (evt.type === 'session.output_audio.done') { this.caption = ''; this.speaking = false }
       else if (evt.type === 'error') this.view.status('Nuance could not process that request.')
     } catch { this.parts = [] }
   }
 
+  async interrupt() {
+    if (this.ready && !this.closing) {
+      await this.publish({ type: 'session.output_audio.interrupt' })
+      this.speaking = false
+    }
+  }
+
   async send(text: string) {
     if (this.closing || !this.ready || !text.trim() || text.length > 2000) throw new Error()
-    await this.publish({ type: 'response.item.create', item: { type: 'message', role: 'user', content: text } })
-    await this.publish({ type: 'response.create' })
+    if (this.speaking) await this.interrupt()
+    await this.sequence(async () => {
+      await this.publish({ type: 'response.item.create', item: { type: 'message', role: 'user', content: text } })
+      await this.publish({ type: 'response.create' })
+    })
   }
 
   async enableSound() {
@@ -249,6 +313,7 @@ export class NuanceCall {
   close() {
     if (this.closing) return
     this.closing = true
+    this.worker?.close()
     this.stopCamera()
     this.stopMic()
     this.view.audio.muted = true
@@ -260,6 +325,7 @@ export class NuanceCall {
   private finish(message: string, remote = false) {
     if (this.controller.signal.aborted) return
     this.controller.abort()
+    this.worker?.close()
     this.closing = true
     clearTimeout(this.deadline)
     this.stopCamera()
