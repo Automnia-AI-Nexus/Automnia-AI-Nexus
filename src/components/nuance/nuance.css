@@ -39,20 +39,46 @@
 }
 .agent-card-shell .nuance-panel {
   width:100%; flex:1; gap:6px; padding:10px; border:0; border-radius:10px;
-  text-align:left; font-size:12px; cursor:default; overflow:auto; max-height:300px;
+  text-align:left; font-size:12px; cursor:default; overflow:auto; max-height:clamp(310px,52vh,490px);
 }
 .nuance-panel small { color:#a6b5c0; font-size:10px; }
-.nuance-panel .nuance-transcript { overflow:auto; max-height:72px; min-height:36px; overflow-wrap:anywhere; user-select:text; }
+.nuance-panel .nuance-transcript { overflow:auto; max-height:92px; overflow-wrap:anywhere; user-select:text; padding:6px 2px; }
 .nuance-panel .nuance-transcript p:last-child { color:#e0fff7; }
 .nuance-panel input { user-select:text; }
 .nuance-worker,.nuance-review { display:grid; min-width:0; gap:6px; }
 .nuance-worker select { display:block; width:100%; margin-top:4px; border:1px solid #fff2; border-radius:7px; background:#101b20; color:#d9efe9; padding:6px; }
 .nuance-worker label { min-width:0; font-size:11px; }
 .nuance-panel .nuance-worker input[type=checkbox] { width:14px; height:14px; appearance:auto; accent-color:#93e6d7; vertical-align:middle; }
-.nuance-review,.nuance-work { background:#95efd912; color:#a2f6dd; padding:7px; border-radius:8px; overflow-wrap:anywhere; }
+.nuance-review { background:#95efd912; color:#a2f6dd; padding:7px; border-radius:8px; overflow-wrap:anywhere; }
 .nuance-review p { white-space:pre-wrap; user-select:text; max-height:110px; overflow:auto; }
 .nuance-review button:last-child { background:#95efd9; color:#102122; }
-.agent-card-shell .nuance-panel:has(.nuance-worker,.nuance-review,.nuance-work) { max-height:440px; }
+
 .nuance-panel>* { flex-shrink:0; }
 .nuance-panel .nuance-send { margin-top:auto; }
 .nuance-panel :focus-visible,.nuance-fields :focus-visible { outline:2px solid #9af5de; outline-offset:1px; }
+
+.nuance-panel { --surface:#111c20; scrollbar-width:thin; scrollbar-color:#445960 transparent; scroll-padding-block:48px 56px; }
+.nuance-panel>.nuance-heading { position:sticky; top:-10px; z-index:2; background:#16252a; margin:-10px -10px 0; padding:8px 10px; border-bottom:1px solid #ddfff51c; }
+.nuance-panel .nuance-heading strong { display:flex; align-items:center; gap:7px; font-weight:600; }
+.nuance-dot { flex:none; border-radius:50%; width:7px; height:7px; background:#82959f; }
+.nuance-panel[data-phase=live] .nuance-dot { background:#70ebbe; box-shadow:0 0 9px #56faca80; }
+.nuance-panel[data-phase=connecting] .nuance-dot { background:#fcc87b; }
+.nuance-status { color:#bdd1d5; font-size:11px; }
+.nuance-access { border-radius:6px; color:#f4d1a5; background:#eaa7480f; padding:5px 8px; }
+.nuance-access[data-auto=true] { color:#9cead6; background:#8bffd912; }
+.nuance-worker { gap:8px; }
+.nuance-worker label:has(input) { display:flex; align-items:center; gap:5px; }
+.nuance-panel .nuance-worker input[type=checkbox] { flex:none; }
+.nuance-team,.nuance-inbox { display:grid; gap:5px; min-width:0; }
+.nuance-team { background:#07111570; padding:9px; border-radius:10px; border:1px solid #bcf4e21c; }
+.nuance-team>.nuance-heading span { color:#95b4ba; font-size:10px; }
+.nuance-work { border-top:1px solid #ffffff12; min-width:0; }
+.nuance-work summary { display:flex; gap:6px; justify-content:space-between; align-items:center; padding-top:6px; cursor:pointer; }
+.nuance-work summary b { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; }
+.nuance-work summary span { font-size:11px; color:#adcdf2; text-align:right; }
+.nuance-work[data-state=Replied] summary span { color:#92edcc; }
+.nuance-work[data-state^=Needs] summary span,.nuance-work[data-state^=Stopped] summary span { color:#ffd09b; }
+.nuance-work p { padding-top:5px; overflow:auto; overflow-wrap:anywhere; user-select:text; max-height:112px; }
+.nuance-panel .nuance-send { position:sticky; bottom:-10px; background:var(--surface); padding-block:6px; }
+.nuance-panel .nuance-devices button { flex:1; font-size:11px; padding:6px; }
+.nuance-panel button:enabled:hover { box-shadow:inset 0 0 0 1px #b1f1e060; }

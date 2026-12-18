@@ -1,174 +1,240 @@
 import type { AgentResponse } from '../../types/nexus'
 import { cardActivityStatus } from '../../store/agentActivitySelector'
+import { commandConsoleSessionKey } from '../../store/commandConsoleState'
 import { redactDiagnosticText } from '../../utils/diagnosticRedaction'
 
+type Agent = { id: string; name: string; className: string }
 type Store = {
   getState(): {
-    agents: { id: string; className: string }[]
+    agents: Agent[]
     agentResponses: AgentResponse[]
     sendPromptToAgent: (agent: string, prompt: string, attachments: undefined, turn: string, visible: string, admitted: () => void, signal: AbortSignal) => Promise<void>
   }
   subscribe(listener: () => void): () => void
 }
-export type Proposal = { task: string; resolve: (approved: boolean) => void }
+export type Proposal = { id: string; name: string; task: string; resolve: (approved: boolean) => void }
+export type Report = { id: string; name: string; state: string; detail?: string; result?: string }
 export type WorkerView = {
-  id: string
-  followId?: string
+  coordinator: string
+  ids: string[]
   store: Store
   share: boolean
-  review: (proposal: Proposal | null) => void
-  progress: (text: string) => void
+  followChat: boolean
+  fullAccess: () => Promise<boolean>
+  review: (proposals: Proposal[]) => void
+  progress: (report: Report) => void
 }
 
-type Report = { state: string; detail?: string; result?: string }
 const sensitive = /\b(?:nk_|st_|sk-|ghp_|xox[baprs]-)[\w-]{8,}|\bBearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY|\b(?:password|secret|api[_ -]?key)\s*[:=]/i
+const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
+// The queue briefly marks a row complete before Agent Chat starts its real
+// response under the same ID. That handoff is never the worker's answer.
+const released = (r: AgentResponse) => r.transport === 'command-console-queue' && r.ok && r.progressLabel === 'Released'
+export function eligibleWorker(agent: Agent, coordinator: string) {
+  return agent.id !== coordinator && agent.className !== 'Nuance Labs'
+}
 
-// Scope each subscription to a single assigned or explicitly selected turn.
-export class WorkerLink {
+type Assignment = { turn: string; controller: AbortController; responseId?: string }
+type State = Omit<Report, 'id' | 'name'>
+
+export class WorkerTeam {
   private view: WorkerView
-  private notify: (report: Report) => void
-  private turn = ''
-  private existingId = ''
-  private lastAssignment = ''
-  private lastAssignedAt = 0
-  private report: Report = { state: 'No tasks assigned during this call' }
-  private unsubscribe?: () => void
-  private pending?: Proposal
-  private admission?: AbortController
-  private lastSpoken = 0
+  private notify: (report: Report, final: boolean) => void
+  private allowed: Set<string>
+  private checking = new Set<string>()
+  private pending = new Map<string, Proposal>()
+  private jobs = new Map<string, Assignment>()
+  private lastTask = new Map<string, { text: string; at: number }>()
+  private reports = new Map<string, Report>()
+  private watched = new Set<string>()
+  private finished = new Set<string>()
+  private lastActivity = new Map<string, string>()
+  private lastSpoken = new Map<string, number>()
   private closed = false
-  private busy = false
+  private unsubscribe?: () => void
+  private startedAt = Date.now()
 
-  constructor(view: WorkerView, notify: (report: Report) => void) {
+  constructor(view: WorkerView, notify: (report: Report, final: boolean) => void) {
     this.view = view
     this.notify = notify
+    this.allowed = new Set(view.ids)
+    // Capture in-flight chat turns before Nuance connects. Never replay history.
+    for (const response of view.store.getState().agentResponses) {
+      if ((response.streaming || released(response)) && this.chatTurn(response)) this.watched.add(response.id)
+      else if (!response.streaming) this.finished.add(response.id)
+    }
   }
 
-  followSelected() {
-    if (!this.view.followId || this.closed || this.busy) return
-    this.existingId = this.view.followId
-    this.busy = true
+  private roster() {
+    return this.view.store.getState().agents.filter(a => this.allowed.has(a.id) && eligibleWorker(a, this.view.coordinator))
+  }
+
+  private chatTurn(r: AgentResponse) {
+    return this.view.followChat && (this.allowed.has(r.agentId) || r.agentId === this.view.coordinator)
+      && (r.sessionKey === commandConsoleSessionKey(r.agentId) || r.transport === 'command-console-queue')
+  }
+
+  start() {
+    if (this.closed || this.unsubscribe) return
     this.unsubscribe = this.view.store.subscribe(() => this.observe())
     this.observe()
   }
 
-  private update(report: Report, priority = false) {
-    if (this.closed || (report.state === this.report.state && report.detail === this.report.detail && !priority)) return
-    this.report = report
-    this.view.progress([report.state, report.detail].filter(Boolean).join(' · '))
-    if (!priority && Date.now() - this.lastSpoken < 12000) return
-    this.lastSpoken = Date.now()
-    this.notify(report)
-  }
-
-  private finish(report: Report) {
-    this.unsubscribe?.()
-    this.unsubscribe = undefined
-    this.busy = false
-    this.update(report, true)
+  private publish(agent: Agent, data: State, final = false) {
+    if (this.closed) return
+    const report = { id: agent.id, name: agent.name.slice(0, 80), ...data }
+    this.reports.set(agent.id, report)
+    this.view.progress(report)
+    if (!final && (data.state === 'Submitting' || Date.now() - (this.lastSpoken.get(agent.id) || 0) < 12000)) return
+    this.lastSpoken.set(agent.id, Date.now())
+    this.notify(report, final)
   }
 
   private observe() {
-    if (this.closed || !this.busy) return
-    const { agentResponses, agents } = this.view.store.getState()
-    const response = agentResponses.find(r => r.agentId === this.view.id &&
-      (this.existingId ? r.id === this.existingId : r.userTurnId === this.turn))
-    if (!response) {
-      if (this.existingId || !agents.some(agent => agent.id === this.view.id)) this.finish({ state: 'Task no longer visible in Agent Chat' })
-      return
+    if (this.closed) return
+    const { agents, agentResponses } = this.view.store.getState()
+    if (!this.view.followChat && !this.jobs.size) return
+    for (const r of agentResponses) {
+      if (this.finished.has(r.id)) continue
+      const job = this.jobs.get(r.agentId)
+      const ours = job && (job.turn === r.userTurnId || job.responseId === r.id)
+      if (ours) job.responseId = r.id
+      else if (!this.watched.has(r.id)) {
+        if (!this.chatTurn(r) || (!r.streaming && !(Date.parse(r.timestamp) >= this.startedAt))) continue
+        this.watched.add(r.id)
+      }
+      const agent = agents.find(a => a.id === r.agentId)
+      if (!agent) continue
+      if (released(r)) continue
+      if (r.streaming) {
+        const activity = cardActivityStatus(r)
+        const state = activity.kind === 'queued' ? 'Queued' : activity.kind === 'approval' ? 'Needs approval in Automnia' : 'Working'
+        const detail = state === 'Working' ? activity.label : undefined
+        const key = state + detail
+        if (this.lastActivity.get(r.id) === key) continue
+        this.lastActivity.set(r.id, key)
+        this.publish(agent, { state, detail }, activity.kind === 'approval')
+        continue
+      }
+      this.finished.add(r.id)
+      this.watched.delete(r.id)
+      this.lastActivity.delete(r.id)
+      if (ours) this.jobs.delete(agent.id)
+      if (!r.ok) {
+        this.publish(agent, { state: 'Stopped or failed', detail: 'See Agent Chat' }, true)
+        continue
+      }
+      const answer = r.response.trim()
+      const result = this.view.share && answer && !sensitive.test(answer) ? redactDiagnosticText(answer, 1200) : undefined
+      this.publish(agent, { state: 'Replied', detail: result ? undefined : 'Answer kept in Agent Chat', result }, true)
     }
-    if (response.streaming) {
-      const activity = cardActivityStatus(response)
-      const state = activity.kind === 'queued' ? 'Queued' : activity.kind === 'approval' ? 'Needs approval in Automnia' : 'Working'
-      const detail = activity.kind === 'working' || activity.kind === 'reply' ? activity.label : undefined
-      this.update({ state, detail }, activity.kind === 'approval' && state !== this.report.state)
-      return
+    for (const [id, job] of this.jobs) {
+      const agent = agents.find(a => a.id === id)
+      if (!agent || (job.responseId && !agentResponses.some(r => r.id === job.responseId))) {
+        this.jobs.delete(id)
+        if (agent) this.publish(agent, { state: 'Task no longer visible in Agent Chat' }, true)
+      }
     }
-    if (!response.ok) {
-      this.finish({ state: 'Stopped or failed. See Agent Chat.' })
-      return
-    }
-    const answer = response.response.trim()
-    const result = this.view.share && answer && !sensitive.test(answer)
-      ? redactDiagnosticText(answer, 850) : undefined
-    this.finish({ state: 'Worker replied', detail: result ? 'Review the full answer in Agent Chat' : 'Answer kept in Agent Chat', result })
   }
 
-  private review(task: string) {
+  private review(agent: Agent, task: string) {
     return new Promise<boolean>(resolve => {
-      const proposal: Proposal = { task, resolve: approved => {
-        if (this.pending !== proposal) return
+      const proposal: Proposal = { id: agent.id, name: agent.name, task, resolve: approved => {
+        if (this.pending.get(agent.id) !== proposal) return
         clearTimeout(timer)
-        this.pending = undefined
-        this.view.review(null)
+        this.pending.delete(agent.id)
+        this.view.review([...this.pending.values()])
         resolve(approved)
       } }
-      const timer = window.setTimeout(() => proposal.resolve(false), 45000)
-      this.pending = proposal
-      this.view.review(proposal)
+      const timer = setTimeout(() => proposal.resolve(false), 45000)
+      this.pending.set(agent.id, proposal)
+      this.view.review([...this.pending.values()])
     })
   }
 
-  async run(name: string, json: string): Promise<Report> {
+  async run(name: string, json: string) {
     if (this.closed) return { state: 'Disconnected' }
-    if (name === 'get_task_status') return this.pending ? { state: 'Waiting for local confirmation' } : this.report
-    if (name !== 'delegate_task') return { state: 'Unknown tool' }
-    if (this.pending || this.busy) return { state: 'Assignment in progress. Wait for updates, do not resubmit.' }
-    let task = ''
+    const roster = this.roster()
+    if (name === 'list_workers') return { workers: roster.map(({ id, name }) => ({ id, name })) }
+    if (name !== 'delegate_task' && name !== 'get_task_status') return { state: 'Unknown tool' }
+    let target = '', task = ''
     try {
       const args = JSON.parse(json)
-      if (typeof args.task === 'string' && Object.keys(args).length === 1) task = args.task.trim()
-    } catch { /* invalid tool input */ }
-    if (!task || task.length > 1500 || sensitive.test(task) || task.startsWith('/') || /[\u0000-\u0008\u202a-\u202e\u2066-\u2069]/.test(task)) {
-      return { state: 'Rejected. Ask for a shorter, clear task without commands or secrets.' }
+      if (!args || Array.isArray(args) || typeof args !== 'object' ||
+          Object.keys(args).some(k => k !== 'agent' && k !== 'task') ||
+          (args.agent !== undefined && typeof args.agent !== 'string')) throw new Error()
+      target = normalize(args.agent || '')
+      if (typeof args.task === 'string') task = args.task.trim()
+    } catch { return { state: 'Invalid assignment arguments' } }
+    if (name === 'get_task_status' && !target) {
+      return { updates: [...this.reports.values()].map(({ id, name, state, detail }) => ({ id, name, state, detail })), awaitingApproval: [...this.pending.keys()] }
     }
-    const normalized = task.toLowerCase().replace(/\s+/g, ' ')
-    if (normalized === this.lastAssignment && Date.now() - this.lastAssignedAt < 30000) return this.report
-    if (!await this.review(task) || this.closed) return { state: 'Not approved. Do not retry.' }
-    const store = this.view.store
-    const worker = store.getState().agents.find(a => a.id === this.view.id)
-    if (!worker || worker.className === 'Nuance Labs') return { state: 'Worker unavailable' }
-    const turn = this.turn = crypto.randomUUID()
-    this.existingId = ''
-    this.lastAssignment = normalized
-    this.lastAssignedAt = Date.now()
-    this.busy = true
-    this.lastSpoken = Date.now()
-    this.report = { state: 'Submitting' }
-    this.view.progress('Submitting')
-    const ctrl = this.admission = new AbortController()
-    this.unsubscribe = store.subscribe(() => this.observe())
-    return new Promise(resolve => {
-      let accepted = false
-      const timer = window.setTimeout(() => { ctrl.abort(); fail() }, 15000)
+    const byId = roster.find(a => normalize(a.id) === target)
+    const exact = byId ? [byId] : roster.filter(a => normalize(a.name) === target)
+    const matches = !target ? roster : exact.length ? exact : roster.filter(a => normalize(a.name).split(' ')[0] === target)
+    if (matches.length !== 1) return { state: 'Specify a unique worker ID from list_workers. Ask if unclear.' }
+    const agent = matches[0]
+    const id = agent.id
+    if (name === 'get_task_status') return this.pending.has(id) ? { state: 'Waiting for confirmation' } : this.reports.get(id) || { state: 'No current assignment' }
+    if (!task || task.length > 1500 || sensitive.test(task) || task.startsWith('/') || /[\u0000-\u0008\u202a-\u202e\u2066-\u2069]/.test(task)) {
+      return { state: 'Rejected. Ask for a clear task without commands or secrets.' }
+    }
+    if (this.checking.has(id) || this.jobs.has(id)) return { id, state: 'Already assigned. Do not resubmit.' }
+    const previous = this.lastTask.get(id)
+    if (previous?.text === normalize(task) && Date.now() - previous.at < 30000) return this.reports.get(id) || { state: 'Already assigned' }
+    this.checking.add(id)
+    try {
+      // Recheck the coordinator's persisted mode for every handoff. This grants
+      // no new permissions to the worker, whose normal Agent Chat policy applies.
+      const automatic = await this.view.fullAccess().catch(() => false)
+      if (this.closed) return { state: 'Disconnected' }
+      if (!automatic && !await this.review(agent, task)) return { id, state: 'Not approved. Do not retry.' }
+      if (this.closed || !this.roster().some(a => a.id === id)) return { state: 'Worker unavailable' }
+      return await this.dispatch(agent, task)
+    } finally { this.checking.delete(id) }
+  }
+
+  private dispatch(agent: Agent, task: string) {
+    const id = agent.id
+    const job = { turn: crypto.randomUUID(), controller: new AbortController() }
+    this.jobs.set(id, job)
+    this.lastTask.set(id, { text: normalize(task), at: Date.now() })
+    this.lastSpoken.set(id, Date.now())
+    this.publish(agent, { state: 'Submitting' })
+    return new Promise<State & { id: string }>(resolve => {
+      let admitted = false
+      const signal = job.controller.signal
       const fail = () => {
-        if (this.closed || this.turn !== turn || !this.busy) return
         clearTimeout(timer)
-        this.finish({ state: 'Could not complete the worker request. Check Agent Chat.' })
-        resolve(this.report)
+        if (this.jobs.get(id) !== job) return
+        this.jobs.delete(id)
+        this.lastTask.delete(id)
+        const failure = { id, state: 'Worker request failed. Check Agent Chat.' }
+        this.publish(agent, failure, true)
+        resolve(failure)
       }
+      const timer = setTimeout(() => { fail(); job.controller.abort() }, 15000)
+      signal.addEventListener('abort', () => {
+        clearTimeout(timer)
+        resolve({ id, state: 'Admission cancelled' })
+      }, { once: true })
       const admit = () => {
         clearTimeout(timer)
-        accepted = true
-        if (this.busy && !this.closed && this.turn === turn) {
-          if (this.report.state === 'Submitting') this.update({ state: 'Accepted' })
-          this.observe()
-        }
-        resolve(this.report)
+        admitted = true
+        if (this.jobs.get(id) === job && this.reports.get(id)?.state === 'Submitting') this.publish(agent, { state: 'Accepted' })
+        this.observe()
+        resolve({ id, state: 'Accepted. Updates will arrive automatically.' })
       }
-      ctrl.signal.addEventListener('abort', () => {
-        clearTimeout(timer)
-        resolve({ state: 'Admission cancelled' })
-      }, { once: true })
-      void store.getState().sendPromptToAgent(worker.id, task, undefined, turn, task, admit, ctrl.signal)
-        .then(() => { if (!accepted) fail(); else if (this.turn === turn) this.observe() }, fail)
+      void this.view.store.getState().sendPromptToAgent(id, task, undefined, job.turn, task, admit, signal)
+        .then(() => { if (!admitted) fail(); else this.observe() }, fail)
     })
   }
 
   close() {
     this.closed = true
-    this.pending?.resolve(false)
     this.unsubscribe?.()
-    this.admission?.abort()
+    for (const proposal of this.pending.values()) proposal.resolve(false)
+    for (const job of this.jobs.values()) job.controller.abort()
+    this.jobs.clear()
   }
 }

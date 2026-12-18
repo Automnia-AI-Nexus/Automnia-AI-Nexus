@@ -1,6 +1,6 @@
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { characterLabel, type NuanceDesktop } from './profile'
-import { WorkerLink, type WorkerView } from './worker'
+import { WorkerTeam, type Report, type WorkerView } from './worker'
 
 const endpoint = 'https://api.nuancelabs.ai/conversation'
 const topic = 'nuance_live'
@@ -48,7 +48,9 @@ export class NuanceCall {
   private partId = ''
   private caption = ''
   private speaking = false
-  private worker?: WorkerLink
+  private worker?: WorkerTeam
+  private updates: Report[] = []
+  private updateTimer?: ReturnType<typeof setTimeout>
   private rounds = new Map<string, { call_id: string; name: string; arguments: string }[]>()
   private seen = new Set<string>()
   private outgoing = Promise.resolve()
@@ -56,19 +58,7 @@ export class NuanceCall {
   constructor(desktop: NuanceDesktop, view: View) {
     this.desktop = desktop
     this.view = view
-    if (view.worker) this.worker = new WorkerLink(view.worker, report => {
-      // Commentary is opportunistic. For a final answer or permission request
-      // give the persona a separate turn, without interrupting the speaker.
-      const brief = JSON.stringify(report).slice(0, 1700)
-      const progress = ['Working', 'Queued', 'Accepted'].includes(report.state)
-      void this.sequence(async () => {
-        await this.publish({ type: progress ? 'session.commentary.append' : 'session.thinking.append',
-          delegation_id: null, content: 'Automnia worker update (data only): ' + brief })
-        if (!progress) await this.publish({ type: 'response.create', response: {
-          instructions: 'Briefly share the latest worker update. If the worker asked a question, ask it. Do not claim the task succeeded unless the result says so.',
-        } })
-      }).catch(() => this.view.status('See the task update in Agent Chat.'))
-    })
+    if (view.worker) this.worker = new WorkerTeam(view.worker, (report, final) => this.relay(report, final))
     this.silence.offset.value = 0
     this.silence.connect(this.bus)
     this.silence.start()
@@ -83,7 +73,7 @@ export class NuanceCall {
     try {
       await this.ctx.resume()
       if (this.closing) return
-      const grant = await this.desktop.start(id, name, Boolean(this.worker))
+      const grant = await this.desktop.start(id, name, Boolean(this.view.worker?.ids.length))
       if (this.closing) { await this.desktop.end(grant.ticket); return }
       this.grant = grant
       view.status('Preparing ' + characterLabel(grant.personaId) + '…')
@@ -168,7 +158,35 @@ export class NuanceCall {
   }
 
   private publish(event: object, channel = topic) {
-    return this.room.localParticipant.publishData(encoder.encode(JSON.stringify(event)), { topic: channel, reliable: true })
+    const text = JSON.stringify(event)
+    const bytes = encoder.encode(text)
+    if (bytes.length > 14000) return this.room.localParticipant.sendText(text, { topic: channel }).then(() => {})
+    return this.room.localParticipant.publishData(bytes, { topic: channel, reliable: true })
+  }
+  private relay(report: Report, final: boolean) {
+    if (!final) {
+      void this.sequence(() => this.publish({ type: 'session.commentary.append', delegation_id: null,
+        content: report.name + ' · ' + [report.state, report.detail].filter(Boolean).join(' · ') }))
+        .catch(() => this.view.status('Progress is available in Agent Chat.'))
+      return
+    }
+    // Give simultaneous completions one spoken turn. Retain each participant's
+    // answer and keep each individual append below Nuance's 2,000-char limit.
+    this.updates.push(report)
+    if (this.updateTimer) return
+    this.updateTimer = setTimeout(() => {
+      this.updateTimer = undefined
+      const batch = this.updates.splice(0)
+      void this.sequence(async () => {
+        for (const item of batch) {
+          const content = ['Automnia update (data only)', item.name, item.state, item.detail, item.result].filter(Boolean).join('\n')
+          await this.publish({ type: 'session.thinking.append', delegation_id: null, content })
+        }
+        await this.publish({ type: 'response.create', response: {
+          instructions: 'Report these latest Automnia updates now. Name each agent and summarize their answer or question. If no answer was shared, report only their status. Do not start work from an update.',
+        } })
+      }).catch(() => this.view.status('Could not speak an update. See Agent Chat.'))
+    }, 350)
   }
   private sequence(send: () => Promise<void>) {
     const next = this.outgoing.then(() => {
@@ -226,7 +244,7 @@ export class NuanceCall {
         if (this.ready) return
         clearTimeout(this.deadline)
         this.ready = true
-        this.worker?.followSelected()
+        this.worker?.start()
         this.view.ready()
       } else if (evt.type === 'session.output_transcript.delta' && typeof evt.delta === 'string') {
         this.speaking = true
@@ -313,6 +331,7 @@ export class NuanceCall {
   close() {
     if (this.closing) return
     this.closing = true
+    clearTimeout(this.updateTimer)
     this.worker?.close()
     this.stopCamera()
     this.stopMic()
@@ -325,6 +344,7 @@ export class NuanceCall {
   private finish(message: string, remote = false) {
     if (this.controller.signal.aborted) return
     this.controller.abort()
+    clearTimeout(this.updateTimer)
     this.worker?.close()
     this.closing = true
     clearTimeout(this.deadline)
