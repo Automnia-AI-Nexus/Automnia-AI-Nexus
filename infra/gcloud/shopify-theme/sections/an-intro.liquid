@@ -42,9 +42,21 @@
     </div>
     {% render 'an-handoff' %}
     <div id="specialists" class="cast js-only studio-deck" data-deck>
+     <div class="cast-headings">
+      {% assign titles = 'Create powerful autonomous agents.|Plan your next event.|Build your content creation team.|Explore an intuitive interface.' | split: '|' %}
+      {% for title in titles %}
+        <div class="cast-intro"{% unless forloop.first %} inert{% endunless %}>
+          <h2>{{ title }}</h2>
+          {% if forloop.last %}
+            <a href="#capabilities">Explore the workspace {% render 'an-icon',name:'next' %}</a>
+          {% else %}
+            <a href="#roles">Meet more agents {% render 'an-icon',name:'next' %}</a>
+          {% endif %}
+        </div>
+      {% endfor %}
+     </div>
      <div class="studio-track">
      <div data-slide="Business">
-      <div class="cast-intro"><h2>Create powerful autonomous agents.</h2><a href="#roles">Meet more agents {% render 'an-icon',name:'next' %}</a></div>
       <div class="cast-grid">
         {% assign jobs = 'Find hidden expenses|Win back customers|Launch my email campaign|Recover lost sales' | split: '|' %}
         {% assign projects = '4,3,0,2' | split: ',' %}

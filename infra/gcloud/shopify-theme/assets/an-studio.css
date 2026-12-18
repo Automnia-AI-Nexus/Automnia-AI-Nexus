@@ -13,7 +13,10 @@
 #hero-banner .cast-grid button:hover>.crew-face{transform:scale(1.025)}
 #hero-banner .cast-grid .cast-name{z-index:1;background:linear-gradient(transparent,#071115f5)}
 #hero-banner .cast-grid .cast-action{z-index:1}
-.swap-agents .studio-track>[data-slide]{transition:opacity .52s ease}
+.cast-headings{display:grid;align-items:end}
+.cast-headings>.cast-intro{grid-area:1/1;min-width:0;opacity:1}
+.cast-headings>.cast-intro[inert]{visibility:hidden;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){.cast-headings>.cast-intro:not([inert]){transition:opacity .26s ease}}
 #specialists .studio-track>[data-slide]{align-self:start}
 #specialists .cast-grid button{grid-template-rows:auto 1fr}
 #specialists{--photo:1.17;--action:58px}

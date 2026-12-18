@@ -801,7 +801,21 @@ function act(k,bot=false,el=find(k)){
 
 const cursorOff=()=>{pointer.style.display='none';anim?.cancel();anim=null}
 function clearGuide(){cycle++;clearTimeout(delay);cursorOff()}
-function stop(){auto=false;clearGuide();update()}
+let recruitDelay
+function cancelRecruitGuide(){clearTimeout(recruitDelay)}
+function waitForRecruit(){
+ cancelRecruitGuide()
+ if(reduced.matches)return
+ const draft=s.hireDraft
+ recruitDelay=setTimeout(()=>{
+  if(s.view!=='hire'||s.hireDraft!==draft||draft.page!==0||auto||reduced.matches)return
+  auto=true
+  update()
+  point()
+ },3000)
+}
+for(const event of ['pointerdown','keydown','input','focusin'])box.addEventListener(event,cancelRecruitGuide,true)
+function stop(){cancelRecruitGuide();auto=false;clearGuide();update()}
 function update(){
  if(calendarOnly){
   q('[data-full]').hidden=modal.open
@@ -891,7 +905,7 @@ function point(){
  },pause)
 }
 pane.addEventListener('pointerdown',()=>{hand=false;stop()})
-pane.addEventListener('focusin',()=>{if(auto)stop()})
+pane.addEventListener('focusin',()=>{cancelRecruitGuide();if(auto)stop()})
 pane.addEventListener('click',e=>{
  const el=e.target.closest('button')
  if(el){hand=e.detail===0;act(el.dataset.k,false,el)}
@@ -1046,6 +1060,7 @@ document.querySelectorAll('[data-catalog-open],[data-recruit-demo],[data-jump]')
  render();position()
  if(jump)q('.body',pane)?.setAttribute('tabindex','-1')
  if(jump)q('.body',pane)?.focus({preventScroll:true})
+ if(link.hasAttribute('data-recruit-demo'))waitForRecruit()
  box.scrollIntoView({block:'center',behavior:reduced.matches?'instant':'smooth'})
 })
 const startScene=rows.findIndex(row=>row.dataset.scene==='recruit')

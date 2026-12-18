@@ -23,6 +23,12 @@
     })
   }
   document.querySelectorAll('[data-deck]').forEach(deck => {
+    const headings = [...deck.querySelectorAll('.cast-headings .cast-intro')]
+    function revealTitle(){
+      const heading = headings[current]?.querySelector('h2')
+      if (heading?.dataset.typed) return
+      typeTitle(heading || slides[current].querySelector('.premiere-copy h2'))
+    }
     const slides = [...deck.querySelectorAll('[data-slide]')]
     const nav = document.createElement('div')
     nav.className = 'studio-nav'
@@ -65,12 +71,11 @@
     function show(index){
       const previous = current
       current = (index + slides.length) % slides.length
-      if(visible && previous!==current)typeTitle(slides[current].querySelector('.premiere-copy h2, .cast-intro h2'))
-      const swapping = deck.id==='specialists' && previous<slides.length-1 && current<slides.length-1
-      deck.classList.toggle('swap-agents',swapping)
+      if(visible && previous!==current)revealTitle()
+      headings.forEach((heading,i)=>{heading.inert=i!==current})
       slides.forEach((slide,i)=>{
         slide.inert = i !== current
-        slide.style.setProperty('--offset',i===current || swapping && i<slides.length-1?'0%':i<current?'-104%':'104%')
+        slide.style.setProperty('--offset',i===current?'0%':i<current?'-104%':'104%')
         buttons[i].setAttribute('aria-pressed',String(i===current))
       })
       schedule()
@@ -79,14 +84,14 @@
     deck.addEventListener('pointerdown',()=>clearTimeout(timer))
     ;['pointerup','pointercancel','pointerleave'].forEach(event=>deck.addEventListener(event,schedule))
     deck.addEventListener('click',schedule)
-    deck.addEventListener('touchstart',e=>{start=e.touches[0]}, {passive:true})
+    deck.addEventListener('touchstart',e=>{start=e.target.closest('.studio-track')?e.touches[0]:null}, {passive:true})
     deck.addEventListener('touchend',e=>{
       if(!start || deck.querySelector('dialog[open]'))return
       const end=e.changedTouches[0], dx=start.clientX-end.clientX
       if(Math.abs(dx)>Math.max(52,Math.abs(start.clientY-end.clientY)*1.5))show(current+Math.sign(dx))
     },{passive:true})
     const observer = new IntersectionObserver(([entry])=>{
-      if(!visible && entry.isIntersecting && entry.intersectionRatio>=.24)typeTitle(slides[current].querySelector('.premiere-copy h2, .cast-intro h2'))
+      if(!visible && entry.isIntersecting && entry.intersectionRatio>=.24)revealTitle()
       visible=entry.isIntersecting && entry.intersectionRatio>=.24
       schedule()
     },{threshold:[0,.24]})
