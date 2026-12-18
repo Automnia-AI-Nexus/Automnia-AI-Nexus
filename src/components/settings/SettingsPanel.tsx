@@ -1,3 +1,4 @@
+import { useLiveProfile } from '../nuance/profile'
 import '../../styles/automnia-theme/165-settings-graphite.css'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
@@ -367,6 +368,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const [uiSettings, setUiSettings] = useState<AutomniaUiSettings>(() => readUiSettings())
   const [speechSettings, setSpeechSettings] = useState<SpeechSettings>(() => readSpeechSettings())
   const [cursorAgentSettings, setCursorAgentSettings] = useState<CursorAgentSettings>(() => readCursorAgentSettings())
+  const pointerAgent = agents.find(agent => agent.id === cursorAgentSettings.agentId)
+  const pointerLive = useLiveProfile(pointerAgent?.id || '', pointerAgent?.className || '')
   const [cursorAgentStatus, setCursorAgentStatus] = useState(() => readCursorAgentStatus())
   const [registryPreferences, setRegistryPreferences] = useState<RegistryPreferences>(() => readRegistryPreferences())
   const [consolePreferences, setConsolePreferences] = useState<ConsolePreferences>(() => readConsolePreferences())
@@ -884,11 +887,23 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <SectionHeader section="cursorAgent" />
       <SettingsCard title="Cursor agent" description="Hide Automnia, then hold the left mouse button for 3 seconds. Drag to select text as you hold. Move the popup by its header and close with × or Esc.">
         <Field label="Agent for the pointer" hint="Quick chat messages go directly to this agent.">
-          <select value={cursorAgentSettings.agentId} onChange={(event) => updateCursorAgentSettings({ agentId: event.target.value, enabled: cursorAgentSettings.enabled && Boolean(event.target.value) })}>
+          <select value={cursorAgentSettings.agentId} onChange={(event) => updateCursorAgentSettings({ agentId: event.target.value, nuanceMode: 'chat', orchestrate: false, enabled: cursorAgentSettings.enabled && Boolean(event.target.value) })}>
             <option value="">Choose an agent</option>
-            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}{agent.className === 'Nuance Labs' ? ' · Automnia Nuance' : ''}</option>)}
           </select>
         </Field>
+        {pointerLive.enabled && (pointerLive.profile ? <>
+          <Field label="Automnia Nuance replies" hint="Send starts a live call up to 5 minutes using Nuance credits. Your configured model reads submitted files and text. Nuance receives reply excerpts, workspace paths and original paths of submitted files. Close the popup to end the call.">
+            <select value={cursorAgentSettings.nuanceMode || 'chat'} onChange={event => updateCursorAgentSettings({ nuanceMode: event.target.value as CursorAgentSettings['nuanceMode'] })}>
+              <option value="chat">Agent Chat only</option>
+              <option value="video">Circular video + voice</option>
+              <option value="voice">Voice only</option>
+            </select>
+          </Field>
+          {cursorAgentSettings.nuanceMode !== 'chat' && cursorAgentSettings.nuanceMode && <ToggleField label="Orchestration mode"
+            hint="Use Team for assignments and schedules. Nuance can see team activity and workspace paths. Full Access runs actions automatically, otherwise review each request."
+            checked={!!cursorAgentSettings.orchestrate} onChange={orchestrate => updateCursorAgentSettings({ orchestrate })} />}
+        </> : <p>{pointerLive.error || 'Set up Nuance in Agent settings for live replies.'}</p>)}
         <ToggleField
           label="Enable cursor agent"
           hint="Automnia must remain running in the tray. The pointer mark appears while the main window is hidden."

@@ -75,7 +75,7 @@ function redactDiagnosticPhoneLikeText(match: string): string {
   return '[redacted-phone]'
 }
 
-export function applyDiagnosticRedactions(value?: string): string {
+export function applyDiagnosticRedactions(value?: string, preservePaths = false): string {
   const clean = value?.trim()
   if (!clean) return ''
   const protectedIsoTimestamps: string[] = []
@@ -96,8 +96,8 @@ export function applyDiagnosticRedactions(value?: string): string {
     .replace(/\b(?:sk|rk|pk|xox[baprs]?|gh[pousr])-[A-Za-z0-9_-]{12,}\b/g, '[redacted-secret]')
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted-email]')
     .replace(/\+?\d[\d\s().-]{6,}\d/g, redactDiagnosticPhoneLikeText)
-    .replace(/\b(?:[A-Za-z]:\\Users\\)[^\\\s]+/g, '%USERPROFILE%')
-    .replace(/\/Users\/[^/\s]+/g, '/Users/[redacted]')
+    .replace(/\b(?:[A-Za-z]:\\Users\\)[^\\\s]+/g, match => preservePaths ? match : '%USERPROFILE%')
+    .replace(/\/Users\/[^/\s]+/g, match => preservePaths ? match : '/Users/[redacted]')
     .replace(/\bdata:[^,\s]+;base64,[A-Za-z0-9+/=]{32,}/gi, 'data:[redacted]')
   return redacted.replace(/__AUTOMNIA_SAFE_ISO_TIMESTAMP_(\d+)__/gu, (_match, index: string) => {
     const timestamp = protectedIsoTimestamps[Number(index)]

@@ -208,7 +208,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             onPlaying={e => { e.currentTarget.style.opacity = '1' }}
             onEmptied={e => { e.currentTarget.style.opacity = '0' }}
             aria-label="Live Nuance AI video" />}
-          {live.enabled && <span className="nuance-badge">Nuance Labs · AI</span>}
+          {live.enabled && <span className="nuance-badge">Automnia Nuance</span>}
           <div className="agent-card-portrait-shade" aria-hidden="true" />
           <div className="agent-card-media-top absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-2">
             {onTogglePinned && (
@@ -307,7 +307,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             </button>
             <button
               type="button"
-              aria-label={`Chat with ${agent.name}`}
+              aria-label={live.enabled ? `Start Live with ${agent.name}` : `Chat with ${agent.name}`}
               title={live.enabled ? 'Open Nuance Live' : 'Open Command Console'}
               onClick={(event) => {
                 event.stopPropagation()

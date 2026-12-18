@@ -82,3 +82,16 @@
 .nuance-panel .nuance-send { position:sticky; bottom:-10px; background:var(--surface); padding-block:6px; }
 .nuance-panel .nuance-devices button { flex:1; font-size:11px; padding:6px; }
 .nuance-panel button:enabled:hover { box-shadow:inset 0 0 0 1px #b1f1e060; }
+
+.agent-card-shell .nuance-panel[data-phase=idle] {
+  background:linear-gradient(160deg,#14262c,#0c131a 75%); gap:10px;
+}
+.nuance-panel .nuance-worker select { min-height:36px; color-scheme:dark; font-size:12px; }
+.nuance-sharing { border-top:1px solid #ffffff14; padding-top:7px; }
+.nuance-sharing summary { cursor:pointer; color:#adcad0; font-size:11px; }
+.nuance-sharing[open]>*+* { margin-top:8px; }
+.nuance-footer { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
+.nuance-footer button { background:transparent; padding:2px 0; font-size:11px; }
+.nuance-panel .nuance-send button { min-height:35px; padding-inline:12px; border-radius:9px; }
+.nuance-panel .nuance-send input:focus { border-color:#95efd9; }
+.nuance-panel .nuance-devices button { flex:1; min-height:30px; }

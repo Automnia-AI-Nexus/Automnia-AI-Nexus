@@ -34,10 +34,61 @@ let fileReadGeneration = 0
 let expandedText = false
 let dismissedText = ''
 let previewReturnFocus = null
+let session = 0
+let fallbackLogo = ''
+const live = document.getElementById('live')
+const face = document.getElementById('live-face')
+const reviews = document.getElementById('live-reviews')
+const team = document.getElementById('team')
+const caption = document.getElementById('live-caption')
+const liveState = document.getElementById('live-state')
+const mark = document.getElementById('automnia-mark')
+for (const action of ['mic', 'start', 'interrupt', 'sound']) {
+  document.getElementById('live-' + action).onclick = () => bridge.control(session, action)
+}
+
+function renderLive(data) {
+  if (data.frame) { if (!face.hidden) face.src = data.frame; return }
+  if (data.status) liveState.title = liveState.textContent = data.status
+  if (data.answer || typeof data.caption === 'string') {
+    caption.textContent = data.answer || data.caption
+    caption.scrollTop = caption.scrollHeight
+  }
+  if (data.ended || data.ready || data.connecting) {
+    document.getElementById('live-start').hidden = !data.ended
+    document.getElementById('live-mic').hidden = !data.ready
+    document.getElementById('live-interrupt').hidden = !data.ready
+  }
+  if (data.ended || typeof data.blocked === 'boolean') document.getElementById('live-sound').hidden = !data.blocked
+  if (data.ended || typeof data.mic === 'boolean') {
+    const button = document.getElementById('live-mic')
+    button.textContent = data.mic ? 'Mic on' : 'Mic off'
+    button.setAttribute('aria-pressed', String(!!data.mic))
+  }
+  if (data.ended) { face.src = mark.src; data.reviews = [] }
+  if (data.reviews) {
+    reviews.hidden = !data.reviews.length
+    reviews.replaceChildren()
+    for (const item of data.reviews) {
+      const row = document.createElement('div')
+      const text = document.createElement('p')
+      text.textContent = item.name + ' · ' + item.task
+      row.append(text)
+      for (const action of ['decline', 'approve']) {
+        const button = document.createElement('button')
+        button.textContent = action === 'approve' ? 'Approve' : 'Decline'
+        button.onclick = () => bridge.control(session, action, item.key)
+        row.append(button)
+      }
+      reviews.append(row)
+    }
+  }
+}
 
 function updateControls() {
   const busy = submitting || readingFiles > 0 || contextPending
   const hasContent = promptInput.value.trim() || clipboardContext || pendingFiles.length
+  team.disabled = busy || !promptInput.value.trim() || promptInput.value.length > 2000
   sendButton.disabled = busy || !hasContent
   sendLabel.textContent = submitting ? 'Sending…' : 'Send'
   addButton.disabled = submitting
@@ -50,8 +101,9 @@ function updateControls() {
   if (meter) {
     const count = pendingFiles.length + (clipboardContext?.image ? 1 : 0)
     const bytes = pendingFiles.reduce((total, file) => total + file.size, clipboardContext?.image?.size || 0)
-    meter.textContent = `${promptInput.value.length.toLocaleString()} / 16,000${count ? ` · ${count}/8 files · ${formatSize(bytes)}` : ''}`
-    meter.title = 'Prompt characters · attachment count · size before processing'
+    const attachments = count ? `${count}/8 files · ${formatSize(bytes)}` : ''
+    meter.textContent = live.hidden ? [`${promptInput.value.length.toLocaleString()} / 16,000`, attachments].filter(Boolean).join(' · ') : attachments
+    meter.title = live.hidden ? 'Prompt characters · attachment count · size before processing' : 'Attachment count · size before processing'
   }
 }
 
@@ -216,7 +268,7 @@ function renderFiles() {
     const name = document.createElement('span')
     name.className = 'quick-agent__file-name'
     name.textContent = file.name
-    name.title = file.name
+    name.title = file.sourcePath || file.name
     const size = document.createElement('span')
     size.className = 'quick-agent__file-size'
     size.textContent = formatSize(file.size)
@@ -246,9 +298,11 @@ function applyContext(context) {
   }
   if (typeof context?.agentPortrait === 'string') {
     const logo = document.querySelector('.quick-agent__logo')
-    logo.src = context.agentPortrait || document.getElementById('automnia-mark').src
+    logo.src = mark.src = context.agentPortrait || fallbackLogo
+    mark.classList.toggle('is-portrait', Boolean(context.agentPortrait))
     logo.classList.toggle('is-portrait', Boolean(context.agentPortrait))
   }
+  if (context?.live) { if (composerOpen()) renderLive(context.live); return }
   if (context?.appearanceOnly) return
   if (Number.isFinite(context?.captureRevision)) {
     if (context.captureRevision < lastCaptureRevision) return
@@ -297,6 +351,7 @@ function applyContext(context) {
       mimeType,
       size: bytes.byteLength,
       data: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      sourcePath: attachment.sourcePath,
       captured: true,
     })
   }
@@ -310,6 +365,13 @@ function composerOpen() {
 }
 
 function openComposer(context) {
+  session = context.session
+  live.hidden = !['voice', 'video'].includes(context.nuanceMode)
+  team.hidden = live.hidden
+  team.textContent = context.orchestrate ? 'Team' : 'Live'
+  team.title = 'Send typed instructions directly to Automnia Nuance without attachments'
+  face.hidden = context.nuanceMode !== 'video'
+  renderLive({ ended: true, status: 'Automnia Nuance · ' + (face.hidden ? 'Voice' : 'Video') + ' · 5 min max', caption: 'Send uses your model. ' + team.textContent + ' sends text directly to Nuance.' })
   if (collapseTimer) window.clearTimeout(collapseTimer)
   collapseTimer = 0
   const generation = ++composerGeneration
@@ -336,19 +398,20 @@ function openComposer(context) {
 
 bridge?.onLogo((dataUrl) => {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return
-  document.getElementById('automnia-mark').src = dataUrl
+  fallbackLogo = mark.src = dataUrl
   document.querySelector('.quick-agent__logo').src = dataUrl
 })
 bridge?.onOpen(openComposer)
 bridge?.onFade((fading) => root.classList.toggle('quick-agent--fading', fading))
 bridge?.onContext((context) => {
-  if (context?.appearanceOnly) { applyContext(context); return }
+  if (context?.appearanceOnly || context?.live) { applyContext(context); return }
   if (!composerOpen()) return
   applyContext(context)
   updateControls()
   updateStatus()
 })
 bridge?.onCollapse(() => {
+  renderLive({ ended: true, caption: '' })
   fileReadGeneration += 1
   readingFiles = 0
   closeImagePreview()
@@ -409,7 +472,7 @@ async function addFiles(selected) {
           issue ||= currentIssue || `${name} is empty.`
           continue
         }
-        pendingFiles.push({ name, mimeType, size: data.byteLength, data, lastModified: file.lastModified })
+        pendingFiles.push({ name, mimeType, size: data.byteLength, data, sourcePath: live.hidden ? undefined : bridge?.filePath?.(file), lastModified: file.lastModified })
       } catch {
         issue ||= `Could not read ${name}. Choose it again to retry.`
       }
@@ -458,17 +521,21 @@ form.addEventListener('submit', async (event) => {
   updateControls()
   showNotice('')
   try {
+    const teamOnly = event.submitter === team
     const result = await bridge.submit({
+      session, team: teamOnly,
       prompt: promptInput.value.trim(),
-      clipboardText: clipboardContext?.text || '',
-      clipboardImage: clipboardContext?.image,
-      attachments: pendingFiles.map(({ name, mimeType, size, data }) => ({ name, mimeType, size, data })),
+      clipboardText: teamOnly ? '' : clipboardContext?.text || '',
+      clipboardImage: teamOnly ? null : clipboardContext?.image,
+      attachments: teamOnly ? [] : pendingFiles.map(({ name, mimeType, size, data, sourcePath }) => ({ name, mimeType, size, data, sourcePath })),
     })
     if (!result?.ok) throw new Error(result?.message || 'The message could not be sent. Your draft is still here.')
-    pendingFiles.length = 0
-    clipboardContext = null
+    if (!teamOnly) {
+      pendingFiles.length = 0
+      clipboardContext = null
+    }
     promptInput.value = ''
-    if (composerGeneration === submittedGeneration && composerOpen()) await bridge.close()
+    if (live.hidden && composerGeneration === submittedGeneration && composerOpen()) await bridge.close()
   } catch (error) {
     if (composerGeneration !== submittedGeneration || !composerOpen()) clearCapturedContext()
     showNotice(error instanceof Error ? error.message : 'The message could not be sent. Your draft is still here.', 'error')

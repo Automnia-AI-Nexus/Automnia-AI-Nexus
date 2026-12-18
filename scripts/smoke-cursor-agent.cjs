@@ -48,6 +48,8 @@ if (!process.versions.electron) {
     win.webContents.send('automnia:quick-agent-logo', `data:image/png;base64,${logo.toString('base64')}`)
     const captured = { name: 'screenshot.png', mimeType: 'image/png', size: data.byteLength, data }
     const contexts = [
+      { label: 'nuance-video', width: 502, height: 548, nuanceMode: 'video' },
+      { label: 'nuance-voice', width: 502, height: 548, nuanceMode: 'voice' },
       { label: 'standard', width: 502, height: 408 },
       { label: 'compact', width: 328, height: 260 },
       { label: 'small', width: 280, height: 240 },
@@ -55,7 +57,7 @@ if (!process.versions.electron) {
     for (const view of contexts) {
       win.setSize(view.width, view.height)
       win.webContents.send('automnia:quick-agent-open', {
-        agentName: 'Research agent', agentRarity: 'epic', image: captured,
+        nuanceMode: view.nuanceMode, orchestrate: view.nuanceMode === 'video', agentName: 'Research agent', agentRarity: 'epic', image: captured,
         text: 'Selected text remains readable without pushing Send outside the popup. '.repeat(10),
         attachments: Array.from({ length: 7 }, (_, index) => ({ name: `reference-${index + 1}.txt`, mimeType: 'text/plain', size: 1, data: new Uint8Array([1]).buffer })),
       })

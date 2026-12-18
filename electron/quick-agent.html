@@ -21,6 +21,20 @@
           </div>
           <button class="quick-agent__close" type="button" aria-label="Close quick agent" title="Close (Esc)">×</button>
         </header>
+        <section id="live" hidden aria-label="Automnia Nuance">
+          <img id="live-face" alt="" />
+          <div class="live-body">
+            <strong id="live-state" role="status"></strong>
+            <p id="live-caption"></p>
+            <div class="live-actions">
+              <button type="button" id="live-start">Start call</button>
+              <button type="button" id="live-mic" hidden>Mic off</button>
+              <button type="button" id="live-interrupt" hidden>Interrupt</button>
+              <button type="button" id="live-sound" hidden>Play sound</button>
+            </div>
+          </div>
+        </section>
+        <section id="live-reviews" hidden aria-label="Review assignments"></section>
         <form id="quick-agent-form">
           <div class="quick-agent__suggestions" aria-label="Quick prompts">
             <button type="button" data-prompt="Explain this clearly.">Explain</button>
@@ -39,6 +53,7 @@
                 <span class="quick-agent__plus" aria-hidden="true"></span>Attach files
               </button>
               <input id="file-input" type="file" multiple hidden />
+              <button id="team" type="submit" hidden title="Send only the typed instruction to Nuance for assignments and scheduling">Team</button>
               <button id="send-button" class="quick-agent__send" type="submit" disabled>
                 <span id="send-label">Send</span><span class="quick-agent__arrow" aria-hidden="true"></span>
               </button>

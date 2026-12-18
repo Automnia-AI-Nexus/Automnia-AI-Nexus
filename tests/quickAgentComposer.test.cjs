@@ -17,7 +17,7 @@ function composer() {
     focus() {}
     contains() { return false }
   }
-  const ids = Object.fromEntries(['quick-agent', 'prompt', 'quick-agent-form', 'file-input', 'file-list', 'clipboard-context', 'quick-agent-status', 'send-button', 'send-label', 'agent-name', 'automnia-mark', 'composer-meter', 'refresh-context', 'image-preview', 'preview-image', 'close-preview'].map((id) => [id, new Element()]))
+  const ids = Object.fromEntries(['live', 'live-face', 'live-state', 'live-caption', 'live-reviews', 'live-mic', 'live-sound', 'live-interrupt', 'live-start', 'team', 'quick-agent', 'prompt', 'quick-agent-form', 'file-input', 'file-list', 'clipboard-context', 'quick-agent-status', 'send-button', 'send-label', 'agent-name', 'automnia-mark', 'composer-meter', 'refresh-context', 'image-preview', 'preview-image', 'close-preview'].map((id) => [id, new Element()]))
   ids['image-preview'].hidden = true
   const selectors = Object.fromEntries(['.quick-agent__bubble', '.quick-agent__add', '.quick-agent__close', '.quick-agent__logo'].map((key) => [key, new Element()]))
   const callbacks = {}
@@ -263,6 +263,9 @@ test('the popup stays inside a secondary display work area and the marker can re
   assert.equal(popup.x + popup.width, -4)
   assert.equal(popup.y + popup.height, 536)
   assert.deepEqual(origin(point, popup), { x: '482px', y: '388px' })
+  const video = overlay(point, true, 'video')
+  assert.equal(video.height, 548)
+  assert.equal(video.y + video.height, 536)
   const marker = overlay(point, false)
   assert.equal(marker.x + marker.width, 0)
   assert.equal(marker.y + marker.height, 580)
@@ -430,4 +433,42 @@ test('image worker preserves transparency-capable formats', async () => {
   assert.equal(result.type, 'image/png')
   await worker.onmessage({ data: { type: 'image/jpeg' } })
   assert.equal(type, 'image/jpeg')
+})
+
+test('Cursor Live renders video, handles review, and switches cleanly to voice only', async () => {
+  const ui = composer()
+  const controls = []
+  ui.bridge.control = (...args) => controls.push(args)
+  ui.callbacks.open({ session: 12, nuanceMode: 'video', orchestrate: true })
+  assert.equal(ui.ids.team.textContent, 'Team')
+  assert.equal(ui.ids['composer-meter'].textContent, '')
+  ui.ids['live-start'].onclick()
+  ui.callbacks.context({ live: { ready: true, caption: 'Hello' } })
+  ui.callbacks.context({ live: { frame: 'data:image/jpeg;base64,ABC' } })
+  assert.equal(ui.ids['live-face'].src, 'data:image/jpeg;base64,ABC')
+  ui.callbacks.context({ live: { reviews: [{ key: 'request', name: 'Mira', task: 'Review draft' }] } })
+  ui.ids['live-reviews'].children[0].children[2].onclick()
+  assert.deepEqual(controls, [[12, 'start'], [12, 'approve', 'request']])
+  ui.callbacks.collapse()
+  ui.callbacks.open({ session: 14, nuanceMode: 'voice' })
+  assert.equal(ui.ids['live-face'].hidden, true)
+  assert.equal(ui.ids['live-reviews'].hidden, true)
+  assert.equal(ui.ids.team.textContent, 'Live')
+})
+
+test('only the trusted app window can request background notification permission', () => {
+  const source = fs.readFileSync('electron/main.cjs', 'utf8')
+  const policy = source.slice(source.indexOf('function configureRendererPermissionPolicy('), source.indexOf('function configureTextAssistance('))
+  const origin = 'http://127.0.0.1:9321'
+  const session = { setPermissionCheckHandler(fn) { this.check = fn }, setPermissionRequestHandler(fn) { this.request = fn } }
+  const webContents = { session }
+  vm.runInNewContext(policy + '; configureRendererPermissionPolicy({ webContents })', { URL, webContents, controlCenterOrigin: () => origin, isDev: false })
+  assert.equal(session.check(webContents, 'notifications', origin), true)
+  assert.equal(session.check({}, 'notifications', origin), false)
+  assert.equal(session.check(webContents, 'notifications', 'https://example.org'), false)
+  assert.equal(session.check(webContents, 'notifications', origin, { isMainFrame: false }), false)
+  assert.equal(session.check(webContents, 'geolocation', origin), false)
+  let granted
+  session.request(webContents, 'notifications', allowed => { granted = allowed }, { requestingUrl: origin })
+  assert.equal(granted, true)
 })

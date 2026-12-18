@@ -1,6 +1,8 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('automniaQuickAgent', {
+  filePath: file => webUtils?.getPathForFile?.(file) || '',
+  control: (session, action, key) => ipcRenderer.send('automnia:cursor-control', { session, action, key }),
   refresh: () => ipcRenderer.invoke('automnia:quick-agent-refresh'),
   onOpen: (listener) => {
     if (typeof listener !== 'function') return () => {}
@@ -33,6 +35,8 @@ contextBridge.exposeInMainWorld('automniaQuickAgent', {
     return () => ipcRenderer.removeListener('automnia:quick-agent-fade', wrapped)
   },
   submit: (payload = {}) => ipcRenderer.invoke('automnia:quick-agent-submit', {
+    team: payload.team === true,
+    session: payload.session,
     prompt: typeof payload.prompt === 'string' ? payload.prompt.slice(0, 16_000) : '',
     clipboardText: typeof payload.clipboardText === 'string' ? payload.clipboardText.slice(0, 32_000) : '',
     clipboardImage: payload.clipboardImage && typeof payload.clipboardImage === 'object' ? payload.clipboardImage : null,

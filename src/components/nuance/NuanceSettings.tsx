@@ -8,7 +8,7 @@ export function NuanceFields({ value, change, saved = false, settings = false }:
   const desktop = window.automniaDesktop?.nuance
   const customId = value.personaId !== 'mira'
   return <div className="nuance-fields">
-    <div className="nuance-heading"><strong>Nuance Labs · {characterLabel(value.personaId)}</strong><span>Live AI</span></div>
+    <div className="nuance-heading"><strong>Automnia Nuance · {characterLabel(value.personaId)}</strong><span>Live AI</span></div>
     <p>Live calls use your Nuance balance. Regular Agent Chat uses your Automnia model.</p>
     {!desktop ? <p role="alert">Open the updated Automnia desktop app to configure live video.</p> : <>
       <div className="nuance-character">

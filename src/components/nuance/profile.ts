@@ -13,15 +13,16 @@ export type NuanceDesktop = {
   profile(id: string): Promise<LiveProfile | null>
   save(id: string, options: LiveSetup): Promise<LiveProfile>
   forget(id: string): Promise<void>
-  start(id: string, name: string, delegate: boolean): Promise<LiveProfile & { token: string; ticket: string }>
+  start(id: string, name: string, delegate: boolean | 'solo'): Promise<LiveProfile & { token: string; ticket: string }>
   end(ticket: string): Promise<void>
+  target?(ticket: string, target: string): Promise<boolean>
   camera(ticket: string): Promise<boolean>
   open(page: 'keys' | 'emma'): Promise<void>
 }
 export const blankSetup = (): LiveSetup => ({
   personaId: 'mira', style: 'custom', expressiveness: 1,
   apiKey: '', microphone: false, camera: false,
-  prompt: 'Help me rehearse conversations and brainstorm ideas. Ask one question at a time and keep answers brief.',
+  prompt: 'Help me research, plan, and complete tasks using available tools. Ask when essential details are missing. Keep spoken updates concise and distinguish verified results from pending work.',
 })
 
 export function characterLabel(id = 'mira') {
@@ -40,7 +41,7 @@ export function useLiveProfile(id: string, className: string) {
   const [result, set] = useState<{ id: string; profile?: LiveProfile | null; error?: string }>()
   useEffect(() => {
     const service = window.automniaDesktop?.nuance
-    if (!service) return
+    if (!service || !id) return
     let revision = 0
     function load(event?: Event) {
       if (event && (event as CustomEvent).detail !== id) return

@@ -8,6 +8,8 @@ let latestCursorAgentStatus = ''
 export type CursorAgentSettings = {
   enabled: boolean
   agentId: string
+  nuanceMode?: 'chat' | 'voice' | 'video'
+  orchestrate?: boolean
   includeClipboard: boolean
 }
 
@@ -23,6 +25,8 @@ export function normalizeCursorAgentSettings(value: unknown): CursorAgentSetting
   return {
     enabled: input.enabled === true,
     agentId: typeof input.agentId === 'string' ? input.agentId.trim().slice(0, 128) : '',
+    nuanceMode: input.nuanceMode === 'voice' || input.nuanceMode === 'video' ? input.nuanceMode : 'chat',
+    orchestrate: input.orchestrate === true,
     includeClipboard: input.includeClipboard !== false,
   }
 }

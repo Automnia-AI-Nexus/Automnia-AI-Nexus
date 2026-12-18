@@ -1,9 +1,9 @@
 import type { DesktopUpdateState } from './desktopUpdate'
 
 type UpdatePreferences = { autoDownload: boolean }
-type CursorAgentDesktopSettings = { enabled: boolean; agentId: string; agentName?: string; agentPortrait?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
+type CursorAgentDesktopSettings = { nuanceMode?: 'chat' | 'voice' | 'video'; orchestrate?: boolean; enabled: boolean; agentId: string; agentName?: string; agentPortrait?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
 type CursorAgentDesktopStatus = { ok: boolean; supported: boolean; enabled: boolean; message?: string }
-type QuickAgentAttachmentPayload = { name: string; mimeType: string; size: number; data: ArrayBuffer }
+type QuickAgentAttachmentPayload = { sourcePath?: string; name: string; mimeType: string; size: number; data: ArrayBuffer }
 type QuickAgentClipboardContext = {
   agentName?: string
   text?: string
@@ -15,6 +15,8 @@ type QuickAgentClipboardContext = {
   message?: string
 }
 type QuickAgentSubmitRequest = {
+  session: number
+  team: boolean
   requestId: string
   agentId: string
   agentName: string
@@ -29,6 +31,7 @@ declare global {
       nuance?: import('../components/nuance/profile').NuanceDesktop
       copyText?: (text: string) => Promise<void>
       copyImageAt?: (x: number, y: number) => Promise<boolean>
+      showNotificationWindow?: () => void
       requestMicrophoneAccess?: () => Promise<string>
       openMicrophoneSettings?: () => Promise<boolean>
       getPathForFile?: (file: File) => string | Promise<string>
@@ -39,6 +42,8 @@ declare global {
         setSettings: (settings: CursorAgentDesktopSettings) => Promise<CursorAgentDesktopStatus>
       }
       quickAgentRuntime?: {
+        live: (session: number, update: Record<string, unknown>) => void
+        onControl: (listener: (event: { session: number; action: string; key?: string }) => void) => () => void
         onSubmit: (listener: (request: QuickAgentSubmitRequest) => void) => () => void
         complete: (requestId: string, result: { ok: boolean; message?: string }) => void
       }

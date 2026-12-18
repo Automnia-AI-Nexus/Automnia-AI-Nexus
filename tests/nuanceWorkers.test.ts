@@ -153,3 +153,246 @@ test('the live call relays both answers and asks for a spoken turn automatically
     transport.worker.close()
   } finally { globalThis.AudioContext = original }
 })
+
+test('cursor replies are limited to submitted turns and own-model requests honor review', async () => {
+  const { view, team, rows, reviews, update, reports } = fixture()
+  view.followChat = false
+  view.modelTools = true
+  view.fullAccess = async () => false
+  team.start()
+  team.trackTurn('pointer')
+  rows.push(row('mira', { userTurnId: 'other', streaming: false, response: 'private' }),
+    row('mira', { userTurnId: 'pointer', streaming: false, response: 'image answer' }))
+  update()
+  assert.deepEqual(reports.map(r => r.result), ['image answer'])
+  const lookup = team.run('ask_model', JSON.stringify({ task: 'Research the question' }))
+  await delay(0)
+  assert.equal(reviews[0].id, 'mira')
+  reviews[0].resolve(true)
+  await lookup
+  assert.equal(rows[2].agentId, 'mira')
+  team.close()
+})
+
+test('schedules validate target and timing, require approval, and deduplicate confirmed jobs', async () => {
+  const { view, team, reviews } = fixture()
+  const saved: string[] = []
+  view.schedule = async (agent, task, schedule) => { saved.push([agent, task, schedule].join('|')); return true }
+  view.fullAccess = async () => false
+  const schedule = (agent = 'elena', time = '0 9 * * 1-5') =>
+    team.run('schedule_task', JSON.stringify({ agent, task: 'Prepare digest', schedule: time }))
+  await schedule('missing')
+  await schedule('elena', '75 9 * * *')
+  await schedule('elena', '2000-01-01T00:00:00Z')
+  assert.equal(reviews.length, 0)
+  const pending = schedule()
+  await delay(0)
+  assert.match(reviews[0].task, /0 9 .*Prepare digest/s)
+  assert.equal(saved.length, 0)
+  reviews[0].resolve(true)
+  await pending
+  await schedule()
+  assert.deepEqual(saved, ['elena|Prepare digest|0 9 * * 1-5'])
+  view.fullAccess = async () => true
+  await schedule('mira', '2099-12-31T10:00:00Z')
+  assert.equal(saved.length, 2)
+  team.close()
+})
+
+test('desktop opening reviews the exact path, respects denial and rejects unsafe schemes', async () => {
+  const { team, view, reviews } = fixture()
+  const opened: string[] = []
+  view.modelTools = true
+  view.openTarget = async target => { opened.push(target); return true }
+  view.fullAccess = async () => false
+  const open = (target: string) => team.run('open_target', JSON.stringify({ target }))
+  const path = '/Users/Jean/My Files/report.pdf'
+  const pending = open(path)
+  await delay(0)
+  assert.ok(reviews[0].task.includes(path))
+  reviews[0].resolve(false)
+  await pending
+  await open('javascript:alert(1)')
+  assert.deepEqual(opened, [])
+  view.fullAccess = async () => true
+  await open(path)
+  await open('https://example.org')
+  assert.deepEqual(opened, [path, 'https://example.org/'])
+  team.close()
+})
+
+test('workspace status uses live activity and retains exact submitted paths only when sharing', async () => {
+  const { team, view, rows, update, reports } = fixture()
+  const path = '/Users/Jean/Designs/Final Project.pdf'
+  team.start()
+  team.trackTurn('file', [path])
+  view.activity = async () => new Map([['elena', { source: 'Cron', action: 'Running job', kind: 'working' }]])
+  rows.push(row('mira', { streaming: false, userTurnId: 'file', response: path }))
+  update()
+  assert.equal(reports.at(-1)?.result, path)
+  const result = await team.run('workspace_status', '{}')
+  assert.ok('current' in result)
+  assert.deepEqual(result.current?.submittedFiles, [path])
+  assert.equal(result.workers.find(worker => worker.id === 'elena')?.status, 'Running job')
+  view.share = false
+  assert.ok(!JSON.stringify(await team.run('workspace_status', '{}')).includes(path))
+  team.close()
+})
+
+test('reviewed multi-agent synthesis includes only successful assigned results', async () => {
+  const { team, view, rows, update, assign, reviews } = fixture()
+  team.start()
+  view.modelTools = true
+  const combine = () => team.run('ask_model', JSON.stringify({ task: 'Compare both estimates', sources: ['elena', 'marcus'] }))
+  await Promise.all([assign('elena'), assign('marcus')])
+  await combine()
+  assert.equal(rows.length, 2)
+  Object.assign(rows[0], { streaming: false, response: 'Estimate A' })
+  Object.assign(rows[1], { streaming: false, response: 'Estimate B' })
+  rows.push(row('elena', { streaming: false, response: 'Unrelated chat' }))
+  update()
+  view.fullAccess = async () => false
+  const pending = combine()
+  await delay(0)
+  assert.match(reviews[0].task, /Estimate A.*Estimate B/)
+  assert.doesNotMatch(reviews[0].task, /Unrelated chat/)
+  reviews[0].resolve(true)
+  await pending
+  assert.equal(rows.at(-1)?.agentId, 'mira')
+  team.close()
+})
+
+test('all workers discovers new recruits during activity refresh, including other Nuance profiles', async () => {
+  const { team, view, rows, assign } = fixture()
+  view.allWorkers = true
+  view.activity = async () => {
+    view.store.getState().agents.push({ id: 'new', name: 'Elena', className: 'Nuance Labs' })
+    return new Map()
+  }
+  const result = await team.run('list_workers', '{}')
+  assert.ok('workers' in result)
+  assert.deepEqual(result.workers.map(a => a.id), ['elena', 'marcus', 'sarah', 'new'])
+  await assign('Elena')
+  await assign('mira')
+  await assign('new')
+  assert.deepEqual(rows.map(r => r.agentId), ['new'])
+  team.close()
+})
+
+test('single worker scope rejects missing targets and excludes later recruits and chats', async () => {
+  const { view, rows, update } = fixture()
+  const reports: Report[] = []
+  const team = new WorkerTeam({ ...view, ids: ['elena'] }, r => reports.push(r))
+  team.start()
+  view.store.getState().agents.push({ id: 'new', name: 'New', className: 'Assistant' })
+  await team.run('delegate_task', '{"task":"Do work"}')
+  await team.run('delegate_task', '{"agent":"new","task":"Do work"}')
+  assert.equal(rows.length, 0)
+  rows.push(row('new', { streaming: false, response: 'private' }))
+  update()
+  assert.deepEqual(reports, [])
+  team.close()
+})
+
+test('large teams paginate without dropping agent IDs or exceeding the tool limit', async () => {
+  const { team, view } = fixture()
+  view.allWorkers = true
+  const agents = view.store.getState().agents
+  for (let i = 0; i < 400; i++) agents.push({ id: 'agent-' + i, name: 'Worker ' + i, className: 'Assistant' })
+  const ids: string[] = []
+  for (;;) {
+    const page = await team.run('workspace_status', JSON.stringify({ offset: ids.length }))
+    assert.ok('workers' in page && JSON.stringify(page).length <= 24000)
+    ids.push(...page.workers.map(a => a.id))
+    if (!('nextOffset' in page)) break
+    assert.ok(page.workers.length && page.nextOffset === ids.length)
+  }
+  assert.deepEqual(ids, agents.slice(1).map(a => a.id))
+  team.close()
+})
+
+test('out-of-order cursor replies cannot replace latest evidence or retain old paths', async () => {
+  const { team, rows, update } = fixture()
+  team.start()
+  team.trackTurn('old', ['/Users/example/old.pdf'])
+  team.trackTurn('latest')
+  for (const turn of ['latest', 'old']) rows.push(row('mira', { streaming: false, userTurnId: turn, response: turn }))
+  update()
+  assert.doesNotMatch(JSON.stringify(await team.run('workspace_status', '{}')), /old.pdf/)
+  await team.run('delegate_task', '{"agent":"elena","task":"Review","sources":["mira"]}')
+  assert.match(rows[2].prompt, /"result":"latest"/)
+  team.close()
+})
+
+test('failed responses release duplicate guard for a requested retry', async () => {
+  const { team, rows, update, assign } = fixture()
+  team.start()
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, ok: false })
+  update()
+  await assign('elena')
+  assert.equal(rows.length, 2)
+  team.close()
+})
+
+test('invalid calendar dates are rejected and equivalent schedule offsets deduplicate', async () => {
+  const { team, view } = fixture()
+  const saved: string[] = []
+  view.schedule = async (_, __, time) => { saved.push(time); return true }
+  for (const schedule of ['2099-02-29T09:00:00Z', '2099-03-01T24:00:00Z', '2099-03-01T09:00:00Z', '2099-03-01T04:00:00-05:00']) {
+    await team.run('schedule_task', JSON.stringify({ agent: 'elena', task: 'Review plan', schedule }))
+  }
+  assert.deepEqual(saved, ['2099-03-01T09:00:00.000Z'])
+  team.close()
+})
+
+test('completion before an admission callback settles the tool instead of hanging', async () => {
+  const { team, view, rows, update, assign } = fixture()
+  const state = view.store.getState()
+  view.store.getState = () => state
+  state.sendPromptToAgent = async (agent, _, __, userTurnId) => {
+    rows.push(row(agent, { userTurnId, streaming: false, response: 'Ready' }))
+    update()
+  }
+  team.start()
+  const result = await assign('elena')
+  assert.ok('state' in result && result.state === 'Replied')
+  team.close()
+})
+
+test('synchronous transport failure clears busy state and permits retry', async () => {
+  const { team, view, rows, assign } = fixture()
+  const state = view.store.getState()
+  view.store.getState = () => state
+  const send = state.sendPromptToAgent
+  state.sendPromptToAgent = () => { throw new Error('offline') }
+  await assign('elena')
+  state.sendPromptToAgent = send
+  await assign('elena')
+  assert.equal(rows.length, 1)
+  team.close()
+})
+
+test('an initially empty team accepts the first recruit and rechecks removal after review', async () => {
+  const { view, rows, reviews } = fixture()
+  const agents = view.store.getState().agents
+  agents.splice(1)
+  const team = new WorkerTeam({ ...view, ids: [], allWorkers: true, fullAccess: async () => false }, () => {})
+  team.start()
+  const recruit = { id: 'pilot', name: 'Pilot', className: 'Custom' }
+  agents.push(recruit)
+  const assign = () => team.run('delegate_task', '{"agent":"pilot","task":"Prepare briefing"}')
+  const first = assign()
+  await delay(0)
+  agents.pop()
+  reviews[0].resolve(true)
+  await first
+  assert.equal(rows.length, 0)
+  agents.push(recruit)
+  const next = assign()
+  await delay(0)
+  reviews[0].resolve(true)
+  await next
+  assert.equal(rows[0].agentId, 'pilot')
+  team.close()
+})

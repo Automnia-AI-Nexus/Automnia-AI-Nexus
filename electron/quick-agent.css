@@ -146,3 +146,18 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   .quick-agent__send { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
   .quick-agent__mark::before { display: none; }
 }
+
+.quick-agent__mark img.is-portrait { border-radius: 50%; object-fit: cover; width: 30px; height: 30px; }
+#live { display: flex; flex: none; align-items: center; gap: 16px; min-height: 108px; padding: 4px 10px; background: var(--surface-0); border-radius: 16px; }
+#live-face { width: 100px; height: 100px; flex: none; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 2px var(--rarity); }
+.live-body { flex: 1; min-width: 0; font-size: 12px; }
+#live-state { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#live-caption, #live-reviews p { margin: 5px 0; line-height: 1.4; overflow-wrap: anywhere; user-select: text; white-space: pre-wrap; }
+#live-caption { height: 50px; overflow: auto; color: var(--text-secondary); }
+#live button, #live-reviews button, #team { font-size: 12px; margin-right: 5px; padding: 5px 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface-1); }
+#live button:hover, #live-reviews button:hover, #team:hover { background: var(--surface-hover); }
+#live-mic[aria-pressed=true], #live-reviews button:last-child { background: var(--accent); color: var(--accent-ink); }
+#live-reviews { flex: none; max-height: 112px; overflow: auto; font-size: 13px; padding: 0 8px 6px; border-left: 2px solid var(--accent); }
+#team { margin-left: auto; }
+.quick-agent__bubble:has(#live:not([hidden])) { overflow-y: auto; gap: 9px; }
+#live:not([hidden]) ~ form { min-height: 260px; }

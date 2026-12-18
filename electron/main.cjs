@@ -211,7 +211,7 @@ if (!hasSingleInstanceLock) {
 
 let mainWindow = null
 let quickAgentWindow = null
-let quickAgentSettings = { enabled: false, agentId: '', agentName: '', agentRarity: 'common', includeClipboard: true, appearance: { motion: 'standard', highContrast: false } }
+let quickAgentSettings = { enabled: false, nuanceMode: 'chat', orchestrate: false, agentId: '', agentName: '', agentRarity: 'common', includeClipboard: true, appearance: { motion: 'standard', highContrast: false } }
 let quickAgentHook = null
 let quickAgentHookListenersBound = false
 let quickAgentHookStarted = false
@@ -399,6 +399,8 @@ function normalizeQuickAgentSettings(input = {}) {
   return {
     enabled: input?.enabled === true && Boolean(agentId),
     agentId,
+    nuanceMode: ['voice', 'video'].includes(input.nuanceMode) ? input.nuanceMode : 'chat',
+    orchestrate: input.orchestrate === true,
     agentName: typeof input?.agentName === 'string' ? input.agentName.trim().slice(0, 100) : '',
     agentPortrait: typeof input.agentPortrait === 'string' && input.agentPortrait.length < 65536 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.agentPortrait) ? input.agentPortrait : '',
     agentRarity: ['common', 'rare', 'epic', 'legendary'].includes(input?.agentRarity) ? input.agentRarity : 'common',
@@ -419,12 +421,12 @@ function quickAgentPointToDip(point) {
   return raw
 }
 
-function quickAgentOverlayBounds(point, expanded) {
+function quickAgentOverlayBounds(point, expanded, nuanceMode = 'chat') {
   const display = screen.getDisplayNearestPoint(point) || screen.getPrimaryDisplay()
   const area = expanded ? display.workArea : display.bounds
   const margin = expanded ? 4 : 0
   const width = Math.min(expanded ? 502 : 40, Math.max(1, area.width - 2 * margin))
-  const height = Math.min(expanded ? 408 : 40, Math.max(1, area.height - 2 * margin))
+  const height = Math.min(expanded ? (nuanceMode === 'chat' ? 408 : 548) : 40, Math.max(1, area.height - 2 * margin))
   const right = area.x + area.width - margin
   const bottom = area.y + area.height - margin
   let x = point.x - (expanded ? 24 : width / 2)
@@ -461,7 +463,7 @@ function readQuickAgentLogoDataUrl() {
 
 function quickAgentSendToOverlay(channel, value) {
   if (!quickAgentWindow || quickAgentWindow.isDestroyed() || quickAgentWindow.webContents.isDestroyed() || !quickAgentPageReady) return false
-  if (value && !value.appearanceOnly && (channel === 'automnia:quick-agent-open' || channel === 'automnia:quick-agent-context') && !value.contextPending) {
+  if (value && !value.live && !value.appearanceOnly && (channel === 'automnia:quick-agent-open' || channel === 'automnia:quick-agent-context') && !value.contextPending) {
     quickAgentApprovedImageHash = value.image ? createHash('sha256').update(Buffer.from(value.image.data)).digest('hex') : ''
   }
   quickAgentWindow.webContents.send(channel, value)
@@ -519,7 +521,7 @@ function createQuickAgentWindow() {
     }
   })
   win.on('closed', () => {
-    if (quickAgentWindow === win) quickAgentWindow = null
+    if (quickAgentWindow === win) { stopCursorLive(); quickAgentWindow = null }
     quickAgentPageReady = false
   })
   win.webContents.on('did-finish-load', () => {
@@ -527,7 +529,7 @@ function createQuickAgentWindow() {
     quickAgentPageReady = true
     const logo = readQuickAgentLogoDataUrl()
     if (logo) win.webContents.send('automnia:quick-agent-logo', logo)
-    quickAgentSendToOverlay('automnia:quick-agent-context', { agentRarity: quickAgentSettings.agentRarity, appearance: quickAgentSettings.appearance, appearanceOnly: true })
+    quickAgentSendToOverlay('automnia:quick-agent-context', { agentPortrait: quickAgentSettings.agentPortrait, agentRarity: quickAgentSettings.agentRarity, appearance: quickAgentSettings.appearance, appearanceOnly: true })
     if (quickAgentPendingContext && quickAgentPopupOpen) {
       quickAgentSendToOverlay('automnia:quick-agent-open', quickAgentPendingContext)
       quickAgentPendingContext = null
@@ -539,6 +541,7 @@ function createQuickAgentWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('context-menu', (event) => event.preventDefault())
   win.webContents.on('render-process-gone', (_event, details) => {
+    collapseQuickAgentBubble()
     appendDesktopDiagnostic('quick-agent-renderer-gone', { reason: details?.reason || 'unknown' })
   })
   quickAgentWindow = win
@@ -548,7 +551,31 @@ function createQuickAgentWindow() {
   return win
 }
 
+function cursorControl(action, key) {
+  if (quickAgentPopupOpen && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send('automnia:cursor-control', { session: quickAgentOpenGeneration, action, key })
+  }
+}
+
+function stopCursorLive() {
+  cursorControl('close')
+}
+
+ipcMain.on('automnia:cursor-control', (event, input) => {
+  if (event.sender !== quickAgentWindow?.webContents || event.senderFrame !== event.sender.mainFrame ||
+      input?.session !== quickAgentOpenGeneration || quickAgentSettings.nuanceMode === 'chat') return
+  if (['approve', 'decline', 'interrupt', 'sound', 'mic', 'start'].includes(input.action)) {
+    cursorControl(input.action, typeof input.key === 'string' ? input.key.slice(0, 64) : '')
+  }
+})
+
+ipcMain.on('automnia:cursor-live', (event, session, live) => {
+  if (!isTrustedRendererSender(event) || !quickAgentPopupOpen || session !== quickAgentOpenGeneration || !live) return
+  quickAgentSendToOverlay('automnia:quick-agent-context', { live })
+})
+
 function hideQuickAgentWindow() {
+  stopCursorLive()
   cancelQuickAgentHold()
   quickAgentWaitingForRelease = false
   quickAgentMoveScheduler.cancel()
@@ -585,6 +612,7 @@ function hideQuickAgentWindow() {
 
 function collapseQuickAgentBubble() {
   if (!quickAgentPopupOpen && !quickAgentPopupOpening) return
+  stopCursorLive()
   quickAgentWaitingForRelease = false
   quickAgentOpenGeneration += 1
   quickAgentSendToOverlay('automnia:quick-agent-collapse')
@@ -744,6 +772,7 @@ async function readQuickAgentSelectedFiles(filePaths, fileLimit, byteLimit) {
       totalBytes += data.length
       attachments.push({
         name: fileName,
+        ...(quickAgentSettings.nuanceMode !== 'chat' ? { sourcePath: filePath } : {}),
         mimeType,
         size: data.length,
         data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
@@ -899,11 +928,12 @@ async function openQuickAgentBubble(point, selection, dragged) {
   if (quickAgentCollapseTimer) clearTimeout(quickAgentCollapseTimer)
   quickAgentCollapseTimer = null
   const win = createQuickAgentWindow()
-  const bounds = quickAgentOverlayBounds(point, true)
+  const bounds = quickAgentOverlayBounds(point, true, quickAgentSettings.nuanceMode)
   const popupOrigin = quickAgentPopupOrigin(point, bounds)
   quickAgentPopupOpen = true
   win.setBounds(bounds)
   const initialContext = {
+    session: openGeneration, nuanceMode: quickAgentSettings.nuanceMode, orchestrate: quickAgentSettings.orchestrate,
     agentName: quickAgentSettings.agentName || 'Selected agent',
     agentRarity: quickAgentSettings.agentRarity,
     agentPortrait: quickAgentSettings.agentPortrait,
@@ -928,7 +958,7 @@ async function openQuickAgentBubble(point, selection, dragged) {
       quickAgentPopupOpening = false
       if (captureRevision !== quickAgentCaptureRevision) return
       const context = { ...capture, popupOrigin, contextPending: false, captureRevision, replaceCapture: true }
-      if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = context
+      if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = { ...initialContext, ...context }
     })
     .catch((error) => {
       appendDesktopDiagnostic('quick-agent-open-context-failed', { message: error?.message || String(error) })
@@ -941,7 +971,7 @@ async function openQuickAgentBubble(point, selection, dragged) {
         contextPending: false,
         message: 'Selection context could not be read. You can still type or attach a file.',
       }
-      if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = context
+      if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = { ...initialContext, ...context }
     })
 }
 
@@ -1062,7 +1092,7 @@ function applyQuickAgentSettings(input) {
   }
   if (quickAgentSettings.includeClipboard) startQuickAgentClipboardImageMonitor()
   else stopQuickAgentClipboardImageMonitor()
-  if (previous.agentId !== quickAgentSettings.agentId || previous.agentName !== quickAgentSettings.agentName || previous.includeClipboard !== quickAgentSettings.includeClipboard) {
+  if (previous.nuanceMode !== quickAgentSettings.nuanceMode || previous.orchestrate !== quickAgentSettings.orchestrate || previous.agentId !== quickAgentSettings.agentId || previous.agentName !== quickAgentSettings.agentName || previous.includeClipboard !== quickAgentSettings.includeClipboard) {
     cancelQuickAgentHold()
     collapseQuickAgentBubble()
   }
@@ -1082,8 +1112,16 @@ function quickAgentAttachmentBytes(input) {
   const name = typeof input.name === 'string' ? path.basename(input.name).replace(/[\0\r\n]/g, '').slice(0, 240) : ''
   const mimeType = typeof input.mimeType === 'string' && /^[\w.+-]+\/[\w.+-]+$/.test(input.mimeType) ? input.mimeType.slice(0, 100) : 'application/octet-stream'
   if (!name || !data.length || data.length > 25 * 1024 * 1024) return null
-  return { name, mimeType, size: data.length, data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }
+  const sourcePath = quickAgentSettings.nuanceMode !== 'chat' && typeof input.sourcePath === 'string' &&
+    input.sourcePath.length <= 4096 && path.isAbsolute(input.sourcePath) &&
+    path.basename(input.sourcePath) === name && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(input.sourcePath)
+    ? input.sourcePath : undefined
+  return { name, sourcePath, mimeType, size: data.length, data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) }
 }
+
+ipcMain.on('automnia:show-notification-window', event => {
+  if (isTrustedRendererSender(event)) presentMainWindow(mainWindow)
+})
 
 ipcMain.handle('automnia:cursor-agent-set-settings', async (event, input = {}) => {
   if (!isTrustedRendererSender(event)) return quickAgentDesktopStatus(false, 'Untrusted renderer origin')
@@ -1119,6 +1157,7 @@ ipcMain.handle('automnia:quick-agent-submit', async (event, input = {}) => {
     return { ok: false, message: 'Automnia is still opening. Wait a moment and try again.' }
   }
   const submittedSettings = { ...quickAgentSettings }
+  const session = quickAgentOpenGeneration
   const prompt = typeof input?.prompt === 'string' ? input.prompt.trim().slice(0, 16_000) : ''
   const clipboardText = submittedSettings.includeClipboard && typeof input?.clipboardText === 'string' ? input.clipboardText.slice(0, 32_000) : ''
   const clipboardImageInput = submittedSettings.includeClipboard ? input?.clipboardImage : null
@@ -1135,7 +1174,7 @@ ipcMain.handle('automnia:quick-agent-submit', async (event, input = {}) => {
   if (clipboardImage && clipboardImage.mimeType.startsWith('image/')) attachments.unshift(clipboardImage)
   if (totalBytes > 100 * 1024 * 1024 || attachments.length > 8) return { ok: false, message: 'Attach up to 8 files and keep the total under 100 MB.' }
   if (!prompt && !clipboardText && !attachments.length) return { ok: false, message: 'Type a request or include clipboard content before sending.' }
-  if (!quickAgentSettings.enabled || quickAgentSettings.agentId !== submittedSettings.agentId || quickAgentSettings.includeClipboard !== submittedSettings.includeClipboard) {
+  if (!quickAgentPopupOpen || input.session !== session || session !== quickAgentOpenGeneration || !quickAgentSettings.enabled || quickAgentSettings.agentId !== submittedSettings.agentId || quickAgentSettings.includeClipboard !== submittedSettings.includeClipboard) {
     return { ok: false, message: 'Cursor agent settings changed. Review your message and send it again.' }
   }
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isLoading()) {
@@ -1144,6 +1183,7 @@ ipcMain.handle('automnia:quick-agent-submit', async (event, input = {}) => {
   const requestId = randomUUID()
   const request = {
     requestId,
+    session, team: input.team === true && submittedSettings.nuanceMode !== 'chat',
     agentId: submittedSettings.agentId,
     agentName: submittedSettings.agentName || 'Selected agent',
     prompt,
@@ -3206,8 +3246,8 @@ async function performQuitCleanup() {
 
 function configureRendererPermissionPolicy(win) {
   const rendererSession = win.webContents.session
-  const isTrustedMediaCapture = (webContents, permission, requestingOrigin, details = {}) => {
-    if (webContents !== win.webContents || permission !== 'media') return false
+  const trustedPermission = (webContents, permission, requestingOrigin, details = {}) => {
+    if (webContents !== win.webContents || !['media', 'notifications'].includes(permission)) return false
     const originValue = requestingOrigin || details.requestingUrl || details.securityOrigin || webContents.getURL?.() || ''
     let trustedOrigin = false
     try {
@@ -3217,6 +3257,7 @@ function configureRendererPermissionPolicy(win) {
       trustedOrigin = false
     }
     if (!trustedOrigin) return false
+    if (permission === 'notifications') return details.isMainFrame !== false
 
     const requestedMediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : []
     const allowed = type => type === 'audio' || (type === 'video' && nuanceCalls.cameraAllowed(webContents))
@@ -3224,10 +3265,11 @@ function configureRendererPermissionPolicy(win) {
   }
 
   rendererSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => (
-    isTrustedMediaCapture(webContents, permission, requestingOrigin, details)
+    trustedPermission(webContents, permission, requestingOrigin, details)
   ))
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (!isTrustedMediaCapture(webContents, permission, details?.requestingUrl, details)) { callback(false); return }
+    if (!trustedPermission(webContents, permission, details?.requestingUrl, details)) { callback(false); return }
+    if (permission === 'notifications') { callback(true); return }
     if (details.mediaTypes?.includes('video')) {
       callback(details.mediaTypes.length === 1 && nuanceCalls.consumeCamera(webContents))
       return

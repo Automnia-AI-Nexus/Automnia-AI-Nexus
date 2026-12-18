@@ -2072,7 +2072,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
                     {currentStep === 4 && (
                       <div className="dui-recruit-step-content dui-recruit-files-step">
-                        {isNuance && <p className="dui-recruit-section-note">Nuance Labs · Mira · Double-click in the Registry for live video. Your API key stays encrypted on this device.</p>}
+                        {isNuance && <p className="dui-recruit-section-note">Automnia Nuance · Mira · Choose Live in the Agent Registry. Your API key stays encrypted on this device.</p>}
                         <section className="dui-recruit-review-overview" aria-label="Recruit setup summary">
                           <div className="dui-recruit-review-strip"><div className="dui-recruit-review-avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{selectedTemplate?.emoji || '✨'}</span>}</div><div className="dui-recruit-review-main"><span>Ready to recruit</span><strong>{trimmedName || 'Your agent'}</strong><small>{className} · {selectedBehavior.label}</small></div><button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(2)}>Edit profile</button></div>
                           <p className="dui-recruit-review-purpose">{role}</p>
