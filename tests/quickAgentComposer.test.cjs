@@ -472,3 +472,26 @@ test('only the trusted app window can request background notification permission
   session.request(webContents, 'notifications', allowed => { granted = allowed }, { requestingUrl: origin })
   assert.equal(granted, true)
 })
+
+test('trusted capture respects native microphone denial and consumes each active camera ticket once', async () => {
+  const source = fs.readFileSync('electron/main.cjs', 'utf8')
+  const policy = source.slice(source.indexOf('function configureRendererPermissionPolicy('), source.indexOf('function configureTextAssistance('))
+  const origin = 'http://127.0.0.1:9321'
+  const session = { setPermissionCheckHandler(fn) { this.check = fn }, setPermissionRequestHandler(fn) { this.request = fn } }
+  const webContents = { session }
+  let camera = true
+  let status = 'denied'
+  const nuanceCalls = { cameraAllowed: owner => owner === webContents && camera, consumeCamera: () => { const valid = camera; camera = false; return valid } }
+  const microphonePermissions = { request: async () => ({ status }) }
+  vm.runInNewContext(policy + '; configureRendererPermissionPolicy({ webContents })', { URL, webContents, controlCenterOrigin: () => origin, isDev: false, nuanceCalls, microphonePermissions })
+  const request = (details) => new Promise(resolve => session.request(webContents, 'media', resolve, { requestingUrl: origin, ...details }))
+  assert.equal(await request({ mediaTypes: ['audio'] }), false)
+  status = 'granted'
+  assert.equal(await request({ mediaTypes: ['audio'] }), true)
+  assert.equal(await request({ mediaTypes: ['audio'], isMainFrame: false }), false)
+  assert.equal(await request({ mediaTypes: ['audio', 'video'] }), false)
+  assert.equal(await request({ mediaTypes: [] }), false)
+  assert.equal(await request({ mediaTypes: ['video'], requestingUrl: 'https://example.org' }), false)
+  assert.equal(await request({ mediaType: 'video' }), true)
+  assert.equal(await request({ mediaTypes: ['video'] }), false)
+})

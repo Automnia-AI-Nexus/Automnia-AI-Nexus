@@ -5,12 +5,13 @@ const https = require('node:https')
 const http = require('node:http')
 const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { autoUpdater } = require('electron-updater')
-const { runtimeLayout } = require('./runtime-layout.cjs')
+const { runtimeLayout, toolchainDirectories, usableRuntimeFile } = require('./runtime-layout.cjs')
 const { createAppUpdater } = require('./app-updater.cjs')
 const { assertTrustedHttpsUrl, parseSha256Manifest, sha256File } = require('./runtime-download-security.cjs')
 const path = require('node:path')
-const { createMicrophonePermissions } = require('./microphone-permissions.cjs')
+const { createMicrophonePermissions, createMediaPermissions } = require('./microphone-permissions.cjs')
 const microphonePermissions = createMicrophonePermissions({ platform: process.platform, systemPreferences, shell })
+const cameraPermissions = createMediaPermissions({ platform: process.platform, systemPreferences, shell }, 'camera')
 const { restoreWindowPlacement, restoreZoom } = require('./window-placement.cjs')
 const { readBoundedRegularFile } = require('./bounded-file-read.cjs')
 const { createLatestScheduler } = require('./latest-scheduler.cjs')
@@ -1043,7 +1044,7 @@ function bindQuickAgentHookListeners(hook) {
 
 function startQuickAgentHook() {
   if (quickAgentHookStarted && quickAgentHook) return { ok: true }
-  if (process.platform === 'linux' && process.env.WAYLAND_DISPLAY) {
+  if (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || (process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE !== 'x11'))) {
     return { ok: false, message: 'Global mouse tracking needs an X11 desktop session. It is unavailable in Wayland sessions.' }
   }
   let hook = null
@@ -1362,7 +1363,17 @@ ipcMain.handle('automnia:open-artifact', async (event, input = {}) => {
   return openArtifact(input, shell)
 })
 
-const nuanceCalls = require('./nuance-live.cjs').registerNuanceLive(isTrustedRendererSender)
+const nuanceCalls = require('./nuance-live.cjs').registerNuanceLive(isTrustedRendererSender, cameraPermissions)
+
+ipcMain.handle('automnia:camera-settings', async event => {
+  if (!isTrustedRendererSender(event)) return false
+  return cameraPermissions.openSettings()
+})
+ipcMain.handle('automnia:pointer-settings', async event => {
+  if (!isTrustedRendererSender(event) || process.platform !== 'darwin') return false
+  await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent')
+  return true
+})
 
 ipcMain.handle('automnia:microphone-request', async (event) => {
   if (!isTrustedRendererSender(event)) throw new Error('Untrusted renderer origin')
@@ -1893,7 +1904,7 @@ function pathEnvKey(env = process.env) {
 }
 
 function splitPathEnv(value) {
-  return String(value || '').split(path.delimiter).map((entry) => entry.trim()).filter(Boolean)
+  return String(value || '').split(path.delimiter).map((entry) => entry.trim().replace(/^"(.+)"$/, '$1')).filter(Boolean)
 }
 
 function prependProcessPath(dir) {
@@ -1904,22 +1915,12 @@ function prependProcessPath(dir) {
   process.env[key] = [dir, ...existing.filter((entry) => path.resolve(entry).toLowerCase() !== normalized)].join(path.delimiter)
 }
 
-function isExecutableFile(filePath) {
-  try {
-    return fs.statSync(filePath).isFile()
-  } catch {
-    return false
-  }
+function isRunnableNodeBinary(filePath) {
+  return usableRuntimeFile(filePath, true)
 }
 
-function isRunnableNodeBinary(filePath) {
-  if (!isExecutableFile(filePath)) return false
-  if (process.platform === 'win32') return true
-  try {
-    return (fs.statSync(filePath).mode & 0o111) !== 0
-  } catch {
-    return false
-  }
+function localToolchains(root) {
+  return toolchainDirectories(root, code => console.warn('[automnia] skipping inaccessible runtime cache:', code))
 }
 
 function findNpmOnPath() {
@@ -1927,7 +1928,7 @@ function findNpmOnPath() {
   for (const dir of splitPathEnv(process.env[pathEnvKey(process.env)])) {
     for (const name of names) {
       const candidate = path.join(dir, name)
-      if (isExecutableFile(candidate)) return candidate
+      if (isRunnableNodeBinary(candidate)) return candidate
     }
   }
   return ''
@@ -1981,21 +1982,20 @@ function nodeBinForNpmBin(npmBin) {
 
 function rememberNodeForNpm(npmBin) {
   const nodeBin = nodeBinForNpmBin(npmBin)
-  if (!isExecutableFile(nodeBin)) return
-  process.env.NODE_EXE = process.env.NODE_EXE || nodeBin
-  process.env.AUTOMNIA_NODE_BIN = process.env.AUTOMNIA_NODE_BIN || nodeBin
+  if (!isRunnableNodeBinary(nodeBin)) return
+  if (!isRunnableNodeBinary(process.env.NODE_EXE)) process.env.NODE_EXE = nodeBin
+  if (!isRunnableNodeBinary(process.env.AUTOMNIA_NODE_BIN)) process.env.AUTOMNIA_NODE_BIN = nodeBin
 }
 
 function completeNodeToolchain(dir) {
   return isRunnableNodeBinary(nodeBinInNodeDir(dir)) &&
     isRunnableNodeBinary(npmBinInNodeDir(dir)) &&
-    isExecutableFile(path.join(dir, runtimeLayout().npmCli))
+    usableRuntimeFile(path.join(dir, runtimeLayout().npmCli))
 }
 
 function existingNpmBinInToolchainRoot(root) {
-  if (!root || !fs.existsSync(root)) return ''
-  return fs.readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
+  return localToolchains(root)
+    .filter((entry) => nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
     .map((entry) => path.join(root, entry.name))
     .filter(completeNodeToolchain)
     .sort((a, b) => compareNodeToolchainVersions(path.basename(b), path.basename(a)))
@@ -2007,9 +2007,8 @@ function existingBundledNpmBin() {
 }
 
 function existingNodeBinInToolchainRoot(root) {
-  if (!root || !fs.existsSync(root)) return ''
-  return fs.readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
+  return localToolchains(root)
+    .filter((entry) => nodeToolchainDirMatchesCurrentPlatform(entry.name) && nodeToolchainVersionSupportsOpenClaw(entry.name))
     .sort((a, b) => compareNodeToolchainVersions(b.name, a.name))
     .map((entry) => nodeBinInNodeDir(path.join(root, entry.name)))
     .find(isRunnableNodeBinary) || ''
@@ -2205,9 +2204,9 @@ async function ensureNpmToolchainAvailable() {
       console.warn('[automnia] automatic npm provisioning failed:', err?.message || err)
     }
   }
-  const configured = process.env.AUTOMNIA_NPM_BIN || process.env.NPM_BIN || ''
-  const fallback = isExecutableFile(configured) ? configured : findNpmOnPath()
+  const fallback = [process.env.AUTOMNIA_NPM_BIN, process.env.NPM_BIN].find(isRunnableNodeBinary) || findNpmOnPath()
   if (fallback) {
+    process.env.AUTOMNIA_NPM_BIN = fallback
     prependProcessPath(path.dirname(fallback))
     rememberNodeForNpm(fallback)
   }
@@ -3258,6 +3257,7 @@ function configureRendererPermissionPolicy(win) {
     }
     if (!trustedOrigin) return false
     if (permission === 'notifications') return details.isMainFrame !== false
+    if (details.isMainFrame === false) return false
 
     const requestedMediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : []
     const allowed = type => type === 'audio' || (type === 'video' && nuanceCalls.cameraAllowed(webContents))
@@ -3270,6 +3270,10 @@ function configureRendererPermissionPolicy(win) {
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
     if (!trustedPermission(webContents, permission, details?.requestingUrl, details)) { callback(false); return }
     if (permission === 'notifications') { callback(true); return }
+    if (!Array.isArray(details.mediaTypes) || !details.mediaTypes.length) {
+      if (details.mediaType === 'video') { callback(nuanceCalls.consumeCamera(webContents)); return }
+      if (details.mediaType !== 'audio') { callback(false); return }
+    }
     if (details.mediaTypes?.includes('video')) {
       callback(details.mediaTypes.length === 1 && nuanceCalls.consumeCamera(webContents))
       return

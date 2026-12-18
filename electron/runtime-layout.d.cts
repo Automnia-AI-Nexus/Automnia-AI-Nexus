@@ -11,3 +11,5 @@ export function runtimeLayout(platform?: NodeJS.Platform, arch?: string): {
   codexPackage: string
   codexBinary: string
 }
+export function toolchainDirectories(root: string, onError?: (code: string) => void): import('node:fs').Dirent[]
+export function usableRuntimeFile(file: string | undefined, executable?: boolean, platform?: NodeJS.Platform): boolean

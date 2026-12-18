@@ -105,6 +105,10 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     return cards.length
   })
   await wait(1600)
+  if (process.env.AUTOMNIA_UI_CHAT_TEAM === '1') {
+    const { inspectTeamChat } = require('./chat-team-smoke.cjs')
+    return inspectTeamChat({ run, capture, viewport, wait })
+  }
   const modes = []
   const screenshots = []
   window.webContents.invalidate()

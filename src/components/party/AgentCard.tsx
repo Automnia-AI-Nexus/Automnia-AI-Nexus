@@ -1,3 +1,4 @@
+import { durationLabel } from '../settings/durationInput'
 import { NuancePanel } from '../nuance/NuancePanel'
 import { useLiveProfile } from '../nuance/profile'
 import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
@@ -110,7 +111,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const compactMode = displayMode === 'grid8' || denseMode
   const cardMinHeight = listMode ? 'min-h-[124px]' : denseMode ? 'min-h-[360px]' : compactMode ? 'min-h-[310px]' : 'min-h-[390px]'
   const skillCount = agent.unlockedSkills.length
-  const heartbeatSeconds = Math.round((agent.heartbeat.tickIntervalMs || 0) / 1_000)
+  const heartbeatMs = agent.heartbeat?.tickIntervalMs || 0
   const configuredModelDisplay = describeAgentModel(agent.model?.primary)
   const modelDisplay = describeAgentModel(agent.effectiveModel?.primary || agent.model?.primary)
   const routeDiffersFromConfigured = Boolean(
@@ -124,14 +125,14 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const listDetailItems = [
     { label: 'Provider', value: modelDisplay.providerLabel },
     { label: 'Model', value: modelDisplay.modelLabel },
-    { label: 'Timing', value: heartbeatSeconds > 0 ? `${heartbeatSeconds}s` : 'off' },
+    { label: 'Timing', value: heartbeatMs > 0 ? durationLabel(heartbeatMs) : 'off' },
     { label: 'Skills', value: String(skillCount) },
     { label: 'Sandbox', value: agent.sandbox?.mode || 'default' },
   ]
   const detailItems = denseMode ? [
     { label: 'Model', value: modelDisplay.cardLabel },
     { label: 'Thinking', value: agent.runtimePolicy?.thinkingDefault || 'off' },
-    { label: 'Heartbeat', value: heartbeatSeconds > 0 ? `${heartbeatSeconds}s` : 'off' },
+    { label: 'Heartbeat', value: heartbeatMs > 0 ? durationLabel(heartbeatMs) : 'off' },
     { label: 'Skills', value: String(skillCount) },
     { label: 'Sandbox', value: agent.sandbox?.mode || 'default' },
     { label: 'Fallbacks', value: String(agent.model?.fallbacks?.length || 0) },

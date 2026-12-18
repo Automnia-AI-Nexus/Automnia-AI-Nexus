@@ -29,6 +29,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const [draft, setDraft] = useState('')
   const [last, setLast] = useState('')
   const [sending, setSending] = useState(false)
+  const [blockedDevice, setBlockedDevice] = useState<'camera' | 'microphone'>()
   const [devices, setDevices] = useState({ microphone: false, camera: false })
   const [switching, setSwitching] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -122,6 +123,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     setSwitching(false)
     setStatus('Connecting…')
     setBlocked(false)
+    setBlockedDevice(undefined)
     setDevices({ microphone: false, camera: false })
     setCaption('')
     setLast('')
@@ -185,9 +187,20 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   async function toggle(device: 'microphone' | 'camera') {
     const current = call.current
     if (!current) return
+    setBlockedDevice(undefined)
     setSwitching(true)
     try { await current.toggle(device); if (current === call.current) setStatus('') }
-    catch { if (current === call.current) setStatus('Could not open the ' + device + '. Check system permissions.') }
+    catch (error) {
+      if (current !== call.current) return
+      const kind = error instanceof Error ? error.name : ''
+      if (kind === 'NotAllowedError' || kind === 'SecurityError') {
+        setBlockedDevice(device)
+        setStatus('Allow ' + device + ' access in system or app privacy settings, then retry.')
+      } else if (kind === 'NotFoundError' || kind === 'OverconstrainedError') setStatus('Connect a ' + device + ' and retry.')
+      else if (kind === 'NotReadableError') setStatus('Close other apps using the ' + device + ', then retry.')
+      else if (error instanceof Error && /^(Device|Microphone)DisabledError$/.test(kind)) setStatus(error.message)
+      else setStatus('Could not open the ' + device + '. Check the device and retry.')
+    }
     finally { if (current === call.current) setSwitching(false) }
   }
 
@@ -202,6 +215,10 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     </div>
     <div role="status" className="nuance-status">{error || status || (!desktop ? 'Open the updated desktop app.' : !profile ? 'Set up your Nuance key in Agent settings.' :
       idle ? characterLabel(profile.personaId) + ' · Up to 5 min on Nuance credits' : 'Live · ' + characterLabel(profile.personaId))}</div>
+    {!idle && blockedDevice && /Mac|Windows/i.test(navigator.userAgent) && <button type="button" onClick={() => {
+      const settings = blockedDevice === 'camera' ? window.automniaDesktop?.openCameraSettings : window.automniaDesktop?.openMicrophoneSettings
+      void settings?.().catch(() => setStatus('Open privacy settings from your system menu.'))
+    }}>Open {blockedDevice} settings</button>}
     {idle && desktop && profile && <div className="nuance-worker">
       <label>Agent mode
         <select value={scope} onChange={e => setScope(e.target.value)}>

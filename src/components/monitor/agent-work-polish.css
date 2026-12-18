@@ -11,7 +11,7 @@
   background: #0002; overflow: clip;
   & .dy-reply-code { margin: 0 !important; background: transparent !important; border-radius: 0 !important; border: none !important; }
   & .dy-reply-code + .dy-reply-code { border-block-start: 1px solid var(--border-soft, #ffffff14) !important; }
-  & .dy-reply-code__header { border: none !important; background: #ffffff04 !important; padding-inline: 12px; }
+  & .dy-reply-code__header { border: none !important; background: transparent !important; padding-inline: 12px; }
   & .dy-reply-code__text { font-size: .795rem; line-height: 1.6; max-height: min(42vh, 25rem); overflow: auto; scrollbar-width: thin; }
 }
 .dy-work-timeline--polished .dy-work-step > summary { border-radius: 9px; transition: background-color .14s ease; }
@@ -138,4 +138,10 @@ html[data-dui-motion="reduced"] .dy-reply-copy-detail > span { animation: none !
     row-gap: 2px;
   }
   .dy-work-timeline__metrics { justify-content: start; padding-block-start: 0; }
+}
+
+.dy-work-timeline--polished.dy-work-timeline--live .dy-work-timeline__current-text {
+  font-size: var(--dui-readable-chat-response, 15px) !important;
+  line-height: 1.55 !important;
+  font-weight: 400 !important;
 }

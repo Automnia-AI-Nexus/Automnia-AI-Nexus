@@ -48,3 +48,24 @@ test('managed npm can repair an incomplete Node bundle', (t) => {
     command: node, args: [cli, '--version'],
   })
 })
+
+test('runtime discovery skips missing roots, legacy cache files, truncated tools and non-executable Unix stubs', t => {
+  const { toolchainDirectories, usableRuntimeFile } = require('../electron/runtime-layout.cjs')
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'Automnia setup '))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const file = path.join(root, 'toolchain')
+  assert.deepEqual(toolchainDirectories(file), [])
+  fs.writeFileSync(file, '')
+  assert.deepEqual(toolchainDirectories(file), [])
+  assert.equal(usableRuntimeFile(file), false)
+  fs.writeFileSync(file, 'npm')
+  assert.equal(usableRuntimeFile(file, true, 'win32'), true)
+  if (process.platform !== 'win32') {
+    fs.chmodSync(file, 0o600)
+    assert.equal(usableRuntimeFile(file, true), false)
+    fs.chmodSync(file, 0o700)
+    assert.equal(usableRuntimeFile(file, true), true)
+  }
+  fs.mkdirSync(path.join(root, 'new'))
+  assert.deepEqual(toolchainDirectories(root).map(item => item.name), ['new'])
+})

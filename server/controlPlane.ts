@@ -2,7 +2,7 @@
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
 import { configureManagedState } from '../electron/managed-state.cjs'
-import { npmVersionCommand, runtimeLayout } from '../electron/runtime-layout.cjs'
+import { npmVersionCommand, runtimeLayout, usableRuntimeFile } from '../electron/runtime-layout.cjs'
 import { createIdempotentShiftService, ShiftCreationRejected, type PreparedShift } from './services/runtime/idempotentShiftService'
 import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecutionGuard'
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
@@ -12580,12 +12580,12 @@ function bundledCodexPluginRootCandidates() {
 
 function bundledCodexNativeBinaryIsUsable(root: string) {
   const binaryPath = path.join(root, runtimeLayout().codexBinary)
-  if (!binaryPath || !existsSync(binaryPath)) return false
+  if (!usableRuntimeFile(binaryPath)) return false
   if (process.platform === 'win32') return true
   try {
     const mode = statSync(binaryPath).mode
     if ((mode & 0o111) === 0) chmodSync(binaryPath, mode | 0o755)
-    return (statSync(binaryPath).mode & 0o111) !== 0
+    return usableRuntimeFile(binaryPath, true)
   } catch {
     return false
   }

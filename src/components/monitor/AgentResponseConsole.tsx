@@ -1,3 +1,6 @@
+import { ChatTeamControl } from './ChatTeamControl'
+import { teamMembers, teamReadiness, type TeamChoice } from '../../store/teamChat'
+import { withoutChatTelemetry } from './agentWorkTimeline'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
@@ -104,12 +107,6 @@ import './command-console-jump-latest.css'
 import './agent-chat-refinements.css'
 import './compact-conversation.css'
 import './attachment-tray.css'
-import {
-  CONSOLE_PREFS_CHANGED_EVENT,
-  readConsolePreferences,
-  saveConsolePreferences,
-} from '../settings/workspaceSettings'
-
 const RARITY_RING: Record<string, string> = {
   legendary: 'ring-[#f2cc62]/55',
   epic: 'ring-[#b895d6]/45',
@@ -508,6 +505,7 @@ const ResponseMessage = memo(function ResponseMessage({
   meta,
   avatarFailed,
   onPortraitFailed,
+  onRetry,
   onRestartGateway,
   onCancelQueuedTurn,
   actionBusy,
@@ -518,6 +516,7 @@ const ResponseMessage = memo(function ResponseMessage({
   meta?: AgentMessageMeta
   avatarFailed: boolean
   onPortraitFailed: (agentId: string, src: string) => void
+  onRetry: (prompt: string, ids: string[]) => boolean
   onRestartGateway: (entryId: string) => void
   onCancelQueuedTurn: (entryId: string) => void
   actionBusy: boolean
@@ -558,7 +557,8 @@ const ResponseMessage = memo(function ResponseMessage({
     .filter((event) => event.type === 'message.block' || event.type === 'message.preview')
     // The live activity buffer retains 80 events, so long runs can lose an intro.
     .map((event) => event.label), { recoverMissingPrefix: activity.length >= 80 }), [entry.response, activity])
-  const hasContent = replyText.trim().length > 0
+  const filteredReply = useMemo(() => withoutChatTelemetry(replyText, name), [replyText, name])
+  const hasContent = !!filteredReply
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
   const firstTokenLabel = formatMs(firstTokenMs)
@@ -570,15 +570,17 @@ const ResponseMessage = memo(function ResponseMessage({
   const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
   const statusText = runOutcomeLabel(entry)
   const replyTime = entry.completedAt || entry.timestamp
-  const cta = responseCta(entry, staleQueued ? queueAgeMs : null)
+  const cta = responseCta(entry, staleQueued ? queueAgeMs : null) || (!entry.ok && !entry.streaming
+    ? { label: 'Request failed', detail: 'Review the error before retrying.', action: undefined } : null)
+  const [retried, setRetried] = useState(false)
   const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
     firstTokenLabel ? `First output: ${firstTokenLabel}` : '',
     entry.tokenCountEstimate && entry.tokenCountEstimate > 0 ? 'Usage metered in Automnia credits' : '',
     transport ? `Transport: ${transport}` : '',
   ].filter(Boolean).join(' / ')
-  const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(replyText) : replyText.trim()
-  const startupStatusOnly = hasContent && !visibleReplyText
+  const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(filteredReply) : filteredReply
+  const startupStatusOnly = !!replyText.trim() && !visibleReplyText
   const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
   const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Request failed'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
@@ -618,7 +620,7 @@ const ResponseMessage = memo(function ResponseMessage({
         )}
 
         {hasContent && <div className="dy-response-bookmark">
-          <BookmarkButton kind="response" sourceId={entry.id} title={displayName} text={replyText} />
+          <BookmarkButton kind="response" sourceId={entry.id} title={displayName} text={filteredReply} />
         </div>}
         {entry.runtimeFallback && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--auxiliary" aria-label="Runtime fallback">
@@ -755,11 +757,14 @@ const ResponseMessage = memo(function ResponseMessage({
       />}
 
       {cta && (
-        <div className="dy-command-response-cta">
-          <div className="min-w-0">
-            <p>{cta.label}</p>
-            {cta.detail && <span>{cta.detail}</span>}
-          </div>
+        <div className={entry.streaming ? 'dy-command-response-cta' : 'dy-command-response-cta au-recovery'}>
+          {entry.streaming ? <div className="min-w-0"><p>{cta.label}</p><span>{cta.detail}</span></div>
+            : <details><summary>{cta.label}</summary>{cta.detail}</details>}
+          {entry.retryableText && !entry.streaming && !entry.ok && !/may still be running|already accepted|cancelled by user|stopped by user/i.test(entry.response) && <Button size="compact" variant="quiet"
+            disabled={retried} title={'Resend only to ' + name}
+            onClick={() => { if (!retried && onRetry(entry.prompt, [entry.agentId])) setRetried(true) }}>
+            {retried ? 'Retried' : 'Retry'}
+          </Button>}
           {cta.action === 'open-codex-plugin' && (
             <Button
               onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'plugins-codex' }))}
@@ -987,6 +992,7 @@ const ResponseMessages = memo(function ResponseMessages({
               meta={meta}
               avatarFailed={avatarFailed}
               onPortraitFailed={markPortraitFailed}
+              onRetry={onResendPrompt}
               onRestartGateway={restartGatewayFromMessage}
               onCancelQueuedTurn={cancelQueuedTurnFromMessage}
               actionBusy={messageActionId === entry.id}
@@ -1080,7 +1086,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const modelSelectorAnchorRef = useRef<HTMLButtonElement | null>(null)
   const modelSelectorId = useId()
   const closeModelSelector = useCallback(() => setModelSelectorAgentId(''), [])
-  const [parallelAgentChat, setParallelAgentChat] = useState(() => readConsolePreferences().parallelAgentChat)
   const [responseLimit, setResponseLimit] = useState(MESSAGE_RENDER_LIMIT)
   const [followingLatest, setFollowingLatest] = useState(true)
   const historySearchInputRef = useRef<HTMLInputElement | null>(null)
@@ -1188,23 +1193,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const voiceStatusClearRef = useRef<number | null>(null)
   const voiceMountedRef = useRef(true)
   const localSpeechPreparationRef = useRef<AbortController | null>(null)
-  useEffect(() => {
-    const syncConsolePreferences = (event?: Event) => {
-      const next = event instanceof CustomEvent ? event.detail as { parallelAgentChat?: unknown } : readConsolePreferences()
-      setParallelAgentChat(typeof next.parallelAgentChat === 'boolean' ? next.parallelAgentChat : readConsolePreferences().parallelAgentChat)
-    }
-    window.addEventListener(CONSOLE_PREFS_CHANGED_EVENT, syncConsolePreferences)
-    window.addEventListener('storage', syncConsolePreferences)
-    return () => {
-      window.removeEventListener(CONSOLE_PREFS_CHANGED_EVENT, syncConsolePreferences)
-      window.removeEventListener('storage', syncConsolePreferences)
-    }
-  }, [])
-  const toggleParallelAgentChat = () => {
-    const next = !parallelAgentChat
-    saveConsolePreferences({ ...readConsolePreferences(), parallelAgentChat: next })
-    setParallelAgentChat(next)
-  }
   const openAttachmentPicker = () => {
     if (!isUploading) fileInputRef.current?.click()
   }
@@ -1284,22 +1272,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     : rawGatewayStartupNotice
   const gatewayStabilityTitleText = useMemo(() => gatewayStabilityTitle(gatewayStability), [gatewayStability])
   const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents])
-  const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
-    const cleanPrompt = editedPrompt.trim()
-    const recipients = [...new Set(targetIds)].filter((id) => agentById.has(id))
-    if (!cleanPrompt || !recipients.length) {
-      setMessageActionError('This message no longer has an available agent recipient.')
-      return false
-    }
-    const userTurnId = crypto.randomUUID()
-    setMessageActionError('')
-    for (const agentId of recipients) {
-      void sendPromptToAgent(agentId, cleanPrompt, undefined, userTurnId).catch((error: unknown) => {
-        setMessageActionError(String(error))
-      })
-    }
-    return true
-  }, [agentById, sendPromptToAgent])
   const agentMetaById = useMemo(() => new Map(agents.map((agent) => [agent.id, {
     name: agent.name,
     role: agent.role,
@@ -1323,6 +1295,35 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       : partyTargetIds.map((id) => agentById.get(id)).filter((agent): agent is OpenClawAgent => Boolean(agent)),
     [agentById, partyTargetIds, selectedTargets],
   )
+  const teamKey = JSON.stringify(armedTargets.map(a => a.id))
+  const [teamSelection, setTeamSelection] = useState<{ key: string; choice: TeamChoice | null }>()
+  const teamChoice = armedTargets.length > 1 && teamSelection?.key === teamKey ? teamSelection.choice : null
+  const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
+    const cleanPrompt = editedPrompt.trim()
+    const recipients = [...new Set(targetIds)].filter((id) => agentById.has(id))
+    if (!cleanPrompt || !recipients.length) {
+      setMessageActionError('This message no longer has an available agent recipient.')
+      return false
+    }
+    const userTurnId = crypto.randomUUID()
+    setMessageActionError('')
+    if (teamChoice && recipients.length > 1) {
+      const members = teamMembers(armedTargets, teamChoice)
+      if (members.length !== recipients.length || members.some(a => !recipients.includes(a.id))) {
+        setMessageActionError('The team has changed. Select the original recipients before resending.')
+        return false
+      }
+      void useNexusStore.getState().sendTeamChat(armedTargets.map(a => a.id), teamChoice, cleanPrompt, [], userTurnId, cleanPrompt)
+        .catch(error => setMessageActionError(String(error)))
+      return true
+    }
+    for (const agentId of recipients) {
+      void sendPromptToAgent(agentId, cleanPrompt, undefined, userTurnId).catch((error: unknown) => {
+        setMessageActionError(String(error))
+      })
+    }
+    return true
+  }, [agentById, armedTargets, sendPromptToAgent, teamChoice])
   const conversationTargetIds = useMemo(() => new Set(armedTargets.map((agent) => agent.id)), [armedTargets])
 
   useEffect(() => {
@@ -2142,14 +2143,16 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     const reportSendError = (error: unknown) => {
       if (voiceMountedRef.current) setVoiceError(`Could not send voice message: ${error instanceof Error ? error.message : String(error)}`)
     }
-    if (target.kind === 'party') {
+    if (teamChoice && JSON.stringify(target.agentIds) === teamKey) {
+      void useNexusStore.getState().sendTeamChat(target.agentIds, teamChoice, text, [], userTurnId, text).catch(reportSendError)
+    } else if (target.kind === 'party') {
       void sendPromptToActiveParty(text, undefined, userTurnId, recipientIds).catch(reportSendError)
     } else {
       for (const recipientId of recipientIds) {
         void sendPromptToAgent(recipientId, text, undefined, userTurnId).catch(reportSendError)
       }
     }
-  }, [appendVoiceTranscript, sendPromptToActiveParty, sendPromptToAgent])
+  }, [appendVoiceTranscript, sendPromptToActiveParty, sendPromptToAgent, teamChoice, teamKey])
 
   const transcribeVoiceBlob = useCallback(async (blob: Blob, mode: SpeechTranscriptionMode, target: VoiceDeliveryTarget) => {
     if (!voiceMountedRef.current) return
@@ -2548,6 +2551,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       return
     }
 
+    if (teamChoice) {
+      const issue = teamReadiness(armedTargets, teamChoice, useNexusStore.getState().busyAgentIds)
+      if (issue) { setMessageActionError(issue); return }
+    }
     const attachmentFingerprint = uploadedAttachments.map((entry) => entry.id).join(',')
     const sendFingerprint = `${draftRouteKey}\u0000${draftPrompt}\u0000${attachmentFingerprint}`
     if (lastSendAttemptRef.current === sendFingerprint) return
@@ -2602,6 +2609,13 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     if (chatImages.length) setImagePreviewsByTurn((current) => ({ ...current, [userTurnId]: chatImages }))
     stickToBottomRef.current = true
     if (selectedTargets.length || partyTargetIds.length) rememberPrompt(draftPrompt)
+    if (teamChoice) {
+      const start = useNexusStore.getState().sendTeamChat(armedTargets.map(a => a.id), teamChoice, msg, attachments,
+        userTurnId, draftPrompt.trim() || 'Review the attached files.', clearInput)
+      try { await start }
+      catch (error) { setMessageActionError(error instanceof Error ? error.message : 'Team run interrupted. Check the replies before retrying.') }
+      return
+    }
     if (selectedTargets.length === 1) {
       clearInput()
       await sendPromptToAgent(selectedTargets[0].id, msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
@@ -2615,7 +2629,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       const multi = draftPrompt.match(/(?:^|\n)\s*(?:\d+|#\d+|slot\s*\d+|agent\s*\d+|@[a-z0-9_-]+)\s*[:-]\s+/gim)
       if (multi && multi.length > 1) {
         clearInput()
-        await sendPromptToActiveParty(msg, attachments, userTurnId, undefined, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
+        await sendPromptToActiveParty(msg, attachments, userTurnId, partyTargetIds, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
         return
       }
 
@@ -2633,7 +2647,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       const party = partyTargetIds.map((id) => agentById.get(id)).filter(Boolean) as OpenClawAgent[]
       for (const agent of party) {
         const names = [agent.name.toLowerCase(), agent.id.toLowerCase(), agent.id.replace(/^hn-/, '').toLowerCase()]
-        if (names.some((n) => trimmed.includes(n))) {
+        if (names.some(n => n && [n + ':', '@' + n + ' ', '@' + n + ':', n + ','].some(prefix => trimmed.startsWith(prefix)))) {
           clearInput()
           await sendPromptToAgent(agent.id, msg, attachments, userTurnId, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
           return
@@ -2641,7 +2655,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       }
 
       clearInput()
-      await sendPromptToActiveParty(msg, attachments, userTurnId, undefined, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
+      await sendPromptToActiveParty(msg, attachments, userTurnId, partyTargetIds, draftPrompt.trim() || 'Inspect the attached file and answer based on its contents.')
     }
   }
 
@@ -2827,6 +2841,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}
       onKeyDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('.au-team-menu')) return
         if (event.key === 'Escape' && compactPanel && !historySearchOpen && !modelSelectorOpen) {
           event.preventDefault()
           event.stopPropagation()
@@ -2910,18 +2925,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           </div>
           <div id="chat-tools" className="dy-command-console__action-stack">
             <div className="dy-command-console__meta" role="group" aria-label="Conversation actions">
-              <button
-                type="button"
-                className="dy-chat-parallel-toggle"
-                role="switch"
-                aria-checked={parallelAgentChat}
-                aria-label="Run addressed agents in parallel"
-                title={parallelAgentChat ? 'Parallel lanes are on. Addressed agents start together.' : 'Parallel lanes are off. Addressed agents run one at a time.'}
-                onClick={toggleParallelAgentChat}
-              >
-                <span className="dy-chat-parallel-toggle__switch" aria-hidden="true"><span className="dy-chat-parallel-toggle__thumb" /></span>
-                <span>Parallel</span>
-              </button>
+              <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
+                partySize={partyTargetIds.length} useParty={clearSelectedAgents}
+                change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
               <select
                 id="agent-chat-target-picker"
                 className="dy-chat-agent-picker"

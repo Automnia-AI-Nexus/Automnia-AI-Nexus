@@ -182,7 +182,7 @@ async function requestToken(apiKey, body, checkingCharacter = false) {
   return { token: result.token, warnings: 'warnings' in result && Array.isArray(result.warnings) ? result.warnings : [] }
 }
 
-exports.registerNuanceLive = function registerNuanceLive(trusted) {
+exports.registerNuanceLive = function registerNuanceLive(trusted, cameraPermissions) {
   let active
   let starting
   function invalidateProfile(id) {
@@ -242,7 +242,10 @@ exports.registerNuanceLive = function registerNuanceLive(trusted) {
   handle('camera', async (owner, ticket) => {
     const call = active
     if (!call?.camera || call.owner !== owner || call.ticket !== ticket) return false
-    if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return false
+    if (cameraPermissions) {
+      const { status } = await cameraPermissions.request()
+      if (status === 'denied' || status === 'restricted') return false
+    } else if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('camera'))) return false
     if (call !== active) return false
     call.until = Date.now() + 10000
     return true

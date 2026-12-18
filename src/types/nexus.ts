@@ -439,6 +439,7 @@ export interface AgentActivityEvent {
 }
 
 export interface AgentResponse {
+  retryableText?: boolean
   id: string
   /** Groups responses dispatched from one operator message in the chat UI. */
   userTurnId?: string

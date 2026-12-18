@@ -4,7 +4,7 @@ import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { Dialog, Button } from '../ui'
 import type { RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import type { OpenClawAgent } from '../../types/nexus'
-import { buildCronEditPatch, editableCronKind, editableCronValue, toLocalDateTimeInput, type CronEditPatch } from './cronEditState'
+import { buildCronEditPatch, editableCronKind, editableCronValue, intervalInput, toLocalDateTimeInput, type CronEditPatch } from './cronEditState'
 import type { ShiftScheduleKind } from './shiftScheduleHelpers'
 
 export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
@@ -17,7 +17,8 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   const formId = useId()
   const [name, setName] = useState(job.name)
   const [kind, setKind] = useState<ShiftScheduleKind>(() => editableCronKind(job))
-  const [drafts, setDrafts] = useState<Record<ShiftScheduleKind, string>>(() => ({ every: '1h', cron: '0 9 * * 1-5', at: new Date(Date.now() + 3_600_000).toISOString(), [editableCronKind(job)]: editableCronValue(job) }))
+  const initialSchedule = editableCronKind(job) === 'every' ? intervalInput(editableCronValue(job)) : editableCronValue(job)
+  const [drafts, setDrafts] = useState<Record<ShiftScheduleKind, string>>(() => ({ every: '1h', cron: '0 9 * * 1-5', at: new Date(Date.now() + 3_600_000).toISOString(), [editableCronKind(job)]: initialSchedule }))
   const [timezone, setTimezone] = useState(job.timezone || '')
   const [message, setMessage] = useState(job.message)
   const [error, setError] = useState('')
@@ -26,7 +27,7 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   const submitLock = useRef(false)
   const schedule = drafts[kind]
   const result = useMemo(() => buildCronEditPatch(job, { name, kind, schedule, timezone, message }), [job, name, kind, schedule, timezone, message])
-  const changed = name.trim() !== job.name.trim() || kind !== editableCronKind(job) || schedule.trim() !== editableCronValue(job) || timezone !== (job.timezone || '') || message.trim() !== job.message.trim()
+  const changed = name.trim() !== job.name.trim() || kind !== editableCronKind(job) || schedule.trim() !== initialSchedule || timezone !== (job.timezone || '') || message.trim() !== job.message.trim()
   const messageEditable = job.payloadKind !== 'command' && job.payloadKind !== 'script'
   const owner = agentById.get(job.agent)?.name || job.agent
   const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -50,15 +51,15 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
         <label className="gw-field"><span>Run name</span><input value={name} onChange={event => { setName(event.target.value); setError('') }} maxLength={80} disabled={saving} required placeholder="Give this run a clear name" /></label>
         <fieldset className="gw-schedule-fieldset" disabled={saving}><legend>When should this run?</legend><div className="gw-schedule-types">{([{ value: 'every', label: 'Interval', detail: 'Repeat regularly' }, { value: 'cron', label: 'Cron expression', detail: 'A precise schedule' }, { value: 'at', label: 'One time', detail: 'A single future run' }] as const).map(option => <label key={option.value} className="gw-schedule-type" data-selected={kind === option.value}><input type="radio" name={`${formId}-kind`} value={option.value} checked={kind === option.value} onChange={() => { setKind(option.value); setError(''); setSubmitted(false) }} /><strong>{option.label}</strong><small>{option.detail}</small></label>)}</div></fieldset>
         <div className="gw-schedule-inputs">
-          <label className="gw-field"><span>{kind === 'every' ? 'Repeat every' : kind === 'cron' ? 'Cron expression' : 'Date and time'}</span>
-            {kind === 'at' ? <input type="datetime-local" value={toLocalDateTimeInput(schedule)} onChange={event => { const date = new Date(event.target.value); setSchedule(Number.isFinite(date.getTime()) ? date.toISOString() : '') }} disabled={saving} aria-describedby={`${formId}-schedule-help`} required /> : <input className="gw-mono-input" value={schedule} onChange={event => setSchedule(event.target.value)} placeholder={kind === 'every' ? '15m' : '0 9 * * 1-5'} maxLength={240} disabled={saving} aria-describedby={`${formId}-schedule-help`} required />}
-            <small id={`${formId}-schedule-help`}>{kind === 'every' ? 'Use s, m, h, d, or w. For example, 30m runs every 30 minutes.' : kind === 'cron' ? 'Minute · hour · day · month · weekday. An optional first field sets seconds.' : `Shown in ${localZone}. Saved with its exact UTC offset.`}</small>
+          <label className="gw-field"><span>{kind === 'every' ? 'Repeat every · minutes' : kind === 'cron' ? 'Cron expression' : 'Date and time'}</span>
+            {kind === 'at' ? <input type="datetime-local" value={toLocalDateTimeInput(schedule)} onChange={event => { const date = new Date(event.target.value); setSchedule(Number.isFinite(date.getTime()) ? date.toISOString() : '') }} disabled={saving} aria-describedby={`${formId}-schedule-help`} required /> : <input className="gw-mono-input" value={schedule} onChange={event => setSchedule(event.target.value)} placeholder={kind === 'every' ? '15' : '0 9 * * 1-5'} maxLength={240} disabled={saving} aria-describedby={`${formId}-schedule-help`} required />}
+            <small id={`${formId}-schedule-help`}>{kind === 'every' ? 'Enter minutes or m:ss. You can also use 1h for an hour or 1d for a day.' : kind === 'cron' ? 'Minute · hour · day · month · weekday. An optional first field sets seconds.' : `Shown in ${localZone}. Saved with its exact UTC offset.`}</small>
           </label>
           {kind === 'cron' && <label className="gw-field"><span>Timezone</span><input value={timezone} onChange={event => setTimezone(event.target.value)} placeholder="Gateway default" list={`${formId}-zones`} disabled={saving} /><datalist id={`${formId}-zones`}>{Array.from(new Set([localZone, 'UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Tokyo'])).map(zone => <option key={zone} value={zone} />)}</datalist></label>}
         </div>
-        {kind === 'every' && <div className="gw-schedule-presets" aria-label="Interval presets">{['5m', '15m', '30m', '1h', '6h', '1d'].map(value => <button type="button" key={value} aria-pressed={schedule === value} disabled={saving} onClick={() => setSchedule(value)}>{value}</button>)}</div>}
-        {kind === 'cron' && <div className="gw-schedule-presets" aria-label="Cron presets">{[{ label: 'Hourly', value: '0 * * * *' }, { label: 'Daily at 9', value: '0 9 * * *' }, { label: 'Weekdays at 9', value: '0 9 * * 1-5' }].map(preset => <button type="button" key={preset.value} aria-pressed={schedule === preset.value} disabled={saving} onClick={() => setSchedule(preset.value)}>{preset.label}</button>)}</div>}
-        {job.endsAt && job.source === 'control-center' && <div className="gw-editor-note"><ClockIcon size={16} aria-hidden="true" /><span>Shift ends {new Date(job.endsAt).toLocaleString()}</span></div>}
+        {kind === 'every' && <div className="gw-schedule-presets" aria-label="Interval presets">{['5m', '15m', '30m', '1h', '6h', '1d'].map(value => <button type="button" key={value} aria-pressed={schedule === intervalInput(value)} disabled={saving} onClick={() => setSchedule(intervalInput(value))}>{value}</button>)}</div>}
+        {kind === 'cron' && <div className="gw-schedule-presets" aria-label="Cron presets">{[{ label: 'Hourly', value: '0 * * * *' }, { label: 'Daily at 9 AM', value: '0 9 * * *' }, { label: 'Weekdays at 9 AM', value: '0 9 * * 1-5' }].map(preset => <button type="button" key={preset.value} aria-pressed={schedule === preset.value} disabled={saving} onClick={() => setSchedule(preset.value)}>{preset.label}</button>)}</div>}
+        {job.endsAt && job.source === 'control-center' && <div className="gw-editor-note"><ClockIcon size={16} aria-hidden="true" /><span>Shift ends {new Date(job.endsAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></div>}
         <label className="gw-field"><span>{messageEditable ? 'Instructions' : 'Command'}</span><textarea value={message} onChange={event => { setMessage(event.target.value); setError('') }} disabled={saving || !messageEditable} rows={5} maxLength={50_000} required={messageEditable} placeholder="What should the agent do?" />{!messageEditable && <small>System commands are managed outside this editor.</small>}</label>
         {(error || (submitted && result.error)) && <div className="gw-form-error" role="alert">{error || result.error}</div>}
         {result.error && !submitted && <p className="gw-field-hint" role="status">{result.error}</p>}

@@ -789,7 +789,7 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     &:hover, &[aria-expanded="true"] { background: var(--surface-hover) !important; color: var(--text-primary) !important; }
   }
   & .dy-chat-agent-picker { max-width: 11rem !important; font-size: .78rem !important; text-overflow: ellipsis; }
-  & .dy-chat-parallel-toggle { flex: none !important; white-space: nowrap !important; font-size: .75rem !important; }
+  & .au-team-button { flex: none !important; white-space: nowrap !important; font-size: .75rem !important; }
   & .dy-chat-profiles {
     display: flex !important; flex-flow: row nowrap !important; overflow-x: auto !important; overflow-y: hidden !important;
     justify-content: flex-start !important; align-items: stretch !important; scrollbar-width: thin;

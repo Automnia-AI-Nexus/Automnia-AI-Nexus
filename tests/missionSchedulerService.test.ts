@@ -1102,3 +1102,60 @@ test('reconcileRecurringMissionCronRuntime queues concurrent poll snapshots inst
   assert.equal(missionB.scheduler.round, 1)
   assert.equal(missionB.scheduler.nextRoundAt, '2026-06-30T12:10:02.000Z')
 })
+
+test('team Relay hands off actual cron summaries in order and ends at its cycle cap', async () => {
+  let id = 0
+  const { service, missions, state, missionLoopTimers } = createHarness({
+    extractAgentReply: () => '',
+    runOpenClaw: async args => {
+      const stdout = args[1] === 'add' ? { id: 'job-' + ++id }
+        : args[1] === 'run' ? { completed: true, completionStatus: 'succeeded', run: { summary: 'Evidence from ' + args[2] } } : {}
+      return { code: 0, stdout: JSON.stringify(stdout), stderr: '' }
+    },
+  })
+  const party = ['a', 'b', 'c']
+  const mission = makeMission({ party, coordinatedRounds: true, completionChecks: ['Check release notes'], collaborationMode: 'sequential', mode: 'continuous',
+    scheduler: missionSchedulerInitialState({ party, collaborationMode: 'sequential', maxCycles: 1 }) })
+  missions.set(mission.id, mission)
+  await service.runMissionCronRound(mission.id, makeAssignments(party), [])
+  const prompts = state.openClawCalls.filter(args => args[1] === 'add').map(args => args[args.indexOf('--message') + 1])
+  assert.equal(prompts.length, 3)
+  assert.doesNotMatch(prompts[0], /Evidence from/)
+  assert.match(prompts[1], /Evidence from job-1/)
+  assert.match(prompts[2], /Evidence from job-2/)
+  assert.match(prompts[2], /Check release notes/)
+  assert.equal(mission.status, 'completed')
+  assert.equal(missionLoopTimers.size, 0)
+})
+
+test('coordinated cron stops after a negative verdict or an incomplete CLI receipt even on exit zero', async () => {
+  for (const receipt of [{ run: { summary: 'FINAL_VERDICT: FAIL' } }, { completed: false }, { completionStatus: 'failed' }, {}]) {
+    const { service, missions, state } = createHarness({
+      extractAgentReply: () => '',
+      runOpenClaw: async args => ({ code: 0, stdout: JSON.stringify(args[1] === 'add' ? { id: 'cron-lead' } : receipt), stderr: '' }),
+    })
+    const mission = makeMission({ party: ['a', 'b'], coordinatedRounds: true, collaborationMode: 'hierarchical' })
+    missions.set(mission.id, mission)
+    await service.runMissionCronRound(mission.id, makeAssignments(mission.party), [])
+    assert.equal(mission.scheduler.status, 'failed')
+    assert.equal(state.openClawCalls.filter(args => args[1] === 'run').length, 1)
+  }
+})
+
+test('a coordinated Watch waits between rounds and cancels its shared timer on stop', async () => {
+  const { service, missions, missionLoopTimers } = createHarness()
+  const mission = makeMission({ party: ['a', 'b'], coordinatedRounds: true, mode: 'indefinite', collaborationMode: 'swarm', cadenceSeconds: 90 })
+  missions.set(mission.id, mission)
+  const assignments = makeAssignments(mission.party)
+  try {
+    await service.runMissionCronRound(mission.id, assignments, [])
+    assert.equal(mission.scheduler.status, 'waiting')
+    assert.equal(mission.scheduler.round, 1)
+    assert.equal(missionLoopTimers.size, 1)
+    service.armRehydratedMissionTimer(mission, assignments, [])
+    assert.equal(missionLoopTimers.size, 1)
+  } finally {
+    service.clearMissionController(mission.id)
+  }
+  assert.equal(missionLoopTimers.size, 0)
+})

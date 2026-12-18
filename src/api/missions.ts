@@ -52,6 +52,10 @@ export type BackendMissionsPayload = {
 }
 
 export type MissionStartRequest = {
+  coordinatedRounds?: boolean
+  completionChecks?: string[]
+  firstRunAt?: string
+  maxCycles?: number
   idempotencyKey: string
   title: string
   brief: string

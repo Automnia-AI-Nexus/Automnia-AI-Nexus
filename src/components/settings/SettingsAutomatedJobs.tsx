@@ -1,10 +1,21 @@
 import { useMemo, useState } from 'react'
 import { updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
+import { editableCronValue } from '../monitor/cronEditState'
+import { durationLabel } from './durationInput'
 import { CronJobEditDialog } from '../monitor/CronJobEditDialog'
 import '../monitor/gateway-workspace.css'
 import { useNexusStore } from '../../store/nexusStore'
 
 function formatSchedule(job: RuntimeCronJob) {
+  const value = editableCronValue(job)
+  if (job.scheduleKind === 'at' && Number.isFinite(Date.parse(value))) {
+    return new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  }
+  const every = /^(\d+)([smh])$/.exec(value)
+  if (every && job.scheduleKind !== 'cron') {
+    const factor = every[2] === 'h' ? 3600000 : every[2] === 'm' ? 60000 : 1000
+    return 'Every ' + durationLabel(Number(every[1]) * factor)
+  }
   return job.scheduleLabel || job.every || 'Schedule unavailable'
 }
 

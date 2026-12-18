@@ -598,13 +598,14 @@ html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head > div:first-child :is(span, strong) { display: block; }
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head > div:first-child span { color: #72868e; font-size: 8px; text-transform: uppercase; letter-spacing: .12em; }
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head > div:first-child strong { margin-top: 3px; color: #d9e8e9; font-size: 11px; }
-html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head .dui-settings-segmented { width: min(320px, 55%); }
+html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head .dui-settings-segmented { flex: 1 1 220px; min-width: 0; }
 
 html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-agent-targets {
   display: grid;
@@ -987,7 +988,7 @@ html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-empty span 
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-billing-summary__metrics { grid-template-columns: minmax(0, 1fr); }
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-actions--stack { grid-template-columns: minmax(0, 1fr); }
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head { align-items: stretch; flex-direction: column; }
-  html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head .dui-settings-segmented { width: 100%; }
+  html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-targeting__head .dui-settings-segmented { flex: none; width: 100%; }
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-agent-targets { grid-template-columns: minmax(0, 1fr); }
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-recovery { grid-template-columns: minmax(0, 1fr); }
   html.dui-pro-overhaul [data-ui-revision="settings-v2"] .dui-settings-recovery button { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 4px; }

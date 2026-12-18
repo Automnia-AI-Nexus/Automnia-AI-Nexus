@@ -45,3 +45,24 @@ test('permission recovery opens only fixed platform settings destinations', asyn
     assert.equal(actual, expected)
   }
 })
+
+test('camera access respects Windows denial, macOS prompts and missing native support', async () => {
+  const { createMediaPermissions } = require('../electron/microphone-permissions.cjs')
+  for (const [platform, state, destination] of [
+    ['darwin', 'granted', 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera'],
+    ['win32', 'denied', 'ms-settings:privacy-webcam'],
+    ['linux', 'unknown', null],
+  ]) {
+    let opened = null
+    const camera = createMediaPermissions({ platform, shell: { openExternal: async url => { opened = url } }, systemPreferences: {
+      getMediaAccessStatus(device) { assert.equal(device, 'camera'); return platform === 'darwin' ? 'not-determined' : 'denied' },
+      async askForMediaAccess(device) { assert.equal(device, 'camera'); return true },
+    } }, 'camera')
+    assert.deepEqual(await camera.request(), { status: state, platform })
+    await camera.openSettings()
+    assert.equal(opened, destination)
+  }
+  const legacy = createMicrophonePermissions({ platform: 'darwin', systemPreferences: { getMediaAccessStatus() { throw new Error('unsupported') } } })
+  assert.equal((await legacy.request()).status, 'unknown')
+  assert.throws(() => createMediaPermissions({}, 'screen'))
+})

@@ -32,7 +32,9 @@ declare global {
       copyText?: (text: string) => Promise<void>
       copyImageAt?: (x: number, y: number) => Promise<boolean>
       showNotificationWindow?: () => void
-      requestMicrophoneAccess?: () => Promise<string>
+      requestMicrophoneAccess?: () => Promise<{ status: string; platform: string }>
+      openCameraSettings?: () => Promise<boolean>
+      openPointerSettings?: () => Promise<boolean>
       openMicrophoneSettings?: () => Promise<boolean>
       getPathForFile?: (file: File) => string | Promise<string>
       pickDirectory?: (options?: { startPath?: string }) => Promise<{ ok?: boolean; cancelled?: boolean; error?: string; detail?: string; path?: string | null }>

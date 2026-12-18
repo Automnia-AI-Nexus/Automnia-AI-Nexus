@@ -13,3 +13,8 @@ test('visible Gateway work and non-agent events are not filtered as run_status t
   assert.equal(isGatewayRunStatusTelemetry({ gatewayEvent: 'agent', data: { stream: 'tool' } }), false)
   assert.equal(isGatewayRunStatusTelemetry({ gatewayEvent: 'chat', stream: 'run_status' }), false)
 })
+
+test('usage accounting frames are silent without filtering assistant or tool output', () => {
+  assert.equal(isGatewayRunStatusTelemetry({ gatewayEvent: 'agent', data: { stream: 'usage' } }), true)
+  assert.equal(isGatewayRunStatusTelemetry({ gatewayEvent: 'agent', stream: 'assistant', text: 'usage' }), false)
+})

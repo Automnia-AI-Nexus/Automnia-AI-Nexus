@@ -41,4 +41,25 @@ function npmVersionCommand(node, fallback, platform = process.platform) {
   return { command: npm, args: ['--version'] }
 }
 
-module.exports = { runtimeLayout, npmVersionCommand }
+// Old installs can leave a file at a cache root, or an unreadable directory
+// owned by an earlier user. Continue looking for a usable local toolchain.
+function toolchainDirectories(root, onError) {
+  if (!root) return []
+  try {
+    return fs.readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  } catch (error) {
+    if (error.code !== 'ENOENT') onError?.(error.code)
+    return []
+  }
+}
+
+function usableRuntimeFile(file, executable = false, platform = process.platform) {
+  try {
+    const stat = fs.statSync(file)
+    if (!stat.isFile() || !stat.size) return false
+    fs.accessSync(file, fs.constants.R_OK | (executable && platform !== 'win32' ? fs.constants.X_OK : 0))
+    return true
+  } catch { return false }
+}
+
+module.exports = { runtimeLayout, npmVersionCommand, toolchainDirectories, usableRuntimeFile }

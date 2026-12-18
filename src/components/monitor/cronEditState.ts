@@ -1,3 +1,4 @@
+import { minutesText, readMinutes } from '../settings/durationInput'
 import type { RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { validateClientShiftSchedule, type ShiftScheduleKind } from './shiftScheduleHelpers'
 
@@ -24,6 +25,17 @@ export function editableCronValue(job: RuntimeCronJob): string {
   return match ? `${match[1]}${match[2][0]}` : clean
 }
 
+export function intervalInput(value: string) {
+  const seconds = /^(\d+)s$/.exec(value)
+  return seconds ? minutesText(Number(seconds[1])) : value.replace(/^(\d+)m$/, '$1')
+}
+
+function intervalSchedule(value: string) {
+  const seconds = readMinutes(value)
+  if (!Number.isInteger(seconds)) return value
+  return seconds % 60 === 0 ? seconds / 60 + 'm' : seconds + 's'
+}
+
 /** Only changed fields are sent: re-saving an interval resets its anchor. */
 export function buildCronEditPatch(job: RuntimeCronJob, draft: {
   name: string
@@ -36,9 +48,11 @@ export function buildCronEditPatch(job: RuntimeCronJob, draft: {
   const name = draft.name.trim()
   if (!name || name.length > 80 || name.startsWith('-') || Array.from(name).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return { patch, error: 'Enter a name of 1–80 characters without control characters or a leading dash.' }
   if (name !== job.name.trim()) patch.name = name
-  const timingChanged = draft.kind !== editableCronKind(job) || draft.schedule.trim() !== editableCronValue(job)
+  const existing = editableCronValue(job)
+  const schedule = draft.kind === 'every' ? intervalSchedule(draft.schedule.trim()) : draft.schedule.trim()
+  const timingChanged = draft.kind !== editableCronKind(job) || (schedule !== existing && !(draft.kind === 'every' && intervalInput(schedule) === intervalInput(existing)))
   if (timingChanged) {
-    const result = validateClientShiftSchedule(draft.kind, draft.schedule)
+    const result = validateClientShiftSchedule(draft.kind, schedule)
     if (!result.valid) return { patch, error: result.error }
     if (draft.kind === 'at' && !/^\+?\d+[smhdw]$/iu.test(result.normalized) && Date.parse(result.normalized) <= now) return { patch, error: 'Choose a future date and time for this run.' }
     patch.scheduleKind = draft.kind

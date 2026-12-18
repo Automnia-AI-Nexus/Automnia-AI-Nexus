@@ -874,3 +874,25 @@ test('stopMission during in-flight startMission aborts setup, cleans up late cro
   assert.equal(settledMission?.scheduler.jobs[0]?.status, 'removed')
   assert.equal(missionTimers.size, 0)
 })
+
+test('future coordinated shifts use one durable timer and measure the deadline from the selected local instant', async () => {
+  const { service, state, missionTimers } = createHarness({ dryRun: false })
+  const payload = { title: 'Handoff', brief: 'Share results', party: ['one', 'two'], mode: 'hours' as const,
+    coordinatedRounds: true, collaborationMode: 'sequential' as const, amount: 2, cadenceSeconds: 900 }
+  const stale = await service.startMission({ ...payload, firstRunAt: '2026-06-30T11:00:00.000Z' })
+  assert.equal(stale.ok, false)
+  const firstRunAt = '2026-06-30T12:30:00.000Z'
+  const started = await service.startMission({ ...payload, firstRunAt })
+  try {
+    assert.ok(started.ok)
+    assert.equal(started.mission.startAt, firstRunAt)
+    assert.equal(started.mission.endAt, '2026-06-30T14:30:00.000Z')
+    assert.equal(state.startRecurringCalls.length, 0)
+    assert.equal(state.launchRecurringCalls.length, 0)
+    assert.equal(state.scheduledRounds.length, 1)
+    assert.equal((state.scheduledRounds[0] as unknown[])[3], 1800000)
+    assert.equal(state.appendedRecords.at(-1)?.scheduler.nextRoundAt, firstRunAt)
+  } finally {
+    for (const timer of missionTimers.values()) clearTimeout(timer)
+  }
+})

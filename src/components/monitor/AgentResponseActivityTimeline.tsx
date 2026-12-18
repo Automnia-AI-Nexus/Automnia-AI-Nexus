@@ -99,7 +99,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const onStepOpenChange = useCallback((id: string, next: boolean) => {
     setExpandedSteps((current) => Boolean(current[id]) === next ? current : { ...current, [id]: next })
   }, [])
-  const parts = useMemo(() => buildWorkParts(events), [events])
+  const parts = useMemo(() => buildWorkParts(events, agentName), [events, agentName])
   const { count, active, failed, latestCommentary } = useMemo(() => {
     let count = 0
     let active = 0
@@ -139,7 +139,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       {!!count && (!streaming || open || failed > 0) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
-        {failed > 0 && <span className="dy-work-timeline__failed">{failed} failed</span>}
+        {failed > 0 && <span className="dy-work-timeline__failed">{failed} {failed === 1 ? 'issue' : 'issues'}</span>}
       </span>}
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>

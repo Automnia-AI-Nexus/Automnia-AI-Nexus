@@ -86,6 +86,9 @@ export function registerMissionRoutes(app: Express, options: MissionRoutesOption
       riskTolerance: z.number().int().min(0).max(100).optional(),
       cadenceSeconds: z.number().int().min(15).max(24 * 60 * 60).optional(),
       agentCadenceSeconds: z.record(z.string().min(1), z.number().int().min(15).max(24 * 60 * 60)).optional(),
+      coordinatedRounds: z.boolean().optional(),
+      completionChecks: z.array(z.string().trim().min(1).max(300)).max(12).optional(),
+      firstRunAt: z.string().datetime().optional(),
       maxCycles: z.number().int().min(1).max(1000).nullable().optional(),
       idempotencyKey: z.string().trim().min(8).max(160).optional(),
     })

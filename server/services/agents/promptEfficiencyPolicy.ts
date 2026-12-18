@@ -27,7 +27,7 @@ export function composeAgentRequest(agentId: string, identity: AgentPromptIdenti
   return [
     name && name !== agentId ? `You are ${name} (${agentId}).` : `You are ${agentId}.`,
     role ? `Assigned role: ${role}` : '',
-    progress ? 'Before substantial tool work and on a change of approach, briefly describe the concrete action or finding. Skip routine narration and keep progress separate from the answer.' : '',
+    progress ? 'Before substantial tool work and on a change of approach, briefly describe the concrete action or finding. Skip setup, usage and workspace narration unless blocked. Keep progress separate from the answer.' : '',
     '\nUser request:',
     message,
   ].filter(Boolean).join('\n')

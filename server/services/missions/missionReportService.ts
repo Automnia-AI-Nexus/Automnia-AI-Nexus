@@ -286,6 +286,11 @@ export function normalizeMissionRecordSnapshot(value: unknown): Mission | null {
     amount: numberValue(record.amount),
     ...(missionType ? { missionType } : {}),
     ...(collaborationMode ? { collaborationMode } : {}),
+    ...(record.coordinatedRounds === true ? {
+      coordinatedRounds: true,
+      completionChecks: arrayValue(record.completionChecks).filter((value): value is string =>
+        typeof value === 'string' && value.length <= 300 && Boolean(value.trim())).slice(0, 12),
+    } : {}),
     ...(numberValue(record.complexity) !== null ? { complexity: numberValue(record.complexity) || 0 } : {}),
     ...(numberValue(record.riskTolerance) !== null ? { riskTolerance: numberValue(record.riskTolerance) || 0 } : {}),
     ...(cadenceSeconds !== null ? { cadenceSeconds } : {}),

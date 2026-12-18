@@ -94,6 +94,8 @@ export type Mission = {
   amount: number | null
   missionType?: MissionType
   collaborationMode?: MissionCollaborationMode
+  coordinatedRounds?: boolean
+  completionChecks?: string[]
   complexity?: number
   riskTolerance?: number
   cadenceSeconds?: number
@@ -149,6 +151,7 @@ export type MissionView = Mission & {
 }
 
 export type MissionStartPayload = {
+  firstRunAt?: string
   title: string
   brief: string
   party: string[]
@@ -156,6 +159,8 @@ export type MissionStartPayload = {
   amount?: number | null
   missionType?: MissionType
   collaborationMode?: MissionCollaborationMode
+  coordinatedRounds?: boolean
+  completionChecks?: string[]
   complexity?: number
   riskTolerance?: number
   cadenceSeconds?: number
@@ -584,6 +589,10 @@ export function createMissionStateService(options: MissionStateServiceOptions) {
     }
 
     const createdAt = isoNow()
+    const firstRun = payload.firstRunAt ? Date.parse(payload.firstRunAt) : null
+    if (firstRun !== null && (!payload.coordinatedRounds || !Number.isFinite(firstRun) || firstRun <= Date.parse(createdAt))) {
+      return { ok: false, status: 400, code: 'invalid_payload', message: 'Choose a future start time for the team.' }
+    }
     const agentCadenceSeconds = Object.fromEntries(
       party.map((agentId) => {
         const requested = Number(normalizedAgentCadence.get(agentId) ?? payload.cadenceSeconds ?? 300)
@@ -600,11 +609,12 @@ export function createMissionStateService(options: MissionStateServiceOptions) {
       amount: payload.mode === 'indefinite' || payload.mode === 'continuous' || payload.mode === 'instant' ? null : payload.amount || 1,
       missionType: payload.missionType,
       collaborationMode: payload.collaborationMode,
+      ...(payload.coordinatedRounds ? { coordinatedRounds: true, completionChecks: payload.completionChecks } : {}),
       complexity: payload.complexity,
       riskTolerance: payload.riskTolerance,
       cadenceSeconds,
       agentCadenceSeconds,
-      startAt: createdAt,
+      startAt: firstRun === null ? createdAt : new Date(firstRun).toISOString(),
       endAt: null,
       status: 'active',
       lifecycleState: 'draft',
@@ -628,9 +638,13 @@ export function createMissionStateService(options: MissionStateServiceOptions) {
 
     const durationMs = missionDurationMs(mission.mode, mission.amount)
     if (durationMs > 0) {
-      mission.endAt = new Date(now().getTime() + durationMs).toISOString()
+      mission.endAt = new Date(Date.parse(mission.startAt) + durationMs).toISOString()
     }
 
+    if (firstRun !== null) {
+      mission.scheduler.status = 'waiting'
+      mission.scheduler.nextRoundAt = mission.startAt
+    }
     options.missions.set(mission.id, mission)
 
     const launchPromise = (async (): Promise<MissionStartResult> => {
@@ -703,20 +717,22 @@ export function createMissionStateService(options: MissionStateServiceOptions) {
               mode: mission.mode,
             },
           })
-        } else if (mission.mode !== 'instant') {
+        } else if (mission.mode !== 'instant' && !mission.coordinatedRounds) {
           await options.startRecurringMissionCronJobs(mission, missionAssignments, missionActivity)
           const cancelledAfterCronSetup = await abortCancelledMissionDuringSetup(mission)
           if (cancelledAfterCronSetup) return cancelledAfterCronSetup
         }
         const recurring = mission.mode !== 'instant'
-        const immediateKickoff = !options.controlCenterMissionSchedulerDryRun
+        const launchEnabled = !options.controlCenterMissionSchedulerDryRun
+        const immediateKickoff = launchEnabled && firstRun === null
         const cadenceDescription = missionCadenceDescription(mission)
         transitionMissionState(
           mission,
           'running',
           'mission_started',
-          !immediateKickoff
+          !launchEnabled
             ? `Mission scheduler dry run ready: ${mission.title}. No agents were launched.`
+            : firstRun !== null ? `Team scheduled for ${mission.startAt}.`
             : recurring
             ? `Mission deployed: ${mission.title}. Immediate kickoff is starting now; scheduled cycles continue ${cadenceDescription}.`
             : `Mission deployed: ${mission.title}. The Strike cycle is starting now.`,
@@ -736,10 +752,10 @@ export function createMissionStateService(options: MissionStateServiceOptions) {
         const cancelledBeforeKickoff = await abortCancelledMissionDuringSetup(mission)
         if (cancelledBeforeKickoff) return cancelledBeforeKickoff
 
-        if (mission.mode === 'instant' && immediateKickoff) {
-          options.scheduleNextMissionRound(mission, missionAssignments, missionActivity, 0)
+        if ((mission.mode === 'instant' || mission.coordinatedRounds) && launchEnabled) {
+          options.scheduleNextMissionRound(mission, missionAssignments, missionActivity, firstRun === null ? 0 : Math.max(0, firstRun - now().getTime()))
         }
-        if (recurring && immediateKickoff) {
+        if (recurring && !mission.coordinatedRounds && immediateKickoff) {
           void options.launchRecurringMissionImmediately(mission, missionAssignments, missionActivity).catch((error) => {
             warn('[missions] immediate recurring kickoff failed:', error)
           })

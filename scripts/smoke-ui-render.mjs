@@ -684,6 +684,15 @@ function startStaticServer() {
           const { agent, thinking } = JSON.parse(requestBody)
           chatModelMenuTurn = { agent, thinking }
         }
+        if (process.env.AUTOMNIA_UI_CHAT_TEAM === '1' && /Automnia team sequential/.test(requestBody)) {
+          const step = (agentTurnStreamStats.steps || 0) % 3 + 1
+          agentTurnStreamStats.steps = step
+          const linked = step === 1 || requestBody.includes('Verified stage ' + (step - 1))
+          const reply = 'Working in usage…\nPreparing the workspace.\n' + (linked ? 'Verified stage ' : 'Lost handoff ') + step
+          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+          response.end('event: final\ndata: ' + JSON.stringify({ ok: true, code: 0, reply, streaming: { transport: 'gateway-chat', liveTokens: true } }) + '\n\n')
+          return
+        }
         if (/redacted failed command/i.test(requestBody)) {
           const redactedFailure = 'Gateway transport error: simulated Command Console failure. Gateway unavailable while dispatching the command. api_key=[redacted] Authorization=[redacted] [redacted-email] [redacted-phone] %USERPROFILE%\\AppData\\Local\\Automnia\\secret.txt Cookie=[redacted]'
           response.writeHead(200, {
@@ -2755,7 +2764,7 @@ async function inspectViewport(viewport) {
     '(() => {',
     "  const panel = document.querySelector('[data-chat-fullscreen=\"true\"]'); const icons = Array.from(panel?.querySelectorAll('.dy-command-console__action svg.dy-phosphor, .dy-command-console__clear svg.dy-phosphor') || [])",
     "  const visible = icons.filter(icon => { const rect = icon.getBoundingClientRect(), path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
-    "  const picker = panel?.querySelector('#agent-chat-target-picker'); const parallel = panel?.querySelector('.dy-chat-parallel-toggle'); const pickerRect = picker?.getBoundingClientRect(); const parallelRect = parallel?.getBoundingClientRect()",
+    "  const picker = panel?.querySelector('#agent-chat-target-picker'); const parallel = panel?.querySelector('.au-team-button'); const pickerRect = picker?.getBoundingClientRect(); const parallelRect = parallel?.getBoundingClientRect()",
     "  const quick = panel?.querySelector('#agent-chat-quick-links-trigger')?.getBoundingClientRect(); const actionRects = icons.map(icon => icon.closest('button').getBoundingClientRect()); const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top",
     "  const compactHeaderFits = innerWidth > 560 || Boolean(pickerRect && pickerRect.width >= 150 && pickerRect.right <= innerWidth + 1 && parallelRect && parallelRect.width > 0 && parallelRect.left >= 0 && quick && !actionRects.some(rect => overlaps(rect, quick)))",
     "  const addFiles = panel?.querySelector('button[aria-label=\"Add files\"]'); const project = panel?.querySelector('.dui-project-folder-control__compact-trigger'); const composerFits = addFiles?.nextElementSibling?.contains(project) && !panel.querySelector('button[title=\"Choose and preview attachments\"]') && [addFiles, project].every(button => { const rect = button.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 && button.scrollWidth <= button.clientWidth + 1 && Boolean(button.querySelector('svg.dy-phosphor')) })",

@@ -1,3 +1,4 @@
+import { durationLabel as formatHeartbeat } from '../settings/durationInput'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -146,12 +147,6 @@ function heartbeatToMs(value: number, unit: HeartbeatUnit): number {
   return safe * 1000
 }
 
-function formatHeartbeat(ms: number): string {
-  const parts = msToHeartbeat(ms)
-  const label = parts.unit === 'hours' ? 'hr' : parts.unit === 'minutes' ? 'min' : 'sec'
-  return `${parts.value} ${label}${parts.value === 1 ? '' : 's'}`
-}
-
 function formatWorkTimeout(seconds: number | undefined): string {
   return formatHeartbeat(Math.max(30, Math.round(seconds || 720)) * 1000)
 }
@@ -198,12 +193,12 @@ export function MissionDeploymentPanel() {
     [agentById, selectedParty],
   )
   const specialistAgents = useMemo(
-    () => selectedAgents.filter((agent) => agent.mds.capabilities[missionDraft.missionType]),
+    () => selectedAgents.filter((agent) => agent.mds?.capabilities?.[missionDraft.missionType]),
     [missionDraft.missionType, selectedAgents],
   )
   const effectiveAgents = missionDraft.collaborationMode === 'specialist' ? specialistAgents : selectedAgents
   const excludedAgents = missionDraft.collaborationMode === 'specialist'
-    ? selectedAgents.filter((agent) => !agent.mds.capabilities[missionDraft.missionType])
+    ? selectedAgents.filter((agent) => !agent.mds?.capabilities?.[missionDraft.missionType])
     : []
   const capabilityCoverage = selectedAgents.length ? Math.round((specialistAgents.length / selectedAgents.length) * 100) : 0
   const objectiveLength = missionDraft.description.trim().length
@@ -250,7 +245,7 @@ export function MissionDeploymentPanel() {
 
   const selectedHeartbeat = useMemo(() => {
     if (!selectedAgents.length) return null
-    const values = selectedAgents.map((agent) => agent.heartbeat.tickIntervalMs)
+    const values = selectedAgents.map((agent) => (agent.heartbeat?.tickIntervalMs || 300000))
     const min = Math.min(...values)
     const max = Math.max(...values)
     return { min, max, mixed: min !== max }
@@ -456,7 +451,7 @@ export function MissionDeploymentPanel() {
               <div className="dui-agent-list">
                 {selectedAgents.map((agent, index) => {
                   const busy = busyAgentSet.has(agent.id)
-                  const heartbeat = msToHeartbeat(agent.heartbeat.tickIntervalMs)
+                  const heartbeat = msToHeartbeat((agent.heartbeat?.tickIntervalMs || 300000))
                   const excluded = excludedAgents.some((entry) => entry.id === agent.id)
                   const portraitSrc = agentPortraitSrc(agent.id, agent.portrait)
                   const portraitKey = `${agent.id}::${portraitSrc}`
@@ -485,7 +480,7 @@ export function MissionDeploymentPanel() {
                         <strong>{agent.name}</strong>
                         <p>{excluded ? 'Specialist standby' : laneLabel} / {agent.role}</p>
                         <div>
-                          <span>{formatHeartbeat(agent.heartbeat.tickIntervalMs)} cron</span>
+                          <span>{formatHeartbeat((agent.heartbeat?.tickIntervalMs || 300000))} cron</span>
                           <span>{formatWorkTimeout(agent.runtimePolicy?.timeoutSeconds)} work</span>
                         </div>
                       </div>
@@ -587,7 +582,7 @@ export function MissionDeploymentPanel() {
                 </Button>
                 <Button
                   type="button"
-                  onClick={missionRunning ? stopMission : deployMission}
+                  onClick={() => missionRunning ? stopMission() : deployMission()}
                   disabled={missionLaunchPending || (!missionRunning && !canDeploy)}
                   variant={missionRunning ? 'danger' : 'primary'}
                   size="primary"

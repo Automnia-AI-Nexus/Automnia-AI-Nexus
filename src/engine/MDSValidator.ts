@@ -12,8 +12,9 @@ import {
 } from './missionVerification'
 
 function hasWorkspaceToolAccess(agent: OpenClawAgent): boolean {
+  if (agent.toolsPolicy?.deny?.includes('filesystem') || agent.sandbox?.workspaceAccess === 'none') return false
   return (
-    agent.mds.toolAccess.includes('filesystem') ||
+    agent.mds?.toolAccess?.includes('filesystem') ||
     agent.toolsPolicy?.profile === 'full' ||
     Boolean(agent.toolsPolicy?.allow?.includes('filesystem')) ||
     agent.sandbox?.workspaceAccess === 'rw'
@@ -46,7 +47,7 @@ export class MDSValidator {
 
   static canRunMission(agent: OpenClawAgent, mission: MissionDraft): { ok: boolean; reason?: string } {
     const required = this.requiredCapability(mission)
-    if (!agent.mds.capabilities[required]) {
+    if (!agent.mds?.capabilities?.[required]) {
       return { ok: false, reason: `${agent.name} lacks ${required}` }
     }
 
@@ -57,7 +58,7 @@ export class MDSValidator {
     const issues: MissionReadinessIssue[] = []
     const requiredEvidence = this.defaultEvidenceForMission(mission)
 
-    const hasRequiredCapability = agents.some((agent) => agent.mds.capabilities[mission.missionType])
+    const hasRequiredCapability = agents.some((agent) => agent.mds?.capabilities?.[mission.missionType])
 
     if (!hasRequiredCapability) {
       issues.push({
@@ -89,7 +90,7 @@ export class MDSValidator {
         })
       }
 
-      if (mission.collaborationMode === 'hierarchical' && agents[0]?.id === agent.id && !agent.mds.capabilities.orchestration) {
+      if (mission.collaborationMode === 'hierarchical' && agents[0]?.id === agent.id && !agent.mds?.capabilities?.orchestration) {
         issues.push({
           severity: 'error',
           code: 'commander_lacks_orchestration',

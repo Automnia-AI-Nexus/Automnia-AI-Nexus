@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { runTeamChat, teamMembers, teamReadiness, type TeamChoice } from '../src/store/teamChat'
+import { MDSValidator } from '../src/engine/MDSValidator'
+import { buildWorkParts, withoutChatTelemetry } from '../src/components/monitor/agentWorkTimeline'
+import type { MissionDraft, OpenClawAgent } from '../src/types/nexus'
+
+const team = ['writer', 'editor', 'reviewer'].map((id, index) => ({
+  id, name: id, role: id, mds: { capabilities: { orchestration: !index, research: index !== 1 } },
+})) as OpenClawAgent[]
+
+for (const mode of ['sequential', 'parallel', 'hierarchical', 'swarm', 'specialist'] as const) {
+  test(mode + ' shares only previous completed phases and respects the team order', async () => {
+    const choice: TeamChoice = { mode, capability: 'research' }
+    const calls: string[] = []
+    const members = teamMembers(team, choice)
+    await runTeamChat(members, choice, 'Draft the guide.', async (a, prompt, phase) => {
+      calls.push(a.id + '/' + phase)
+      assert.match(prompt, /Draft the guide/)
+      assert.doesNotMatch(prompt, /my-secret-value/)
+      if (phase === 'review') {
+        assert.match(prompt, /reviewer-output/)
+        if (mode === 'swarm') assert.match(prompt, /contradictions/)
+      } else if (phase === 'work') {
+        if (mode === 'hierarchical' || (mode === 'sequential' && a.id !== 'writer')) assert.match(prompt, /writer-output/)
+        else assert.doesNotMatch(prompt, /writer-output/)
+        if (mode === 'swarm') assert.match(prompt, /Research only/)
+        if (mode === 'sequential' && a.id === 'reviewer') assert.match(prompt, /editor-output/)
+      }
+      return { ok: true, output: a.id + '-output api_key=my-secret-value' }
+    }, () => false)
+    const expected = members.map(a => a.id + '/work')
+    if (mode === 'hierarchical') expected[0] = 'writer/plan'
+    if (mode !== 'sequential') expected.push('writer/review')
+    assert.deepEqual(calls, expected)
+    if (mode === 'specialist') assert.equal(calls.length, 3)
+  })
+}
+
+test('cancellation, failed dependencies and missing output prevent further stages', async () => {
+  for (const result of [{ ok: true, output: ' ' }, { ok: false, output: 'failed' }, { ok: true, output: 'done', cancelled: true }]) {
+    let calls = 0
+    await assert.rejects(runTeamChat(team, { mode: 'sequential', capability: 'planning' }, 'Work', async () => {
+      calls++
+      return result
+    }, () => false))
+    assert.equal(calls, 1)
+  }
+  let stopped = false
+  await assert.rejects(runTeamChat(team, { mode: 'hierarchical', capability: 'research' }, 'Plan', async () => {
+    stopped = true
+    return { ok: true, output: 'plan' }
+  }, () => stopped), /stopped/)
+})
+
+test('a failed parallel branch waits for its siblings and suppresses review', async () => {
+  const finished: string[] = []
+  await assert.rejects(runTeamChat(team, { mode: 'parallel', capability: 'planning' }, 'Analyze', async (a, _, phase) => {
+    if (a.id === 'editor') throw new Error('blocked')
+    await new Promise(resolve => setTimeout(resolve, 5))
+    finished.push(phase)
+    return { ok: true, output: 'ok' }
+  }, () => false), /blocked/)
+  assert.deepEqual(finished, ['work', 'work'])
+})
+
+test('old agent records do not crash readiness and cannot masquerade as capable leads', () => {
+  const legacy = { id: 'old', name: 'Legacy' } as OpenClawAgent
+  const choice: TeamChoice = { mode: 'hierarchical', capability: 'research', order: ['editor', 'writer'] }
+  assert.match(teamReadiness([legacy], choice, []), /coordinator/)
+  assert.match(teamReadiness(team, choice, []), /coordinator/)
+  assert.match(teamReadiness(team, { ...choice, mode: 'parallel' }, ['writer']), /writer/)
+  assert.equal(MDSValidator.readinessReport([legacy], { missionType: 'codeGeneration', collaborationMode: 'hierarchical' } as MissionDraft).ok, false)
+})
+
+test('chat strips isolated usage and workspace chatter without hiding errors or quoted code', () => {
+  const useful = 'Working in workspace failed. Check permissions.\n```text\nWorking in usage\n```'
+  assert.equal(withoutChatTelemetry('Kai is working in usage…\nPreparing the workspace.\n' + useful, 'Kai'), useful)
+  assert.deepEqual(buildWorkParts([{ id: '1', type: 'message.preview', rawSource: 'gateway.agent.preamble', label: 'Kai is working in usage…', timestamp: '' }], 'Kai'), [])
+})
+
+test('real workspace routing messages are omitted while failures remain visible', () => {
+  const lines = ['Agent is using the current workspace context.', 'Agent is checking the current workspace context.',
+    'Agent is using workspace tools for this request.', 'Working in workspace failed. Request access.']
+  assert.equal(withoutChatTelemetry(lines.join('\n')), lines[3])
+})

@@ -5,5 +5,5 @@ export function isGatewayRunStatusTelemetry(data: Record<string, unknown>): bool
     : {}
   const stream = [data.stream, data.phase, data.type, nested.stream, nested.phase, nested.type]
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0)
-  return stream?.trim().toLowerCase() === 'run_status'
+  return ['usage', 'run_status'].includes(stream?.trim().toLowerCase() || '')
 }

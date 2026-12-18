@@ -20,3 +20,18 @@ test('explicit runtime replacement includes every field and bounds durations', (
   assert.equal(patch.runtimePolicy.timeoutSeconds, 86400)
   assert.equal(patch.runtimePolicy.thinkingDefault, 'minimal')
 })
+
+import { durationLabel, minutesText, readMinutes } from '../src/components/settings/durationInput'
+
+test('minutes and m:ss round-trip older timers without rounding, including fractional intervals', () => {
+  for (const seconds of [0.25, 1, 4.2, 30, 40, 60, 90, 900, 1800]) {
+    assert.equal(readMinutes(minutesText(seconds)), seconds)
+    assert.equal(buildRuntimePolicyPatch({ ...defaults, heartbeatSeconds: seconds }, ['heartbeatSeconds']).heartbeat.tickIntervalMs, seconds * 1000)
+  }
+  assert.equal(readMinutes('1,5'), 90)
+  assert.equal(readMinutes('1.5'), 90)
+  assert.equal(readMinutes('5'), 300)
+  assert.equal(durationLabel(7200000), '2 hr')
+  assert.equal(durationLabel(90000), '1:30')
+  for (const bad of ['', '-1', '0:65', '2:4', '1.2.3']) assert.ok(Number.isNaN(readMinutes(bad)))
+})

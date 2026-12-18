@@ -36,6 +36,30 @@ function isSetupStatus(value: string) {
 
 function isInternalWorkStatus(text: string) {
   return /\b(?:run_status|(?:is )?working in (?:usage|assistant|item|lifecycle|heartbeat))\b/i.test(text)
+    || /^(?:.+? is |is )?working in (?:the |your )?workspace[.…]*$/i.test(text)
+    || isWorkspaceNotice(text)
+}
+
+function isWorkspaceNotice(text: string) {
+  return /^(?:agent is |is )?(?:(?:using|checking) the current workspace context|using workspace tools for this request)[.…]*$/i.test(text)
+}
+
+// Match whole progress frames only. Preserve discussion of workspace issues and code samples.
+export function withoutChatTelemetry(text: string, agentName = '') {
+  let fence = ''
+  const prefix = agentName.toLowerCase() + ' is '
+  return text.split('\n').filter(line => {
+    const value = line.trim()
+    const marker = /^(`{3,}|~{3,})/.exec(value)?.[1]
+    if (fence) {
+      if (marker?.startsWith(fence) && value === marker) fence = ''
+      return true
+    }
+    if (marker) { fence = marker; return true }
+    if (/^(?: {4}|\t)/.test(line)) return true
+    const message = agentName && value.toLowerCase().startsWith(prefix) ? value.slice(prefix.length) : value
+    return !isWorkspaceNotice(message) && !/^(?:working in (?:usage|assistant|item|lifecycle|heartbeat|run_status|(?:the |your )?workspace)|preparing (?:the |your )?(?:agent )?workspace|run_status)[.…]*$/i.test(message)
+  }).join('\n').trim()
 }
 
 function isTelemetryEvent(event: AgentActivityEvent) {
@@ -181,7 +205,7 @@ function workAction(kind: WorkGroup['kind'], type: string, name: string, action:
 }
 
 /** Preserve event order and combine lifecycle frames only when they share a tool-call ID. */
-export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
+export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): WorkPart[] {
   const parts: WorkPart[] = []
   const byId = new Map<string, WorkItem>()
   // Gateway reconnect/replay can deliver an already-seen frame again. Keep
@@ -192,7 +216,7 @@ export function buildWorkParts(events: AgentActivityEvent[]): WorkPart[] {
     if (event.id) seenEventIds.add(event.id)
     const type = event.type.toLowerCase()
     if (type === 'message.block' || type === 'message.preview' || type === 'message.reasoning') {
-      const text = event.label.trim()
+      const text = withoutChatTelemetry(event.label, agentName)
       const authored = event.rawSource === 'gateway.agent.preamble' || event.payload?.narrativeKind === 'commentary'
       if (text && (authored || type === 'message.reasoning' || !isSetupStatus(text))) parts.push({ kind: type === 'message.reasoning' ? 'reasoning' : 'commentary', id: event.id, text, complete: event.payload?.phase === 'complete', truncated: event.payload?.truncated === true })
       continue

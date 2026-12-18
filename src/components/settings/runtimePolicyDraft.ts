@@ -20,8 +20,8 @@ export function buildRuntimePolicyPatch(values: RuntimeDefaultsDraft, keys: Arra
   const changed = new Set(keys)
   return {
     heartbeat: {
-      ...(changed.has('heartbeatSeconds') ? { tickIntervalMs: Math.max(5, Math.min(1800, Math.round(values.heartbeatSeconds))) * 1000 } : {}),
-      ...(changed.has('idleTimeoutSeconds') ? { idleTimeoutMs: Math.max(5, Math.min(1800, Math.round(values.idleTimeoutSeconds))) * 1000 } : {}),
+      ...(changed.has('heartbeatSeconds') ? { tickIntervalMs: Math.max(250, Math.min(1800000, Math.round(values.heartbeatSeconds * 1000))) } : {}),
+      ...(changed.has('idleTimeoutSeconds') ? { idleTimeoutMs: Math.max(1000, Math.min(1800000, Math.round(values.idleTimeoutSeconds * 1000))) } : {}),
       ...(changed.has('continuous') ? { continuous: values.continuous } : {}),
       ...(changed.has('recoveryMode') ? { recoveryMode: values.recoveryMode } : {}),
     },

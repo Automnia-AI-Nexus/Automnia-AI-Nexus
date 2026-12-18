@@ -77,6 +77,7 @@ export function CursorAgentRuntime() {
 
   useEffect(() => {
     const refresh = () => {
+      lastAppliedSettingsKey.current = ''
       const next = readCursorAgentSettings()
       const previous = currentSettings.current
       if (previous.enabled !== next.enabled || previous.agentId !== next.agentId || previous.includeClipboard !== next.includeClipboard ||

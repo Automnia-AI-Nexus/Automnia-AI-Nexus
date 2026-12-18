@@ -1,3 +1,4 @@
+import { durationLabel as formatDuration } from '../settings/durationInput'
 import { NuanceSettings } from '../nuance/NuanceSettings'
 import '../../styles/automnia-theme/137-agent-settings.css'
 import { AvatarFallback } from '../ui/AvatarFallback'
@@ -256,16 +257,7 @@ const BEHAVIOR_OPTIONS = ['executor','architect','auditor','researcher','hybrid'
 const isOption = <T extends string>(value: string, options: readonly T[]): value is T =>
   (options as readonly string[]).includes(value)
 
-const formatDuration = (ms: number) => {
-  const seconds = Math.max(0, Math.round(ms / 1000))
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  const rest = seconds % 60
-  if (minutes < 60) return rest ? `${minutes}m ${rest}s` : `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  const minuteRest = minutes % 60
-  return minuteRest ? `${hours}h ${minuteRest}m` : `${hours}h`
-}
+
 
 const rangeFillStyle = (
   value: number,
@@ -1938,7 +1930,7 @@ export function AgentEditorModal() {
                         </div>
                         <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-amber-200">{formatDuration(runtimeTimeoutSeconds*1000)}</span>
                       </div>
-                      <input aria-label="Work timeout" type="range" min={7200} max={86400} step={1800} value={runtimeTimeoutSeconds}
+                      <input aria-label="Work timeout" aria-valuetext={formatDuration(runtimeTimeoutSeconds*1000)} type="range" min={7200} max={86400} step={1800} value={runtimeTimeoutSeconds}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'runtime');setRuntimeTimeoutSeconds(value);PR({timeoutSeconds:value})}}
                         onPointerUp={(e)=>PR({timeoutSeconds:Number(e.currentTarget.value)})}
                         onKeyUp={(e)=>PR({timeoutSeconds:Number(e.currentTarget.value)})}
@@ -1994,15 +1986,15 @@ export function AgentEditorModal() {
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(tick)}</span>
                       </div>
                       <p data-editor-field-help>How often the agent checks for work.</p>
-                      <input aria-label="Wake interval" type="range" min={1000} max={1800000} step={1000} value={tick}
+                      <input aria-label="Wake interval" aria-valuetext={formatDuration(tick)} type="range" min={1000} max={1800000} step={1000} value={tick}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'heartbeat');setTick(value);PH({tickIntervalMs:value})}}
                         onPointerUp={(e)=>PH({tickIntervalMs:Number(e.currentTarget.value)})}
                         onKeyUp={(e)=>PH({tickIntervalMs:Number(e.currentTarget.value)})}
-                        onBlur={(e)=>PH({tickIntervalMs:Number(e.currentTarget.value)})}
+                        onBlur={()=>PH({tickIntervalMs:tick})}
                         style={editorRangeStyle(tick,1000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
                       <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
-                        <span>1s</span><span>15m build loop</span><span>30m</span>
+                        <span>0:01</span><span>15 min build loop</span><span>30 min</span>
                       </div>
                     </div>
 
@@ -2013,15 +2005,15 @@ export function AgentEditorModal() {
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(idle)}</span>
                       </div>
                       <p data-editor-field-help>How long an inactive loop waits before yielding.</p>
-                      <input aria-label="Idle timeout" type="range" min={5000} max={1800000} step={5000} value={idle}
+                      <input aria-label="Idle timeout" aria-valuetext={formatDuration(idle)} type="range" min={5000} max={1800000} step={5000} value={idle}
                         onChange={(e)=>{const value=Number(e.target.value);markConfigDirty(agent.id,'heartbeat');setIdle(value);PH({idleTimeoutMs:value})}}
                         onPointerUp={(e)=>PH({idleTimeoutMs:Number(e.currentTarget.value)})}
                         onKeyUp={(e)=>PH({idleTimeoutMs:Number(e.currentTarget.value)})}
-                        onBlur={(e)=>PH({idleTimeoutMs:Number(e.currentTarget.value)})}
+                        onBlur={()=>PH({idleTimeoutMs:idle})}
                         style={editorRangeStyle(idle,5000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
                       <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
-                        <span>5s</span><span>13m build idle</span><span>30m</span>
+                        <span>0:05</span><span>13 min build idle</span><span>30 min</span>
                       </div>
                     </div>
 

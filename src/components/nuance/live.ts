@@ -1,3 +1,5 @@
+import { requestSpeechMicrophone } from '../../speech/audioCapture'
+import { readSpeechSettings } from '../../speech/speechSettings'
 import { apiRequest } from '../../api/client'
 import { registryWorkByAgent, type RegistryWork } from '../../store/agentActivitySelector'
 import { Room, RoomEvent, Track } from 'livekit-client'
@@ -324,15 +326,16 @@ export class NuanceCall {
     if (this.openingDevice) return
     this.openingDevice = true
     try {
-      if (!this.grant[device] || (!voice && !await this.desktop.camera(this.grant.ticket))) throw new Error()
+      if (!this.grant[device]) throw new DOMException('Enable the ' + device + ' in Nuance agent settings and start a new call.', 'DeviceDisabledError')
+      if (!voice && !await this.desktop.camera(this.grant.ticket)) throw new DOMException('Camera unavailable.', 'NotAllowedError')
       await this.openDevice(voice)
     } finally { this.openingDevice = false }
   }
   private async openDevice(voice: boolean) {
     if (this.closing) return
-    const stream = await navigator.mediaDevices.getUserMedia(voice
-      ? { audio: { echoCancellation: true, noiseSuppression: true } }
-      : { video: { width: { ideal: 640 }, height: { ideal: 480 } } })
+    const stream = voice
+      ? (await requestSpeechMicrophone(readSpeechSettings(), navigator.mediaDevices, this.controller?.signal)).stream
+      : await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } })
     const track = stream.getTracks()[0]
     if (this.closing) { track.stop(); return }
     try {

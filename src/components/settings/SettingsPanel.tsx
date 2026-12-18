@@ -89,6 +89,7 @@ import {
 } from './workspaceSettings'
 import { SettingsActivityLog } from './SettingsActivityLog'
 import { AppUpdateSettings } from './AppUpdateSettings'
+import { durationClock, minutesText, readMinutes } from './durationInput'
 import { buildRuntimePolicyPatch, mixedRuntimeFields, type RuntimeDefaultsDraft } from './runtimePolicyDraft'
 import { MicrophoneSettings } from './MicrophoneSettings'
 import { UserProfilePictureSettings } from './UserProfilePictureSettings'
@@ -220,15 +221,24 @@ const COLLABORATION_MODES: Array<{ id: CollaborationMode; label: string }> = [
 function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimePolicy'>): RuntimeDefaultsDraft {
   if (!agent) return DEFAULT_RUNTIME_SETTINGS
   return {
-    heartbeatSeconds: Math.max(5, Math.round(agent.heartbeat.tickIntervalMs / 1_000)),
-    idleTimeoutSeconds: Math.max(5, Math.round(agent.heartbeat.idleTimeoutMs / 1_000)),
-    continuous: Boolean(agent.heartbeat.continuous),
-    recoveryMode: Boolean(agent.heartbeat.recoveryMode),
+    heartbeatSeconds: (agent.heartbeat?.tickIntervalMs || 30000) / 1000,
+    idleTimeoutSeconds: (agent.heartbeat?.idleTimeoutMs || 60000) / 1000,
+    continuous: Boolean(agent.heartbeat?.continuous),
+    recoveryMode: agent.heartbeat?.recoveryMode ?? true,
     timeoutMinutes: Math.max(120, Math.round((agent.runtimePolicy?.timeoutSeconds || 7200) / 60)),
     thinkingDefault: agent.runtimePolicy?.thinkingDefault || 'minimal',
     fastModeDefault: agent.runtimePolicy?.fastModeDefault || 'auto',
     parallelPreferred: Boolean(agent.runtimePolicy?.parallelPreferred),
   }
+}
+
+function MinutesField({ seconds, mixed, min, onChange }: { seconds: number; mixed: boolean; min: number; onChange: (value: number) => void }) {
+  const [draft, setDraft] = useState<string>()
+  const invalid = !mixed && (!Number.isFinite(seconds) || seconds < min || seconds > 1800)
+  return <input type="text" inputMode="decimal" placeholder={mixed ? 'Varies' : 'Minutes'} aria-invalid={invalid}
+    value={draft ?? (mixed || !Number.isFinite(seconds) ? '' : minutesText(seconds))}
+    onChange={event => { setDraft(event.target.value); onChange(readMinutes(event.target.value)) }}
+    onBlur={() => { if (!invalid) setDraft(undefined) }} />
 }
 
 function SettingsGlyph({ name }: { name: SettingsSectionId }) {
@@ -619,10 +629,19 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       return
     }
     if (![values.heartbeatSeconds, values.idleTimeoutSeconds, values.timeoutMinutes].every(Number.isFinite)) {
-      setNotice({ tone: 'warning', text: 'Enter valid numbers for the check-in interval, inactivity limit, and maximum task time.' })
+      setNotice({ tone: 'warning', text: 'Enter minutes or m:ss for check-in and inactivity, and whole minutes for task time.' })
       return
     }
     const keys = reset ? Object.keys(values) as Array<keyof RuntimeDefaultsDraft> : runtimeChangedKeys
+    if ((keys.includes('heartbeatSeconds') && (values.heartbeatSeconds < 0.25 || values.heartbeatSeconds > 1800))
+        || (keys.includes('idleTimeoutSeconds') && (values.idleTimeoutSeconds < 1 || values.idleTimeoutSeconds > 1800))) {
+      setNotice({ tone: 'warning', text: 'Use minutes or m:ss. Check-ins must be between 0:00.25 and 30:00, and inactivity between 0:01 and 30:00.' })
+      return
+    }
+    if (keys.includes('timeoutMinutes') && (!Number.isInteger(values.timeoutMinutes) || values.timeoutMinutes < 120 || values.timeoutMinutes > 1440)) {
+      setNotice({ tone: 'warning', text: 'Choose a maximum task time of 120 to 1,440 whole minutes.' })
+      return
+    }
     if (!keys.length) { setNotice({ tone: 'neutral', text: 'Change a setting before saving.' }); return }
     const patch = buildRuntimePolicyPatch(values, keys)
     const targets = targetAgents.map((agent) => ({ id: agent.id, name: agent.name }))
@@ -919,6 +938,11 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           onChange={(includeClipboard) => updateCursorAgentSettings({ includeClipboard })}
         />
         <p className="mt-1 text-xs leading-relaxed text-slate-400">Global mouse access depends on operating-system permissions. On macOS, allow Automnia under System Settings → Privacy &amp; Security → Input Monitoring if requested. Linux requires an X11 session; Wayland does not expose the global pointer events this feature needs.</p>
+        {window.automniaDesktop?.cursorAgent && <div className="dui-settings-actions">
+          {/Mac/i.test(navigator.userAgent) && window.automniaDesktop.openPointerSettings && <button type="button"
+            onClick={() => void window.automniaDesktop?.openPointerSettings?.().catch(() => setCursorAgentStatus('Open Input Monitoring in System Settings.'))}>Open Input Monitoring</button>}
+          {cursorAgentSettings.enabled && <button type="button" onClick={() => updateCursorAgentSettings({})}>Recheck pointer access</button>}
+        </div>}
         {cursorAgentStatus && <p className="mt-2 text-sm text-slate-300" role="status" aria-live="polite">{cursorAgentStatus}</p>}
       </SettingsCard>
     </div>
@@ -956,12 +980,12 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       </SettingsCard>
       <SettingsCard title="Recording" description="Choose when dictation stops and how long it can record.">
         <ToggleField label="Stop after a pause" hint="Automatically transcribes when speech ends; turn off for manual stop only." checked={speechSettings.autoStop} onChange={(value) => updateSpeechSettings({ autoStop: value }, 'Automatic pause detection')} />
-        <Field label={`Pause sensitivity · ${(speechSettings.pauseDurationMs / 1_000).toFixed(2)}s`} hint="Longer values are better when you pause while thinking.">
+        <Field label={`Pause sensitivity · ${durationClock(speechSettings.pauseDurationMs)}`} hint="Longer values are better when you pause while thinking.">
           <input type="range" min={600} max={3000} step={50} value={speechSettings.pauseDurationMs} disabled={!speechSettings.autoStop} onChange={(event) => updateSpeechSettings({ pauseDurationMs: Number(event.target.value) }, 'Pause sensitivity')} />
         </Field>
         <Field label="Maximum recording" hint="Recording stops automatically after this amount of time.">
           <select value={speechSettings.maxRecordingSeconds} onChange={(event) => updateSpeechSettings({ maxRecordingSeconds: Number(event.target.value) }, 'Maximum recording length')}>
-            <option value={30}>30 seconds</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
+            <option value={30}>½ minute</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
           </select>
         </Field>
       </SettingsCard>
@@ -1028,13 +1052,17 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         </div>
       </SettingsCard>
       <SettingsCard title="Availability and recovery" description="Choose how long agents stay ready and whether they retry after an interruption.">
-        <Field label="Check-in interval" hint={runtimeHint('heartbeatSeconds', 'How often an active agent checks for more work, in seconds.')}><input type="number" min={5} max={1800} placeholder={runtimeFieldMixed('heartbeatSeconds') ? 'Varies' : undefined} value={runtimeFieldMixed('heartbeatSeconds') ? '' : activeRuntimeDraft.heartbeatSeconds} onChange={(event) => updateRuntimeDraft({ heartbeatSeconds: Number(event.target.value) })} /></Field>
-        <Field label="Stop after inactivity" hint={runtimeHint('idleTimeoutSeconds', 'How many seconds an inactive agent waits before stopping.')}><input type="number" min={5} max={1800} placeholder={runtimeFieldMixed('idleTimeoutSeconds') ? 'Varies' : undefined} value={runtimeFieldMixed('idleTimeoutSeconds') ? '' : activeRuntimeDraft.idleTimeoutSeconds} onChange={(event) => updateRuntimeDraft({ idleTimeoutSeconds: Number(event.target.value) })} /></Field>
+        <Field label="Check-in interval · minutes" hint={runtimeHint('heartbeatSeconds', 'How often to check for work. Enter 5 for five minutes or 0:30 for half a minute.')}>
+          <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.heartbeatSeconds} min={0.25} mixed={runtimeFieldMixed('heartbeatSeconds')} onChange={heartbeatSeconds => updateRuntimeDraft({ heartbeatSeconds })} />
+        </Field>
+        <Field label="Stop after inactivity · minutes" hint={runtimeHint('idleTimeoutSeconds', 'How long to wait before stopping. Use minutes or m:ss, up to 30 minutes.')}>
+          <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.idleTimeoutSeconds} min={1} mixed={runtimeFieldMixed('idleTimeoutSeconds')} onChange={idleTimeoutSeconds => updateRuntimeDraft({ idleTimeoutSeconds })} />
+        </Field>
         <ToggleField label="Stay ready between tasks" hint={runtimeHint('continuous', 'Keeps the agent available for ongoing work.')} mixed={runtimeFieldMixed('continuous')} checked={activeRuntimeDraft.continuous} onChange={(continuous) => updateRuntimeDraft({ continuous })} />
         <ToggleField label="Automatic recovery" hint={runtimeHint('recoveryMode', 'Tries again after a temporary interruption.')} mixed={runtimeFieldMixed('recoveryMode')} checked={activeRuntimeDraft.recoveryMode} onChange={(recoveryMode) => updateRuntimeDraft({ recoveryMode })} />
       </SettingsCard>
       <SettingsCard title="Work preferences" description="Set the starting preferences for future requests.">
-        <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: Number(event.target.value) })} /></Field>
+        <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') || !Number.isFinite(activeRuntimeDraft.timeoutMinutes) ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: event.target.valueAsNumber })} /></Field>
         <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
         <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
         <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
@@ -1064,8 +1092,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           <div><span>Pending pairing requests</span><strong>{channelDeliveryStatus?.telegram.pairing.pendingCount ?? 'Not checked'}</strong></div>
           <div><span>ClawTalk bot</span><strong>{channelDeliveryStatus?.clawTalk.botConnected || 'Not checked'}</strong></div>
           <div><span>ClawTalk WebSocket</span><strong>{channelDeliveryStatus?.clawTalk.websocketServer || 'Not checked'}</strong></div>
-          <div><span>Last inbound observed</span><strong>{channelDeliveryStatus?.activity.lastInboundObservedAt ? new Date(channelDeliveryStatus.activity.lastInboundObservedAt).toLocaleString() : 'None observed'}</strong></div>
-          <div><span>Last outbound observed</span><strong>{channelDeliveryStatus?.activity.lastOutboundObservedAt ? new Date(channelDeliveryStatus.activity.lastOutboundObservedAt).toLocaleString() : 'None observed'}</strong></div>
+          <div><span>Last inbound observed</span><strong>{channelDeliveryStatus?.activity.lastInboundObservedAt ? new Date(channelDeliveryStatus.activity.lastInboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
+          <div><span>Last outbound observed</span><strong>{channelDeliveryStatus?.activity.lastOutboundObservedAt ? new Date(channelDeliveryStatus.activity.lastOutboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
           <div><span>Delivery receipts</span><strong>{channelDeliveryStatus ? 'Shown only when confirmed' : 'Not checked'}</strong></div>
         </div>
         {channelDeliveryStatus && <div className="dui-settings-metrics" aria-label="Configured channel reliability details" style={{ marginTop: '0.85rem' }}>
@@ -1074,13 +1102,13 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
               <span>{channel.label}</span>
               <strong>{channel.status.replace(/-/g, ' ')} · {channel.connectedAccounts}/{channel.configuredAccounts} connected</strong>
               <small>{[
-                channel.sendLimitedUntil ? `Telegram limited replies on at least one bot until ${new Date(channel.sendLimitedUntil).toLocaleString()}` : '',
+                channel.sendLimitedUntil ? `Telegram limited replies on at least one bot until ${new Date(channel.sendLimitedUntil).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
                 channel.recoveringAccounts ? `${channel.recoveringAccounts} recovering` : '',
                 channel.blockedAccounts ? `${channel.blockedAccounts} blocked` : '',
                 channel.activeRuns ? `${channel.activeRuns} active run${channel.activeRuns === 1 ? '' : 's'}` : '',
                 channel.issueCount ? `${channel.issueCount} reported issue${channel.issueCount === 1 ? '' : 's'}` : '',
                 `delivery: ${channel.deliveryEvidence.replace(/-/g, ' ')}`,
-                channel.lastProbeAt ? `checked ${new Date(channel.lastProbeAt).toLocaleString()}` : '',
+                channel.lastProbeAt ? `checked ${new Date(channel.lastProbeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
               ].filter(Boolean).join(' · ')}</small>
             </div>)
             : <div><span>Configured channels</span><strong>None found</strong><small>Connect a channel in Plugins, then check again.</small></div>}
@@ -1088,7 +1116,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <p className="text-sm text-slate-400">Pending pairing requests are not listed because OpenClaw’s list command can prune expired requests. Account names, targets, message bodies, secrets, and diagnostic text never appear here. Activity is local observation; only an explicit provider confirmation is labeled as a receipt.</p>
         <div className="dui-settings-actions">
           <button type="button" className="is-primary" onClick={() => void refreshChannelDeliveryStatus()} disabled={channelDeliveryLoading}>{channelDeliveryLoading ? 'Checking channels…' : 'Check channel status'}</button>
-          {channelDeliveryStatus?.checkedAt && <span className="text-xs text-slate-400">Checked {new Date(channelDeliveryStatus.checkedAt).toLocaleString()}</span>}
+          {channelDeliveryStatus?.checkedAt && <span className="text-xs text-slate-400">Checked {new Date(channelDeliveryStatus.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
         </div>
         {channelDeliveryError && <p role="alert" style={{ color: '#fbbf24', margin: '0.7rem 0 0', fontSize: '0.82rem' }}>{channelDeliveryError}</p>}
       </SettingsCard>
@@ -1278,7 +1306,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <p className="text-sm text-slate-300">Automatic backups run weekly when no agent is active. Automnia keeps the two newest verified snapshots; backups run in the background and wait rather than slow active work. Runtime snapshots can contain local credentials, so keep the backup folder private; copies are not separately encrypted.</p>
         <div className="dui-settings-metrics">
           <div><span>Backup status</span><strong>{runtimeBackupStatus?.state === 'running' ? 'In progress' : runtimeBackupStatus?.state === 'failed' ? 'Needs attention' : runtimeBackupStatus?.state === 'deferred' ? 'Waiting for idle' : 'Ready'}</strong></div>
-          <div><span>Last verified backup</span><strong>{runtimeBackupStatus?.lastBackupAt ? new Date(runtimeBackupStatus.lastBackupAt).toLocaleString() : 'Not created yet'}</strong></div>
+          <div><span>Last verified backup</span><strong>{runtimeBackupStatus?.lastBackupAt ? new Date(runtimeBackupStatus.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not created yet'}</strong></div>
           <div><span>Automatic retention</span><strong>{runtimeBackupStatus?.automatic.retention || 2} copies</strong></div>
         </div>
         {runtimeBackupStatus?.message && <p role="status" className="text-sm text-slate-300">{runtimeBackupStatus.message}{runtimeBackupStatus.state === 'running' && runtimeBackupStatus.progress?.total ? ` (${runtimeBackupStatus.progress.completed}/${runtimeBackupStatus.progress.total} files)` : ''}</p>}

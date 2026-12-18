@@ -2,6 +2,7 @@ import type { AgentTurnAttachment, FastModeDefault, ThinkingLevel } from '../typ
 import type { CommandConsoleQueuedFollowup } from './commandConsoleState'
 
 export type PromptRunOptions = {
+  retryableText?: boolean
   displayPrompt?: string
   userTurnId?: string
   responseId?: string

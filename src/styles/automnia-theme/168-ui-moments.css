@@ -50,19 +50,16 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-ui-revision="settings-v2"] .dui-sett
 html.dui-pro-overhaul .dy-chat-user-icon[data-moment-copy="copied"] svg {
   animation: automnia-moment-copy 240ms ease-out;
 }
-html.dui-pro-overhaul .dy-chat-parallel-toggle__thumb {
-  transition: transform 280ms cubic-bezier(.2, .8, .2, 1), background-color 180ms ease;
-}
 @keyframes automnia-moment-copy {
   from { opacity: .35; transform: scale(.7); }
   to { opacity: 1; transform: scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.dui-pro-overhaul :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button, .dy-chat-parallel-toggle__thumb) { transition: none !important; }
+  html.dui-pro-overhaul :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button) { transition: none !important; }
   html.dui-pro-overhaul .dui-settings-field input[type="range"]::-webkit-slider-thumb { transition: none !important; }
   html.dui-pro-overhaul .dy-chat-user-icon[data-moment-copy="copied"] svg { animation: none !important; }
 }
-html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button, .dy-chat-parallel-toggle__thumb) { transition: none !important; }
+html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dui-settings-toggle[data-moment-switch] i, .dui-settings-toggle[data-moment-switch] i::before, .dui-settings-toggle[data-moment-switch] i::after, .dui-settings-segmented button) { transition: none !important; }
 html.dui-pro-overhaul[data-dui-motion="reduced"] .dui-settings-field input[type="range"]::-webkit-slider-thumb { transition: none !important; }
 html.dui-pro-overhaul[data-dui-motion="reduced"] .dy-chat-user-icon[data-moment-copy="copied"] svg { animation: none !important; }

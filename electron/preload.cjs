@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('automniaDesktop', {
   },
   showNotificationWindow: () => ipcRenderer.send('automnia:show-notification-window'),
   requestMicrophoneAccess: () => ipcRenderer.invoke('automnia:microphone-request'),
+  openCameraSettings: () => ipcRenderer.invoke('automnia:camera-settings'),
+  openPointerSettings: () => ipcRenderer.invoke('automnia:pointer-settings'),
   openMicrophoneSettings: () => ipcRenderer.invoke('automnia:microphone-settings'),
   getPathForFile: (file) => {
     if (!file) return ''

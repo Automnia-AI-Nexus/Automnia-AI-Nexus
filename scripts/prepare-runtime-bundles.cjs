@@ -3,7 +3,7 @@ const crypto = require('node:crypto')
 const fs = require('node:fs')
 const https = require('node:https')
 const path = require('node:path')
-const { runtimeLayout } = require('../electron/runtime-layout.cjs')
+const { runtimeLayout, usableRuntimeFile } = require('../electron/runtime-layout.cjs')
 
 const root = path.resolve(__dirname, '..')
 const bundleRoot = path.join(root, '.cache', 'runtime-bundles')
@@ -174,11 +174,7 @@ function expandArchive(archivePath, destination) {
 }
 
 function executableExists(filePath) {
-  try {
-    return fs.statSync(filePath).isFile()
-  } catch {
-    return false
-  }
+  return usableRuntimeFile(filePath)
 }
 
 function nodeBinFor(dir) {

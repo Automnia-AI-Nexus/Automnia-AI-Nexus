@@ -1,3 +1,4 @@
+import { runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
 import { selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
@@ -547,7 +548,7 @@ function missionLaneTask(agent: OpenClawAgent, mission: MissionDraft, index: num
 }
 
 function agentCanSpecialize(agent: OpenClawAgent, mission: MissionDraft): boolean {
-  return Boolean(agent.mds.capabilities[mission.missionType])
+  return Boolean(agent.mds?.capabilities?.[mission.missionType])
 }
 
 function selectMissionAgentsForDraft(agents: OpenClawAgent[], partyIds: string[], mission: MissionDraft): OpenClawAgent[] {
@@ -702,7 +703,8 @@ interface NexusState extends NexusAgentConfigState, NexusMissionState, NexusUiSt
 
   updateMissionDraft: (patch: Partial<MissionDraft>) => void
   syncMissionProjection: () => Promise<void>
-  deployMission: () => void
+  deployMission: (team?: { ids: string[]; draft: MissionDraft; cadence: number; cycles?: number; firstRunAt?: string }) => void
+  sendTeamChat: (ids: string[], choice: TeamChoice, prompt: string, attachments: AgentTurnAttachment[], turn: string, display: string, onStart?: () => void) => Promise<void>
   steerMission: () => void
   stopMission: () => void
   sendPromptToAgent: (agentId: string, prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string, onAdmitted?: () => void, admissionSignal?: AbortSignal) => Promise<void>
@@ -1172,7 +1174,7 @@ export const useNexusStore = create<NexusState>()(
 
       const summarizeFail = (raw: string) => {
         const t = normalizeGatewayUnavailable(strip(raw)); if (!t) return null
-        if (hasDockerFail(t)) return ['Runtime sandbox failed: Docker image/runtime is not ready.', 'Auto-retry switched this agent to sandbox mode off.', 'Agent Settings -> Execution Policy -> Sandbox Mode: off'].join('\n')
+        if (hasDockerFail(t)) return ['Runtime sandbox failed: Docker image/runtime is not ready.', 'Start Docker and check the image in Agent Settings → Execution Policy, then retry.'].join('\n')
         if (hasGwClosed(t)) return ['Gateway connection dropped.', 'Restart OpenClaw gateway and retry.', 'Tip: openclaw gateway --allow-unconfigured'].join('\n')
         return null
       }
@@ -1277,7 +1279,7 @@ export const useNexusStore = create<NexusState>()(
         return deniedCapability && toolSurface
       }
       const recordResponse = (
-        turn: Pick<AgentResponse, 'id' | 'userTurnId' | 'sessionKey'>,
+        turn: Pick<AgentResponse, 'id' | 'userTurnId' | 'sessionKey' | 'retryableText'>,
         aid: string,
         prompt: string,
         response: string,
@@ -1450,9 +1452,10 @@ export const useNexusStore = create<NexusState>()(
             if (result.status === 404) return { ok: true }
             return { ok: false, message: apiErrorMessage(result.error) || `Runtime preflight failed for ${aid}` }
           }
-          return { ok: true, message: result.data.message }
+          const blocker = result.data.checks?.find(check => check.ok === false && check.severity === 'error')
+          return blocker ? { ok: false, message: blocker.message || 'Check the agent runtime and workspace.' } : { ok: true, message: result.data.message }
         } catch {
-          return { ok: true }
+          return { ok: false, message: 'Could not verify the agent runtime. Check the connection and retry.' }
         }
       }
 
@@ -1688,6 +1691,7 @@ export const useNexusStore = create<NexusState>()(
       }
 
       /* ---- agent prompt runner ---- */
+      const runningTeams = new Set<{ ids: string[]; stopped: boolean }>()
       const runAgentPrompt = async (aid: string, prompt: string, options: PromptRunOptions = {}) => {
         const trimmed = prompt.trim(); if (!trimmed) return
         const runSessionGeneration = commandConsoleSessionGeneration
@@ -1695,7 +1699,7 @@ export const useNexusStore = create<NexusState>()(
         const liveResponseId = options.responseId || crypto.randomUUID()
         // Buffered responses and setup failures must replace the same queued
         // row as streaming responses, including its Nuance/Cursor correlation.
-        const turnIdentity = { id: liveResponseId, userTurnId: options.userTurnId, sessionKey: options.sessionKey }
+        const turnIdentity = { id: liveResponseId, retryableText: options.retryableText, userTurnId: options.userTurnId, sessionKey: options.sessionKey }
         setAgentBusy(aid, true)
         let turnSucceeded = false
         try {
@@ -1835,7 +1839,7 @@ export const useNexusStore = create<NexusState>()(
               isRuntimeNoticeTransport(liveTransport)
             )
             const next: AgentResponse = {
-              id: liveResponseId,
+              ...turnIdentity,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -1944,7 +1948,7 @@ export const useNexusStore = create<NexusState>()(
             const responseModelId = liveResponseModelId || existing?.modelId || s.agents.find((entry) => entry.id === aid)?.model?.primary?.trim() || undefined
             const finalFailureKind = existing?.failureKind || failureKind
             const next: AgentResponse = {
-              id: liveResponseId,
+              ...turnIdentity,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -2324,11 +2328,7 @@ export const useNexusStore = create<NexusState>()(
               refresh: true,
             })
           } else {
-          let preflight = await preflightAgentRuntime(aid)
-          if (!preflight.ok && /docker|sandbox/i.test(preflight.message || '')) {
-            await saveAgentConfig(aid, { sandbox: { mode: 'off', scope: 'agent', workspaceAccess: 'rw' } }, { timeoutMs: 20_000 })
-            preflight = await preflightAgentRuntime(aid)
-          }
+          const preflight = await preflightAgentRuntime(aid)
           if (!preflight.ok) {
             const diagnostic = preflight.message
               ? `${preflight.message}`
@@ -2338,7 +2338,7 @@ export const useNexusStore = create<NexusState>()(
               `Reason: ${diagnostic}`,
               `Agent: ${aid}`,
               `Check settings: Agent Editor → Execution Policy → Sandbox, Workspace, Runtime.`,
-              `Tip: Disable sandbox for agents without Docker; verify workspace path exists on disk.`,
+              `Check that the workspace exists and the configured sandbox runtime is running.`,
             ].join('\n')
             recordResponse(turnIdentity, aid, visiblePrompt, output, false, Date.now() - start, agent?.model?.primary, {
               failureKind: inferFailureKind(output),
@@ -2360,12 +2360,6 @@ export const useNexusStore = create<NexusState>()(
           const errTxt = `${payload.stderr || ''} ${payload.stdout || ''}`.toLowerCase()
           if (!payload.ok && errTxt.includes("too many arguments for 'agent'")) {
             turn = await post(`"${outboundMessage.replace(/"/g, '\\"')}"`, preferOpenClawRuntime)
-            payload = turn.payload
-          }
-          const dockerTxt = `${payload.stderr || ''}\n${payload.stdout || ''}`
-          if (!payload.ok && hasDockerFail(dockerTxt)) {
-            await saveAgentConfig(aid, { sandbox: { mode: 'off', scope: 'agent', workspaceAccess: 'rw' } }, { timeoutMs: 20_000 })
-            turn = await post(outboundMessage, preferOpenClawRuntime)
             payload = turn.payload
           }
           if (!preferOpenClawRuntime && payload.ok !== false && isDirectToolAccessDenial(extractOutput(payload))) {
@@ -2957,7 +2951,7 @@ export const useNexusStore = create<NexusState>()(
               if (!incoming.length) return s
               const incomingIds = new Set(incoming.map((a) => a.id))
               const nextAgents = [...incoming, ...s.agents.filter((a) => !incomingIds.has(a.id) && !isRetiredAgentId(a.id))]
-              const ops = { ...s.operationStates }; for (const a of incoming) { if (!ops[a.id]) ops[a.id] = makeDormantState(a.id, a.heartbeat.tickIntervalMs) }
+              const ops = { ...s.operationStates }; for (const a of incoming) { if (!ops[a.id]) ops[a.id] = makeDormantState(a.id, a.heartbeat?.tickIntervalMs || 300000) }
               const nextSel = s.selectedAgentIds.filter((id) => nextAgents.some((a) => a.id === id))
               const nextId = s.selectedAgentId && nextAgents.some((a) => a.id === s.selectedAgentId) ? s.selectedAgentId : (nextSel[0] || null)
               return { agents: nextAgents, selectedAgentIds: nextId && !nextSel.includes(nextId) ? [nextId, ...nextSel] : nextSel, selectedAgentId: nextId, activePartyIds: s.activePartyIds.filter((id) => nextAgents.some((a) => a.id === id)), confirmedPartyIds: s.confirmedPartyIds.filter((id) => nextAgents.some((a) => a.id === id)), operationStates: ops }
@@ -3253,26 +3247,30 @@ export const useNexusStore = create<NexusState>()(
           }))
         },
 
-        deployMission: () => {
+        deployMission: (team) => {
           {
             const s = get()
             if (s.missionLaunchPending || s.activeMission?.status === 'running') return
-            const party = s.confirmedPartyIds.length ? s.confirmedPartyIds : s.activePartyIds
+            const party = team?.ids ?? (s.confirmedPartyIds.length ? s.confirmedPartyIds : s.activePartyIds)
+            const draft = team?.draft ?? s.missionDraft
             if (!party.length) return
-            const candidateAgents = selectMissionAgentsForDraft(s.agents, party, s.missionDraft)
-            if (!candidateAgents.length) {
+            const candidateAgents = selectMissionAgentsForDraft(s.agents, party, draft)
+            const changedTeam = team && (candidateAgents.length !== party.length || new Set(party).size !== party.length)
+            const occupied = team && candidateAgents.some(a =>
+              s.busyAgentIds.includes(a.id) || [...runningTeams].some(run => run.ids.includes(a.id)))
+            if (!candidateAgents.length || changedTeam || occupied) {
               set((st) => ({
                 missionFeed: [{
                   id: crypto.randomUUID(),
                   missionId: 'mission-draft',
                   timestamp: new Date().toISOString(),
                   type: 'mission' as const,
-                  message: `No eligible agents for ${s.missionDraft.collaborationMode} ${s.missionDraft.missionType} mission`,
+                  message: team ? 'The team has changed or is busy. Review the agents and try again.' : `No eligible agents for ${draft.collaborationMode} ${draft.missionType} mission`,
                 }, ...st.missionFeed].slice(0, MAX_FEED_EVENTS),
               }))
               return
             }
-            const readiness = MDSValidator.readinessReport(candidateAgents, s.missionDraft)
+            const readiness = MDSValidator.readinessReport(candidateAgents, draft)
             if (!readiness.ok) {
               set((st) => ({
                 missionFeed: [{
@@ -3295,7 +3293,6 @@ export const useNexusStore = create<NexusState>()(
             dispatchNextWorkerCycleFn = null
             refreshLoopDelegationsFn = null
 
-            const draft = s.missionDraft
             const backendMode =
               draft.durationMode === 'instant'
                 ? 'instant'
@@ -3304,9 +3301,9 @@ export const useNexusStore = create<NexusState>()(
                   : draft.durationMode === 'indefinite'
                     ? 'indefinite'
                     : draft.durationUnit
-            const cadenceSeconds = Math.max(
+            const cadenceSeconds = team?.cadence ?? Math.max(
               15,
-              Math.min(...candidateAgents.map((agent) => Math.max(15, Math.round((agent.heartbeat.tickIntervalMs || 300000) / 1000)))),
+              Math.min(...candidateAgents.map((agent) => Math.max(15, Math.round((agent.heartbeat?.tickIntervalMs || 300000) / 1000)))),
             )
             const readinessWarnings = readiness.issues.filter((issue) => issue.severity === 'warning')
             const requestId = crypto.randomUUID()
@@ -3336,9 +3333,13 @@ export const useNexusStore = create<NexusState>()(
                   complexity: draft.complexity,
                   riskTolerance: draft.riskTolerance,
                   cadenceSeconds,
+                  ...(team ? {
+                    coordinatedRounds: true, maxCycles: team.cycles, firstRunAt: team.firstRunAt,
+                    completionChecks: readiness.requiredEvidence.filter(check => check.required).map(check => check.label),
+                  } : {}),
                   agentCadenceSeconds: Object.fromEntries(candidateAgents.map((agent) => [
                     agent.id,
-                    Math.max(15, Math.round((agent.heartbeat.tickIntervalMs || 300000) / 1000)),
+                    team?.cadence ?? Math.max(15, Math.round((agent.heartbeat?.tickIntervalMs || 300000) / 1000)),
                   ])),
                 })
                 if (!result.ok) throw new Error(apiErrorMessage(result.error))
@@ -3419,6 +3420,42 @@ export const useNexusStore = create<NexusState>()(
           }))
         },
 
+        sendTeamChat: async (ids, choice, prompt, attachments, userTurnId, displayPrompt, onStart) => {
+          if (consoleClearPromise) await consoleClearPromise
+          const state = get()
+          const agents = [...new Set(ids)].map(id => state.agents.find(a => a.id === id && !isRetiredAgentId(id)))
+          if (agents.length < 2 || agents.some(a => !a)) throw new Error('The team changed. Review the recipients and send again.')
+          const members = teamMembers(agents as OpenClawAgent[], choice)
+          const scheduled = state.activeMission
+          if (state.missionLaunchPending || (scheduled?.status === 'running' && members.some(a => scheduled.selectedAgents.includes(a.id)))) {
+            throw new Error('These agents have a scheduled run. Stop it or choose another team.')
+          }
+          const issue = teamReadiness(members, choice, state.busyAgentIds)
+          if (issue) throw new Error(issue)
+          const team = { ids: members.map(a => a.id), stopped: false }
+          if ([...runningTeams].some(other => other.ids.some(id => team.ids.includes(id)))) throw new Error('A team run is still using these agents.')
+          const generation = commandConsoleSessionGeneration
+          runningTeams.add(team)
+          try {
+            onStart?.()
+            await runTeamChat(members, choice, prompt, async (agent, message, phase) => {
+              const current = get()
+              const available = current.agents.find(a => a.id === agent.id)
+              if (isRetiredAgentId(agent.id) || !available || current.busyAgentIds.includes(agent.id)
+                || (choice.mode === 'specialist' && !available.mds?.capabilities?.[choice.capability])
+                || (choice.mode === 'hierarchical' && phase !== 'work' && !available.mds?.capabilities?.orchestration)) {
+                throw new Error(agent.name + ' is no longer available for this handoff.')
+              }
+              const result = await runAgentPrompt(agent.id, message, {
+                userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id),
+                forceOpenClawRuntime: true, includeRecentContext: false, contextAgentIds: team.ids,
+                freshSession: phase !== 'review' && /^\s*\/new\b/i.test(prompt),
+              })
+              if (result && 'cancelled' in result && result.cancelled) team.stopped = true
+              return result
+            }, () => team.stopped || generation !== commandConsoleSessionGeneration, directedAssignmentForAgent)
+          } finally { runningTeams.delete(team) }
+        },
         sendPromptToAgent: async (aid, prompt, attachments, userTurnId, displayPrompt, onAdmitted, admissionSignal) => {
           if (consoleClearPromise) await consoleClearPromise
           admissionSignal?.throwIfAborted()
@@ -3433,6 +3470,7 @@ export const useNexusStore = create<NexusState>()(
             .filter((id) => !isRetiredAgentId(id) && state.agents.some((entry) => entry.id === id))
           const contextAgentIds = partyIds.includes(aid) ? partyIds : [aid]
           const options: PromptRunOptions = {
+            retryableText: !onAdmitted && !attachments?.length && (!displayPrompt || displayPrompt.trim() === normalized) && !normalized.startsWith('/'),
             displayPrompt: displayPrompt?.trim() || normalized,
             userTurnId,
             includeRecentContext: true,
@@ -3615,6 +3653,9 @@ export const useNexusStore = create<NexusState>()(
           const targets = (agentIds?.length ? agentIds : get().busyAgentIds)
             .map((id) => id.trim())
             .filter((id) => id && get().busyAgentIds.includes(id))
+          for (const team of runningTeams) {
+            if (!agentIds?.length || agentIds.some(id => team.ids.includes(id))) team.stopped = true
+          }
           const stopped = abortActiveAgentTurns(targets)
           if (stopped > 0) {
             const uniqueTargets = [...new Set(targets)]
@@ -3868,7 +3909,7 @@ export const useNexusStore = create<NexusState>()(
           )
           const xpGain = alreadyKnown ? 0 : Math.max(0, Math.round(skill.xpValue || 250))
           const oldLevel = agent?.level ?? 1
-          const prevOp = s.operationStates[aid] ?? makeDormantState(aid, agent?.heartbeat.tickIntervalMs ?? 3000)
+          const prevOp = s.operationStates[aid] ?? makeDormantState(aid, agent?.heartbeat?.tickIntervalMs ?? 3000)
           const learnedAt = new Date().toISOString()
           const nextAgents = updateAgentInList(s.agents, aid, (a) => {
             const leveled = applyLevelGrowth(a, a.performance.xp + xpGain)

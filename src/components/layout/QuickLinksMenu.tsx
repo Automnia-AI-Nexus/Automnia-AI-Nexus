@@ -5,6 +5,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { animated, useSpring } from '@react-spring/web'
 import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
 import { useFilter } from '@react-aria/i18n'
+import './quick-glass.css'
 import { quickLinksPosition } from './quickLinksPosition'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 
@@ -140,7 +141,7 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       role="dialog"
       aria-label="Quick links"
       style={{ ...entrance, ...(placement === 'anchored' && anchorPosition ? anchorPosition : {}) }}
-      className="fixed right-4 top-20 z-[9999] flex max-h-[min(70dvh,34rem)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1b1e21] shadow-2xl shadow-black/50"
+      className="au-glass-menu fixed right-4 top-20 z-[9999] flex max-h-[min(70dvh,34rem)] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1b1e21] shadow-2xl shadow-black/50"
       onKeyDown={(event) => {
         if (event.key !== 'Tab' || (clear.current && (event.shiftKey ? event.target === clear.current : event.target === input.current))) return
         event.preventDefault()

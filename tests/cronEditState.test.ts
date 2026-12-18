@@ -38,3 +38,11 @@ test('command payloads stay intact when editing a schedule', () => {
   assert.equal(result.error, '')
   assert.deepEqual(result.patch, { scheduleKind: 'every', schedule: '1h' })
 })
+
+test('interval editor accepts minutes and clocks without resetting an unchanged legacy anchor', () => {
+  const old = { ...job, scheduleLabel: 'Every 90 seconds' }
+  assert.deepEqual(buildCronEditPatch(old, { ...draft, name: 'Renamed', schedule: '1:30' }).patch, { name: 'Renamed' })
+  assert.equal(buildCronEditPatch(job, { ...draft, schedule: '5' }).patch.schedule, '5m')
+  assert.equal(buildCronEditPatch(job, { ...draft, schedule: '0:45' }).patch.schedule, '45s')
+  assert.ok(buildCronEditPatch(job, { ...draft, schedule: '0:74' }).error)
+})
