@@ -1277,6 +1277,7 @@ export const useNexusStore = create<NexusState>()(
         return deniedCapability && toolSurface
       }
       const recordResponse = (
+        turn: Pick<AgentResponse, 'id' | 'userTurnId' | 'sessionKey'>,
         aid: string,
         prompt: string,
         response: string,
@@ -1303,8 +1304,8 @@ export const useNexusStore = create<NexusState>()(
           const prev = s.operationStates[aid] ?? makeDormantState(aid, 3000)
           const responseModelId = modelId.trim() || s.agents.find((entry) => entry.id === aid)?.model?.primary?.trim() || undefined
           return {
-            agentResponses: [{
-              id: crypto.randomUUID(),
+            agentResponses: upsertCommandConsoleResponse(s, {
+              ...turn,
               ...(missionId ? { missionId } : {}),
               agentId: aid,
               prompt,
@@ -1326,7 +1327,7 @@ export const useNexusStore = create<NexusState>()(
               completedAt: meta.completedAt || ts,
               ...(meta.firstTokenAt ? { firstTokenAt: meta.firstTokenAt } : {}),
               tokenCountEstimate: meta.tokenCountEstimate || estimateTokenCount(response),
-            }, ...s.agentResponses].slice(0, MAX_COMMAND_CONSOLE_RESPONSES),
+            }).agentResponses,
             missionFeed: [fe, ...s.missionFeed].slice(0, MAX_FEED_EVENTS),
             operationStates: { ...s.operationStates, [aid]: { ...prev, heartbeatStatus: ok ? 'active' as const : prev.heartbeatStatus, currentPhase: ok ? 'Responded' : 'Error', logStream: [`${ok ? 'OK' : 'ERR'} ${new Date(ts).toLocaleTimeString()} ${response.slice(0, 180)}`, ...prev.logStream].slice(0, 28), uptimeMs: prev.uptimeMs + 1000 } },
           }
@@ -1692,6 +1693,9 @@ export const useNexusStore = create<NexusState>()(
         const runSessionGeneration = commandConsoleSessionGeneration
         if (get().busyAgentIds.includes(aid)) return
         const liveResponseId = options.responseId || crypto.randomUUID()
+        // Buffered responses and setup failures must replace the same queued
+        // row as streaming responses, including its Nuance/Cursor correlation.
+        const turnIdentity = { id: liveResponseId, userTurnId: options.userTurnId, sessionKey: options.sessionKey }
         setAgentBusy(aid, true)
         let turnSucceeded = false
         try {
@@ -1739,7 +1743,7 @@ export const useNexusStore = create<NexusState>()(
           stopWorkingStatus(aid)
           setAgentBusy(aid, false)
           const output = 'Agent turn could not start because local runtime setup failed. Review runtime status, then retry.'
-          recordResponse(aid, trimmed, output, false, Date.now() - start, get().agents.find((entry) => entry.id === aid)?.model?.primary, {
+          recordResponse(turnIdentity, aid, trimmed, output, false, Date.now() - start, get().agents.find((entry) => entry.id === aid)?.model?.primary, {
             failureKind: 'unknown',
             transport: 'control-center-client',
             queuedAt,
@@ -2336,7 +2340,7 @@ export const useNexusStore = create<NexusState>()(
               `Check settings: Agent Editor → Execution Policy → Sandbox, Workspace, Runtime.`,
               `Tip: Disable sandbox for agents without Docker; verify workspace path exists on disk.`,
             ].join('\n')
-            recordResponse(aid, visiblePrompt, output, false, Date.now() - start, agent?.model?.primary, {
+            recordResponse(turnIdentity, aid, visiblePrompt, output, false, Date.now() - start, agent?.model?.primary, {
               failureKind: inferFailureKind(output),
               transport: 'preflight',
               queuedAt,
@@ -2396,7 +2400,7 @@ export const useNexusStore = create<NexusState>()(
             finalizeLiveResponse(output, ok, Date.now() - start, payload.failureKind)
           } else {
             const failureKind = typeof payload.failureKind === 'string' ? payload.failureKind : (!ok ? inferFailureKind(output) : undefined)
-            recordResponse(aid, visiblePrompt, output, ok, Date.now() - start, modelIdFromTurnPayload(payload) || agent?.model?.primary, {
+            recordResponse(turnIdentity, aid, visiblePrompt, output, ok, Date.now() - start, modelIdFromTurnPayload(payload) || agent?.model?.primary, {
               failureKind,
               transport: transportFromTurnPayload(payload) || 'buffered-http',
               buffered: bufferedFromTurnPayload(payload),
@@ -2465,6 +2469,7 @@ export const useNexusStore = create<NexusState>()(
             finalizeLiveResponse(streamFailureText(liveResponseText, output, liveActivityEvents), false, Date.now() - start, cancelledByOperator ? 'aborted' : inferFailureKind(output, timedOut))
           } else {
             recordResponse(
+              turnIdentity,
               aid,
               visiblePrompt,
               output,
@@ -2535,7 +2540,7 @@ export const useNexusStore = create<NexusState>()(
                 ? { ...entry, response: output, ok: false, streaming: false, failureKind: 'unknown', completedAt }
                 : entry) }))
             } else {
-              recordResponse(aid, trimmed, output, false, 0, '', { failureKind: 'unknown', transport: 'control-center-client' })
+              recordResponse(turnIdentity, aid, trimmed, output, false, 0, '', { failureKind: 'unknown', transport: 'control-center-client' })
             }
           }
           console.error('Agent turn setup failed', error)

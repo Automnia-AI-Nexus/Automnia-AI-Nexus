@@ -72,7 +72,7 @@ function renderLive(data) {
     for (const item of data.reviews) {
       const row = document.createElement('div')
       const text = document.createElement('p')
-      text.textContent = item.name + ' · ' + item.task
+      text.textContent = item.name + (item.id ? ' (' + item.id + ')' : '') + ' · ' + item.task
       row.append(text)
       for (const action of ['decline', 'approve']) {
         const button = document.createElement('button')

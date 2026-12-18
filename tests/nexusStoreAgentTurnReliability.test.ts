@@ -97,3 +97,80 @@ test('a completed Gateway stream leaves the agent response finalized and ready f
   assert.equal(completedTurn.sessionKey, 'agent:alpha:main')
   assert.equal(useNexusStore.getState().busyAgentIds.includes(agentId), false)
 })
+
+test('a setup failure settles the original queued Agent Chat turn instead of leaving it released', async t => {
+  const state = useNexusStore.getState()
+  const id = state.agents[0].id
+  const turn = crypto.randomUUID()
+  const before = fetchCalls.length
+  const { WorkerTeam } = await import('../src/components/nuance/worker')
+  const team = new WorkerTeam({
+    coordinator: id, ids: [], store: useNexusStore, modelTools: true,
+    share: true, followChat: false, fullAccess: async () => true, review() {}, progress() {},
+  }, () => {})
+  t.after(() => {
+    team.close()
+    useNexusStore.setState({ busyAgentIds: state.busyAgentIds, agentResponses: state.agentResponses })
+  })
+  team.start()
+  useNexusStore.setState({ busyAgentIds: [id] })
+  await team.run('ask_model', JSON.stringify({ task: 'Prepare briefing ' + turn }))
+  const queued = useNexusStore.getState().agentResponses.find(r => r.prompt.includes(turn))
+  assert.ok(queued?.userTurnId)
+  assert.equal(queued.transport, 'command-console-queue')
+  // Simulate a synchronous failure before the first live progress event.
+  t.mock.method(globalThis, 'setInterval', () => { throw new Error('Working status unavailable') }, { times: 1 })
+  useNexusStore.setState({ busyAgentIds: [] })
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { unsubscribe(); reject(new Error('Queue did not drain')) }, 4000)
+    const unsubscribe = useNexusStore.subscribe(next => {
+      if (next.agentResponses.some(r => r.prompt.includes(turn) && !r.ok && !r.streaming)) {
+        unsubscribe()
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+  })
+  const completed = useNexusStore.getState().agentResponses.filter(r => r.prompt.includes(turn))
+  assert.equal(completed.length, 1)
+  assert.equal(completed[0].id, queued.id)
+  assert.equal(completed[0].userTurnId, queued.userTurnId)
+  assert.equal(completed[0].ok, false)
+  const status = await team.run('get_task_status', JSON.stringify({ agent: id }))
+  assert.ok('state' in status && status.state === 'Stopped or failed')
+  assert.equal(fetchCalls.length, before)
+})
+
+test('Cursor Live can restart after a failed call in the same popup but never after dismissal', async t => {
+  const { CursorLive } = await import('../src/components/nuance/cursorLive')
+  const { NuanceCall } = await import('../src/components/nuance/live')
+  const globals = { AudioContext: globalThis.AudioContext, Audio: globalThis.Audio, document: globalThis.document }
+  const original = window.automniaDesktop
+  t.after(() => {
+    Object.assign(globalThis, globals)
+    Object.assign(window, { automniaDesktop: original })
+  })
+  Object.assign(globalThis, {
+    AudioContext: class {
+      createMediaStreamDestination() { return {} }
+      createConstantSource() { return { offset: {}, connect() {}, start() {} } }
+    },
+    Audio: class {},
+    document: { createElement: () => ({}) },
+  })
+  Object.assign(window, { automniaDesktop: { nuance: {}, quickAgentRuntime: { live() {} } } })
+  let attempts = 0
+  t.mock.method(NuanceCall.prototype, 'start', async function (this: { view: { ready(): void; ended(message: string): void } }) {
+    if (++attempts === 1) this.view.ended('Simulated disconnect')
+    else this.view.ready()
+  })
+  t.mock.method(NuanceCall.prototype, 'close', () => {})
+  const cursor = new CursorLive()
+  const settings = { agentId: useNexusStore.getState().agents[0].id, enabled: true, nuanceMode: 'voice' as const, includeClipboard: false }
+  await assert.rejects(cursor.open(12, settings), /Simulated disconnect/)
+  const restarted = await cursor.open(12, settings)
+  assert.equal(await cursor.open(12, settings), restarted)
+  await cursor.control({ session: 12, action: 'close' }, settings)
+  await assert.rejects(cursor.open(12, settings), /Reopen Cursor Agent/)
+  assert.equal(attempts, 2)
+})

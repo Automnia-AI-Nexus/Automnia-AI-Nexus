@@ -73,6 +73,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     function changed(e: Event) {
       if ((e as CustomEvent).detail === id) {
         stop()
+        setSending(false)
         setPhase('idle')
         setStatus('Settings changed. Reconnect to continue.')
       }
@@ -81,6 +82,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     function visibility() {
       if (document.hidden && call.current) {
         stop()
+        setSending(false)
         setPhase('idle')
         setStatus('Call ended when Automnia was hidden.')
       }
@@ -108,14 +110,16 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       setDraft('')
       setStatus('')
       field.current?.focus()
-    } catch { setStatus('Unable to send. Your draft is still here.') }
-    finally { setSending(false) }
+    } catch { if (call.current === current) setStatus('Unable to send. Your draft is still here.') }
+    finally { if (call.current === current) setSending(false) }
   }
 
   async function start() {
     if (!desktop || !profile || !idle || call.current) return
     const revision = ++generation.current
     setPhase('connecting')
+    setSending(false)
+    setSwitching(false)
     setStatus('Connecting…')
     setBlocked(false)
     setDevices({ microphone: false, camera: false })
@@ -125,7 +129,8 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     setReviews([])
     try {
       const { NuanceCall } = await import('./live')
-      if (revision !== generation.current || !video.current || !audio.current || document.hidden) {
+      if (revision !== generation.current) return
+      if (!video.current || !audio.current || document.hidden) {
         setPhase('idle')
         return
       }
@@ -143,8 +148,12 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
           progress: report => setReports(previous => [report, ...previous.filter(row => row.id !== report.id)]),
         } : undefined,
         video: video.current, audio: audio.current,
-        status: setStatus, caption: setCaption, soundBlocked: setBlocked,
-        hardware: (microphone, camera) => setDevices({ microphone, camera }),
+        status: message => { if (generation.current === revision) setStatus(message) },
+        caption: text => { if (generation.current === revision) setCaption(text) },
+        soundBlocked: value => { if (generation.current === revision) setBlocked(value) },
+        hardware: (microphone, camera) => {
+          if (generation.current === revision) setDevices({ microphone, camera })
+        },
         ready() {
           if (revision !== generation.current) return
           setPhase('live')
@@ -154,8 +163,10 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
         },
         ended(message) {
           if (revision !== generation.current) return
+          generation.current++
           call.current = null
           setPhase('idle')
+          setSending(false)
           setStatus(message)
           if (video.current) video.current.srcObject = null
           if (audio.current) audio.current.srcObject = null
@@ -164,6 +175,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       call.current = current
       await current.start(id, name)
     } catch {
+      if (revision !== generation.current) return
       call.current?.close()
       setStatus('Could not load the video call. Reopen this card and try again.')
       setPhase('idle')
@@ -171,10 +183,12 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   }
 
   async function toggle(device: 'microphone' | 'camera') {
+    const current = call.current
+    if (!current) return
     setSwitching(true)
-    try { await call.current?.toggle(device); setStatus('') }
-    catch { setStatus('Could not open the ' + device + '. Check system permissions.') }
-    finally { setSwitching(false) }
+    try { await current.toggle(device); if (current === call.current) setStatus('') }
+    catch { if (current === call.current) setStatus('Could not open the ' + device + '. Check system permissions.') }
+    finally { if (current === call.current) setSwitching(false) }
   }
 
   return <form className="nuance-panel" data-phase={phase} aria-label={'Nuance call with ' + name}
@@ -220,7 +234,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     </div>}
     {!!pending && <div ref={reviewBox} className="nuance-inbox">
       {reviews.map(proposal => <div key={proposal.id} className="nuance-review">
-        <strong>Review · {proposal.name}</strong>
+        <strong>Review · {proposal.name} ({proposal.id})</strong>
         <p>{proposal.task}</p>
         <div className="nuance-links">
           <button type="button" onClick={() => proposal.resolve(false)}>Decline</button>

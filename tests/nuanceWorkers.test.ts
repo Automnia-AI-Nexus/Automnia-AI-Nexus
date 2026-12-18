@@ -396,3 +396,220 @@ test('an initially empty team accepts the first recruit and rechecks removal aft
   assert.equal(rows[0].agentId, 'pilot')
   team.close()
 })
+
+test('following a chat without a turn ID never authorizes it for synthesis', async () => {
+  const { team, rows, update } = fixture()
+  team.start()
+  rows.push(row('mira', { streaming: false, response: 'unrelated conversation' }))
+  update()
+  const status = await team.run('workspace_status', '{}')
+  assert.ok('current' in status && !status.current?.resultAvailable)
+  await team.run('delegate_task', '{"agent":"elena","task":"Summarize","sources":["mira"]}')
+  assert.equal(rows.length, 1)
+  team.close()
+})
+
+test('status-only calls withhold workspace names, file paths and cached excerpts', async () => {
+  const { team, view, rows, update, assign } = fixture()
+  team.start()
+  Object.assign(view.store.getState().agents[1], { workspace: '/Users/Jean/Confidential' })
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, response: 'Confidential report' })
+  update()
+  view.share = false
+  for (const result of [await team.run('workspace_status', '{}'), await team.run('get_task_status', '{"agent":"elena"}'), await assign('elena')]) {
+    assert.doesNotMatch(JSON.stringify(result), /Confidential|"resultAvailable":true/)
+  }
+  team.close()
+})
+
+test('task retries do not return an unrelated chat reply or suppress edits to case-sensitive paths', async () => {
+  const { team, rows, update } = fixture()
+  team.start()
+  const send = (task: string) => team.run('delegate_task', JSON.stringify({ agent: 'elena', task }))
+  await send('Review Report.md')
+  Object.assign(rows[0], { streaming: false, response: 'Original review' })
+  rows.push(row('elena', { streaming: false, response: 'Unrelated message' }))
+  update()
+  assert.doesNotMatch(JSON.stringify(await send('Review Report.md')), /Unrelated message/)
+  assert.equal(rows.length, 2)
+  await send('Review report.md')
+  assert.equal(rows.length, 3)
+  team.close()
+})
+
+test('removal during review invalidates the approval even if the ID is reused', async () => {
+  const { team, view, rows, update, assign, reviews } = fixture()
+  view.fullAccess = async () => false
+  team.start()
+  const approval = assign('elena')
+  await delay(0)
+  const original = reviews[0]
+  const agents = view.store.getState().agents
+  agents.splice(1, 1)
+  update()
+  agents.push({ id: 'elena', name: 'Replacement', className: 'Other' })
+  update()
+  original.resolve(true)
+  await approval
+  assert.equal(rows.length, 0)
+  team.close()
+})
+
+test('a removed source cannot supply evidence to a pending review or a later agent with the same ID', async () => {
+  const { team, view, rows, update, assign, reviews } = fixture()
+  team.start()
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, response: 'Draft A' })
+  update()
+  view.fullAccess = async () => false
+  const pending = team.run('delegate_task', '{"agent":"marcus","task":"Check","sources":["elena"]}')
+  await delay(0)
+  const proposal = reviews[0]
+  const agents = view.store.getState().agents
+  agents.splice(1, 1)
+  update()
+  agents.push({ id: 'elena', name: 'Replacement', className: 'Other' })
+  update()
+  proposal.resolve(true)
+  await pending
+  assert.equal(rows.length, 1)
+  const result = await team.run('list_workers', '{}')
+  assert.ok('workers' in result && !result.workers.find(a => a.id === 'elena')?.resultAvailable)
+  team.close()
+})
+
+test('an admitted send that ends with no response releases the worker for another task', async () => {
+  const { team, view, assign, rows } = fixture()
+  const state = view.store.getState()
+  view.store.getState = () => state
+  const send = state.sendPromptToAgent
+  state.sendPromptToAgent = async (_id, _text, _files, _turn, _display, admit) => { admit() }
+  team.start()
+  await assign('elena')
+  state.sendPromptToAgent = send
+  await assign('elena')
+  assert.equal(rows.length, 1)
+  team.close()
+})
+
+test('a queued live message rejects if the call ends before it can be sent', async () => {
+  const call = Object.create(NuanceCall.prototype)
+  const published: object[] = []
+  Object.assign(call, {
+    ready: true, closing: false, outgoing: Promise.resolve(),
+    publish: async (event: object) => { published.push(event) },
+  })
+  const sending = call.send('Keep this draft')
+  call.closing = true
+  await assert.rejects(sending)
+  assert.deepEqual(published, [])
+})
+
+test('a second microphone click while permission is pending cannot create a leaked track', async () => {
+  const call = Object.create(NuanceCall.prototype)
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+  let starts = 0, stops = 0
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+    getUserMedia: async () => {
+      starts++
+      const track = { stop() { stops++ } }
+      return { getTracks: () => [track] }
+    },
+  } })
+  Object.assign(call, {
+    ready: true, grant: { microphone: true }, view: { hardware() {} },
+    ctx: { createMediaStreamSource: (mediaStream: object) => ({ mediaStream, connect() {}, disconnect() {} }) },
+  })
+  try {
+    await Promise.all([call.toggle('microphone'), call.toggle('microphone')])
+    await call.toggle('microphone')
+    assert.equal(starts, 1)
+    assert.equal(stops, 1)
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'mediaDevices', previous)
+    else Reflect.deleteProperty(navigator, 'mediaDevices')
+  }
+})
+
+test('an immediate failure is never acknowledged as a successful assignment', async () => {
+  const { team, view, assign, rows, update } = fixture()
+  const state = view.store.getState()
+  view.store.getState = () => state
+  state.sendPromptToAgent = async (agent, _, __, userTurnId, ___, admit) => {
+    rows.push(row(agent, { userTurnId, streaming: false, ok: false }))
+    update()
+    admit()
+  }
+  team.start()
+  const result = await assign('elena')
+  assert.ok('state' in result && result.state === 'Stopped or failed')
+  team.close()
+})
+
+test('large status overviews stay within the Nuance result limit and include every worker', async () => {
+  const { team, view, rows, update } = fixture()
+  view.allWorkers = true
+  team.start()
+  for (let i = 0; i < 510; i++) {
+    const id = 'writer-' + i
+    view.store.getState().agents.push({ id, name: 'Editorial writer ' + i, className: 'Assistant' })
+    rows.push(row(id, { streaming: false, response: 'Done' }))
+  }
+  update()
+  const ids: string[] = []
+  for (;;) {
+    const result = await team.run('get_task_status', ids.length ? JSON.stringify({ offset: ids.length }) : '{}')
+    assert.ok('updates' in result && JSON.stringify(result).length <= 24000)
+    ids.push(...result.updates.map(u => u.id))
+    if (!('nextOffset' in result) || result.nextOffset === undefined) break
+    assert.ok(result.updates.length && result.nextOffset === ids.length)
+  }
+  assert.deepEqual(ids, rows.map(r => r.agentId))
+  team.close()
+})
+
+test('one-time schedule reviews show the local date and the exact instant', async () => {
+  const { team, view, reviews } = fixture()
+  view.fullAccess = async () => false
+  view.schedule = async () => true
+  const schedule = '2099-12-31T23:30:00-08:00'
+  const pending = team.run('schedule_task', JSON.stringify({ agent: 'elena', task: 'Review plan', schedule }))
+  await delay(0)
+  const proposal = reviews[0]
+  proposal.resolve(false)
+  await pending
+  assert.ok(proposal.task.includes(new Date(schedule).toLocaleString()))
+  assert.ok(proposal.task.includes(new Date(schedule).toISOString()))
+  team.close()
+})
+
+test('event polling retries transient failures and interrupted bodies from the last good cursor', async t => {
+  const call = Object.create(NuanceCall.prototype)
+  const controller = new AbortController()
+  const urls: string[] = []
+  const ended: string[] = []
+  Object.assign(call, {
+    controller, path: 'https://example.invalid/call', grant: { token: 'example' },
+    finish: (message: string) => { ended.push(message); controller.abort() },
+  })
+  t.mock.method(globalThis, 'setTimeout', (callback: () => void) => queueMicrotask(callback))
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url)
+    if (urls.length === 1) return Response.json({ events: [{ id: 52, type: 'preparing' }] })
+    if (urls.length <= 4) return new Response(null, { status: 503 })
+    if (urls.length === 5) return new Response('{"events":')
+    return Response.json({ events: [{ id: 54, type: 'ended' }] })
+  })
+  await call.follow()
+  assert.deepEqual(ended, ['Call ended.'])
+  assert.deepEqual(urls.map(url => new URL(url).searchParams.get('after')), ['0', '52', '52', '52', '52', '52'])
+})
+
+test('Agent Chat command prefixes cannot bypass assignment validation', async () => {
+  const { team, rows } = fixture()
+  team.start()
+  await team.run('delegate_task', JSON.stringify({ agent: 'elena', task: 'Prompt: Prompt: /new review report' }))
+  assert.equal(rows.length, 0)
+  team.close()
+})

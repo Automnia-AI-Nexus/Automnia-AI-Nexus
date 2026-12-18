@@ -57,11 +57,13 @@ export class CursorLive {
   }
 
   open(session: number, settings: CursorAgentSettings): Promise<NuanceCall> {
-    if (session <= this.closedThrough || !settings.enabled || !settings.nuanceMode || settings.nuanceMode === 'chat') {
+    if (session < this.session || session <= this.closedThrough || !settings.enabled || !settings.nuanceMode || settings.nuanceMode === 'chat') {
       return Promise.reject(new Error('Reopen Cursor Agent to start Nuance.'))
     }
     if (this.session === session && this.connecting) return this.connecting
-    this.close()
+    // A failed or ended call can be restarted in the same open popup.
+    // Only a different popup or an explicit close retires the session.
+    if (session !== this.session) this.close()
     this.session = session
     this.update({ status: 'Connecting to Nuance…', connecting: true })
     const attempt = this.connect(session, settings)
@@ -104,7 +106,7 @@ export class CursorLive {
             update({ reviews: proposals.map(p => {
               const key = previous.get(p) || crypto.randomUUID()
               this.reviews.set(key, p)
-              return { key, name: p.name, task: p.task }
+              return { key, name: p.name, id: p.id, task: p.task }
             }) })
           },
         },
@@ -130,6 +132,7 @@ export class CursorLive {
           if (this.call !== call) return
           update({ ended: true, status })
           this.call = undefined
+          this.cancel = undefined
           this.connecting = undefined
           clearInterval(this.frames)
           this.reviews.clear()

@@ -128,8 +128,8 @@ const coordinator = {
     },
     {
       type: 'function', name: 'get_task_status',
-      description: 'Read verified progress and replies. Omit agent for a team overview.',
-      parameters: { type: 'object', properties: { agent: { type: 'string' } }, additionalProperties: false },
+      description: 'Read verified progress and replies. Omit agent for a team overview. Continue the overview at nextOffset when returned.',
+      parameters: { type: 'object', properties: { agent: { type: 'string' }, offset: { type: 'integer' } }, additionalProperties: false },
     },
   ],
 }
@@ -184,6 +184,11 @@ async function requestToken(apiKey, body, checkingCharacter = false) {
 
 exports.registerNuanceLive = function registerNuanceLive(trusted) {
   let active
+  let starting
+  function invalidateProfile(id) {
+    if (starting?.id === id) starting = undefined
+    if (active?.id === id) active = undefined
+  }
   const handle = (action, fn) => ipcMain.handle('nuance:' + action, (event, ...args) => {
     if (!trusted(event)) throw new Error('Untrusted renderer.')
     return fn(event.sender, ...args)
@@ -192,20 +197,32 @@ exports.registerNuanceLive = function registerNuanceLive(trusted) {
     const data = await read(id)
     return data && publicProfile(data)
   })
-  handle('save', (_, id, options) => save(id, options))
+  handle('save', async (_, id, options) => {
+    const profile = await save(id, options)
+    invalidateProfile(id)
+    return profile
+  })
   handle('forget', async (_, id) => {
-    if (active?.id === id) active = undefined
+    invalidateProfile(id)
     await fs.rm(profileFile(id), { force: true })
+    invalidateProfile(id)
   })
   handle('open', (_, page) => shell.openExternal(page === 'emma'
     ? 'https://emma.nuancelabs.ai/' : 'https://platform.nuancelabs.ai/'))
   handle('start', async (owner, id, name, delegate) => {
-    const data = await read(id)
-    if (!data) throw new Error('Add your Nuance key in Agent settings first.')
-    const token = await mint(data, name, delegate === 'solo' ? 'solo' : delegate === true)
-    const ticket = randomUUID()
-    active = { ticket, id, owner, camera: data.camera, until: 0 }
-    return { token, ticket, ...publicProfile(data) }
+    // A cancelled request can still be waiting on a token when a new call starts.
+    const attempt = { id }
+    starting = attempt
+    try {
+      const data = await read(id)
+      if (!data) throw new Error('Add your Nuance key in Agent settings first.')
+      if (starting !== attempt) throw new Error('Nuance call superseded.')
+      const token = await mint(data, name, delegate === 'solo' ? 'solo' : delegate === true)
+      if (starting !== attempt) throw new Error('Nuance call superseded.')
+      const ticket = randomUUID()
+      active = { ticket, id, owner, camera: data.camera, until: 0 }
+      return { token, ticket, ...publicProfile(data) }
+    } finally { if (starting === attempt) starting = undefined }
   })
   handle('target', async (owner, ticket, target) => {
     if (!active || active.owner !== owner || active.ticket !== ticket ||

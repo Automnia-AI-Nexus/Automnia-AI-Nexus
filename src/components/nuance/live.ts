@@ -38,6 +38,7 @@ export class NuanceCall {
   private silence = this.ctx.createConstantSource()
   private mic?: MediaStreamAudioSourceNode
   private camera?: MediaStreamTrack
+  private openingDevice = false
   private desktop: NuanceDesktop
   private view: View
   private grant?: Awaited<ReturnType<NuanceDesktop['start']>>
@@ -140,15 +141,19 @@ export class NuanceCall {
         signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
       }).catch(() => null)
       if (signal.aborted) return
-      if (!response || response.status >= 500) {
-        if (++retries > 2) throw new Error()
-        await new Promise(resolve => setTimeout(resolve, 500 * retries))
+      if (response && !response.ok && response.status < 500 && ![408, 429].includes(response.status)) throw new Error()
+      const page: { events?: EventRow[] } | null = response?.ok ? await response.json().catch(() => null) : null
+      if (signal.aborted) return
+      // A long poll can fail after its headers arrived. Retry the same cursor
+      // without tearing down a connected LiveKit room on a temporary outage.
+      if (!Array.isArray(page?.events) || page.events.some(event => !Number.isSafeInteger(event?.id))) {
+        retries++
+        if (!this.admitted && retries >= 6) throw new Error()
+        await new Promise(resolve => setTimeout(resolve, Math.min(3000, 1000 * retries)))
         continue
       }
-      if (!response.ok) throw new Error()
-      const { events }: { events: EventRow[] } = await response.json()
       retries = 0
-      for (const evt of events) {
+      for (const evt of page.events) {
         cursor = Math.max(cursor, evt.id)
         if (evt.type === 'ended') { this.finish(ending(evt.reason), true); return }
         if (evt.type === 'admitted' && !this.admitted && !this.closing) {
@@ -171,7 +176,8 @@ export class NuanceCall {
     })
   }
 
-  private publish(event: object, channel = topic) {
+  private async publish(event: { type: string; [key: string]: unknown }, channel = topic) {
+    if (this.closing && event.type !== 'session.close') throw new Error('Call ended.')
     const text = JSON.stringify(event)
     const bytes = encoder.encode(text)
     if (bytes.length > 14000) return this.room.localParticipant.sendText(text, { topic: channel }).then(() => {})
@@ -206,7 +212,8 @@ export class NuanceCall {
   }
   private sequence(send: () => Promise<void>) {
     const next = this.outgoing.then(() => {
-      if (!this.closing) return send()
+      if (this.closing) throw new Error('Call ended before sending.')
+      return send()
     })
     this.outgoing = next.catch(() => {})
     return next
@@ -314,7 +321,14 @@ export class NuanceCall {
     const voice = device === 'microphone'
     if (voice && this.mic) { this.stopMic(); this.report(); return }
     if (!voice && this.camera) { this.stopCamera(); this.report(); return }
-    if (!this.grant[device] || (!voice && !await this.desktop.camera(this.grant.ticket))) throw new Error()
+    if (this.openingDevice) return
+    this.openingDevice = true
+    try {
+      if (!this.grant[device] || (!voice && !await this.desktop.camera(this.grant.ticket))) throw new Error()
+      await this.openDevice(voice)
+    } finally { this.openingDevice = false }
+  }
+  private async openDevice(voice: boolean) {
     if (this.closing) return
     const stream = await navigator.mediaDevices.getUserMedia(voice
       ? { audio: { echoCancellation: true, noiseSuppression: true } }
@@ -323,8 +337,9 @@ export class NuanceCall {
     if (this.closing) { track.stop(); return }
     try {
       track.onended = () => {
-        if (voice) this.stopMic()
-        else this.stopCamera()
+        if (voice && this.mic?.mediaStream === stream) this.stopMic()
+        else if (!voice && this.camera === track) this.stopCamera()
+        else return
         this.report()
       }
       if (voice) {
