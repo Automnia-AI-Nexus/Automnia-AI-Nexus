@@ -5,7 +5,7 @@ This product includes third-party software. The applicable license files
 shipped with those packages remain controlling. This inventory is generated
 from package-lock.json and is intended to make review easier.
 
-Generated package count: 834
+Generated package count: 840
 
 @electron/get@3.1.0
   License: MIT
@@ -81,6 +81,8 @@ jsonfile@6.2.1
   License: MIT
 lru-cache@11.5.4
   License: BlueOak-1.0.0
+lru-cache@11.6.0
+  License: BlueOak-1.0.0
 lru-cache@6.0.0
   License: ISC
 matcher@4.0.0
@@ -143,9 +145,11 @@ node_modules/@base-ui/react@1.9.0
   License: MIT
 node_modules/@base-ui/utils@0.5.0
   License: MIT
+node_modules/@bufbuild/protobuf@1.10.1
+  License: (Apache-2.0 AND BSD-3-Clause)
 node_modules/@electron-internal/extract-zip@1.0.4
   License: BSD-2-Clause
-node_modules/@electron/asar@3.4.1
+node_modules/@electron/asar@4.3.4
   License: MIT
 node_modules/@electron/fuses@1.8.0
   License: MIT
@@ -347,9 +351,7 @@ node_modules/@internationalized/number@3.6.10
   License: Apache-2.0
 node_modules/@internationalized/string@3.2.10
   License: Apache-2.0
-node_modules/@isaacs/fs-minipass@4.0.1
-  License: ISC
-node_modules/@isaacs/nonrecursive-glob-match@1.1.0
+node_modules/@isaacs/nonrecursive-glob-match@1.1.9
   License: BlueOak-1.0.0
 node_modules/@jridgewell/gen-mapping@0.3.13
   License: MIT
@@ -361,6 +363,10 @@ node_modules/@jridgewell/sourcemap-codec@1.5.5
   License: MIT
 node_modules/@jridgewell/trace-mapping@0.3.31
   License: MIT
+node_modules/@livekit/mutex@1.1.1
+  License: Apache-2.0
+node_modules/@livekit/protocol@1.56.0
+  License: Apache-2.0
 node_modules/@malept/cross-spawn-promise@2.0.0
   License: Apache-2.0
 node_modules/@malept/flatpak-bundler@0.4.0
@@ -565,6 +571,8 @@ node_modules/@types/d3-zoom@3.0.9
   License: MIT
 node_modules/@types/debug@4.1.13
   License: MIT
+node_modules/@types/dom-mediacapture-record@1.0.22
+  License: MIT
 node_modules/@types/estree@1.0.9
   License: MIT
 node_modules/@types/express-serve-static-core@5.1.1
@@ -594,6 +602,8 @@ node_modules/@types/react-dom@19.2.3
 node_modules/@types/react@19.2.17
   License: MIT
 node_modules/@types/responselike@1.0.3
+  License: MIT
+node_modules/@types/sdp-transform@2.15.0
   License: MIT
 node_modules/@types/send@1.2.1
   License: MIT
@@ -641,7 +651,7 @@ node_modules/@xyflow/react@13.0.3
   License: MIT
 node_modules/@xyflow/system@1.0.1
   License: MIT
-node_modules/abbrev@4.0.0
+node_modules/abbrev@5.0.0
   License: ISC
 node_modules/accepts@2.0.0
   License: MIT
@@ -741,8 +751,6 @@ node_modules/chalk@4.1.2
   License: MIT
 node_modules/chokidar@3.6.0
   License: MIT
-node_modules/chownr@3.0.0
-  License: BlueOak-1.0.0
 node_modules/chromium-pickle-js@0.2.0
   License: MIT
 node_modules/ci-info@4.4.0
@@ -762,8 +770,6 @@ node_modules/color-convert@2.0.1
 node_modules/color-name@1.1.4
   License: MIT
 node_modules/combined-stream@1.0.8
-  License: MIT
-node_modules/commander@5.1.0
   License: MIT
 node_modules/compare-version@0.1.2
   License: MIT
@@ -789,7 +795,7 @@ node_modules/croner@10.0.1
   License: MIT
 node_modules/cross-dirname@0.1.0
   License: MIT
-node_modules/cross-spawn@7.0.6
+node_modules/cross-spawn@7.1.2
   License: MIT
 node_modules/csstype@3.2.3
   License: MIT
@@ -929,6 +935,8 @@ node_modules/etag@1.8.1
   License: MIT
 node_modules/eventemitter3@5.0.4
   License: MIT
+node_modules/events@3.3.0
+  License: MIT
 node_modules/exifr@7.1.3
   License: MIT
 node_modules/exponential-backoff@3.1.3
@@ -977,8 +985,6 @@ node_modules/fresh@2.0.0
   License: MIT
 node_modules/fs-extra@10.1.0
   License: MIT
-node_modules/fs.realpath@1.0.0
-  License: ISC
 node_modules/fsevents@2.3.3
   License: MIT
 node_modules/function-bind@1.1.2
@@ -997,8 +1003,8 @@ node_modules/get-stream@5.2.0
   License: MIT
 node_modules/glob-parent@6.0.2
   License: ISC
-node_modules/glob@7.2.3
-  License: ISC
+node_modules/glob@14.0.9
+  License: BlueOak-1.0.0
 node_modules/global-agent@3.0.0
   License: BSD-3-Clause
 node_modules/globals@16.5.0
@@ -1051,8 +1057,6 @@ node_modules/import-fresh@3.3.1
   License: MIT
 node_modules/imurmurhash@0.1.4
   License: MIT
-node_modules/inflight@1.0.6
-  License: ISC
 node_modules/inherits@2.0.4
   License: ISC
 node_modules/intl-messageformat@10.7.18
@@ -1095,6 +1099,8 @@ node_modules/jiti@2.7.0
   License: MIT
 node_modules/joi@18.3.2
   License: BSD-3-Clause
+node_modules/jose@6.3.1
+  License: MIT
 node_modules/js-tokens@4.0.0
   License: MIT
 node_modules/js-yaml@4.3.2
@@ -1149,6 +1155,8 @@ node_modules/lilconfig@3.1.3
   License: MIT
 node_modules/lines-and-columns@1.2.4
   License: MIT
+node_modules/livekit-client@2.26.3
+  License: Apache-2.0
 node_modules/locate-path@6.0.0
   License: MIT
 node_modules/lodash.escaperegexp@4.1.2
@@ -1159,6 +1167,8 @@ node_modules/lodash.merge@4.6.2
   License: MIT
 node_modules/lodash@4.18.1
   License: MIT
+node_modules/loglevel@1.9.2
+  License: MIT
 node_modules/long@5.3.2
   License: Apache-2.0
 node_modules/lowercase-keys@2.0.0
@@ -1166,6 +1176,8 @@ node_modules/lowercase-keys@2.0.0
 node_modules/lru-cache@5.1.1
   License: ISC
 node_modules/lz-string@1.5.0
+  License: MIT
+node_modules/machina@7.0.1
   License: MIT
 node_modules/matcher@3.0.0
   License: MIT
@@ -1189,14 +1201,12 @@ node_modules/mime@2.6.0
   License: MIT
 node_modules/mimic-response@1.0.1
   License: MIT
-node_modules/minimatch@11.0.9
+node_modules/minimatch@11.0.18
   License: BlueOak-1.0.0
 node_modules/minimist@1.2.8
   License: MIT
 node_modules/minipass@7.1.3
   License: BlueOak-1.0.0
-node_modules/minizlib@3.1.0
-  License: MIT
 node_modules/mkdirp@0.5.6
   License: MIT
 node_modules/motion-dom@14.14.0
@@ -1225,7 +1235,7 @@ node_modules/node-api-version@0.2.1
   License: MIT
 node_modules/node-gyp-build@4.8.4
   License: MIT
-node_modules/node-gyp@12.4.0
+node_modules/node-gyp@13.2.0
   License: MIT
 node_modules/node-int64@0.4.0
   License: MIT
@@ -1233,7 +1243,7 @@ node_modules/node-pty@1.2.0-beta.15
   License: MIT
 node_modules/node-releases@2.0.55
   License: MIT
-node_modules/nopt@9.0.0
+node_modules/nopt@10.0.1
   License: ISC
 node_modules/normalize-path@3.0.0
   License: MIT
@@ -1281,12 +1291,12 @@ node_modules/parseurl@1.3.3
   License: MIT
 node_modules/path-exists@4.0.0
   License: MIT
-node_modules/path-is-absolute@1.0.1
-  License: MIT
 node_modules/path-key@3.1.1
   License: MIT
 node_modules/path-parse@1.0.7
   License: MIT
+node_modules/path-scurry@3.0.3
+  License: BlueOak-1.0.0
 node_modules/path-to-regexp@8.4.2
   License: MIT
 node_modules/pdfjs-dist@6.5.438
@@ -1331,7 +1341,7 @@ node_modules/pretty-bytes@7.2.0
   License: MIT
 node_modules/pretty-format@27.5.1
   License: MIT
-node_modules/proc-log@6.1.0
+node_modules/proc-log@7.0.0
   License: ISC
 node_modules/process-nextick-args@2.0.1
   License: MIT
@@ -1439,9 +1449,13 @@ node_modules/saxes@6.0.0
   License: ISC
 node_modules/scheduler@0.27.0
   License: MIT
+node_modules/sdp-transform@2.15.0
+  License: MIT
+node_modules/sdp@3.2.3
+  License: MIT
 node_modules/semver-compare@1.0.0
   License: MIT
-node_modules/semver@6.3.1
+node_modules/semver@6.3.2
   License: ISC
 node_modules/send@1.2.1
   License: MIT
@@ -1505,7 +1519,7 @@ node_modules/tagged-tag@1.0.0
   License: MIT
 node_modules/tailwindcss@3.4.19
   License: MIT
-node_modules/tar@7.5.23
+node_modules/tar@8.1.9
   License: BlueOak-1.0.0
 node_modules/temp-file@3.4.0
   License: MIT
@@ -1555,6 +1569,8 @@ node_modules/type-fest@0.13.1
   License: (MIT OR CC0-1.0)
 node_modules/type-is@2.1.0
   License: MIT
+node_modules/typed-emitter@2.1.0
+  License: MIT
 node_modules/typescript-eslint@8.73.0
   License: MIT
 node_modules/typescript@5.9.3
@@ -1599,6 +1615,8 @@ node_modules/webcrypto-core@1.9.2
   License: MIT
 node_modules/webidl-conversions@8.0.1
   License: BSD-2-Clause
+node_modules/webrtc-adapter@9.0.6
+  License: BSD-3-Clause
 node_modules/whatwg-mimetype@5.0.0
   License: MIT
 node_modules/whatwg-url@17.3.0
@@ -1645,10 +1663,6 @@ semver@5.7.3
   License: ISC
 semver@6.3.2
   License: ISC
-semver@7.7.4
-  License: ISC
-semver@7.8.5
-  License: ISC
 semver@7.8.6
   License: ISC
 serialize-error@8.1.0
@@ -1659,9 +1673,9 @@ type-fest@0.20.2
   License: (MIT OR CC0-1.0)
 type-fest@5.10.0
   License: (MIT OR CC0-1.0)
-undici@6.29.1
-  License: MIT
 undici@8.14.0
+  License: MIT
+undici@8.14.1
   License: MIT
 universalify@0.1.2
   License: MIT
@@ -1669,9 +1683,7 @@ universalify@2.0.1
   License: MIT
 which@5.0.0
   License: ISC
-which@6.0.1
+which@7.0.0
   License: ISC
 yallist@4.0.0
   License: ISC
-yallist@5.0.0
-  License: BlueOak-1.0.0

@@ -51,25 +51,26 @@ function runAudit(label: string, args: string[], cwd: string) {
   if (result.error) throw result.error
 
   const report = parseAuditJson(label, result.stdout, result.stderr)
-  const counts = report.metadata?.vulnerabilities || {}
-  const entries = Object.keys(report.vulnerabilities || {})
-  const total = Number(counts.total || entries.length)
+  const counts = report.metadata?.vulnerabilities
+  assert.ok(counts && report.vulnerabilities, `${label} npm audit returned an incomplete report`)
+  const entries = Object.keys(report.vulnerabilities)
 
   assert.equal(entries.length, 0, `${label} npm audit reported vulnerabilities: ${entries.join(', ')}`)
-  assert.equal(total, 0, `${label} npm audit must report zero vulnerabilities, got ${JSON.stringify(counts)}`)
+  assert.equal(counts.total, 0, `${label} npm audit must report zero vulnerabilities, got ${JSON.stringify(counts)}`)
   assert.equal(result.status, 0, `${label} npm audit exited ${result.status}: ${result.stderr.trim()}`)
 
   return counts
 }
 
 const root = process.cwd()
-const service = path.join(root, 'infra', 'gcloud', 'service')
-const full = runAudit('root full', [], root)
-const production = runAudit('root production-only', ['--omit=dev'], root)
-const serviceFull = runAudit('gcloud service full', [], service)
-const serviceProduction = runAudit('gcloud service production-only', ['--omit=dev'], service)
+const projects = [
+  ['root', root],
+  ['gcloud service', path.join(root, 'infra', 'gcloud', 'service')],
+  ['Shopify app', path.join(root, 'infra', 'gcloud', 'shopify-app-new', 'automnia-ai-nexus')],
+] as const
 
-console.log(
-  `dependency audit clean: root full=${full.total || 0}, root production=${production.total || 0}, ` +
-  `gcloud service full=${serviceFull.total || 0}, gcloud service production=${serviceProduction.total || 0}`,
-)
+for (const [label, cwd] of projects) {
+  const full = runAudit(`${label} full`, [], cwd)
+  const production = runAudit(`${label} production-only`, ['--omit=dev'], cwd)
+  console.log(`dependency audit clean: ${label} full=${full.total}, production=${production.total}`)
+}
