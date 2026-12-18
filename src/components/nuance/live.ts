@@ -1,0 +1,276 @@
+import { Room, RoomEvent, Track } from 'livekit-client'
+import type { NuanceDesktop } from './profile'
+
+const endpoint = 'https://api.nuancelabs.ai/conversation'
+const topic = 'nuance_live'
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+type EventRow = { id: number; type: string; livekit_url?: string; token?: string; reason?: string }
+type View = {
+  video: HTMLVideoElement
+  audio: HTMLAudioElement
+  status: (message: string) => void
+  ready: () => void
+  caption: (text: string) => void
+  ended: (message: string) => void
+  hardware: (mic: boolean, camera: boolean) => void
+  soundBlocked: (blocked: boolean) => void
+}
+function ending(reason?: string) {
+  if (reason?.includes('policy')) return 'Nuance ended this call under its safety policy.'
+  if (reason?.includes('age')) return 'Nuance ended this call after an age check.'
+  if (reason?.includes('limit')) return 'Call time limit reached.'
+  return 'Call ended.'
+}
+
+// Native Nuance protocol. A silent bus supplies the required continuous audio
+// clock without opening a microphone. Only an explicit user action adds sound.
+export class NuanceCall {
+  private room = new Room({ disconnectOnPageLeave: true })
+  private controller = new AbortController()
+  private ctx = new AudioContext()
+  private bus = this.ctx.createMediaStreamDestination()
+  private silence = this.ctx.createConstantSource()
+  private mic?: MediaStreamAudioSourceNode
+  private camera?: MediaStreamTrack
+  private desktop: NuanceDesktop
+  private view: View
+  private grant?: Awaited<ReturnType<NuanceDesktop['start']>>
+  private path = ''
+  private joined = false
+  private admitted = false
+  private ready = false
+  private closing = false
+  private deadline?: number
+  private parts: string[] = []
+  private partId = ''
+  private caption = ''
+
+  constructor(desktop: NuanceDesktop, view: View) {
+    this.desktop = desktop
+    this.view = view
+    this.silence.offset.value = 0
+    this.silence.connect(this.bus)
+    this.silence.start()
+  }
+
+  private auth() { return { Authorization: 'Bearer ' + this.grant?.token } }
+
+  async start(id: string, name: string) {
+    const room = this.room
+    const view = this.view
+    this.deadline = window.setTimeout(() => this.finish('Nuance took too long to start.'), 90000)
+    try {
+      await this.ctx.resume()
+      if (this.closing) return
+      const grant = await this.desktop.start(id, name)
+      if (this.closing) { await this.desktop.end(grant.ticket); return }
+      this.grant = grant
+      view.status('Preparing Mira…')
+      const response = await fetch(endpoint, {
+        method: 'POST', headers: { ...this.auth(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, max_session_seconds: 300 }),
+        signal: AbortSignal.timeout(30000), redirect: 'error',
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => null)
+        const code = data?.code || data?.error?.code || data?.detail?.code
+        if (code === 'credits_spent') throw new Error('Check your Nuance credit balance for a five-minute call.')
+        if (response.status === 409) throw new Error('Another Nuance call is using this account’s capacity.')
+        if ([429,503].includes(response.status)) throw new Error('Nuance is busy or out of credits. Review usage before retrying.')
+        throw new Error('Nuance could not start a call. Check the key and instructions.')
+      }
+      const { id: conversation } = await response.json()
+      if (typeof conversation !== 'string' || !conversation) throw new Error()
+      this.path = endpoint + '/' + encodeURIComponent(conversation)
+      if (this.closing) { this.abandon(); return }
+      room.on(RoomEvent.DataReceived, (data, _sender, _kind, channel) => this.receive(data, channel))
+      room.on(RoomEvent.TrackSubscribed, track => {
+        if (this.closing) return
+        if (track.kind === Track.Kind.Video) track.attach(view.video)
+        if (track.kind === Track.Kind.Audio) {
+          track.attach(view.audio)
+          void view.audio.play().catch(() => view.soundBlocked(true))
+        }
+      })
+      room.on(RoomEvent.TrackUnsubscribed, track => track.detach())
+      room.on(RoomEvent.Disconnected, () => this.finish('Call disconnected.'))
+      room.on(RoomEvent.Reconnecting, () => view.status('Reconnecting…'))
+      room.on(RoomEvent.Reconnected, () => view.status('Connected'))
+      await this.follow()
+    } catch (error) {
+      if (this.closing) return
+      const message = error instanceof Error ? error.message.replace(/^.*?Error: /, '') : ''
+      this.finish(/^(Check your|Nuance |Another Nuance|Cannot reach|Add your Nuance|Unlock your|Check the Nuance)/.test(message)
+        ? message : 'Connection failed. Check your network and Nuance settings.')
+    }
+  }
+
+  private async follow() {
+    let cursor = 0
+    let retries = 0
+    const signal = this.controller.signal
+    while (!signal.aborted) {
+      const response = await fetch(this.path + '/events?after=' + cursor, {
+        headers: this.auth(), cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      }).catch(() => null)
+      if (signal.aborted) return
+      if (!response || response.status >= 500) {
+        if (++retries > 2) throw new Error()
+        await new Promise(resolve => setTimeout(resolve, 500 * retries))
+        continue
+      }
+      if (!response.ok) throw new Error()
+      const { events }: { events: EventRow[] } = await response.json()
+      retries = 0
+      for (const evt of events) {
+        cursor = Math.max(cursor, evt.id)
+        if (evt.type === 'ended') { this.finish(ending(evt.reason), true); return }
+        if (evt.type === 'admitted' && !this.admitted && !this.closing) {
+          this.admitted = true
+          void this.join(evt).catch(() => this.finish('Unable to join the Nuance video room.'))
+        }
+      }
+    }
+  }
+
+  private async join(evt: EventRow) {
+    const url = new URL(evt.livekit_url || '')
+    if (url.protocol !== 'wss:' || !/\.(nuancelabs\.ai|livekit\.cloud)$/.test(url.hostname) || !evt.token) throw new Error()
+    this.view.status('Connecting video…')
+    await this.room.connect(url.href, evt.token)
+    if (this.closing) { await this.room.disconnect(); return }
+    this.joined = true
+    await this.room.localParticipant.publishTrack(this.bus.stream.getAudioTracks()[0], {
+      source: Track.Source.Microphone, dtx: false,
+    })
+  }
+
+  private publish(event: object, channel = topic) {
+    return this.room.localParticipant.publishData(encoder.encode(JSON.stringify(event)), { topic: channel, reliable: true })
+  }
+  private receive(data: Uint8Array, channel?: string) {
+    const now = Date.now() / 1000
+    if (channel !== topic && channel !== 'clock-sync') return
+    try {
+      let evt = JSON.parse(decoder.decode(data))
+      if (channel === 'clock-sync') {
+        if (evt.type === 'clock_sync_ping') void this.publish({
+          type: 'clock_sync_pong', seq: evt.seq, t0: evt.t0, t1: now, t2: Date.now() / 1000,
+        }, channel).catch(() => {})
+        return
+      }
+      if (evt.type === 'message.part') {
+        if (evt.index === 0) { this.parts = []; this.partId = evt.id }
+        if (evt.id !== this.partId || evt.index !== this.parts.length || evt.count > 128) { this.parts = []; return }
+        this.parts.push(evt.text)
+        if (this.parts.length !== evt.count) return
+        evt = JSON.parse(this.parts.join(''))
+      }
+      this.parts = []
+      if (evt.type === 'session.closed') { this.finish(ending(evt.reason), true); return }
+      if (this.closing) return
+      if (evt.type === 'session.started') {
+        clearTimeout(this.deadline)
+        this.ready = true
+        this.view.ready()
+      } else if (evt.type === 'session.output_transcript.delta' && typeof evt.delta === 'string') {
+        this.caption = (this.caption + evt.delta).slice(-300)
+        this.view.caption(this.caption)
+      } else if (evt.type === 'session.output_audio.done') this.caption = ''
+      else if (evt.type === 'error') this.view.status('Nuance could not process that request.')
+    } catch { this.parts = [] }
+  }
+
+  async send(text: string) {
+    if (this.closing || !this.ready || !text.trim() || text.length > 2000) throw new Error()
+    await this.publish({ type: 'response.item.create', item: { type: 'message', role: 'user', content: text } })
+    await this.publish({ type: 'response.create' })
+  }
+
+  async enableSound() {
+    await this.room.startAudio()
+    await this.view.audio.play()
+    this.view.soundBlocked(false)
+  }
+
+  private report() { this.view.hardware(!!this.mic, !!this.camera) }
+  private stopMic() {
+    this.mic?.disconnect()
+    this.mic?.mediaStream.getTracks().forEach(t => t.stop())
+    this.mic = undefined
+  }
+  private stopCamera() {
+    const old = this.camera
+    this.camera = undefined
+    if (old) {
+      old.stop()
+      void this.room.localParticipant.unpublishTrack(old).catch(() => {})
+    }
+  }
+  async toggle(device: 'microphone' | 'camera') {
+    if (!this.ready || this.closing || !this.grant) return
+    const voice = device === 'microphone'
+    if (voice && this.mic) { this.stopMic(); this.report(); return }
+    if (!voice && this.camera) { this.stopCamera(); this.report(); return }
+    if (!this.grant[device] || (!voice && !await this.desktop.camera(this.grant.ticket))) throw new Error()
+    if (this.closing) return
+    const stream = await navigator.mediaDevices.getUserMedia(voice
+      ? { audio: { echoCancellation: true, noiseSuppression: true } }
+      : { video: { width: { ideal: 640 }, height: { ideal: 480 } } })
+    const track = stream.getTracks()[0]
+    if (this.closing) { track.stop(); return }
+    try {
+      track.onended = () => {
+        if (voice) this.stopMic()
+        else this.stopCamera()
+        this.report()
+      }
+      if (voice) {
+        this.mic = this.ctx.createMediaStreamSource(stream)
+        this.mic.connect(this.bus)
+      } else {
+        this.camera = track
+        await this.room.localParticipant.publishTrack(track, { source: Track.Source.Camera })
+      }
+      this.report()
+    } catch (error) {
+      track.stop()
+      if (voice) this.stopMic()
+      else this.stopCamera()
+      this.report()
+      throw error
+    }
+  }
+  private abandon() {
+    void fetch(this.path + '/abandon', { method: 'POST', headers: this.auth(), keepalive: true, redirect: 'error' }).catch(() => {})
+  }
+  close() {
+    if (this.closing) return
+    this.closing = true
+    this.stopCamera()
+    this.stopMic()
+    this.view.audio.muted = true
+    if (this.joined) {
+      void this.publish({ type: 'session.close' }).catch(() => this.finish('Call ended.'))
+      window.setTimeout(() => this.finish('Call ended.'), 2200)
+    } else this.finish('Call ended.')
+  }
+  private finish(message: string, remote = false) {
+    if (this.controller.signal.aborted) return
+    this.controller.abort()
+    this.closing = true
+    clearTimeout(this.deadline)
+    this.stopCamera()
+    this.stopMic()
+    if (!remote && this.path && !this.admitted) this.abandon()
+    if (this.grant) void this.desktop.end(this.grant.ticket).catch(() => {})
+    this.room.removeAllListeners()
+    void this.room.disconnect().catch(() => {})
+    this.silence.stop()
+    this.bus.stream.getTracks().forEach(t => t.stop())
+    void this.ctx.close().catch(() => {})
+    this.view.ended(message)
+  }
+}

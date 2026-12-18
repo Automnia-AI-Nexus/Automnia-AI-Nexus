@@ -1322,6 +1322,8 @@ ipcMain.handle('automnia:open-artifact', async (event, input = {}) => {
   return openArtifact(input, shell)
 })
 
+const nuanceCalls = require('./nuance-live.cjs').registerNuanceLive(isTrustedRendererSender)
+
 ipcMain.handle('automnia:microphone-request', async (event) => {
   if (!isTrustedRendererSender(event)) throw new Error('Untrusted renderer origin')
   return microphonePermissions.request()
@@ -3204,7 +3206,7 @@ async function performQuitCleanup() {
 
 function configureRendererPermissionPolicy(win) {
   const rendererSession = win.webContents.session
-  const isTrustedAudioCapture = (webContents, permission, requestingOrigin, details = {}) => {
+  const isTrustedMediaCapture = (webContents, permission, requestingOrigin, details = {}) => {
     if (webContents !== win.webContents || permission !== 'media') return false
     const originValue = requestingOrigin || details.requestingUrl || details.securityOrigin || webContents.getURL?.() || ''
     let trustedOrigin = false
@@ -3217,17 +3219,19 @@ function configureRendererPermissionPolicy(win) {
     if (!trustedOrigin) return false
 
     const requestedMediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : []
-    if (requestedMediaTypes.length) {
-      return requestedMediaTypes.includes('audio') && requestedMediaTypes.every((mediaType) => mediaType === 'audio')
-    }
-    return !details.mediaType || details.mediaType === 'audio'
+    const allowed = type => type === 'audio' || (type === 'video' && nuanceCalls.cameraAllowed(webContents))
+    return requestedMediaTypes.length ? requestedMediaTypes.every(allowed) : !details.mediaType || allowed(details.mediaType)
   }
 
   rendererSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => (
-    isTrustedAudioCapture(webContents, permission, requestingOrigin, details)
+    isTrustedMediaCapture(webContents, permission, requestingOrigin, details)
   ))
   rendererSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (!isTrustedAudioCapture(webContents, permission, details?.requestingUrl, details)) { callback(false); return }
+    if (!isTrustedMediaCapture(webContents, permission, details?.requestingUrl, details)) { callback(false); return }
+    if (details.mediaTypes?.includes('video')) {
+      callback(details.mediaTypes.length === 1 && nuanceCalls.consumeCamera(webContents))
+      return
+    }
     void microphonePermissions.request().then((result) => {
       callback(result.status !== 'denied' && result.status !== 'restricted')
     }).catch(() => callback(false))

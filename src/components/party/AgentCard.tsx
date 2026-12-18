@@ -1,3 +1,5 @@
+import { NuancePanel } from '../nuance/NuancePanel'
+import { useLiveProfile } from '../nuance/profile'
 import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
 import { AgentCardWork, AgentQuickMessage, type QuickMessageProps } from './AgentCardWork'
 import { AvatarFallback } from '../ui/AvatarFallback'
@@ -68,6 +70,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const openEditor = useNexusStore((s) => s.openEditor)
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null)
 
+  const live = useLiveProfile(agent.id, agent.className)
+  const video = useRef<HTMLVideoElement>(null)
+  const showCall = live.enabled && quickOpen
   const listMode = displayMode === 'list'
   const work = cardWork(activityStatus, isBusy, externalWork)
   const inP = Boolean(inParty)
@@ -199,6 +204,11 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             <AvatarFallback name={agent.name} large />
           )}
 
+          {showCall && <video ref={video} className="nuance-portrait" muted playsInline autoPlay
+            onPlaying={e => { e.currentTarget.style.opacity = '1' }}
+            onEmptied={e => { e.currentTarget.style.opacity = '0' }}
+            aria-label="Live Nuance AI video" />}
+          {live.enabled && <span className="nuance-badge">Nuance Labs · AI</span>}
           <div className="agent-card-portrait-shade" aria-hidden="true" />
           <div className="agent-card-media-top absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-2">
             {onTogglePinned && (
@@ -220,6 +230,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
         </div>
       </div>
 
+      {showCall ? <NuancePanel key={agent.id} id={agent.id} name={agent.name} video={video}
+        profile={live.profile} error={live.error} close={() => onQuickChange(null)}
+        settings={() => { onQuickChange(null); openEditor(agent.id) }} /> :
       <div className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -295,15 +308,16 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             <button
               type="button"
               aria-label={`Chat with ${agent.name}`}
-              title="Open Command Console"
+              title={live.enabled ? 'Open Nuance Live' : 'Open Command Console'}
               onClick={(event) => {
                 event.stopPropagation()
+                if (live.enabled) return openQuickMessage()
                 selectAgent(agent.id)
                 window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
               }}
               className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
             >
-              Chat
+              {live.enabled ? 'Live' : 'Chat'}
             </button>
             {!listMode ? (
               <button
@@ -332,7 +346,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             )}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   )
 })

@@ -1,3 +1,4 @@
+import { NuanceSettings } from '../nuance/NuanceSettings'
 import '../../styles/automnia-theme/137-agent-settings.css'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { AgentToolPicker } from './AgentToolPicker'
@@ -1799,6 +1800,7 @@ export function AgentEditorModal() {
                 {/* PROFILE */}
                 {tab==='profile'&&(
                   <div data-editor-panel="profile" className="space-y-4">
+                    <NuanceSettings key={agent.id} id={agent.id} className={agent.className} />
                     <div data-editor-card="portrait" className="flex items-center gap-4">
                       <button type="button" data-editor-portrait onClick={()=>void PickPortrait()} disabled={portraitPicking} title="Upload a new portrait image" aria-label="Upload a new portrait image" className="group relative h-32 w-32 shrink-0 overflow-hidden rounded-full ring-2 ring-white/15 transition hover:ring-cyan-400/40 disabled:opacity-60">
                         {showPortraitPreview?<img src={pSrc} alt="" className="h-full w-full object-cover" onError={()=>setPortraitPreviewFailed(true)}/>:<AvatarFallback name={agent.name} large />}

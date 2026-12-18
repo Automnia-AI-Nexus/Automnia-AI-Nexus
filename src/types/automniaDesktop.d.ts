@@ -26,6 +26,7 @@ type QuickAgentSubmitRequest = {
 declare global {
   interface Window {
     automniaDesktop?: {
+      nuance?: import('../components/nuance/profile').NuanceDesktop
       copyText?: (text: string) => Promise<void>
       copyImageAt?: (x: number, y: number) => Promise<boolean>
       requestMicrophoneAccess?: () => Promise<string>

@@ -1,3 +1,5 @@
+import { NuanceFields } from '../nuance/NuanceSettings'
+import { blankSetup, liveError, updateProfile } from '../nuance/profile'
 import '../../styles/automnia-theme/166-recruit-graphite.css'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
@@ -957,6 +959,13 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const [templateSearchQuery, setTemplateSearchQuery] = useState('')
   const [selectedTemplate, setSelectedTemplate] = useState<RecruitAgentTemplate | null>(null)
   const [templateToolAccess, setTemplateToolAccess] = useState<string[]>([])
+  const isNuance = selectedTemplate?.division === 'nuance-labs'
+  // Keep the key outside wizard drafts, agent profiles and workspace files.
+  const [nuance, setNuance] = useState(blankSetup)
+  const nuanceIssue = !isNuance ? '' : !window.automniaDesktop?.nuance
+    ? 'Use the updated desktop app to recruit a Nuance Labs agent.'
+    : !/^nk_[!-~]{4,512}$/.test(nuance.apiKey.trim()) ? 'Enter a Nuance API key beginning with nk_.'
+    : !nuance.prompt.trim() ? 'Add instructions for your live calls.' : ''
   const [templateApplying, setTemplateApplying] = useState(false)
   const [authProviders, setAuthProviders] = useState<AuthProviderStatus[]>([])
   const [authModalProvider, setAuthModalProvider] = useState<AuthProviderStatus | null>(null)
@@ -1127,6 +1136,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const requestClose = () => {
     if (submitting || autoForging) return
     templateRequestIdRef.current += 1
+    setNuance(blankSetup())
     recruitDraftCache = createdAgent ? null : {
       name, agentId, idTouched, behaviorProfile, className, role, level, personalityDepth, policy,
       avatarFile, primaryModel, capabilities, addToParty, selectedTemplateId: templateApplying ? selectedTemplate?.id || '' : selectedTemplateId, selectedTemplate, templateToolAccess,
@@ -1162,6 +1172,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
   useEffect(() => {
     if (!isOpen) {
+      setNuance(blankSetup())
       initializedOpenRef.current = false
       templateRequestIdRef.current += 1
       return
@@ -1480,6 +1491,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const handleTemplateSelect = async (nextTemplateId: string) => {
     const requestId = templateRequestIdRef.current + 1
     templateRequestIdRef.current = requestId
+    setNuance(blankSetup())
     setSelectedTemplateId(nextTemplateId)
     setTemplatesError('')
 
@@ -1590,6 +1602,12 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       const issue = validateRecruitProfile(readTextDrafts(), existingIds)
       if (issue) { showProfileIssue(issue); return }
     }
+    if (next === 4 && nuanceIssue) {
+      setStatusTone('error')
+      setStatus(nuanceIssue)
+      setCurrentStep(3)
+      return
+    }
     if (next === 4 && selectedProviderAuth && !selectedProviderAuth.configured) {
       setStatusTone('error')
       setStatus(`Connect ${selectedProviderAuth.label || selectedProviderAuth.provider} to use this model, or choose Automnia Swift.`)
@@ -1656,7 +1674,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
           model: primaryModel.trim(),
           name: autoName,
           agentId: autoId || undefined,
-          className: className.trim() || selectedBehavior.className,
+          className: isNuance ? 'Nuance Labs' : className.trim() || selectedBehavior.className,
           role: autoRole || selectedBehavior.role,
           behaviorProfile,
           level,
@@ -1732,6 +1750,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       return
     }
     const draft = readTextDrafts()
+    if (nuanceIssue) { setStatusTone('error'); setStatus(nuanceIssue); setCurrentStep(3); return }
     const submitName = draft.name.trim()
     const submitId = draft.agentId.trim()
     const submitRole = draft.role.trim()
@@ -1752,7 +1771,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     const payload: RecruitAgentInput = {
       agentId: submitId,
       name: submitName,
-      className: className.trim() || selectedBehavior.className,
+      className: isNuance ? 'Nuance Labs' : className.trim() || selectedBehavior.className,
       role: submitRole || selectedBehavior.role,
       behaviorProfile,
       level,
@@ -1780,6 +1799,14 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
     try {
       const result = await recruitAgent(payload)
+      if (isNuance) {
+        try {
+          await window.automniaDesktop!.nuance!.save(result.agentId, nuance)
+          updateProfile(result.agentId)
+        } catch (error) {
+          result.warnings.push('Open Agent settings to finish Nuance setup. ' + liveError(error))
+        } finally { setNuance(blankSetup()) }
+      }
       let avatarWarning = ''
       if (avatarFile) {
         try {
@@ -2022,8 +2049,11 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
                     {currentStep === 3 && (
                       <div className="dui-recruit-step-content dui-recruit-runtime-step">
+                        {isNuance && <section className="dui-recruit-section nuance-settings">
+                          <NuanceFields value={nuance} change={setNuance} />
+                        </section>}
                         <section className="dui-recruit-section dui-recruit-section-primary">
-                          <SectionTitle icon="runtime" label="Choose a model" meta={modelLabel} />
+                          <SectionTitle icon="runtime" label={isNuance ? 'Regular Agent Chat model' : 'Choose a model'} meta={modelLabel} />
                           <button type="button" className="dui-recruit-model-recommendation" aria-pressed={primaryModel === AUTOMNIA_DEFAULT_MODEL_ID} onClick={() => { handlePrimaryModelChange(AUTOMNIA_DEFAULT_MODEL_ID); setModelOptionsOpen(false) }}><span className="dui-recruit-choice-check" aria-hidden="true">{primaryModel === AUTOMNIA_DEFAULT_MODEL_ID && <CheckIcon />}</span><span><strong>Automnia Swift <em>Recommended</em></strong><small>Everyday tasks</small></span></button>
                           <button type="button" className="dui-recruit-model-options-toggle" aria-expanded={modelOptionsOpen} onClick={() => setModelOptionsOpen(!modelOptionsOpen)}>{modelOptionsOpen ? 'Hide model options' : primaryModel === AUTOMNIA_DEFAULT_MODEL_ID ? 'Choose another model' : 'Change model'}<RecruitIcon type="chevron" /></button>
                           {modelOptionsOpen && <div className="dui-recruit-model-field"><ModelPicker mode="primary" models={selectableModels} selectedIds={primaryModel ? [primaryModel] : []} emptyOption={creditsOnly ? undefined : { label: 'Use workspace default', detail: 'Follow the model selected in your workspace.' }} label="Model" disabled={modelsLoading} loading={modelsLoading} providerAuthStatusFor={provider => authStatusForProvider(authProviders, provider)} onProviderAuth={(_, providerStatus) => setAuthModalProvider(providerStatus)} onSelect={handlePrimaryModelChange} /></div>}
@@ -2042,6 +2072,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
                     {currentStep === 4 && (
                       <div className="dui-recruit-step-content dui-recruit-files-step">
+                        {isNuance && <p className="dui-recruit-section-note">Nuance Labs · Mira · Double-click in the Registry for live video. Your API key stays encrypted on this device.</p>}
                         <section className="dui-recruit-review-overview" aria-label="Recruit setup summary">
                           <div className="dui-recruit-review-strip"><div className="dui-recruit-review-avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{selectedTemplate?.emoji || '✨'}</span>}</div><div className="dui-recruit-review-main"><span>Ready to recruit</span><strong>{trimmedName || 'Your agent'}</strong><small>{className} · {selectedBehavior.label}</small></div><button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(2)}>Edit profile</button></div>
                           <p className="dui-recruit-review-purpose">{role}</p>

@@ -283,7 +283,8 @@
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Automnia uses the microphone only when you start voice input. Local mode keeps recordings on this device."
+        "NSCameraUsageDescription": "Share video with a Nuance Labs AI when you enable the camera during a call.",
+        "NSMicrophoneUsageDescription": "Use voice input or talk to a Nuance Labs AI when you turn on your microphone."
       },
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
@@ -341,6 +342,7 @@
     "express": "^5.2.1",
     "framer-motion": "^14.14.0",
     "highlight.js": "^11.11.1",
+    "livekit-client": "2.26.3",
     "node-pty": "^1.2.0-beta.13",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.2.0",

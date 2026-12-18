@@ -3109,6 +3109,9 @@ export const useNexusStore = create<NexusState>()(
             }
             throw new Error(apiErrorMessage(retireResult.error))
           }
+          await window.automniaDesktop?.nuance?.forget(normalized).catch(() => {
+            console.warn('Could not remove local video settings for the retired agent.')
+          })
           const retiredAgentIds = rememberRetiredAgentId(normalized)
 
           const heartbeatTimer = heartbeatConfigSaveTimers.get(normalized)

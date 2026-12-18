@@ -709,7 +709,8 @@ function catalogMatchesSource(catalog: AgencyAgentTemplateCatalog | null, source
   return catalog
 }
 
-function catalogMatchesExpandedSource(catalog: AgencyAgentTemplateCatalog | null, sourceHasExpandedRoster: boolean) {
+function catalogMatchesExpandedSource(catalog: AgencyAgentTemplateCatalog | null, sourceHasExpandedRoster: boolean, hasNuance: boolean) {
+  if (hasNuance && !catalog?.templates.some(t => t.relativePath === 'nuance-labs/mira.md')) return null
   if (!catalog) return null
   if (sourceHasExpandedRoster && catalog.templates.length <= 51) return null
   return catalog
@@ -727,6 +728,7 @@ export async function loadAgencyAgentTemplateCatalog(options: {
 }) {
   const sourceAvailable = await pathExists(options.sourceRoot)
   const sourceCommit = sourceAvailable ? await readGitHead(options.sourceRoot) : null
+  const hasNuance = sourceAvailable && await pathExists(path.join(options.sourceRoot, 'nuance-labs', 'mira.md'))
   const sourceHasExpandedRoster = sourceAvailable
     ? await pathExists(path.join(options.sourceRoot, 'specialized', 'grant-writer.md'))
     : false
@@ -734,7 +736,7 @@ export async function loadAgencyAgentTemplateCatalog(options: {
     ? null
     : catalogMatchesExpandedSource(
       catalogMatchesSource(normalizeTemplateCatalog(options.readTemplateCatalog?.()), sourceAvailable, sourceCommit),
-      sourceHasExpandedRoster,
+      sourceHasExpandedRoster, hasNuance,
     )
   if (sqliteCatalog) return sqliteCatalog
 
@@ -742,7 +744,7 @@ export async function loadAgencyAgentTemplateCatalog(options: {
     ? null
     : catalogMatchesExpandedSource(
       catalogMatchesSource(normalizeTemplateCatalog(options.readState(options.stateKey)), sourceAvailable, sourceCommit),
-      sourceHasExpandedRoster,
+      sourceHasExpandedRoster, hasNuance,
     )
   if (cached) {
     options.writeTemplateCatalog?.(cached)
@@ -755,7 +757,7 @@ export async function loadAgencyAgentTemplateCatalog(options: {
       sourceAvailable,
       sourceCommit,
     )
-    const expandedDiskCatalog = catalogMatchesExpandedSource(diskCatalog, sourceHasExpandedRoster)
+    const expandedDiskCatalog = catalogMatchesExpandedSource(diskCatalog, sourceHasExpandedRoster, hasNuance)
     if (expandedDiskCatalog) {
       options.writeTemplateCatalog?.(expandedDiskCatalog)
       return expandedDiskCatalog

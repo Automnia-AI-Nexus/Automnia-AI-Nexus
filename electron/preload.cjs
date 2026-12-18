@@ -15,6 +15,15 @@ if (process.env.AUTOMNIA_ELECTRON_E2E_SCREENSHOT_DIR && process.env.CONTROL_CENT
 contextBridge.exposeInMainWorld('automniaDesktop', {
   ...(supportsMainIpcV2 ? { copyText: (text) => ipcRenderer.invoke('automnia:copy-text', text) } : {}),
   ...(supportsMainIpcV2 ? { copyImageAt: (x, y) => ipcRenderer.invoke('automnia:copy-image-at', x, y) } : {}),
+  nuance: {
+    profile: id => ipcRenderer.invoke('nuance:profile', id),
+    save: (id, options) => ipcRenderer.invoke('nuance:save', id, options),
+    forget: id => ipcRenderer.invoke('nuance:forget', id),
+    start: (id, name) => ipcRenderer.invoke('nuance:start', id, name),
+    camera: ticket => ipcRenderer.invoke('nuance:camera', ticket),
+    end: ticket => ipcRenderer.invoke('nuance:end', ticket),
+    open: page => ipcRenderer.invoke('nuance:open', page),
+  },
   requestMicrophoneAccess: () => ipcRenderer.invoke('automnia:microphone-request'),
   openMicrophoneSettings: () => ipcRenderer.invoke('automnia:microphone-settings'),
   getPathForFile: (file) => {
