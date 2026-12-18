@@ -34,6 +34,7 @@ jobs:
         run: |
           npm audit --json > full-dependency-audit.json || true
           npm --prefix infra/gcloud/service audit --json > gcloud-service-dependency-audit.json || true
+          npm --prefix infra/gcloud/shopify-app-new/automnia-ai-nexus audit --json > shopify-dependency-audit.json || true
 
       - name: Enforce complete dependency policy
         run: npm run smoke:dependency-audit-clean
@@ -45,5 +46,6 @@ jobs:
           path: |
             full-dependency-audit.json
             gcloud-service-dependency-audit.json
+            shopify-dependency-audit.json
           if-no-files-found: error
           retention-days: 30
