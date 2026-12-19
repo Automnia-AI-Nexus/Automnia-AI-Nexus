@@ -1677,10 +1677,18 @@ html.dui-pro-overhaul .dy-command-console .dy-command-busy {
   box-shadow: none !important;
 }
 
+.dy-chat-stopped { color: var(--text-muted, #9ca9b4); font-size: .82rem; }
+
 html.dui-pro-overhaul .dy-command-console .dy-command-stop-run {
-  min-width: 64px !important;
+  /* The desktop theme scales pixel dimensions by 0.8 at build time. */
+  flex: none !important;
+  width: 32px !important;
+  min-width: 32px !important;
   min-height: 32px !important;
-  padding: 0 11px !important;
+  height: 32px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
   border: 1px solid rgb(243 155 155 / .36) !important;
   border-radius: 7px !important;
   background: transparent !important;
@@ -1689,14 +1697,25 @@ html.dui-pro-overhaul .dy-command-console .dy-command-stop-run {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease !important;
 }
 
+html.dui-pro-overhaul .dy-command-console .dy-command-stop-run .dui-button__label,
+html.dui-pro-overhaul .dy-command-console .dy-command-stop-run[aria-busy="true"]::before {
+  display: none !important;
+}
+
 html.dui-pro-overhaul .dy-command-console .dy-command-stop-run::before {
-  width: 6px !important;
-  height: 6px !important;
+  content: '' !important;
+  width: 11px !important;
+  height: 11px !important;
+  border-radius: 2px !important;
   background: currentColor !important;
   box-shadow: none !important;
 }
 
-html.dui-pro-overhaul .dy-command-console .dy-command-stop-run:hover {
+html.dui-pro-overhaul .dy-command-console .dy-command-stop-run[aria-busy="true"] {
+  cursor: progress !important;
+}
+
+html.dui-pro-overhaul .dy-command-console .dy-command-stop-run:enabled:hover {
   border-color: rgb(255 170 170 / .62) !important;
   background: rgb(151 42 48 / .15) !important;
   color: #fff0f0 !important;

@@ -189,12 +189,21 @@ test('API client reports network, cancellation, and timeout failures distinctly'
     if (init?.signal?.aborted) rejectAborted()
     else init?.signal?.addEventListener('abort', rejectAborted, { once: true })
   })
-  queueFetchResult(pendingFetch)
+  const callsBeforeAbort = fetchCalls.length
   const controller = new AbortController()
   controller.abort()
   const aborted = await apiRequest('/api/aborted', { signal: controller.signal })
   assert.equal(aborted.ok, false)
   if (!aborted.ok) assert.equal(aborted.error.code, 'aborted')
+  assert.equal(fetchCalls.length, callsBeforeAbort)
+
+  queueFetchResult(pendingFetch)
+  const inFlight = new AbortController()
+  const pending = apiRequest('/api/in-flight', { signal: inFlight.signal })
+  inFlight.abort()
+  const cancelled = await pending
+  assert.equal(cancelled.ok, false)
+  if (!cancelled.ok) assert.equal(cancelled.error.code, 'aborted')
 
   queueFetchResult(pendingFetch)
   const timedOut = await apiRequest('/api/timeout', { timeoutMs: 1 })

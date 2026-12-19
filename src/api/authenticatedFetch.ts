@@ -15,7 +15,7 @@ function isControlCenterApiRequest(input: RequestInfo | URL): boolean {
   if (typeof window === 'undefined') return false
   try {
     const request = new URL(requestUrl(input), window.location.href)
-    if (!request.pathname.startsWith('/api')) return false
+    if (request.pathname !== '/api' && !request.pathname.startsWith('/api/')) return false
     const apiBase = new URL(apiUrl('/api/__auth_probe__'), window.location.href)
     return request.origin === apiBase.origin || request.origin === window.location.origin
   } catch {
@@ -70,21 +70,21 @@ async function fetchWithSessionRecovery(
 ): Promise<Response> {
   if (!isControlCenterApiRequest(input)) return fetchImpl(input, init)
 
-  const retryInput = input instanceof Request ? input.clone() : input
-  const firstResponse = await fetchImpl(input, {
-    ...(init || {}),
-    headers: headersWithBearer(input, init),
-  })
-  if (isSessionBootstrapRequest(input) || !await isRejectedSession(input, firstResponse)) return firstResponse
-  if (isAuthExplicitlySignedOut()) return firstResponse
-  // A fresh renderer with no account token must stay at the login/license
-  // gate. Session recovery is only valid for an already-authenticated user
-  // whose existing session expired while the app was running.
-  if (!readAuthToken()) return firstResponse
-
   const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  signal?.throwIfAborted()
+  const headers = headersWithBearer(input, init)
+  const originalToken = readAuthToken()
+  // Never replay a caller's separate credentials or a consumed upload stream.
+  if (!originalToken || headers.get('Authorization') !== 'Bearer ' + originalToken ||
+      isSessionBootstrapRequest(input) || (typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream)) {
+    return fetchImpl(input, { ...init, headers })
+  }
+  const retryInput = input instanceof Request ? input.clone() : input
+  const firstResponse = await fetchImpl(input, { ...init, headers })
+  if (!await isRejectedSession(input, firstResponse)) return firstResponse
+  if (isAuthExplicitlySignedOut() || readAuthToken() !== originalToken) return firstResponse
   const refreshedToken = await waitForSessionRecovery(signal)
-  if (!refreshedToken) return firstResponse
+  if (!refreshedToken || readAuthToken() !== refreshedToken) return firstResponse
 
   signal?.throwIfAborted()
   // The rejected body is no longer needed once a retry will replace it.

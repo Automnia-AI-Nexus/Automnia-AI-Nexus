@@ -67,7 +67,7 @@ import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { resolveUserProfileIdentity } from '../../utils/userProfileAvatar'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
-import { runOutcomeLabel } from '../../utils/runOutcome'
+import { runOutcomeLabel, stoppedReplyText } from '../../utils/runOutcome'
 import { failureRecoveryForKind, type FailureRecovery, type FailureRecoveryAction } from '../../utils/failureRecovery'
 import { createSseFrameParser } from '../../utils/sseStream'
 import { releaseStreamReader } from '../../utils/releaseStreamReader'
@@ -557,7 +557,9 @@ const ResponseMessage = memo(function ResponseMessage({
     .filter((event) => event.type === 'message.block' || event.type === 'message.preview')
     // The live activity buffer retains 80 events, so long runs can lose an intro.
     .map((event) => event.label), { recoverMissingPrefix: activity.length >= 80 }), [entry.response, activity])
-  const filteredReply = useMemo(() => withoutChatTelemetry(replyText, name), [replyText, name])
+  const statusText = runOutcomeLabel(entry)
+  const stopped = statusText === 'Cancelled'
+  const filteredReply = useMemo(() => withoutChatTelemetry(stopped ? stoppedReplyText(replyText) : replyText, name), [replyText, name, stopped])
   const hasContent = !!filteredReply
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
@@ -567,10 +569,9 @@ const ResponseMessage = memo(function ResponseMessage({
   const queuePositionLabel = entry.transport === 'command-console-queue' && entry.queuePosition && entry.queueDepth
     ? `${entry.queuePosition}/${entry.queueDepth}`
     : ''
-  const status = entry.streaming ? 'streaming' : entry.ok ? 'complete' : 'blocked'
-  const statusText = runOutcomeLabel(entry)
+  const status = entry.streaming ? 'streaming' : stopped ? 'stopped' : entry.ok ? 'complete' : 'blocked'
   const replyTime = entry.completedAt || entry.timestamp
-  const cta = responseCta(entry, staleQueued ? queueAgeMs : null) || (!entry.ok && !entry.streaming
+  const cta = stopped ? null : responseCta(entry, staleQueued ? queueAgeMs : null) || (!entry.ok && !entry.streaming
     ? { label: 'Request failed', detail: 'Review the error before retrying.', action: undefined } : null)
   const [retried, setRetried] = useState(false)
   const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
@@ -582,7 +583,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(filteredReply) : filteredReply
   const startupStatusOnly = !!replyText.trim() && !visibleReplyText
   const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
-  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Request failed'
+  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming || stopped ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Request failed'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
   const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : entry.ok ? 'empty' : 'blocked'
   // eslint-disable-next-line react-hooks/purity -- Limit entrance motion to newly arrived messages.
@@ -694,7 +695,7 @@ const ResponseMessage = memo(function ResponseMessage({
         <div className="dy-command-message-identity">
           <div className="dy-command-message-title-row">
             <span className="dy-command-agent-name" title={displayName}>{displayName}</span>
-            {!entry.streaming && entry.failureKind && !entry.ok && (
+            {!stopped && !entry.streaming && entry.failureKind && !entry.ok && (
               <Badge className="dy-command-message-chip is-warning" title={entry.failureKind} tone="warning" size="micro">
                 {entry.failureKind.replace(/_/g, ' ')}
               </Badge>
@@ -739,6 +740,8 @@ const ResponseMessage = memo(function ResponseMessage({
             </div>
           </div>
         </div>
+      ) : stopped ? (
+        <span className="dy-chat-stopped">{entry.transport === 'command-console-queue' ? 'Cancelled' : 'Stopped'}</span>
       ) : !entry.streaming && !entry.ok && (
         <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
           <span className="h-1 w-1 rounded-full bg-slate-600" />
@@ -1509,7 +1512,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     }
     return diagnostics
   }, [activeResponseByAgent, busyAgents, gatewayStabilityTitleText, laneDiagnosticNow, queuedResponsesByAgent])
-  const runningSurfaceCount = chatActiveRuntimeRuns.length || chatBusyAgents.length
+  const monitoredAgentIds = new Set(chatActiveRuntimeRuns.map(run => run.agentId))
+  const runningSurfaceCount = chatActiveRuntimeRuns.length + chatBusyAgents.filter(agent => !monitoredAgentIds.has(agent.id)).length
   const stopRunAriaLabel = chatActiveRuntimeRuns.length
     ? `Stop ${runningSurfaceCount} monitored running Command Console ${runningSurfaceCount === 1 ? 'run' : 'runs'}`
     : `Stop ${chatBusyAgents.length} running Command Console ${chatBusyAgents.length === 1 ? 'run' : 'runs'}`
@@ -2739,7 +2743,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const handleStopRunning = useCallback(() => {
     setMessageActionError('')
     const localStopped = stopActiveAgentRuns(chatBusyAgents.map((agent) => agent.id))
-    const remoteRunIds = chatActiveRuntimeRuns.map((run) => run.id)
+    const remoteRunIds = [...new Set(chatActiveRuntimeRuns.map((run) => run.id))]
     if (remoteRunIds.length) {
       setActiveRunActionId('__all__')
       void Promise.allSettled(remoteRunIds.map((runId) => abortRuntimeRun(runId)))
@@ -3189,11 +3193,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 <Button
                   className="dy-command-stop-run"
                   onClick={handleStopRunning}
-                  aria-label={stopRunAriaLabel}
-                  title="Stop running turns"
-                  variant="danger"
+                  aria-label={activeRunActionId === '__all__' ? 'Stopping runs' : stopRunAriaLabel}
+                  title={activeRunActionId === '__all__' ? 'Stopping…' : runningSurfaceCount === 1 ? 'Stop run' : 'Stop runs'}
+                  variant="quiet"
                   size="compact"
-                  disabled={activeRunActionId === '__all__'}
+                  loading={activeRunActionId === '__all__'}
+                  disabled={Boolean(activeRunActionId)}
                 >
                   {activeRunActionId === '__all__' ? 'Stopping' : 'Stop'}
                 </Button>
@@ -3258,7 +3263,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                             </div>
                             <Button
                               className="dy-automnia-runtime-stop"
-                              disabled={stopping}
+                              disabled={Boolean(activeRunActionId)}
                               loading={stopping}
                               onClick={() => void stopAuthoritativeRuntimeRun(run.id)}
                               title={`Stop ${runtimeRunDisplayLabel(run)} runtime run`}
@@ -3292,7 +3297,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 {gatewayStartupRun && (
                   <Button
                     className="dy-automnia-runtime-stop"
-                    disabled={activeRunActionId === gatewayStartupRun.id || activeRunActionId === '__all__'}
+                    disabled={Boolean(activeRunActionId)}
                     loading={activeRunActionId === gatewayStartupRun.id || activeRunActionId === '__all__'}
                     onClick={() => void stopAuthoritativeRuntimeRun(gatewayStartupRun.id)}
                     title="Stop Gateway startup"
@@ -3329,7 +3334,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   </div>
                   <Button
                     className="shrink-0"
-                    disabled={stopping}
+                    disabled={Boolean(activeRunActionId)}
                     loading={stopping}
                     onClick={() => void stopAuthoritativeRuntimeRun(run.id)}
                     title={`Stop ${runtimeRunDisplayLabel(run)} runtime run`}

@@ -179,3 +179,51 @@ test('cancelling a recovery wait returns promptly without cancelling other reque
     authTokens.clearAuthToken()
   }
 })
+
+test('unrelated URL prefixes and explicit alternate credentials do not trigger recovery', async () => {
+  authTokens.writeAuthToken('current-session')
+  const count = bootstrapCalls
+  try {
+    await window.fetch('/apiary/page')
+    assert.equal(requests.at(-1)?.authorization, null)
+    const response = await window.fetch('/api/auth/status', { headers: { Authorization: 'Bearer separate' } })
+    assert.equal(response.status, 401)
+    assert.equal(bootstrapCalls, count)
+    assert.equal(authTokens.readAuthToken(), 'current-session')
+  } finally { authTokens.clearAuthToken() }
+})
+
+test('late recovery cannot replace a new sign-in or replay an old action under it', async () => {
+  authTokens.writeAuthToken('old-user')
+  let release!: (value: string) => void
+  bootstrapResponse = new Promise(resolve => { release = resolve })
+  const count = bootstrapCalls
+  try {
+    const pending = window.fetch('/api/old-action', { method: 'POST' })
+    for (let attempt = 0; attempt < 20 && bootstrapCalls === count; attempt++) await Promise.resolve()
+    assert.equal(bootstrapCalls, count + 1)
+    authTokens.markAuthSignedOut()
+    authTokens.clearAuthSignedOut()
+    authTokens.writeAuthToken('new-user')
+    release('old-renewal')
+    assert.equal((await pending).status, 401)
+    assert.equal(authTokens.readAuthToken(), 'new-user')
+    assert.equal(requests.filter(item => item.url === '/api/old-action').length, 1)
+  } finally {
+    bootstrapResponse = 'renewed-session'
+    authTokens.clearAuthToken()
+  }
+})
+
+test('synchronous desktop IPC failure returns the original response', async () => {
+  authTokens.writeAuthToken('old-token')
+  const bridge = window.automniaDesktop!
+  const original = bridge.bootstrapControlCenterSession
+  try {
+    bridge.bootstrapControlCenterSession = () => { throw new Error('IPC unavailable') }
+    assert.equal((await window.fetch('/api/runtime/status')).status, 401)
+  } finally {
+    bridge.bootstrapControlCenterSession = original
+    authTokens.clearAuthToken()
+  }
+})

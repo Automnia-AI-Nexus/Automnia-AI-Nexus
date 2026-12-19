@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from 'tailwindcss'
 import autoprefixer from 'autoprefixer'
-import { dedupeCssDeclarations, groupThemeRules, scaleUiCssDimensions } from './scripts/cssOptimization'
+import { dedupeCssDeclarations, groupThemeRules, scaleUiCssDimensions } from './scripts/cssOptimization.ts'
 
 const apiTarget = process.env.VITE_CONTROL_CENTER_API_TARGET
   || process.env.CONTROL_CENTER_API_TARGET

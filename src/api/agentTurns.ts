@@ -110,14 +110,18 @@ async function readAgentTurnResponsePayload<T>(response: Response): Promise<{ pa
   }
 }
 
-async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStreamOptions['onFrame']): Promise<void> {
+async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStreamOptions['onFrame'], signal: AbortSignal): Promise<void> {
   if (!response.body) return
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   const sseParser = createSseFrameParser()
+  // Some desktop streams keep a pending read open after fetch is aborted.
+  const stop = () => { void reader.cancel(signal.reason).catch(() => undefined) }
+  signal.addEventListener('abort', stop, { once: true })
   let completed = false
   const deliver = (frames: SseFrame[]) => {
     for (const frame of frames) {
+      signal.throwIfAborted()
       onFrame(frame)
       // The route emits one final as its last event. Do not wait on a stalled
       // connection or let late frames change the result after that receipt.
@@ -126,8 +130,10 @@ async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStre
     return false
   }
   try {
+    signal.throwIfAborted()
     while (true) {
       const { done, value } = await reader.read()
+      signal.throwIfAborted()
       if (done) {
         completed = true
         break
@@ -137,6 +143,7 @@ async function readAgentTurnSseFrames(response: Response, onFrame: AgentTurnStre
     if (deliver(sseParser.push(decoder.decode()))) return
     deliver(sseParser.flush())
   } finally {
+    signal.removeEventListener('abort', stop)
     // Abort/error paths can otherwise leave the body locked until the fetch
     // implementation decides to collect it. Release it deterministically.
     if (!completed) void reader.cancel().catch(() => undefined)
@@ -194,13 +201,14 @@ export async function sendStreamingAgentTurn(
     body: JSON.stringify(body),
   })
   const contentType = response.headers.get('content-type') || ''
-  if (response.body && contentType.includes('text/event-stream')) {
-    await readAgentTurnSseFrames(response, options.onFrame)
+  if (response.body && contentType.split(';', 1)[0].trim().toLowerCase() === 'text/event-stream') {
+    await readAgentTurnSseFrames(response, options.onFrame, options.signal)
     const completed = options.onStreamComplete(response)
     notifyHostedCreditBalanceUpdated(completed.payload)
     return completed
   }
   const read = await readAgentTurnResponsePayload<AgentTurnPayload>(response)
+  options.signal.throwIfAborted()
   const completed = {
     payload: read.payload || options.fallbackPayload(response, read.text),
     responseOk: response.ok,

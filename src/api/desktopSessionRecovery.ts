@@ -1,4 +1,4 @@
-import { isAuthExplicitlySignedOut, writeAuthToken } from './authTokenStore'
+import { isAuthExplicitlySignedOut, readAuthToken, writeAuthToken } from './authTokenStore'
 
 type DesktopAuthBridge = {
   automniaDesktop?: {
@@ -7,7 +7,7 @@ type DesktopAuthBridge = {
 }
 
 const DESKTOP_SESSION_BOOTSTRAP_TIMEOUT_MS = 7_500
-let recoveryInFlight: Promise<string | null> | null = null
+let recoveryInFlight: { token: string; promise: Promise<string | null> } | null = null
 
 function desktopSessionBootstrap(): (() => Promise<string | null> | string | null) | null {
   if (typeof window === 'undefined') return null
@@ -38,22 +38,25 @@ export async function recoverDesktopControlCenterSession(): Promise<string | nul
   if (isAuthExplicitlySignedOut()) return null
   const bootstrap = desktopSessionBootstrap()
   if (!bootstrap) return null
-  if (recoveryInFlight) return recoveryInFlight
+  const originalToken = readAuthToken()
+  if (!originalToken) return null
+  if (recoveryInFlight?.token === originalToken) return recoveryInFlight.promise
 
-  recoveryInFlight = withTimeout(Promise.resolve(bootstrap()), DESKTOP_SESSION_BOOTSTRAP_TIMEOUT_MS)
+  const promise = withTimeout(Promise.resolve().then(bootstrap), DESKTOP_SESSION_BOOTSTRAP_TIMEOUT_MS)
     .then((value) => {
       const token = typeof value === 'string' ? value.trim() : ''
       if (!token) return null
       // Logout can happen while the Electron IPC request is in flight. Never
       // let that late response put the user straight back into the app.
-      if (isAuthExplicitlySignedOut()) return null
+      if (isAuthExplicitlySignedOut() || readAuthToken() !== originalToken) return null
       writeAuthToken(token)
       return token
     })
     .catch(() => null)
     .finally(() => {
-      recoveryInFlight = null
+      if (recoveryInFlight?.promise === promise) recoveryInFlight = null
     })
 
-  return recoveryInFlight
+  recoveryInFlight = { token: originalToken, promise }
+  return promise
 }

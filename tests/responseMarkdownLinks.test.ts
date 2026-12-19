@@ -39,3 +39,22 @@ test('unmatched table delimiters and code fences stay literal', () => {
   assert.doesNotMatch(html, /<table|<hr/)
   assert.match(html, /Tool \| Result/)
 })
+
+test('plain paths, Markdown and encoded home aliases link the full artifact', () => {
+  const text = [
+    '/Users/[redacted]/Desktop/Resumes/Template.md.',
+    '[Report](/Users/[redacted]/Desktop/My Report (new).pdf)',
+    'src/café.ts#L12-L15',
+    'file:///Users/%5Bredacted%5D/Desktop/My%20Report.md',
+    '[Example](https://example.com/docs_(example))',
+    '[unsafe](javascript:alert(1))',
+    '![ ](file://server/private.png)',
+  ].join('\n')
+  const html = renderToStaticMarkup(React.createElement(ResponseMarkdown, { agentId: 'agent', text }))
+  assert.match(html, /title="Preview ~\/Desktop\/Resumes\/Template.md"/)
+  assert.match(html, /title="Preview ~\/Desktop\/My Report \(new\).pdf"/)
+  assert.match(html, /title="Preview src\/café.ts">src\/café.ts#L12-L15/)
+  assert.match(html, /title="Preview ~\/Desktop\/My%20Report.md"/)
+  assert.match(html, /href="https:\/\/example.com\/docs_\(example\)"/)
+  assert.equal(html.match(/class="dy-artifact-link"/g)?.length, 4)
+})

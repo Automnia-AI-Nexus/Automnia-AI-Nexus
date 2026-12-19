@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
+import { runOutcomeLabel } from '../../utils/runOutcome'
 import { notificationsEnabled } from '../settings/notifications'
 
 export function BackgroundNotifications() {
@@ -48,6 +49,10 @@ export function BackgroundNotifications() {
       for (const entry of state.agentResponses) {
         if (entry.streaming || (entry.transport === 'command-console-queue' && entry.ok && entry.progressLabel === 'Released')) { running.add(entry.id); continue }
         if (!running.delete(entry.id)) continue
+        if (runOutcomeLabel(entry) === 'Cancelled') {
+          recent.set(entry.agentId, Date.now())
+          continue
+        }
         completed(entry.agentId, entry.id, entry.ok)
       }
     })

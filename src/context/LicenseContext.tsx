@@ -51,6 +51,8 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState(() => isAuthenticated)
   const [licenseActivationRequested, setLicenseActivationRequested] = useState(false)
   const statusReadSequenceRef = useRef(0)
+  const pendingRead = useRef<{ blocking: boolean; signal?: AbortSignal } | null>(null)
+  const pendingBalance = useRef<HostedCreditBalanceUpdate | null>(null)
 
   const readLocalStatus = useCallback(async ({
     signal,
@@ -61,21 +63,34 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     blocking?: boolean
     clearOnError?: boolean
   } = {}) => {
+    // A focus event must never supersede startup and strand the loading gate.
+    if (!blocking && pendingRead.current && !pendingRead.current.signal?.aborted) return
+    const read = { blocking, signal }
+    pendingRead.current = read
     const sequence = statusReadSequenceRef.current + 1
     statusReadSequenceRef.current = sequence
+    if (blocking) pendingBalance.current = null
     if (blocking) setChecking(true)
     try {
       const result = await apiRequest<LicenseInfo>('/api/license/status', { signal, timeoutMs: 8_000 })
-      const next = result.ok ? result.data : EMPTY_LICENSE
-      if (!signal?.aborted && sequence === statusReadSequenceRef.current && (result.ok || clearOnError)) {
-        setLicense(withUsageBaseline(next))
+      const valid = result.ok && typeof result.data?.active === 'boolean'
+      const next = valid ? result.data : EMPTY_LICENSE
+      if (!signal?.aborted && sequence === statusReadSequenceRef.current && (valid || clearOnError)) {
+        const update = blocking ? pendingBalance.current : null
+        const current = update && typeof update.creditBalance === 'number'
+          ? mergeHostedCreditBalance(next, update.creditBalance, update.creditBalanceUpdatedAt || new Date().toISOString())
+          : next
+        setLicense(withUsageBaseline(current || next))
       }
       return next
     } catch (error) {
       if (!signal?.aborted && clearOnError && sequence === statusReadSequenceRef.current) setLicense(EMPTY_LICENSE)
       throw error
     } finally {
-      if (blocking && !signal?.aborted && sequence === statusReadSequenceRef.current) setChecking(false)
+      if (pendingRead.current === read) {
+        pendingRead.current = null
+        if (blocking && !signal?.aborted) setChecking(false)
+      }
     }
   }, [])
 
@@ -102,10 +117,12 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     }
     const interval = window.setInterval(reconcile, 15_000)
     window.addEventListener('focus', reconcile)
+    document.addEventListener('visibilitychange', reconcile)
     return () => {
       controller.abort()
       window.clearInterval(interval)
       window.removeEventListener('focus', reconcile)
+      document.removeEventListener('visibilitychange', reconcile)
     }
   }, [isAuthenticated, readLocalStatus, token])
 
@@ -122,6 +139,10 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
         // The relay response is newer than any status request already in
         // flight. Invalidate those reads so an older cached balance cannot
         // overwrite the confirmed post-turn balance when it finishes later.
+        if (pendingRead.current?.blocking) {
+          pendingBalance.current = detail
+          return
+        }
         statusReadSequenceRef.current += 1
         startTransition(() => {
           setLicense((current) => mergeHostedCreditBalance(
@@ -147,6 +168,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       body: { email, licenseKey },
     })
     if (!result.ok) throw new Error(apiErrorMessage(result.error))
+    statusReadSequenceRef.current += 1
     setLicense(withUsageBaseline(result.data))
   }, [])
 
@@ -161,6 +183,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     })
     if (!result.ok) throw new Error(apiErrorMessage(result.error))
     
+    statusReadSequenceRef.current += 1
     setLicense(withUsageBaseline(result.data))
     setLicenseActivationRequested(false)
     return result.data
@@ -175,6 +198,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       body: { usagePriority, ...(preferredProviderModel !== undefined ? { preferredProviderModel } : {}) },
     })
     if (!result.ok) throw new Error(apiErrorMessage(result.error))
+    statusReadSequenceRef.current += 1
     setLicense(withUsageBaseline(result.data))
     return result.data
   }, [])

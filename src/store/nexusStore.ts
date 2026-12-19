@@ -2449,7 +2449,7 @@ export const useNexusStore = create<NexusState>()(
           const timedOut = !cancelledByOperator && /aborterror|operation was aborted|signal is aborted/i.test(message)
           const offline = /failed to fetch|fetch failed|network\s*error|networkerror|load failed|econnrefused|econnreset|etimedout|socket hang up|err_connection/i.test(message)
             const output = cancelledByOperator
-            ? 'Agent turn was cancelled from Command Console. OpenClaw was asked to abort the active run.'
+            ? 'Stopped by user.'
             : timedOut
             ? 'Agent turn request timed out after 6h waiting for backend response.'
             : offline
@@ -3650,11 +3650,11 @@ export const useNexusStore = create<NexusState>()(
 
         },
         stopActiveAgentRuns: (agentIds) => {
-          const targets = (agentIds?.length ? agentIds : get().busyAgentIds)
+          const targets = (agentIds ?? get().busyAgentIds)
             .map((id) => id.trim())
             .filter((id) => id && get().busyAgentIds.includes(id))
           for (const team of runningTeams) {
-            if (!agentIds?.length || agentIds.some(id => team.ids.includes(id))) team.stopped = true
+            if (!agentIds || agentIds.some(id => team.ids.includes(id))) team.stopped = true
           }
           const stopped = abortActiveAgentTurns(targets)
           if (stopped > 0) {

@@ -1,10 +1,15 @@
 export type ArtifactReference = { path: string; line?: number; column?: number }
 
+// Show a usable home-relative spelling in both current and archived chat.
+export function displayArtifactPath(path: string): string {
+  return path.replace(/^(?:(?:file:\/\/(?:localhost)?)?\/(?:Users|home)\/(?:\[redacted\]|%5Bredacted%5D)|[a-z]:[\\/]Users[\\/]\[redacted\]|%USERPROFILE%)(?=[\\/]|$)/i, '~')
+}
+
 /** Accept local paths, but never reinterpret another URL scheme as a file. */
 export function artifactReference(raw: string): ArtifactReference | null {
   let value = raw.trim().replace(/^<([^<>]+)>$/, '$1')
   if (!value || value.length > 4096 || /[\0\r\n]/.test(value)) return null
-  if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^file:\/\//i.test(value) && !/^[a-z]:[\\/]/i.test(value)) return null
+  value = displayArtifactPath(value)
   let line: number | undefined
   let column: number | undefined
   const suffix = value.match(/(?:#L(\d+)(?:-L\d+)?|:(\d+)(?::(\d+))?)$/i)
@@ -13,7 +18,10 @@ export function artifactReference(raw: string): ArtifactReference | null {
     column = suffix[3] ? Number(suffix[3]) : undefined
     value = value.slice(0, -suffix[0].length)
   }
-  if (!value || /[?#]/.test(value) || value.startsWith('//')) return null
+  if (!value || /[?#]/.test(value) || /^[\\/]{2}/.test(value)) return null
+  if (suffix && !/[\\/]/.test(value) && !/\.[a-z][a-z0-9]{0,14}$/i.test(value) && !/^(?:README|LICENSE|Makefile|Dockerfile)$/i.test(value)) return null
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^file:\/\/(?:localhost)?\/(?!\/)/i.test(value) && !/^[a-z]:[\\/]/i.test(value)) return null
+  if ([line, column].some(n => n !== undefined && (!Number.isSafeInteger(n) || n < 1 || n > 10_000_000))) return null
   return { path: value, line, column }
 }
 
@@ -25,7 +33,7 @@ export function looksLikeFilePath(value: string): boolean {
 }
 
 export function artifactName(path: string): string {
-  let value = path
-  try { value = decodeURIComponent(path) } catch { /* Keep the original file name. */ }
+  let value = artifactReference(path)?.path || path
+  try { value = decodeURIComponent(value) } catch { /* Keep the original file name. */ }
   return value.split(/[\\/]/).pop() || 'File'
 }

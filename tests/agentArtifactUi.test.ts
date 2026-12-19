@@ -65,3 +65,41 @@ test('an image mentioned as a file path also gains a visible preview', async () 
   assert.ok(view.getByRole('button', { name: 'images/chart.png' }))
   cleanup()
 })
+
+test('a saved redacted file opens the same local path in preview and on the computer', async () => {
+  calls.length = 0; opened.length = 0
+  const view = render(React.createElement(ResponseMarkdown, { agentId: 'agent', text: '- `/Users/[redacted]/Desktop/Resumes/Resume - Benjamin Blue.pdf`' }))
+  try {
+    const path = '~/Desktop/Resumes/Resume - Benjamin Blue.pdf'
+    assert.equal(calls.length, 0)
+    fireEvent.click(view.getByRole('button', { name: path }))
+    assert.ok(await view.findByRole('dialog', { name: 'Resume - Benjamin Blue.pdf' }))
+    await view.findByRole('alert')
+    assert.deepEqual(calls[0].body, { agentId: 'agent', path })
+    fireEvent.click(view.getByRole('button', { name: 'Open on computer' }))
+    await waitFor(() => assert.equal(opened.length, 1))
+    assert.deepEqual(calls[1].body, calls[0].body)
+    assert.equal(opened[0].mode, 'default')
+    assert.ok(view.getByRole('alert'), 'a failed preview must not go back to loading when opened externally')
+    view.rerender(React.createElement(ResponseMarkdown, { agentId: 'other', text: '[Next](next.pdf)' }))
+    assert.equal(view.queryByRole('dialog'), null)
+  } finally { cleanup() }
+})
+
+test('an expanded local image reuses its blob and a failed image recovers on agent change', async () => {
+  calls.length = 0
+  const markup = (agentId: string) => React.createElement(ResponseMarkdown, { agentId, text: '![Chart](chart.png)' })
+  const view = render(markup('agent'))
+  try {
+    const preview = await view.findByRole('button', { name: 'Preview image Chart' })
+    fireEvent.click(preview)
+    assert.ok(view.getByRole('dialog'))
+    assert.equal(calls.length, 1)
+    fireEvent.click(view.getByRole('button', { name: 'Close dialog' }))
+    fireEvent.error(preview.querySelector('img')!)
+    assert.ok(view.getByText(/Image unavailable/))
+    view.rerender(markup('next'))
+    assert.ok(await view.findByRole('button', { name: 'Preview image Chart' }))
+    assert.equal(calls.at(-1)?.body.agentId, 'next')
+  } finally { cleanup() }
+})

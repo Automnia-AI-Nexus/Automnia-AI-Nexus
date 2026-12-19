@@ -11,13 +11,24 @@ const textExtensions = new Set(['.txt', '.md', '.markdown', '.json', '.jsonl', '
 export async function resolveAgentArtifact(rawPath: string, workspace: string, home = os.homedir()): Promise<string> {
   if (!rawPath || rawPath.length > 4096 || /[\0\r\n]/.test(rawPath) || !path.isAbsolute(workspace)) throw new Error('Invalid file path')
   let target = rawPath.trim()
-  if (/^file:/i.test(target)) target = fileURLToPath(target)
+  if (/^file:/i.test(target)) {
+    const url = new URL(target)
+    if (url.host || url.search || url.hash) throw new Error('Invalid local file URL')
+    target = fileURLToPath(url)
+  }
   else {
     if (/^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[\\/]/i.test(target)) throw new Error('Unsupported path')
     try { target = decodeURIComponent(target) } catch { /* A literal percent sign is allowed in file names. */ }
-    target = target.replace(/^%USERPROFILE%(?=[\\/]|$)/i, home).replace(/^~(?=[\\/]|$)/, home)
   }
-  if (/^\\\\/.test(target)) throw new Error('Network paths are unavailable')
+  // Older transcripts contain diagnostic placeholders, including in file URLs.
+  // Only expand a whole leading home component, before checking real paths.
+  if (!target || /[\0\r\n]/.test(target) || /^[\\/]{2}/.test(target)) throw new Error('Invalid local file path')
+  const alias = target.match(/^(?:%USERPROFILE%|~|\/(?:Users|home)\/\[redacted\]|[a-z]:[\\/]Users[\\/]\[redacted\])(?=[\\/]|$)/i)
+  if (alias) {
+    const relative = target.slice(alias[0].length).replace(/\\/g, '/')
+    if (relative.split('/').includes('..')) throw new Error('Invalid home path')
+    target = path.join(home, relative)
+  }
   const absolute = path.resolve(workspace, target)
   const resolved = await assertContainedRegularFilePath(absolute, { allowedRoots: path.isAbsolute(target) ? [workspace, home] : [workspace], label: 'File' })
   const stat = await fs.lstat(resolved)

@@ -174,3 +174,30 @@ test('Cursor Live can restart after a failed call in the same popup but never af
   await assert.rejects(cursor.open(12, settings), /Reopen Cursor Agent/)
   assert.equal(attempts, 2)
 })
+
+test('empty stop selection leaves unrelated running agents alone and scoped stop releases the lane', async () => {
+  fetchCalls.length = 0
+  const initial = useNexusStore.getState()
+  const id = initial.agents[0].id
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('event: start\ndata: {"transport":"gateway-chat"}\n\nevent: delta\ndata: {"text":"Draft so far"}\n\n'))
+    },
+  })
+  nextResponse = new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+  const turn = initial.sendPromptToAgent(id, 'stop this run')
+  for (let i = 0; i < 50 && !fetchCalls.length; i++) await new Promise(resolve => setTimeout(resolve, 5))
+  const signal = fetchCalls[0]?.init?.signal
+  assert.ok(signal)
+  await new Promise(resolve => setTimeout(resolve, 30))
+  assert.equal(initial.stopActiveAgentRuns([]), 0)
+  assert.equal(signal.aborted, false)
+  assert.equal(initial.stopActiveAgentRuns([id]), 1)
+  assert.equal(signal.aborted, true)
+  await turn
+  const entry = useNexusStore.getState().agentResponses.find(item => item.prompt.includes('stop this run'))
+  assert.equal(entry?.failureKind, 'aborted')
+  assert.equal(entry?.streaming, false)
+  assert.match(entry?.response || '', /Draft so far/)
+  assert.equal(useNexusStore.getState().busyAgentIds.includes(id), false)
+})

@@ -19,6 +19,7 @@ async function openOnComputer(agentId: string, reference: ArtifactReference, mod
     method: 'POST', body: { agentId, path: reference.path },
   })
   if (!resolved.ok) throw new Error(apiErrorMessage(resolved.error))
+  if (!resolved.data?.path || typeof resolved.data.path !== 'string') throw new Error('Could not resolve this file.')
   const result = await bridge({ path: resolved.data.path, mode, line: reference.line, column: reference.column })
   if (!result.ok) throw new Error(result.error || 'Could not open the file.')
 }
@@ -38,18 +39,21 @@ export function ArtifactEditorButton({ agentId, path, line }: { agentId: string;
   </span>
 }
 
-function ArtifactContents({ agentId, reference }: { agentId: string; reference: ArtifactReference }) {
-  const [preview, setPreview] = useState<Preview | null>(null)
+function ArtifactContents({ agentId, reference, imageUrl }: { agentId: string; reference: ArtifactReference; imageUrl?: string }) {
+  const [preview, setPreview] = useState<Preview | null>(imageUrl ? { type: 'image', url: imageUrl } : null)
   const [error, setError] = useState('')
+  const [openError, setOpenError] = useState('')
   const [opening, setOpening] = useState(false)
   const name = artifactName(reference.path)
   useEffect(() => {
+    if (imageUrl) return
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
     let url = ''
     void (async () => {
       try {
         const response = await fetchControlCenterWithAuth(apiUrl('/api/files/agent-artifact/preview'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: reference.path }), signal: controller.signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: reference.path }), signal,
         })
         if (!response.ok) throw new Error('Preview unavailable. The file may be missing, too large, or an unsupported type.')
         const mime = response.headers.get('content-type') || ''
@@ -64,15 +68,15 @@ function ArtifactContents({ agentId, reference }: { agentId: string; reference: 
         else throw new Error('Preview unavailable for this file type.')
         if (!controller.signal.aborted) setPreview(next)
       } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Preview unavailable.')
+        if (!controller.signal.aborted) setError(signal.aborted ? 'Preview timed out. Close and reopen to try again.' : reason instanceof Error ? reason.message : 'Preview unavailable.')
       }
     })()
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [agentId, reference.path])
+  }, [agentId, reference.path, imageUrl])
 
   const open = (mode: 'editor' | 'default') => {
-    setError(''); setOpening(true)
-    void openOnComputer(agentId, reference, mode).catch(reason => setError(reason instanceof Error ? reason.message : 'Could not open the file.')).finally(() => setOpening(false))
+    setOpenError(''); setOpening(true)
+    void openOnComputer(agentId, reference, mode).catch(reason => setOpenError(reason instanceof Error ? reason.message : 'Could not open the file.')).finally(() => setOpening(false))
   }
   return <div className="dy-artifact-preview">
     <div className="dy-artifact-preview__toolbar">
@@ -83,6 +87,7 @@ function ArtifactContents({ agentId, reference }: { agentId: string; reference: 
       </>}
     </div>
     {error && <p className="dy-artifact-preview__error" role="alert">{error}</p>}
+    {openError && <p className="dy-artifact-preview__error" role="alert">{openError}</p>}
     {!preview && !error && <p role="status">Loading preview…</p>}
     {preview?.type === 'image' && <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={preview.url} alt={name} /><CopyChatImage source={preview.url} /></span>}
     {preview?.type === 'pdf' && <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfPreview bytes={preview.bytes} /></Suspense>}
@@ -93,19 +98,25 @@ function ArtifactContents({ agentId, reference }: { agentId: string; reference: 
 export function ArtifactLink({ path, children, agentId: explicitAgentId }: { path: string; children: ReactNode; agentId?: string }) {
   const contextAgentId = useContext(ArtifactAgentContext)
   const agentId = explicitAgentId || contextAgentId
-  const [open, setOpen] = useState(false)
+  const [openedPath, setOpenedPath] = useState('')
   const reference = artifactReference(path)
   if (!reference || !agentId) return <>{children}</>
+  const target = JSON.stringify([agentId, path])
   return <span className="dy-artifact-link-wrap" onClick={event => event.stopPropagation()}>
-    <button type="button" className="dy-artifact-link" title={`Preview ${reference.path}`} onClick={() => setOpen(true)}>{children}</button>
-    <Dialog open={open} onClose={() => setOpen(false)} title={artifactName(reference.path)} className="dy-artifact-dialog">
+    <button type="button" className="dy-artifact-link" aria-haspopup="dialog" title={`Preview ${reference.path}`} onClick={() => setOpenedPath(target)}>{children}</button>
+    {openedPath === target && <Dialog open onClose={() => setOpenedPath('')} title={artifactName(reference.path)} className="dy-artifact-dialog">
       <ArtifactContents agentId={agentId} reference={reference} />
-    </Dialog>
+    </Dialog>}
   </span>
 }
 
 export function InlineArtifactImage({ path, alt }: { path: string; alt: string }) {
   const agentId = useContext(ArtifactAgentContext)
+  return <ArtifactImage key={JSON.stringify([agentId, path])} agentId={agentId} path={path} alt={alt} />
+}
+
+// Blob URLs, failures and open dialogs belong to one agent and image only.
+function ArtifactImage({ path, alt, agentId }: { path: string; alt: string; agentId?: string }) {
   const reference = artifactReference(path)
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -115,11 +126,12 @@ export function InlineArtifactImage({ path, alt }: { path: string; alt: string }
   useEffect(() => {
     if (remote || !agentId || !localPath) return
     const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
     let objectUrl = ''
     void (async () => {
       try {
         const response = await fetchControlCenterWithAuth(apiUrl('/api/files/agent-artifact/preview'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: localPath }), signal: controller.signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: localPath }), signal,
         })
         if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Unavailable')
         const blob = await response.blob()
@@ -135,11 +147,11 @@ export function InlineArtifactImage({ path, alt }: { path: string; alt: string }
   if (failed || (!remote && (!agentId || !reference))) return <span className="dy-artifact-image__status">Image unavailable · {agentId && reference ? <ArtifactLink path={path} agentId={agentId}>{label}</ArtifactLink> : label}</span>
   if (!source) return <span className="dy-artifact-image__status" role="status">Loading image · {label}…</span>
   return <span className="dy-artifact-image">
-    <span className="dy-chat-image-frame"><button type="button" className="dy-artifact-image__button" aria-label={`Preview image ${label}`} onClick={() => setOpen(true)}>
+    <span className="dy-chat-image-frame"><button type="button" className="dy-artifact-image__button" aria-haspopup="dialog" aria-label={`Preview image ${label}`} onClick={() => setOpen(true)}>
       <img src={source} alt={label} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     </button><CopyChatImage source={source} /></span>
-    <Dialog open={open} onClose={() => setOpen(false)} title={label} className="dy-artifact-dialog">
-      {remote ? <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={source} alt={label} referrerPolicy="no-referrer" /><CopyChatImage source={source} /></span> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} /> : null}
-    </Dialog>
+    {open && <Dialog open onClose={() => setOpen(false)} title={label} className="dy-artifact-dialog">
+      {remote ? <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={source} alt={label} referrerPolicy="no-referrer" /><CopyChatImage source={source} /></span> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} imageUrl={source} /> : null}
+    </Dialog>}
   </span>
 }

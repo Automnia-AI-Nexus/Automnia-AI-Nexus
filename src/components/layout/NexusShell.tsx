@@ -49,15 +49,15 @@ function recoverableLazyImport<T>(key: string, loader: () => Promise<T>): Promis
       try {
         previousAttempt = Number(window.sessionStorage.getItem(storageKey) || 0)
       } catch {
-        // Treat unavailable storage as a first attempt and let the reload
-        // establish a clean module graph.
+        // Without a persistent retry marker a failed chunk would reload forever.
+        throw error
       }
 
-      if (!Number.isFinite(previousAttempt) || now - previousAttempt > LAZY_IMPORT_RELOAD_WINDOW_MS) {
+      if (!Number.isFinite(previousAttempt) || previousAttempt > now || now - previousAttempt > LAZY_IMPORT_RELOAD_WINDOW_MS) {
         try {
           window.sessionStorage.setItem(storageKey, String(now))
         } catch {
-          // Reload is still the safest recovery when storage is unavailable.
+          throw error
         }
         window.location.reload()
         return new Promise<T>(() => {})
@@ -282,7 +282,9 @@ export function NexusShell() {
   useEffect(() => {
     if (!showGatewayStartup) return
     // Track readiness promptly during startup, then return to quiet polling.
-    const timer = window.setInterval(refreshRuntimeStatus, 1500)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) refreshRuntimeStatus()
+    }, 1500)
     return () => window.clearInterval(timer)
   }, [showGatewayStartup, refreshRuntimeStatus])
   const gatewayStatusLabel = gatewayMigration ? 'Migrating'

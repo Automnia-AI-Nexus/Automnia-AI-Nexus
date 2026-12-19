@@ -6,7 +6,7 @@ import { diffPreview, patchFiles, type DiffRow } from './responseDiff'
 import { useStreamedReplyText } from './chatTextMotion'
 import { ArtifactLink, InlineArtifactImage } from './ArtifactPreview'
 import { ArtifactAgentContext } from './artifactContext'
-import { artifactReference, looksLikeFilePath } from './artifactReference'
+import { artifactReference, displayArtifactPath, looksLikeFilePath } from './artifactReference'
 
 function isImagePath(path: string) {
   return /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(artifactReference(path)?.path || '')
@@ -15,32 +15,34 @@ function isImagePath(path: string) {
 function inline(text: string, depth = 0): ReactNode {
   if (text.length > 16_384 || depth > 4) return text
   const parts: ReactNode[] = []
-  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[([^\]\n]{1,200})\]\((<[^>\n]{1,2048}>|[^)\s]{1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|((?:[a-z]:[\\/]|~[\\/]|\/|\.{1,2}[\\/])?[\w.@-]+(?:[\\/][\w.@-]+)+\.[a-z][a-z0-9]{0,14}(?::\d+(?::\d+)?)?)|~~([^~\n]{1,2048})~~|\*([^*\n]{1,2048})\*/gi
+  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[((?:\[redacted\]|[^\]\n]){0,200})\]\((<[^>\n]{1,2048}>|(?:[^()\n]|\([^()\n]{0,256}\)){1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|(?<![\w:/\\])((?:(?:file:\/\/(?:localhost)?)?\/|[a-z]:[\\/]|~[\\/]|\.{1,2}[\\/])?[\p{L}\p{M}\d_.@%-]+(?:[\\/](?:\[redacted\]|[\p{L}\p{M}\d_.@%-]+))+\.[a-z][a-z0-9]{0,14}(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)?)(?![\w\\/])|~~([^~\n]{1,2048})~~|\*([^*\n]{1,2048})\*/giu
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) parts.push(text.slice(offset, match.index))
     if (match[1]) {
-      const code = <code key={match.index} className="dy-reply-inline-code rounded border border-white/10 px-1 font-mono text-[0.92em]">{match[1]}</code>
-      parts.push(looksLikeFilePath(match[1]) ? <span key={match.index}><ArtifactLink path={match[1]}>{code}</ArtifactLink>{isImagePath(match[1]) && <InlineArtifactImage key={match[1]} path={match[1]} alt={match[1]} />}</span> : code)
+      const path = displayArtifactPath(match[1])
+      const code = <code key={match.index} className="dy-reply-inline-code rounded border border-white/10 px-1 font-mono text-[0.92em]">{path}</code>
+      parts.push(looksLikeFilePath(path) ? <span key={match.index}><ArtifactLink path={path}>{code}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage key={match[1]} path={path} alt={path} />}</span> : code)
     }
     else if (match[2]) parts.push(<strong key={match.index} className="font-semibold text-slate-100">{inline(match[2], depth + 1)}</strong>)
-    else if (match[4]) {
+    else if (match[4] !== undefined) {
       const target = match[5].replace(/^<([^<>]+)>$/, '$1')
+      const label = displayArtifactPath(match[4]) || displayArtifactPath(target)
       const href = safeMarkdownUrl(target)
-      if (match[3] && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={match[4]} />)
-      else if (match[3] && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={match[4]} />)
+      if (match[3] && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={label} />)
+      else if (match[3] && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={label} />)
       else if (href) {
         const isImage = /^https:/i.test(href) && /\.(?:png|jpe?g|gif|webp|bmp)(?:[?#]|$)/i.test(href)
         const audio = /^https:/i.test(href) && /\.(?:mp3|wav|ogg|m4a|flac)(?:[?#]|$)/i.test(href)
         const video = /^https:/i.test(href) && /\.(?:mp4|webm)(?:[?#]|$)/i.test(href)
-        parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{match[4]}</a>
-          {isImage && <InlineArtifactImage key={href} path={href} alt={match[4]} />}
-          {audio && <audio className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls preload="none" aria-label={match[4]} />}
-          {video && <video className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls playsInline preload="none" aria-label={match[4]} />}
+        parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{label}</a>
+          {isImage && <InlineArtifactImage key={href} path={href} alt={label} />}
+          {audio && <audio className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls preload="none" aria-label={label} />}
+          {video && <video className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls playsInline preload="none" aria-label={label} />}
         </span>)
       }
       else if (artifactReference(target)) {
-        parts.push(<span key={match.index}><ArtifactLink path={target}>{match[4]}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage key={target} path={target} alt={match[4]} />}</span>)
+        parts.push(<span key={match.index}><ArtifactLink path={target}>{label}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage key={target} path={target} alt={label} />}</span>)
       }
       else parts.push(match[0])
     } else if (match[6]) {
@@ -56,7 +58,7 @@ function inline(text: string, depth = 0): ReactNode {
       const urlText = raw.slice(0, end)
       const href = safeMarkdownUrl(urlText)
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
-    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{match[7]}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage key={match[7]} path={match[7]} alt={match[7]} />}</span>)
+    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{displayArtifactPath(match[7])}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage key={match[7]} path={match[7]} alt={match[7]} />}</span>)
     else if (match[8]) parts.push(<del key={match.index}>{inline(match[8], depth + 1)}</del>)
     else if (match[9]) parts.push(<em key={match.index}>{inline(match[9], depth + 1)}</em>)
     offset = match.index + match[0].length
@@ -97,6 +99,7 @@ const rulePattern = /^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/
 
 // Pipes inside code spans or escaped with a backslash belong to the cell.
 function tableCells(line: string): string[] | null {
+  if (!line.includes('|')) return null
   const cells: string[] = []
   let cell = '', ticks = 0, pipes = 0
   for (let index = 0; index < line.length; index++) {
@@ -119,8 +122,9 @@ function tableCells(line: string): string[] | null {
 
 function tableHeader(lines: string[], index: number) {
   const header = tableCells(lines[index] || '')
+  if (!header?.length) return null
   const divider = tableCells(lines[index + 1] || '')
-  if (!header?.length || !divider || header.length !== divider.length || !divider.every(cell => /^:?-{3,}:?$/.test(cell))) return null
+  if (!divider || header.length !== divider.length || !divider.every(cell => /^:?-{3,}:?$/.test(cell))) return null
   return { header, align: divider.map(cell => cell.endsWith(':') ? cell.startsWith(':') ? 'center' as const : 'right' as const : 'left' as const) }
 }
 

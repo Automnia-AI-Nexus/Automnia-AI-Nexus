@@ -80,3 +80,33 @@ test('artifact API resolves real files and serves previews without trusting clie
     assert.equal((await request('anything', { agentId: 'agent', path: 'image.png' })).status, 400)
   } finally { server.close(); await rm(workspace, { recursive: true, force: true }) }
 })
+
+test('redacted home paths from saved conversations resolve locally without widening access', async () => {
+  const home = await mkdtemp(path.join(os.tmpdir(), 'automnia-home-'))
+  const workspace = path.join(home, 'workspace')
+  const folder = path.join(home, 'Desktop', 'Resumes')
+  try {
+    await mkdir(workspace)
+    await mkdir(folder, { recursive: true })
+    const doc = path.join(folder, 'Résumé (1).md')
+    await writeFile(doc, '# Resume')
+    const resolved = await resolveAgentArtifact(doc, workspace, home)
+    for (const prefix of ['/Users/[redacted]', '/home/[redacted]', '/Users/%5Bredacted%5D', '~', '%USERPROFILE%', 'C:\\Users\\[redacted]']) {
+      const raw = prefix + '/Desktop/Resumes/Résumé (1).md'
+      assert.equal(await resolveAgentArtifact(raw, workspace, home), resolved)
+      assert.equal(await resolveAgentArtifact(artifactReference(raw)!.path, workspace, home), resolved)
+    }
+    if (process.platform !== 'win32') assert.equal(await resolveAgentArtifact('file:///Users/%5Bredacted%5D/Desktop/Resumes/R%C3%A9sum%C3%A9%20(1).md', workspace, home), resolved)
+    for (const invalid of ['~/../outside.txt', '/Users/[redacted]/%2e%2e/outside.md', 'file://server/path.txt', '//server/file.txt', '%5C%5Cserver%5Cfile.txt', 'doc%00.txt', 'doc%0a.txt']) {
+      await assert.rejects(resolveAgentArtifact(invalid, workspace, home))
+    }
+  } finally { await rm(home, { recursive: true, force: true }) }
+})
+
+test('artifact links accept bare file positions and reject malformed positions and foreign hosts', () => {
+  assert.deepEqual(artifactReference('app.ts:4:8'), { path: 'app.ts', line: 4, column: 8 })
+  assert.deepEqual(artifactReference('/Users/[redacted]/Desktop/Report.pdf#L42-L47'), { path: '~/Desktop/Report.pdf', line: 42, column: undefined })
+  for (const target of ['javascript:123', 'data:5', 'app.ts:0', 'src/file.ts:2:0', 'src/app.ts:111111111111111111111', 'file://server/etc/test.txt', '\\\\server\\a.txt']) {
+    assert.equal(artifactReference(target), null, target)
+  }
+})
