@@ -61,6 +61,7 @@ test('session prompts describe real tools for team, regular and conversation cal
   assert.ok(tools(team).find(tool => tool.name === 'delegate_task').annotations.destructiveHint)
   assert.ok(tools(team).find(tool => tool.name === 'list_workers').annotations.readOnlyHint)
   assert.match(team.personality.system_prompt, /discover, assign and schedule/)
+  assert.match(team.personality.system_prompt, /skip recaps and unsolicited goodbyes/)
   assert.match(team.interface_setup.delegation.responses.instructions, /Never poll/)
   assert.deepEqual(tools(solo).map(tool => tool.name).sort(), ['ask_model', 'get_task_status', 'open_target', 'workspace_status'])
   assert.equal(tools(chat).length, 0)

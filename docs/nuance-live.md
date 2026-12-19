@@ -20,7 +20,7 @@ For example, try “Ask Elena to check the launch dates and Marcus to check the 
 
 Automnia keeps routine progress on the card. An accepted handoff returns a silent receipt. A result that arrives before admission goes directly into the tool response. Later answers share a spoken summary when they arrive close together. If other assignments are still running, the first result waits up to five seconds for them. A blocker can take the next free turn sooner. Speech, quiet periods and outstanding tool calls take priority. Asking for status can consume a pending update so it is only heard once.
 
-Nuance controls speech detection and interruption timing. Its built-in tools can wait, check call time and end a call. The app uses a temporary floor hold during approval. Session tool availability comes from Nuance, and each agent's local permissions still apply.
+Nuance controls speech detection and interruption timing. Its built-in tools can wait, check call time and end a call. The app uses a temporary floor hold during approval. After a complete spoken summary, Automnia gives you the next turn to avoid another recap when [Nuance signals that time is running out](https://docs.nuancelabs.ai/limits). Speaking ends the [hold](https://docs.nuancelabs.ai/talk). A typed question, tool output or new result also releases it. Session tool availability comes from Nuance, and each agent's local permissions still apply.
 
 ## API references
 
