@@ -403,7 +403,7 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspa
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] :is(.party-slot-content, .active-party-avatar, .party-agent-name, .party-agent-role, .party-agent-model, .party-agent-footer) { animation: none !important; clip-path: none !important; opacity: 1 !important; transform: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell.agent-card-pro.agent-card-modern[data-agent-card="true"] { transition: none !important; }
 html.dui-pro-overhaul.dui-cohesive-ui[data-dui-motion="reduced"] .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-profiles .dy-chat-profile { transition: none !important; }
-/* Live work stays in the card footer. The quick composer occupies the action row. */
+/* Grid activity floats over the portrait. List activity stays in the footer. */
 #automnia-main #nexus-workspace-agents [data-agent-card] {
   & .registry-work {
     display: flex;

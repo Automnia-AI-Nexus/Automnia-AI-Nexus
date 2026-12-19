@@ -553,6 +553,7 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
                 return (
                   <div
                     key={agent.id}
+                    data-registry-agent={agent.id}
                     className={`dy-agent-card-entry ${missionRunning && !inParty ? 'pointer-events-none opacity-30' : ''}`}
                   >
                     <AgentCard

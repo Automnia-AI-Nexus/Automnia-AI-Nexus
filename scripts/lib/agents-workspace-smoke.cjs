@@ -56,11 +56,16 @@ function inspectAgentFrame() {
     return { selector, height: css.height, minHeight: css.minHeight, maxHeight: css.maxHeight, padding: css.padding, border: css.border, background: css.background, shadow: css.boxShadow, after: getComputedStyle(node, '::after').content }
   })
   const mode = grid?.dataset.agentGridMode
-  const valid = bounds.length > 0 && bounds.every(card => card.width > 0 && card.height > 0 && card.cleanHeading && card.aligned && card.buttonsFit && card.actionsBottom <= card.bottom + 1 && card.overflow <= 1)
+  const alignedRows = mode === 'list' || bounds.every((card, index) => {
+    const previous = bounds[index - 1]
+    return !previous || Math.abs(card.top - previous.top) > 1 ||
+      (Math.abs(card.bottom - previous.bottom) <= 1 && Math.abs(card.actionsBottom - previous.actionsBottom) <= 1)
+  })
+  const valid = alignedRows && bounds.length > 0 && bounds.every(card => card.width > 0 && card.height > 0 && card.cleanHeading && card.aligned && card.buttonsFit && card.actionsBottom <= card.bottom + 1 && card.overflow <= 1)
   const portraitLed = mode === 'list' || bounds.every(card => Math.abs(card.mediaRatio - .9) < .02)
   const flatStatus = statuses.length >= 6 && statuses.every(chip => chip.border === '0px' && chip.background === 'rgba(0, 0, 0, 0)')
   const shellFits = document.documentElement.scrollWidth <= innerWidth + 1
-  return { ok: valid && portraitLed && flatStatus && shellFits && headerActionsFit && partyPortraitsFlush && slots.every(slot => slot.overflow <= 1), mode, shellFits, flatStatus, portraitLed, headerActionsFit, partyPortraitsFlush, partyPortraits, bounds, slots, statuses, presentation }
+  return { ok: valid && portraitLed && flatStatus && shellFits && headerActionsFit && partyPortraitsFlush && slots.every(slot => slot.overflow <= 1), mode, alignedRows, shellFits, flatStatus, portraitLed, headerActionsFit, partyPortraitsFlush, partyPortraits, bounds, slots, statuses, presentation }
 }
 
 async function inspectAgentsWorkspace(window, { outputDir, viewport }) {

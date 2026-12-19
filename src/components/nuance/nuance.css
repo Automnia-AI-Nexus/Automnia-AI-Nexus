@@ -1,9 +1,9 @@
-.nuance-settings,.nuance-panel {
+.nuance-settings {
   color:#deecec; font-size:13px; line-height:1.45; min-width:0;
   background:linear-gradient(145deg,#17272b,#11161c);
   border-radius:14px; padding:16px; border:1px solid #a0f4df24;
 }
-.nuance-fields,.nuance-settings,.nuance-panel { display:flex; flex-direction:column; gap:10px; }
+.nuance-fields,.nuance-settings { display:flex; flex-direction:column; gap:10px; }
 .nuance-fields label { display:grid; gap:5px; font-weight:550; }
 .nuance-settings fieldset { min-width:0; border:0; padding:0; margin:0; }
 .nuance-character { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); padding-block:12px; border-block:1px solid #afffe41c; }
@@ -11,87 +11,288 @@
 .nuance-character p,.nuance-character label:has(input),.nuance-character label:has(option[value="mira"]) { grid-column:1/-1; }
 .nuance-character select,.nuance-character input[type=text] { min-width:0; width:100%; color-scheme:dark; background:#0b1217; color:#e5f5f1; border:1px solid #acebd833; border-radius:8px; font:inherit; padding:9px; }
 .nuance-character select { cursor:pointer; }
-.nuance-heading,.nuance-send,.nuance-devices,.nuance-links,.nuance-choices { display:flex; align-items:center; gap:6px; }
+.nuance-heading,.nuance-send,.nuance-links,.nuance-choices { display:flex; align-items:center; gap:6px; }
 .nuance-heading,.nuance-links { justify-content:space-between; }
 .nuance-heading strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nuance-heading span,.nuance-heading strong { color:#93e6d7; }
-.nuance-devices,.nuance-links,.nuance-choices { flex-wrap:wrap; }
+.nuance-links,.nuance-choices { flex-wrap:wrap; }
 .nuance-fields .nuance-choices label { display:flex; align-items:center; margin-right:8px; cursor:pointer; }
 .nuance-fields input[type=checkbox] { appearance:auto; width:15px; height:15px; accent-color:#80efdc; }
-.nuance-fields p,.nuance-panel p { font-size:12px; color:#b6cace; margin:0; }
-.nuance-fields input[type=password],.nuance-fields textarea,.nuance-panel input {
+.nuance-fields p { font-size:12px; color:#b6cace; margin:0; }
+.nuance-fields input[type=password],.nuance-fields textarea {
   min-width:0; width:100%; padding:8px; border:1px solid #ffffff30; color:#eff; background:#0b1017; border-radius:8px;
 }
 .nuance-fields textarea { resize:vertical; min-height:64px; }
-.nuance-links button,.nuance-panel button { color:#abeedf; background:#91ebd514; border-radius:7px; padding:5px 8px; font-size:12px; font-weight:600; cursor:pointer; }
-.nuance-panel button { white-space:nowrap; }
-.nuance-panel button:disabled,.nuance-links button:disabled { opacity:.5; cursor:default; }
-.nuance-panel button[aria-pressed=true],.nuance-panel button[type=submit]:enabled { background:#95efd9; color:#102122; }
-.nuance-panel .nuance-end { color:#ffc6ba; background:#ff98821c; }
-.agent-card-media video.nuance-portrait {
+.nuance-links button { color:#abeedf; background:#91ebd514; border-radius:7px; padding:5px 8px; font-size:12px; font-weight:600; cursor:pointer; }
+.nuance-links button:disabled { opacity:.5; cursor:default; }
+/* A call borrows its card's footprint, including the space normally used by metadata. */
+/* Reposition the same video node when the user changes views mid-call. */
+.agent-card-shell[data-agent-display-mode="list"] {
+  & .nuance-session { display: contents; }
+  & .nuance-stage { grid-area: 1 / 1; z-index: 15; pointer-events: none; }
+  & .agent-card-media-wrap { grid-area: 1 / 1; }
+  & .nuance-panel { grid-area: 1 / 2; }
+}
+.agent-card-shell:not([data-agent-display-mode="list"]) .nuance-session {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  container: session / size;
+}
+.nuance-stage { position: relative; min-height: 0; flex: 1; container-type: size; }
+.nuance-stage video.nuance-portrait {
   opacity:0; transition:opacity .25s;
   position:absolute; inset:0; width:100%; height:100%; object-fit:contain!important; z-index:45;
   pointer-events:none; background:#090e12;
 }
-.agent-card-media .nuance-badge {
-  position:absolute; inset:auto auto 8px 8px; pointer-events:none; background:#10282bee;
-  color:#a5f6e2; font:600 10px/1.4 system-ui; padding:3px 7px; border-radius:8px; z-index:30;
+@container (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) {
+  .nuance-stage video.nuance-portrait { object-fit: cover !important; }
 }
-.agent-card-shell .nuance-panel {
-  width:100%; flex:1; gap:6px; padding:10px; border:0; border-radius:10px;
-  text-align:left; font-size:12px; cursor:default; overflow:auto; max-height:clamp(310px,52vh,490px);
+.nuance-fields :focus-visible { outline:2px solid #9af5de; outline-offset:1px; }
+
+/* The registry skins otherwise turn every control into a heavy card action. */
+@layer automnia-glass {
+  .agent-card-media .nuance-badge {
+    position: absolute;
+    inset: auto auto 9px 9px;
+    z-index: 30;
+    pointer-events: none;
+    padding: 3px 8px;
+    border-radius: 20px !important;
+    border: 1px solid var(--glass-edge);
+    background: var(--glass-surface);
+    backdrop-filter: var(--glass-blur);
+    color: var(--glass-accent) !important;
+    font: 500 11px/1.4 var(--font-body) !important;
+  }
+  .agent-card-shell:not([data-agent-display-mode="list"]) .nuance-stage + .nuance-panel {
+    flex: 0 0 min(79%, 274px);
+    min-height: 0;
+    background-color: #1b2023 !important;
+    &[data-phase=live] { flex-basis: min(70%, 252px); }
+  }
+  .agent-card-shell .nuance-panel {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    container-type: inline-size;
+    width: 100%;
+    min-width: 0;
+    max-height: clamp(310px,52dvh,490px);
+    text-align: left;
+    cursor: default;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font: 400 13px/1.4 var(--font-body) !important;
+    & :is(button,input[type=text]) {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 0 !important;
+      min-height: 32px !important;
+      height: auto !important;
+      padding: 5px 9px !important;
+      color: var(--glass-ink) !important;
+      background: var(--glass-field) !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      border-radius: 8px !important;
+      text-shadow: none !important;
+      text-transform: none !important;
+      letter-spacing: normal !important;
+      font: 500 12px/1.4 var(--font-body) !important;
+    }
+    & button svg { background: transparent !important; color: inherit !important; box-shadow: none !important; border: 0 !important; }
+    & .nuance-send { border-radius: 12px !important; }
+    & .nuance-send button span { background: transparent !important; color: inherit !important; font: inherit !important; }
+    &[data-phase=live] .nuance-header {
+      padding: 6px 8px 6px 12px !important;
+      gap: 4px !important;
+      flex-wrap: nowrap;
+      & .nuance-identity { flex-wrap: nowrap; gap: 5px; }
+      & .nuance-identity span { flex: none; }
+      & button svg, & button svg path { fill: currentColor !important; color: inherit !important; }
+      & button { width: 31px !important; padding: 0 !important; flex: none; }
+      & .nuance-identity strong { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+      & .nuance-identity span::before { border-radius: 50% !important; }
+    }
+    & .nuance-team > summary {
+      display: flex !important;
+      list-style: none !important;
+      align-items: center !important;
+      gap: 6px !important;
+      color: var(--glass-ink) !important;
+      padding: 3px 0 6px !important;
+      font-weight: 500;
+      cursor: pointer;
+      & svg { color: var(--glass-accent) !important; }
+      & span { margin-left: auto !important; color: var(--glass-muted) !important; font-size: 11px !important; }
+    }
+    & .nuance-team[open] > summary svg:last-child { transform: rotate(180deg); }
+    & .nuance-review { border-radius: 9px !important; }
+    & button {
+      white-space: nowrap;
+      cursor: pointer;
+      &:enabled:hover, &[aria-pressed=true] { color: var(--glass-accent) !important; background: var(--glass-hover) !important; }
+      &:disabled { cursor: default; opacity: .55; }
+    }
+    & :is(button,summary,input[type=checkbox]):focus-visible { outline: 2px solid var(--glass-accent) !important; outline-offset: 0; }
+    & button.nuance-icon {
+      background: transparent !important;
+      color: var(--glass-muted) !important;
+      width: 32px !important;
+      padding: 0 !important;
+      flex: none;
+      &:hover { background: var(--glass-hover) !important; color: var(--glass-ink) !important; }
+    }
+    & button.nuance-end { color: #ffb9b9 !important; background: rgb(255 148 148 / .09) !important; }
+    & :is(button[type=submit], .nuance-review button:last-child):enabled {
+      background: var(--glass-accent) !important;
+      color: #142925 !important;
+      font-weight: 600 !important;
+      & svg, & svg path { fill: currentColor !important; color: #142925 !important; }
+      &:hover { background: #c1ece1 !important; }
+    }
+    & small { font: 400 11px/1.45 var(--font-body) !important; color: var(--glass-muted) !important; }
+    & .au-setting { min-height: 34px !important; gap: 7px !important; }
+    & .au-setting > span { white-space: normal !important; }
+    & .au-setting b { font-weight: 500 !important; }
+    & .nuance-access {
+      cursor: default;
+      background: transparent !important;
+      &[data-auto=true] span { color: var(--glass-accent) !important; }
+    }
+    & .nuance-options input {
+      flex: none;
+      width: 14px !important;
+      height: 14px !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      accent-color: var(--glass-accent);
+      appearance: auto !important;
+    }
+    & .nuance-send input {
+      flex: 1 1 0;
+      user-select: text;
+      background: transparent !important;
+      font-size: 13px !important;
+      font-weight: 400 !important;
+      padding-inline: 6px !important;
+      outline: none !important;
+      &::placeholder { color: var(--glass-muted) !important; }
+    }
+  }
 }
-.nuance-panel small { color:#a6b5c0; font-size:10px; }
-.nuance-panel .nuance-transcript { overflow:auto; max-height:92px; overflow-wrap:anywhere; user-select:text; padding:6px 2px; }
-.nuance-panel .nuance-transcript p:last-child { color:#e0fff7; }
-.nuance-panel input { user-select:text; }
-.nuance-worker,.nuance-review { display:grid; min-width:0; gap:6px; }
-.nuance-worker select { display:block; width:100%; margin-top:4px; border:1px solid #fff2; border-radius:7px; background:#101b20; color:#d9efe9; padding:6px; }
-.nuance-worker label { min-width:0; font-size:11px; }
-.nuance-panel .nuance-worker input[type=checkbox] { width:14px; height:14px; appearance:auto; accent-color:#93e6d7; vertical-align:middle; }
-.nuance-review { background:#95efd912; color:#a2f6dd; padding:7px; border-radius:8px; overflow-wrap:anywhere; }
-.nuance-review p { white-space:pre-wrap; user-select:text; max-height:110px; overflow:auto; }
-.nuance-review button:last-child { background:#95efd9; color:#102122; }
 
-.nuance-panel>* { flex-shrink:0; }
-.nuance-panel .nuance-send { margin-top:auto; }
-.nuance-panel :focus-visible,.nuance-fields :focus-visible { outline:2px solid #9af5de; outline-offset:1px; }
-
-.nuance-panel { --surface:#111c20; scrollbar-width:thin; scrollbar-color:#445960 transparent; scroll-padding-block:48px 56px; }
-.nuance-panel>.nuance-heading { position:sticky; top:-10px; z-index:2; background:#16252a; margin:-10px -10px 0; padding:8px 10px; border-bottom:1px solid #ddfff51c; }
-.nuance-panel .nuance-heading strong { display:flex; align-items:center; gap:7px; font-weight:600; }
-.nuance-dot { flex:none; border-radius:50%; width:7px; height:7px; background:#82959f; }
-.nuance-panel[data-phase=live] .nuance-dot { background:#70ebbe; box-shadow:0 0 9px #56faca80; }
-.nuance-panel[data-phase=connecting] .nuance-dot { background:#fcc87b; }
-.nuance-status { color:#bdd1d5; font-size:11px; }
-.nuance-access { border-radius:6px; color:#f4d1a5; background:#eaa7480f; padding:5px 8px; }
-.nuance-access[data-auto=true] { color:#9cead6; background:#8bffd912; }
-.nuance-worker { gap:8px; }
-.nuance-worker label:has(input) { display:flex; align-items:center; gap:5px; }
-.nuance-panel .nuance-worker input[type=checkbox] { flex:none; }
-.nuance-team,.nuance-inbox { display:grid; gap:5px; min-width:0; }
-.nuance-team { background:#07111570; padding:9px; border-radius:10px; border:1px solid #bcf4e21c; }
-.nuance-team>.nuance-heading span { color:#95b4ba; font-size:10px; }
-.nuance-work { border-top:1px solid #ffffff12; min-width:0; }
-.nuance-work summary { display:flex; gap:6px; justify-content:space-between; align-items:center; padding-top:6px; cursor:pointer; }
-.nuance-work summary b { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; font-size:12px; }
-.nuance-work summary span { font-size:11px; color:#adcdf2; text-align:right; }
-.nuance-work[data-state=Replied] summary span { color:#92edcc; }
-.nuance-work[data-state^=Needs] summary span,.nuance-work[data-state^=Stopped] summary span { color:#ffd09b; }
-.nuance-work p { padding-top:5px; overflow:auto; overflow-wrap:anywhere; user-select:text; max-height:112px; }
-.nuance-panel .nuance-send { position:sticky; bottom:-10px; background:var(--surface); padding-block:6px; }
-.nuance-panel .nuance-devices button { flex:1; font-size:11px; padding:6px; }
-.nuance-panel button:enabled:hover { box-shadow:inset 0 0 0 1px #b1f1e060; }
-
-.agent-card-shell .nuance-panel[data-phase=idle] {
-  background:linear-gradient(160deg,#14262c,#0c131a 75%); gap:10px;
+.nuance-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 7px 9px 10px 15px;
+  border-bottom: 1px solid var(--glass-divider);
 }
-.nuance-panel .nuance-worker select { min-height:36px; color-scheme:dark; font-size:12px; }
-.nuance-sharing { border-top:1px solid #ffffff14; padding-top:7px; }
-.nuance-sharing summary { cursor:pointer; color:#adcad0; font-size:11px; }
-.nuance-sharing[open]>*+* { margin-top:8px; }
-.nuance-footer { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
-.nuance-footer button { background:transparent; padding:2px 0; font-size:11px; }
-.nuance-panel .nuance-send button { min-height:35px; padding-inline:12px; border-radius:9px; }
-.nuance-panel .nuance-send input:focus { border-color:#95efd9; }
-.nuance-panel .nuance-devices button { flex:1; min-height:30px; }
+.nuance-identity { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; row-gap: 1px; }
+
+.nuance-identity strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.nuance-header small { width: 100%; }
+.nuance-identity span { color: var(--glass-accent); font-size: 12px; }
+.nuance-identity span::before { content: ''; display: inline-block; margin-right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.nuance-body {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  padding: 7px 10px 0;
+  margin-bottom: 9px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 8px;
+}
+.nuance-status { font-size: 12px; color: var(--glass-muted); padding: 4px 5px; }
+.nuance-status:empty { display: none; }
+.nuance-options { display: grid; gap: 9px; padding: 6px; }
+.nuance-options label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 12px; }
+.nuance-send {
+  margin: auto 11px 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--glass-field);
+  flex: none;
+}
+.nuance-send:focus-within { border-color: var(--glass-accent); }
+.nuance-footer { display: flex; justify-content: center; gap: 10px; align-items: center; padding: 8px 12px 10px; }
+
+.nuance-inbox, .nuance-review { display: grid; gap: 6px; min-width: 0; padding: 4px; }
+.nuance-team { padding-inline: 3px; }
+.nuance-team > summary:focus-visible { outline-offset: -1px; }
+.nuance-team:has(+ .nuance-transcript) { border-bottom: 1px solid var(--glass-divider); }
+.nuance-transcript { padding-inline: 3px; display: grid; gap: 3px; }
+.nuance-work { border-top: 1px solid var(--glass-divider); min-width: 0; }
+.nuance-work summary { display: flex !important; list-style: none; gap: 6px; justify-content: space-between; align-items: center; padding-block: 6px; cursor: pointer; }
+.nuance-work summary b { font-weight: 500; }
+.nuance-work summary span { color: var(--glass-muted); text-align: right; font-size: 12px; }
+.nuance-work[data-state=Replied] summary span { color: var(--glass-accent); }
+.nuance-work[data-state^=Needs] summary span, .nuance-work[data-state^=Stopped] summary span { color: #ffd09b; }
+@layer automnia-glass {
+  .nuance-panel p { user-select: text; font: 400 12px/1.45 var(--font-body) !important; margin: 0 !important; color: var(--glass-muted) !important; }
+  .nuance-transcript p:last-child { color: var(--glass-ink) !important; }
+}
+.nuance-work p, .nuance-review p, .nuance-transcript { white-space: pre-wrap; }
+.nuance-review { padding: 9px; border-radius: 9px; background: var(--glass-field); }
+
+
+
+@layer automnia-glass {
+  @container (max-width: 264px) {
+    .nuance-panel .au-setting {
+      & b { display: none; }
+      & > :is(span,select) {
+        text-align: left !important;
+        text-align-last: left !important;
+        max-width: none !important;
+        justify-content: space-between !important;
+        color: var(--glass-ink) !important;
+        font-size: 12px !important;
+      }
+    }
+    .nuance-panel .nuance-body { padding-inline: 7px; }
+    .nuance-panel .nuance-header { padding-inline: 11px 5px; }
+    .nuance-panel .nuance-identity strong { font-size: 13px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nuance-panel .nuance-header small { font-size: 10px !important; }
+  }
+}
+@container (max-width: 264px) {
+  .nuance-send button span { display: none; }
+  .nuance-panel[data-phase=live] .nuance-identity span { font-size: 0; }
+  .nuance-panel[data-phase=live] .nuance-identity { flex-wrap: nowrap; gap: 4px; }
+  .nuance-panel[data-phase=live] .nuance-identity span::before { vertical-align: middle; margin-right: 0; }
+}
+@layer automnia-glass {
+  @container session (max-height: 385px) {
+    .nuance-stage + .nuance-panel[data-phase=idle] { flex-basis: min(70%, 236px) !important; }
+    .nuance-panel .nuance-header { padding-block: 3px 5px !important; }
+    .nuance-panel .nuance-footer { padding-block: 3px 5px !important; }
+    .nuance-panel .nuance-body { padding-top: 4px !important; margin-bottom: 5px !important; gap: 5px !important; }
+    .agent-card-shell .nuance-panel .au-setting { min-height: 31px !important; padding-block: 0 !important; }
+    .nuance-panel .nuance-send { padding: 2px !important; margin-inline: 8px !important; }
+  }
+  @container (max-width: 220px) {
+    .agent-card-shell .nuance-panel[data-phase=live] .nuance-header {
+      padding-inline: 7px 4px !important;
+      gap: 2px !important;
+      & button { width: 26px !important; min-height: 28px !important; }
+    }
+    .agent-card-shell .nuance-panel .nuance-team > summary { font-size: 12px !important; gap: 4px !important; }
+  }
+  @container (max-width: 264px) {
+    .nuance-panel .nuance-team > summary svg:first-child { display: none !important; }
+    .nuance-panel .nuance-team > summary { white-space: nowrap; }
+  }
+}

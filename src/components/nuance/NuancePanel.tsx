@@ -1,10 +1,24 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
+import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
+import { MicrophoneSlashIcon } from '@phosphor-icons/react/dist/csr/MicrophoneSlash'
+import { StopCircleIcon } from '@phosphor-icons/react/dist/csr/StopCircle'
+import { VideoCameraSlashIcon } from '@phosphor-icons/react/dist/csr/VideoCameraSlash'
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
+import { PhoneDisconnectIcon } from '@phosphor-icons/react/dist/csr/PhoneDisconnect'
+import { ShareNetworkIcon } from '@phosphor-icons/react/dist/csr/ShareNetwork'
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
+import { VideoCameraIcon } from '@phosphor-icons/react/dist/csr/VideoCamera'
+import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { NuanceCall } from './live'
 import { characterLabel, type LiveProfile } from './profile'
 import { eligibleWorker, type Proposal, type Report } from './worker'
 import { scheduleTask } from './schedule'
 import { readAgentFullAccess } from '../../api/agentToolAccess'
 import { useNexusStore } from '../../store/nexusStore'
+import '../monitor/schedule-fields.css'
 import './nuance.css'
 
 type Props = {
@@ -36,9 +50,16 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const idle = phase === 'idle'
   const agents = useNexusStore(state => state.agents)
   const workers = agents.filter(a => eligibleWorker(a, id))
+  const names = new Set<string>()
+  const duplicates = new Set<string>()
+  for (const { name } of workers) {
+    if (names.has(name)) duplicates.add(name)
+    names.add(name)
+  }
   const [scope, setScope] = useState('*')
   const selected = workers.filter(a => scope === '*' || 'worker:' + a.id === scope)
   const trackChat = scope === 'solo' || scope === '*' || selected.length > 0
+  const missingWorker = scope.startsWith('worker:') && !selected.length
   const [followChat, setFollowChat] = useState(true)
   const follow = trackChat && (followChat || scope === 'solo')
   const [share, setShare] = useState(true)
@@ -116,7 +137,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   }
 
   async function start() {
-    if (!desktop || !profile || !idle || call.current) return
+    if (!desktop || !profile || !idle || call.current || missingWorker) return
     const revision = ++generation.current
     setPhase('connecting')
     setSending(false)
@@ -204,83 +225,134 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     finally { if (current === call.current) setSwitching(false) }
   }
 
-  return <form className="nuance-panel" data-phase={phase} aria-label={'Nuance call with ' + name}
+  const character = profile && characterLabel(profile.personaId)
+  const showCharacter = character && character.toLowerCase() !== name.trim().toLowerCase()
+  const notice = error || status || (!desktop ? 'Open the updated desktop app.' :
+    !profile ? 'Set up your Nuance key in Agent settings.' :
+    missingWorker && idle ? 'Agent unavailable. Choose another mode.' : '')
+
+  const submitLabel = idle ? draft.trim() ? 'Call & send' : 'Start call' : phase === 'connecting' ? 'Connecting…' : 'Send'
+  const teamSummary = reports.length
+    ? reports.length + (reports.length === 1 ? ' update' : ' updates')
+    : access ? 'Auto-assign' : 'Review'
+
+  return <form className="nuance-panel au-glass-menu" data-phase={phase} aria-label={'Nuance call with ' + name}
     onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) close() }}
     onSubmit={e => { e.preventDefault(); if (idle) void start(); else if (phase === 'live') void send(draft.trim()) }}>
     <audio ref={audio} autoPlay />
-    <div className="nuance-heading">
-      <strong><span className="nuance-dot" />{name} · Live</strong>
-      <button type="button" className="nuance-end" onClick={close}>{idle ? 'Close' : 'End call'}</button>
-    </div>
-    <div role="status" className="nuance-status">{error || status || (!desktop ? 'Open the updated desktop app.' : !profile ? 'Set up your Nuance key in Agent settings.' :
-      idle ? characterLabel(profile.personaId) + ' · Up to 5 min on Nuance credits' : 'Live · ' + characterLabel(profile.personaId))}</div>
-    {!idle && blockedDevice && /Mac|Windows/i.test(navigator.userAgent) && <button type="button" onClick={() => {
-      const settings = blockedDevice === 'camera' ? window.automniaDesktop?.openCameraSettings : window.automniaDesktop?.openMicrophoneSettings
-      void settings?.().catch(() => setStatus('Open privacy settings from your system menu.'))
-    }}>Open {blockedDevice} settings</button>}
-    {idle && desktop && profile && <div className="nuance-worker">
-      <label>Agent mode
-        <select value={scope} onChange={e => setScope(e.target.value)}>
-          <option value="solo">Regular · My configured model</option>
-          <option value="*">Orchestration · All workers ({workers.length}, including new agents) + schedules</option>
-          <option value="">Conversation only</option>
-          {workers.map(a => <option value={'worker:' + a.id} key={a.id}>{a.name} · {a.id} · {a.role}</option>)}
-        </select>
-      </label>
-      {trackChat && <>
-        <div className="nuance-access" data-auto={access}>
-          {access === undefined ? 'Checking permissions…' : access ? 'Full Access · Automatic actions' : 'Review actions before running'}
-        </div>
-        <details className="nuance-sharing">
-          <summary>{share ? 'Sharing replies & full paths' : 'Sharing status only'}</summary>
-          {scope !== 'solo' && <label><input type="checkbox" checked={followChat} onChange={e => setFollowChat(e.target.checked)} /> Follow team chats</label>}
-          <label><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share reply excerpts and workspace paths</label>
-          <small>Workers use their own permissions and credits. Assigned tasks can continue after the call.</small>
-        </details>
-      </>}
-    </div>}
-    {phase === 'live' && (!!selected.length || !!reports.length) && <div className="nuance-team">
-      <div className="nuance-heading"><strong>{selected.length ? 'Team activity' : 'Agent Chat'}</strong>
-        {!!selected.length && <span>{access ? 'Auto-assign' : 'Review'}</span>}</div>
-      {!reports.length && !pending && <small>{selected.length === 1 ? 'Ask ' + selected[0].name + ' to take a task.' : 'Ask for a task by agent name.'}</small>}
-      {reports.map(row => <details key={row.id} className="nuance-work" data-state={row.state}>
-        <summary><b>{row.name}</b><span>{row.detail && row.state === 'Working' ? row.detail : row.state}</span></summary>
-        <p>{row.result || row.detail || row.state}</p>
-      </details>)}
-    </div>}
-    {!!pending && <div ref={reviewBox} className="nuance-inbox">
-      {reviews.map(proposal => <div key={proposal.id} className="nuance-review">
-        <strong>Review · {proposal.name} ({proposal.id})</strong>
-        <p>{proposal.task}</p>
-        <div className="nuance-links">
-          <button type="button" onClick={() => proposal.resolve(false)}>Decline</button>
-          <button type="button" onClick={() => proposal.resolve(true)}>Approve</button>
-        </div>
-      </div>)}
-    </div>}
-    {phase === 'live' && <>
-      <div className="nuance-devices">
-        <button type="button" title="Stop the current reply. Worker tasks continue." onClick={() => void call.current?.interrupt().then(() => field.current?.focus()).catch(() => setStatus('Could not interrupt.'))}>Interrupt</button>
-        {(['microphone','camera'] as const).map(device =>
-          <button type="button" key={device} aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
-            title={profile?.[device] ? 'Toggle ' + device : 'Allow ' + device + ' in Agent settings first'}
-            onClick={() => void toggle(device)}>{device === 'camera' ? 'Camera' : 'Mic'} {devices[device] ? 'on' : 'off'}</button>)}
-        {blocked && <button type="button" onClick={() => void call.current?.enableSound().catch(() => setStatus('Audio blocked.'))}>Play sound</button>}
+    <header className="nuance-header">
+      <div className="nuance-identity">
+        <strong title={showCharacter ? name + ' · ' + character : name}>{name}</strong>
+        {phase === 'live' && <span>Live</span>}
       </div>
-      {(last || caption) && <div className="nuance-transcript">
+      {idle && <button type="button" className="nuance-icon" aria-label="Agent settings" title="Agent settings" onClick={settings}>
+        <GearSixIcon size={17} aria-hidden />
+      </button>}
+      {phase === 'live' && <>
+        <button type="button" aria-label="Interrupt reply" title="Stop the current reply. Worker tasks continue."
+          onClick={() => void call.current?.interrupt().then(() => field.current?.focus()).catch(() => setStatus('Could not interrupt.'))}>
+          <StopCircleIcon size={17} aria-hidden />
+        </button>
+        {(['microphone', 'camera'] as const).map(device => {
+          const Icon = device === 'camera'
+            ? (devices.camera ? VideoCameraIcon : VideoCameraSlashIcon)
+            : (devices.microphone ? MicrophoneIcon : MicrophoneSlashIcon)
+          return <button type="button" key={device} aria-label={device === 'camera' ? 'Camera' : 'Microphone'}
+            aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
+            title={profile?.[device] ? (devices[device] ? 'Turn off ' : 'Turn on ') + device : 'Allow ' + device + ' in Agent settings first'}
+            onClick={() => void toggle(device)}><Icon size={17} aria-hidden /></button>
+        })}
+      </>}
+      <button type="button" className={idle ? 'nuance-icon' : 'nuance-end'} onClick={close}
+        aria-label={idle ? 'Close' : 'End call'} title={idle ? 'Close' : 'End call'}>
+        {idle ? <XIcon size={16} aria-hidden /> : <PhoneDisconnectIcon size={17} aria-hidden />}
+      </button>
+      {idle && profile && desktop && <small>Up to 5 min · Nuance credits</small>}
+    </header>
+    <div className="nuance-body">
+      <div role="status" className="nuance-status">{notice}</div>
+      {phase === 'live' && blocked && <button type="button" onClick={() => void call.current?.enableSound().catch(() => setStatus('Audio blocked.'))}>Play sound</button>}
+      {!idle && blockedDevice && /Mac|Windows/i.test(navigator.userAgent) && <button type="button" onClick={() => {
+        const settings = blockedDevice === 'camera' ? window.automniaDesktop?.openCameraSettings : window.automniaDesktop?.openMicrophoneSettings
+        void settings?.().catch(() => setStatus('Open privacy settings from your system menu.'))
+      }}>Open {blockedDevice} settings</button>}
+      {idle && desktop && profile && <div className="nuance-worker">
+        <label className="au-setting">
+          <UsersThreeIcon size={17} aria-hidden /> <b>Mode</b>
+          <select aria-label="Agent mode" value={scope} onChange={e => setScope(e.target.value)}
+            title={scope === '*' ? 'Orchestrate all current and future agents and manage schedules' :
+              scope === 'solo' ? 'Use my configured model' : selected[0]?.name || 'Conversation only'}>
+            <option value="solo">My model</option>
+            <option value="*">All agents ({workers.length})</option>
+            <option value="">Chat only</option>
+            {missingWorker && <option disabled value={scope}>Unavailable</option>}
+            {!!workers.length && <optgroup label="Single agent">
+              {workers.map(a => <option value={'worker:' + a.id} key={a.id} title={a.role + ' · ' + a.id}>
+                {a.name}{duplicates.has(a.name) && ' · ' + a.id}
+              </option>)}
+            </optgroup>}
+          </select>
+        </label>
+        {trackChat && <>
+          <div className="au-setting nuance-access" data-auto={access}
+            title={access ? 'Full access allows automatic actions' : 'Review actions before they run'}>
+            <ShieldCheckIcon size={17} aria-hidden /> <b>Access</b>
+            <span>{access === undefined ? 'Checking…' : access ? 'Full access · Auto' : 'Ask first'}</span>
+          </div>
+          <details className="nuance-sharing">
+            <summary className="au-setting" aria-label={share ? 'Sharing replies and full paths' : 'Sharing status only'}>
+              <ShareNetworkIcon size={17} aria-hidden /> <b>Sharing</b>
+              <span>{share ? 'Replies & paths' : 'Status only'}</span>
+              <CaretDownIcon size={14} aria-hidden />
+            </summary>
+            <div className="nuance-options">
+              {scope !== 'solo' && <label><input type="checkbox" checked={followChat} onChange={e => setFollowChat(e.target.checked)} /> Follow team chats</label>}
+              <label><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} /> Share reply excerpts and full workspace paths</label>
+              {scope === '*' && <small>Includes new agents and scheduling.</small>}
+              {scope !== 'solo' && <small>Agents use their own permissions and credits. Tasks can continue after the call.</small>}
+            </div>
+          </details>
+        </>}
+      </div>}
+      {!!pending && <div ref={reviewBox} className="nuance-inbox">
+        {reviews.map(proposal => <div key={proposal.id} className="nuance-review">
+          <strong>Review · {proposal.name} ({proposal.id})</strong>
+          <p>{proposal.task}</p>
+          <div className="nuance-links">
+            <button type="button" onClick={() => proposal.resolve(false)}>Decline</button>
+            <button type="button" onClick={() => proposal.resolve(true)}>Approve</button>
+          </div>
+        </div>)}
+      </div>}
+      {phase === 'live' && (!!selected.length || !!reports.length) && <details className="nuance-team">
+        <summary aria-label="Team activity">
+          <UsersThreeIcon size={16} aria-hidden />
+          {selected.length ? 'Team · ' + selected.length : 'Agent Chat'}
+          <span>{teamSummary}</span>
+          <CaretDownIcon size={13} aria-hidden />
+        </summary>
+        {!reports.length && !pending && <small>{selected.length === 1 ? 'Ask ' + selected[0].name + ' to take a task.' : 'Ask for a task by agent name.'}</small>}
+        {reports.map(row => <details key={row.id} className="nuance-work" data-state={row.state}>
+          <summary><b>{row.name}</b><span>{row.detail && row.state === 'Working' ? row.detail : row.state}</span></summary>
+          <p>{row.result || row.detail || row.state}</p>
+        </details>)}
+      </details>}
+      {phase === 'live' && (last || caption) && <div className="nuance-transcript">
         {last && <p>You · {last}</p>}
         {caption && <p>{name} · {caption}</p>}
       </div>}
-    </>}
+    </div>
     {profile && desktop && <div className="nuance-send">
       <input type="text" autoComplete="off" maxLength={2000} ref={field} aria-label={'Message ' + name}
         value={draft} readOnly={sending || phase === 'connecting'} onChange={e => setDraft(e.target.value)}
-        placeholder="Type a message…" />
-      <button type="submit" disabled={sending || phase === 'connecting' || (!idle && !draft.trim())}>
-        {idle ? draft.trim() ? 'Call & send' : 'Start call' : 'Send'}
+        placeholder="Message…" />
+      <button type="submit" aria-label={submitLabel} title={submitLabel}
+        disabled={sending || phase === 'connecting' || (idle ? missingWorker : !draft.trim())}>
+        {phase === 'live' ? <PaperPlaneTiltIcon size={16} aria-hidden /> : <VideoCameraIcon size={16} aria-hidden />}
+        <span>{submitLabel}</span>
       </button>
     </div>}
-    <div className="nuance-footer">{idle && <button type="button" onClick={settings}>Agent settings</button>}<small>US crisis support 988</small></div>
+    <footer className="nuance-footer"><small>US crisis support · 988</small></footer>
   </form>
 }

@@ -18,7 +18,26 @@ html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy
     border-radius: .65rem !important;
     overflow: hidden !important;
     & .agent-card-media { border-radius: .6rem .6rem 0 0 !important; }
-    & .agent-card-media-top { inset: .35rem .35rem auto !important; }
+    & .agent-card-media-top { inset: .35rem .35rem auto !important; align-items: center !important; }
+    & .agent-card-body[inert] { visibility: hidden; }
+    & .registry-work {
+      margin: 0 0 0 auto;
+      gap: .32rem;
+      max-width: calc(100% - 2.15rem);
+      padding: .27rem .52rem;
+      border: 1px solid var(--glass-edge) !important;
+      border-radius: 2rem !important;
+      background: rgb(12 20 23 / .84) !important;
+      backdrop-filter: var(--glass-blur);
+      color: var(--glass-ink);
+      font-size: max(11px, .69rem);
+      & .registry-work-action { color: var(--glass-ink) !important; }
+      & .registry-work-source { color: var(--signal) !important; }
+    }
+    & .registry-quick {
+      min-height: 2rem;
+      padding-block: 0;
+    }
     & .agent-card-body { background: transparent !important; margin-top: -3.95rem !important; padding: 0 .55rem .55rem !important; }
     & .agent-card-heading {
       margin: 0 -.55rem !important;
@@ -48,7 +67,7 @@ html.dui-pro-overhaul.dui-cohesive-ui #automnia-main #nexus-workspace-agents .dy
       margin-top: 0 !important;
       grid-template-columns: 1.45fr 1fr .85fr !important;
       padding: 0 !important; gap: .22rem !important;
-      & button { padding: .3rem .1rem !important; min-height: 1.8rem !important; font-size: .7rem !important; gap: .15rem !important; }
+      & button { padding: .3rem .1rem !important; min-height: 2rem !important; font-size: .7rem !important; gap: .15rem !important; }
     }
   }
 }

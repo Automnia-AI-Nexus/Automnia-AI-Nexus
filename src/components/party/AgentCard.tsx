@@ -205,11 +205,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             <AvatarFallback name={agent.name} large />
           )}
 
-          {showCall && <video ref={video} className="nuance-portrait" muted playsInline autoPlay
-            onPlaying={e => { e.currentTarget.style.opacity = '1' }}
-            onEmptied={e => { e.currentTarget.style.opacity = '0' }}
-            aria-label="Live Nuance AI video" />}
-          {live.enabled && <span className="nuance-badge">Automnia Nuance</span>}
+          {live.enabled && !showCall && <span className="nuance-badge">Automnia Nuance</span>}
           <div className="agent-card-portrait-shade" aria-hidden="true" />
           <div className="agent-card-media-top absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-2">
             {onTogglePinned && (
@@ -227,14 +223,24 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 </svg>
               </button>
             )}
+            {!listMode && !showCall && work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
           </div>
         </div>
       </div>
 
-      {showCall ? <NuancePanel key={agent.id} id={agent.id} name={agent.name} video={video}
-        profile={live.profile} error={live.error} close={() => onQuickChange(null)}
-        settings={() => { onQuickChange(null); openEditor(agent.id) }} /> :
-      <div className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
+      {showCall && <div className="nuance-session">
+        <div className="nuance-stage">
+          <video ref={video} className="nuance-portrait" muted playsInline autoPlay
+            onPlaying={e => { e.currentTarget.style.opacity = '1' }}
+            onEmptied={e => { e.currentTarget.style.opacity = '0' }}
+            aria-label="Live Nuance AI video" />
+        </div>
+        <NuancePanel key={agent.id} id={agent.id} name={agent.name} video={video}
+          profile={live.profile} error={live.error} close={() => onQuickChange(null)}
+          settings={() => { onQuickChange(null); openEditor(agent.id) }} />
+      </div>}
+      {/* Keep the grid's natural size during a call, without exposing the covered controls. */}
+      {(!showCall || !listMode) && <div inert={showCall} className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 title={agent.name} className={`agent-card-name mt-1.5 ${listMode ? 'truncate' : 'line-clamp-2'} text-[18px] font-black leading-tight text-slate-50`}>
@@ -290,8 +296,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </div>
         )}
 
-        {work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
-        {quickOpen ? (
+        {listMode && work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
+        {quickOpen && !showCall ? (
           <AgentQuickMessage id={agent.id} name={agent.name} drafts={drafts} onQuickChange={onQuickChange} />
         ) : (
           <div className="agent-card-actions mt-auto grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 border-t border-white/[0.07] pt-3">
