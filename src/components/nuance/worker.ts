@@ -67,12 +67,13 @@ function validSchedule(value: string) {
   return fields.length === 5 && fields.every(field => /^[0-9*/,-]+$/.test(field)) && validateClientShiftSchedule('cron', value).valid
 }
 
-type Assignment = { turn: string; controller: AbortController; responseId?: string }
+type Assignment = { turn: string; controller: AbortController; responseId?: string; onEarlyResult?: (report: Report) => void }
 type State = Omit<Report, 'id' | 'name'>
+type Delivery = { announce?: boolean; assignment?: Assignment; terminal?: boolean }
 
 export class WorkerTeam {
   private view: WorkerView
-  private notify: (report: Report, final: boolean) => void
+  private notify: (report: Report) => void
   private allowed: Set<string>
   private schedules = new Map<string, { key: string; saved: boolean }>()
   private cursorTurns = new Set<string>()
@@ -80,6 +81,7 @@ export class WorkerTeam {
   private submittedPaths: string[] = []
   trackTurn(turn: string, paths: string[] = []) {
     this.results.delete(this.view.coordinator)
+    if (!this.jobs.has(this.view.coordinator)) this.assignments.delete(this.view.coordinator)
     this.cursorTurns.add(turn)
     this.latestTurn = turn
     this.submittedPaths = this.view.share ? paths.filter(path => !sensitive.test(path)) : []
@@ -94,12 +96,12 @@ export class WorkerTeam {
   private watched = new Set<string>()
   private finished = new Set<string>()
   private lastActivity = new Map<string, string>()
-  private lastSpoken = new Map<string, number>()
+  private assignments = new Map<string, Report>()
   private closed = false
   private unsubscribe?: () => void
   private startedAt = Date.now()
 
-  constructor(view: WorkerView, notify: (report: Report, final: boolean) => void) {
+  constructor(view: WorkerView, notify: (report: Report) => void) {
     this.view = view
     this.notify = notify
     this.allowed = new Set(view.ids)
@@ -125,17 +127,26 @@ export class WorkerTeam {
     this.observe()
   }
 
-  private publish(agent: Agent, data: State, final = false) {
+  get hasRunningTasks() { return this.jobs.size > 0 }
+
+  isCurrent(report: Report) {
+    return !this.closed && this.view.store.getState().agents.some(a => a.id === report.id)
+      && (report.state !== 'Needs approval in Automnia' || this.reports.get(report.id) === report)
+  }
+
+  private publish(agent: Agent, data: State, { announce, assignment, terminal }: Delivery = {}) {
     if (this.closed) return
     const report = { id: agent.id, name: agent.name.slice(0, 80), ...data }
     this.reports.set(agent.id, report)
+    if (assignment) this.assignments.set(agent.id, report)
     this.view.progress(report)
     if (data.state === 'Accepted' || data.state === 'Queued' || data.state.startsWith('Schedule') || data.state.startsWith('Needs approval')) {
       backgroundNotice(agent, data.state)
     }
-    if (!final && (data.state === 'Submitting' || Date.now() - (this.lastSpoken.get(agent.id) || 0) < 12000)) return
-    this.lastSpoken.set(agent.id, Date.now())
-    this.notify(report, final)
+    // An immediate answer already goes back as the function result. Only later
+    // answers and blockers need a new turn. Progress stays on the card.
+    if (terminal && assignment?.onEarlyResult) assignment.onEarlyResult(report)
+    else if (announce || terminal) this.notify(report)
   }
 
   private observe() {
@@ -155,13 +166,14 @@ export class WorkerTeam {
       this.reports.delete(id)
       this.results.delete(id)
       this.lastTask.delete(id)
-      this.lastSpoken.delete(id)
+      this.assignments.delete(id)
     }
     if (!this.view.followChat && !this.jobs.size && !this.cursorTurns.size) return
     for (const r of agentResponses) {
       if (this.finished.has(r.id)) continue
       const job = this.jobs.get(r.agentId)
       const ours = job && (job.turn === r.userTurnId || job.responseId === r.id)
+      const assignment = ours ? job : undefined
       const submitted = r.agentId === this.view.coordinator && !!r.userTurnId && this.cursorTurns.has(r.userTurnId)
       if (submitted) this.watched.add(r.id)
       if (ours) job.responseId = r.id
@@ -179,7 +191,7 @@ export class WorkerTeam {
         const key = state + detail
         if (this.lastActivity.get(r.id) === key) continue
         this.lastActivity.set(r.id, key)
-        this.publish(agent, { state, detail }, activity.kind === 'approval')
+        this.publish(agent, { state, detail }, { announce: activity.kind === 'approval', assignment })
         continue
       }
       this.finished.add(r.id)
@@ -189,7 +201,7 @@ export class WorkerTeam {
       if (ours) this.jobs.delete(agent.id)
       if (!r.ok) {
         if (ours) this.lastTask.delete(agent.id)
-        this.publish(agent, { state: 'Stopped or failed', detail: 'See Agent Chat' }, true)
+        this.publish(agent, { state: 'Stopped or failed', detail: 'See Agent Chat' }, { terminal: true, assignment })
         continue
       }
       const answer = r.response.trim()
@@ -198,15 +210,16 @@ export class WorkerTeam {
         ? (ours || submitted) && !!this.latestTurn && r.userTurnId === this.latestTurn
         : ours
       if (assigned && result) this.results.set(agent.id, result)
-      this.publish(agent, { state: 'Replied', detail: result ? undefined : 'Answer kept in Agent Chat', result }, true)
+      this.publish(agent, { state: 'Replied', detail: result ? undefined : 'Answer kept in Agent Chat', result },
+        { terminal: true, assignment })
     }
     for (const [id, job] of this.jobs) {
       const agent = registry.get(id)
       if (!agent || (job.responseId && !agentResponses.some(r => r.id === job.responseId))) {
         this.jobs.delete(id)
         this.lastTask.delete(id)
+        if (agent) this.publish(agent, { state: 'Task no longer visible in Agent Chat' }, { terminal: true, assignment: job })
         job.controller.abort()
-        if (agent) this.publish(agent, { state: 'Task no longer visible in Agent Chat' }, true)
       }
     }
   }
@@ -306,7 +319,7 @@ export class WorkerTeam {
         const opened = await this.view.openTarget(target).catch(() => false)
         const state = opened ? 'Opened' : 'Could not open. Check the path, file type or default app.'
         this.publish(self, { state })
-        return { state }
+        return { state, ok: opened }
       } finally { if (this.checking.get(self.id) === check) this.checking.delete(self.id) }
     }
     const scheduling = name === 'schedule_task' && !!this.view.schedule
@@ -345,7 +358,7 @@ export class WorkerTeam {
         const pending = this.pending.get(id)
         const { name, state, detail } = pending
           ? { name: pending.name.slice(0, 80), state: 'Awaiting approval', detail: undefined }
-          : this.reports.get(id)!
+          : (this.assignments.get(id) || this.reports.get(id))!
         const update = { id, name, state, detail }
         remaining -= JSON.stringify(update).length + 1 + (pending ? JSON.stringify(id).length + 1 : 0)
         if (remaining < 0) return { updates, awaitingApproval, nextOffset: offset + updates.length }
@@ -357,7 +370,7 @@ export class WorkerTeam {
     if (own) {
       if (!self || target) return { state: 'Use ask_model with task only.' }
       roster.splice(0, roster.length, self)
-    } else if ((scheduling || name === 'get_task_status') && self && target === normalize(self.id)) roster.push(self)
+    } else if (self && target && (scheduling && target === normalize(self.id) || name === 'get_task_status')) roster.push(self)
     const byId = roster.find(a => normalize(a.id) === target)
     const named = roster.filter(a => normalize(a.name) === target)
     // An exact registry ID disambiguates two people with the same display name.
@@ -367,9 +380,9 @@ export class WorkerTeam {
     const agent = matches[0]
     const id = agent.id
     if (name === 'get_task_status') {
-      if (this.pending.has(id)) return { state: 'Waiting for confirmation' }
-      const report = this.reports.get(id)
-      if (!report) return { state: 'No current assignment' }
+      if (this.pending.has(id)) return { state: 'Waiting for confirmation', ok: true }
+      const report = this.assignments.get(id) || this.reports.get(id)
+      if (!report) return { state: 'No current assignment', ok: true }
       return this.view.share ? report : { ...report, result: undefined }
     }
     if (!task || task.length > 1500 || sensitive.test(task) || /^(?:prompt:\s*)*\//i.test(task) || unsafeText(task, true)) {
@@ -386,11 +399,16 @@ export class WorkerTeam {
     }
     if (scheduling && schedule.includes('T')) schedule = new Date(schedule).toISOString()
     const signature = JSON.stringify([id, task, schedule])
-    if (scheduling && this.schedules.get(signature)?.saved) return { id, state: 'Already scheduled' }
+    if (scheduling && this.schedules.get(signature)?.saved) return { id, state: 'Already scheduled', ok: true }
     if (this.checking.has(id)) return { id, state: 'An action is pending. Check get_task_status before retrying.' }
-    if (this.jobs.has(id)) return { id, state: 'Already assigned. Do not resubmit.' }
     const previous = this.lastTask.get(id)
-    if (!scheduling && previous?.text === task && Date.now() - previous.at < 30000) return { id, state: 'Already assigned. Do not resubmit.' }
+    if (this.jobs.has(id)) {
+      if (scheduling || previous?.text !== task) return { id, state: 'Another assignment is active. The new request was not submitted.' }
+      return { id, state: 'Already assigned. Do not resubmit.', ok: true, pending: true }
+    }
+    if (!scheduling && previous?.text === task && Date.now() - previous.at < 30000) {
+      return { id, state: 'Already completed. Do not resubmit.', ok: true, duplicate: true }
+    }
     const check = Symbol()
     this.checking.set(id, check)
     try {
@@ -414,8 +432,8 @@ export class WorkerTeam {
         this.schedules.set(signature, entry)
         entry.saved = await this.view.schedule!(id, task, schedule, entry.key).catch(() => false)
         const state = entry.saved ? 'Scheduled' : 'Schedule unconfirmed. Check Automated Jobs before retrying.'
-        this.publish(agent, { state, detail: schedule }, true)
-        return { id, state, schedule }
+        this.publish(agent, { state, detail: schedule })
+        return { id, state, schedule, ok: entry.saved }
       }
       return await this.dispatch(agent, task)
     } finally { if (this.checking.get(id) === check) this.checking.delete(id) }
@@ -423,43 +441,44 @@ export class WorkerTeam {
 
   private dispatch(agent: Agent, task: string) {
     const id = agent.id
-    const job = { turn: crypto.randomUUID(), controller: new AbortController() }
+    const job: Assignment = { turn: crypto.randomUUID(), controller: new AbortController() }
     if (id === this.view.coordinator) this.latestTurn = job.turn
     this.results.delete(id)
     this.jobs.set(id, job)
     this.lastTask.set(id, { text: task, at: Date.now() })
-    this.lastSpoken.set(id, Date.now())
-    this.publish(agent, { state: 'Submitting' })
-    return new Promise<State & { id: string }>(resolve => {
+    this.publish(agent, { state: 'Submitting' }, { assignment: job })
+    return new Promise<State & { id: string; ok?: boolean; pending?: boolean }>(resolve => {
       let admitted = false
       const signal = job.controller.signal
       const fail = () => {
         clearTimeout(timer)
         if (this.jobs.get(id) !== job) {
-          resolve(this.reports.get(id) || { id, state: 'Assignment ended' })
+          resolve({ id, state: 'Assignment ended' })
           return
         }
         this.jobs.delete(id)
         this.lastTask.delete(id)
         const failure = { id, state: 'Worker request failed. Check Agent Chat.' }
-        this.publish(agent, failure, true)
+        this.publish(agent, failure, { announce: admitted, assignment: job })
         resolve(failure)
       }
       const timer = setTimeout(() => { fail(); job.controller.abort() }, 15000)
+      job.onEarlyResult = report => {
+        clearTimeout(timer)
+        resolve({ ...report, ok: report.state === 'Replied' })
+      }
       signal.addEventListener('abort', () => {
         clearTimeout(timer)
         resolve({ id, state: 'Admission cancelled' })
       }, { once: true })
       const admit = () => {
         clearTimeout(timer)
-        admitted = true
         this.observe()
-        if (this.jobs.get(id) !== job) {
-          resolve(this.reports.get(id) || { id, state: 'Assignment ended' })
-          return
-        }
-        if (this.reports.get(id)?.state === 'Submitting') this.publish(agent, { state: 'Accepted' })
-        resolve({ id, state: 'Accepted. Updates will arrive automatically.' })
+        if (this.jobs.get(id) !== job) return
+        admitted = true
+        job.onEarlyResult = undefined
+        if (this.assignments.get(id)?.state === 'Submitting') this.publish(agent, { state: 'Accepted' }, { assignment: job })
+        resolve({ id, state: 'Accepted. Updates will arrive automatically.', ok: true, pending: true })
       }
       try {
         void this.view.store.getState().sendPromptToAgent(id, task, undefined, job.turn, task, admit, signal)

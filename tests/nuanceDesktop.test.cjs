@@ -25,6 +25,7 @@ function desktop() {
   const api = {}
   const minting = Promise.withResolvers()
   const first = Promise.withResolvers()
+  const requests = []
   let calls = 0
   vm.runInNewContext(fs.readFileSync('electron/nuance-live.cjs', 'utf8'), {
     exports: api, process, AbortSignal, URL,
@@ -33,15 +34,38 @@ function desktop() {
       if (name === 'node:fs/promises') return storage
       return require(name)
     },
-    fetch: async () => {
+    fetch: async (_url, options) => {
+      requests.push(JSON.parse(options.body))
       if (++calls === 1) { minting.resolve(); await first.promise }
       return Response.json({ token: 'st_demo' })
     },
   })
   const grants = api.registerNuanceLive(event => event.sender === sender)
   const invoke = (name, ...args) => handlers.get('nuance:' + name)({ sender }, ...args)
-  return { invoke, grants, sender, minting: minting.promise, resume: first.resolve }
+  return { invoke, grants, sender, requests, minting: minting.promise, resume: first.resolve }
 }
+
+test('session prompts describe real tools for team, regular and conversation calls', async () => {
+  const { invoke, requests, resume } = desktop()
+  resume()
+  for (const scope of [true, 'solo', false]) await invoke('start', 'emma', 'Emma', scope)
+  const [team, solo, chat] = requests
+  const tools = request => request.interface_setup.delegation.responses.tools
+  for (const request of requests) {
+    assert.equal(request.interface_setup.delegation.responses.model, 'default')
+    assert.equal(request.interface_setup.runtime_tools.stay_quiet, true)
+    assert.match(request.personality.system_prompt, /Emma.*\nHelp\n/)
+    assert.doesNotMatch(request.personality.system_prompt, /continue talking/i)
+  }
+  assert.equal(tools(team).length, 7)
+  assert.ok(tools(team).find(tool => tool.name === 'delegate_task').annotations.destructiveHint)
+  assert.ok(tools(team).find(tool => tool.name === 'list_workers').annotations.readOnlyHint)
+  assert.match(team.personality.system_prompt, /discover, assign and schedule/)
+  assert.match(team.interface_setup.delegation.responses.instructions, /Never poll/)
+  assert.deepEqual(tools(solo).map(tool => tool.name).sort(), ['ask_model', 'get_task_status', 'open_target', 'workspace_status'])
+  assert.equal(tools(chat).length, 0)
+  assert.match(chat.personality.system_prompt, /Conversation only/)
+})
 
 test('a late token from an older call cannot replace the current desktop grant', async () => {
   const { invoke, grants, sender, minting, resume } = desktop()

@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WorkerTeam, type WorkerView, type Proposal, type Report } from '../src/components/nuance/worker'
@@ -129,6 +129,200 @@ test('only the correct coordinator with persisted full and ask off can auto-assi
       assert.equal(await readAgentFullAccess('mira'), expected)
     }
   } finally { Object.assign(globalThis, before) }
+})
+
+function liveFixture(t: TestContext, configure?: (view: WorkerView) => void) {
+  const fx = fixture()
+  fx.view.modelTools = true
+  configure?.(fx.view)
+  const original = globalThis.AudioContext
+  Object.assign(globalThis, { AudioContext: class {
+    createMediaStreamDestination() { return {} }
+    createConstantSource() { return { offset: {}, connect() {}, start() {} } }
+  } })
+  const call = new NuanceCall({} as never, { worker: fx.view, ready() {}, status() {}, caption() {} } as never)
+  const events: { type: string; content?: string; item?: { reply?: boolean; output: string; call_id: string } }[] = []
+  const transport = call as unknown as {
+    receive(data: Uint8Array, topic: string): void
+    publish(event: typeof events[number]): Promise<void>
+    clearTurns(): void
+  }
+  t.after(() => { transport.clearTurns(); globalThis.AudioContext = original })
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  transport.publish = async event => { events.push(event) }
+  const emit = (type: string, fields = {}) =>
+    transport.receive(new TextEncoder().encode(JSON.stringify({ type, ...fields })), 'nuance_live')
+  const tool = (type: string, fields = {}) => emit('response.event', { delegation_id: 'team', event: { type: 'response.' + type, ...fields } })
+  const request = (id: string, name: string, args: object) => tool('output_item.done', {
+    item: { type: 'function_call', call_id: id, name, arguments: JSON.stringify(args) },
+  })
+  const advance = async (ms = 0) => {
+    t.mock.timers.tick(ms)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  emit('session.started')
+  return { ...fx, call, events, emit, tool, request, advance }
+}
+
+test('parallel handoffs are silent and staggered answers share a single spoken turn', async t => {
+  const { events, request, tool, rows, update, advance } = liveFixture(t)
+  tool('created')
+  for (const agent of ['elena', 'sarah', 'elena']) request(agent, 'delegate_task', { agent, task: 'Review the plan' })
+  tool('completed')
+  await advance()
+  assert.equal(rows.length, 2)
+  assert.deepEqual(events.map(e => e.type), ['response.item.create', 'response.item.create', 'response.create'])
+  assert.deepEqual(events.slice(0, 2).map(e => e.item?.reply), [false, false])
+  events.length = 0
+  await advance(20000)
+  rows[0].response = 'Draft in progress'
+  update()
+  await advance(20000)
+  assert.deepEqual(events, [])
+  Object.assign(rows[0], { streaming: false, response: 'Budget fits' })
+  update()
+  await advance(1700)
+  assert.equal(events.length, 0)
+  Object.assign(rows[1], { streaming: false, response: 'Launch Friday' })
+  update()
+  await advance(400)
+  assert.deepEqual(events.map(e => e.type), ['session.thinking.append', 'session.thinking.append', 'response.create'])
+})
+
+test('results respect a quiet interval, a spoken answer and a user interruption', async t => {
+  const { events, rows, emit, update, advance } = liveFixture(t)
+  emit('session.quiet.started')
+  rows.push(row('elena', { streaming: false, response: 'Plan ready' }))
+  update()
+  await advance(6000)
+  emit('session.quiet.ended')
+  emit('session.output_transcript.delta', { delta: 'In the meantime' })
+  await advance(6000)
+  emit('session.input_transcript.delta', { delta: 'Wait' })
+  emit('session.output_audio.done', { reason: 'interrupted' })
+  await advance(2000)
+  assert.deepEqual(events, [])
+  emit('session.input_transcript.done')
+  emit('session.output_transcript.delta', { delta: 'Sure.' })
+  emit('session.output_audio.done', { reason: 'completed' })
+  await advance(600)
+  assert.deepEqual(events.map(e => e.type), ['session.thinking.append', 'response.create'])
+})
+
+test('a rejected call is a native error and a schedule confirmation is spoken only once', async t => {
+  const { events, request, tool, advance } = liveFixture(t, view => { view.schedule = async () => true })
+  tool('created')
+  request('bad', 'delegate_task', { agent: 'missing', task: 'Review it' })
+  request('save', 'schedule_task', { agent: 'elena', task: 'Prepare report', schedule: '0 9 * * 1' })
+  tool('completed')
+  await advance()
+  await advance(5000)
+  assert.equal(JSON.parse(events[0].item!.output).ok, false)
+  assert.equal(JSON.parse(events[1].item!.output).state, 'Scheduled')
+  assert.equal(events.length, 3)
+})
+
+test('a typed question during approval waits behind tool outputs, and a duplicate call cannot run twice', async t => {
+  const { events, call, request, tool, reviews, rows, advance } = liveFixture(t, view => { view.fullAccess = async () => false })
+  tool('created')
+  request('once', 'ask_model', { task: 'Check sources' })
+  tool('completed')
+  const sent = call.send('What about Monday?')
+  await advance()
+  assert.deepEqual(events.map(e => e.type), ['session.floor.hold'])
+  reviews[0].resolve(true)
+  await sent
+  tool('created')
+  request('once', 'ask_model', { task: 'Check again' })
+  tool('completed')
+  await advance()
+  assert.equal(rows.length, 1)
+  assert.deepEqual(events.map(e => e.type), ['session.floor.hold', 'session.floor.release', 'response.item.create', 'response.create', 'response.item.create', 'response.create'])
+})
+
+test('a session tool change updates context silently and a removed tool cannot dispatch', async t => {
+  const { emit, events, request, tool, rows, advance } = liveFixture(t)
+  emit('session.updated', { session: { delegation: { responses: { tools: [{ name: 'workspace_status' }] } } } })
+  await advance()
+  assert.deepEqual(events.map(e => e.type), ['session.thinking.append'])
+  assert.match(events[0].content!, /workspace_status/)
+  tool('created')
+  request('stale', 'ask_model', { task: 'Check sources' })
+  tool('completed')
+  await advance()
+  assert.equal(rows.length, 0)
+  assert.equal(JSON.parse(events[1].item!.output).ok, false)
+})
+
+test('a busy agent distinguishes a repeated handoff from a different request it cannot accept', async t => {
+  const { request, tool, rows, events, advance } = liveFixture(t)
+  for (const [id, task] of [['first', 'Check dates'], ['repeat', 'Check dates'], ['other', 'Research prices']]) {
+    tool('created')
+    request(id, 'delegate_task', { agent: 'elena', task })
+    tool('completed')
+    await advance()
+  }
+  assert.equal(rows.length, 1)
+  assert.equal(events[2].item!.reply, false)
+  assert.equal(JSON.parse(events[4].item!.output).ok, false)
+  assert.equal(events[4].item!.reply, undefined)
+})
+
+test('cancelled rounds never dispatch and cannot consume the next valid call ID', async t => {
+  const { request, tool, rows, events, advance } = liveFixture(t)
+  tool('created', { response: { id: 'old' } })
+  request('worker', 'delegate_task', { agent: 'elena', task: 'Old request' })
+  tool('cancelled', { response: { id: 'old' } })
+  tool('created', { response: { id: 'new' } })
+  request('worker', 'delegate_task', { agent: 'elena', task: 'New request' })
+  tool('completed', { response: { id: 'old' } })
+  await advance()
+  assert.equal(events.length, 0)
+  tool('completed', { response: { id: 'new' } })
+  await advance()
+  assert.deepEqual(rows.map(r => r.prompt), ['New request'])
+})
+
+test('a fast answer is delivered once through its native function result', async t => {
+  const { view, rows, update, events, request, tool, advance } = liveFixture(t)
+  const state = view.store.getState()
+  view.store.getState = () => state
+  state.sendPromptToAgent = async (agent, _, __, userTurnId, ___, admit) => {
+    rows.push(row(agent, { userTurnId, streaming: false, response: 'Friday at ten' }))
+    update()
+    admit()
+  }
+  tool('created')
+  request('quick', 'ask_model', { task: 'Check the meeting time' })
+  tool('completed')
+  await advance()
+  await advance(6000)
+  assert.deepEqual(events.map(e => e.type), ['response.item.create', 'response.create'])
+  assert.equal(JSON.parse(events[0].item!.output).result, 'Friday at ten')
+})
+
+test('a requested assignment status uses the right turn and consumes the pending spoken update', async t => {
+  const { rows, events, request, tool, update, advance } = liveFixture(t)
+  tool('created')
+  request('assign', 'delegate_task', { agent: 'elena', task: 'Review the plan' })
+  tool('completed')
+  await advance()
+  Object.assign(rows[0], { streaming: false, response: 'The plan is ready' })
+  update()
+  tool('created')
+  request('status', 'get_task_status', { agent: 'elena' })
+  tool('completed')
+  await advance()
+  await advance(6000)
+  assert.equal(JSON.parse(events[2].item!.output).result, 'The plan is ready')
+  assert.equal(events.length, 4)
+  rows.push(row('elena', { streaming: false, response: 'Unrelated chat' }))
+  update()
+  tool('created')
+  request('again', 'get_task_status', { agent: 'elena' })
+  tool('completed')
+  await advance()
+  assert.equal(JSON.parse(events[4].item!.output).result, 'The plan is ready')
 })
 
 test('the live call relays both answers and asks for a spoken turn automatically', async () => {

@@ -22,7 +22,7 @@ export type NuanceDesktop = {
 export const blankSetup = (): LiveSetup => ({
   personaId: 'mira', style: 'custom', expressiveness: 1,
   apiKey: '', microphone: false, camera: false,
-  prompt: 'Help me research, plan, and complete tasks using available tools. Ask when essential details are missing. Keep spoken updates concise and distinguish verified results from pending work.',
+  prompt: 'Help me research, plan and complete tasks. Use the tools connected to this call. Ask only for missing essentials. Give me the takeaway when results are ready, and leave room for me to speak.',
 })
 
 export function characterLabel(id = 'mira') {
