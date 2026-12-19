@@ -56,6 +56,7 @@ import {
   NEXUS_STORAGE_KEY,
   mergeNexusPersistedState,
   partializeNexusPersistedState,
+  partializeNexusPersistedStateMemoized,
   type NexusPersistenceMergeState,
 } from '../src/store/nexusPersistence'
 import type { AgentResponse, MissionReport, MissionRun, OpenClawAgent } from '../src/types/nexus'
@@ -679,4 +680,68 @@ test('nexus persistence partialize writes the compact nexus-v10 payload shape on
   assert.equal('busyAgentIds' in persisted, false)
   assert.equal(persisted.selectedAgentId, firstAgent.id)
   assert.deepEqual(persisted.selectedAgentIds, [firstAgent.id])
+})
+
+test('mixed-version rosters retain healthy custom agents once, despite broken rows', () => {
+  const current = makePersistenceMergeState()
+  const custom = { ...current.agents[0], id:'custom-one', name:'Delta', portrait:42,
+    model:{primary:'demo', fallbacks:'bad'}, unlockedSkills:[null,'valid'] }
+  const merged = mergeNexusPersistedState({
+    _version:3, agents:[null, {id:'broken'}, custom, custom], selectedAgentId:custom.id,
+  },current)
+  const matches = merged.agents.filter(agent=>agent.id===custom.id)
+  assert.equal(matches.length,1)
+  assert.equal(matches[0].portrait,'')
+  assert.deepEqual(matches[0].model?.fallbacks,[])
+  assert.deepEqual(matches[0].unlockedSkills,['valid'])
+  assert.equal(merged.selectedAgentId,custom.id)
+})
+
+test('a rejected snapshot cannot leave a valid agent retired in memory', () => {
+  const current = makePersistenceMergeState()
+  mergeNexusPersistedState({_version:5,retiredAgentIds:['test-retired-leak'],agents:[{id:'invalid'}]},current)
+  assert.equal(isRetiredAgentId('test-retired-leak'),false)
+})
+
+test('a partial install snapshot must not deploy or confirm an unchosen party', () => {
+  const current = makePersistenceMergeState()
+  const [first,second] = current.agents
+  const fresh = mergeNexusPersistedState({_version:5},current)
+  assert.deepEqual(fresh.activePartyIds,[])
+  assert.deepEqual(fresh.confirmedPartyIds,[])
+  const restored = mergeNexusPersistedState({_version:5,activePartyIds:[first.id],confirmedPartyIds:[first.id,second.id]},current)
+  assert.deepEqual(restored.confirmedPartyIds,[first.id])
+  assert.deepEqual(makeDefaultParty([first,first,{...first,id:'custom'},{...first,id:'custom'}]),[first.id,'custom'])
+})
+
+test('partial drafts migrate and broken evidence, identifiers and history rows stay renderable', () => {
+  const current = makePersistenceMergeState()
+  const merged = mergeNexusPersistedState({
+    _version:3,missionDraft:{title:'My objective'},
+    missionHistory:[{},null,{...makeMissionRun('a'),selectedAgents:null}],
+    missionReports:[{...makeMissionReport('report-a'),skillUnlocks:null,evidence:{source:{}}},{}],
+  },current)
+  assert.equal(merged.missionDraft.title,'My objective')
+  assert.equal(merged.missionDraft.durationUnit,current.missionDraft.durationUnit)
+  assert.equal(merged.missionHistory.length,1)
+  assert.deepEqual(merged.missionHistory[0].selectedAgents,[])
+  assert.deepEqual(merged.missionReports[0].skillUnlocks,[])
+  assert.equal(merged.missionReports[0].evidence,undefined)
+  assert.equal(merged.missionReports.length,1)
+  for (const invalid of [{ durationMode:['timed'] },{ requiredEvidence:[null] },{ title:{} }]) {
+    assert.deepEqual(mergeNexusPersistedState({_version:5,missionDraft:invalid}, current).missionDraft,current.missionDraft)
+  }
+  assert.notEqual(makeMissionState().missionDraft.requiredEvidence?.[0],current.missionDraft.requiredEvidence?.[0])
+})
+
+test('chat activity never recomposes an unchanged persisted roster, and every durable slice invalidates it', () => {
+  const current = makePersistenceMergeState()
+  const project = partializeNexusPersistedStateMemoized<typeof current>()
+  const first = project(current)
+  for(let i=0;i<100;i++) assert.equal(project({...current,busyAgentIds:[String(i)]}),first)
+  for(const [key,value] of Object.entries(first)) {
+    if(key==='_version')continue
+    const replacement = key==='selectedAgentId' ? 'other' : structuredClone(value)
+    assert.notEqual(project({...current,[key]:replacement}),project(current),key)
+  }
 })

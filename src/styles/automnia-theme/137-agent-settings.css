@@ -437,7 +437,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ac
    compact pixel-scaling build pass. */
 html body [data-dui-overlay="agent-editor"] {
   background: rgb(8 12 13 / .76) !important;
-  backdrop-filter: blur(0.625rem) !important;
+  backdrop-filter: none !important;
 }
 html body [data-dui-overlay="agent-editor"][data-windows="true"] { backdrop-filter: none !important; }
 
@@ -454,7 +454,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
   border-radius: 1rem !important;
   background: var(--editor-surface) !important;
   box-shadow: 0 1.75rem 5.625rem rgb(0 0 0 / .48), 0 0.0625rem 0 rgb(255 255 255 / .05) inset !important;
-  animation: agent-settings-enter 240ms cubic-bezier(.2,.8,.2,1) both !important;
+  animation: agent-settings-enter 150ms ease-out both !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] {
   position: relative !important;
@@ -627,7 +627,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-bo
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-content] {
   max-width: 47.5rem !important;
   margin-inline: auto !important;
-  animation: agent-settings-content-enter 220ms cubic-bezier(.2,.8,.2,1) both !important;
+  animation: none !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-section-heading] {
   margin-bottom: 1.5rem !important;
@@ -697,10 +697,66 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ca
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-card-heading] p { font-size: 0.75rem !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-card="identity"] > .grid { gap: 1rem !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-card="identity"] > .space-y-1 { margin-top: 1rem !important; }
-html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel="policy"] > label select { display: block !important; width: 100% !important; margin: 0.5rem 0 0 !important; }
+html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel="policy"] > label select { display: flex !important; align-items: center !important; justify-content: space-between !important; width: 100% !important; margin: 0.5rem 0 0 !important; }
+
+/* Secondary actions inherit the editor palette, including the plain tool
+   controls that would otherwise fall back to the shell's black button fill. */
+html body [data-dui-modal="agent-editor"].agent-settings-refresh {
+  & :is([data-editor-panel="profile"], [data-editor-panel="policy"], [data-editor-panel="workspace"], [data-editor-panel="skills"], [data-editor-panel="files"]) {
+    & button:not([data-editor-portrait], [data-editor-action="retire"], [class*="border-amber"]) {
+      min-height: 2.125rem !important;
+      padding: .375rem .75rem !important;
+      background: rgb(184 213 204 / .065) !important;
+      border: 1px solid var(--editor-line) !important;
+      box-shadow: none !important;
+      color: #dae7e2 !important;
+      text-decoration: none !important;
+      font: 500 .8125rem / 1.4 var(--font-body, sans-serif) !important;
+      transform: none !important;
+      &:hover:enabled { background: rgb(184 213 204 / .13) !important; border-color: rgb(184 213 204 / .26) !important; }
+      &[aria-pressed="true"] { background: rgb(164 212 197 / .15) !important; color: #c3f2e1 !important; border-color: rgb(164 212 197 / .38) !important; }
+    }
+    & :is(.grid, .flex) > div:not(.border, [data-editor-avatar]) {
+      min-width: 0 !important;
+      background-color: transparent !important;
+      box-shadow: none !important;
+    }
+  }
+  & [data-editor-panel] [data-editor-action="retire"] {
+    color: #efc2b6 !important; background: transparent !important;
+    border: 1px solid rgb(239 194 182 / .26) !important; box-shadow: none !important;
+    &:hover:enabled { background: rgb(239 194 182 / .08) !important; }
+  }
+  & [data-editor-panel] [data-editor-portrait] { background: var(--editor-surface) !important; }
+  & [data-editor-panel] :is(.rounded-full.border, [data-editor-managed-route] span.rounded-full) {
+    background: rgb(154 207 189 / .09) !important;
+    border: 1px solid rgb(154 207 189 / .16) !important;
+    color: #c1e3d7 !important;
+    border-radius: .5rem !important;
+    font-variant-numeric: tabular-nums;
+  }
+  & [data-editor-panel="policy"] > section {
+    padding: 1.125rem !important;
+    background: var(--editor-card) !important;
+    border: 1px solid var(--editor-line) !important;
+    border-radius: .75rem !important;
+    overflow-wrap: anywhere;
+  }
+  & [data-editor-panel="policy"] > section > .flex { flex-wrap: wrap !important; align-items: center !important; gap: .5rem !important; }
+  & [data-editor-panel="policy"] > section span[role="status"] { color: var(--editor-muted) !important; font-variant-numeric: tabular-nums; }
+  & [data-editor-panel="policy"] > section fieldset { min-width: 0; }
+  & [data-editor-panel="policy"] > section fieldset span.block {
+    margin-top: .125rem; color: var(--editor-muted) !important; font-size: .75rem !important;
+    line-height: 1.45 !important; font-weight: 400 !important;
+  }
+  & [data-editor-panel="policy"] > section fieldset label { align-items: flex-start !important; gap: .625rem !important; }
+  & [data-editor-panel="skills"] > .flex { flex-wrap: wrap !important; gap: .75rem !important; }
+  & [data-editor-panel="skills"] > .flex > .flex { flex-wrap: wrap !important; gap: .375rem !important; }
+  & [data-editor-panel] [data-editor-autosave] { overflow-wrap: anywhere; }
+}
 
 @keyframes agent-settings-enter { from { opacity: 0; transform: translateY(0.5rem) scale(.99); } to { opacity: 1; transform: none; } }
-@keyframes agent-settings-content-enter { from { opacity: 0; transform: translateY(0.3125rem); } to { opacity: 1; transform: none; } }
+
 
 @media (max-width: 47.5rem) {
   html body [data-dui-modal="agent-editor"].agent-settings-refresh { width: calc(100vw - 1.5rem) !important; height: calc(100dvh - 1.5rem) !important; max-height: calc(100dvh - 1.5rem) !important; border-radius: 0.8125rem !important; }

@@ -322,7 +322,7 @@ html.dui-pro-overhaul .dy-command-console .dy-work-step__content :is(pre, code) 
 .dy-work-step[data-status="running"] .dy-work-step__status { color: #add7bb; }
 .dy-work-step[data-status="pending"] .dy-work-step__status { color: #e2c38f; }
 .dy-work-step[data-status="done"] .dy-work-step__status { color: #91bba2; }
-.dy-work-step[data-status="failed"] .dy-work-step__status { color: #eda9a3; }
+.dy-work-step[data-status="failed"] .dy-work-step__status { color: var(--attention-text, #f1d16f); }
 .dy-work-step[data-status="stopped"] .dy-work-step__status { color: #89938d; font-weight: 400; }
 .dy-command-message-outcome-text { margin-left: 8px; color: #8e9992; font-size: var(--dui-readable-caption, 12px); font-weight: 400; }
 .dy-work-duration > span { color: #8e9992; font-weight: 400; }

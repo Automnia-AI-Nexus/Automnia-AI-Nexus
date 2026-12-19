@@ -7,10 +7,10 @@ export function missionDraftFromRecord(value: unknown): MissionDraft | null {
   if (typeof input.title !== 'string' || input.title.length > 300 || typeof input.description !== 'string' || input.description.length > 100_000) return null
   for (const field of ['complexity', 'riskTolerance']) if (typeof input[field] !== 'number' || !Number.isFinite(input[field]) || input[field] < 0 || input[field] > 100) return null
   if (typeof input.durationValue !== 'number' || !Number.isFinite(input.durationValue) || input.durationValue < 1 || input.durationValue > 10_000) return null
-  if (!['instant', 'timed', 'continuous', 'indefinite'].includes(String(input.durationMode))) return null
-  if (!['hours', 'days', 'weeks'].includes(String(input.durationUnit))) return null
-  if (!['parallel', 'sequential', 'hierarchical', 'swarm', 'specialist'].includes(String(input.collaborationMode))) return null
-  if (!['codeGeneration', 'planning', 'research', 'orchestration', 'memoryManagement'].includes(String(input.missionType))) return null
+  if (typeof input.durationMode !== 'string' || !['instant', 'timed', 'continuous', 'indefinite'].includes(input.durationMode)) return null
+  if (typeof input.durationUnit !== 'string' || !['hours', 'days', 'weeks'].includes(input.durationUnit)) return null
+  if (typeof input.collaborationMode !== 'string' || !['parallel', 'sequential', 'hierarchical', 'swarm', 'specialist'].includes(input.collaborationMode)) return null
+  if (typeof input.missionType !== 'string' || !['codeGeneration', 'planning', 'research', 'orchestration', 'memoryManagement'].includes(input.missionType)) return null
   let requiredEvidence: MissionEvidenceRequirement[] | undefined
   if (input.requiredEvidence !== undefined) {
     if (!Array.isArray(input.requiredEvidence) || input.requiredEvidence.length > 50) return null

@@ -77,7 +77,7 @@ test('an errored patch stays a preview and a read command never becomes a change
   const failed = { ...base, type: 'file.patching', severity: 'error' as const, payload: { toolInput: { path: 'src/code.ts', oldText: 'old', newText: 'new' } } }
   const read = { ...base, id: 'read', type: 'command.finished', payload: { command: 'git diff src/other.ts', toolOutput: '--- a/src/other.ts\n+++ b/src/other.ts\n@@ -1 +1 @@\n-a\n+b' } }
   const view = render(React.createElement(AgentResponseCodeChanges, { events: [failed, read] }))
-  assert.ok(view.getByText('Failed'))
+  assert.ok(view.getByText('Attention'))
   assert.ok(view.getByRole('region', { name: 'Proposed diff' }))
   assert.equal(view.queryByText('src/other.ts'), null)
   cleanup()
@@ -103,4 +103,20 @@ test('echoed rm commands, wildcard deletions, and shell substitutions do not inv
     assert.equal(view.container.querySelector('.dy-code-changes'), null, command)
     cleanup()
   }
+})
+
+test('granting approval cannot confirm a pending file and a replay cannot erase an error', () => {
+  const base = edits(1)[0]
+  const start = { ...base, type:'tool.started', payload:{ name:'create_file', callId:'write', input:{path:'new.md'} } }
+  const approval = { ...base, id:'allowed', type:'approval.allowed', payload:{toolId:'write'} }
+  const events = [start,approval]
+  const view = render(React.createElement(AgentResponseCodeChanges,{events,streaming:true}))
+  assert.ok(view.getByText('Pending'))
+  const done = { ...approval, id:'done', type:'tool.finished' }
+  view.rerender(React.createElement(AgentResponseCodeChanges,{events:[...events,done]}))
+  assert.ok(view.getByText('Added'))
+  view.rerender(React.createElement(AgentResponseCodeChanges,{events:[...events,{...done,type:'tool.error',id:'oops'},done]}))
+  assert.ok(view.getByText('Attention'))
+  assert.equal(view.queryByText('Added'),null)
+  cleanup()
 })

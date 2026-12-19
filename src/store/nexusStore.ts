@@ -109,7 +109,7 @@ import type { PromptRunOptions, QueuedCommandConsoleFollowup } from './commandCo
 import {
   NEXUS_STORAGE_KEY,
   mergeNexusPersistedState,
-  partializeNexusPersistedState,
+  partializeNexusPersistedStateMemoized,
   type NexusPersistedPayload,
 } from './nexusPersistence'
 import { redactDiagnosticText, safeDiagnosticPayload } from '../utils/diagnosticRedaction'
@@ -4088,7 +4088,7 @@ export const useNexusStore = create<NexusState>()(
       storage: bufferedNexusStorage.storage,
       merge: mergeNexusPersistedState,
       // Persist operator configuration and completed mission summaries; keep active runtime state volatile.
-      partialize: partializeNexusPersistedState,
+      partialize: partializeNexusPersistedStateMemoized<NexusState>(),
     },
   ),
 )

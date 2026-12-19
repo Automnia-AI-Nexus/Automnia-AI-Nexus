@@ -66,3 +66,27 @@ test('a failed removal cannot resurrect a buffered write on a later flush', () =
   assert.equal(writes, 0)
   assert.equal(errors.length, 1)
 })
+
+test('an immutable state reversion cancels a pending write and an external reset invalidates the cache', () => {
+  let raw: string | null = null
+  let serializations = 0
+  const { storage, flush } = createBufferedJsonStorage(() => ({
+    getItem: () => raw, setItem: (_, value) => { raw = value }, removeItem: () => { raw = null },
+  }))
+  const state = { toJSON() { serializations++; return 'first' } }
+  storage.setItem('nexus',{state})
+  flush()
+  storage.setItem('nexus',{state:'pending'})
+  storage.setItem('nexus',{state})
+  flush()
+  assert.equal(serializations,1)
+  assert.equal(raw,'{"state":"first"}')
+  raw = null
+  assert.equal(storage.getItem('nexus'),null)
+  storage.setItem('nexus',{state})
+  flush()
+  assert.equal(raw,'{"state":"first"}')
+  storage.setItem('nexus',{state,version:2})
+  flush()
+  assert.equal(raw,'{"state":"first","version":2}')
+})

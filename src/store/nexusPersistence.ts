@@ -38,7 +38,7 @@ function isReadablePayload(value: unknown): value is Record<string, unknown> {
   if (version < MIN_NEXUS_PERSISTED_VERSION || version > NEXUS_PERSISTED_VERSION) return false
   for (const key of ['agents', 'missionHistory', 'missionReports']) {
     const items = value[key]
-    if (items !== undefined && (!Array.isArray(items) || !items.every(isRecord))) return false
+    if (items !== undefined && !Array.isArray(items)) return false
   }
   for (const key of ['activePartyIds', 'confirmedPartyIds', 'retiredAgentIds']) {
     const ids = value[key]
@@ -82,5 +82,20 @@ export function partializeNexusPersistedState<TState extends NexusAgentConfigSta
     ...normalizeNexusSelection(state.agents, state.selectedAgentId, state.selectedAgentIds),
     ...partializeAgentConfigState(state),
     ...partializeMissionState(state),
+  }
+}
+
+// Zustand invokes partialize even for transient chat frames. Track only the
+// immutable persisted slices, never the live store or its response buffers.
+export function partializeNexusPersistedStateMemoized<T extends Omit<NexusPersistedPayload, '_version'>>() {
+  let inputs: unknown[] = []
+  let snapshot: NexusPersistedPayload | undefined
+  return (state: T) => {
+    const next = [state.agents, state.retiredAgentIds, state.activePartyIds, state.confirmedPartyIds,
+      state.selectedAgentId, state.selectedAgentIds, state.missionDraft, state.missionHistory, state.missionReports]
+    if (snapshot && next.every((value, index) => value === inputs[index])) return snapshot
+    snapshot = partializeNexusPersistedState(state)
+    inputs = next
+    return snapshot
   }
 }

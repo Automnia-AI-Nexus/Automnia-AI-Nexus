@@ -340,8 +340,10 @@ function sourceLabel(source: AgentSkillEntry['source']) {
 function mergeSkillEntries(...groups: Array<AgentSkillEntry[] | undefined>) {
   const byId = new Map<string, AgentSkillEntry>()
   for (const group of groups) {
-    for (const skill of group || []) {
-      if (!skill.id?.trim()) continue
+    if (!Array.isArray(group)) continue
+    for (const skill of group) {
+      if (typeof skill?.id !== 'string' || !skill.id.trim() || typeof skill.name !== 'string'
+        || typeof skill.description !== 'string' || (skill.path != null && typeof skill.path !== 'string')) continue
       byId.set(skill.id, skill)
     }
   }
@@ -501,6 +503,8 @@ export function AgentEditorModal() {
   const workspaceSaveTimerRef = useRef<number|null>(null)
   const workspaceSaveQueueRef = useRef(createSerialSaveQueue())
   const workspaceSaveSeqRef = useRef(0)
+  const folderLoadSeqRef = useRef(0)
+  const skillsLoadSeqRef = useRef(0)
 
   const [sk,setSk] = useState(''); const [skFilter,setSkFilter] = useState<'all'|'enabled'|'disabled'>('all')
   const [installedSkills,setInstalledSkills] = useState<AgentSkillEntry[]>([])
@@ -517,6 +521,9 @@ export function AgentEditorModal() {
   const [rcontent,setRcontent] = useState(''); const [rstatus,setRstatus] = useState('')
   const [rloading,setRloading] = useState(false); const [rcontentLoading,setRcontentLoading] = useState(false)
   const [rsaving,setRsaving] = useState(false)
+  const [loadedResource,setLoadedResource] = useState('')
+  const [resourceLoadError,setResourceLoadError] = useState(false)
+  const resourceError=resourceLoadError||rstatus.toLowerCase().includes('fail')
   const resourceSaveTimerRef = useRef<number|null>(null)
   const resourceDirtyRef = useRef(false)
   const resourceRevisionsRef = useRef(new Map<string, string>())
@@ -676,6 +683,7 @@ export function AgentEditorModal() {
   const closeWithHeartbeatFlush = async ()=>{
     if(closeInFlightRef.current)return
     closeInFlightRef.current=true
+    const closingVersion=resourceEditVersionRef.current
     try{
       if(portraitSaveTimerRef.current){window.clearTimeout(portraitSaveTimerRef.current);portraitSaveTimerRef.current=null;await CommitPortraitDraft()}
       if(modelSaveTimerRef.current){window.clearTimeout(modelSaveTimerRef.current);modelSaveTimerRef.current=null;await SvM(primary,fallbacks)}
@@ -684,11 +692,11 @@ export function AgentEditorModal() {
       await flushPolicySave()
       if(workspaceSaveTimerRef.current){window.clearTimeout(workspaceSaveTimerRef.current);workspaceSaveTimerRef.current=null;await SvW(wsPath,workspaceSaveSeqRef.current)}
       else await workspaceSaveQueueRef.current(async()=>undefined)
-      if(resourceSaveTimerRef.current){window.clearTimeout(resourceSaveTimerRef.current);resourceSaveTimerRef.current=null}
-      if(resourceDirtyRef.current&&!(await SvF(rcontent,rfile)))return
+      if(closingVersion!==resourceEditVersionRef.current)return
+      if(resourceDirtyRef.current&&!(await flushResource()))return
       await flushPendingConfigPatch()
       if(agent&&heartbeatDraftRef.current)await saveHeartbeatConfig(agent.id,heartbeatDraftRef.current)
-      closeEditor()
+      if(closingVersion===resourceEditVersionRef.current&&!resourceDirtyRef.current)closeEditor()
     }catch(e){
       const message=`Could not finish autosave: ${errorMessage(e)}`
       setMsStatus(message)
@@ -1009,6 +1017,10 @@ export function AgentEditorModal() {
     }
   }
   const changeEditorTab = (next:EditorTab) => {
+    if(tab === 'files' && next !== tab && resourceDirtyRef.current) {
+      void flushResource().then(saved => { if(saved)setTab(next) })
+      return
+    }
     if(tab !== 'policy') { setTab(next); return }
     void flushPolicySave().then(() => setTab(next)).catch(() => undefined)
   }
@@ -1054,53 +1066,58 @@ export function AgentEditorModal() {
   const LdW = useCallback(async ()=>{
     const agentId=agent?.id
     if(!agentId)return
+    const seq=++folderLoadSeqRef.current
+    const revision=workspaceSaveSeqRef.current
     setWsLoading(true)
     try{
       const q=agent?.workspace?`?path=${encodeURIComponent(agent.workspace)}`:''
       const result=await apiRequest<FolderListPayload>(`/api/party/folders${q}`,{timeoutMs:20000})
-      if(result.ok&&result.data.folders){
+      if(seq!==folderLoadSeqRef.current||revision!==workspaceSaveSeqRef.current)return
+      if(result.ok&&Array.isArray(result.data?.folders)&&result.data.folders.every(folder=>typeof folder==='string')){
         setWsFolders(result.data.folders)
-        if(result.data.base)setWsPath((current)=>current||result.data.base||'')
+        if(typeof result.data.base==='string'&&result.data.base)setWsPath((current)=>current||result.data.base||'')
       }else{
         setWsFolders([])
         setWsStatus(result.ok?'Could not load folders.':apiErrorMessage(result.error))
       }
     }catch(e){
+      if(seq!==folderLoadSeqRef.current||revision!==workspaceSaveSeqRef.current)return
       setWsFolders([])
       if(isAbortError(e))setWsStatus('Folder list timed out. Paste a path manually or try Browse again.')
-    }finally{setWsLoading(false)}
+    }finally{if(seq===folderLoadSeqRef.current)setWsLoading(false)}
   },[agent?.id,agent?.workspace])
   const Br = async (f:string)=>{
     if(!f.trim()){setWsStatus('Enter a path or use default.');return}
+    const seq=++folderLoadSeqRef.current
     const saveRevisionAtStart=workspaceSaveSeqRef.current
     setWsPath(f);setWsLoading(true);setWsStatus('')
     try{
       const result=await apiRequest<FolderListPayload>(`/api/party/folders?path=${encodeURIComponent(f)}`,{timeoutMs:20000})
-      if(result.ok&&result.data.folders){
-        if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+      if(result.ok&&Array.isArray(result.data?.folders)&&result.data.folders.every(folder=>typeof folder==='string')){
+        if(seq===folderLoadSeqRef.current&&saveRevisionAtStart===workspaceSaveSeqRef.current){
           setWsFolders(result.data.folders)
           setWsStatus(result.data.base?`Browsing: ${result.data.base}`:'')
         }
       }else{
-        if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+        if(seq===folderLoadSeqRef.current&&saveRevisionAtStart===workspaceSaveSeqRef.current){
           setWsStatus(`${result.ok?'Could not list folders':apiErrorMessage(result.error)} (path: ${f})`)
           setWsFolders([])
         }
       }
     }catch(e){
-      if(saveRevisionAtStart===workspaceSaveSeqRef.current){
+      if(seq===folderLoadSeqRef.current&&saveRevisionAtStart===workspaceSaveSeqRef.current){
         setWsStatus(isAbortError(e)?'Browse timed out. Paste a directory path and pause briefly to save it.':isFetchNetworkError(e)?'Browse request failed before the server responded. Check that the backend is running, then try again.':`Browse failed: ${errorMessage(e)}`)
         setWsFolders([])
       }
-    }finally{setWsLoading(false)}
+    }finally{if(seq===folderLoadSeqRef.current)setWsLoading(false)}
   }
   const applyPickedWorkspace = (pickedPath:string)=>{
     const p=pickedPath.trim()
     if(!p)return false
     setWsPath(p)
     setWsStatus(`Selected: ${p}`)
-    void Br(p)
     scheduleWorkspaceAutosave(p)
+    void Br(p)
     return true
   }
   const PickWorkspaceDirectoryInput = async (files:FileList|null)=>{
@@ -1199,6 +1216,8 @@ export function AgentEditorModal() {
           const d=result.data
           const suggestedWorkspace=d.suggestedWorkspace||''
           if(requestSeq===workspaceSaveSeqRef.current){
+            setAutosavePhase('error')
+            setAutosaveMessage('Workspace was not saved')
             setWsPath(suggestedWorkspace)
             setWsStatus(`${d.error||d.detail||'Failed.'} Suggested: ${suggestedWorkspace}`)
           }
@@ -1227,9 +1246,16 @@ export function AgentEditorModal() {
     })
   }
   const scheduleWorkspaceAutosave = (nextPath:string)=>{
-    if(!nextPath.trim())return
     const requestSeq=++workspaceSaveSeqRef.current
     if(workspaceSaveTimerRef.current)window.clearTimeout(workspaceSaveTimerRef.current)
+    if(!nextPath.trim()){
+      workspaceSaveTimerRef.current=null
+      setWsSaving(false)
+      setWsStatus('Enter a directory to change the workspace.')
+      setAutosavePhase('saved')
+      setAutosaveMessage('')
+      return
+    }
     setWsStatus('Waiting to save…')
     setAutosavePhase('saving')
     setAutosaveMessage('Waiting to save workspace…')
@@ -1368,8 +1394,10 @@ export function AgentEditorModal() {
   }
 
   const LdSharedSkills = useCallback(async (agentId:string,force=false)=>{
+    const seq=++skillsLoadSeqRef.current
     const cached=skillsCache.get(agentId)
     if(!force&&cached&&cached.expiresAt>Date.now()){
+      setSharedSkillsLoading(false)
       setInstalledSkills(cached.value)
       return
     }
@@ -1379,6 +1407,7 @@ export function AgentEditorModal() {
         cache: force ? 'no-store' : 'default',
         timeoutMs: 20_000,
       })
+      if(seq!==skillsLoadSeqRef.current)return
       if (result.ok) {
         const d = result.data
         const next=mergeSkillEntries(d.shared, d.agent)
@@ -1387,9 +1416,9 @@ export function AgentEditorModal() {
       }
       else setClawHubError(apiErrorMessage(result.error))
     } catch(e) {
-      setClawHubError(`Could not load shared skills: ${String(e)}`)
+      if(seq===skillsLoadSeqRef.current)setClawHubError(`Could not load shared skills: ${String(e)}`)
     } finally {
-      setSharedSkillsLoading(false)
+      if(seq===skillsLoadSeqRef.current)setSharedSkillsLoading(false)
     }
   },[])
 
@@ -1481,24 +1510,33 @@ export function AgentEditorModal() {
     setAgentEnabledSkills(agent.id, installedSkills, next)
   },[agent,installedSkills,setAgentEnabledSkills])
 
+  const cancelResourceLoads = useCallback(()=>{
+    fileListSeqRef.current++
+    fileContentSeqRef.current++
+    setRfiles([])
+    setRcontentLoading(false)
+    setLoadedResource('')
+  },[])
   const LdF = useCallback(async ()=>{
     const agentId=agent?.id
     if(!agentId)return
     const seq=++fileListSeqRef.current
-    setRloading(true);setRstatus('')
+    setRloading(true);setRstatus('');setResourceLoadError(false)
     try{
       const result=await apiRequest<AgentResourceListPayload>(`/api/party/resources/${encodeURIComponent(agentId)}`,{timeoutMs:15000})
       if(seq!==fileListSeqRef.current)return
-      if(result.ok&&result.data.files){
-        setRfiles(result.data.files)
-        setRfile((current)=>result.data.files?.includes(current)?current:result.data.files?.[0]||'SOUL.md')
+      if(result.ok&&Array.isArray(result.data?.files)&&result.data.files.every(file=>typeof file==='string'&&file.trim())){
+        const files=[...new Set(result.data.files)]
+        setRfiles(files)
+        setRfile(current=>files.includes(current)?current:files[0]||'')
+        if(!files.length){setRcontent('');setLoadedResource('')}
       }else{
-        setRfiles([])
+        setRfiles([]);setResourceLoadError(true)
         setRstatus(result.ok?'Could not load files.':apiErrorMessage(result.error))
       }
     }catch(e){
       if(seq===fileListSeqRef.current){
-        setRfiles([])
+        setRfiles([]);setResourceLoadError(true)
         setRstatus(isAbortError(e)?'File list timed out. Try Reload.':`Could not load files: ${errorMessage(e)}`)
       }
     }finally{
@@ -1507,20 +1545,24 @@ export function AgentEditorModal() {
   },[agent?.id])
   const LdFC = useCallback(async (f:string)=>{
     const agentId=agent?.id
-    if(!agentId)return
+    if(!agentId||!f||resourceDirtyRef.current)return
     const seq=++fileContentSeqRef.current
+    setLoadedResource('');setResourceLoadError(false)
     setRcontentLoading(true);setRstatus('')
     try{
       const result=await apiRequest<AgentResourceContentPayload>(`/api/party/resources/${encodeURIComponent(agentId)}/${encodeURIComponent(f)}`,{timeoutMs:15000})
       if(seq!==fileContentSeqRef.current)return
-      if(result.ok){
-        if(resourceDirtyRef.current){setResourceConflict(result.data);setRstatus('Review the version on disk. Your draft is preserved.')}
-        else {setRcontent(result.data.content||'');resourceDirtyRef.current=false;setResourceConflict(null);if(result.data.revision)resourceRevisionsRef.current.set(`${agentId}/${f}`,result.data.revision)}
-      }
-      else{if(!resourceDirtyRef.current)setRcontent('');setRstatus(apiErrorMessage(result.error)||`Could not load ${f}.`)}
+      if(!result.ok)throw new Error(apiErrorMessage(result.error)||`Could not load ${f}.`)
+      if(typeof result.data?.content!=='string'||!result.data.revision)throw new Error('Missing file content or revision. Try Reload.')
+      const key=`${agentId}/${f}`
+      resourceRevisionsRef.current.set(key,result.data.revision)
+      setRcontent(result.data.content)
+      setResourceConflict(null)
+      setLoadedResource(key)
     }catch(e){
       if(seq===fileContentSeqRef.current){
-        if(!resourceDirtyRef.current)setRcontent('')
+        setResourceLoadError(true)
+        setRcontent('')
         setRstatus(isAbortError(e)?`${f} timed out. Try Reload.`:`Could not load ${f}: ${errorMessage(e)}`)
       }
     }finally{
@@ -1535,20 +1577,28 @@ export function AgentEditorModal() {
     const coordinate=`${savingAgentId}/${file}`
     return resourceSaveQueueRef.current(async ()=>{
       const isCurrent=()=>requestSequence===fileContentSeqRef.current
-      if(isCurrent()){setRsaving(true);setRstatus(`Saving ${file}…`);setAutosavePhase('saving');setAutosaveMessage(`Saving ${file}…`)}
+      if(!isCurrent()||editVersion!==resourceEditVersionRef.current)return false
+      if(!resourceDirtyRef.current)return true
+      if(!resourceRevisionsRef.current.get(coordinate)||loadedResource!==coordinate)return false
+      setRsaving(true);setRstatus(`Saving ${file}…`);setAutosavePhase('saving');setAutosaveMessage(`Saving ${file}…`)
       try{
         const result=await apiRequest<AgentResourceSavePayload>(`/api/party/resources/${encodeURIComponent(savingAgentId)}/${encodeURIComponent(file)}`,{method:'PUT',timeoutMs:20000,body:{content,expectedRevision:resourceRevisionsRef.current.get(coordinate)}})
         if(result.ok){
-          if(result.data.revision)resourceRevisionsRef.current.set(coordinate,result.data.revision)
-          if(isCurrent()){
-            if(editVersion===resourceEditVersionRef.current)resourceDirtyRef.current=false
-            setResourceConflict(null);setRstatus(`${file} saved.`);setAutosavePhase('saved');setAutosaveMessage('All changes saved')
-          }
+          if(!result.data?.revision)throw new Error('The saved file revision is missing.')
+          resourceRevisionsRef.current.set(coordinate,result.data.revision)
+          if(!isCurrent()||editVersion!==resourceEditVersionRef.current)return false
+          resourceDirtyRef.current=false
+          setResourceConflict(null);setRstatus(`${file} saved.`);setAutosavePhase('saved');setAutosaveMessage('All changes saved')
           return true
         }
         if(result.status===409){
           const current=await apiRequest<AgentResourceContentPayload>(`/api/party/resources/${encodeURIComponent(savingAgentId)}/${encodeURIComponent(file)}`,{timeoutMs:15000})
-          if(current.ok&&isCurrent())setResourceConflict(current.data)
+          if(current.ok&&isCurrent()&&typeof current.data?.content==='string'&&current.data.revision){
+            if(resourceSaveTimerRef.current)window.clearTimeout(resourceSaveTimerRef.current)
+            resourceSaveTimerRef.current=null
+            resourceEditVersionRef.current++
+            setResourceConflict(current.data)
+          }
         }
         if(isCurrent()){
           const message=apiErrorMessage(result.error)
@@ -1575,10 +1625,16 @@ export function AgentEditorModal() {
       void SvF(content,file)
     },800)
   }
-  const SelectResourceFile = async (file:string)=>{
-    if(file===rfile)return
+  const flushResource = async ()=>{
+    if(resourceConflict)return false
     if(resourceSaveTimerRef.current){window.clearTimeout(resourceSaveTimerRef.current);resourceSaveTimerRef.current=null}
-    if(resourceDirtyRef.current&&!(await SvF(rcontent,rfile)))return
+    return !resourceDirtyRef.current || (await SvF(rcontent,rfile) && !resourceDirtyRef.current)
+  }
+  const SelectResourceFile = async (file:string)=>{
+    if(file===rfile||!(await flushResource()))return
+    fileContentSeqRef.current++
+    setLoadedResource('')
+    setRcontent('')
     setRfile(file)
   }
   const RetireAgent = useCallback(async ()=>{
@@ -1633,17 +1689,25 @@ export function AgentEditorModal() {
     setRuntimeTimeoutSeconds(timeoutSeconds)
     runtimeCommitRef.current=runtimePolicy||{thinkingDefault:think,timeoutSeconds,parallelPreferred:true,fastModeDefault:'auto'}
     setMsStatus('')
+    folderLoadSeqRef.current++
+    skillsLoadSeqRef.current++
+    setWsLoading(false)
+    setSharedSkillsLoading(false)
     setWsPath(currentAgent.workspace||'')
     setWsStatus('')
     setWsFolders([])
+    cancelResourceLoads()
+    resourceEditVersionRef.current++
+    if(resourceSaveTimerRef.current)window.clearTimeout(resourceSaveTimerRef.current)
+    resourceSaveTimerRef.current=null
+    setRsaving(false)
+    setResourceLoadError(false)
     setRfile('SOUL.md')
-    setRfiles([])
     setRcontent('')
     setRstatus('')
     setResourceConflict(null)
     resourceDirtyRef.current=false
     setRloading(false)
-    setRcontentLoading(false)
     setRetireConfirmOpen(false)
     setRetiring(false)
     setTab(requestedEditorTab)
@@ -1659,7 +1723,7 @@ export function AgentEditorModal() {
     modelSaveInFlightRef.current=null
     configLoadSeqRef.current += 1
     authRefreshKeyRef.current = ''
-  },[isOpen,editingAgentId,requestedEditorTab,editorOpenRequest])
+  },[isOpen,editingAgentId,requestedEditorTab,editorOpenRequest,cancelResourceLoads])
   useEffect(()=>{
     if(!isOpen||!automniaCreditsOnlyRoute)return
     const normalizedPrimary=isAllowedAutomniaHostedModel(primary, entitlement.automniaFrontierAllowed)?primary:AUTOMNIA_DEFAULT_MODEL_ID
@@ -1688,8 +1752,14 @@ export function AgentEditorModal() {
     })
   },[isOpen,tab,primary,selectedPrimaryProviderForAuthRefresh,selectedPrimaryAuthForRefresh?.configured,selectedPrimaryAuthForRefresh?.oauth?.supported,LdAuth])
   useEffect(()=>{if(isOpen&&agent?.id&&tab==='workspace')void LdW()},[isOpen,agent?.id,tab,LdW])
-  useEffect(()=>{if(isOpen&&agent?.id&&tab==='files')void LdF()},[isOpen,agent?.id,tab,LdF])
-  useEffect(()=>{if(isOpen&&editingAgentId&&tab==='files'&&rfile)void LdFC(rfile)},[isOpen,editingAgentId,tab,rfile,LdFC])
+  useEffect(()=>{
+    if(!isOpen||!agent?.id||tab!=='files')return
+    void LdF()
+    return cancelResourceLoads
+  },[isOpen,agent?.id,tab,LdF,cancelResourceLoads])
+  useEffect(()=>{
+    if(isOpen&&editingAgentId&&tab==='files'&&rfile&&rfiles.includes(rfile)&&!rloading)void LdFC(rfile)
+  },[isOpen,editingAgentId,tab,rfile,rfiles,rloading,LdFC])
   useEffect(()=>{if(isOpen&&agent?.id&&tab==='skills')void LdSharedSkills(agent.id)},[isOpen,agent?.id,tab,LdSharedSkills])
   useEffect(()=>{setPortraitPreviewFailed(false)},[pSrc])
   useEffect(()=>()=>{void flushPendingConfigPatch().catch(()=>{})},[flushPendingConfigPatch])
@@ -1779,7 +1849,6 @@ export function AgentEditorModal() {
                     </button>
                   })}
                 </div>
-                <p data-editor-nav-note>Changes are saved as you go.</p>
               </aside>
 
             {/* BODY */}
@@ -1895,10 +1964,9 @@ export function AgentEditorModal() {
                     <div className="rounded-xl border border-violet-400/15 bg-violet-400/[0.04] p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <p className="text-[11px] font-extrabold text-violet-100">Reasoning Effort</p>
+                          <p className="text-[11px] font-extrabold text-violet-100">Reasoning effort</p>
                           <p className="mt-0.5 text-[9px] text-slate-500">Higher effort gives the model more time to reason.</p>
                         </div>
-                        <span className="rounded-full border border-violet-400/20 bg-violet-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold capitalize text-violet-200">{thinkingOn?thinkingLevel:'off'}</span>
                       </div>
                       <div className="mt-3 grid grid-cols-5 gap-1">
                         {REASONING_EFFORT_LEVELS.map((level)=>{
@@ -1925,7 +1993,7 @@ export function AgentEditorModal() {
                     <div className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3">
                       <div className="mb-2 flex items-center justify-between gap-3">
                         <div>
-                          <p className="text-[11px] font-extrabold text-amber-100">Work Timeout</p>
+                          <p className="text-[11px] font-extrabold text-amber-100">Work timeout</p>
                           <p className="mt-0.5 text-[9px] text-slate-500">Maximum time allowed for an agent turn.</p>
                         </div>
                         <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-amber-200">{formatDuration(runtimeTimeoutSeconds*1000)}</span>
@@ -1982,7 +2050,7 @@ export function AgentEditorModal() {
                     {/* Tick interval — auto-saving slider */}
                     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
                       <div className="mb-2 flex items-center justify-between">
-                        <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Wake Interval</label>
+                        <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Wake interval</label>
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(tick)}</span>
                       </div>
                       <p data-editor-field-help>How often the agent checks for work.</p>
@@ -1994,14 +2062,14 @@ export function AgentEditorModal() {
                         style={editorRangeStyle(tick,1000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
                       <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
-                        <span>0:01</span><span>15 min build loop</span><span>30 min</span>
+                        <span>0:01</span><span>15 min</span><span>30 min</span>
                       </div>
                     </div>
 
                     {/* Idle timeout — auto-saving slider */}
                     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
                       <div className="mb-2 flex items-center justify-between">
-                        <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Idle Timeout</label>
+                        <label className="text-[9px] font-bold uppercase tracking-[0.14em] text-slate-500">Idle timeout</label>
                         <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-0.5 text-[9px] font-extrabold tabular-nums text-cyan-200">{formatDuration(idle)}</span>
                       </div>
                       <p data-editor-field-help>How long an inactive loop waits before yielding.</p>
@@ -2013,7 +2081,7 @@ export function AgentEditorModal() {
                         style={editorRangeStyle(idle,5000,1800000)}
                         className="dy-agent-range w-full accent-cyan-400 h-2 rounded-full appearance-none bg-slate-800/80 cursor-pointer" />
                       <div data-editor-range-scale className="mt-1 flex justify-between text-[7px] font-semibold text-slate-600">
-                        <span>0:05</span><span>13 min build idle</span><span>30 min</span>
+                        <span>0:05</span><span>15 min</span><span>30 min</span>
                       </div>
                     </div>
 
@@ -2081,7 +2149,7 @@ export function AgentEditorModal() {
                 {/* POLICY */}
                 {tab==='policy'&&(
                   <div data-editor-panel="policy" className="space-y-4">
-                    <label className="block text-sm">Permissions
+                    <label className="block text-sm">Access level
                       <select value={toolAccess} disabled={ps || Boolean(pendingToolAccessSave)} className="ml-3 rounded bg-slate-900 p-2" onChange={event => saveToolAccess(event.target.value)}>
                         <option value="" disabled>Use current configuration</option>
                         {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}{value === 'full' ? ' — tools on demand' : ''}</option>)}
@@ -2099,14 +2167,14 @@ export function AgentEditorModal() {
                     </div>}
                     <AgentToolPicker key={`tool-picker-${agent.id}`} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
                     {toolAccess !== 'full' &&
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div data-editor-card="tool-rules" className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Allow</label>
-                        <input type="text" value={tAllow} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTAllow(next);schedulePolicyAutosave({allow:next})}} placeholder="read, write, edit" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <label htmlFor={`${dialogId}-allow`} className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Allow</label>
+                        <input type="text" id={`${dialogId}-allow`} value={tAllow} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTAllow(next);schedulePolicyAutosave({allow:next})}} placeholder="read, write, edit" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                       <div className="space-y-1">
-                        <label className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Deny</label>
-                        <input type="text" value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, browser" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <label htmlFor={`${dialogId}-deny`} className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Deny</label>
+                        <input type="text" id={`${dialogId}-deny`} value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, browser" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                     </div>
                     }
@@ -2130,13 +2198,13 @@ export function AgentEditorModal() {
                         }}
                       />
                       <div className="flex gap-1.5 mb-2">
-                        <input type="text" value={wsPath} onChange={(e)=>{const next=e.target.value;setWsPath(next);scheduleWorkspaceAutosave(next)}} placeholder="/home/.../project" className="flex-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-mono text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <input type="text" aria-label="Workspace directory" value={wsPath} onChange={(e)=>{const next=e.target.value;setWsPath(next);scheduleWorkspaceAutosave(next)}} placeholder="/home/.../project" className="flex-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-mono text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       <button type="button" onClick={()=>void Pk()} disabled={wsLoading} className="rounded-lg border border-cyan-400/20 bg-cyan-400/[0.05] px-3 py-2 text-[9px] font-bold text-cyan-300 hover:bg-cyan-400/[0.1] disabled:opacity-40">{wsLoading?'Working...':'Browse'}</button>
                       </div>
                       {wsFolders.length>0&&(
                         <div className="max-h-40 overflow-auto rounded-lg border border-white/[0.06] bg-white/[0.02] p-1 space-y-0.5">
                           {wsFolders.map((f)=>(
-                            <button type="button" key={f} onClick={()=>{setWsPath(f);void Br(f);scheduleWorkspaceAutosave(f)}} className="w-full text-left rounded-md px-2.5 py-1.5 text-[11px] text-cyan-300 font-mono truncate hover:bg-cyan-400/[0.06]">{f}</button>
+                            <button type="button" key={f} onClick={()=>{scheduleWorkspaceAutosave(f);void Br(f)}} className="w-full text-left rounded-md px-2.5 py-1.5 text-[11px] text-cyan-300 font-mono truncate hover:bg-cyan-400/[0.06]">{f}</button>
                           ))}
                         </div>
                       )}
@@ -2155,11 +2223,11 @@ export function AgentEditorModal() {
                       </div>
                       <div className="flex gap-0.5">
                         {(['all','enabled','disabled'] as const).map((f)=>(
-                          <button type="button" key={f} onClick={()=>setSkFilter(f)} title={`Show ${f} skills`} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${skFilter===f?'bg-cyan-400/[0.1] text-cyan-200 border border-cyan-400/20':'text-slate-600 hover:text-slate-400 border border-transparent'}`}>{f}</button>
+                          <button type="button" key={f} aria-pressed={skFilter===f} onClick={()=>setSkFilter(f)} title={`Show ${f} skills`} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${skFilter===f?'bg-cyan-400/[0.1] text-cyan-200 border border-cyan-400/20':'text-slate-600 hover:text-slate-400 border border-transparent'}`}>{f[0].toUpperCase()+f.slice(1)}</button>
                         ))}
                       </div>
                     </div>
-                    <input type="text" value={sk} onChange={(e)=>setSk(e.target.value)} placeholder="Search installed skills..." className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                    <input type="text" aria-label="Search installed skills" value={sk} onChange={(e)=>setSk(e.target.value)} placeholder="Search installed skills..." className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
 
                     <div className="rounded-xl border border-emerald-400/15 bg-emerald-400/[0.035] p-3">
                       <div className="flex items-start justify-between gap-3">
@@ -2167,11 +2235,11 @@ export function AgentEditorModal() {
                           <h3 className="text-[11px] font-extrabold text-emerald-100">ClawHub</h3>
                           <p className="mt-0.5 text-[9px] font-medium text-slate-500">Installs save to the shared OpenClaw skills folder.</p>
                         </div>
-                        <button type="button" onClick={()=>agent&&void LdSharedSkills(agent.id,true)} disabled={sharedSkillsLoading} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-slate-400 hover:border-white/20 hover:text-slate-200 disabled:opacity-40">Refresh</button>
+                        <button type="button" onClick={()=>agent&&void LdSharedSkills(agent.id,true)} disabled={sharedSkillsLoading} className="shrink-0 whitespace-nowrap rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-slate-400 hover:border-white/20 hover:text-slate-200 disabled:opacity-40">Refresh</button>
                       </div>
                       <div className="mt-2 flex gap-1.5">
-                        <input type="text" value={clawHubQuery} onChange={(e)=>setClawHubQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter')void SearchClawHub()}} placeholder="Search ClawHub..." className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-400/40"/>
-                        <button type="button" onClick={()=>void SearchClawHub()} disabled={clawHubSearching||!clawHubQuery.trim()} title="Search ClawHub for shared skills" className="rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-200 hover:bg-emerald-400/[0.14] disabled:opacity-40">{clawHubSearching?'Searching':'Search'}</button>
+                        <input type="text" aria-label="Search ClawHub" value={clawHubQuery} onChange={(e)=>setClawHubQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter')void SearchClawHub()}} placeholder="Search ClawHub..." className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-400/40"/>
+                        <button type="button" onClick={()=>void SearchClawHub()} disabled={clawHubSearching||!clawHubQuery.trim()} title="Search ClawHub for shared skills" className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-200 hover:bg-emerald-400/[0.14] disabled:opacity-40">{clawHubSearching?'Searching':'Search'}</button>
                       </div>
                       {(clawHubStatus||clawHubError)&&(
                         <p className={`mt-2 text-[9px] font-semibold ${clawHubError?'text-red-300':'text-emerald-300'}`}>{clawHubError||clawHubStatus}</p>
@@ -2234,7 +2302,7 @@ export function AgentEditorModal() {
                       {rloading&&rfiles.length===0&&<span className="rounded-md border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">Loading files...</span>}
                       {!rloading&&rfiles.length===0&&<span className="rounded-md border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">No files loaded</span>}
                       {rfiles.map((f)=>(
-                        <button type="button" key={f} onClick={()=>void SelectResourceFile(f)} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${f===rfile?'bg-cyan-400/[0.08] text-cyan-200 border border-cyan-400/20':'bg-white/[0.02] text-slate-500 hover:text-slate-300 border border-white/[0.05]'}`}>{f}</button>
+                        <button type="button" key={f} aria-pressed={f===rfile} onClick={()=>void SelectResourceFile(f)} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${f===rfile?'bg-cyan-400/[0.08] text-cyan-200 border border-cyan-400/20':'bg-white/[0.02] text-slate-500 hover:text-slate-300 border border-white/[0.05]'}`}>{f}</button>
                       ))}
                     </div>
                     {resourceConflict&&<section className="space-y-3 rounded-lg border border-amber-300/30 p-3" role="alert">
@@ -2242,14 +2310,14 @@ export function AgentEditorModal() {
                       <details><summary className="cursor-pointer text-sm">Review the version on disk</summary><pre className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-words text-xs">{resourceConflict.content||'(Empty file)'}</pre></details>
                       <div className="flex flex-wrap gap-2">
                         <button type="button" disabled={rsaving||!resourceConflict.revision} className="rounded border border-white/20 px-3 py-2 text-xs" onClick={()=>{if(resourceConflict.revision)resourceRevisionsRef.current.set(`${agentId}/${rfile}`,resourceConflict.revision);void SvF()}}>Save my draft over this version</button>
-                        <button type="button" disabled={rsaving} className="rounded border border-white/20 px-3 py-2 text-xs" onClick={()=>{setRcontent(resourceConflict.content||'');if(resourceConflict.revision)resourceRevisionsRef.current.set(`${agentId}/${rfile}`,resourceConflict.revision);resourceDirtyRef.current=false;setResourceConflict(null);setRstatus('Using the reviewed version from disk.')}}>Discard my draft and use disk version</button>
+                        <button type="button" disabled={rsaving} className="rounded border border-white/20 px-3 py-2 text-xs" onClick={()=>{setRcontent(resourceConflict.content||'');if(resourceConflict.revision)resourceRevisionsRef.current.set(`${agentId}/${rfile}`,resourceConflict.revision);resourceDirtyRef.current=false;setResourceConflict(null);setRstatus('Using the reviewed version from disk.');setAutosavePhase('saved');setAutosaveMessage('')}}>Discard my draft and use disk version</button>
                       </div>
                     </section>}
-                    <textarea aria-label={`${rfile} content`} value={rcontent} onChange={(e)=>{const next=e.target.value;setRcontent(next);ScheduleResourceAutosave(next)}} spellCheck readOnly={rloading||rcontentLoading} placeholder={rcontentLoading?`Loading ${rfile}...`:rloading?'Loading agent files...':'Select a markdown file.'} className="h-64 w-full rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 font-mono text-[11px] text-slate-300 leading-relaxed resize-y placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/30"/>
+                    <textarea aria-label={`${rfile} content`} value={rcontent} onChange={(e)=>{const next=e.target.value;setRcontent(next);ScheduleResourceAutosave(next)}} spellCheck readOnly={rloading||rcontentLoading||loadedResource!==`${agentId}/${rfile}`} placeholder={rcontentLoading?`Loading ${rfile}...`:rloading?'Loading agent files...':'Select a markdown file.'} className="h-64 w-full rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 font-mono text-[11px] text-slate-300 leading-relaxed resize-y placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/30"/>
                     <div className="flex flex-wrap items-center gap-2">
-                      <button type="button" onClick={()=>void LdFC(rfile)} disabled={rloading||rcontentLoading||!rfile} title={`Reload ${rfile || 'selected file'}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:border-white/20 disabled:opacity-40">{rcontentLoading?'Loading...':'Reload'}</button>
-                      {(rstatus || rcontentLoading || rloading) && <div data-editor-autosave="section" data-phase={rstatus.toLowerCase().includes('fail')?'error':rsaving?'saving':'saved'} role={rstatus.toLowerCase().includes('fail')?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{rstatus || (rcontentLoading ? `Loading ${rfile}…` : 'Loading files…')}</span></div>}
-                      <button type="button" onClick={()=>setRetireConfirmOpen(true)} disabled={retiring} title={`Retire ${agent.name}`} className="ml-auto rounded-lg border border-red-400/40 bg-red-500/[0.10] px-4 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-red-200 transition hover:border-red-300/70 hover:bg-red-500/[0.18] disabled:opacity-40">{retiring?'Retiring...':'Retire'}</button>
+                      <button type="button" onClick={()=>void (rfiles.length?LdFC(rfile):LdF())} disabled={rloading||rcontentLoading||rsaving||Boolean(resourceConflict)||rstatus==='Waiting to save…'} title={`Reload ${rfile || 'selected file'}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:border-white/20 disabled:opacity-40">{rcontentLoading?'Loading...':'Reload'}</button>
+                      {(rstatus || rcontentLoading || rloading) && <div data-editor-autosave="section" data-phase={resourceError?'error':rsaving?'saving':'saved'} role={resourceError?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{rstatus || (rcontentLoading ? `Loading ${rfile}…` : 'Loading files…')}</span></div>}
+                      <button type="button" data-editor-action="retire" onClick={()=>setRetireConfirmOpen(true)} disabled={retiring||rsaving||Boolean(resourceConflict)} title={`Retire ${agent.name}`} className="ml-auto rounded-lg border border-red-400/40 bg-red-500/[0.10] px-4 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-red-200 transition hover:border-red-300/70 hover:bg-red-500/[0.18] disabled:opacity-40">{retiring?'Retiring...':'Retire'}</button>
                     </div>
                   </div>
                 )}

@@ -107,7 +107,7 @@ export function isRetiredAgentId(agentId: string | undefined): boolean {
 
 let seedCache: OpenClawAgent[] | null = null
 export function getSeedAgents(): OpenClawAgent[] {
-  if (!seedCache) seedCache = makeSeedAgents().filter((agent) => !isRetiredAgentId(agent.id))
+  if (!seedCache) seedCache = makeSeedAgents()
   return seedCache
 }
 
@@ -127,13 +127,8 @@ export function makeDefaultParty(agents: OpenClawAgent[]): string[] {
   const validIds = new Set(agents.map((agent) => agent.id).filter((id) => !isRetiredAgentId(id)))
   const preferred = DEFAULT_ACTIVE_PARTY_IDS.filter((id) => validIds.has(id))
   const preferredIds = new Set(preferred)
-  const fillers = agents
-    .map((agent) => agent.id)
-    .filter((id) => validIds.has(id) && !preferredIds.has(id))
-  const fallback = agents
-    .map((agent) => agent.id)
-    .filter((id) => validIds.has(id) && !preferredIds.has(id) && !fillers.includes(id))
-  return [...preferred, ...fillers, ...fallback].slice(0, MAX_PARTY_SIZE)
+  const fillers = [...validIds].filter((id) => !preferredIds.has(id))
+  return [...preferred, ...fillers].slice(0, MAX_PARTY_SIZE)
 }
 
 export function sameOrderedIds(left: unknown, right: string[]): boolean {
@@ -153,13 +148,13 @@ export function sanitizePartyIds(ids: unknown, agents: OpenClawAgent[]): string[
 }
 
 export function isDefaultAgentPortrait(agentId: string, portrait: string | undefined): boolean {
-  if (!portrait?.trim()) return false
+  if (typeof portrait !== 'string' || !portrait.trim()) return false
   const normalized = portrait.trim().replace(/\\/g, '/').replace(/^https?:\/\/[^/]+/i, '')
   return Boolean(DEFAULT_AGENT_PORTRAIT_SUFFIXES[agentId]?.some((suffix) => normalized.endsWith(suffix)))
 }
 
 export function isUsablePortrait(value: string | undefined): value is string {
-  if (!value?.trim()) return false
+  if (typeof value !== 'string' || !value.trim()) return false
   if (value.startsWith('data:')) return /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+=*$/i.test(value)
   return true
 }
@@ -225,30 +220,68 @@ export function makeAgentConfigState(): NexusAgentConfigState {
   }
 }
 
-export function mergeAgentConfigState(data: Partial<NexusAgentConfigState>): NexusAgentConfigState {
-  rememberRetiredAgentIds(data.retiredAgentIds)
-  const seedAgents = getSeedAgents()
-  const seedIds = new Set(seedAgents.map((seed) => seed.id))
-  const persistedAgents = (data.agents || []).filter((agent) => !isRetiredAgentId(agent.id))
-  const agents = [
-    ...seedAgents.map((seed) => {
-      const existing = persistedAgents.find((agent: OpenClawAgent) => agent.id === seed.id)
-      if (!existing) return seed
-      const keepSeedPortrait = isDefaultAgentPortrait(seed.id, existing.portrait)
-      return sanitizeAgentForStore({ ...seed, ...existing, portrait: keepSeedPortrait ? seed.portrait : existing.portrait })
-    }),
-    ...persistedAgents.filter((agent: OpenClawAgent) => !seedIds.has(agent.id)).map(sanitizeAgentForStore),
-  ].map(sanitizeAgentForStore).filter((agent) => !isRetiredAgentId(agent.id))
+function isObject(value: unknown) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
 
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+}
+
+// Validate each row before composing runtime defaults. Older installs may have
+// only part of a seed, or a single broken entry among many healthy custom agents.
+function restoredAgent(row: OpenClawAgent, seed?: OpenClawAgent): OpenClawAgent | undefined {
+  const agent = seed ? { ...seed, ...row } : row
+  if (![agent.name, agent.role, agent.className, agent.behaviorProfile].every(v => typeof v === 'string')
+    || ![agent.attributes, agent.soul, agent.mds, agent.heartbeat, agent.performance].every(isObject)
+    || !isObject(agent.mds.capabilities)) return
+  const model = (value: OpenClawAgent['model']) => isObject(value) ? {
+    primary: typeof value?.primary === 'string' ? value.primary : undefined,
+    fallbacks: strings(value?.fallbacks),
+  } : undefined
+  const library = agent.mds.skillLibrary
+  return sanitizeAgentForStore({
+    ...agent,
+    portrait: seed && isDefaultAgentPortrait(seed.id, row.portrait) ? seed.portrait : agent.portrait,
+    level: Number.isFinite(agent.level) ? agent.level : seed?.level ?? 1,
+    workspace: typeof agent.workspace === 'string' ? agent.workspace : undefined,
+    model: model(agent.model),
+    effectiveModel: model(agent.effectiveModel),
+    unlockedSkills: strings(agent.unlockedSkills),
+    mds: {
+      ...agent.mds, toolAccess: strings(agent.mds.toolAccess),
+      skillLibrary: library ? {
+        ...library, preferredSkills: strings(library.preferredSkills),
+        knownSkills: Array.isArray(library.knownSkills) ? library.knownSkills.filter(skill =>
+          skill && typeof skill.id === 'string' && typeof skill.name === 'string' && typeof skill.description === 'string') : [],
+      } : undefined,
+    },
+  })
+}
+
+export function mergeAgentConfigState(data: Partial<NexusAgentConfigState>): NexusAgentConfigState {
+  const seeds = getSeedAgents()
+  const byId = new Map(seeds.map(seed => [seed.id, seed]))
+  const restored = new Map<string, OpenClawAgent>()
+  for (const row of data.agents || []) {
+    if (typeof row?.id !== 'string' || !row.id.trim() || restored.has(row.id)) continue
+    const agent = restoredAgent(row, byId.get(row.id))
+    if (agent) restored.set(row.id, agent)
+  }
+  if (data.agents?.length && !restored.size) throw new Error('No readable agent records')
+  // Do not mutate retirement state until the snapshot has been validated.
+  rememberRetiredAgentIds(data.retiredAgentIds)
+  for (const [id, agent] of restored) byId.set(id, agent)
+  const agents = [...byId.values()].filter(agent => !isRetiredAgentId(agent.id))
+    .map(agent => restored.has(agent.id) ? agent : sanitizeAgentForStore(agent))
+  const party = (ids?: string[]) => sameOrderedIds(ids, LEGACY_DEFAULT_PARTY_IDS)
+    ? makeDefaultParty(agents) : sanitizePartyIds(ids ?? [], agents)
+  const activePartyIds = party(data.activePartyIds)
   return {
     agents,
     retiredAgentIds: retiredAgentIdsForStore(),
-    activePartyIds: sameOrderedIds(data.activePartyIds, LEGACY_DEFAULT_PARTY_IDS)
-      ? makeDefaultParty(agents)
-      : sanitizePartyIds(data.activePartyIds, agents),
-    confirmedPartyIds: sameOrderedIds(data.confirmedPartyIds, LEGACY_DEFAULT_PARTY_IDS)
-      ? makeDefaultParty(agents)
-      : sanitizePartyIds(data.confirmedPartyIds, agents),
+    activePartyIds,
+    confirmedPartyIds: party(data.confirmedPartyIds).filter(id => activePartyIds.includes(id)),
   }
 }
 

@@ -1,3 +1,4 @@
+import { workCallId, workEventOutcome } from '../utils/workEventOutcome'
 import type { AgentActivityEvent } from '../types/nexus'
 import { applyDiagnosticRedactions, safeDiagnosticPayload } from '../utils/diagnosticRedaction'
 
@@ -18,23 +19,28 @@ function normalizeEvents(input: unknown): AgentActivityEvent[] {
       || !/^(?:message|tool|command|file|browser|approval|agent|run|gateway)\.[\w.-]+$/.test(event.type)
       || typeof event.label !== 'string' || typeof event.timestamp !== 'string' || !Number.isFinite(Date.parse(event.timestamp))) return []
     const source = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload) ? event.payload as Record<string, unknown> : {}
-    const target = source.path || source.file_path || source.filePath || source.url || source.target
-    const toolInput = source.toolInput ?? source.args ?? source.arguments ?? source.input ?? (target ? { file_path: target } : undefined)
+    const target = source.path || source.file_path || source.filePath || source.filepath || source.filename || source.uri || source.url || source.target
+    const toolInput = source.toolInput ?? source.args ?? source.arguments ?? source.input ?? source.params ?? (target ? { file_path: target } : undefined)
     const toolOutput = source.toolOutput ?? source.commandOutput ?? source.output ?? source.result
     const serialize = (value: unknown) => { try { return typeof value === 'string' ? value : value === undefined ? undefined : JSON.stringify(value, null, 2) } catch { return undefined } }
-    const exitCode = source.exitCode ?? source.exit_code
+    const outcome = workEventOutcome(event)
+    const approvalId = event.type.startsWith('approval.') ? source.approvalId || source.requestId : undefined
     const payload = safeDiagnosticPayload({ ...source,
-      toolId: source.toolId || source.toolCallId,
-      command: source.command || source.cmd,
+      toolId: approvalId || workCallId(source),
+      toolName: source.toolName || source.tool || source.name,
+      toolAction: source.toolAction || source.action || source.operation || source.verb,
+      command: source.command || source.cmd || source.commandLine || source.shellCommand,
       ...(toolInput !== undefined ? { toolInput: serialize(toolInput) } : {}),
       ...(toolOutput !== undefined ? { toolOutput: serialize(toolOutput) } : {}),
-      ...(typeof exitCode === 'number' && exitCode !== 0 ? { ok: false } : {}),
+      ...(outcome === 'failed' ? { ok: false } : {}),
     })
+    const label = applyDiagnosticRedactions(event.label)
+    const limit = /^(?:message\.block|message\.preview|message\.reasoning)$/.test(event.type) ? 12_000 : 4000
     return [{
-      id: event.id.slice(0, 256), type: event.type.slice(0, 100), label: applyDiagnosticRedactions(event.label).slice(0, /^(?:message\.block|message\.preview|message\.reasoning)$/.test(event.type) ? 12_000 : 4000),
+      id: event.id.slice(0, 256), type: event.type.slice(0, 100), label: label.slice(0, limit),
       timestamp: event.timestamp, rawSource: 'chat.session-history', severity: ['error', 'warning', 'success'].includes(event.severity) ? event.severity : 'info',
       surface: 'chat', collapsed: Boolean(event.collapsed), dedupeKey: typeof event.dedupeKey === 'string' ? event.dedupeKey.slice(0, 512) : event.id.slice(0, 256),
-      ...(typeof event.runId === 'string' ? { runId: event.runId.slice(0, 200) } : {}), ...(payload ? { payload } : {}),
+      ...(typeof event.runId === 'string' ? { runId: event.runId.slice(0, 200) } : {}), ...(label.length > limit ? { payload: { ...payload, truncated: true } } : payload ? { payload } : {}),
     }]
   })
 }
@@ -69,7 +75,21 @@ export function saveChatActivity(responseId: string, agentId: string, events: Ag
   const parts: string[] = []
   let remaining = maxChars - 2
   for (let i = entries.length - 1; i >= 0; i--) {
-    const part = JSON.stringify(entries[i])
+    let part = JSON.stringify(entries[i])
+    if (!parts.length && part.length > remaining) {
+      // Keep the newest complete events even when one turn exceeds the entire budget.
+      const entry = entries[i]
+      let budget = remaining - JSON.stringify({ ...entry, events: [] }).length
+      let start = entry.events.length
+      while (start > 0) {
+        budget -= JSON.stringify(entry.events[start - 1]).length + 1
+        if (budget < 0) break
+        start--
+      }
+      if (start === entry.events.length) return
+      entries[i] = { ...entry, events: entry.events.slice(start) }
+      part = JSON.stringify(entries[i])
+    }
     if (part.length > remaining) break
     parts.push(part)
     remaining -= part.length + 1

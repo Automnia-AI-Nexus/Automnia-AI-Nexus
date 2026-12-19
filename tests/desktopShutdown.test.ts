@@ -455,3 +455,53 @@ test('full cleanup kills a real worker that ignores SIGTERM after its parent exi
     }
   }
 })
+
+test('packaged runtime handles clean install, warm reuse, damaged cache and app-only upgrades', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'automnia-runtime-repair-'))
+  const bundled = path.join(root, 'bundle')
+  const entry = path.join(bundled, 'openclaw.mjs')
+  let version = '1.0'
+  const context = vm.createContext({
+    fs: await import('node:fs'), path, process: { pid: process.pid, env:{}, arch:process.arch, platform:process.platform },
+    console: { log() {}, warn() {} }, isDev:false, app: {getVersion:()=>version},
+    AUTOMNIA_USER_DATA_DIR:path.join(root,'profile'), ...await import('../electron/runtime-layout.cjs'),
+  })
+  const stage = vm.runInContext(section(main,'function openClawRuntimeCandidatesForDir', 'function releaseOpenClawRuntimeCandidates')+';ensureWritablePackagedOpenClawRuntime', context)
+  try {
+    mkdirSync(path.join(bundled,'dist'),{recursive:true})
+    writeFileSync(path.join(bundled,'package.json'),'{"name":"openclaw","version":"1"}')
+    writeFileSync(entry,'launcher')
+    const bundleFile = path.join(bundled,'dist','entry.mjs')
+    writeFileSync(bundleFile,'first')
+    const installed = await stage(entry)
+    assert.notEqual(installed,entry)
+    const cached = path.join(path.dirname(installed),'dist','entry.mjs')
+    assert.equal(readFileSync(cached,'utf8'),'first')
+    writeFileSync(cached,'local repair')
+    await stage(entry)
+    assert.equal(readFileSync(cached,'utf8'),'local repair')
+    writeFileSync(cached,'')
+    await stage(entry)
+    assert.equal(readFileSync(cached,'utf8'),'first')
+    rmSync(cached)
+    await stage(entry)
+    assert.equal(readFileSync(cached,'utf8'),'first')
+    writeFileSync(bundleFile,'upgraded')
+    version='1.1'
+    const refreshed = await stage(entry)
+    assert.equal(readFileSync(path.join(path.dirname(refreshed),'dist','entry.mjs'),'utf8'),'upgraded')
+  } finally { rmSync(root,{recursive:true,force:true}) }
+})
+
+test('desktop log rotation retains only whole recent records on a large existing install', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'automnia-log-'))
+  const file = path.join(dir,'lifecycle.jsonl')
+  try {
+    const append = vm.runInNewContext(section(main,'function appendDesktopDiagnostic','const WINDOWS_EXPLICIT_DISABLE_GPU')+';appendDesktopDiagnostic',{
+      fs:await import('node:fs'), process, Buffer, DESKTOP_DIAGNOSTICS_DIR:dir, DESKTOP_DIAGNOSTICS_LOG_PATH:file,
+    })
+    writeFileSync(file, JSON.stringify({note:'é'.repeat(300000)})+'\n{"event":"prior"}\n')
+    append('restarted')
+    assert.deepEqual(readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line).event),['prior','restarted'])
+  } finally { rmSync(dir,{recursive:true,force:true}) }
+})

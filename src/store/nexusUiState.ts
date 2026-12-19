@@ -49,7 +49,7 @@ export function normalizeNexusSelection(
 ): Pick<NexusUiState, 'selectedAgentId' | 'selectedAgentIds'> {
   const validIds = new Set(agents.map((agent) => agent.id))
   const ids = Array.isArray(selectedAgentIds)
-    ? selectedAgentIds.filter((id, index): id is string => typeof id === 'string' && validIds.has(id) && selectedAgentIds.indexOf(id) === index)
+    ? [...new Set(selectedAgentIds.filter((id): id is string => typeof id === 'string' && validIds.has(id)))]
     : []
   const id: string | null = typeof selectedAgentId === 'string' && validIds.has(selectedAgentId)
     ? selectedAgentId

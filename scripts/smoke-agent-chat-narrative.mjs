@@ -78,7 +78,7 @@ async function run() {
   const output = process.env.AUTOMNIA_NARRATIVE_OUTPUT
   app.setPath('userData', path.join(output, 'profile'))
   await app.whenReady()
-  const assets = path.join(process.cwd(), 'dist/assets')
+  const assets = path.resolve(process.env.AUTOMNIA_UI_SMOKE_DIST_DIR || 'dist', 'assets')
   const theme = readdirSync(assets).find(name => /^index-.*\.css$/.test(name))
   const server = createServer((req, res) => {
     if (req.url === '/') {
@@ -87,7 +87,7 @@ async function run() {
         html,body{height:auto!important;overflow:auto!important;background:#252829!important}body{display:block!important;margin:0;padding:30px;color:#eef0ed}#root{display:block!important;min-height:100vh}#narrative-fixture{position:relative!important;inset:auto!important;display:block!important;max-width:820px!important;width:100%!important;height:auto!important;overflow:visible!important;margin:0 auto!important;transform:none!important}#narrative-fixture .dy-command-message{display:block!important;width:100%!important;max-width:none!important;overflow:visible!important;border:0!important;padding:0!important;background:transparent!important}.fixture-caption{font-size:10px;letter-spacing:.12em;color:#91a69f;margin-bottom:28px}.fixture-identity{display:flex;align-items:center;gap:12px;margin-bottom:18px}.fixture-identity small{display:block;margin-top:3px;color:#9ba5a0;font-size:11px}.fixture-avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#82b7a91c;color:#98cbbd}.fixture-final{margin-top:18px;border-top:1px solid #ffffff12;padding-top:12px}.dy-conversation-work{font-size:14px}
       </style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`)
     } else if (/^\/assets\/[\w.-]+\.woff2$/.test(req.url)) {
-      res.setHeader('Content-Type', 'font/woff2'); res.end(readFileSync(path.join(process.cwd(), 'dist', req.url)))
+      res.setHeader('Content-Type', 'font/woff2'); res.end(readFileSync(path.join(assets, '..', req.url)))
     } else {
       const file = req.url === '/theme.css' ? path.join(assets, theme) : path.join(output, req.url === '/fixture.css' ? 'fixture.css' : 'fixture.js')
       res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'text/javascript'); res.end(readFileSync(file))
@@ -156,9 +156,12 @@ async function run() {
     assert.equal(await js("document.documentElement.scrollWidth <= innerWidth"), true, 'The full public status fits a narrow screen');
     assert.equal(await js("getComputedStyle(document.querySelector('.dy-work-timeline__current-text')).whiteSpace"), 'normal', 'The status wraps instead of being cut off');
     assert.ok(await js("(()=>{const text=document.querySelector('.dy-work-timeline__current').getBoundingClientRect(),metrics=document.querySelector('.dy-work-timeline__metrics').getBoundingClientRect();return metrics.top>=text.bottom-1})()"), 'Counts sit below a wrapped mobile status');
-    assert.doesNotMatch(await js("document.querySelector('.dy-work-timeline__metrics').textContent"), /failed/i, 'The progress header has no failure wording');
+    assert.doesNotMatch(await js("document.querySelector('.dy-work-timeline__metrics').textContent"), /failed|issues?/i, 'The progress header has no failure wording or issue count');
     assert.equal(await js("document.querySelectorAll('.dy-work-timeline__failure').length"), 0);
     assert.equal(await js("document.querySelectorAll('.dy-work-step[data-status=failed]').length"), 1, 'The individual tool result retains its error state');
+    const attention = '.dy-work-step[data-status=failed] .dy-work-step__status'
+    assert.equal(await js(`document.querySelector('${attention}').textContent`), 'Attention')
+    assert.equal(await js(`getComputedStyle(document.querySelector('${attention}')).color`), 'rgb(241, 209, 111)')
     await screenshot('live-status-mobile.png');
     window.setSize(1040,920); await wait();
     assert.deepEqual(await js("[...document.querySelector('.dy-work-timeline__body').children].map(e=>e.classList[0])"), ['dy-work-timeline__commentary','dy-reasoning-summary','dy-work-group','dy-work-timeline__commentary']);

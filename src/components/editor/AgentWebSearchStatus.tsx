@@ -23,8 +23,13 @@ export function AgentWebSearchStatus({ agentId, revision }: { agentId: string; r
           signal: controller.signal,
         })
         if (controller.signal.aborted) return
-        if (result.ok) setOutcome({ key: requestKey, status: result.data })
-        else setOutcome({ key: requestKey, error: apiErrorMessage(result.error) })
+        if (!result.ok) throw new Error(apiErrorMessage(result.error))
+        const route = result.data?.route
+        if (typeof route?.label !== 'string' || typeof route.kind !== 'string'
+          || (route.reason != null && typeof route.reason !== 'string')) {
+          throw new Error('Web search status is unavailable.')
+        }
+        setOutcome({ key: requestKey, status: result.data })
       } catch (error) {
         if (!controller.signal.aborted) setOutcome({ key: requestKey, error: error instanceof Error ? error.message : String(error) })
       }

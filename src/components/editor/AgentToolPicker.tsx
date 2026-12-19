@@ -4,6 +4,13 @@ import { apiErrorMessage, apiRequest } from '../../api/client'
 type Tool = { id: string; label: string; description?: string }
 type Group = { id: string; label: string; tools: Tool[] }
 type CatalogResult = { catalog: { groups: Group[] } }
+function validCatalog(groups: unknown): groups is Group[] {
+  return Array.isArray(groups) && groups.every(group => group && typeof group.id === 'string'
+    && typeof group.label === 'string' && Array.isArray(group.tools)
+    && group.tools.every((tool: Tool) => tool && typeof tool.id === 'string' && tool.id.trim()
+      && typeof tool.label === 'string' && (tool.description == null || typeof tool.description === 'string')))
+}
+
 export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disabled = false, onChange }: {
   agentId: string; allow: string; deny: string
   fullAccess?: boolean; disabled?: boolean
@@ -29,7 +36,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
         timeoutMs: 95_000, signal: controller.signal,
       })
       if (controller.signal.aborted) return
-      if (result.ok && Array.isArray(result.data.catalog?.groups)) setPluginGroups(result.data.catalog.groups)
+      if (result.ok && validCatalog(result.data?.catalog?.groups)) setPluginGroups(result.data.catalog.groups)
       else setPluginError(result.ok ? 'The Gateway returned an incomplete plugin catalog.' : apiErrorMessage(result.error))
     } catch {
       if (!controller.signal.aborted) setPluginError('Could not load plugin tools.')
@@ -70,7 +77,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
         if (cancelled) return
         firstRequestSettled = true
         window.clearTimeout(slowLoadTimer)
-        if (result.ok && Array.isArray(result.data.catalog?.groups)) {
+        if (result.ok && validCatalog(result.data?.catalog?.groups)) {
           setGroups(result.data.catalog.groups)
           setStatus('')
           return
@@ -97,15 +104,21 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
   const allowed = split(allow), denied = split(deny)
   const toolsLoading = status.startsWith('Loading available tools') || status.startsWith('The Gateway is still loading tools')
   const advanced = [...allowed, ...denied].some(id => id.includes(':') || (id.includes('*') && id !== '*'))
-  const selected = (id: string) => (!allowed.length || allowed.includes('*') || allowed.includes(id)) && !denied.includes('*') && !denied.includes(id)
+  const allowSet = new Set(allowed)
+  const denySet = new Set(denied)
+  const selected = (id: string) => (!allowSet.size || allowSet.has('*') || allowSet.has(id)) && !denySet.has('*') && !denySet.has(id)
   const visibleGroups = pluginGroups ?? groups
+  const term = query.trim().toLowerCase()
+  const filtered = term ? visibleGroups.map(group => ({
+    ...group, tools: group.tools.filter(t => `${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),
+  })) : visibleGroups
   const ToolRow = fullAccess ? 'div' : 'label'
   const tools = [...new Map(visibleGroups.flatMap(group => group.tools).map(tool => [tool.id, tool])).values()]
   const select = (ids: string[]) => onChange(ids.join(', '), ids.length ? '' : '*')
   return <section className="space-y-3" aria-label="Agent tools">
     <h3 className="text-sm font-bold">Tools available to this agent</h3>
     <p className="text-xs text-slate-400">{fullAccess ? 'Full access uses the available tool catalog. Plugins may still require setup.' : 'Tool changes save automatically and apply to the next message. Command approvals are separate. Plugins may still require setup.'}</p>
-    {!fullAccess && <div className="flex gap-3 text-xs">
+    {!fullAccess && <div className="flex flex-wrap items-center gap-2 text-xs">
         <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => onChange('*', '')}>Enable all available tools</button>
         <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => select([])}>Disable all tools</button>
       <span role="status">{toolsLoading ? 'Loading tools…' : status ? 'Tool catalog unavailable' : tools.length ? advanced ? 'Advanced rules active' : `${tools.filter(t => selected(t.id)).length} / ${tools.length} selected` : 'No tools available'}</span>
@@ -113,19 +126,20 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
     {!fullAccess && advanced && <p className="text-xs text-amber-300">Group or wildcard rules are configured below. Choose Enable all or Disable all to switch to individual selection.</p>}
     {fullAccess && !status && !tools.length && <p role="status" className="text-xs">No tools available</p>}
     <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
-    {status && <p role="status" className="text-xs">{status} <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available tools…');setRetry(v => v + 1)}}>Retry</button></p>}
+    {!status && term && !filtered.some(group => group.tools.length) && <p role="status">No matching tools.</p>}
+    {status && <p role="status" className="flex items-center flex-wrap gap-2 text-xs">{status} {!toolsLoading && <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available tools…');setRetry(v => v + 1)}}>Retry</button>}</p>}
     {!status && !pluginGroups && <div className="text-xs">
       <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : 'Load plugin tools'}</button>
       {pluginError && <p role="status">{pluginError}</p>}
     </div>}
     <div className="max-h-80 space-y-3 overflow-y-auto">
-      {visibleGroups.map(group => {
-        const visible = group.tools.filter(t => `${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(query.toLowerCase()))
+      {filtered.map(group => {
+        const visible = group.tools
         return visible.length ? <fieldset key={group.id} className="space-y-1">
           <legend className="text-xs font-semibold text-cyan-200">{group.label}</legend>
           {visible.map(tool => <ToolRow key={tool.id} className="flex items-start gap-2 rounded bg-white/[0.03] p-2 text-xs">
             {!fullAccess && <input type="checkbox" disabled={disabled || advanced || toolsLoading || Boolean(status)} checked={!advanced && selected(tool.id)} onChange={e => {
-              const ids = new Set([...tools.filter(t => selected(t.id)).map(t => t.id), ...allowed.filter(id => id !== '*')])
+              const ids = new Set([...tools.filter(t => selected(t.id)).map(t => t.id), ...(denySet.has('*') ? [] : allowed.filter(id => id !== '*'))])
               for (const id of denied) ids.delete(id)
               if (e.target.checked) ids.add(tool.id); else ids.delete(tool.id)
               select([...ids])

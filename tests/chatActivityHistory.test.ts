@@ -85,3 +85,31 @@ test('clearing prior sessions preserves turns received during the reset', () => 
   assert.deepEqual(readChatActivity('old', 'agent', session), [])
   assert.equal(readChatActivity('new', 'agent', session)[0]?.id, 'new')
 })
+
+test('a reload preserves failed tool results, shell aliases and approval identity', () => {
+  const session = storage()
+  saveChatActivity('r','a',[
+    event('open','tool.started',{callId:'cmd',shellCommand:'pwd'}),
+    event('done','tool.finished',{tool_call_id:'cmd',isError:true,result:'unavailable'}),
+    event('pending','approval.pending',{requestId:'a'}),
+    event('accepted','approval.allowed',{approvalId:'a'}),
+    event('exit','command.finished',{exitCode:'2'}),
+    event('read','tool.finished',{name:'read',params:{file_path:'src/App.tsx'}}),
+  ],session)
+  const items = buildWorkParts(readChatActivity('r','a',{...session})).flatMap(p=>p.kind==='group'?p.group.items:[])
+  assert.deepEqual(items.map(i=>i.outcome), ['failed','done','failed','done'])
+  assert.equal(items[0].command,'pwd')
+  assert.equal(items[3].target,'src/App.tsx')
+})
+
+test('oversized turns retain recent results after reopening, with honest truncation flags', () => {
+  const session = storage()
+  saveChatActivity('r','a',Array.from({length:210},(_,i)=>event(String(i),'tool.finished',{toolOutput:'z'.repeat(8100),toolOutputTruncated:false})),session)
+  const saved = readChatActivity('r','a',{...session})
+  assert.ok(saved.length>0 && saved.length<210)
+  assert.ok(session.getItem()!.length<=1_500_000)
+  assert.equal(saved.at(-1)?.id,'209')
+  assert.equal(saved.at(-1)?.payload?.toolOutputTruncated,true)
+  saveChatActivity('next','a',[{...event('n','message.block'),label:'a'.repeat(13_000)}],session)
+  assert.equal(readChatActivity('next','a',session)[0].payload?.truncated,true)
+})

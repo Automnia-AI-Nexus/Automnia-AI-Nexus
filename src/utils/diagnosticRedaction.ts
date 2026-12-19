@@ -113,6 +113,8 @@ export function safeDiagnosticPayload(raw: Record<string, unknown> = {}): Record
   const payload: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(raw)) {
     if (!SAFE_DIAGNOSTIC_PAYLOAD_KEYS.has(key)) continue
+    // Never let a stale source flag undo truncation detected during normalization.
+    if (key.endsWith('Truncated') && payload[key] === true) continue
     if (typeof value === 'string') {
       const limit = ACTIVITY_PAYLOAD_TEXT_LIMITS[key]
       if (limit) {

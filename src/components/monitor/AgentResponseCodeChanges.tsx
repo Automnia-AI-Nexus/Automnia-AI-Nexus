@@ -4,7 +4,7 @@ import { Collapsible } from '@base-ui/react/collapsible'
 import { FileCodeIcon } from '@phosphor-icons/react/dist/csr/FileCode'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import type { AgentActivityEvent } from '../../types/nexus'
-import { workEventOutcome } from './agentWorkTimeline'
+import { workCallId, workEventOutcome } from '../../utils/workEventOutcome'
 import { DiffCounts, ResponseCodeBlock } from './ResponseCodeBlock'
 import { diffFromText, diffPreview, patchFiles, visibleDiffText, type PatchFile } from './responseDiff'
 import { ArtifactEditorButton, ArtifactLink } from './ArtifactPreview'
@@ -54,20 +54,20 @@ function removedPaths(command: string): string[] {
 
 function eventEdits(event: AgentActivityEvent): PatchFile[] {
   const payload = event.payload || {}
-  const rawInput = payload.toolInput
+  const rawInput = payload.toolInput ?? payload.args ?? payload.arguments ?? payload.input ?? payload.params
   const input = record(rawInput) ?? record(payload.arguments) ?? record(payload.args)
-  const rawOutput = payload.toolOutput ?? payload.commandOutput
+  const rawOutput = payload.toolOutput ?? payload.commandOutput ?? payload.output ?? payload.result
   const output = record(rawOutput)
   const details = record(output?.details)
-  const command = field(payload, ['command']) || field(input, ['command', 'cmd']) || ''
+  const command = field(payload, ['command', 'cmd']) || field(input, ['command', 'cmd']) || ''
   const removed = removedPaths(command)
   if (/^(?:file|tool|command)\./i.test(event.type) && removed.length) return removed.map(path => ({ path, action: 'removed', diff: diffPreview([]) }))
-  const operation = `${event.type} ${field(payload, ['toolAction']) || ''} ${field(payload, ['toolName']) || ''}`.toLowerCase()
+  const operation = `${event.type} ${field(payload, ['toolAction', 'action', 'operation']) || ''} ${field(payload, ['toolName', 'tool', 'name']) || ''}`.toLowerCase()
   const mutates = /(?:^|[.\s_:-])(?:write|writing|edit|editing|patch|patching|create|created|update|updated|delete|deleted|remove|removed|rename|move)(?:$|[.\s_:-])/.test(operation)
   const writesCommand = /(?:\bgit\s+apply\b|\bapply_patch\b|\bpatch\s+-|\b(?:set-content|out-file|tee)\b)/i.test(command)
   if (!/^(?:file|tool|command)\./i.test(event.type) || (!mutates && !writesCommand)) return []
 
-  const action: PatchFile['action'] = /\b(?:deleted?|removed?)\b/.test(operation) ? 'removed' : /\bcreated?\b/.test(operation) ? 'added' : 'modified'
+  const action: PatchFile['action'] = /(?:^|[.\s_:-])(?:deleted?|removed?)(?:$|[.\s_:-])/.test(operation) ? 'removed' : /(?:^|[.\s_:-])created?(?:$|[.\s_:-])/.test(operation) ? 'added' : 'modified'
   const inferredPath = event.label.match(/(?:[A-Za-z]:[\\/])?[\w.@/-]+(?:[\\/][\w.@/-]+)*\.[A-Za-z0-9]{1,12}\b/)?.[0] || ''
   const path = cleanPath(field(input, paths) || field(output, paths) || field(payload, paths) || inferredPath)
   const patch = field(input, patches) || field(output, patches) || field(details, patches) || [field(input, ['input', 'text']), rawInput, rawOutput, command]
@@ -105,9 +105,11 @@ function collectFileEdits(events: readonly AgentActivityEvent[]) {
   const outcomes = new Map<string, FileEdit['outcome']>()
   const attempts = new Map<string, { call: string; edit: FileEdit }>()
   for (const event of events) {
-    const call = field(event.payload, ['toolCallId', 'tool_call_id', 'toolId', 'callId']) || ''
+    // Approval grants permission to try an edit. It cannot confirm a write.
+    if (!/^(?:file|tool|command)\./i.test(event.type)) continue
+    const call = workCallId(event.payload || {})
     const outcome = workEventOutcome(event)
-    if (call && outcome !== 'active') outcomes.set(call, outcome)
+    if (call && outcome !== 'active' && (!outcomes.has(call) || outcome === 'failed')) outcomes.set(call, outcome)
     for (const edit of eventEdits(event)) {
       const key = `${call || event.id}\0${edit.path}`
       const prior = attempts.get(key)?.edit
@@ -124,7 +126,7 @@ const actionLabel = { added: 'Added', removed: 'Deleted', modified: 'Modified', 
 function ChangedFileRow({ file, streaming, defaultOpen, agentId }: { file: FileEdit; streaming: boolean; defaultOpen: boolean; agentId?: string }) {
   const [open, setOpen] = useState(defaultOpen)
   const hasDiff = file.diff.rows.length > 0
-  const status = file.outcome === 'done' ? actionLabel[file.action] : file.outcome === 'failed' ? 'Failed' : file.outcome === 'cancelled' ? 'Cancelled' : file.outcome === 'skipped' ? 'Skipped' : streaming ? 'Pending' : 'Unconfirmed'
+  const status = file.outcome === 'done' ? actionLabel[file.action] : file.outcome === 'failed' ? 'Attention' : file.outcome === 'cancelled' ? 'Cancelled' : file.outcome === 'skipped' ? 'Skipped' : streaming ? 'Pending' : 'Unconfirmed'
   const row = <>
     {agentId && file.action !== 'removed' ? <ArtifactLink path={file.path} agentId={agentId}><code title={file.path}>{file.path}</code></ArtifactLink> : <code title={file.path}>{file.path}</code>}
     {hasDiff && <DiffCounts diff={file.diff} />}

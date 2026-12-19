@@ -1,7 +1,9 @@
 import type { AgentActivityEvent } from '../../types/nexus'
 import { formatPublicProgress } from '../../utils/publicAgentProgress'
 
-export type WorkOutcome = 'active' | 'done' | 'failed' | 'cancelled' | 'skipped'
+import { activityField as value, workCallId, workEventOutcome, type WorkOutcome } from '../../utils/workEventOutcome'
+export { workEventOutcome, type WorkOutcome } from '../../utils/workEventOutcome'
+
 export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
 export type WorkGroup = { kind: 'commands' | 'files' | 'browser' | 'approvals' | 'tools'; items: WorkItem[] }
 type NarrativePart = { id: string; text: string; complete: boolean; truncated: boolean }
@@ -120,22 +122,6 @@ export function currentWorkStatus(parts: WorkPart[], updates: string[], writing:
   return { text: parts.length ? 'Working' : 'Thinking', kind: 'thinking', phase }
 }
 
-function value(payload: Record<string, unknown>, ...keys: string[]) {
-  for (const key of keys) if (typeof payload[key] === 'string' && (payload[key] as string).trim()) return (payload[key] as string).trim()
-  return ''
-}
-
-export function workEventOutcome(event: AgentActivityEvent): WorkOutcome {
-  const type = event.type.toLowerCase()
-  const state = value(event.payload || {}, 'state', 'status', 'phase').toLowerCase()
-  const exitCode = event.payload?.exitCode ?? event.payload?.exit_code
-  if (event.severity === 'error' || event.payload?.ok === false || event.payload?.isError === true || (typeof exitCode === 'number' && exitCode !== 0) || /\.(?:error|fail|failed|failure|blocked|denied)$/.test(type) || /^(?:error|fail|failed|failure|blocked|denied)$/.test(state)) return 'failed'
-  if (/\.(?:cancelled|canceled|aborted)$/.test(type) || /^(?:cancelled|canceled|aborted)$/.test(state)) return 'cancelled'
-  if (/\.skipped$/.test(type) || state === 'skipped') return 'skipped'
-  if (/\.(?:finished|complete|completed|done|succeeded|success|allowed)$/.test(type) || /^(?:done|complete|completed|finished|success|successful|succeeded|ok|result|end|allowed)$/.test(state)) return 'done'
-  return 'active'
-}
-
 /** Preserve structured tool payloads, including false/zero results, in disclosures. */
 function detailValue(payload: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
@@ -147,26 +133,17 @@ function detailValue(payload: Record<string, unknown>, ...keys: string[]) {
   return ''
 }
 
-function inputCommand(input: string) {
+function inputFields(input: string) {
+  if (!input.startsWith('{')) return
   try {
-    const parsed: unknown = JSON.parse(input)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? value(parsed as Record<string, unknown>, 'command', 'cmd', 'commandLine', 'shellCommand') : ''
-  } catch { return '' }
-}
-
-function inputTarget(input: string) {
-  if (!input) return ''
-  try {
-    const parsed: unknown = JSON.parse(input)
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return ''
-    const source = parsed as Record<string, unknown>
+    const source = JSON.parse(input) as Record<string, unknown>
     const path = value(source, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename')
     const patch = value(source, 'patch', 'diff', 'input')
-    return path || (/^(?:\*\*\* (?:Update|Add|Delete) File: |\+\+\+ b\/)(.+)$/m.exec(patch)?.[1] || '')
-  } catch {
-    return ''
-  }
+    return {
+      command: value(source, 'command', 'cmd', 'commandLine', 'shellCommand'),
+      target: path || (/^(?:\*\*\* (?:Update|Add|Delete) File: |\+\+\+ b\/)(.+)$/m.exec(patch)?.[1] || ''),
+    }
+  } catch { return undefined }
 }
 
 function workKind(type: string, name: string, command: string): WorkGroup['kind'] {
@@ -225,11 +202,13 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     const payload = event.payload || {}
     const name = value(payload, 'toolName', 'tool', 'name')
     const input = detailValue(payload, 'toolInput', 'args', 'arguments', 'input', 'params')
-    const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand') || inputCommand(input)
+    const fields = inputFields(input)
+    const command = value(payload, 'command', 'cmd', 'commandLine', 'shellCommand') || fields?.command || ''
+    const target = value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || fields?.target || ''
     const kind = workKind(type, name, command)
     // parentId identifies the containing activity, not this tool invocation.
     // Using it as a fallback merges unrelated calls from the same parent.
-    const toolId = value(payload, 'toolId', 'toolCallId')
+    const toolId = workCallId(payload)
     // Approval settlement is separate from command completion, even when both
     // refer to the same tool call. Granting approval must not finish the tool.
     const identity = kind === 'approvals' ? value(payload, 'approvalId', 'requestId') || toolId : toolId
@@ -243,9 +222,10 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
       if (!existing.timestamp || Date.parse(event.timestamp) < Date.parse(existing.timestamp)) existing.timestamp = event.timestamp
       existing.command ||= command
       existing.input ||= input
-      existing.target ||= value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || inputTarget(existing.input)
+      existing.target ||= target
       // Late start/replay frames must not replace a terminal result with stale output.
-      if (!existing.finished || finished) existing.output = detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result') || existing.output
+      const output = detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result')
+      if (!existing.finished || failed || (finished && !existing.output)) existing.output = output || existing.output
       existing.failed ||= failed
       if (failed || (!existing.finished && finished)) existing.outcome = outcome
       existing.finished ||= finished
@@ -257,7 +237,7 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     const item: WorkItem = {
       id: event.id, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
       action: workAction(kind, type, name, action),
-      target: value(payload, 'path', 'filePath', 'filepath', 'file_path', 'target', 'uri', 'url', 'filename') || inputTarget(input),
+      target,
       description: event.label.trim(), timestamp: event.timestamp, finishedAt: finished ? event.timestamp : undefined, command,
       input,
       output: detailValue(payload, 'toolOutput', 'commandOutput', 'output', 'result'), failed, finished, outcome,

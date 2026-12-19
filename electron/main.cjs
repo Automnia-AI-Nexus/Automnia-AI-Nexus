@@ -125,8 +125,21 @@ function appendDesktopDiagnostic(event, details = {}) {
   try {
     fs.mkdirSync(DESKTOP_DIAGNOSTICS_DIR, { recursive: true })
     if (fs.existsSync(DESKTOP_DIAGNOSTICS_LOG_PATH) && fs.statSync(DESKTOP_DIAGNOSTICS_LOG_PATH).size > 512 * 1024) {
-      const existing = fs.readFileSync(DESKTOP_DIAGNOSTICS_LOG_PATH, 'utf8')
-      fs.writeFileSync(DESKTOP_DIAGNOSTICS_LOG_PATH, existing.slice(-256 * 1024), 'utf8')
+      // An oversized log from an earlier build must not be loaded in full
+      // on the main thread. Keep complete JSONL records within a byte budget.
+      const fd = fs.openSync(DESKTOP_DIAGNOSTICS_LOG_PATH, 'r')
+      const tail = Buffer.alloc(256 * 1024)
+      let retained
+      try {
+        const start = Math.max(0, fs.fstatSync(fd).size - tail.length)
+        const bytes = fs.readSync(fd, tail, 0, tail.length, start)
+        const data = tail.subarray(0, bytes)
+        const newline = data.indexOf(10)
+        retained = start === 0 ? data : newline === -1 ? data.subarray(0, 0) : data.subarray(newline + 1)
+      } finally {
+        fs.closeSync(fd)
+      }
+      fs.writeFileSync(DESKTOP_DIAGNOSTICS_LOG_PATH, retained)
     }
     fs.appendFileSync(DESKTOP_DIAGNOSTICS_LOG_PATH, `${JSON.stringify(payload)}\n`, 'utf8')
   } catch {
@@ -1602,12 +1615,13 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   const readyMarker = path.join(targetRoot, '.automnia-runtime-ready')
   const layout = runtimeLayout()
   const codexRoot = path.join('dist', 'extensions', 'codex')
-  const artifacts = [
+  const artifacts = new Set([
     path.relative(bundledRoot, resolvedBundledRuntime),
     'package.json',
-    'dist',
     ...[
+      'openclaw.mjs',
       path.join('dist', 'entry.js'),
+      path.join('dist', 'entry.mjs'),
       path.join('node_modules', 'json5', 'package.json'),
       path.join('dist', 'extensions', 'openai', 'provider-policy-api.js'),
       ...['package.json', 'openclaw.plugin.json', 'dist/index.js',
@@ -1615,8 +1629,14 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
         path.join(layout.codexPackage, 'package.json'), layout.codexBinary,
       ].map((file) => path.join(codexRoot, file)),
     ].filter((file) => fs.existsSync(path.join(bundledRoot, file))),
-  ]
-  const missingArtifactIn = (root) => artifacts.find((file) => !fs.existsSync(path.join(root, file)))
+  ])
+  const missingArtifactIn = (root) => {
+    try { if (!fs.statSync(path.join(root, 'dist')).isDirectory()) return 'dist' } catch { return 'dist' }
+    for (const file of artifacts) if (!usableRuntimeFile(path.join(root, file))) return file
+  }
+  // App releases can ship patched gateway code without changing the upstream
+  // OpenClaw package version or its preserved package.json timestamp.
+  const appVersion = app.getVersion()
   // Junctions and symlinks point into a specific installation. Rebuild them
   // on relocation even when the old installation is still on disk.
   const source = bundledRoot
@@ -1627,6 +1647,7 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   if (
     readyMetadata?.schema === 1 &&
     readyMetadata?.stamp === stamp &&
+    readyMetadata.appVersion === appVersion &&
     readyMetadata.source === source &&
     readyMetadata.arch === process.arch &&
     !missingArtifactIn(targetRoot)
@@ -1676,9 +1697,9 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   const stageWritableDistOverlay = async (source, target) => {
     const writableFiles = await collectWritableDistFiles(source)
     const writableKeys = new Set(writableFiles.map((filePath) => path.normalize(filePath).toLowerCase()))
-    const hasWritableDescendant = (relativePath) => {
-      const prefix = `${path.normalize(relativePath).toLowerCase()}${path.sep}`
-      return Array.from(writableKeys).some((filePath) => filePath.startsWith(prefix))
+    const writableDirectories = new Set()
+    for (const file of writableKeys) {
+      for (let dir = path.dirname(file); dir !== '.'; dir = path.dirname(dir)) writableDirectories.add(dir)
     }
     const isPluginRoot = (relativePath) => {
       const normalized = path.normalize(relativePath).toLowerCase()
@@ -1700,35 +1721,37 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
     const mirrorMutableAncestors = async (sourceRoot, targetRoot, relativeDirectory = '') => {
       const sourceDirectory = path.join(sourceRoot, relativeDirectory)
       const targetDirectory = path.join(targetRoot, relativeDirectory)
-      if (relativeDirectory) await fs.promises.mkdir(targetDirectory, { recursive: true })
+      await fs.promises.mkdir(targetDirectory, { recursive: true })
       const entries = await fs.promises.readdir(sourceDirectory, { withFileTypes: true })
+      // Bound outstanding copies globally by processing one directory at a
+      // time. Drain the entire batch before a retry removes its staging root.
+      const files = entries.filter(entry => !entry.isDirectory())
+      for (let offset = 0; offset < files.length; offset += 8) {
+        const batch = await Promise.allSettled(files.slice(offset, offset + 8).map(async ({ name }) => {
+          const targetFile = path.join(targetDirectory, name)
+          await fs.promises.copyFile(path.join(sourceDirectory, name), targetFile)
+          if (writableKeys.has(path.join(relativeDirectory, name).toLowerCase())) {
+            await fs.promises.chmod(targetFile, 0o644).catch(() => {})
+          }
+        }))
+        const failure = batch.find(result => result.status === 'rejected')
+        if (failure) throw failure.reason
+      }
       for (const entry of entries) {
+        if (!entry.isDirectory()) continue
         const relativePath = path.join(relativeDirectory, entry.name)
         const sourcePath = path.join(sourceRoot, relativePath)
         const targetPath = path.join(targetRoot, relativePath)
-        if (entry.isDirectory()) {
-          // Keep each bundled extension package root inside the writable
-          // runtime tree. OpenClaw validates real package paths against that
-          // boundary and rejects plugin roots that resolve through a junction
-          // into immutable packaged resources. Nested immutable directories
-          // can still use junctions to avoid copying the full plugin catalog.
-          if (hasWritableDescendant(relativePath) || isPluginRoot(relativePath)) {
-            await fs.promises.mkdir(targetPath, { recursive: true })
-            await mirrorMutableAncestors(sourceRoot, targetRoot, relativePath)
-          } else {
-            await createDirectoryLink(sourcePath, targetPath)
-          }
-          continue
-        }
-        await fs.promises.mkdir(path.dirname(targetPath), { recursive: true })
-        await fs.promises.copyFile(sourcePath, targetPath)
-        if (writableKeys.has(path.normalize(relativePath).toLowerCase())) {
-          await fs.promises.chmod(targetPath, 0o644).catch(() => {})
+        // The plugin loader requires real package roots inside the writable
+        // tree. Only immutable nested directories may point to the bundle.
+        if (writableDirectories.has(relativePath.toLowerCase()) || isPluginRoot(relativePath)) {
+          await mirrorMutableAncestors(sourceRoot, targetRoot, relativePath)
+        } else {
+          await createDirectoryLink(sourcePath, targetPath)
         }
       }
     }
 
-    await fs.promises.mkdir(target, { recursive: true })
     await mirrorMutableAncestors(source, target)
     console.log(`[automnia] staged writable OpenClaw runtime overlay (${writableFiles.length} files)`)
   }
@@ -1791,6 +1814,7 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
     await fs.promises.writeFile(path.join(tempRoot, '.automnia-runtime-ready'), `${JSON.stringify({
       schema: 1,
       stamp,
+      appVersion,
       source,
       arch: process.arch,
       generatedAt: new Date().toISOString(),

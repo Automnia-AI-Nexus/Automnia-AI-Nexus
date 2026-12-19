@@ -39,7 +39,7 @@
 @keyframes dy-command-icon-pulse { 50% { opacity: .45; } }
 @keyframes dy-command-caret { 50% { opacity: 0; } }
 .dy-conversation-tool__outcome { flex: none; font-size: .6875rem; }
-.dy-conversation-tool__outcome[data-failed="true"] { color: var(--accent-red); }
+.dy-conversation-tool__outcome[data-failed="true"] { color: var(--attention-text, #f1d16f); }
 .dy-conversation-tool__steps { display: grid; gap: 3px; margin: 5px 0 8px 6px; padding: 3px 0 3px 14px; border-inline-start: 1px solid var(--border-default); list-style: none; }
 .dy-conversation-tool__steps > li { min-width: 0; }
 .dy-conversation-tool__steps .dy-work-step__content { min-width: 0; }
@@ -80,8 +80,4 @@ html[data-dui-motion="reduced"] .dy-conversation-tool__caret { display: none; }
 html[data-dui-motion="reduced"] .dy-conversation-work__narration[data-active="true"] .dy-reply-markdown :is(p, li) { background: none; color: var(--text-primary); -webkit-text-fill-color: currentColor; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .dy-conversation-work__narration[data-active="true"] .dy-reply-markdown :is(p, li) { background: none; color: var(--text-primary); -webkit-text-fill-color: currentColor; }
-}
-.dy-conversation-work .dy-work-timeline__failed {
-  color: var(--danger-text, #e3a1a5);
-  white-space: nowrap;
 }

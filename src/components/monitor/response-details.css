@@ -166,7 +166,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 .dy-reply-file[open] > summary > svg { transform: rotate(90deg); }
 .dy-reply-file > .dy-reply-code { margin-top: 5px; }
 .dy-code-changes .dy-code-changes__files .dy-reply-diff__row code { color: inherit; white-space: pre; overflow-wrap: normal; }
-.dy-code-changes__action[data-change="failed"] { color: var(--reply-removed); }
+.dy-code-changes__action[data-change="failed"] { color: var(--attention-text, #f1d16f); }
 .dy-code-changes__action[data-change="active"] { color: #e2c395; }
 
 .dy-command-response-markdown[data-revealing="true"] .dy-reply-markdown > :is(p, blockquote, [role="heading"]):last-child::after,
@@ -220,9 +220,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 .dy-work-step__status { text-transform: capitalize; }
 .dy-work-timeline .dy-work-step__command { font-variant-ligatures: none; }
 .dy-work-timeline .dy-work-step__content .dy-reply-code__header { position: relative; }
-.dy-work-timeline .dy-work-step[data-status="failed"] > summary {
-  box-shadow: inset 2px 0 #dc9692;
-}
 .dy-work-step[data-status="unresolved"] .dy-work-step__status { color: #e2c395; }
 .dy-work-step__time { font-variant-numeric: tabular-nums; }
 

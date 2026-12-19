@@ -57,7 +57,7 @@ html.dui-pro-overhaul .dy-command-console .dy-work-timeline--polished summary[da
 .dy-work-timeline--polished .dy-work-step__status { grid-column: status; min-width: 0; overflow: hidden; text-align: end; text-overflow: ellipsis; }
 .dy-work-timeline--polished .dy-work-step > summary > .dy-work-timeline__chevron { grid-column: caret; }
 .dy-work-timeline--polished .dy-work-step[data-status="done"] .dy-work-step__icon { color: var(--accent-green); }
-.dy-work-timeline--polished .dy-work-step[data-status="failed"] :is(.dy-work-step__icon, .dy-work-step__status) { color: var(--accent-red); }
+.dy-work-timeline--polished .dy-work-step[data-status="failed"] :is(.dy-work-step__icon, .dy-work-step__status) { color: var(--attention-text, #f1d16f); }
 .dy-work-timeline--polished .dy-work-step[data-status="pending"] :is(.dy-work-step__icon, .dy-work-step__status) { color: var(--accent-yellow); }
 .dy-work-timeline--polished .dy-work-step:is([data-status="cancelled"], [data-status="skipped"]) .dy-work-step__status { color: var(--work-muted); }
 .dy-work-timeline--polished .dy-work-step[open] > summary { background: transparent; outline: 1px solid var(--border-soft); }

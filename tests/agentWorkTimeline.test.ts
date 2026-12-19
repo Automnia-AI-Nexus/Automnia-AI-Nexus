@@ -243,3 +243,32 @@ test('approval updates sharing a tool ID do not hide waiting or prematurely fini
   assert.equal(approved[0].kind === 'group' && approved[0].group.items[0].finished, false)
   assert.equal(approved[1].kind === 'group' && approved[1].group.items[0].finished, true)
 })
+
+test('an operator stop or a skip with ok:false is not an error notice', () => {
+  assert.equal(workEventOutcome(event('a','tool.aborted',{ok:false})), 'cancelled')
+  assert.equal(workEventOutcome(event('b','command.finished',{status:'skipped',ok:false})), 'skipped')
+})
+
+test('terminal gateway frames cannot leave the timeline waiting or falsely successful', () => {
+  for (const type of ['approval.expired','command.timeout','tool.timed_out']) {
+    assert.equal(workEventOutcome(event(type,type)), 'failed')
+  }
+  assert.equal(workEventOutcome(event('approved','approval.approved')), 'done')
+  assert.equal(workEventOutcome(event('result','tool.result')), 'done')
+  assert.equal(workEventOutcome(event('exit','command.finished',{exit_code:' 1 '})), 'failed')
+  assert.equal(workEventOutcome(event('exit','command.finished',{exitCode:'0'})), 'done')
+})
+
+test('alternate call identifiers and late inputs resolve a single step with a target', () => {
+  const parts = buildWorkParts([
+    event('a','file.reading',{tool_call_id:'abc', toolInput:{limit:10}}),
+    event('b','file.finished',{callId:'abc',args:{file_path:'README.md'},output:'saved'}),
+    event('c','file.finished',{toolId:'abc',output:'replayed'}),
+  ])
+  assert.equal(parts[0].kind,'group')
+  if (parts[0].kind !== 'group') return
+  const items = parts[0].group.items
+  assert.equal(items.length,1)
+  assert.equal(items[0].target,'README.md')
+  assert.equal(items[0].output,'saved')
+})

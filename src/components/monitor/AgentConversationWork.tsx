@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { readChatActivity, saveChatActivity } from '../../store/chatActivityHistory'
@@ -24,15 +24,21 @@ export const AgentConversationWork = memo(function AgentConversationWork({ event
     saveChatActivity(latest.responseId, latest.agentId, latest.events)
     saved.current = latest
   }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (latestHistory.current.events !== suppliedEvents || latestHistory.current.responseId !== responseId || latestHistory.current.agentId !== agentId) {
       latestHistory.current = { responseId, agentId, events: suppliedEvents }
     }
-    if (!suppliedEvents.length) return
-    if (!streaming) { flush(); return }
-    const timer = window.setTimeout(flush, 600)
-    return () => window.clearTimeout(timer)
-  }, [responseId, agentId, suppliedEvents, streaming, flush])
+  }, [responseId, agentId, suppliedEvents])
+  const hasEvents = suppliedEvents.length > 0
+  useEffect(() => {
+    if (!streaming && hasEvents) flush()
+  }, [suppliedEvents, hasEvents, streaming, flush, responseId, agentId])
+  useEffect(() => {
+    if (!streaming || !hasEvents) return
+    // A timeout reset by every frame never runs on a continuous stream.
+    const timer = window.setInterval(flush, 1500)
+    return () => window.clearInterval(timer)
+  }, [streaming, hasEvents, flush])
   useEffect(() => {
     if (!streaming) return
     window.addEventListener('pagehide', flush)
