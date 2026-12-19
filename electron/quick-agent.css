@@ -154,7 +154,6 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
   .quick-agent__mark::before { display: none; }
 }
 
-.quick-agent__mark img.is-portrait { border-radius: 50%; object-fit: cover; width: 30px; height: 30px; }
 #live { display: flex; flex: none; align-items: center; gap: 16px; min-height: 108px; padding: 4px 10px; background: var(--surface-0); border-radius: 16px; }
 #live-face { width: 100px; height: 100px; flex: none; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 2px var(--rarity); }
 .live-body { flex: 1; min-width: 0; font-size: 12px; }

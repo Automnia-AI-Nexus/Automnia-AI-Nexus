@@ -45,7 +45,16 @@ if (!process.versions.electron) {
     await win.loadFile(path.join(root, 'electron', 'quick-agent.html'))
     const logo = nativeImage.createFromPath(path.join(root, 'public', 'brand', 'automnia-ai-nexus-emblem-v2.png')).resize({ width: 128 }).toPNG()
     const data = logo.buffer.slice(logo.byteOffset, logo.byteOffset + logo.byteLength)
-    win.webContents.send('automnia:quick-agent-logo', `data:image/png;base64,${logo.toString('base64')}`)
+    const logoUrl = `data:image/png;base64,${logo.toString('base64')}`
+    const agentPortrait = nativeImage.createFromPath(path.join(root, 'public', 'agents', 'sarah-cooper.jpg')).resize({ width: 96 }).toDataURL()
+    const checkMarker = async () => {
+      const src = await evaluate(`document.getElementById('automnia-mark').src`)
+      assert.ok(src === logoUrl, 'The cursor must keep the Automnia emblem when an agent portrait loads')
+    }
+    win.webContents.send('automnia:quick-agent-logo', logoUrl)
+    win.webContents.send('automnia:quick-agent-context', { appearanceOnly: true, agentPortrait })
+    await settle()
+    await checkMarker()
     const captured = { name: 'screenshot.png', mimeType: 'image/png', size: data.byteLength, data }
     const contexts = [
       { label: 'nuance-video', width: 502, height: 548, nuanceMode: 'video' },
@@ -57,11 +66,15 @@ if (!process.versions.electron) {
     for (const view of contexts) {
       win.setSize(view.width, view.height)
       win.webContents.send('automnia:quick-agent-open', {
-        nuanceMode: view.nuanceMode, orchestrate: view.nuanceMode === 'video', agentName: 'Research agent', agentRarity: 'epic', image: captured,
+        nuanceMode: view.nuanceMode, orchestrate: view.nuanceMode === 'video', agentName: 'Research agent', agentPortrait, agentRarity: 'epic', image: captured,
         text: 'Selected text remains readable without pushing Send outside the popup. '.repeat(10),
         attachments: Array.from({ length: 7 }, (_, index) => ({ name: `reference-${index + 1}.txt`, mimeType: 'text/plain', size: 1, data: new Uint8Array([1]).buffer })),
       })
       await settle()
+      assert.ok(await evaluate(`document.querySelector('.quick-agent__logo').src`) === agentPortrait, 'Popup lost the agent portrait')
+      if (view.nuanceMode === 'video') {
+        assert.ok(await evaluate(`document.getElementById('live-face').src`) === agentPortrait, 'Video preview lost the agent portrait')
+      }
       const layout = await evaluate(`(() => {
         const box = document.querySelector('.quick-agent__bubble')
         const prompt = document.getElementById('prompt')
@@ -119,6 +132,7 @@ if (!process.versions.electron) {
     assert.equal(await evaluate(`document.querySelector('.quick-agent--open') !== null`), false)
     win.setSize(40, 40)
     await settle()
+    await checkMarker()
     const marker = await evaluate(`(() => { const s = getComputedStyle(document.querySelector('.quick-agent__mark')); return { background: s.backgroundColor, border: s.borderTopWidth, pulse: getComputedStyle(document.querySelector('.quick-agent__mark'), '::before').animationName } })()`)
     assert.equal(marker.background, 'rgba(0, 0, 0, 0)')
     assert.equal(marker.border, '0px')

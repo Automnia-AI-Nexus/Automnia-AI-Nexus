@@ -35,7 +35,6 @@ let expandedText = false
 let dismissedText = ''
 let previewReturnFocus = null
 let session = 0
-let fallbackLogo = ''
 const live = document.getElementById('live')
 const face = document.getElementById('live-face')
 const reviews = document.getElementById('live-reviews')
@@ -43,6 +42,7 @@ const team = document.getElementById('team')
 const caption = document.getElementById('live-caption')
 const liveState = document.getElementById('live-state')
 const mark = document.getElementById('automnia-mark')
+const headerLogo = document.querySelector('.quick-agent__logo')
 for (const action of ['mic', 'start', 'interrupt', 'sound']) {
   document.getElementById('live-' + action).onclick = () => bridge.control(session, action)
 }
@@ -65,7 +65,7 @@ function renderLive(data) {
     button.textContent = data.mic ? 'Mic on' : 'Mic off'
     button.setAttribute('aria-pressed', String(!!data.mic))
   }
-  if (data.ended) { face.src = mark.src; data.reviews = [] }
+  if (data.ended) { face.src = headerLogo.src; data.reviews = [] }
   if (data.reviews) {
     reviews.hidden = !data.reviews.length
     reviews.replaceChildren()
@@ -297,10 +297,8 @@ function applyContext(context) {
     root.setAttribute('data-high-contrast', String(context.appearance.highContrast === true))
   }
   if (typeof context?.agentPortrait === 'string') {
-    const logo = document.querySelector('.quick-agent__logo')
-    logo.src = mark.src = context.agentPortrait || fallbackLogo
-    mark.classList.toggle('is-portrait', Boolean(context.agentPortrait))
-    logo.classList.toggle('is-portrait', Boolean(context.agentPortrait))
+    headerLogo.src = context.agentPortrait || mark.src
+    headerLogo.classList.toggle('is-portrait', Boolean(context.agentPortrait))
   }
   if (context?.live) { if (composerOpen()) renderLive(context.live); return }
   if (context?.appearanceOnly) return
@@ -371,7 +369,6 @@ function openComposer(context) {
   team.textContent = context.orchestrate ? 'Team' : 'Live'
   team.title = 'Send typed instructions directly to Automnia Nuance without attachments'
   face.hidden = context.nuanceMode !== 'video'
-  renderLive({ ended: true, status: 'Automnia Nuance · ' + (face.hidden ? 'Voice' : 'Video') + ' · 5 min max', caption: 'Send uses your model. ' + team.textContent + ' sends text directly to Nuance.' })
   if (collapseTimer) window.clearTimeout(collapseTimer)
   collapseTimer = 0
   const generation = ++composerGeneration
@@ -388,6 +385,7 @@ function openComposer(context) {
   root.classList.add('quick-agent--open')
   bubble.hidden = false
   applyContext(context)
+  renderLive({ ended: true, status: 'Automnia Nuance · ' + (face.hidden ? 'Voice' : 'Video') + ' · 5 min max', caption: 'Send uses your model. ' + team.textContent + ' sends text directly to Nuance.' })
   updateControls()
   updateStatus()
   promptInput.focus()
@@ -398,8 +396,8 @@ function openComposer(context) {
 
 bridge?.onLogo((dataUrl) => {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return
-  fallbackLogo = mark.src = dataUrl
-  document.querySelector('.quick-agent__logo').src = dataUrl
+  mark.src = dataUrl
+  if (!headerLogo.classList.contains('is-portrait')) headerLogo.src = dataUrl
 })
 bridge?.onOpen(openComposer)
 bridge?.onFade((fading) => root.classList.toggle('quick-agent--fading', fading))
