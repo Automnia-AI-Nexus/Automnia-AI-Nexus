@@ -16,7 +16,7 @@
   padding: 12px;
 }
 .dy-agent-calendar__header h2 { font-size: 17px; font-weight: 700; }
-.dy-agent-calendar__header span, .dy-agent-calendar__form small { color: #a7afbe; font-size: 11px; }
+.dy-agent-calendar__header span { color: #a7afbe; font-size: 11px; }
 .dy-agent-calendar__bar { border-top: 1px solid var(--cal-border); font-size: 13px; }
 .dy-agent-calendar__controls, .dy-agent-calendar__views { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .dy-agent-calendar__controls > button:not([data-dui]), .dy-agent-calendar__views button, .dy-agent-calendar select {
@@ -45,13 +45,25 @@
 .dy-agent-calendar__event time, .dy-agent-calendar__more { color: #b9d4ed; white-space: nowrap; font-size: 10px; }
 .dy-agent-calendar__notice { padding: 5px 12px; font-size: 12px; color: #cbd5e1; }
 .dy-agent-calendar__notice button { margin-inline-start: 5px; text-decoration: underline; }
-.dy-agent-calendar__form, .dy-agent-calendar__form fieldset { display: grid; gap: 10px; min-width: 0; }
-.dy-agent-calendar__form label { display: grid; gap: 4px; font-size: 12px; }
-.dy-agent-calendar__form :is(input, select, textarea) { width: 100%; min-width: 0; border: 1px solid #455367; border-radius: 8px; padding: 8px; background: #151d29; color: #f1f5f9; color-scheme: dark; }
-.dy-agent-calendar__form [role="alert"] { color: #fda4af; }
-.dy-agent-calendar__timing { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
-.dy-agent-calendar__detail { display: grid; gap: 7px; padding: 8px 0; }
-.dy-agent-calendar__detail p { font-size: 12px; color: #cbd5e1; }
+.dy-agent-calendar__form fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; }
+.dy-agent-calendar__form .au-setting + .au-setting { margin-top: -10px; }
+.dy-agent-calendar__timing { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+.dy-agent-calendar__detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.dy-agent-calendar__detail + .dy-agent-calendar__detail { margin-top: 12px; padding-top: 15px; border-top: 1px solid var(--glass-divider); }
+.dy-agent-calendar__detail h3 { font-size: 15px; font-weight: 550; overflow-wrap: anywhere; }
+.dy-agent-calendar__detail p { font-size: 13px; color: var(--glass-ink); }
+.dy-agent-calendar__dialog .dy-calendar-metadata { display: flex; gap: 7px; align-items: center; color: var(--glass-muted); overflow-wrap: anywhere; font-size: 12px; }
+.dy-calendar-metadata svg { color: var(--glass-accent); flex: none; }
+.dy-calendar-actions { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+.dy-agent-calendar__detail { container-type: inline-size; }
+@container (max-width: 24rem) {
+  .dy-calendar-actions:has([data-danger]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dy-calendar-actions [data-danger] { grid-column: 1 / -1; }
+}
+.dy-calendar-history { border-top: 1px solid var(--glass-divider); font-size: 12px; }
+.dy-calendar-history h5 { display: none; }
+.dy-calendar-history .gw-run-history { border: 0; padding-top: 0; margin-top: 0; }
+.dy-calendar-history summary > svg:last-child, .dy-agent-calendar__model summary > svg:last-child { margin-left: auto; }
 .dy-agent-calendar__task { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus:has([data-monitor-active-tab="heartbeat"]) > .dy-app-main {
   display: flex !important; flex-direction: column !important;
@@ -192,21 +204,54 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-monitor .dy-monitor-shell
 #nexus-workspace-monitor .dy-agent-calendar__controls { min-width: 0; }
 #nexus-workspace-monitor .dy-agent-calendar__controls select { max-width: min(200px, 100%); text-overflow: ellipsis; }
 .dy-calendar-menu {
-  position: fixed; z-index: 10000; width: min(208px, 96vw); max-height: calc(100dvh - 12px);
-  overflow: auto; padding: 6px; border: 1px solid var(--border-soft, #465052);
-  background: var(--surface-2, #24292b); color: var(--text-primary, #eff4f0);
-  border-radius: 13px; box-shadow: 0 16px 40px #0006;
+  position: fixed;
+  z-index: 10000;
+  width: min(228px, calc(100vw - 12px));
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
 }
-.dy-calendar-menu strong { display: block; padding: 6px 9px; font-size: 11px; color: var(--text-muted, #bbc9c4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.dui-pro-overhaul.dui-cohesive-ui .dy-calendar-menu button {
-  width: 100%; display: flex; align-items: center; justify-content: space-between;
-  border: 0 !important; box-shadow: none !important; border-radius: 8px !important;
-  background: transparent !important; padding: 8px 9px !important; font-size: 12px !important;
+.dy-calendar-menu strong {
+  display: block;
+  margin: 0 4px 5px;
+  padding: 8px 6px 11px;
+  border-bottom: 1px solid var(--glass-divider);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-html.dui-pro-overhaul.dui-cohesive-ui .dy-calendar-menu button:is(:hover,:focus-visible) { background: #ffffff12 !important; }
-.dy-calendar-menu button[data-danger] { color: #f4a5a5; }
-.dy-calendar-menu kbd { font-size: 10px; opacity: .6; }
+.dy-calendar-menu kbd { margin-left: auto; color: var(--glass-muted); font-family: inherit; font-size: 11px; }
 .dy-calendar-menu button:disabled { opacity: .45; }
+@layer automnia-glass {
+  :is(.dy-calendar-menu, .dy-calendar-actions) button:not(.dui-button--variant-danger) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    color: var(--glass-ink) !important;
+    padding: 8px 9px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    border: 0 !important;
+    background: transparent !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    &:hover:enabled, &:focus-visible { background: var(--glass-hover) !important; }
+    & svg { color: var(--glass-accent); }
+    &[data-danger], &[data-danger] svg { color: #f4afaf !important; }
+  }
+  .dy-calendar-menu button { width: 100%; }
+  .dy-calendar-actions button:first-child:not(.dui-button--variant-quiet) {
+    background: var(--glass-hover) !important;
+  }
+  @media (pointer: coarse) {
+    :is(.dy-calendar-menu, .dy-calendar-actions) button { min-height: 44px !important; }
+  }
+}
 #nexus-workspace-monitor #monitor-panel-heartbeat .dy-calendar-count { display: none !important; }
 @media (max-width: 680px) {
   #nexus-workspace-monitor #monitor-panel-heartbeat .dy-agent-calendar__grid[data-view="month"] {
@@ -243,9 +288,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-calendar-menu button:is(:hover,:focus-
   border-right-width: 0;
   gap: 6px;
 }
-.dy-agent-calendar__model { padding-block: 3px; font-size: 12px; }
-.dy-agent-calendar__model > summary { cursor: pointer; color: #aebfba; }
-.dy-agent-calendar__model > label { padding-top: 7px; }
+.dy-agent-calendar__model { padding-top: 5px; border-top: 1px solid var(--glass-divider); }
+.dy-agent-calendar__model > :is(label, .dy-agent-calendar__timing) { margin-top: 10px; }
 @media (max-width: 600px) {
   #nexus-workspace-monitor .dy-agent-calendar__header,
   #nexus-workspace-monitor .dy-agent-calendar__bar { padding-inline: 8px; }

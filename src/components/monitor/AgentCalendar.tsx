@@ -1,9 +1,21 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/csr/CalendarBlank'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { RepeatIcon } from '@phosphor-icons/react/dist/csr/Repeat'
+import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import { StopIcon } from '@phosphor-icons/react/dist/csr/Stop'
+import { ClipboardTextIcon } from '@phosphor-icons/react/dist/csr/ClipboardText'
+import { CalendarPlusIcon } from '@phosphor-icons/react/dist/csr/CalendarPlus'
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { runCronShift, stopCronShift, updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { useNexusStore } from '../../store/nexusStore'
@@ -14,6 +26,7 @@ import { CronRunHistory } from './CronRunHistory'
 import { Cron } from 'croner'
 import { dayKey, daySlots, localDayStart, repeatExpression, HOUR_MS, localSlot, localZone, monthDays, runDates, timeKey } from './agentCalendarDates'
 import { useCalendarRange } from './useCalendarRange'
+import './schedule-fields.css'
 import './agent-calendar.css'
 
 const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
@@ -87,6 +100,12 @@ export const AgentCalendar = memo(function AgentCalendar() {
     })
     return () => cancelAnimationFrame(frame)
   }, [hours, view])
+  useLayoutEffect(() => {
+    const panel = menuRef.current
+    if (!menu || !panel) return
+    panel.style.left = Math.max(6, Math.min(menu.x, innerWidth - panel.offsetWidth - 6)) + 'px'
+    panel.style.top = Math.max(6, Math.min(menu.y, innerHeight - panel.offsetHeight - 6)) + 'px'
+  }, [menu])
   useEffect(() => {
     if (!menu) return
     const close = () => setMenu(null)
@@ -404,20 +423,19 @@ export const AgentCalendar = memo(function AgentCalendar() {
         </div>
       })}
     </div>
-    {menu && createPortal(<div ref={menuRef} className="dy-calendar-menu" role="group" aria-label="Calendar actions"
-      style={{ left: Math.max(6, Math.min(menu.x, innerWidth - 214)), top: Math.max(6, Math.min(menu.y, innerHeight - (menu.event ? 246 : 148))) }}
+    {menu && createPortal(<div ref={menuRef} className="dy-calendar-menu au-glass-menu" role="group" aria-label="Calendar actions"
       onClick={() => setMenu(null)}>
       {menu.event ? <>
-        <strong>{menu.event.job.name}</strong>
-        <button type="button" onClick={() => setEditing(menu.event!.job)}>Edit schedule</button>
-        <button type="button" disabled={!canCopy(menu.event.job)} onClick={() => copy(menu.event!)}>Copy task <kbd>Ctrl C</kbd></button>
-        <button type="button" onClick={() => void operate(menu.event!.job, 'run')}>Run now</button>
-        <button type="button" onClick={() => { setStoppingJob(menu.event!.job.id); setDetails({ title: menu.event!.job.name, events: [menu.event!] }) }}>Stop schedule</button>
-        <button type="button" data-danger onClick={() => setDeleting(menu.event!.job)}>Delete job <kbd>Del</kbd></button>
+        <strong title={menu.event.job.name}>{menu.event.job.name}</strong>
+        <button type="button" onClick={() => setEditing(menu.event!.job)}><PencilSimpleIcon size={17} aria-hidden="true"/>Edit schedule</button>
+        <button type="button" disabled={!canCopy(menu.event.job)} onClick={() => copy(menu.event!)}><CopyIcon size={17} aria-hidden="true"/>Copy task <kbd>Ctrl C</kbd></button>
+        <button type="button" onClick={() => void operate(menu.event!.job, 'run')}><PlayIcon size={17} aria-hidden="true"/>Run now</button>
+        <button type="button" onClick={() => { setStoppingJob(menu.event!.job.id); setDetails({ title: menu.event!.job.name, events: [menu.event!] }) }}><StopIcon size={17} aria-hidden="true"/>Stop schedule</button>
+        <button type="button" data-danger onClick={() => setDeleting(menu.event!.job)}><TrashIcon size={17} aria-hidden="true"/>Delete job <kbd>Del</kbd></button>
       </> : <>
-        {isMonth && <button type="button" onClick={() => openDay(menu.date)}>View day</button>}
-        <button type="button" onClick={() => select(menu.date)}>{multi ? 'Toggle selection' : 'Schedule task'}</button>
-        <button type="button" disabled={!clipboard} onClick={() => clipboard && void transfer(clipboard, menu.date, true)}>Paste task <kbd>Ctrl V</kbd></button>
+        {isMonth && <button type="button" onClick={() => openDay(menu.date)}><CalendarBlankIcon size={17} aria-hidden="true"/>View day</button>}
+        <button type="button" onClick={() => select(menu.date)}><CalendarPlusIcon size={17} aria-hidden="true"/>{multi ? 'Toggle selection' : 'Schedule task'}</button>
+        <button type="button" disabled={!clipboard} onClick={() => clipboard && void transfer(clipboard, menu.date, true)}><ClipboardTextIcon size={17} aria-hidden="true"/>Paste task <kbd>Ctrl V</kbd></button>
       </>}
     </div>, document.body)}
     {seriesMove && <Dialog open title="Move repeating task?" onClose={() => setSeriesMove(null)} footer={<>
@@ -446,22 +464,28 @@ export const AgentCalendar = memo(function AgentCalendar() {
       setNotice(count === 1 ? 'Task scheduled.' : `${count} tasks scheduled.`)
       void refresh()
     }} onPartial={() => void refresh()} />}
-    {details && <Dialog open title={details.title} onClose={() => { setDetails(null); setStoppingJob('') }} className="dy-agent-calendar__dialog" preventClose={busy}>
+    {details && <Dialog open title={<span className="au-schedule-title"><CalendarBlankIcon size={19} aria-hidden="true"/>{details.title}</span>} onClose={() => { setDetails(null); setStoppingJob('') }} className="dy-agent-calendar__dialog" preventClose={busy}>
       {notice && <p role="status">{notice}</p>}
       {details.events.map(({ job, date }) => <section className="dy-agent-calendar__detail" key={`${job.id}:${+date}`}>
-        <h3>{job.name}</h3><p>{clock.format(date)} · {agentById.get(job.agent)?.name || job.agent} · {job.scheduleKind === 'at' ? 'Once' : 'Repeating'}</p>
+        {details.title !== job.name && <h3>{job.name}</h3>}
+        <p className="dy-calendar-metadata"><ClockIcon size={15} aria-hidden="true"/>{clock.format(date)} · {agentById.get(job.agent)?.name || job.agent} · {job.scheduleKind === 'at' ? 'Once' : 'Repeating'}</p>
         {job.message && job.source === 'control-center' && <p className="dy-agent-calendar__task">{job.message}</p>}
-        {!job.systemOwned && job.source !== 'system-cron' && <div className="dy-agent-calendar__controls">
-          <Button size="compact" disabled={busy} onClick={() => { setDetails(null); setEditing(job) }}>Edit</Button>
-          {canCopy(job) && <Button size="compact" disabled={busy} onClick={() => copy({ job, date })}>Copy</Button>}
-          <Button size="compact" disabled={busy} onClick={() => { setDetails(null); setDeleting(job) }}>Delete</Button>
-          <Button size="compact" disabled={busy} onClick={() => void operate(job, 'run')}>Run now</Button>
+        {!job.systemOwned && job.source !== 'system-cron' && <div className="dy-calendar-actions">
           {stoppingJob === job.id ? <>
+            <Button size="compact" variant="quiet" disabled={busy} onClick={() => setStoppingJob('')}>Keep schedule</Button>
             <Button size="compact" variant="danger" disabled={busy} onClick={() => void operate(job, 'stop')}>Confirm stop</Button>
-            <Button size="compact" disabled={busy} onClick={() => setStoppingJob('')}>Keep schedule</Button>
-          </> : <Button size="compact" variant="quiet" disabled={busy} onClick={() => setStoppingJob(job.id)}>Stop</Button>}
+          </> : <>
+            <Button size="compact" leadingIcon={<PencilSimpleIcon size={16}/>} disabled={busy} onClick={() => { setDetails(null); setEditing(job) }}>Edit</Button>
+            <Button size="compact" leadingIcon={<PlayIcon size={16}/>} disabled={busy} onClick={() => void operate(job, 'run')}>Run now</Button>
+            {canCopy(job) && <Button size="compact" leadingIcon={<CopyIcon size={16}/>} disabled={busy} onClick={() => copy({ job, date })}>Copy</Button>}
+            <Button size="compact" leadingIcon={<StopIcon size={16}/>} disabled={busy} onClick={() => setStoppingJob(job.id)}>Stop</Button>
+            <Button size="compact" variant="quiet" data-danger leadingIcon={<TrashIcon size={16}/>} disabled={busy} onClick={() => { setDetails(null); setDeleting(job) }}>Delete</Button>
+          </>}
         </div>}
-        {details.events.length === 1 && <CronRunHistory cronId={job.cronId || job.id} />}
+        {details.events.length === 1 && <details className="dy-calendar-history">
+          <summary className="au-setting"><ClockIcon size={17}/>Recent runs<CaretDownIcon size={14}/></summary>
+          <CronRunHistory cronId={job.cronId || job.id} />
+        </details>}
       </section>)}
     </Dialog>}
     {editing && <CronJobEditDialog job={editing} agentById={agentById} saving={busy} onClose={() => setEditing(null)} onSave={async (job, patch) => {
@@ -598,11 +622,11 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
       if (saved) onPartial()
     }
   }
-  return <Dialog open title="Schedule an agent" className="dy-agent-calendar__dialog" onClose={onClose} preventClose={saving} footer={<>
+  return <Dialog open title={<span className="au-schedule-title"><CalendarPlusIcon size={20} aria-hidden="true"/>Schedule an agent</span>} className="dy-agent-calendar__dialog" onClose={onClose} preventClose={saving} footer={<>
     <Button size="compact" disabled={saving} onClick={onClose}>Close</Button>
     <Button type="submit" form={id} size="compact" variant="primary" loading={saving} disabled={!agent || task.trim().length < 5}>{saving ? multiple ? `Scheduling ${progress}/${selection.slots!.length}` : 'Scheduling…' : batch.current ? 'Retry remaining' : 'Schedule'}</Button>
   </>}>
-    <form id={id} className="dy-agent-calendar__form" onSubmit={event => { event.preventDefault(); void submit() }}>
+    <form id={id} className="dy-agent-calendar__form au-schedule-form" onSubmit={event => { event.preventDefault(); void submit() }}>
       <fieldset disabled={saving || Boolean(batch.current)}>
         {multiple && <div className="dy-calendar-upcoming">
           <strong>{selection.slots!.length} runs · one per {hoursView ? 'hour' : 'day'}</strong>
@@ -613,7 +637,7 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
             })}</div>
           </details>
         </div>}
-        {reusable.length > 0 && <label>Start from an existing task<select value="" onChange={event => {
+        {reusable.length > 0 && <label className="au-setting"><CopyIcon size={18}/>Reuse task<select aria-label="Start from an existing task" value="" onChange={event => {
           const job = reusable.find(item => item.id === event.target.value)
           if (!job) return
           setAgent(job.agent)
@@ -622,14 +646,30 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
           setModel(job.model || '')
           setThinking(job.thinking || '')
         }}>
-          <option value="">Copy agent, instructions and model…</option>
+          <option value="">Choose a task…</option>
           {reusable.map(job => <option key={job.id} value={job.id}>{job.name} · {agents.find(entry => entry.id === job.agent)?.name}</option>)}
         </select></label>}
-        <label>Agent<select required value={agent} onChange={event => { setAgent(event.target.value); setModel('') }}>{agents.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
-        <label>Title <small>Optional</small><input maxLength={80} value={title} onChange={event => setTitle(event.target.value)} placeholder="Agent task" /></label>
-        <label>Task<textarea required minLength={5} maxLength={50000} rows={4} value={task} onChange={event => setTask(event.target.value)} placeholder="What should this agent do?" /></label>
+        <label className="au-setting"><UserCircleIcon size={18}/>Agent<select required value={agent} onChange={event => { setAgent(event.target.value); setModel('') }}>{agents.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+        <label><span className="au-field-title">Title <small>Optional</small></span><input maxLength={80} value={title} onChange={event => setTitle(event.target.value)} placeholder="Agent task" /></label>
+        <label>Instructions<textarea required minLength={5} maxLength={50000} rows={3} value={task} onChange={event => setTask(event.target.value)} placeholder="What should this agent do?" /></label>
+        {!multiple && <label className="au-setting"><RepeatIcon size={18}/>Repeat<select value={repeat} onChange={event => setRepeat(event.target.value)}>
+          <option value="once">Once</option><option value="hourly">Every hour</option><option value="daily">Daily</option>
+          <option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+        </select></label>}
+        <div className="dy-agent-calendar__timing">
+          {!multiple && ['once', 'weekly', 'monthly'].includes(repeat) && <label>{repeat === 'weekly' ? 'Pick weekday' : repeat === 'monthly' ? 'Pick day of month' : 'Date'}<input type="date" required min={recurring ? undefined : dayKey(new Date())} value={date} onChange={event => setDate(event.target.value)} /></label>}
+          {(!multiple || !hoursView) && <label>{hourly ? 'Minute of each hour' : 'Time'}{hourly
+            ? <input type="number" required min={0} max={59} value={minute} onChange={event => setMinute(event.target.value)} />
+            : <input type="time" required value={time} onChange={event => setTime(event.target.value)} />}</label>}
+        </div>
+        <small className="dy-calendar-metadata"><ClockIcon size={15} aria-hidden="true"/>{localZone.replaceAll('_', ' ')}{recurring ? ' · repeats until stopped' : ''}</small>
+        {recurring && next.length > 0 && <div className="dy-calendar-upcoming" aria-live="polite">
+          <strong>Next runs</strong>
+          {next.map(slot => <time key={+slot} dateTime={slot.toISOString()}>{dateLabel.format(slot)} · {clock.format(slot)}</time>)}
+          {repeat === 'monthly' && Number(date.slice(-2)) > 28 && <small>Shorter months without this date are skipped.</small>}
+        </div>}
         <details className="dy-agent-calendar__model" open={/authenticate|provider/i.test(error) || undefined}>
-          <summary>Run options</summary>
+          <summary className="au-setting"><SlidersHorizontalIcon size={18}/>Run options<CaretDownIcon size={14}/></summary>
           <label>Connected model<input list={modelsId} maxLength={160} value={model} onChange={event => setModel(event.target.value)} placeholder="Use agent default" /></label>
           <datalist id={modelsId}>{availableModels.map(value => <option key={value} value={value} />)}</datalist>
           <div className="dy-agent-calendar__timing">
@@ -641,22 +681,6 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
             <label>Timeout (minutes)<input type="number" min="1" max="120" step="1" value={timeout} placeholder="Agent default" onChange={event => setTimeoutMinutes(event.target.value)} /></label>
           </div>
         </details>
-        {!multiple && <label>Repeat<select value={repeat} onChange={event => setRepeat(event.target.value)}>
-          <option value="once">Once</option><option value="hourly">Every hour</option><option value="daily">Daily</option>
-          <option value="weekdays">Weekdays</option><option value="weekends">Weekends</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
-        </select></label>}
-        <div className="dy-agent-calendar__timing">
-          {!multiple && ['once', 'weekly', 'monthly'].includes(repeat) && <label>{repeat === 'weekly' ? 'Pick weekday' : repeat === 'monthly' ? 'Pick day of month' : 'Date'}<input type="date" required min={recurring ? undefined : dayKey(new Date())} value={date} onChange={event => setDate(event.target.value)} /></label>}
-          {(!multiple || !hoursView) && <label>{hourly ? 'Minute of each hour' : 'Time'}{hourly
-            ? <input type="number" required min={0} max={59} value={minute} onChange={event => setMinute(event.target.value)} />
-            : <input type="time" required value={time} onChange={event => setTime(event.target.value)} />}</label>}
-        </div>
-        <small>{localZone.replaceAll('_', ' ')}{recurring ? ' · repeats until stopped' : ''}</small>
-        {recurring && next.length > 0 && <div className="dy-calendar-upcoming" aria-live="polite">
-          <strong>Next runs</strong>
-          {next.map(slot => <time key={+slot} dateTime={slot.toISOString()}>{dateLabel.format(slot)} · {clock.format(slot)}</time>)}
-          {repeat === 'monthly' && Number(date.slice(-2)) > 28 && <small>Shorter months without this date are skipped.</small>}
-        </div>}
       </fieldset>
       {error && <p role="alert">{error}</p>}
     </form>

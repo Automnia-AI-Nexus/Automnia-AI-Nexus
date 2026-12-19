@@ -66,17 +66,7 @@ html[data-dui-motion="reduced"] .dui-dialog { animation: none !important; }
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 
-html.dui-pro-overhaul .dui-modal-surface {
-  background: var(--surface-overlay) !important;
-  border-color: var(--dui-form-border, var(--border-default)) !important;
-  border-radius: var(--radius-xl) !important;
-  box-shadow: var(--shadow-panel) !important;
-}
-
 html.dui-pro-overhaul .model-picker-popover {
-  background: var(--surface-overlay) !important;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-panel);
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }

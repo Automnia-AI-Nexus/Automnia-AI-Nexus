@@ -6,8 +6,8 @@ import WorkboardOverview from './WorkboardOverview'
 export default function WorkboardOverviewDrawer({ tasks, missionNames, onClose }: { tasks: WorkboardTask[]; missionNames: Map<string, string>; onClose: () => void }) {
   return <Drawer.Root open onOpenChange={(open) => { if (!open) onClose() }}>
     <Drawer.Portal>
-      <Drawer.Overlay className="fixed inset-0 z-[100] bg-black/70" />
-      <Drawer.Content className="fixed inset-x-0 bottom-0 z-[101] flex max-h-[85dvh] flex-col rounded-t-2xl border border-white/10 bg-[#1b1e21] text-slate-100 shadow-2xl outline-none">
+      <Drawer.Overlay className="au-glass-backdrop fixed inset-0 z-[100]" />
+      <Drawer.Content className="au-glass-menu fixed inset-x-0 bottom-0 z-[101] flex max-h-[85dvh] flex-col outline-none">
         <div aria-hidden="true" className="mx-auto mt-3 h-1 w-10 rounded-full bg-slate-500" />
         <header className="flex items-start justify-between gap-3 border-b border-white/10 px-4 py-4">
           <div><Drawer.Title className="text-base font-semibold">Task overview</Drawer.Title><Drawer.Description className="mt-1 text-sm text-slate-400">Search and sort the workboard. Full task actions remain on the cards.</Drawer.Description></div>

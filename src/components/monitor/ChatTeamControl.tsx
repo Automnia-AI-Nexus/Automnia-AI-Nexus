@@ -1,6 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
+import { CaretUpIcon } from '@phosphor-icons/react/dist/csr/CaretUp'
+import { RepeatIcon } from '@phosphor-icons/react/dist/csr/Repeat'
+import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks'
+import { TimerIcon } from '@phosphor-icons/react/dist/csr/Timer'
+import { HashIcon } from '@phosphor-icons/react/dist/csr/Hash'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
@@ -16,7 +22,7 @@ import { teamModes, teamCapabilities, teamMembers, teamReadiness, type TeamChoic
 import type { MissionDraft, OpenClawAgent } from '../../types/nexus'
 import { MDSValidator } from '../../engine/MDSValidator'
 import { toLocalDateTimeInput } from './cronEditState'
-import '../layout/quick-glass.css'
+import './schedule-fields.css'
 import './chat-team.css'
 
 const icons = { hierarchical: TreeStructureIcon, parallel: ArrowsSplitIcon, specialist: CrosshairIcon, sequential: ArrowRightIcon, swarm: CirclesThreeIcon }
@@ -83,15 +89,16 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const report = useNexusStore(s => s.missionReports.find(r => r.missionId === latest?.id))
   const busy = useNexusStore(s => s.busyAgentIds)
   const event = useNexusStore(s => s.missionFeed[0])
-  const [order, setOrder] = useState(() => choice?.order || agents.map(a => a.id))
+  const [order, setOrder] = useState(() => [...new Set([...(choice?.order ?? []), ...agents.map(a => a.id)])])
   const members = teamMembers(agents, { mode, capability, order })
   const issue = teamReadiness(agents, { mode, capability, order }, busy)
-  const moveEarlier = (index: number) => {
+  const move = (index: number, offset: -1 | 1) => {
     const next = [...order]
     const from = next.indexOf(members[index].id)
-    const to = next.indexOf(members[index - 1].id)
+    const to = next.indexOf(members[index + offset].id)
     if (from < 0 || to < 0) return
-    next.splice(to, 0, ...next.splice(from, 1))
+    next[from] = order[to]
+    next[to] = order[from]
     setOrder(next)
   }
   const description = objective.trim()
@@ -103,7 +110,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   }
   const invalid = (n: number, max: number) => !Number.isInteger(n) || n < 1 || n > max
   const scheduleError = scheduled && (files ? 'Scheduled runs accept text only. Remove the attachments or run in chat.'
-    : !description || description.length > 2000 ? 'Enter an objective of up to 2,000 characters.'
+    : description.length > 2000 ? 'Shorten the objective to 2,000 characters.'
     : startDate && (toLocalDateTimeInput(startTime ?? '') !== startTime || startDate.getTime() <= openedAt) ? 'Choose a valid future local time.'
     : members.length > 8 ? 'Choose up to eight agents.'
     : timing !== 'instant' && invalid(interval, 1440) ? 'Choose an interval of 1–1,440 minutes.'
@@ -121,7 +128,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
     close()
   }
   const submit = () => {
-    if (!scheduled || !canChoose || issue || scheduleError) return
+    if (!scheduled || !canChoose || !description || issue || scheduleError) return
     useNexusStore.getState().deployMission({ ids: members.map(a => a.id), draft, cadence: interval * 60, firstRunAt: startDate?.toISOString(), cycles: timing === 'continuous' ? cycles : undefined })
     setHistoryId('')
     setLaunched(true)
@@ -129,16 +136,17 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   }
   const turns = members.length + Number(mode !== 'sequential' && members.length > 1)
   const details = scheduled || specialist
+  const ModeIcon = icons[mode]
   const back = () => { setScheduled(false); setSpecialist(false); setMode(choice?.mode ?? 'parallel') }
   return <>
     <div className="au-team-heading">
-      {details && <button type="button" className="au-team-back" aria-label="Back to modes" onClick={back}>‹</button>}
+      {details && <button type="button" className="au-team-back" aria-label="Back to modes" onClick={back}><CaretLeftIcon size={15}/></button>}
       <Popover.Title>{scheduled ? 'Schedule team' : specialist ? 'Specialist' : 'Teamwork'}</Popover.Title>
       <span>{agents.length} {agents.length === 1 ? 'agent' : 'agents'}</span>
     </div>
-    <div className="au-team-body">
+    <div className="au-team-body" data-details={details}>
       {pending && <p role="status">Checking agents and saving the schedule…</p>}
-      {run && <details open={running || launched} className="au-team-run">
+      {run && !details && <details open={running || launched} className="au-team-run">
         <summary>{run.status} · {run.title}</summary>
         {!running && history.length > 1 && <label>History<select value={run.id} onChange={e => setHistoryId(e.target.value)}>
           {history.map(r => <option key={r.id} value={r.id}>{new Date(r.startedAt).toLocaleDateString()} · {r.title}</option>)}
@@ -174,19 +182,24 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
             </button>
           })}
         </div>}
-        {scheduled && <label>Mode<select aria-label="Scheduled team mode" value={mode} onChange={e => setMode(e.target.value as TeamChoice['mode'])}>
+        {scheduled && <textarea className="au-field" aria-label="Scheduled objective" placeholder="What should the team deliver?" value={objective} onChange={e => setObjective(e.target.value)} rows={2} />}
+        {scheduled && <label className="au-setting"><ModeIcon size={18} weight="duotone"/>Mode<select aria-label="Scheduled team mode" value={mode} onChange={e => setMode(e.target.value as TeamChoice['mode'])}>
           {teamModes.map(([id, title]) => <option value={id} key={id}>{title}</option>)}
         </select></label>}
-        {details && <label>{mode === 'specialist' ? 'Skill' : 'Task'}<select value={capability} onChange={e => setCapability(e.target.value as TeamChoice['capability'])}>
+        {details && <label className="au-setting"><ListChecksIcon size={18}/>{mode === 'specialist' ? 'Skill' : 'Task'}<select value={capability} onChange={e => setCapability(e.target.value as TeamChoice['capability'])}>
           {Object.entries(teamCapabilities).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select></label>}
-        <details className="au-team-roster" open={details || !!issue}>
-          <summary>Team order · {members[0]?.name || 'No match'}{members.length > 1 && ' +' + (members.length - 1)}</summary>
-        <div className="au-team-order" aria-label="Team order">{members.map((a, i) => <span key={a.id} title={a.role + ' · ' + a.id}>
-          {i > 0 && <button type="button" aria-label={'Move ' + a.name + ' earlier'} title="Move earlier" onClick={() => moveEarlier(i)}>
-            <ArrowRightIcon size={13} style={{ transform: 'rotate(180deg)' }}/></button>}
-          {a.name}{i === 0 && members.length > 1 && mode !== 'sequential' && ' · Lead'}
-        </span>)}</div>
+        <details className="au-team-roster" key={details ? 'setup' : 'modes'} open={!!issue && members.length > 1}>
+          <summary className={details ? 'au-setting' : undefined}>
+            {details && <UsersThreeIcon size={18}/>}Team order{!details && ' · '}
+            <span>{members[0]?.name || 'No match'}{members.length > 1 && ' +' + (members.length - 1)}</span>
+            {details && <CaretDownIcon size={13}/>}
+          </summary>
+          <ol className="au-team-order" aria-label="Team order">{members.map((a, i) => <li key={a.id} title={a.role + ' · ' + a.id}>
+            <span>{a.name}</span>{i === 0 && members.length > 1 && mode !== 'sequential' && <small>Lead</small>}
+            <button type="button" disabled={!i} aria-label={'Move ' + a.name + ' earlier'} title="Move earlier" onClick={() => move(i, -1)}><CaretUpIcon size={14}/></button>
+            <button type="button" disabled={i === members.length - 1} aria-label={'Move ' + a.name + ' later'} title="Move later" onClick={() => move(i, 1)}><CaretDownIcon size={14}/></button>
+          </li>)}</ol>
         </details>
         {!details && choice && <p>{turns} model {turns === 1 ? 'turn' : 'turns'} per message · Shared replies</p>}
         {!details && <div className="au-team-footer">
@@ -198,24 +211,29 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
         </div>}
         {specialist && <Button size="compact" variant="primary" disabled={!!issue} onClick={() => choose('specialist')}>Use Specialist</Button>}
         {scheduled && <>
-          <textarea aria-label="Scheduled objective" placeholder="What should the team deliver?" value={objective} onChange={e => setObjective(e.target.value)} rows={3} />
-          <label>Start<select aria-label="Start time" value={startTime !== null ? 'later' : 'now'} onChange={e => setStartTime(e.target.value === 'later' ? toLocalDateTimeInput(new Date(Date.now() + 3600000).toISOString()) : null)}>
-            <option value="now">Now</option><option value="later">Choose time…</option>
+          <div className="au-setting-group">
+          <label className="au-setting"><ClockIcon size={18}/>Start<select aria-label="Start time" value={startTime !== null ? 'later' : 'now'} onChange={e => setStartTime(e.target.value === 'later' ? toLocalDateTimeInput(new Date(Date.now() + 3600000).toISOString()) : null)}>
+            <option value="now">Now</option><option value="later">Later</option>
           </select></label>
-          {startTime !== null && <label>Local time<input type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} /></label>}
-          <label>Run<select value={timing} onChange={e => setTiming(e.target.value as MissionDraft['durationMode'])}>
-            <option value="instant">Strike · once</option><option value="timed">Shift · time limit</option>
-            <option value="continuous">Loop · set rounds</option><option value="indefinite">Watch · until stopped</option>
+          {startTime !== null && <input className="au-field" aria-label="Local time" type="datetime-local" value={startTime} onChange={e => setStartTime(e.target.value)} />}
+          <label className="au-setting"><RepeatIcon size={18}/>Run<select value={timing} onChange={e => setTiming(e.target.value as MissionDraft['durationMode'])}>
+            <option value="instant">Once</option><option value="timed">For a duration</option>
+            <option value="continuous">Set rounds</option><option value="indefinite">Until stopped</option>
           </select></label>
-          {timing !== 'instant' && <label>Minutes after each round<input type="number" min={1} max={1440} value={interval || ''} onChange={e => setIntervalMinutes(Number(e.target.value))}/></label>}
-          {timing === 'timed' && <label>Duration<input type="number" min={1} max={52} value={duration || ''} onChange={e => setDuration(Number(e.target.value))}/>
+          {timing !== 'instant' && <label className="au-setting"><TimerIcon size={18}/>Pause (min)<input aria-label="Minutes after each round" type="number" min={1} max={1440} value={interval || ''} onChange={e => setIntervalMinutes(Number(e.target.value))}/></label>}
+          {timing === 'timed' && <div className="au-setting"><ClockIcon size={18}/>Duration<input aria-label="Duration" type="number" min={1} max={52} value={duration || ''} onChange={e => setDuration(Number(e.target.value))}/>
             <select aria-label="Duration unit" value={unit} onChange={e => setUnit(e.target.value as MissionDraft['durationUnit'])}>
               <option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option>
             </select>
-          </label>}
-          {timing === 'continuous' && <label>Rounds<input type="number" min={1} max={1000} value={cycles || ''} onChange={e => setCycles(Number(e.target.value))}/></label>}
-          <p>{turns} model {turns === 1 ? 'turn' : 'turns'} per round. {startTime || timing !== 'instant' ? 'Keep Automnia open for scheduled work.' : 'Starts now.'}</p>
-          <Button size="compact" variant="primary" disabled={!!issue || !!scheduleError} onClick={submit}>Start schedule</Button>
+          </div>}
+          {timing === 'continuous' && <label className="au-setting"><HashIcon size={18}/>Rounds<input type="number" min={1} max={1000} value={cycles || ''} onChange={e => setCycles(Number(e.target.value))}/></label>}
+          </div>
+          {(startTime !== null || timing !== 'instant') && <p>Keep Automnia open for scheduled runs.</p>}
+          <div className="au-team-submit">
+            <small>{turns} {turns === 1 ? 'turn' : 'turns'}{timing !== 'instant' && ' per round'}</small>
+            <Button size="compact" variant="primary" disabled={!description || !!issue || !!scheduleError} onClick={submit}
+              trailingIcon={<ArrowRightIcon size={15}/>}>{startTime !== null ? 'Schedule' : 'Start now'}</Button>
+          </div>
         </>}
         {(issue || scheduleError) && <p role="alert">{issue || scheduleError}</p>}
       </>}

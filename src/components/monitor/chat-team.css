@@ -25,8 +25,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-team-button:is([da
   html:not([data-dui-motion="reduced"]) .au-team-menu {transition:opacity .14s ease,transform .14s ease}
   .au-team-menu:is([data-starting-style],[data-ending-style]) {opacity:0;transform:translateY(-3px) scale(.985)}
 }
-.au-team-heading,.au-team-footer,.au-team-body label,.au-team-order,.au-team-order span {display:flex;align-items:center;gap:7px}
-.au-team-heading {padding:13px 15px;border-bottom:1px solid rgb(255 255 255 / .09)}
+.au-team-heading,.au-team-footer,.au-team-body label,.au-team-order li,.au-team-submit {display:flex;align-items:center;gap:7px}
+.au-team-heading {padding:10px 15px;min-height:44px;border-bottom:1px solid var(--glass-divider)}
 html.dui-pro-overhaul body .au-team-heading h2 {font-size:11px!important;font-weight:600!important;letter-spacing:.12em!important;text-transform:uppercase;margin:0}
 .au-team-heading span,.au-team-body p,.au-team-body summary {font-size:12px;color:#bcc8cc;overflow-wrap:anywhere;line-height:1.5}
 .au-team-heading span {margin-left:auto}
@@ -48,13 +48,20 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu :is(.au-team-modes,.au-
 .au-team-modes small {display:block;font-size:11.5px;line-height:1.4;font-weight:400;color:#b5c1c4;margin-top:2px}
 .au-team-body details {max-width:100%;min-width:0;overflow-wrap:anywhere}
 .au-team-body summary {cursor:pointer}
-.au-team-order {flex-wrap:wrap;margin-top:7px;gap:5px}
-.au-team-order span {background:#ffffff0a;border-radius:7px;gap:3px;padding:3px 6px;font-size:12px;min-height:27px}
+.au-team-body[data-details=true] {gap:0;padding:10px}
+.au-team-body[data-details=true] p {padding:6px 5px}
+.au-team-body[data-details=true] > textarea.au-field {min-height:62px;resize:none;field-sizing:content;max-height:28dvh;margin-bottom:6px}
+.au-team-body[data-details=true] > .dui-button {margin-top:8px}
+.au-team-roster summary.au-setting {display:flex;gap:9px}
+.au-team-order {list-style:none;margin:0;padding:3px 4px 6px;display:grid;gap:3px;max-height:155px;overflow:auto}
+.au-team-order li {font-size:12px;gap:5px;padding-left:5px;min-width:0}
+.au-team-order span {margin-right:auto;overflow-wrap:anywhere}
+.au-team-order small, .au-team-submit small {font-size:12px;color:var(--glass-muted)}
+.au-team-order button:disabled {visibility:hidden}
+.au-team-submit {border-top:1px solid var(--glass-divider);justify-content:space-between;flex-wrap:wrap;margin-top:5px;padding:10px 3px 2px}
+.au-team-submit .dui-button {margin-left:auto}
 html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu :is(.au-team-order,.au-team-heading) button {padding:2px!important;justify-content:center;min-height:22px!important;min-width:22px!important}
-.au-team-body :is(select,input,textarea) {min-width:0;max-width:100%;margin-left:auto;padding:6px;color:inherit;border:1px solid #ffffff20;border-radius:8px;background:#171d20;text-overflow:ellipsis}
-.au-team-body select {max-width:70%}
-.au-team-body textarea {width:100%;resize:vertical}
-.au-team-body input {width:74px}
+.au-team-body label:not(.au-setting) select {min-width:0;max-width:70%;margin-left:auto;padding:6px;color:inherit;border:1px solid var(--glass-edge);border-radius:8px;background:var(--glass-field);text-overflow:ellipsis}
 .au-team-body p {margin:0}
 .au-team-body p[role=alert] {color:#f0d2a1}
 .au-team-run {max-height:240px;overflow:auto}
@@ -62,4 +69,4 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu :is(.au-team-order,.au-
 .au-team-footer {justify-content:space-between;border-top:1px solid #ffffff18;padding:6px 0 0;margin:0 -6px -6px}
 .au-team-footer button:only-child {width:100%}
 .au-team-footer button svg:last-child {margin-left:auto}
-.au-team-body input[type=datetime-local] {width:100%;color-scheme:dark}
+.au-team-body input[type=datetime-local] {width:100%;color-scheme:dark;margin-block:3px}

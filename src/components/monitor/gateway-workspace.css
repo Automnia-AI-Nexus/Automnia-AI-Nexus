@@ -145,44 +145,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus [data-dui-panel="
 @keyframes gw-spin { to { transform: rotate(360deg); } }
 @keyframes gw-arrive { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 
-/* The shared dialog provides focus containment, Escape, and focus restoration. */
-.gw-cron-editor.dui-dialog { width: min(100%, 40rem); border-radius: .85rem; background: var(--surface-1, #202325); }
-.gw-cron-editor .dui-dialog__header { padding: 1.25rem 1.4rem; }
-.gw-cron-editor .dui-dialog__header h2 { font-size: 1rem; }
-.gw-cron-editor .dui-dialog__header p { font-size: .76rem; }
-.gw-editor-title { display: inline-flex; align-items: center; gap: .65rem; }
-.gw-cron-editor .dui-dialog__body { padding: 1.3rem 1.4rem; }
-.gw-cron-editor .dui-dialog__footer { align-items: center; padding: 1rem 1.4rem; }
-.gw-editor-save-hint { margin-right: auto; color: var(--text-muted); font-size: .7rem; }
-.gw-editor-form { display: grid; gap: 1.2rem; }
-.gw-field { display: grid; min-width: 0; gap: .45rem; }
-.gw-field > span, .gw-schedule-fieldset legend { padding: 0; margin-bottom: .1rem; color: var(--text-secondary); font-size: .78rem; font-weight: 500; }
-.gw-field :is(input, textarea) { min-width: 0; width: 100%; padding: .65rem .8rem; border: 1px solid var(--border-default); border-radius: .4rem; background: var(--surface-0); color: var(--text-primary); font-family: inherit; font-size: .82rem; line-height: 1.65; transition: border-color 160ms ease; color-scheme: dark; }
-.gw-field :is(input, textarea):focus { border-color: var(--border-strong); }
-.gw-field :is(input, textarea):disabled { opacity: .55; }
-.gw-field textarea { resize: vertical; min-height: 8rem; }
-.gw-field .gw-mono-input { font-family: var(--font-mono, ui-monospace, monospace); }
-.gw-field small { color: var(--text-muted); font-size: .7rem; line-height: 1.6; }
-.gw-schedule-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-.gw-schedule-types { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .5rem; margin-top: .6rem; }
-.gw-schedule-type { position: relative; display: grid; gap: .2rem; min-width: 0; padding: .8rem .75rem; border: 1px solid var(--border-default); border-radius: .45rem; background: var(--surface-0); cursor: pointer; transition: background-color 160ms ease, border-color 160ms ease; }
-.gw-schedule-type[data-selected="true"] { background: var(--surface-3); border-color: var(--border-strong); }
-.gw-schedule-type:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-.gw-schedule-type input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.gw-schedule-type strong { color: var(--text-secondary); font-size: .78rem; font-weight: 500; }
-.gw-schedule-type small { color: var(--text-muted); font-size: .65rem; }
-.gw-schedule-inputs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); align-items: start; gap: .8rem; }
-.gw-schedule-presets { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: -.5rem; }
-.gw-schedule-presets button { padding: .3rem .65rem; border: 1px solid var(--border-soft); border-radius: .35rem; background: transparent; color: var(--text-muted); font-size: .7rem; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
-.gw-schedule-presets button:hover:not(:disabled), .gw-schedule-presets button[aria-pressed="true"] { background: var(--surface-3); color: var(--text-primary); }
-.gw-editor-note { display: flex; align-items: start; gap: .6rem; padding: .7rem .8rem; border: 1px solid var(--border-soft); border-radius: .4rem; color: var(--text-muted); font-size: .72rem; line-height: 1.7; }
-.gw-editor-note svg { flex-shrink: 0; margin-top: .15rem; }
-.gw-form-error, .gw-discard { padding: .8rem; border: 1px solid rgb(227 161 165 / .25); border-radius: .4rem; background: rgb(227 161 165 / .04); color: #e3a1a5; font-size: .76rem; line-height: 1.6; }
-.gw-field-hint { margin: 0; color: #d3b68c; font-size: .73rem; }
-.gw-last-error { color: #d3b68c; font-size: .73rem; }
-.gw-discard { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.gw-discard > div { flex: 1 1 12rem; }
-.gw-discard p { margin: .2rem 0 0; color: var(--text-muted); font-size: .72rem; }
 @media (max-width: 62.5rem) {
   .gw-layout { grid-template-columns: minmax(0,1fr); flex: 0 0 auto; height: auto; min-height: 0; }
   .gw-surface { height: min(43rem, 78dvh); min-height: 26rem; }
@@ -195,15 +157,11 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg.dy-monitor-focus [data-dui-panel="
   .gw-job-list { padding-inline: .9rem; }
   .gw-job__header { flex-wrap: wrap; }
   .gw-list-footer { flex-wrap: wrap; }
-  .gw-schedule-types { grid-template-columns: minmax(0,1fr); }
-  .gw-schedule-type { grid-template-columns: 1fr 1fr; align-items: center; }
-  .gw-cron-editor .dui-dialog__body { padding: 1rem; }
-  .gw-editor-save-hint { flex-basis: 100%; }
 }
-@media (pointer: coarse) { .gw-gateway-panel :is(.gw-icon-button,.gw-page-button,.gw-text-button,.gw-job-action), .gw-schedule-presets button { min-height: 44px; min-width: 44px; } .gw-gateway-panel select { min-height: 44px; } }
+@media (pointer: coarse) { .gw-gateway-panel :is(.gw-icon-button,.gw-page-button,.gw-text-button,.gw-job-action) { min-height: 44px; min-width: 44px; } .gw-gateway-panel select { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .gw-gateway-panel *, .gw-cron-editor * { animation: none !important; transition: none !important; } }
 html[data-dui-motion="reduced"] :is(.gw-gateway-panel, .gw-cron-editor) * { animation: none !important; transition: none !important; }
-@media (forced-colors: active) { .gw-surface, .gw-job__status, .gw-schedule-type { border-color: CanvasText; } .gw-schedule-type[data-selected="true"] { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .gw-surface, .gw-job__status { border-color: CanvasText; } .gw-schedule-type[data-selected="true"] { outline: 2px solid Highlight; } }
 
 /* Bound the overview to its viewport and keep broad legacy form rules from
    adding a second surface inside each search control. */
@@ -227,8 +185,8 @@ html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"][data-m
 html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"][data-monitor-active-tab="gateway"] .dy-monitor-tools > .dy-monitor-tool-button { min-height: 1.85rem !important; height: auto !important; padding: .35rem .5rem !important; border: 1px solid transparent !important; border-radius: .3rem !important; background: transparent !important; box-shadow: none !important; color: var(--text-muted) !important; text-shadow: none !important; font-size: .7rem !important; font-weight: 500 !important; }
 html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"][data-monitor-active-tab="gateway"] .dy-monitor-tools > .dy-monitor-tool-button:hover:not(:disabled) { color: var(--text-primary) !important; background: var(--surface-hover) !important; border-color: var(--border-soft) !important; text-shadow: none !important; }
 html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"][data-monitor-active-tab="gateway"] .dy-monitor-tools > .dy-monitor-tool-button { width: auto !important; min-width: max-content !important; }
-html.dui-pro-overhaul .gw-cron-editor .gw-schedule-type { border-radius: .45rem !important; }
-html.dui-pro-overhaul .gw-cron-editor .gw-schedule-presets button { border-radius: .35rem !important; font-size: .7rem !important; font-weight: 500 !important; }
+
+
 @media (max-width: 62.5rem) {
   html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"] .gw-gateway-panel { flex: 0 0 auto; }
   html.dui-pro-overhaul .app-bg.dy-monitor-focus [data-dui-panel="monitor"][data-monitor-active-tab="gateway"] .dy-monitor-tabbar { flex-wrap: wrap !important; }

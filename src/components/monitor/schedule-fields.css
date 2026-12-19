@@ -1,0 +1,133 @@
+/* Shared by the compact team menu, Calendar and the scheduled job editor. */
+.au-setting-group {
+  border-top: 1px solid var(--glass-divider);
+  padding-block-start: 5px;
+  margin-block-start: 5px;
+}
+.au-setting > svg, .au-field-title > svg, .au-schedule-title > svg {
+  flex: none;
+  color: var(--glass-accent);
+}
+.au-schedule-title, .au-field-title { display: flex; align-items: center; gap: 9px; }
+.au-field-title small { margin-left: auto; }
+.au-schedule-form { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }
+.au-schedule-form fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.au-schedule-form :is(label, summary) { font-size: 13px; color: var(--glass-ink); }
+.au-schedule-form label:not(.au-setting, .gw-schedule-type) { display: grid; gap: 7px; min-width: 0; }
+.au-schedule-form small { color: var(--glass-muted); font-size: 12px; line-height: 1.45; }
+.au-schedule-form :is(p, pre) { overflow-wrap: anywhere; }
+.au-schedule-form [role="alert"] { color: #ffc4b5; font-size: 13px; }
+.au-schedule-form summary { cursor: pointer; }
+.au-schedule-form textarea { min-height: 84px; max-height: 30dvh; resize: vertical; }
+@supports (field-sizing: content) {
+  .au-schedule-form textarea { field-sizing: content; resize: none; }
+}
+.au-setting select::picker(select) { text-align: left; text-align-last: auto; }
+@layer automnia-glass {
+  .dui-dialog:is(.gw-cron-editor, .dy-agent-calendar__dialog) {
+    width: min(100%, 32rem) !important;
+    --gw-line: var(--glass-divider);
+    --gw-text: var(--glass-ink);
+    --gw-green: var(--glass-accent);
+    --gw-red: #f0a7a7;
+    --form-gutter: clamp(14px, 3vw, 21px);
+  }
+  :is(.gw-cron-editor, .dy-agent-calendar__dialog) :is(.dui-dialog__header, .dui-dialog__footer) {
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 12px var(--form-gutter) !important;
+  }
+  :is(.gw-cron-editor, .dy-agent-calendar__dialog) .dui-dialog__body {
+    padding: 15px var(--form-gutter) !important;
+    scrollbar-gutter: auto !important;
+    scrollbar-width: thin;
+  }
+  :is(.au-field, .au-schedule-form :is(textarea, select:not(.au-setting > select), input:not([type=radio], [type=checkbox]))) {
+    min-width: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    min-height: 36px;
+    padding: 8px 11px !important;
+    font-size: 13px !important;
+    font-weight: 400 !important;
+    line-height: 1.5 !important;
+    color-scheme: dark;
+    color: var(--glass-ink) !important;
+    border: 1px solid var(--glass-divider) !important;
+    background: var(--glass-field) !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    &:focus-visible { outline: 2px solid var(--glass-accent) !important; outline-offset: 1px; }
+    &::placeholder { color: var(--glass-muted) !important; opacity: .85; }
+    &:disabled { opacity: .65; }
+  }
+  .au-setting {
+    display: flex !important;
+    align-items: center;
+    min-width: 0;
+    min-height: 39px;
+    gap: 9px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    line-height: 1.35;
+    border-radius: 9px !important;
+    color: var(--glass-ink) !important;
+    padding: 2px 5px !important;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker { display: none; }
+    &:hover { background: var(--glass-hover) !important; }
+    & > :is(input, select, span) {
+      flex: 1 1 0;
+      min-width: 0 !important;
+      max-width: 68%;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      white-space: nowrap;
+      margin-left: auto !important;
+      text-align: right !important;
+      text-align-last: right !important;
+      font-weight: 400 !important;
+      font-size: 13px !important;
+      color: var(--glass-muted) !important;
+    }
+    & select {
+      min-height: 32px !important;
+      height: auto !important;
+      cursor: pointer;
+      border: 0 !important;
+      border-radius: 6px !important;
+      box-shadow: none !important;
+      background: transparent !important;
+      padding: 4px 0 !important;
+      justify-content: flex-end !important;
+      align-items: center !important;
+      gap: 10px !important;
+      color-scheme: dark;
+    }
+    & select::picker-icon {
+      content: "";
+      width: 8px;
+      height: 8px;
+      flex: none;
+      margin: 0 3px 4px 1px !important;
+      border-right: 1.4px solid currentColor;
+      border-bottom: 1.4px solid currentColor;
+      transform: rotate(45deg);
+    }
+    & input[type=number] {
+      flex: 0 1 70px;
+      padding: 4px 6px !important;
+      background: var(--glass-field) !important;
+      border: 1px solid var(--glass-divider) !important;
+      border-radius: 7px !important;
+      color: var(--glass-ink) !important;
+    }
+    & input + select { flex: 0 1 83px; margin-left: 0 !important; }
+    & :is(input,select):focus-visible { outline: 2px solid var(--glass-accent) !important; outline-offset: 0; }
+  }
+  details[open] > summary.au-setting > svg:last-child { transform: rotate(180deg); }
+  @media (pointer: coarse) {
+    .au-setting { min-height: 44px !important; }
+  }
+}

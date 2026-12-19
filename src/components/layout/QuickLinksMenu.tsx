@@ -5,7 +5,6 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { animated, useSpring } from '@react-spring/web'
 import { UI_SETTINGS_APPLIED_EVENT } from '../settings/uiSettings'
 import { useFilter } from '@react-aria/i18n'
-import './quick-glass.css'
 import { quickLinksPosition } from './quickLinksPosition'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
 

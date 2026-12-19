@@ -667,8 +667,8 @@ function PluginSetupModal({
   const primaryGuidance = plugin.guidance[0] || 'Save the required fields, then refresh.'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <section className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-white/[0.08] bg-[#07101f] p-4 shadow-2xl shadow-black/60">
+    <div className="au-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+      <section className="au-glass-menu max-h-[90dvh] w-full max-w-md overflow-y-auto p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-[14px] font-bold text-slate-100">{plugin.name}</p>
@@ -794,8 +794,8 @@ function PluginInspectModal({
   const output = inspect.command.output.trim()
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <section className="w-full max-w-lg rounded-xl border border-white/[0.08] bg-[#07101f] p-4 shadow-2xl shadow-black/60">
+    <div className="au-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+      <section className="au-glass-menu max-h-[90dvh] w-full max-w-lg overflow-y-auto p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="truncate text-[14px] font-bold text-slate-100">{plugin.name}</p>

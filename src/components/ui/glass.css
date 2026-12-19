@@ -1,0 +1,210 @@
+/* Teamwork and Quick links share these values with dialogs and floating menus.
+   The layer takes priority over the older per-workspace !important themes. */
+:root {
+  --glass-surface: #1b2023;
+  --glass-blur: none;
+  --glass-ink: #eff5f4;
+  --glass-muted: #b5c1c4;
+  --glass-accent: #acd9d0;
+  --glass-edge: rgb(225 248 246 / .16);
+  --glass-divider: rgb(255 255 255 / .09);
+  --glass-hover: rgb(178 227 217 / .1);
+  --glass-field: rgb(255 255 255 / .045);
+  --glass-shadow: inset 0 1px rgb(255 255 255 / .055), 0 16px 52px rgb(0 0 0 / .38);
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) {
+    html:not([data-dui-contrast="high"]) {
+      --glass-surface: linear-gradient(145deg, rgb(42 48 51 / .79), rgb(21 26 30 / .81));
+      --glass-blur: blur(24px) saturate(140%);
+    }
+  }
+}
+html[data-dui-contrast="high"] {
+  --glass-muted: #e1eeea;
+  --glass-edge: #8ea8a5;
+  --glass-divider: #637b79;
+}
+@media (forced-colors: active) {
+  html:root {
+    --glass-surface: Canvas;
+    --glass-blur: none;
+    --glass-ink: CanvasText;
+    --glass-muted: CanvasText;
+    --glass-accent: LinkText;
+    --glass-edge: ButtonText;
+    --glass-divider: GrayText;
+    --glass-shadow: none;
+  }
+}
+
+@layer automnia-glass {
+  :is(.dui-dialog-backdrop, .dui-modal-backdrop, .dui-recruit-backdrop, .pa-overlay,
+    .dui-help-overlay, .au-glass-backdrop, [data-dui-overlay="agent-editor"], [data-editor-loading]) {
+    background: rgb(5 9 11 / .56) !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Include portal menus and custom dialogs. Full screen workspaces have their own canvas. */
+  :is(.au-glass-menu, .dui-dialog, .dui-modal-surface, [data-dui-modal], .dui-help-panel,
+    .dui-auth-card, .account-entry > section, .pa-dialog, [role="alertdialog"][aria-modal="true"],
+    .dy-chat-model-menu, .model-picker-popover, .dui-recruit-select-popup,
+    .dui-project-folder-control__panel.is-floating, [data-editor-loading] > div,
+    .dui-navigation-tooltip, .dy-response-tooltip) {
+    background: var(--glass-surface) !important;
+    backdrop-filter: var(--glass-blur) !important;
+    color: var(--glass-ink) !important;
+    border: 1px solid var(--glass-edge) !important;
+    border-radius: 15px !important;
+    box-shadow: var(--glass-shadow) !important;
+    color-scheme: dark;
+    scrollbar-color: rgb(173 204 199 / .34) transparent;
+  }
+  .au-glass-menu[data-vaul-drawer] { border-radius: 15px 15px 0 0 !important; }
+  :is(.dui-navigation-tooltip, .dy-response-tooltip) { border-radius: 9px !important; }
+  [data-dui-modal][data-windows="true"] {
+    background: #1b2023 !important;
+    backdrop-filter: none !important;
+  }
+  /* The dialog itself can receive initial focus. Keep rings on its actual controls. */
+  :is(.au-glass-menu, .dui-dialog, [role="dialog"][tabindex="-1"]):focus {
+    outline: none !important;
+  }
+  :is(.dui-dialog__header, .dui-dialog__footer, [data-editor-header], [data-editor-footer],
+    .dui-recruit-header, .dui-recruit-footer, .dui-help-panel__header, .pa-dialog > header,
+    .dui-modal-surface > header, .dy-chat-model-menu__header) {
+    background: transparent !important;
+    border-color: var(--glass-divider) !important;
+    box-shadow: none !important;
+  }
+  :is(.dui-dialog__body, [data-editor-body], .dui-recruit-body, .dui-recruit-form-shell,
+    .dui-recruit-wizard, .dui-recruit-step-content, .dui-recruit-step-window) {
+    background: transparent !important;
+  }
+  :is(.dui-dialog__header h2, .dui-recruit-header h2, .dui-help-panel__header h2, .pa-dialog header h3,
+    .dui-modal-surface h3, [data-editor-header] h2) {
+    color: var(--glass-ink) !important;
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    line-height: 1.4 !important;
+    text-transform: none !important;
+    letter-spacing: .025em !important;
+    text-shadow: none !important;
+  }
+  .dui-dialog__header p {
+    color: var(--glass-muted) !important;
+    font-size: 12px !important;
+    margin-block-start: 4px !important;
+  }
+  :is(.dui-dialog:not(.gw-cron-editor,.dy-agent-calendar__dialog), .dui-modal-surface, .pa-dialog, [data-dui-modal],
+    .dui-auth-card, .dy-chat-model-menu, .dui-project-folder-control__panel.is-floating)
+    :is(textarea, input:is(:not([type]),[type="text"],[type="search"],[type="password"],[type="email"],[type="url"],[type="number"]),
+      select, .dui-recruit-choice-trigger):not([aria-invalid="true"], .dui-recruit-template-search input) {
+    border-radius: 8px !important;
+    background-color: var(--glass-field) !important;
+    color: var(--glass-ink) !important;
+    &:not(:focus-within) { border-color: var(--glass-edge) !important; }
+    &:focus-visible { outline: 2px solid var(--glass-accent) !important; outline-offset: 1px; }
+  }
+  :is(.dui-recruit-section, .dui-recruit-files, .dui-recruit-template-panel, .dui-recruit-side,
+    .dui-recruit-template-preview, .dui-recruit-code-editor, [data-model-selector-billing-route]) {
+    border-radius: 10px !important;
+    background: rgb(255 255 255 / .025) !important;
+    border-color: var(--glass-divider) !important;
+    box-shadow: none !important;
+  }
+  .dui-dialog__close {
+    background: transparent !important;
+    border: none !important;
+    color: var(--glass-muted) !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+  }
+  .dui-dialog__close:hover:enabled {
+    color: var(--glass-ink) !important;
+    background: var(--glass-hover) !important;
+  }
+  :is(.dui-recruit-select-item, .model-picker-popover [role="option"], .dy-chat-model-menu__list > button) {
+    background: transparent !important;
+    color: var(--glass-ink) !important;
+    border-color: transparent !important;
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    padding: 9px 11px !important;
+  }
+  :is(.dui-recruit-select-item, .model-picker-popover [role="option"], .dy-chat-model-menu__list > button):is(
+    :hover, :focus-visible, [data-highlighted], [data-selected], [aria-selected="true"], [aria-pressed="true"]
+  ) {
+    color: var(--glass-accent) !important;
+    background: var(--glass-hover) !important;
+  }
+
+  :is(.dui-dialog__footer, .au-team-submit) .dui-button {
+    border-radius: 9px !important;
+    box-shadow: none !important;
+    font-weight: 550 !important;
+    font-size: 13px !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    min-height: 33px;
+    padding: 7px 13px !important;
+    flex: 0 1 auto !important;
+    &.dui-button--variant-primary {
+      background: var(--glass-accent) !important;
+      color: #142925 !important;
+      border: 1px solid transparent !important;
+      &:hover:enabled { background: #c1ece1 !important; }
+      &:disabled {
+        background: var(--glass-hover) !important;
+        color: var(--glass-muted) !important;
+        opacity: 1 !important;
+      }
+    }
+    &:is(.dui-button--variant-secondary, .dui-button--variant-quiet) {
+      color: var(--glass-muted) !important;
+      border: 1px solid transparent !important;
+      background: transparent !important;
+      &:hover:enabled { background: var(--glass-hover) !important; color: var(--glass-ink) !important; }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.dui-dialog__footer, .au-team-submit) .dui-button { min-height: 44px !important; }
+  }
+
+  /* Native keyboard navigation, with a matching picker on Chromium. */
+  @supports (appearance: base-select) {
+    :is(.au-glass-menu, .dui-dialog, [data-dui-modal], .pa-dialog, .dui-modal-surface) select:not([multiple], [size]),
+    :is(.au-glass-menu, .dui-dialog, [data-dui-modal], .pa-dialog, .dui-modal-surface) select:not([multiple], [size])::picker(select) {
+      appearance: base-select !important;
+    }
+    :is(.au-glass-menu, .dui-dialog, [data-dui-modal], .pa-dialog, .dui-modal-surface) select::picker(select) {
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--glass-edge);
+      background: var(--glass-surface);
+      backdrop-filter: var(--glass-blur);
+      color: var(--glass-ink);
+      box-shadow: var(--glass-shadow);
+      max-height: min(21rem, 55dvh);
+      max-width: calc(100vw - 24px);
+      overscroll-behavior: contain;
+    }
+    :is(.au-glass-menu, .dui-dialog, [data-dui-modal], .pa-dialog, .dui-modal-surface) select:not([multiple], [size]) {
+      &::picker-icon { color: var(--glass-accent); }
+      & option {
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 1.4;
+        padding: 9px 11px !important;
+        background: transparent !important;
+        color: var(--glass-ink) !important;
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
+      & option:checked::checkmark { color: var(--glass-accent); }
+      & option:is(:hover,:focus-visible,:checked) { background: var(--glass-hover) !important; }
+      & option:disabled { opacity: .55; }
+    }
+  }
+}

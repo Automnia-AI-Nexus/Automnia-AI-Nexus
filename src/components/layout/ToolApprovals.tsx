@@ -57,9 +57,9 @@ export function ToolApprovals({ onAvailabilityChange }: { onAvailabilityChange?:
     finally { setBusy(false) }
   }
   const name = agents.find((agent) => agent.id === current.request.agentId)?.name || current.request.agentId || 'Agent'
-  return <section role="region" aria-label="Tool approval" className="fixed bottom-6 right-6 z-[100] w-[min(31rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-white/10 bg-[#10151d]/95 text-slate-100 shadow-2xl shadow-black/40 backdrop-blur-xl">
-    <div className="border-b border-white/[0.07] bg-gradient-to-r from-cyan-400/[0.10] to-blue-500/[0.04] px-5 py-4">
-      <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-300"><span className="h-2 w-2 rounded-full bg-cyan-300 shadow-[0_0_12px_#67e8f9]" /> Approval required</div>
+  return <section role="region" aria-label="Tool approval" className="au-glass-menu fixed bottom-6 right-6 z-[100] max-h-[calc(100dvh-3rem)] w-[min(31rem,calc(100vw-3rem))] overflow-y-auto">
+    <div className="border-b border-white/[0.09] px-5 py-4">
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-[0.1em] text-[var(--glass-accent)]">Approval required</div>
       <h2 className="text-lg font-bold tracking-tight">{name} needs command access</h2>
       <p className="mt-1 text-xs text-slate-400">This agent is set to Ask for approval.</p>
     </div>

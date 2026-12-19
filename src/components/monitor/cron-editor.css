@@ -1,0 +1,65 @@
+.gw-schedule-fieldset { display: grid; gap: 10px; }
+.gw-schedule-types {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--glass-divider);
+}
+.gw-schedule-type {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  gap: 7px;
+  min-height: 36px;
+}
+.gw-schedule-type svg, .gw-editor-note svg { flex: none; color: var(--glass-accent); }
+.gw-schedule-type input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.gw-schedule-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.gw-mono-input { font-family: var(--font-mono, ui-monospace, monospace); }
+.gw-schedule-presets { display: flex; flex-wrap: wrap; gap: 4px; }
+.gw-editor-note, .gw-discard { display: flex; align-items: center; gap: 8px; }
+.gw-editor-save-hint, .gw-discard strong { margin-right: auto; color: var(--glass-muted); font-size: 12px; }
+.gw-discard { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+.gw-discard strong { color: var(--glass-ink); font-size: 13px; }
+.gw-field-hint, .gw-last-error { color: #f0d2a1; font-size: 12px; }
+.gw-last-error pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow: auto; }
+@layer automnia-glass {
+  .gw-schedule-presets button, .gw-schedule-type {
+    border: 1px solid transparent !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: var(--glass-muted) !important;
+    cursor: pointer;
+    &:is(:hover, [aria-pressed="true"], [data-selected="true"]) {
+      background: var(--glass-hover) !important;
+      color: var(--glass-accent) !important;
+    }
+    &:is([aria-pressed="true"], [data-selected="true"]) {
+      border-color: var(--glass-edge) !important;
+      font-weight: 600 !important;
+    }
+    &:focus-visible, &:has(:focus-visible) { outline: 2px solid var(--glass-accent) !important; outline-offset: 1px; }
+  }
+  .gw-schedule-presets button {
+    padding: 5px 9px !important;
+    min-height: 28px !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+  }
+  @media (pointer: coarse) {
+    .gw-schedule-presets button, .gw-schedule-type { min-height: 44px !important; }
+  }
+}
+@media (max-width: 400px) {
+  .gw-schedule-type { gap: 4px; flex-wrap: wrap; }
+  .gw-editor-save-hint, .gw-discard strong { flex-basis: 100%; }
+}

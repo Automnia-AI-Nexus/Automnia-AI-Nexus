@@ -6,16 +6,16 @@
   color: #f1f2f4;
   background: transparent;
   /* Semantic roles from the app primitives, without a React runtime in the overlay. */
-  --surface-0: #191b1e;
-  --surface-1: #202225;
-  --surface-field: #282b2e;
-  --surface-hover: #ffffff08;
-  --text-primary: #f1f2f4;
-  --text-secondary: #cdd0d5;
-  --text-muted: #a3a8b0;
-  --accent: #edf0f5;
-  --accent-hover: #fff;
-  --accent-ink: #1b1e22;
+  --surface-0: #181e21;
+  --surface-1: #1b2023;
+  --surface-field: rgb(255 255 255 / .045);
+  --surface-hover: rgb(178 227 217 / .1);
+  --text-primary: #eff5f4;
+  --text-secondary: #d3e0de;
+  --text-muted: #b5c1c4;
+  --accent: #acd9d0;
+  --accent-hover: #c1ece1;
+  --accent-ink: #142925;
   --rarity: #a7c5ed;
   --line: #ffffff1c;
   --motion-fast: 120ms;
@@ -42,8 +42,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .quick-agent__bubble {
   position: absolute; inset: 10px; display: flex; flex-direction: column; gap: 12px;
   min-width: 0; min-height: 0; overflow: hidden; padding: 14px;
-  border: 1px solid var(--line); border-radius: 20px; background: var(--surface-1);
-  box-shadow: 0 4px 10px #10131466, inset 0 1px #ffffff08;
+  border: 1px solid var(--line); border-radius: 15px; background: var(--surface-1);
+  box-shadow: 0 4px 10px #10131466, inset 0 1px rgb(255 255 255 / .055);
   opacity: 0; transform: translateY(5px) scale(.982);
   transform-origin: var(--popup-origin-x, 14px) var(--popup-origin-y, 14px);
   transition: opacity var(--motion-fast) ease, transform var(--motion-base) cubic-bezier(.2, .8, .2, 1);
@@ -66,11 +66,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .quick-agent__close:hover, .quick-agent__remove:hover:not(:disabled) { border-color: var(--line); background: var(--surface-hover); color: var(--text-primary); }
 #quick-agent-form { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; }
 .quick-agent__suggestions { display: flex; flex: none; gap: 5px; flex-wrap: wrap; }
-.quick-agent__suggestions button, .quick-agent__expand { min-height: 26px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text-secondary); font-size: 11px; }
+.quick-agent__suggestions button, .quick-agent__expand { min-height: 26px; padding: 3px 8px; border: 0; border-radius: 8px; background: var(--surface-field); color: var(--text-secondary); font-size: 11px; }
 .quick-agent__suggestions button:hover:not(:disabled), .quick-agent__expand:hover { background: var(--surface-hover); color: var(--text-primary); }
 #refresh-context { margin-inline-start: auto; }
 .quick-agent__composer { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-field); }
-.quick-agent__composer:focus-within { border-color: color-mix(in srgb, #a6c8f3 40%, transparent); }
+.quick-agent__composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 #prompt { display: block; width: 100%; min-height: 60px; flex: 1 1 80px; resize: none; padding: 10px 12px; border: 0; border-radius: 12px; outline: none; background: transparent; color: var(--text-primary); font-size: 14px; line-height: 1.5; user-select: text; }
 #prompt::placeholder { color: var(--text-muted); }
 #prompt, .quick-agent__attachments, .quick-agent__context-text, .quick-agent__status { scrollbar-width: thin; scrollbar-color: #656970 transparent; }
@@ -141,6 +141,13 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .quick-agent[data-motion='reduced'] *, .quick-agent[data-motion='reduced'] *::before, .quick-agent[data-motion='reduced'] *::after { animation: none !important; transition: none !important; }
 .quick-agent[data-high-contrast='true'] { --line: #ffffff80; --text-muted: #d6ded9; --text-secondary: #f1f2f4; }
+/* This transparent window sits directly over other apps. Use denser glass to keep text readable. */
+@media (prefers-reduced-transparency: no-preference) {
+  .quick-agent:not([data-high-contrast='true']) .quick-agent__bubble {
+    background: linear-gradient(145deg, rgb(42 48 51 / .97), rgb(21 26 30 / .96));
+    border-color: rgb(225 248 246 / .16);
+  }
+}
 @media (forced-colors: active) {
   .quick-agent__bubble, .quick-agent__composer, .quick-agent__context, .quick-agent__file, .quick-agent__image-preview { background: Canvas; color: CanvasText; border-color: CanvasText; }
   .quick-agent__send { background: ButtonFace; color: ButtonText; border-color: ButtonText; }
