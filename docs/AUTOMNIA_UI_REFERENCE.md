@@ -109,13 +109,13 @@ On a Nuance agent’s card, choose **Live**. The number beside **All agents** sh
 | **Team activity** | Expand a row for progress or a reply. A worker can still be running when Mira speaks. |
 | **Interrupt reply** and **End call** | Stop the spoken turn or close the call. Check any assigned tasks separately. |
 
-[See a recorded call and the three resulting conversations](nuance-live.md).
+[See Mira’s recorded greeting and a team review in Agent Chat](nuance-live.md).
 
 ## Workspace and Agent Chat
 
 Open **Workspace** in the left rail. Choose an agent in the profile strip and check **To** before sending. **Teamwork** lets you coordinate a task across agents. Use **Bookmarks** to return to saved work. Select a progress row to inspect the underlying step, especially if it shows **Attention** in yellow.
 
-![Workshop invitation in Agent Chat](assets/readme/automnia-agent-chat.png)
+![Mira’s final venue recommendation in Agent Chat](assets/readme/automnia-agent-chat.png)
 
 Older technical documentation calls this conversation view the Command Console.
 

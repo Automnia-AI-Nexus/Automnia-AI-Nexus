@@ -1,178 +1,217 @@
 WEBVTT
 
-00:00:00.320 --> 00:00:03.490
-<v Host>Would you sell 20 more tickets to a workshop</v>
+00:00:00.320 --> 00:00:02.000
+<v Host>It’s Thursday afternoon.</v>
 
-00:00:03.490 --> 00:00:05.100
-<v Host>if you weren’t sure they’d fit?</v>
+00:00:02.000 --> 00:00:04.640
+<v Host>Tomorrow’s workshop just lost its venue.</v>
 
-00:00:05.100 --> 00:00:06.930
-<v Host>Let’s put that question to Mira,</v>
+00:00:04.640 --> 00:00:06.470
+<v Host>Can Mira find a replacement</v>
 
-00:00:06.930 --> 00:00:09.664
-<v Host>and watch her run the numbers with three agents.</v>
+00:00:06.470 --> 00:00:08.619
+<v Host>before we notify 93 guests?</v>
 
-00:00:10.620 --> 00:00:11.900
+00:00:09.360 --> 00:00:10.410
 <v Host>Open Agents.</v>
 
-00:00:11.900 --> 00:00:15.150
-<v Host>Here in the registry, Elena can check capacity,</v>
+00:00:10.410 --> 00:00:12.410
+<v Host>Elena checks the room layout,</v>
 
-00:00:15.150 --> 00:00:17.020
-<v Host>Marcus can check revenue,</v>
+00:00:12.410 --> 00:00:14.280
+<v Host>Marcus reviews the quotes,</v>
 
-00:00:17.020 --> 00:00:19.196
-<v Host>and Sarah can write the invitation.</v>
+00:00:14.280 --> 00:00:16.379
+<v Host>and Sarah handles guest communications.</v>
 
-00:00:20.320 --> 00:00:22.910
+00:00:17.120 --> 00:00:19.400
 <v Host>On Mira’s card, choose Live.</v>
 
-00:00:22.910 --> 00:00:25.120
-<v Host>Set the mode to All agents.</v>
+00:00:19.400 --> 00:00:20.970
+<v Host>Select All agents.</v>
 
-00:00:25.120 --> 00:00:27.470
-<v Host>That’s what lets her hand off different parts</v>
+00:00:20.970 --> 00:00:22.980
+<v Host>Now she can assign each part of the rescue</v>
 
-00:00:27.470 --> 00:00:28.555
-<v Host>of the same question.</v>
+00:00:22.980 --> 00:00:24.224
+<v Host>to a different teammate.</v>
 
-00:00:29.770 --> 00:00:33.020
-<v Host>Open Sharing to see what comes back into the call.</v>
-
-00:00:33.020 --> 00:00:36.070
-<v Host>For this example, Mira needs the replies,</v>
-
-00:00:36.070 --> 00:00:38.410
-<v Host>so I’ll leave reply excerpts on.</v>
-
-00:00:39.470 --> 00:00:42.920
+00:00:24.960 --> 00:00:27.800
 <v Host>Hey Mira, I’m planning Friday’s design workshop.</v>
 
-00:00:42.920 --> 00:00:45.507
+00:00:27.800 --> 00:00:30.293
 <v Host>Can you help me check the numbers with the team?</v>
 
-00:00:46.070 --> 00:00:48.170
+00:00:30.720 --> 00:00:32.820
 <v Mira>Hey! Happy to.</v>
 
-00:00:48.170 --> 00:00:50.750
+00:00:32.820 --> 00:00:35.400
 <v Mira>I’ll get the team looking at the numbers now.</v>
 
-00:00:50.750 --> 00:00:52.800
+00:00:35.400 --> 00:00:37.450
 <v Mira>What’s the workshop about?</v>
 
-00:00:53.170 --> 00:00:56.200
-<v Host>Here’s the brief. 120 seats,</v>
+00:00:38.200 --> 00:00:39.537
+<v Host>Count the staff, too.</v>
 
-00:00:56.200 --> 00:00:59.770
-<v Host>12 reserved for staff, 93 already sold.</v>
+00:00:39.537 --> 00:00:42.005
+<v Host>We need room for 105 people.</v>
 
-00:00:59.770 --> 00:01:02.000
-<v Host>Tickets are $40 each.</v>
+00:00:42.005 --> 00:00:43.650
+<v Host>Three venues are available,</v>
 
-00:01:02.000 --> 00:01:05.120
-<v Host>I’ll type those figures so there’s no ambiguity.</v>
+00:00:43.650 --> 00:00:46.221
+<v Host>and the budget is $2,200.</v>
 
-00:01:05.570 --> 00:01:08.560
-<v Mira>On it, all three now. Quick verdict first.</v>
+00:00:46.960 --> 00:00:49.673
+<v Host>For the detailed plan, switch to Workspace</v>
 
-00:01:08.560 --> 00:01:11.270
-<v Mira>12 plus 93 is 105,</v>
+00:00:49.673 --> 00:00:51.924
+<v Host>and open Teamwork. Put Mira first.</v>
 
-00:01:11.270 --> 00:01:13.890
-<v Mira>so 15 seats left out of 120.</v>
+00:00:51.924 --> 00:00:55.619
+<v Host>In Parallel mode, each person tackles a different question,</v>
 
-00:01:13.890 --> 00:01:17.060
-<v Mira>That checks out against the 15 tickets you’re offering.</v>
+00:00:55.619 --> 00:00:57.755
+<v Host>then Mira reviews their answers.</v>
 
-00:01:17.620 --> 00:01:20.294
-<v Host>Open team activity to see who’s working.</v>
+00:00:58.520 --> 00:01:00.477
+<v Host>I’ll put each quote in writing,</v>
 
-00:01:20.294 --> 00:01:22.650
-<v Host>Each assignment has its own status.</v>
+00:01:00.477 --> 00:01:02.109
+<v Host>assign one job per agent,</v>
 
-00:01:22.650 --> 00:01:26.025
-<v Host>You can keep talking to Mira while the agents work.</v>
+00:01:02.109 --> 00:01:04.664
+<v Host>and tell Mira to keep everything in draft.</v>
 
-00:01:27.320 --> 00:01:29.580
-<v Host>Mira, based on those answers,</v>
+00:01:05.400 --> 00:01:07.358
+<v Host>One brief, four conversations.</v>
 
-00:01:29.580 --> 00:01:31.010
-<v Host>how many tickets should we release,</v>
+00:01:07.358 --> 00:01:10.043
+<v Host>You can follow the replies as they come in,</v>
 
-00:01:31.010 --> 00:01:32.867
-<v Host>and what would that bring in?</v>
+00:01:10.043 --> 00:01:12.952
+<v Host>and open any agent’s chat to check the details.</v>
 
-00:01:33.470 --> 00:01:37.520
-<v Mira>Elena’s breakdown confirms the 15 seats,</v>
+00:01:13.720 --> 00:01:14.846
+<v Host>Here’s the catch.</v>
 
-00:01:37.520 --> 00:01:40.330
-<v Mira>and Marcus puts the revenue at 600.</v>
+00:01:14.846 --> 00:01:16.892
+<v Host>A room can look big enough on paper</v>
 
-00:01:40.330 --> 00:01:42.320
-<v Mira>Sarah’s draft.</v>
+00:01:16.892 --> 00:01:19.501
+<v Host>and still be too small once the stage goes in.</v>
 
-00:01:42.320 --> 00:01:45.450
-<v Mira>“Join us this Friday for our hands-on design workshop.</v>
+00:01:20.240 --> 00:01:23.701
+<v Host>Elena spots it. The Loft lists 112 seats.</v>
 
-00:01:45.450 --> 00:01:47.770
-<v Mira>Reserve one of only 15 available tickets</v>
+00:01:23.701 --> 00:01:25.020
+<v Host>The stage takes 10.</v>
 
-00:01:47.770 --> 00:01:50.270
-<v Mira>for $40 before they’re gone.”</v>
+00:01:25.020 --> 00:01:26.723
+<v Host>We’d be three seats short,</v>
 
-00:01:50.720 --> 00:01:52.192
-<v Host>Let’s test the limit.</v>
+00:01:26.723 --> 00:01:28.645
+<v Host>so the cheapest option is out.</v>
 
-00:01:52.192 --> 00:01:53.728
-<v Host>What if we release 20?</v>
+00:01:29.400 --> 00:01:31.293
+<v Host>Marcus reads the fine print.</v>
 
-00:01:54.870 --> 00:01:57.890
-<v Mira>That’d be $800, but you only have 15 seats left,</v>
+00:01:31.293 --> 00:01:34.275
+<v Host>The service fee applies to rent, not equipment.</v>
 
-00:01:57.890 --> 00:01:59.230
-<v Mira>so 20 doesn’t fit.</v>
+00:01:34.275 --> 00:01:36.283
+<v Host>With audio and video included,</v>
 
-00:01:59.720 --> 00:02:02.933
-<v Host>Elena subtracts 12 staff seats and 93 bookings.</v>
+00:01:36.283 --> 00:01:38.979
+<v Host>the Pier costs $2,050.</v>
 
-00:02:02.933 --> 00:02:05.949
-<v Host>She checks the total against the room limit.</v>
+00:01:39.720 --> 00:01:42.106
+<v Host>The Garden costs $100 more.</v>
 
-00:02:06.920 --> 00:02:09.502
-<v Host>Marcus multiplies 15 by 40.</v>
+00:01:42.106 --> 00:01:45.075
+<v Host>It still fits the budget, with five seats to spare.</v>
 
-00:02:09.502 --> 00:02:13.597
-<v Host>That’s $600 in potential sales, before fees.</v>
+00:01:45.840 --> 00:01:48.048
+<v Host>Sarah works out what guests need to know,</v>
 
-00:02:14.520 --> 00:02:17.871
-<v Host>Sarah turns those same numbers into an invitation.</v>
+00:01:48.048 --> 00:01:50.256
+<v Host>and what the team still needs to confirm.</v>
 
-00:02:17.871 --> 00:02:20.643
-<v Host>It’s still a draft. Nobody’s received it.</v>
+00:01:51.680 --> 00:01:53.210
+<v Host>Mira brings it together.</v>
 
-00:02:21.720 --> 00:02:24.663
-<v Host>I can pick up the same work in Agent Chat.</v>
+00:01:53.210 --> 00:01:55.742
+<v Host>Pick the Pier, keep the Garden as a backup,</v>
 
-00:02:24.663 --> 00:02:27.941
-<v Host>I’ll open Sarah’s conversation, read her draft,</v>
+00:01:55.742 --> 00:01:58.485
+<v Host>and confirm availability before telling guests.</v>
 
-00:02:27.941 --> 00:02:29.613
-<v Host>and ask for one change.</v>
+00:01:59.840 --> 00:02:03.573
+<v Host>Then the Pier adds a mandatory $250 fee.</v>
 
-00:02:31.320 --> 00:02:34.833
-<v Host>I want a shorter invitation, with the seat count first.</v>
+00:02:03.573 --> 00:02:05.707
+<v Host>Does the recommendation still hold?</v>
 
-00:02:34.833 --> 00:02:37.421
-<v Host>I’ll make that edit directly with Sarah.</v>
+00:02:06.440 --> 00:02:08.583
+<v Host>I’ll open Marcus’s chat and ask him</v>
 
-00:02:45.720 --> 00:02:48.270
-<v Host>15 seats, $600 in potential sales,</v>
+00:02:08.583 --> 00:02:11.262
+<v Host>to check the revised quote against the limit.</v>
 
-00:02:48.270 --> 00:02:50.466
-<v Host>and a draft ready for review.</v>
+00:02:11.262 --> 00:02:13.459
+<v Host>He already has the original figures.</v>
 
-00:02:50.466 --> 00:02:54.220
-<v Host>Try it yourself. Give two agents one question each,</v>
+00:02:14.200 --> 00:02:17.156
+<v Host>That brings the Pier to $2,300.</v>
 
-00:02:54.220 --> 00:02:57.620
-<v Host>then ask Mira to bring their answers together.</v>
+00:02:17.156 --> 00:02:19.194
+<v Host>It’s $100 over budget.</v>
+
+00:02:19.194 --> 00:02:21.539
+<v Host>The Garden is now our only viable option.</v>
+
+00:02:22.960 --> 00:02:25.380
+<v Host>Imagine you’re a guest, already on the way.</v>
+
+00:02:25.380 --> 00:02:27.044
+<v Host>What if you miss the update?</v>
+
+00:02:27.044 --> 00:02:30.171
+<v Host>We need someone at the old venue to direct late arrivals.</v>
+
+00:02:30.920 --> 00:02:33.138
+<v Host>Next, I’ll give Sarah the new venue,</v>
+
+00:02:33.138 --> 00:02:35.356
+<v Host>the entrance, and the arrival times.</v>
+
+00:02:35.356 --> 00:02:38.493
+<v Host>I want a guest message and a separate plan for staff.</v>
+
+00:02:39.240 --> 00:02:41.109
+<v Host>Check the guest message first.</v>
+
+00:02:41.109 --> 00:02:44.687
+<v Host>It should give clear directions without mentioning our budget.</v>
+
+00:02:44.687 --> 00:02:47.731
+<v Host>Then check who owns each task before the doors open.</v>
+
+00:02:50.560 --> 00:02:52.036
+<v Host>Before we send anything,</v>
+
+00:02:52.036 --> 00:02:54.122
+<v Host>I’ll ask Mira to challenge the plan.</v>
+
+00:02:54.122 --> 00:02:56.107
+<v Host>What still needs a human decision?</v>
+
+00:03:01.320 --> 00:03:04.039
+<v Host>That’s our rescue plan. One venue that fits,</v>
+
+00:03:04.039 --> 00:03:07.425
+<v Host>a schedule for the team, and a message ready for review.</v>
+
+00:03:07.425 --> 00:03:08.979
+<v Host>Nothing booked or sent.</v>

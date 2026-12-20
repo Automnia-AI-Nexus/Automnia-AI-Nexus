@@ -39,11 +39,9 @@ For a safe first run, use the numbers in this guide. You can test the whole conv
 1. Install the [desktop app for your platform](INSTALLER_SUPPORT.md) and sign in. Leave it open during first-run setup. If the Gateway is migrating, check progress in **Monitor**.
 2. Open **Recruit**, choose a template, review the name, model and workspace, then select **Create Agent**. Keep permissions limited to what the task needs.
 3. Choose **Workspace** and select the agent in **Agent Chat**. Check the recipient above the messages. Send the prompt below.
-4. Look for **15 seats** in the reply. If you see **Attention**, expand the step to see what needs review. Check the most recent output before retrying.
+4. Check that the agent counts **105 people** and spots a **three-seat shortfall**. If you see **Attention**, expand the step to see what needs review. Check the most recent output before retrying.
 
-> A workshop has 120 seats. Reserve 12 for staff and subtract 93 bookings. How many seats remain? Show the calculation. Use only these figures.
-
-![Agent Chat with the workshop brief and Sarah’s revised invitation](assets/readme/automnia-agent-chat.png)
+> Our workshop has 93 guests and 12 staff. The Loft has 112 seats, but the stage takes up 10. Will everyone fit? Show your counts. Use only these figures.
 
 ### 2.1. Account activation and offline access
 
@@ -55,9 +53,13 @@ Use the email linked to your purchase. Follow the activation prompts if the acco
 
 Open **Recruit → Nuance Labs** to set up Mira using your Nuance key. In **Agents**, select **Live** on her card. Set **Mode** to **All agents** and review **Access** and **Sharing**. Choose **Start call** to speak or type first and choose **Call & send**. Enable the microphone during the call if you want to speak.
 
-> Ask one agent to verify the seat count and another to calculate sales at $40 a ticket. Give me the maximum safe offer and the expected gross sales. No files, tools or external messages.
+> Elena, check whether 93 guests and 12 staff fit in a room with 110 seats. Marcus, check a $2,150 quote against a $2,200 budget. Mira, give me the spare seats and the amount left. Use only these figures. Draft only.
 
-Open **Team activity** for status. Select the individual agents in **Workspace** to see their work. **End call** closes the call. Check outstanding assignments separately. Live time is billed through Nuance and agent work uses each agent’s own model route.
+Open **Team activity** during a call and check the replies in **Workspace**. Expect five seats and $50 left. **End call** closes the call. Check outstanding assignments separately. Live time is billed through Nuance and each agent uses its own model route.
+
+To run the workshop exercise in Agent Chat, choose Mira and three teammates in **Workspace**. Open **Teamwork → Team order**, put Mira first and choose **Parallel**. Send [the group brief](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt), wait for Mira’s review and open individual conversations for follow-ups.
+
+![Mira’s final venue review in Agent Chat](assets/readme/automnia-agent-chat.png)
 
 [Follow the complete example with screenshots and prompts](nuance-live.md) or [read the transcript](mira-transcript.md).
 

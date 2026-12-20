@@ -1,8 +1,10 @@
 # Meet Mira, your personal assistant
 
-[Watch the 2:58 tutorial](https://automnia.app/#team-stories) · [Download the film](../infra/gcloud/shopify-theme/assets/an-mira.mp4) · [English captions](assets/academy/mira.vtt) · [Transcript](mira-transcript.md)
+[Watch the 3:10 tutorial](https://automnia.app/#team-stories) · [Download the film](../infra/gcloud/shopify-theme/assets/an-mira.mp4) · [English captions](assets/academy/mira.vtt) · [Transcript](mira-transcript.md)
 
-A design workshop has 120 seats. Staff need 12 and 93 customers already have tickets. Can you offer 20 more at $40 each? In this walkthrough you’ll ask Mira to check with three agents, challenge her recommendation and revise the invitation in Agent Chat.
+It’s Thursday afternoon. Friday’s workshop venue has canceled. You have 93 guests, 12 staff and $2,200 to find a new room. Can you get everyone to the right door by 8:30?
+
+**Try it in chat.** If your agents are already set up, skip to [the team brief](#build-the-team) and use the [four prompts](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt). The live greeting is optional. You can run the whole venue exercise in Agent Chat.
 
 [![Mira and the team in the workshop tutorial](../infra/gcloud/shopify-theme/assets/an-mira-poster.jpg)](https://automnia.app/#team-stories)
 
@@ -15,7 +17,7 @@ A design workshop has 120 seats. Staff need 12 and 93 customers already have tic
 
 Live calls use your Nuance balance for up to five minutes per call. Model work uses each agent’s configured provider or Automnia credits. Ordinary Agent Chat is available without starting a Nuance session.
 
-## 0:10 · Choose who can help
+## 0:09 · Choose who can help
 
 Open **Agents** and choose **Live** on Mira’s card. Check the **Mode** menu before you start.
 
@@ -30,47 +32,73 @@ Open **Agents** and choose **Live** on Mira’s card. Check the **Mode** menu be
 
 **Access** shows the current policy. **Ask first** presents a review before an action. Check the agent, task and scope before choosing **Approve** or **Decline**. **Full access · Auto** allows automatic actions. Each teammate still has its own permissions.
 
-At **0:29**, open **Sharing**. **Follow team chats** lets Mira follow team activity. **Share reply excerpts and full workspace paths** gives her more context, including the words she needs to read a draft aloud. Select **Status only** by turning off that sharing option when the contents should stay out of the call.
+Before calling, open **Sharing**. **Follow team chats** lets Mira follow team activity. **Share reply excerpts and full workspace paths** gives her more context, including the words she needs to read a draft aloud. Select **Status only** by turning off that sharing option when the contents should stay out of the call.
 
-## 0:39 · Speak or type the brief
+## 0:25 · Start a conversation
 
 Choose **Start call**, wait for **Live**, then turn on **Microphone** to speak. The microphone and camera start off even when allowed. You can also type first and choose **Call & send**. During a call, type a follow-up and choose **Send**.
 
 > Hey Mira, I’m planning Friday’s design workshop. Can you help me check the numbers with the team?
 
-At **0:53**, send the figures in writing. Replace the names with your own agents.
+The film moves from a recorded greeting to a separate team exercise in Agent Chat. End the call when you’re done speaking. Check for any work already in progress before sending a new brief.
 
-> Friday design workshop. Delegate all 3 now. Elena: seats remaining from 120 total, 12 for staff, 93 sold? Marcus: sales for 15 tickets at $40? Sarah: one-line invitation offering 15 tickets at $40. Draft only. Use only these figures, no tools or files. Give me the verdict and read the draft.
+## Build the team
 
-## 1:17 · Follow the assignments
+At **0:47**, open **Workspace** and select Mira, Elena, Marcus and Sarah. Open **Teamwork → Team order** and move Mira to the top. Check the **Lead** label and choose **Parallel**. Each agent gets the shared brief, then the lead reviews the replies.
 
-Expand **Team activity** and open a name to inspect the latest update. A **Working** label means the task is in progress. Wait for the replies before treating the first calculation as the team's conclusion. You can ask for an update during the call.
+![Mira first in Team order with Parallel available in Teamwork](assets/academy/teamwork.png)
 
-![Mira’s team activity with three agents working on the workshop](assets/academy/teamwork.png)
+### 0:58 · Send one group brief
 
-At **1:27**, ask “How many tickets should we release, and what would that bring in?” Then ask “What if we release 20?” That second question tests whether the recommendation respects the room limit.
+Confirm the four names above the composer. Replace them in this prompt if your roster differs.
 
-**Interrupt reply** stops Mira’s current reply. **End call** closes the session. Work already assigned can continue. Check **Workspace** and **Monitor** before retrying a task.
+> Friday's workshop venue cancelled. Choose the cheapest option that fits 93 guests + 12 staff under $2,200. Loft $1,700 for 112 seats minus 10 for the stage. Pier 120 seats, $1,500 rent + 20% on rent + $250 AV. Garden 110 seats, $2,150 all in. Elena check fit. Marcus audit costs. Sarah plan guest updates for 8:30 doors and 9 AM start. Mira compare risks and give a pick and backup after review. Under 60 words each. Draft only. No files, tools, messages or bookings.
 
-## 1:59 · Check the answers
+Wait for the replies and the lead’s review. Select an agent’s name to read their reasoning. A **Working** indicator means that a reply is still in progress.
 
-| Agent | Result | Check it yourself |
-| --- | --- | --- |
-| [Elena](assets/academy/elena.png) | 15 seats left | 12 staff + 93 bookings + 15 open seats = 120. |
-| [Marcus](assets/academy/marcus.png) | $600 potential gross sales | 15 tickets × $40 = $600 if every seat sells. |
-| [Sarah](assets/readme/automnia-agent-chat.png) | A one-line invitation | Check the date, event, quantity and price before sharing. |
+![Four agents working on the same brief in Parallel](assets/academy/working.png)
 
-Selling 20 tickets would bring in $800 but put five people over capacity. Keep the offer at 15.
+### 1:20 · Compare the quotes
 
-## 2:21 · Refine the invitation
+| Room | Usable seats | Opening quote | What to verify |
+| --- | ---: | ---: | --- |
+| Loft | 102 | $1,700 | [Elena’s capacity check](assets/academy/elena.png) accounts for the stage. Three people would have no seat. |
+| Pier | 120 | $2,050 | [Marcus’s cost check](assets/academy/marcus.png) applies the 20% fee to the $1,500 rent, then adds $250 for AV. |
+| Garden | 110 | $2,150 | Five seats remain. Confirm that the price covers everything. |
 
-Open **Workspace** and select **Sarah Cooper** in **Agent Chat**. Her original assignment and answer are in the conversation. Send one specific revision.
+Mira initially picks the Pier. It’s $100 cheaper than the Garden. She flags possible extra charges. Now test that recommendation.
 
-> Lead with the 15 seats. Keep Friday, the design workshop, and the $40 price. Under 20 words, draft only.
+### 2:06 · Give Marcus a new constraint
 
-![Agent Chat showing the original invitation and the revision after the follow-up](assets/readme/automnia-agent-chat.png)
+Select **Marcus** in Agent Chat. Check the recipient above the composer, then send the follow-up in the thread with his quote.
 
-Sarah’s revision reads “Only 15 seats available for this Friday’s design workshop—grab yours now for $40!” No invitation was sent.
+> Pier just added a mandatory $250 security fee on top of your quote. Recheck the total against our cap and compare Garden. Give me two short lines. No tools or actions.
+
+The Pier now costs $2,300. That’s $100 over budget and $150 more than the Garden. [Read Marcus’s revised quote](assets/academy/revised.png).
+
+### 2:31 · Ask Sarah to plan for a missed message
+
+Open **Sarah** and send the new address. The street and venues in this exercise are fictional.
+
+> Prepare drafts for the Garden, 14 Willow Lane, east entrance. Friday, doors 8:30 AM, workshop 9 AM. Guest SMS under 140 characters. Then three short timed staff tasks with owners, including someone redirecting guests at the old venue. No budget in the SMS. No tools or sending.
+
+![Sarah’s guest message and proposed staff assignments](assets/academy/staff.png)
+
+Check the address, east entrance, 8:30 doors and 9:00 start. Verify the actual message length before using a channel with a limit. Sarah suggests a greeter at the old venue from 8:00 and a check-in lead and AV lead at the Garden from 8:15. Confirm real staff availability before treating those roles as assigned.
+
+### 2:50 · Ask Mira for a decision
+
+Open **Mira**. Include the revised numbers from Marcus’s separate conversation so she has the current quote.
+
+> Pier now costs $2,300. Garden is $2,150 for 110 with 105 expected. The east entrance is planned. Give a two-line go or hold decision. Include what must be confirmed before booking and before notifying guests. Draft only, no tools.
+
+![Mira reviews the Garden booking and the guest update in Agent Chat](assets/readme/automnia-agent-chat.png)
+
+**Before booking**, verify that the $2,150 contract covers all 105 people and includes weather protection. **Before notifying guests**, confirm the booking and make sure the east entrance will be open, signed and staffed. The exercise ends with drafts.
+
+### Try one more change
+
+Six more guests register. Ask Mira to check the same quotes again. With 111 people, neither the Loft nor the Garden fits, and the Pier exceeds the budget. Ask which constraint would have to change before you could proceed.
 
 ## Try Mira from the pointer
 
@@ -91,7 +119,7 @@ Turn on **Enable cursor agent**, leave Automnia running and hide the main window
 
 ## How the demo was made
 
-The film combines two recorded Nuance calls, desktop captures and an AI-generated host voice. The workshop is fictional. The three assignments and replies are from the app. The edit shortens waits, adds pointer highlights and uses a generated profile portrait based on Mira. The speaking video and voice come from the live sessions.
+The workshop is fictional. The film pairs Mira’s greeting from a recorded Nuance call with a separate run in the desktop app. The venue comparisons, follow-ups and final review were captured in Agent Chat. A generated female voice narrates the walkthrough. The edit shortens waits, adds pointer highlights and uses a generated profile portrait based on Mira. No reservations or guest messages were sent.
 
 ## Tools available to the call
 

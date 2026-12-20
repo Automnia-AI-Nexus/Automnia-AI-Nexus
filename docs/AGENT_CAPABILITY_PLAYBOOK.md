@@ -4,13 +4,14 @@ Use a Help card to get instructions for a task. Before sending work, choose the 
 
 ## Coordinate a decision with Mira
 
-A useful first exercise is to test a proposed offer against a fixed limit. In **Agents**, open **Live** on Mira’s card. Choose **All agents** and review **Sharing**.
+A venue cancels the day before a workshop. Ask three agents to compare the quotes, check capacity and plan for guests who arrive at the wrong door. Have Mira review their work.
 
-> We have 120 seats, 12 reserved for staff and 93 sold. Ask Elena for the remaining capacity, Marcus for potential sales at $40 each, and Sarah for a one-line invitation. Draft only. Use no files or tools.
+1. In **Workspace**, select Mira and three teammates. Put Mira first in **Teamwork → Team order** and choose **Parallel**.
+2. Send the [workshop brief](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt). Wait for the team review. Verify that the stage leaves only 102 usable seats at the Loft.
+3. Add a mandatory $250 security fee to the Pier quote in Marcus’s thread. Check that the revised total exceeds the budget by $100.
+4. Ask Sarah for a guest message and a staff plan. Give Mira the revised figures and ask which conditions still need human confirmation. Review the draft without booking or sending anything.
 
-Open **Team activity** and ask what would happen if you sold 20 tickets. The numbers should rule out that proposal. Check for **15 seats** and **$600** in potential gross sales. In **Workspace**, choose Sarah and request a shorter draft. Replace the example names with your own agents.
-
-[Watch the walkthrough and inspect the replies](nuance-live.md).
+[Follow the film and inspect the replies](nuance-live.md).
 
 ## The universal setup pattern
 

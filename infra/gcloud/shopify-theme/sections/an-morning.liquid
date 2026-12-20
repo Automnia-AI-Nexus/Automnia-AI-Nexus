@@ -4,7 +4,7 @@
       <div class="premiere-copy">
         <p class="kicker"><img src="{{ 'an-mira.webp' | asset_url }}" width="40" height="40" alt="" loading="lazy"> Mira · Automnia Nuance</p>
         <h2 id="team-personal">Meet your new<br>personal assistant.</h2>
-        <p>Can you sell 20 more tickets? Ask Mira. Watch her bring in three agents to check the seats, calculate sales and draft the invitation.</p>
+        <p>Your venue cancels the day before 93 guests arrive. Watch Mira and three agents find a new room, catch a hidden fee and draft directions.</p>
         <button type="button" data-mira-sound aria-controls="mira-film" hidden>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3.6a1 1 0 0 1 1.5-.86l14.2 8.4a1 1 0 0 1 0 1.72l-14.2 8.4A1 1 0 0 1 5 20.4z"/></svg>
           <span>Watch with sound</span>
@@ -12,11 +12,14 @@
       </div>
       <figure class="mira-screen">
         <video id="mira-film" data-mira-film controls muted playsinline preload="none" width="1600" height="900"
-          aria-label="Mira coordinates three agents for a design workshop. English captions included."
+          aria-label="Mira and three agents find a new venue for Friday’s workshop. English captions included."
           poster="{{ 'an-mira-poster.jpg' | asset_url }}" src="{{ 'an-mira.mp4' | asset_url }}">
           <a href="{{ 'an-mira.mp4' | asset_url }}">Watch Mira and her team</a>
         </video>
-        <figcaption><span>Automnia Academy</span> 2:58 · English captions</figcaption>
+        <figcaption>
+          <a href="{{ 'an-mira-workshop.txt' | asset_url }}" download="Automnia-Mira-workshop.txt"><span>Get the prompts <span aria-hidden="true">↓</span></span></a>
+          3:10 · English captions
+        </figcaption>
       </figure>
     </section>
     {% render 'an-team-scene', team: 'morning' %}

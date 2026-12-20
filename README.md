@@ -11,7 +11,7 @@
 
 Automnia is a desktop app for coordinating AI agents on Windows, macOS, and Linux.
 
-[Watch the 2:58 demo](https://automnia.app/#team-stories) · [Follow the steps](docs/nuance-live.md) · [User guide](docs/USER_GUIDE.md) · [Run from source](#run-automnia-from-source)
+[Watch the 3:10 demo](https://automnia.app/#team-stories) · [Follow the steps](docs/nuance-live.md) · [User guide](docs/USER_GUIDE.md) · [Run from source](#run-automnia-from-source)
 
 </div>
 
@@ -19,21 +19,22 @@ Automnia is a desktop app for coordinating AI agents on Windows, macOS, and Linu
 
 [Download the film](infra/gcloud/shopify-theme/assets/an-mira.mp4) · [Read the transcript](docs/mira-transcript.md) · [English captions](docs/assets/academy/mira.vtt)
 
-## Can we release 20 more tickets?
+## Can Mira save Friday’s workshop?
 
-A workshop has 120 seats. Staff need 12 and customers have already booked 93. You want to sell another 20 at $40 each. Before announcing the extra tickets, ask Mira to check the plan.
+It’s Thursday afternoon. Your venue just canceled, 93 guests have tickets and 12 staff need seats. You have $2,200 and three quotes. Which room would you book?
 
-| Agent | Assignment | What to check |
-| --- | --- | --- |
-| Elena | Check capacity | 120 − 12 − 93 leaves **15 seats**. |
-| Marcus | Calculate potential sales | 15 × $40 gives **$600 gross** if all 15 sell. |
-| Sarah | Draft the invitation | Keep the price and the remaining seat count in the copy. |
+| Agent | What changes the decision |
+| --- | --- |
+| Elena | The stage takes ten seats at the Loft. Only 102 people fit. |
+| Marcus | A late security fee raises the Pier’s price from $2,050 to $2,300. |
+| Sarah | Guests need the new entrance and start time. Someone also needs to meet anyone who goes to the old address. |
+| Mira | The Garden fits all 105 people with $50 left. Confirm the terms and access before making the announcement. |
 
-Opening 20 seats would oversell the room by five. You can read each agent’s work, ask for a change, and decide what to publish.
+[Try the four prompts](infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) in **Workspace → Teamwork → Parallel**. Put Mira first so she reviews the replies. Nothing was booked or sent in the demonstration.
 
 ## Agent Chat
 
-![Agent Chat with Sarah Cooper and the workshop invitation](docs/assets/readme/automnia-agent-chat.png)
+![Mira reviews the new quote and lists what to verify before booking in Agent Chat](docs/assets/readme/automnia-agent-chat.png)
 
 Select an agent to continue a conversation. Expand a step to inspect the command or output behind an answer. A yellow **Attention** label marks a step worth checking. Use **Teamwork** to send a brief to multiple agents from chat.
 
