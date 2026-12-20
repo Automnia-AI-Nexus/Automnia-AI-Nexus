@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.35
+
+- Add per-agent managed browsers and opt-in desktop control.
+- Improve floating Nuance call dragging and resizing.
+
 ## 1.0.34
 
 - Fix Command Teamwork execution order and blocked handoffs.

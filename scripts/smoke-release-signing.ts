@@ -50,7 +50,8 @@ const unsignedTag30 = "(github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW
 const unsignedTag31 = "(github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true')"
 const unsignedTag32 = "(github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')"
 const unsignedTag34 = "(github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true')"
-const unsignedTagPair = `${unsignedTag28} || ${unsignedTag29} || ${unsignedTag30} || ${unsignedTag31} || ${unsignedTag32} || ${unsignedTag34}`
+const unsignedTag35 = "(github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true')"
+const unsignedTagPair = `${unsignedTag28} || ${unsignedTag29} || ${unsignedTag30} || ${unsignedTag31} || ${unsignedTag32} || ${unsignedTag34} || ${unsignedTag35}`
 const publicReleaseLines = publicReleaseSource.split(/\r?\n/)
 const releaseSigningLine = publicReleaseLines.find((line) => line.includes('AUTOMNIA_RELEASE_REQUIRE_SIGNING:')) || ''
 const platformSigningLine = publicReleaseLines.find((line) => line.includes('AUTOMNIA_PLATFORM_SIGNING_REQUIRED:')) || ''
