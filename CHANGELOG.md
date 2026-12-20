@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.34
+
+- Fix Command Teamwork execution order and blocked handoffs.
+- Add reviewed MCP connections and custom plugins, and refine Recruit navigation.
+
 - Settings → Channels & Telegram now supports trusted sender IDs for elevated execution. Send `/whoami` to your bot, save your own ID, then use `/elevate ask` and `/elevate off`. The short aliases use the same permission checks as `/elevated`.
 - Choose slash command menus, skill shortcuts, administrative commands, follow-up handling, overflow rules, rapid message grouping, typing indicators, reaction updates, usage summaries, group context and session resets.
 - Search Agent Chat by status and selected recipients. Export follows the visible results. Clearing every conversation now asks for confirmation and removes recent prompts.
