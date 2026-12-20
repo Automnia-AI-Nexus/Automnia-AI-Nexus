@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentResponse, AgentSkillEntry } from '../../types/nexus'
@@ -49,6 +49,7 @@ type ClawHubSearchPayload = {
 }
 
 type ClawHubInstallPayload = {
+  alreadyInstalled?: boolean
   skill?: AgentSkillEntry
   output?: string
   quarantined?: string[]
@@ -327,13 +328,20 @@ export function SkillsPanel() {
     setListOutput(stripAnsi(result.output || 'No output returned.'))
   }, [])
 
-  const runLibrary = useCallback(async (agentId: string) => {
+  const skillSearch = useRef<AbortController | null>(null)
+  const libraryRevision = useRef(0)
+  const libraryOwner = useRef(activeAgentId)
+  useEffect(() => () => { skillSearch.current?.abort() }, [])
+  const runLibrary = useCallback(async (agentId: string, notice?: string) => {
+    if (!agentId || agentId !== libraryOwner.current) return
+    const revision = ++libraryRevision.current
     setLoadingLibrary(true)
     try {
       const result = await apiRequest<SkillLibraryPayload>(`/api/skills/library?agentId=${encodeURIComponent(agentId)}`, {
         cache: 'no-store',
         timeoutMs: 20_000,
       })
+      if (revision !== libraryRevision.current) return
       if (!result.ok) { setError(apiErrorMessage(result.error)); return }
       const payload = result.data
       const merged = new Map<string, AgentSkillEntry>()
@@ -346,13 +354,15 @@ export function SkillsPanel() {
         cache: 'no-store',
         timeoutMs: 20_000,
       })
-      setQuarantinedSkills(quarantined.ok ? quarantined.data.skills || [] : [])
+      if (revision !== libraryRevision.current) return
+      if (!quarantined.ok) { setError('Could not verify quarantined skills. Refresh the library.'); return }
+      setQuarantinedSkills(quarantined.data.skills || [])
       setError('')
-      setStatus(`Library synced: ${nextLibrary.length} indexed skill${nextLibrary.length === 1 ? '' : 's'}.`)
+      setStatus(notice || `Library synced: ${nextLibrary.length} indexed skill${nextLibrary.length === 1 ? '' : 's'}.`)
     } catch (syncError) {
-      setError(`Failed to load skill library: ${String(syncError)}`)
+      if (revision === libraryRevision.current) setError(`Failed to load skill library: ${String(syncError)}`)
     } finally {
-      setLoadingLibrary(false)
+      if (revision === libraryRevision.current) setLoadingLibrary(false)
     }
   }, [])
 
@@ -428,11 +438,15 @@ export function SkillsPanel() {
   }
 
   const searchClawHub = useCallback(async () => {
+    if (!clawHubQuery.trim() || skillSearch.current) return
+    const controller = new AbortController()
+    skillSearch.current = controller
     setLoadingClawHubSearch(true)
     try {
       const result = await apiRequest<ClawHubSearchPayload>(`/api/skills/clawhub/search?q=${encodeURIComponent(clawHubQuery.trim())}&limit=10`, {
-        timeoutMs: 90_000,
+        timeoutMs: 90_000, signal: controller.signal,
       })
+      if (controller.signal.aborted) return
       if (!result.ok) {
         setError(apiErrorMessage(result.error))
         return
@@ -443,9 +457,12 @@ export function SkillsPanel() {
       setError('')
       setStatus(`ClawHub returned ${results.length} skill${results.length === 1 ? '' : 's'}.`)
     } catch (searchError) {
-      setError(`Failed to search ClawHub: ${String(searchError)}`)
+      if (!controller.signal.aborted) setError(`Failed to search ClawHub: ${String(searchError)}`)
     } finally {
-      setLoadingClawHubSearch(false)
+      if (skillSearch.current === controller) {
+        skillSearch.current = null
+        setLoadingClawHubSearch(false)
+      }
     }
   }, [clawHubQuery])
 
@@ -509,7 +526,7 @@ export function SkillsPanel() {
       const path = preview.operation === 'install' ? '/api/skills/clawhub/install' : '/api/skills/clawhub/update'
       const applyRequest = (confirmation?: { confirmationId: string }) => apiRequest<ClawHubInstallPayload>(path, {
         method: 'POST',
-        timeoutMs: 180_000,
+        timeoutMs: preview.operation === 'install' ? 510_000 : 330_000,
         body: {
           skillRef: preview.skillRef,
           version: preview.version,
@@ -535,17 +552,19 @@ export function SkillsPanel() {
       const payload = result.data
       setClawHubPreview(null)
       setError('')
-      setStatus(payload.quarantined?.length
-        ? `${preview.operation === 'install' ? 'Installed' : 'Updated'} ${preview.skillRef}; quarantined ${payload.quarantined.join(', ')} after integrity checks.`
-        : `${preview.operation === 'install' ? 'Installed' : 'Updated'} ${preview.skillRef} at version ${preview.version}.`)
+      const notice = payload.quarantined?.length
+        ? `Integrity checks quarantined ${payload.quarantined.join(', ')}. Review the skill library.`
+        : payload.alreadyInstalled ? `${preview.skillRef} is already installed.`
+          : `${preview.operation === 'install' ? 'Installed' : 'Updated'} ${preview.skillRef} at version ${preview.version}.`
+      setStatus(notice)
       setInfoOutput(stripAnsi(payload.output || `${preview.operation === 'install' ? 'Installed' : 'Updated'} ${preview.skillRef}.`))
-      await runLibrary(activeAgentId)
+      await runLibrary(libraryOwner.current, notice)
     } catch (applyError) {
       setError(`Failed to apply the reviewed ClawHub ${preview.operation}: ${String(applyError)}`)
     } finally {
       setApplyingClawHubPreview(false)
     }
-  }, [activeAgentId, clawHubPreview, runLibrary])
+  }, [clawHubPreview, runLibrary])
 
   const runInfo = useCallback(async (agentId: string, name: string) => {
     const safe = name.trim()
@@ -666,6 +685,12 @@ export function SkillsPanel() {
   }
 
   useEffect(() => {
+    libraryOwner.current = activeAgentId
+    libraryRevision.current++
+    setLibrary([])
+    setQuarantinedSkills([])
+    setSkillIntegrity({})
+    setLoadingLibrary(false)
     if (!activeAgentId) return
     setCheckOutput('')
     setListOutput('')
@@ -784,14 +809,20 @@ export function SkillsPanel() {
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sky-200/80">ClawHub</p>
                 <p className="mt-0.5 text-[10px] text-slate-500">Installs are saved to the shared OpenClaw skills folder.</p>
               </div>
-              <button type="button" onClick={() => void searchClawHub()} disabled={loadingClawHubSearch}
+              <button type="button" onClick={() => void searchClawHub()} disabled={loadingClawHubSearch || !clawHubQuery.trim()}
                 className="rounded-lg border border-sky-400/20 bg-sky-400/[0.05] px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-sky-200/90 transition hover:bg-sky-400/[0.10] disabled:opacity-40">
                 {loadingClawHubSearch ? 'Searching...' : 'Search'}
               </button>
             </div>
             <div className="mb-3 flex gap-2">
-              <input value={clawHubQuery} onChange={(e) => setClawHubQuery(e.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') void searchClawHub() }}
+              <input value={clawHubQuery} onChange={(e) => {
+                  skillSearch.current?.abort()
+                  skillSearch.current = null
+                  setLoadingClawHubSearch(false)
+                  setClawHubResults([])
+                  setClawHubQuery(e.target.value)
+                }}
+                onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) void searchClawHub() }}
                 className="flex-1 rounded-lg border border-white/[0.06] bg-black/15 px-3 py-2 text-[11px] font-medium text-slate-200 outline-none placeholder:text-slate-600 focus:border-sky-400/30"
                 placeholder="Search ClawHub skills" />
             </div>

@@ -126,7 +126,11 @@ export function effectiveAuthStatusForProvider(providers: AuthProviderStatus[], 
 }
 
 export function authLabelForProvider(provider: string, status?: AuthProviderStatus): string {
-  return status?.label || ((provider === 'openai-codex' || provider === 'codex') ? 'OpenAI / Codex' : provider)
+  if (status?.label) return status.label
+  if (provider === 'openai') return 'OpenAI'
+  if (provider === 'anthropic') return 'Anthropic'
+  if (provider === 'google') return 'Gemini'
+  return ((provider === 'openai-codex' || provider === 'codex') ? 'OpenAI / Codex' : provider)
 }
 
 export function authKindForProvider(status?: AuthProviderStatus): 'OAuth' | 'auth' {

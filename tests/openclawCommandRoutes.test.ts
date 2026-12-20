@@ -299,3 +299,28 @@ test('POST /api/openclaw/telegram/settings/apply validates changed keys and reda
     },
   )
 })
+
+test('Gateway preferences reject unknown values and stale writes and read back the saved choices', async () => {
+  const writes: unknown[] = []
+  await withOpenClawCommandServer({
+    agentPreferences: async update => {
+      if (update) writes.push(update)
+      return update ? { hash: 'new', config: update.patch } : { hash: 'old', config: { tools: { toolSearch: false } } }
+    },
+  }, async ({ baseUrl }) => {
+    const url = baseUrl + '/api/openclaw/agent-preferences'
+    const post = (hash: string, changes: Record<string, unknown>) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash, changes }),
+    })
+    const { data } = await (await fetch(url)).json()
+    const changes = { 'tools.toolSearch.mode': 'directory', 'agents.defaults.subagents.delegationMode': 'prefer', 'cron.skipMissedJobs': true }
+    assert.equal((await post(data.hash, { 'tools.toolSearch.mode': 'invalid' })).status, 400)
+    assert.equal((await post('stale', changes)).status, 409)
+    const saved = await (await post(data.hash, changes)).json()
+    assert.deepEqual(writes, [{ hash: 'old', patch: { tools: { toolSearch: { enabled: false, mode: 'directory' } }, agents: { defaults: { subagents: { delegationMode: 'prefer' } } }, cron: { skipMissedJobs: true } } }])
+    assert.equal(saved.data.hash, 'new')
+    for (const [path, value] of Object.entries(changes)) {
+      assert.equal(saved.data.fields.find((field: {path: string}) => field.path === path)?.value, value)
+    }
+  })
+})

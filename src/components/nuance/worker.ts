@@ -93,6 +93,9 @@ export class WorkerTeam {
   // Only results linked to assignments from this call can be handed on.
   private results = new Map<string, string>()
   private reports = new Map<string, Report>()
+  // Delayed spoken batches must not outlive the worker that produced them.
+  private memberships = new Map<string, symbol>()
+  private reportOwners = new WeakMap<Report, symbol>()
   private watched = new Set<string>()
   private finished = new Set<string>()
   private lastActivity = new Map<string, string>()
@@ -130,13 +133,18 @@ export class WorkerTeam {
   get hasRunningTasks() { return this.jobs.size > 0 }
 
   isCurrent(report: Report) {
-    return !this.closed && this.view.store.getState().agents.some(a => a.id === report.id)
+    return !this.closed && this.memberships.has(report.id)
+      && this.memberships.get(report.id) === this.reportOwners.get(report)
+      && this.view.store.getState().agents.some(a => a.id === report.id)
       && (report.state !== 'Needs approval in Automnia' || this.reports.get(report.id) === report)
   }
 
   private publish(agent: Agent, data: State, { announce, assignment, terminal }: Delivery = {}) {
     if (this.closed) return
     const report = { id: agent.id, name: agent.name.slice(0, 80), ...data }
+    const membership = this.memberships.get(agent.id) ?? Symbol()
+    this.memberships.set(agent.id, membership)
+    this.reportOwners.set(report, membership)
     this.reports.set(agent.id, report)
     if (assignment) this.assignments.set(agent.id, report)
     this.view.progress(report)
@@ -163,6 +171,7 @@ export class WorkerTeam {
     }
     for (const id of this.reports.keys()) {
       if (registry.has(id)) continue
+      this.memberships.delete(id)
       this.reports.delete(id)
       this.results.delete(id)
       this.lastTask.delete(id)
@@ -171,6 +180,13 @@ export class WorkerTeam {
     if (!this.view.followChat && !this.jobs.size && !this.cursorTurns.size) return
     for (const r of agentResponses) {
       if (this.finished.has(r.id)) continue
+      const agent = registry.get(r.agentId)
+      if (!agent) {
+        this.watched.delete(r.id)
+        this.lastActivity.delete(r.id)
+        this.finished.add(r.id)
+        continue
+      }
       const job = this.jobs.get(r.agentId)
       const ours = job && (job.turn === r.userTurnId || job.responseId === r.id)
       const assignment = ours ? job : undefined
@@ -181,8 +197,6 @@ export class WorkerTeam {
         if (!this.chatTurn(r) || (!r.streaming && !(Date.parse(r.timestamp) >= this.startedAt))) continue
         this.watched.add(r.id)
       }
-      const agent = registry.get(r.agentId)
-      if (!agent) continue
       if (released(r)) continue
       if (r.streaming) {
         const activity = cardActivityStatus(r)
@@ -204,7 +218,12 @@ export class WorkerTeam {
         this.publish(agent, { state: 'Stopped or failed', detail: 'See Agent Chat' }, { terminal: true, assignment })
         continue
       }
-      const answer = r.response.trim()
+      const answer = r.response?.trim()
+      if (!answer) {
+        if (ours) this.lastTask.delete(agent.id)
+        this.publish(agent, { state: 'No text reply', detail: 'Check Agent Chat for files or activity' }, { terminal: true, assignment })
+        continue
+      }
       const result = this.view.share && answer && !sensitive.test(answer) ? applyDiagnosticRedactions(answer, true).slice(0, 8000) : undefined
       const assigned = agent.id === this.view.coordinator
         ? (ours || submitted) && !!this.latestTurn && r.userTurnId === this.latestTurn
@@ -249,7 +268,7 @@ export class WorkerTeam {
     const roster = this.roster()
     const { agents, busyAgentIds, agentResponses } = this.view.store.getState()
     const active = new Map<string, AgentResponse>()
-    for (const row of agentResponses) {
+    for (const row of name === 'workspace_status' || name === 'list_workers' ? agentResponses : []) {
       if (row.streaming && (!active.has(row.agentId) || active.get(row.agentId)?.transport === 'command-console-queue')) active.set(row.agentId, row)
     }
     const self = agents.find(a => a.id === this.view.coordinator)
@@ -374,6 +393,9 @@ export class WorkerTeam {
     const byId = roster.find(a => normalize(a.id) === target)
     const named = roster.filter(a => normalize(a.name) === target)
     // An exact registry ID disambiguates two people with the same display name.
+    if (byId && byId.id !== rawTarget && named.some(agent => agent.id !== byId.id)) {
+      return { state: 'Ambiguous worker. Specify the exact worker ID from list_workers.' }
+    }
     const exact = byId && (byId.id === rawTarget || !named.length) ? [byId] : named
     const matches = !target ? roster : exact.length ? exact : roster.filter(a => normalize(a.name).split(' ')[0] === target)
     if (matches.length !== 1) return { state: 'Specify a unique worker ID from list_workers. Ask if unclear.' }
@@ -383,7 +405,8 @@ export class WorkerTeam {
       if (this.pending.has(id)) return { state: 'Waiting for confirmation', ok: true }
       const report = this.assignments.get(id) || this.reports.get(id)
       if (!report) return { state: 'No current assignment', ok: true }
-      return this.view.share ? report : { ...report, result: undefined }
+      // Preserve identity to consume this exact queued notification once.
+      return this.view.share || !report.result ? report : { ...report, result: undefined }
     }
     if (!task || task.length > 1500 || sensitive.test(task) || /^(?:prompt:\s*)*\//i.test(task) || unsafeText(task, true)) {
       return { state: 'Rejected. Ask for a clear task without commands or secrets.' }
@@ -431,6 +454,9 @@ export class WorkerTeam {
         const entry = this.schedules.get(signature) || { key: crypto.randomUUID(), saved: false }
         this.schedules.set(signature, entry)
         entry.saved = await this.view.schedule!(id, task, schedule, entry.key).catch(() => false)
+        if (this.closed || this.checking.get(id) !== check) {
+          return { id, state: 'Worker changed. Verify the schedule in Automated Jobs before retrying.' }
+        }
         const state = entry.saved ? 'Scheduled' : 'Schedule unconfirmed. Check Automated Jobs before retrying.'
         this.publish(agent, { state, detail: schedule })
         return { id, state, schedule, ok: entry.saved }

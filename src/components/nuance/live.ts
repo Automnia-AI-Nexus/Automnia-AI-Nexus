@@ -488,26 +488,36 @@ export class NuanceCall {
       void this.room.localParticipant.unpublishTrack(old).catch(() => {})
     }
   }
+  private deviceRevision = 0
+  pauseDevices() {
+    this.deviceRevision++
+    const active = !!(this.camera || this.mic || this.openingDevice)
+    this.stopCamera()
+    this.stopMic()
+    this.report()
+    return active
+  }
   async toggle(device: 'microphone' | 'camera') {
     if (!this.ready || this.closing || !this.grant) return
     const voice = device === 'microphone'
     if (voice && this.mic) { this.stopMic(); this.report(); return }
     if (!voice && this.camera) { this.stopCamera(); this.report(); return }
     if (this.openingDevice) return
+    const revision = this.deviceRevision
     this.openingDevice = true
     try {
       if (!this.grant[device]) throw new DOMException('Enable the ' + device + ' in Nuance agent settings and start a new call.', 'DeviceDisabledError')
       if (!voice && !await this.desktop.camera(this.grant.ticket)) throw new DOMException('Camera unavailable.', 'NotAllowedError')
-      await this.openDevice(voice)
+      if (revision === this.deviceRevision) await this.openDevice(voice, revision)
     } finally { this.openingDevice = false }
   }
-  private async openDevice(voice: boolean) {
+  private async openDevice(voice: boolean, revision: number) {
     if (this.closing) return
     const stream = voice
       ? (await requestSpeechMicrophone(readSpeechSettings(), navigator.mediaDevices, this.controller?.signal)).stream
       : await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } })
     const track = stream.getTracks()[0]
-    if (this.closing) { track.stop(); return }
+    if (this.closing || revision !== this.deviceRevision) { track.stop(); return }
     try {
       track.onended = () => {
         if (voice && this.mic?.mediaStream === stream) this.stopMic()

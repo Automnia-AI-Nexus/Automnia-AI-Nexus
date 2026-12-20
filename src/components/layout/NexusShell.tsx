@@ -1,3 +1,4 @@
+import { NuanceWorkspace } from '../nuance/NuanceWorkspace'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { BackgroundNotifications } from './BackgroundNotifications'
 import { ToolApprovals } from './ToolApprovals'
@@ -365,7 +366,7 @@ export function NexusShell() {
     ? cronStatusUnavailable
       ? 'Cron status temporarily unavailable. Open Monitor to retry.'
       : activeCronCount
-      ? `${activeCronCount} active/scheduled cron job${activeCronCount === 1 ? '' : 's'}${cronJobSummary ? `: ${cronJobSummary}` : ''}. Right-click to clear.`
+      ? `${activeCronCount} active/scheduled cron job${activeCronCount === 1 ? '' : 's'}${cronJobSummary ? `: ${cronJobSummary}` : ''}. Right-click to pause.`
       : 'No active/scheduled cron jobs.'
     : 'Loading cron jobs...'
   const [isRecruitOpen, setRecruitOpen] = useState(false)
@@ -494,27 +495,34 @@ export function NexusShell() {
     if ((!activeCronCount && !cronJobs.length) || cronClearBusy) return
     setCronClearTargets([])
     setCronNotice(null)
-    const jobs = await listCronShifts().catch(() => cronJobs)
+    setCronClearBusy(true)
+    const current = await listCronShifts().catch(() => null)
+    setCronClearBusy(false)
+    if (!current) {
+      setCronNotice({ tone: 'error', message: 'Could not verify the schedules. Refresh and try again.' })
+      return
+    }
+    const jobs = current.filter(job => !job.systemOwned && job.source !== 'system-cron' && !['paused', 'ended', 'completed'].includes(job.status || ''))
     if (!jobs.length) {
       refreshRuntimeStatus()
-      setCronNotice({ tone: 'neutral', message: 'No active/scheduled cron jobs to clear.' })
+      setCronNotice({ tone: 'neutral', message: 'No active schedules to pause.' })
       return
     }
     setCronClearTargets(jobs)
     setCronNotice({
       tone: 'warning',
-      message: `Review before clearing ${jobs.length} active/scheduled cron job${jobs.length === 1 ? '' : 's'}.`,
+      message: `Review before pausing ${jobs.length} active/scheduled cron job${jobs.length === 1 ? '' : 's'}.`,
     })
   }
   const cancelClearCronJobs = () => {
     setCronClearTargets([])
-    setCronNotice({ tone: 'neutral', message: 'Cron clear cancelled.' })
+    setCronNotice({ tone: 'neutral', message: 'Schedules unchanged.' })
   }
   const confirmClearCronJobs = async () => {
     const jobs = cronClearTargets
     if (!jobs.length || cronClearBusy) return
     setCronClearBusy(true)
-    setCronNotice({ tone: 'warning', message: `Clearing ${jobs.length} cron job${jobs.length === 1 ? '' : 's'}...` })
+    setCronNotice({ tone: 'warning', message: `Pausing ${jobs.length} cron job${jobs.length === 1 ? '' : 's'}...` })
     try {
       const results = await Promise.allSettled(jobs.map((job) => stopCronShift(job.id)))
       const failed = results.filter((result) => result.status === 'rejected')
@@ -523,12 +531,12 @@ export function NexusShell() {
       if (failed.length) {
         setCronNotice({
           tone: 'error',
-          message: `Cleared ${jobs.length - failed.length} cron job${jobs.length - failed.length === 1 ? '' : 's'}; ${failed.length} could not be cleared.`,
+          message: `Paused ${jobs.length - failed.length} cron job${jobs.length - failed.length === 1 ? '' : 's'}; ${failed.length} could not be paused.`,
         })
       } else {
         setCronNotice({
           tone: 'success',
-          message: `Cleared ${jobs.length} cron job${jobs.length === 1 ? '' : 's'}.`,
+          message: `Paused ${jobs.length} cron job${jobs.length === 1 ? '' : 's'}.`,
         })
       }
     } finally {
@@ -593,6 +601,7 @@ export function NexusShell() {
           <feFlood floodColor="#d3d9df" result="ink" /><feComposite in="ink" in2="shape" operator="in" />
         </filter></defs>
       </svg>
+      <NuanceWorkspace>
       <ToolApprovals onAvailabilityChange={setApprovalsAvailable} />
       <div className="pointer-events-none fixed inset-0 grid-overlay" />
       <a className="dy-skip-link" href="#automnia-main">Skip to workspace</a>
@@ -857,9 +866,9 @@ export function NexusShell() {
                 </>
               ) : undefined}
               detailTitle={cronClearTargets.map((job) => `${job.name} (${job.agent})`).join(', ')}
-              confirmLabel="Clear"
-              confirmBusyLabel="Clearing"
-              confirmAriaLabel={`Clear ${cronClearTargets.length} cron job${cronClearTargets.length === 1 ? '' : 's'}`}
+              confirmLabel="Pause"
+              confirmBusyLabel="Pausing"
+              confirmAriaLabel={`Pause ${cronClearTargets.length} cron job${cronClearTargets.length === 1 ? '' : 's'}`}
               cancelAriaLabel="Keep cron jobs scheduled"
               busy={cronClearBusy}
               onConfirm={cronClearTargets.length > 0 ? () => void confirmClearCronJobs() : undefined}
@@ -936,6 +945,7 @@ export function NexusShell() {
 
         </div>
       </main>
+      </NuanceWorkspace>
 
       {isEditorOpen && <Suspense fallback={<AgentEditorLoadingFallback />}><AgentEditorModal /></Suspense>}
       {isRecruitOpen && <Suspense fallback={null}><RecruitAgentModal isOpen={isRecruitOpen} onClose={() => setRecruitOpen(false)} /></Suspense>}

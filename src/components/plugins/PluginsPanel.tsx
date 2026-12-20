@@ -277,6 +277,18 @@ function restartNotice(restart?: PluginRestartResponse) {
   return 'gateway restart skipped'
 }
 
+function installNotice(payload: PluginApiPayload, fallback: string) {
+  const plugin = payload.plugin
+  const name = plugin?.name || fallback
+  if (payload.activationBlocked) return name + ' is installed but disabled. Complete the required settings to enable it.'
+  const state = !plugin ? 'installed. Sync to verify activation'
+    : plugin.needsSetup ? 'installed. Finish setup to start using it'
+    : plugin.enabled ? 'installed and enabled' : 'installed but disabled'
+  const repair = payload.repair?.applied ? ' Recovered a stale installer lock.' : ''
+  const restart = restartNotice(payload.restart)
+  return `${name} ${state}. ${restart.charAt(0).toUpperCase() + restart.slice(1)}.${repair}`
+}
+
 function pluginStateTone(tone: string): BadgeTone {
   if (tone === 'enabled' || tone === 'configured' || tone === 'success') return 'success'
   if (tone === 'failed') return 'error'
@@ -946,8 +958,8 @@ function PluginDiscoveryPanel({
     try {
       const payload = await installOpenClawPlugin({ spec: installSpec, pluginId, pin, enable: true, restart: true })
       onInstalled(payload)
-      const repairSuffix = payload.repair?.applied ? ' Auto-repaired installer staging lock.' : ''
-      setNotice(`${payload.plugin?.name || installSpec} installed and enabled; ${restartNotice(payload.restart)}.${repairSuffix}`)
+      setResults(rows => rows.map(row => row.installSpec === installSpec ? { ...row, installed: true } : row))
+      setNotice(installNotice(payload, installSpec))
     } catch (err) {
       setLocalError(pluginRequestError(err))
     } finally {
@@ -1098,7 +1110,10 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
     })
   }, [focusQuery, setQuery])
 
+  const inventoryRevision = useRef(0)
   const applyPayload = useCallback((payload: PluginApiPayload) => {
+    inventoryRevision.current++
+    setLoading(false)
     if (Array.isArray(payload.plugins)) {
       setPlugins(payload.plugins)
       updatePluginsPanelCache(payload.plugins, payload)
@@ -1123,10 +1138,12 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   }, [applyPayload])
 
   const loadPlugins = useCallback(async (options: { force?: boolean; silent?: boolean } = {}) => {
+    const revision = ++inventoryRevision.current
     if (!options.silent) setLoading(true)
     setError('')
     try {
       const payload = await fetchPlugins({ force: options.force })
+      if (revision !== inventoryRevision.current) return false
       setPlugins(payload.plugins || [])
       pluginsPanelCache = {
         plugins: payload.plugins || [],
@@ -1138,10 +1155,10 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
       setNotice(responseNotice(payload) || (setupCount ? `${setupCount} plugin(s) need setup.` : ''))
       return true
     } catch (err) {
-      setError(pluginRequestError(err))
+      if (revision === inventoryRevision.current) setError(pluginRequestError(err))
       return false
     } finally {
-      setLoading(false)
+      if (revision === inventoryRevision.current) setLoading(false)
     }
   }, [])
 
@@ -1151,6 +1168,8 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
 
   const togglePlugin = useCallback(async (plugin: PluginEntry) => {
     const nextEnabled = !plugin.enabled
+    inventoryRevision.current++
+    setLoading(false)
     setUpdatingId(plugin.id)
     setError('')
     setNotice('')
@@ -1208,8 +1227,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
         restart: true,
       })
       applyInstalledPayload(payload)
-      const repairSuffix = payload.repair?.applied ? ' Auto-repaired installer staging lock.' : ''
-      setNotice(`${payload.plugin?.name || plugin.name} installed and enabled; ${restartNotice(payload.restart)}.${repairSuffix}`)
+      setNotice(installNotice(payload, plugin.name))
     } catch (err) {
       setError(pluginRequestError(err))
     } finally {

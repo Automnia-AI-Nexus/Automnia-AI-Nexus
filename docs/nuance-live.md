@@ -17,6 +17,12 @@ It’s Thursday afternoon. Friday’s workshop venue has canceled. You have 93 g
 
 Live calls use your Nuance balance for up to five minutes per call. Model work uses each agent’s configured provider or Automnia credits. Ordinary Agent Chat is available without starting a Nuance session.
 
+### Work across tabs during a call
+
+Open Agent Chat, Monitor or Settings during a call. Automnia moves the call to a floating panel and returns it to the agent’s card when the card is visible again. Click the agent’s name on the floating panel to switch sides. Use the arrow to minimize or expand it. Microphone, camera and hang-up controls remain available in the compact view. Incoming action reviews expand the panel.
+
+Hiding the entire window pauses microphone and camera sharing. Turn them back on yourself when you return. The call can still use Nuance credits while hidden. Choose **End call** before leaving if you are finished. Closing the app, changing the live profile or retiring the agent also ends the session.
+
 ## 0:16 · Choose who can help
 
 Open **Agents** and choose **Live** on Mira’s card. Check the **Mode** menu before you start.

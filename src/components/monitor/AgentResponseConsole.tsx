@@ -590,8 +590,8 @@ const ResponseMessage = memo(function ResponseMessage({
   const renderNow = Date.now()
   const cascadeIndex = Math.min(index, 5)
 
-  const responseDetails = entry.streaming ? null : <section className="dy-chat-response-details" aria-label="Response details">
-    <h4>Details</h4>
+  const responseDetails = entry.streaming ? null : <details className="dy-chat-response-details" aria-label="Response details">
+    <summary>Response details <span aria-hidden="true">›</span></summary>
       {meta?.model && <AgentResponseModelDetails model={meta.model} />}
       <div className="dy-command-message-meta" aria-label="Response details">
         {firstTokenLabel && (
@@ -662,7 +662,7 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
       </div>
-  </section>
+  </details>
 
   return (
     <div

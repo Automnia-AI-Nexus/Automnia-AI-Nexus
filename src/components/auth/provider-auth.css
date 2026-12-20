@@ -55,3 +55,28 @@ html.dui-pro-overhaul.dui-cohesive-ui .pa-overlay #provider-connection.pa-dialog
   & details section :is(dt, dd, h4, label) { color: var(--text-secondary) !important; font-size: .75rem !important; letter-spacing: 0 !important; text-transform: none !important; }
   & details section .sm\:flex-row { flex-direction: column; align-items: stretch; }
 }
+
+@layer automnia-glass {
+  .pa-overlay #provider-connection.pa-dialog {
+    width: min(26rem, calc(100vw - 2rem));
+    padding: clamp(16px, 3vw, 24px);
+    border-radius: 19px !important;
+    & > header { gap: 12px; }
+    & > header > img { width: 38px; height: 38px; padding: 6px; background: var(--glass-field) !important; border: 1px solid var(--glass-divider); border-radius: 12px !important; }
+    & > header img[src$="/anthropic.png"] { background: #f1e5da !important; }
+    & > header button { border-radius: 50% !important; background: var(--glass-field) !important; }
+    & :is(.pa-method, .pa-command, details section, input, textarea, .pa-secondary) {
+      background: var(--glass-field) !important;
+      border: 1px solid var(--glass-divider) !important; border-radius: 11px !important;
+      color: var(--glass-ink) !important;
+    }
+    & .pa-method { gap: 4px; padding: 4px; }
+    & .pa-method button { background: transparent !important; min-height: 32px; border-radius: 8px !important; }
+    & .pa-method button[aria-pressed=true] { color: var(--glass-accent) !important; background: var(--glass-hover) !important; box-shadow: inset 0 0 0 1px var(--glass-edge) !important; }
+    & :is(.pa-primary, .pa-secondary) { min-height: 40px; border-radius: 11px !important; }
+    & .pa-primary { background: var(--glass-accent) !important; color: #102e27 !important; }
+    & .pa-extras summary { color: var(--glass-muted) !important; }
+    & footer button { color: var(--glass-accent) !important; }
+    & [role=alert] { color: #f1d16f !important; }
+  }
+}

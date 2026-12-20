@@ -155,6 +155,7 @@ export type ClawTalkSetupPayload = {
 }
 
 export type PluginApiPayload = PluginsResponse & {
+  activationBlocked?: { code: 'plugin_configuration_required'; message: string; fields: string[] }
   ok?: boolean
   error?: string
   detail?: string

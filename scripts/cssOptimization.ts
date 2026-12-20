@@ -205,3 +205,48 @@ export function groupThemeRules(): Plugin {
     },
   }
 }
+
+// Explicitly retired component selectors. Leave generic and dynamically
+// constructed names alone. Lightning CSS removes dead branches at build time
+// while preserving shared rules for selectors that still have a consumer.
+const retired = (prefix: string, suffixes: string) =>
+  suffixes.trim().split(/\s+/).map(suffix => prefix + suffix)
+
+export const retiredThemeClasses = [
+  ...retired('dui-activity-log__', `
+    actions avatar avatar-fallback avatar-image body card empty filters hero hero-brand hero-copy
+    hero-mark hero-status identity list meta notice origin rail row row-head search summary toolbar
+  `),
+  ...retired('dui-recruit-', `
+    auto-indicator avatar-actions avatar-browse avatar-field avatar-row choice-menu copy header-eyebrow
+    intro-caret lane-summary policy-intro preview runtime-grid setting-group settings-content
+    settings-overview settings-ready static-value style-settings style-settings-head
+    template-category-card template-category-grid template-category-mark
+  `),
+  ...retired('dy-channel-activity-', 'card heading heading-mark stat'),
+  ...retired('dy-command-console__', `
+    agent-avatar agent-list agent-row agent-target conversation-copy conversation-icon
+    conversation-status conversation-target eyebrow sidebar sidebar-agent-settings sidebar-footer
+    sidebar-heading sidebar-section-label sidebar-title-wrap subtitle
+  `),
+  ...retired('dy-command-', `
+    header icon-button idle-hint__copy idle-hint__icon live-activity live-activity__current
+    live-activity__label live-activity__list live-activity__marker live-activity__pulse
+    live-activity__status message-clock message-runtime-chip message-status thinking-dots thinking-label
+  `),
+  ...retired('dy-console-', 'toggle toggle__icon toggle__label'),
+  ...retired('dy-cron-', `
+    action-button active-count cancel-button edit-dialog empty-state job-card job-list job-subtitle
+    job-title-row jobs-card list-footer pagination panel-header panel-heading-mark panel-summary
+    status-badge
+  `),
+  ...retired('dy-gateway-', `
+    action-button activity-copy activity-line direction-label direction-marker event-card event-detail
+    event-list event-message event-time layout status-pill summary-card
+  `),
+  ...retired('dy-monitor-', 'agent-row header log-box logs-hero__stats status-pill stream-box toolbar'),
+  ...retired('dy-plugin-', `
+    card-grid catalog-card filter-button loading-indicator results-count summary-chip
+  `),
+  ...retired('dy-plugins-', 'eyebrow header-description overview overview-cell registry-label'),
+]

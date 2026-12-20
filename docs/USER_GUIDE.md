@@ -55,6 +55,8 @@ Open **Recruit → Nuance Labs** to set up Mira using your Nuance key. In **Agen
 
 > Elena, check whether 93 guests and 12 staff fit in a room with 110 seats. Marcus, check a $2,150 quote against a $2,200 budget. Mira, give me the spare seats and the amount left. Use only these figures. Draft only.
 
+Go to Agent Chat or Monitor while Mira is speaking. [The floating call panel](nuance-live.md#work-across-tabs-during-a-call) keeps the same conversation and controls available. Minimize it to make room for your work.
+
 Open **Team activity** during a call and check the replies in **Workspace**. Expect five seats and $50 left. **End call** closes the call. Check outstanding assignments separately. Live time is billed through Nuance and each agent uses its own model route.
 
 In the [workshop tutorial](nuance-live.md), the host speaks to Mira, pastes three quotes into the call and checks two agents’ assumptions in **Workspace**. After the corrections, a second call uses **Chat only** to check the decision against a new headcount. Paste the confirmed figures into that call so Mira has the right context.
@@ -115,7 +117,9 @@ Useful agent patterns:
 
 ## 5. Model and provider setup
 
-Automnia AI can use the model/provider routes configured through OpenClaw and the app provider surfaces.
+Open **Agents → Edit → Model**. Choose a model and select **Connect provider** if prompted. Use **Browser sign-in** or **API key** when offered. After browser sign-in, return to Automnia and check that the model saved. Expand **Backup models** to add alternatives in the order you want them tried.
+
+For shared settings such as delegation, tool search and summary quality, see [OpenClaw defaults](gateway-preferences.md).
 
 Common model lanes include:
 
@@ -220,7 +224,9 @@ Useful mission presets:
 
 ## 8. Scheduling
 
-Use schedules when work should repeat or stay active.
+In **Monitor → Gateway → Schedules**, choose the trash icon beside a job, check the name and agent, then select **Delete schedule**. You can also delete paused jobs in **Settings → Automated jobs**. Pausing keeps the schedule for later. Deleting removes future runs. A run already in progress may continue.
+
+Automnia leaves operating-system crontab entries read-only and protects its internal jobs.
 
 | Cadence | Workflow |
 | --- | --- |

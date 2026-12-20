@@ -1,3 +1,4 @@
+import { CronDeleteButton } from '../monitor/CronDeleteButton'
 import { useMemo, useState } from 'react'
 import { updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { editableCronValue } from '../monitor/cronEditState'
@@ -20,6 +21,8 @@ function formatSchedule(job: RuntimeCronJob) {
 }
 
 function formatNextRun(job: RuntimeCronJob) {
+  if (job.status === 'paused') return 'Paused'
+  if (job.status === 'ended' || job.status === 'completed') return 'Finished'
   const timestamp = job.nextRunAt
   if (!timestamp) return 'Not scheduled'
   const date = new Date(timestamp)
@@ -32,6 +35,8 @@ function statusLabel(job: RuntimeCronJob) {
   const value = job.status?.trim().toLowerCase()
   if (value === 'failed' || value === 'error') return 'Needs attention'
   if (value === 'paused') return 'Paused'
+  if (value === 'ended') return 'Ended'
+  if (value === 'running') return 'Running'
   if (value === 'completed' || value === 'complete') return 'Complete'
   return 'Active'
 }
@@ -83,6 +88,7 @@ export function SettingsAutomatedJobs() {
                   {job.source !== 'system-cron' && !job.systemOwned && job.status !== 'completed' && job.status !== 'ended' && (
                     <button type="button" className="dui-settings-jobs__refresh" aria-label={`Edit schedule for ${job.name}`} onClick={() => setEditing(job)}>Edit</button>
                   )}
+                  <CronDeleteButton job={job} disabled={saving || !!error} refresh={refresh} />
                 </div>
                 <dl className="dui-settings-job__meta">
                   <div><dt>Schedule</dt><dd>{formatSchedule(job)}</dd></div>

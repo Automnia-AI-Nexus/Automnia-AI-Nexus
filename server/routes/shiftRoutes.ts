@@ -853,7 +853,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       return apiFailure(res, 400, 'invalid_payload', 'Invalid cron job id')
     }
 
-    const listedJob = listActiveCronJobViews().active.find(
+    const listedJob = listActiveCronJobViews({ includeDisabled: true }).active.find(
       (job) => job.cronId === cronId || job.id === parsed.data.shiftId,
     )
     if (isReadOnlySystemCron(cronId, listedJob)) {

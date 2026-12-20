@@ -26,7 +26,7 @@ The **Agents** header includes these status chips. For a mission, choose **Quick
 | **In Party** | Number in the active party. | Open **Agents** and use **Deploy** or **Remove** on a card. |
 | **Running** | Agents with active work. | Open **Monitor** to inspect activity, or use the Command Console **Stop** control for active console turns. |
 | **Gateway** | Whether the OpenClaw Gateway is loading, online, offline, or migrating. | Open **Monitor → Gateway**; use **Doctor**, **Restart Gateway**, or the reported recovery action if necessary. |
-| **Cron** | Number of active scheduled jobs. | Click it to open **Monitor**. Use Delete or the context menu on the chip only when intentionally reviewing scheduled jobs for clearing. |
+| **Cron** | Number of active scheduled jobs. | Click to open **Monitor**. Right-click to review a bulk pause. Use the trash icon on a schedule to delete it. |
 | **Results** | Number of Command Console responses. | Open **Workspace** and review Agent Chat. |
 | **Mission** | Appears only for an active mission and shows its status. | Choose **Quick Links → Open missions** to steer or stop it. |
 
@@ -97,6 +97,8 @@ Open it with a card's **Edit** button or its context menu. The editor saves chan
 The editor also exposes a **Retire** control. Treat it as an intentional lifecycle action: verify the correct agent and preserve any needed workspace or instructions before retiring it.
 
 ### Live calls
+
+[Keep the call open across tabs](nuance-live.md#work-across-tabs-during-a-call). Click the name on the floating call panel to switch sides or the arrow to minimize it.
 
 On a Nuance agent’s card, choose **Live**. The number beside **All agents** shows how many teammates are eligible. For one assignment, pick a name in **Single agent**. **My model** uses the caller’s configured model. **Chat only** keeps Automnia actions out of the call.
 
@@ -174,7 +176,8 @@ Gateway tab controls:
 | **Clean Slate** | Clears local Monitor cache, log-tail snapshots, recent runtime calls, and stale session locks without intentionally stopping active Gateway work. It preserves durable OpenClaw transcripts and active Gateway work. |
 | **Refresh** (where shown) | Reloads the displayed runtime state. |
 | Active Cron Job **Edit** | Opens the schedule editor. Update the name, schedule kind/value, and editable agent instruction, then save. Command cron jobs may not expose editable text. |
-| Active Cron Job **Pause** | Stops one scheduled job. |
+| Active Cron Job **Pause** | Suspends future runs and keeps the schedule. |
+| Schedule trash icon | Confirm deletion for a user-owned job. The same control appears in **Settings → Automated jobs** for paused jobs. |
 | **Pause all** | Requires confirmation when multiple cron jobs are active. Use only when intentionally suspending the listed jobs. |
 
 When support sees a problem, first use the Monitor to distinguish Gateway offline, plugin not configured, OAuth/token authorization missing, a paused cron, a policy block, and an agent/task error. Never recommend **Clean Slate** as a way to “fix” an account authorization; it does not create credentials.
@@ -248,6 +251,8 @@ In the Skills panel, choose an active agent first. The **ClawHub** section has a
 Before installing a third-party skill, review its publisher, description, requested services, instructions, and any dependencies. Do not treat a skill as trusted simply because it appears in search. Install, inspect, enable, test with a non-sensitive task, then authorize real work. This behavior follows the official [OpenClaw skills guidance](https://docs.openclaw.ai/skills) and [ClawHub quickstart](https://docs.openclaw.ai/clawhub/quickstart).
 
 ## Settings: account, workspace, voice, mission, agent, and recovery controls
+
+[OpenClaw defaults](gateway-preferences.md) in **Agent Behavior** include delegation, summaries, tool discovery, schedules and skill installation settings.
 
 **Click path:** left rail, bottom utility navigation → **Settings**. The Settings screen has a search field and category navigation. Changing a setting saves it persistently; read its hint before changing a bulk or recovery control.
 

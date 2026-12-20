@@ -298,13 +298,13 @@ function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, 
       <header>
         {logo && <img src={logo} alt="" width="32" height="32" />}
         <div>
-          <h3 id="provider-auth-title">Manage {label}</h3>
+          <h3 id="provider-auth-title">{ready ? 'Manage' : 'Connect'} {label}</h3>
           <p className="pa-state" data-ready={ready}>{ready ? account || 'Connected' : gcloudRefreshing ? 'Checking connection…' : isGoogleVertex && (gcloud?.authenticated || oauth?.configured) ? 'Project needed' : 'Not connected'}</p>
         </div>
         <button type="button" aria-label="Close provider connection dialog" disabled={saving} onClick={onClose}><XIcon size={17} /></button>
       </header>
       {hasApiKeyAuth && oauthSupported && <div className="pa-method" role="group" aria-label="Connection method">
-        <button type="button" disabled={busy} aria-pressed={!keyMode} onClick={() => selectMethod(false)}>Account</button>
+        <button type="button" disabled={busy} aria-pressed={!keyMode} onClick={() => selectMethod(false)}>Browser sign-in</button>
         <button type="button" disabled={busy} aria-pressed={keyMode} onClick={() => selectMethod(true)}>API key</button>
       </div>}
       {keyMode ? <form onSubmit={event => { event.preventDefault(); void handleSave() }}>
@@ -323,6 +323,7 @@ function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, 
 
         {oauth?.configured && oauthState.tone === 'rose' && <p role="alert">{oauthState.label}</p>}
         {oauthSupported && !oauthReady && <p>{oauthMissing[0] || 'Browser sign-in unavailable.'}</p>}
+        {oauthSupported && oauthReady && !ready && !oauthBusy && <p>Sign in through your browser, then return here to finish connecting.</p>}
         {oauthSupported && oauthReady && <button type="button" className={ready || projectOnly ? 'pa-secondary' : 'pa-primary'}
           title="Sign in in your browser." disabled={busy || !validProject} aria-busy={oauthBusy} onClick={handleOAuth}>
           {oauthBusy ? 'Waiting for sign-in…' : oauth?.configured ? 'Change login' : isGoogleProvider ? 'Continue with Google' : provider === 'openai' ? 'Continue with ChatGPT' : provider === 'anthropic' ? 'Continue with Claude' : `Continue with ${label}`}

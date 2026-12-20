@@ -33,7 +33,7 @@
   & .agent-card-media-wrap { grid-area: 1 / 1; }
   & .nuance-panel { grid-area: 1 / 2; }
 }
-.agent-card-shell:not([data-agent-display-mode="list"]) .nuance-session {
+:is(.agent-card-shell:not([data-agent-display-mode="list"]), .nuance-dock) .nuance-session {
   position: absolute;
   inset: 0;
   z-index: 25;
@@ -76,13 +76,13 @@
     color: var(--glass-accent) !important;
     font: 500 11px/1.4 var(--font-body) !important;
   }
-  .agent-card-shell:not([data-agent-display-mode="list"]) .nuance-stage + .nuance-panel {
+  :is(.agent-card-shell:not([data-agent-display-mode="list"]), .nuance-dock) .nuance-stage + .nuance-panel {
     flex: 0 0 min(79%, 274px);
     min-height: 0;
     background-color: #1b2023 !important;
     &[data-phase=live] { flex-basis: min(70%, 252px); }
   }
-  .agent-card-shell .nuance-panel {
+  :is(.agent-card-shell, .nuance-dock) .nuance-panel {
     pointer-events: auto;
     display: flex;
     flex-direction: column;
@@ -288,19 +288,67 @@
     .nuance-panel .nuance-header { padding-block: 3px 5px !important; }
     .nuance-panel .nuance-footer { padding-block: 3px 5px !important; }
     .nuance-panel .nuance-body { padding-top: 4px !important; margin-bottom: 5px !important; gap: 5px !important; }
-    .agent-card-shell .nuance-panel .au-setting { min-height: 31px !important; padding-block: 0 !important; }
+    :is(.agent-card-shell, .nuance-dock) .nuance-panel .au-setting { min-height: 31px !important; padding-block: 0 !important; }
     .nuance-panel .nuance-send { padding: 2px !important; margin-inline: 8px !important; }
   }
   @container (max-width: 220px) {
-    .agent-card-shell .nuance-panel[data-phase=live] .nuance-header {
+    :is(.agent-card-shell, .nuance-dock) .nuance-panel[data-phase=live] .nuance-header {
       padding-inline: 7px 4px !important;
       gap: 2px !important;
       & button { width: 26px !important; min-height: 28px !important; }
     }
-    .agent-card-shell .nuance-panel .nuance-team > summary { font-size: 12px !important; gap: 4px !important; }
+    :is(.agent-card-shell, .nuance-dock) .nuance-panel .nuance-team > summary { font-size: 12px !important; gap: 4px !important; }
   }
   @container (max-width: 264px) {
     .nuance-panel .nuance-team > summary svg:first-child { display: none !important; }
     .nuance-panel .nuance-team > summary { white-space: nowrap; }
+  }
+}
+
+.nuance-anchor { display: contents; }
+.nuance-dock:empty, .nuance-dock:has(.nuance-session:empty) { display: none; }
+.nuance-dock {
+  position: fixed;
+  z-index: 65;
+  top: 64px;
+  right: 16px;
+  width: min(324px, calc(100vw - 32px));
+  height: min(460px, calc(100dvh - 100px));
+  border: 1px solid var(--glass-edge);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 12px 46px #0005;
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+}
+.nuance-dock:has([data-compact=true]) { height: 48px; }
+.nuance-dock:has([data-compact=true]) .nuance-stage,
+.nuance-dock [data-compact=true] :is(.nuance-body, .nuance-send, .nuance-footer),
+.nuance-dock [data-compact=true] .nuance-header small,
+.agent-card-shell .nuance-minimize { display: none !important; }
+
+@layer automnia-glass {
+  .agent-card-shell .nuance-panel .nuance-header :is(.nuance-minimize, .nuance-move) { display: none !important; }
+  .nuance-dock {
+    border-radius: 18px !important;
+    &:has([data-side=left]) { left: max(16px, min(88px, 100vw - 340px)); right: auto; }
+    & .nuance-header .nuance-identity { flex-wrap: nowrap !important; position: relative; }
+    & .nuance-panel .nuance-header .nuance-identity .nuance-move {
+      position: absolute; inset: 0; width: 100% !important; background: transparent !important;
+      cursor: ew-resize;
+    }
+    & .nuance-identity:has(.nuance-move:hover) strong { color: var(--glass-accent) !important; }
+    & .nuance-identity strong { font-size: 13px !important; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    & .nuance-identity span { font-size: 0 !important; }
+    & .nuance-panel[data-compact=true] :is(.nuance-send, .nuance-body, .nuance-footer, .nuance-header small) { display: none !important; }
+    & .nuance-panel[data-compact=true] .nuance-header { padding-block: 6px !important; min-height: 46px; }
+  }
+}
+
+@layer automnia-glass {
+  @media (max-width: 760px) {
+    .app-bg:has(.nuance-dock .nuance-session) .dy-chat-transcript {
+      margin-block-start: 54px !important;
+    }
   }
 }

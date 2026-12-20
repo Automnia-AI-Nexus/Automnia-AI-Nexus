@@ -22,7 +22,6 @@ import { AGENT_TOOL_ACCESS_OPTIONS, saveAgentToolAccess } from '../../api/agentT
 import { clawHubInstallConfirmationPrompt, parseClawHubInstallConfirmation } from '../../utils/clawHubInstallConfirmation'
 import type { AgentEditorTab } from '../../store/nexusUiState'
 import {
-  authKindForProvider,
   authLabelForProvider,
   effectiveAuthStatusForProvider,
   fetchProviderAuthStatuses,
@@ -81,7 +80,7 @@ type AgentConfigPatch = {
 type AgentConfigDirtySection = 'profile'|'model'|'runtime'|'heartbeat'|'policy'
 type ApplyAgentConfigOptions = { skipDirty?: boolean }
 type PolicyDraft = { allow:string; deny:string }
-type EditorAutosavePhase = 'saved'|'saving'|'error'
+type EditorAutosavePhase = 'saved'|'saving'|'attention'|'error'
 type FolderListPayload = { base?:string; folders?:string[] }
 type FolderPickerSessionPayload = { sessionId?:string; status?:'pending'|'selected'|'cancelled'|'error'; path?:string|null; cancelled?:boolean; detail?:string }
 type AgentResourceListPayload = { files?:string[] }
@@ -200,7 +199,7 @@ interface ClawHubSkillResult {
   owner?: { handle?: string; displayName?: string; image?: string }
 }
 interface ClawHubSearchPayload { results?:ClawHubSkillResult[] }
-interface ClawHubInstallPayload { alreadyInstalled?:boolean; skill?:AgentSkillEntry; output?:string }
+interface ClawHubInstallPayload { quarantined?:string[]; alreadyInstalled?:boolean; skill?:AgentSkillEntry; output?:string }
 
 function clawHubSkillReference(skill: ClawHubSkillResult) {
   const registryReference = skill.install?.reference?.trim()
@@ -505,6 +504,13 @@ export function AgentEditorModal() {
   const workspaceSaveSeqRef = useRef(0)
   const folderLoadSeqRef = useRef(0)
   const skillsLoadSeqRef = useRef(0)
+  const skillSearch = useRef<AbortController | null>(null)
+  const skillContext = useRef(0)
+  useEffect(() => () => {
+    skillSearch.current?.abort()
+    skillContext.current++
+    skillsLoadSeqRef.current++
+  }, [editingAgentId, isOpen])
 
   const [sk,setSk] = useState(''); const [skFilter,setSkFilter] = useState<'all'|'enabled'|'disabled'>('all')
   const [installedSkills,setInstalledSkills] = useState<AgentSkillEntry[]>([])
@@ -792,8 +798,13 @@ export function AgentEditorModal() {
   }, [automniaCreditsOnlyRoute, entitlement.automniaFrontierAllowed, models, selectedModelIds])
   const providerForModel = (modelId:string)=>selectableModels.find((model)=>model.id===modelId)?.provider || (isOpenAiCodexSubscriptionModel(modelId) ? 'openai' : modelId.split('/')[0]||'')
   const authForProvider = (provider:string)=>effectiveAuthStatusForProvider(authProviders, provider)
-  const maybePromptProviderAuth = (modelId:string)=>{const status=authForProvider(providerForModel(modelId));if(status&&!status.configured)setAuthModalProvider(status)}
-  const closeProviderAuthModal = useCallback(()=>{setTab('model');setAuthModalProvider(null)},[])
+  const dismissedProvider = useRef('')
+  const maybePromptProviderAuth = (modelId:string)=>{dismissedProvider.current='';const status=authForProvider(providerForModel(modelId));if(status&&!status.configured)setAuthModalProvider(status)}
+  const closeProviderAuthModal = useCallback(()=>{
+    dismissedProvider.current = authModalProvider?.provider || ''
+    setTab('model')
+    setAuthModalProvider(null)
+  },[authModalProvider])
   const selectedPrimaryProviderForAuthRefresh = primary ? providerForModel(primary) : ''
   const selectedPrimaryAuthForRefresh = selectedPrimaryProviderForAuthRefresh ? authForProvider(selectedPrimaryProviderForAuthRefresh) : undefined
   const SvM = async (nextPrimary=primary,nextFallbacks=fallbacks) => {
@@ -809,11 +820,11 @@ export function AgentEditorModal() {
     }
     if (requestSeq!==modelSaveSeqRef.current) return
     if (providerStatus && !providerStatus.configured) {
-      const message=`Missing ${authLabelForProvider(providerStatus.provider, providerStatus)} ${authKindForProvider(providerStatus)}. Connect this provider to finish autosave.`
+      const message=`Connect ${authLabelForProvider(providerStatus.provider, providerStatus)} to save this model.`
       setMsStatus(message)
-      setAutosavePhase('error')
+      setAutosavePhase('attention')
       setAutosaveMessage(message)
-      setAuthModalProvider(providerStatus)
+      if (dismissedProvider.current !== providerStatus.provider) setAuthModalProvider(providerStatus)
       return
     }
     const previousSave=modelSaveInFlightRef.current
@@ -1423,33 +1434,42 @@ export function AgentEditorModal() {
   },[])
 
   const SearchClawHub = useCallback(async ()=>{
+    if (skillSearch.current) return
     const q = clawHubQuery.trim()
     if(!q){setClawHubError('Enter a ClawHub search term.');return}
+    const controller = new AbortController()
+    skillSearch.current = controller
     setClawHubSearching(true);setClawHubError('');setClawHubStatus('')
     try {
-      const result = await apiRequest<ClawHubSearchPayload>(`/api/skills/clawhub/search?q=${encodeURIComponent(q)}&limit=8`, { timeoutMs: 90_000 })
+      const result = await apiRequest<ClawHubSearchPayload>(`/api/skills/clawhub/search?q=${encodeURIComponent(q)}&limit=8`, { timeoutMs: 90_000, signal: controller.signal })
+      if (controller.signal.aborted) return
       if(!result.ok){setClawHubError(apiErrorMessage(result.error));return}
       const d = result.data
       setClawHubResults(d.results||[])
       setClawHubStatus((d.results||[]).length?`Found ${(d.results||[]).length} skills.`:'No ClawHub skills matched that search.')
     } catch(e) {
-      setClawHubError(`ClawHub search failed: ${String(e)}`)
+      if (!controller.signal.aborted) setClawHubError(`ClawHub search failed: ${String(e)}`)
     } finally {
-      setClawHubSearching(false)
+      if (skillSearch.current === controller) {
+        skillSearch.current = null
+        setClawHubSearching(false)
+      }
     }
   },[clawHubQuery])
 
   const InstallClawHub = useCallback(async (skill:ClawHubSkillResult)=>{
     if(!agent)return
+    const revision = skillContext.current
     const skillRef = clawHubSkillReference(skill)
     setClawHubInstalling(skillRef);setClawHubError('');setClawHubStatus('')
     try {
-      const installRequest = (confirmation?: { confirmationId: string }) => apiRequest<ClawHubInstallPayload>('/api/skills/clawhub/install',{method:'POST',timeoutMs:120_000,body:{
+      const installRequest = (confirmation?: { confirmationId: string }) => apiRequest<ClawHubInstallPayload>('/api/skills/clawhub/install',{method:'POST',timeoutMs:420_000,body:{
         skillRef,
         ...(skill.version ? { version: skill.version } : {}),
         ...(confirmation ? { confirmReview: true, confirmationId: confirmation.confirmationId } : {}),
       }})
       let result = await installRequest()
+      if (!result.ok && revision !== skillContext.current) return
       if(!result.ok && result.error.code === 'skill_install_confirmation_required'){
         const confirmation = parseClawHubInstallConfirmation(result.error.detail)
         if(!confirmation || !window.confirm(clawHubInstallConfirmationPrompt(confirmation))){
@@ -1458,13 +1478,15 @@ export function AgentEditorModal() {
         }
         result = await installRequest(confirmation)
       }
+      if (result.ok) skillsCache.clear()
+      if (revision !== skillContext.current) return
       if(!result.ok){setClawHubError(apiErrorMessage(result.error));return}
       const d = result.data
       setClawHubStatus(d.alreadyInstalled?`${skill.displayName||skill.slug} is already installed.`:`Installed ${d.skill?.name||skill.displayName||skill.slug} to the shared OpenClaw skills folder.`)
-      skillsCache.delete(agent.id)
+      if (d.quarantined?.length) setClawHubError('Integrity checks quarantined ' + d.quarantined.join(', ') + '. Review the skill library.')
       await LdSharedSkills(agent.id,true)
     } catch(e) {
-      setClawHubError(`ClawHub install failed: ${String(e)}`)
+      if (revision === skillContext.current) setClawHubError(`ClawHub install failed: ${String(e)}`)
     } finally {
       setClawHubInstalling('')
     }
@@ -1472,14 +1494,16 @@ export function AgentEditorModal() {
 
   const UpdateClawHub = useCallback(async (skill:ClawHubSkillResult)=>{
     if(!agent)return
+    const revision = skillContext.current
     const skillRef = clawHubSkillReference(skill)
     setClawHubUpdating(skillRef);setClawHubError('');setClawHubStatus('')
     try {
-      const updateRequest = (confirmation?: { confirmationId: string }) => apiRequest<ClawHubInstallPayload>('/api/skills/clawhub/update',{method:'POST',timeoutMs:180_000,body:{
+      const updateRequest = (confirmation?: { confirmationId: string }) => apiRequest<ClawHubInstallPayload>('/api/skills/clawhub/update',{method:'POST',timeoutMs:240_000,body:{
         skillRef,
         ...(confirmation ? { confirmReview: true, confirmationId: confirmation.confirmationId } : {}),
       }})
       let result = await updateRequest()
+      if (!result.ok && revision !== skillContext.current) return
       if(!result.ok && result.error.code === 'skill_install_confirmation_required'){
         const confirmation = parseClawHubInstallConfirmation(result.error.detail)
         if(!confirmation || !window.confirm(clawHubInstallConfirmationPrompt(confirmation))){
@@ -1488,13 +1512,15 @@ export function AgentEditorModal() {
         }
         result = await updateRequest(confirmation)
       }
+      if (result.ok) skillsCache.clear()
+      if (revision !== skillContext.current) return
       if(!result.ok){setClawHubError(apiErrorMessage(result.error));return}
       const d = result.data
       setClawHubStatus(`Updated ${d.skill?.name||skill.displayName||skill.slug}.`)
-      skillsCache.delete(agent.id)
+      if (d.quarantined?.length) setClawHubError('Integrity checks quarantined ' + d.quarantined.join(', ') + '. Review the skill library.')
       await LdSharedSkills(agent.id,true)
     } catch(e) {
-      setClawHubError(`ClawHub update failed: ${String(e)}`)
+      if (revision === skillContext.current) setClawHubError(`ClawHub update failed: ${String(e)}`)
     } finally {
       setClawHubUpdating('')
     }
@@ -1716,10 +1742,18 @@ export function AgentEditorModal() {
     setInstalledSkills([])
     setClawHubStatus('')
     setClawHubError('')
+    skillSearch.current?.abort()
+    skillSearch.current=null
+    setClawHubSearching(false)
     setClawHubResults([])
     dirtyConfigSectionsRef.current.clear()
     pendingModelSaveRef.current=null
-    modelSaveSeqRef.current=0
+    if (modelSaveTimerRef.current) window.clearTimeout(modelSaveTimerRef.current)
+    modelSaveTimerRef.current = null
+    setMs(false)
+    dismissedProvider.current=''
+    setAuthModalProvider(null)
+    modelSaveSeqRef.current++
     modelSaveInFlightRef.current=null
     configLoadSeqRef.current += 1
     authRefreshKeyRef.current = ''
@@ -1961,7 +1995,7 @@ export function AgentEditorModal() {
                       <p className="text-[11px] font-extrabold text-emerald-100">Automnia</p>
                       <p className="mt-1 text-[9px] text-slate-400">{routePresentation.managedRouteDescription}</p>
                     </div>}
-                    <div className="rounded-xl border border-violet-400/15 bg-violet-400/[0.04] p-3">
+                    <div className="amp-effort rounded-xl border p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div>
                           <p className="text-[11px] font-extrabold text-violet-100">Reasoning effort</p>
@@ -2025,7 +2059,7 @@ export function AgentEditorModal() {
                       </div>
                     </div>
                     </details>
-                    {(msStatus||runtimeStoreStatusText) && <div data-editor-autosave="section" data-phase={(msStatus||runtimeStoreStatusText).toLowerCase().includes('fail')?'error':ms?'saving':'saved'} role={(msStatus||runtimeStoreStatusText).toLowerCase().includes('fail')?'alert':'status'} aria-live="polite">
+                    {(msStatus||runtimeStoreStatusText) && <div data-editor-autosave="section" data-phase={msStatus && msStatus === autosaveMessage && autosavePhase === 'attention' ? 'attention' : (msStatus||runtimeStoreStatusText).toLowerCase().includes('fail')?'error':ms?'saving':'saved'} role={(msStatus||runtimeStoreStatusText).toLowerCase().includes('fail')?'alert':'status'} aria-live="polite">
                       <i aria-hidden="true" /><span>{msStatus||runtimeStoreStatusText}</span>
                     </div>}
                   </div>
@@ -2238,11 +2272,19 @@ export function AgentEditorModal() {
                         <button type="button" onClick={()=>agent&&void LdSharedSkills(agent.id,true)} disabled={sharedSkillsLoading} className="shrink-0 whitespace-nowrap rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-slate-400 hover:border-white/20 hover:text-slate-200 disabled:opacity-40">Refresh</button>
                       </div>
                       <div className="mt-2 flex gap-1.5">
-                        <input type="text" aria-label="Search ClawHub" value={clawHubQuery} onChange={(e)=>setClawHubQuery(e.target.value)} onKeyDown={(e)=>{if(e.key==='Enter')void SearchClawHub()}} placeholder="Search ClawHub..." className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-400/40"/>
+                        <input type="text" aria-label="Search ClawHub" value={clawHubQuery} onChange={(e)=>{
+                          skillSearch.current?.abort()
+                          skillSearch.current=null
+                          setClawHubSearching(false)
+                          setClawHubResults([])
+                          setClawHubError('')
+                          setClawHubStatus('')
+                          setClawHubQuery(e.target.value)
+                        }} onKeyDown={(e)=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)void SearchClawHub()}} placeholder="Search ClawHub..." className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-emerald-400/40"/>
                         <button type="button" onClick={()=>void SearchClawHub()} disabled={clawHubSearching||!clawHubQuery.trim()} title="Search ClawHub for shared skills" className="shrink-0 whitespace-nowrap rounded-lg border border-emerald-400/25 bg-emerald-400/[0.08] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-emerald-200 hover:bg-emerald-400/[0.14] disabled:opacity-40">{clawHubSearching?'Searching':'Search'}</button>
                       </div>
                       {(clawHubStatus||clawHubError)&&(
-                        <p className={`mt-2 text-[9px] font-semibold ${clawHubError?'text-red-300':'text-emerald-300'}`}>{clawHubError||clawHubStatus}</p>
+                        <p role={clawHubError?'alert':'status'} className={`mt-2 text-[9px] font-semibold ${clawHubError?'text-red-300':'text-emerald-300'}`}>{clawHubError||clawHubStatus}</p>
                       )}
                       {clawHubResults.length>0&&(
                         <div className="mt-2 max-h-56 space-y-1.5 overflow-auto pr-1">
@@ -2261,9 +2303,9 @@ export function AgentEditorModal() {
                                     {(downloads||rating)&&<p className="mt-1 flex flex-wrap gap-x-2 font-mono text-[8px] text-slate-500">{rating&&<span title="ClawHub ratings">★ {rating}</span>}{downloads&&<span title="ClawHub downloads">↓ {downloads}</span>}</p>}
                                   </div>
                                   {installed?(
-                                    <button type="button" onClick={()=>void UpdateClawHub(result)} disabled={clawHubUpdating===skillRef} title={`Update ${result.displayName||result.slug}`} className="shrink-0 rounded-md border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-cyan-300 hover:bg-cyan-400/[0.12] disabled:opacity-40">{clawHubUpdating===skillRef?'Updating':'Update'}</button>
+                                    <button type="button" onClick={()=>void UpdateClawHub(result)} disabled={Boolean(clawHubInstalling || clawHubUpdating)} title={`Update ${result.displayName||result.slug}`} className="shrink-0 rounded-md border border-cyan-400/20 bg-cyan-400/[0.06] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-cyan-300 hover:bg-cyan-400/[0.12] disabled:opacity-40">{clawHubUpdating===skillRef?'Updating':'Update'}</button>
                                   ):(
-                                    <button type="button" onClick={()=>void InstallClawHub(result)} disabled={Boolean(clawHubInstalling)} title={`Install ${result.displayName||result.slug}`} className="shrink-0 rounded-md border border-emerald-400/25 bg-emerald-400/[0.08] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-emerald-200 hover:bg-emerald-400/[0.14] disabled:opacity-40">{clawHubInstalling===skillRef?'Installing':'Install'}</button>
+                                    <button type="button" onClick={()=>void InstallClawHub(result)} disabled={Boolean(clawHubInstalling || clawHubUpdating)} title={`Install ${result.displayName||result.slug}`} className="shrink-0 rounded-md border border-emerald-400/25 bg-emerald-400/[0.08] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-emerald-200 hover:bg-emerald-400/[0.14] disabled:opacity-40">{clawHubInstalling===skillRef?'Installing':'Install'}</button>
                                   )}
                                 </div>
                                 {result.summary&&<p className="mt-1.5 text-[9px] leading-snug text-slate-500">{compactText(result.summary)}</p>}
@@ -2340,7 +2382,7 @@ export function AgentEditorModal() {
             await LdAuth(true)
             void LdM(true)
             await retryPendingModelSave()
-            setMsStatus(`${authModalProvider.provider} key saved.`)
+            if (!pendingModelSaveRef.current) setMsStatus('API key saved.')
           }}
           onConnected={async(nextStatus)=>{
             upsertAuthProviderStatus(nextStatus)

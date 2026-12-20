@@ -119,7 +119,7 @@
   html body [data-editor-panel="model"] .agent-model-settings .amp-provider-chip { display: inline-flex !important; align-items: center !important; gap: 6px !important; min-height: 32px !important; padding: 6px 10px !important; border: 1px solid #38414b !important; border-radius: 3px !important; background: #252a2e !important; color: #b7c0ca !important; font-size: 11px !important; white-space: nowrap !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-provider-chip [data-provider-logo] { width: 18px !important; height: 18px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-provider-chip[aria-pressed="true"] { border-color: #7c9d96 !important; background: #2c3a3a !important; color: #eef7f3 !important; }
-  html body [data-editor-panel="model"] .amp-results { max-height: 310px !important; overflow-y: auto !important; overscroll-behavior: contain !important; scrollbar-gutter: stable !important; }
+  html body [data-editor-panel="model"] .amp-results { max-height: min(44dvh, 346px) !important; overflow-y: auto !important; overscroll-behavior: contain !important; scrollbar-gutter: stable !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-catalog-mode { display: flex !important; align-items: center !important; justify-content: space-between !important; flex-wrap: wrap !important; gap: 8px !important; margin-bottom: 8px !important; color: var(--text-muted) !important; font-size: 12px !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-results:focus-visible { outline: 2px solid var(--accent-primary) !important; outline-offset: 2px !important; }
   html body [data-editor-panel="model"] .agent-model-settings .amp-result {
@@ -146,5 +146,59 @@
     html body [data-editor-panel="model"] .agent-model-settings .amp-caption { margin-left: 0 !important; width: 100% !important; }
     html body [data-editor-panel="model"] .agent-model-settings .amp-selection { flex-wrap: wrap !important; }
     html body [data-editor-panel="model"] .agent-model-settings .amp-change { width: 100% !important; margin-top: 8px !important; }
+  }
+}
+
+@layer agent-settings {
+  html body [data-dui-modal="agent-editor"].agent-settings-refresh:has([data-editor-content]) {
+    & [data-editor-autosave][data-phase="attention"] { color: #e5c896 !important; }
+    & [data-editor-section-heading] { margin-bottom: 18px !important; padding-bottom: 15px !important; }
+    & [data-editor-section-heading] h3 { font: 600 1.125rem/1.35 var(--font-body) !important; letter-spacing: -.02em !important; }
+    & [data-editor-panel="model"] {
+      & .agent-model-settings { gap: 12px !important; }
+      & :is(.amp-primary, .amp-backups, .amp-effort, [data-model-advanced][open] > div) {
+        background: var(--glass-field) !important;
+        color: var(--glass-ink) !important;
+        border: 1px solid var(--glass-divider) !important;
+        box-shadow: inset 0 1px rgb(255 255 255 / .025) !important;
+        border-radius: 14px !important;
+        padding: clamp(13px, 2vw, 18px) !important;
+      }
+      & .amp-primary { background: linear-gradient(115deg, rgb(146 213 195 / .09), var(--glass-field)) !important; }
+      & .amp-primary:has(> .amp-chooser) {
+        & > :is(.amp-row, .amp-connection-note) { display: none !important; }
+        & > .amp-chooser { margin-top: 0 !important; padding-top: 0 !important; border: 0 !important; }
+      }
+      & .amp-primary .amp-selection { margin-block: 13px 8px !important; gap: 12px !important; }
+      & .amp-selection .amp-model-name strong { font: 600 .94rem/1.35 var(--font-body) !important; overflow-wrap: anywhere !important; }
+      & :is(.amp-caption, .amp-model-name small, .amp-backups small) { font: 450 .75rem/1.4 var(--font-body) !important; color: var(--glass-muted) !important; }
+      & :is(.amp-change, .amp-provider-chip, .amp-filters button, .amp-search-row input, .amp-backup-body > button) {
+        border-radius: 9px !important; background: var(--glass-field) !important; border: 1px solid var(--glass-divider) !important;
+        min-height: 32px !important; box-shadow: none !important;
+      }
+      & .amp-provider-chips { flex-wrap: wrap !important; gap: 6px !important; }
+      & .amp-provider-chip { display: inline-flex !important; align-items: center !important; gap: 6px !important; }
+      & .amp-provider-chip [data-provider-logo] img { width: 16px !important; height: 16px !important; padding: 1px !important; }
+      & :is(.amp-change, .amp-backup-body > button) { padding: 6px 12px !important; font-size: .78rem !important; }
+      & .amp-secondary-actions { flex-wrap: wrap !important; gap: 6px 14px !important; }
+      & .amp-secondary-actions button { background: transparent !important; color: var(--glass-accent) !important; min-height: 28px !important; }
+      & :is(.amp-result, [data-editor-preset]) { border-radius: 9px !important; background: transparent !important; border-color: transparent !important; }
+      & .amp-effort .grid { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; }
+      & .amp-effort [data-editor-preset] {
+        flex: 1 0 68px !important; min-height: 34px !important; padding: 6px !important;
+        background: var(--glass-field) !important; box-shadow: none !important;
+        font: 500 .76rem/1.35 var(--font-body) !important; text-transform: none !important;
+      }
+      & button:hover:enabled { background: var(--glass-hover) !important; }
+      & :is(.amp-provider-chip, .amp-filters button, .amp-result, .dy-agent-editor-preset)[aria-pressed="true"] {
+        color: var(--glass-accent) !important; background: rgb(143 220 198 / .14) !important; border-color: rgb(154 221 204 / .38) !important;
+      }
+      & :is(input,button,summary):focus-visible { outline: 2px solid var(--glass-accent) !important; outline-offset: 2px !important; }
+      @media (max-width: 540px) {
+        & .amp-caption { display: none !important; }
+        & .amp-primary .amp-selection { gap: 6px 10px !important; }
+        & .amp-change { margin-top: 2px !important; }
+      }
+    }
   }
 }

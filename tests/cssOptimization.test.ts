@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readdirSync, readFileSync } from 'node:fs'
 import postcss from 'postcss'
-import { dedupeCssDeclarations, groupThemeRules } from '../scripts/cssOptimization'
+import { dedupeCssDeclarations, groupThemeRules, retiredThemeClasses } from '../scripts/cssOptimization'
 
 const optimize = (css: string) => postcss([dedupeCssDeclarations()]).process(css, { from: undefined }).css
 
@@ -46,4 +47,14 @@ test('keeps mixed selector lists, nested rules and media conditions isolated', (
   const mixed = base + ' .a,.outside{color:red}' + base + ' .b{&:hover{color:blue}}'
   assert.equal(group(mixed), mixed)
   assert.equal(group('@media screen{' + base + ' .a{color:red}}'), '@media screen{' + base + '{& .a{color:red}}}')
+})
+
+test('production CSS pruning never targets a class used by a renderer component', () => {
+  const names = new Set(retiredThemeClasses)
+  for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+    if (!/\.[jt]sx?$/.test(file)) continue
+    for (const token of readFileSync('src/' + file, 'utf8').match(/(?:dui|dy)-[\w-]+/g) ?? []) {
+      assert.ok(!names.has(token), `Remove ${token} from retiredThemeClasses before using it in ${file}`)
+    }
+  }
 })

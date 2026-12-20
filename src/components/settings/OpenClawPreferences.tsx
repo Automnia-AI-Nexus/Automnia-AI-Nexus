@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 
-type Value = number | boolean | null
-type Field = { path: string; group: string; label: string; min?: number; max?: number; value: Value }
+type Value = string | number | boolean | null
+type Field = { options?: Record<string, string>; hint?: string; path: string; group: string; label: string; min?: number; max?: number; value: Value }
 type Snapshot = { hash: string; fields: Field[] }
 
 export function OpenClawPreferences() {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [changes, setChanges] = useState<Record<string, Value>>({})
+  const [category, setCategory] = useState('Subagents')
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -17,12 +18,22 @@ export function OpenClawPreferences() {
     setNotice('')
     try {
       const result = await apiRequest<Snapshot>('/api/openclaw/agent-preferences', {
-        cache: 'no-store', timeoutMs: 50_000,
+        cache: 'no-store', timeoutMs: save ? 85_000 : 35_000,
         ...(save ? { method: 'POST', body: { hash: snapshot?.hash, changes } } : {}),
       })
       if (!result.ok) {
         setNotice(apiErrorMessage(result.error))
         return
+      }
+      if (save) {
+        const unsaved = Object.entries(changes).filter(([path, value]) =>
+          value !== null && result.data.fields.find(field => field.path === path)?.value !== value)
+        if (unsaved.length) {
+          setSnapshot(result.data)
+          setChanges(Object.fromEntries(unsaved))
+          setNotice('The Gateway did not confirm every change. Review the remaining edits.')
+          return
+        }
       }
       setSnapshot(result.data)
       setChanges({})
@@ -41,16 +52,26 @@ export function OpenClawPreferences() {
     })
   }
   const filter = search.trim().toLowerCase()
-  const matches = snapshot?.fields.filter(field => !filter ||
-    [field.group, field.label, field.path].some(text => text.toLowerCase().includes(filter)) || Object.hasOwn(changes, field.path))
+  const categories = [...new Set(snapshot?.fields.map(field => field.group))]
+  const matches = snapshot?.fields.filter(field => Object.hasOwn(changes, field.path) || (filter
+    ? [field.group, field.label, field.path, field.hint || '', ...Object.values(field.options ?? {})].some(text => text.toLowerCase().includes(filter))
+    : !category || !categories.includes(category) || category === field.group))
   const count = Object.keys(changes).length
   return <details className="dy-openclaw-preferences" onToggle={event => {
     if (event.currentTarget.open && !snapshot && !busy) void load()
   }}>
-    <summary>Agent runs, tools and memory</summary>
+    <summary>Agent runs, tools, skills, schedules and memory</summary>
     <form onSubmit={event => { event.preventDefault(); if (!busy && count) void load(true) }}>
-      {snapshot && <input type="search" aria-label="Filter preferences" placeholder="Find a setting…" value={search}
-        onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />}
+      {snapshot && <div className="dy-preference-filter">
+        <select aria-label="Preference group" value={filter ? '' : category}
+          onChange={event => { setCategory(event.target.value); setSearch('') }}>
+          <option value="">All groups</option>
+          {categories.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+        <input type="search" aria-label="Filter preferences" placeholder="Search all Gateway settings…" value={search}
+          onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault() }} />
+      </div>}
+      {count > 0 && <small>Edited settings stay visible until you save or discard them.</small>}
       {matches?.length === 0 && <p>No matching settings.</p>}
       {[...new Set(matches?.map(field => field.group))].map(group =>
         <fieldset key={group} disabled={busy}>
@@ -58,7 +79,13 @@ export function OpenClawPreferences() {
           {matches?.filter(field => field.group === group).map(field => {
             const value = Object.hasOwn(changes, field.path) ? changes[field.path] : field.value
             return <label key={field.path} title={field.path} data-changed={Object.hasOwn(changes, field.path)}>{field.label}
-              {field.min === undefined
+              {field.hint && <small>{field.hint}</small>}
+              {field.options
+                ? <select aria-label={field.label} value={String(value)} onChange={event => change(field, event.target.value === 'null' ? null : event.target.value)}>
+                  <option value="null">Default</option>
+                  {Object.entries(field.options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+                </select>
+                : field.min === undefined
                 ? <select value={String(value)} onChange={event => change(field, event.target.value === 'null' ? null : event.target.value === 'true')}>
                   <option value="null">Default</option><option value="true">On</option><option value="false">Off</option>
                 </select>
@@ -70,7 +97,7 @@ export function OpenClawPreferences() {
       <div className="dui-settings-actions">
         <button type="submit" className="is-primary" disabled={busy || !count}>Save Gateway preferences{count ? ' (' + count + ')' : ''}</button>
         {count > 0 && <button type="button" disabled={busy} onClick={() => { setChanges({}); setNotice('') }}>Discard</button>}
-        <button type="button" disabled={busy} onClick={() => void load()}>Reload</button>
+        <button type="button" disabled={busy || !!count} title={count ? 'Discard edits before reloading' : undefined} onClick={() => void load()}>Reload</button>
       </div>
       <div role="status">{busy ? 'Connecting to Gateway…' : notice}</div>
     </form>

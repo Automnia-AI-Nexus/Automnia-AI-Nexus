@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { parseAst } from 'vite'
 
 const root = process.cwd()
 const distDir = path.resolve(root, process.env.AUTOMNIA_BUNDLE_DIR || 'dist')
@@ -32,7 +33,32 @@ const deferredPdfAssets = allAssets.filter((filePath) => /^(?:pdf|PdfPreview|pdf
 if (!deferredPdfAssets.some((filePath) => /^pdf\.worker\.min-/.test(path.basename(filePath))) || !deferredPdfAssets.some((filePath) => /^pdf-/.test(path.basename(filePath)))) {
   throw new Error('Production bundle is missing the deferred PDF renderer or worker.')
 }
-const interactiveJs = allJs.filter((filePath) => !deferredSpeechJs.includes(filePath) && !deferredPdfAssets.includes(filePath))
+// LiveKit and React Flow ship with the desktop app, but only the live call
+// and dependency diagram load them. Require real dynamic imports and reject a
+// static dependency or HTML preload before giving them individual budgets.
+function onDemandChunk(pattern) {
+  const files = allJs.filter(file => pattern.test(path.basename(file)))
+  if (files.length !== 1) throw new Error(`Expected one on-demand bundle matching ${pattern}`)
+  const name = path.basename(files[0])
+  if (html.includes(name)) throw new Error(`Unexpected preload of ${name}`)
+  let dynamic = false
+  for (const file of allJs) {
+    const code = fs.readFileSync(file, 'utf8')
+    if (!code.includes(name)) continue
+    for (const statement of parseAst(code).body) {
+      if (statement.source?.value?.endsWith('/' + name)) {
+        throw new Error(`Static dependency on ${name} in ${path.basename(file)}`)
+      }
+    }
+    if (['"', "'", '`'].some(quote => code.includes(`import(${quote}./${name}${quote})`))) dynamic = true
+  }
+  if (!dynamic) throw new Error(`Missing dynamic import of ${name}`)
+  return files
+}
+const liveJs = onDemandChunk(/^live-[^.]+\.js$/)
+const graphJs = onDemandChunk(/^WorkboardDependencyGraph-[^.]+\.js$/)
+const deferred = new Set([...deferredSpeechJs, ...deferredPdfAssets, ...liveJs, ...graphJs])
+const interactiveJs = allJs.filter(file => !deferred.has(file))
 const entryJs = scriptUrls.map(assetPath)
 const entryCss = styleUrls.map(assetPath)
 
@@ -52,6 +78,10 @@ const metrics = {
   totalCssGzipBytes: sum(allCss, gzipBytes),
   totalJsBytes: sum(interactiveJs, rawBytes),
   totalJsGzipBytes: sum(interactiveJs, gzipBytes),
+  liveJsBytes: sum(liveJs, rawBytes),
+  liveJsGzipBytes: sum(liveJs, gzipBytes),
+  graphJsBytes: sum(graphJs, rawBytes),
+  graphJsGzipBytes: sum(graphJs, gzipBytes),
   deferredSpeechJsBytes: sum(deferredSpeechJs, rawBytes),
   deferredSpeechJsGzipBytes: sum(deferredSpeechJs, gzipBytes),
   deferredPdfBytes: sum(deferredPdfAssets, rawBytes),
@@ -74,10 +104,14 @@ const budgets = {
   // stylesheet, so lazy panels remain bounded as the product grows.
   totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_350_000),
   totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 300_000),
-  // Keep the non-PDF interactive chunks bounded separately from entry and
-  // on-demand renderer limits.
+  // Keep the interactive chunks bounded separately from the entry and
+  // individually capped on-demand libraries.
   totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_250_000),
   totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 700_000),
+  liveJsBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_BYTES', 595_000),
+  liveJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_GZIP_BYTES', 158_000),
+  graphJsBytes: numberEnv('AUTOMNIA_BUDGET_GRAPH_JS_BYTES', 250_000),
+  graphJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_GRAPH_JS_GZIP_BYTES', 86_000),
   deferredSpeechJsBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_BYTES', 565_000),
   deferredSpeechJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_SPEECH_JS_GZIP_BYTES', 166_000),
   deferredPdfBytes: numberEnv('AUTOMNIA_BUDGET_DEFERRED_PDF_BYTES', 1_800_000),
@@ -95,6 +129,8 @@ console.log(JSON.stringify({
   entryScripts: scriptUrls,
   entryStyles: styleUrls,
   totalStylesheets: allCss.length,
+  packagedJsBytes: sum(allJs, rawBytes),
+  packagedJsGzipBytes: sum(allJs, gzipBytes),
   deferredSpeechScripts: deferredSpeechJs.map((filePath) => `/${path.relative(distDir, filePath)}`),
   deferredPdfAssets: deferredPdfAssets.map((filePath) => `/${path.relative(distDir, filePath)}`),
   metrics,

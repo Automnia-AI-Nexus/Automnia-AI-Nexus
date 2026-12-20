@@ -869,3 +869,73 @@ test('Agent Chat command prefixes cannot bypass assignment validation', async ()
   assert.equal(rows.length, 0)
   team.close()
 })
+
+test('queued speech and streaming messages do not transfer to a replacement agent', () => {
+  const { team, rows, view, update, reports } = fixture()
+  team.start()
+  rows.push(row('elena', { streaming: false, response: 'prior answer' }), row('elena'))
+  update()
+  assert.equal(team.isCurrent(reports[0]), true)
+  const agents = view.store.getState().agents
+  agents.splice(agents.findIndex(a => a.id === 'elena'), 1)
+  update()
+  agents.push({ id: 'elena', name: 'Replacement', className: 'Other' })
+  Object.assign(rows[1], { streaming: false, response: 'old answer' })
+  update()
+  assert.equal(team.isCurrent(reports[0]), false)
+  assert.equal(reports.length, 1)
+  team.close()
+})
+
+test('successful transport without text does not invent an answer or prevent a retry', async () => {
+  const { team, rows, update, assign, reports } = fixture()
+  team.start()
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, response: '   ' })
+  update()
+  assert.equal(reports[0].state, 'No text reply')
+  await assign('elena')
+  assert.equal(rows.length, 2)
+  team.close()
+})
+
+test('status-only lookups consume the same pending report without announcing it twice', async () => {
+  const { team, rows, view, update, assign, reports } = fixture()
+  view.share = false
+  team.start()
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, response: 'Confidential' })
+  update()
+  assert.equal(await team.run('get_task_status', '{"agent":"elena"}'), reports[0])
+  assert.equal(reports[0].result, undefined)
+  team.close()
+})
+
+test('ambiguous worker name and normalized ID require an exact ID', async () => {
+  const { team, rows, view, assign } = fixture()
+  view.store.getState().agents[1].name = 'Alice'
+  view.store.getState().agents[2].name = 'Elena'
+  team.start()
+  await assign('Elena')
+  assert.equal(rows.length, 0)
+  await assign('elena')
+  assert.equal(rows[0].agentId, 'elena')
+  team.close()
+})
+
+test('an in-flight schedule cannot publish progress as a replacement worker', async () => {
+  const { team, view, update } = fixture()
+  const done = Promise.withResolvers<boolean>()
+  view.schedule = () => done.promise
+  team.start()
+  const pending = team.run('schedule_task', JSON.stringify({agent: 'elena', task: 'Quarterly report', schedule: '0 9 * * 1'}))
+  await delay(0)
+  const agents = view.store.getState().agents
+  agents.splice(agents.findIndex(a => a.id === 'elena'), 1)
+  update()
+  agents.push({ id: 'elena', name: 'New', className: 'Other' })
+  done.resolve(true)
+  await pending
+  assert.doesNotMatch(JSON.stringify(await team.run('get_task_status', '{}')), /Scheduled/)
+  team.close()
+})

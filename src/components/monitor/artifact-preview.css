@@ -44,3 +44,35 @@
 .hljs-number, .hljs-symbol, .hljs-variable { color: #f2c889; }
 .hljs-title, .hljs-function, .hljs-built_in { color: #9bd6f2; }
 .hljs-deletion { color: #ffaaa0; }
+
+@layer automnia-glass {
+  html body :is(.dy-artifact-editor-action, .dy-artifact-preview__toolbar) > button {
+    font: 500 .75rem/1.35 var(--font-body) !important;
+    color: var(--glass-muted) !important;
+    border: 1px solid var(--glass-divider) !important;
+    background: var(--glass-field) !important;
+    border-radius: 7px !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    min-height: 26px !important;
+    padding: 4px 8px !important;
+    flex-shrink: 0;
+    &:hover:enabled { color: var(--glass-accent) !important; background: var(--glass-hover) !important; }
+  }
+  .dy-artifact-editor-action { flex-wrap: wrap; max-width: 100%; overflow-wrap: anywhere; }
+  .dy-work-timeline--polished .dy-chat-response-details {
+    margin-block: 8px !important;
+    & > summary { color: var(--glass-muted) !important; font: 500 .75rem/1.5 var(--font-body) !important; cursor: pointer; }
+    & > summary span { display: inline-block; margin-left: 3px; }
+    &[open] > summary span { transform: rotate(90deg); }
+    & .dy-command-message-meta { flex-wrap: wrap !important; gap: 6px 12px !important; }
+    & .dy-command-message-chip :is(span,strong) { font: 450 .72rem/1.45 var(--font-body) !important; color: var(--glass-muted) !important; }
+  }
+  @media (max-width: 540px) {
+    .dy-work-timeline--polished:not(.dy-work-timeline--live) > .dy-work-timeline__heading {
+      grid-template-columns: 15px minmax(0, 1fr) auto 12px !important;
+      grid-template-areas: "signal current metrics caret" !important;
+      column-gap: 6px !important;
+    }
+  }
+}

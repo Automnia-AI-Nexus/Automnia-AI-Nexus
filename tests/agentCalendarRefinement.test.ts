@@ -57,8 +57,19 @@ test('monthly migration banner survives bad dates and clock corrections', () => 
 test('preference bounds and types apply to every allowlisted option', () => {
   const fields = readOpenClawPreferences({})
   assert.equal(new Set(fields.map(field => field.path)).size, fields.length)
-  assert.ok(fields.length >= 53)
-  for (const { path, min, max } of fields) {
+  assert.ok(fields.length >= 72)
+  for (const { path, min, max, options } of fields) {
+    if (options) {
+      for (const value of [...Object.keys(options), null]) {
+        const patch = buildOpenClawPreferencesPatch({ [path]: value })
+        assert.ok(patch)
+        assert.equal(readOpenClawPreferences(patch).find(field => field.path === path)?.value, value)
+      }
+      for (const value of ['__proto__', 'constructor', '', 'unknown', true, 1]) {
+        assert.equal(buildOpenClawPreferencesPatch({ [path]: value }), null)
+      }
+      continue
+    }
     for (const value of [min ?? false, max ?? true, null]) assert.ok(buildOpenClawPreferencesPatch({ [path]: value }))
     for (const value of min === undefined ? [0, 1] : [min - 1, max! + 1, true, min + .5]) {
       assert.equal(buildOpenClawPreferencesPatch({ [path]: value }), null)

@@ -108,10 +108,10 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
     </div>
     <div className="amp-row amp-filters" role="group" aria-label="Filter models">
       {(['all', 'favorites', 'recent'] as const).map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); resetResultsScroll(); if (value === 'all') setProviderFilter('all') }}>{value === 'all' ? 'All models' : value === 'favorites' ? 'Favorites' : 'Recent'}</button>)}
-      <span role="status">{loading && !groups.length ? 'Loading models…' : `${visible.length} models`}</span>
+      <span role="status">{loading && !groups.length ? 'Loading models…' : `${visible.length} model${visible.length === 1 ? '' : 's'}`}</span>
     </div>
     <div className="amp-provider-chips" role="group" aria-label="Filter by provider">
-      {groups.map(group => <button type="button" className="amp-provider-chip" key={group.key} aria-pressed={providerFilter === group.key} onClick={() => { setProviderFilter(group.key); resetResultsScroll() }}><ProviderLogo provider={group.key} label={group.label} />{group.label}</button>)}
+      {groups.map(group => <button type="button" className="amp-provider-chip" key={group.key} aria-pressed={providerFilter === group.key} onClick={() => { setProviderFilter(providerFilter === group.key ? 'all' : group.key); resetResultsScroll() }}><ProviderLogo provider={group.key} label={group.label} />{group.label}</button>)}
     </div>
     {visible.length > 100 && <div className="amp-catalog-mode"><span>{virtualized ? 'Showing models as you scroll.' : 'Showing all models.'}</span><button type="button" onClick={() => { setShowAll(!showAll); resetResultsScroll() }}>{showAll ? 'Use compact list' : 'Show all models'}</button></div>}
     <div ref={resultsRef} className="amp-results" role="region" aria-label="Available models" tabIndex={0}>
@@ -122,17 +122,17 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
         <span className="amp-result-state">{model.id === primaryId ? 'Current' : choosing === 'backup' ? 'Add' : 'Select'}</span>
       </button>)}
       {virtualized && paddingBottom > 0 && <div aria-hidden="true" style={{ height: paddingBottom }} />}
-      {!visible.length && <p className="amp-empty">{loading ? 'Loading models…' : query ? 'No matching models. Try a different name or provider.' : filter === 'favorites' ? 'No available favorites yet. Save your active model as a favorite to find it here.' : filter === 'recent' ? 'Models you choose will appear here.' : choosing === 'backup' ? 'All available models are already in use.' : 'No models available. Check your account access and provider connections.'}</p>}
+      {!visible.length && <p className="amp-empty">{loading ? 'Loading models…' : query ? 'No matching models. Try a different name or provider.' : filter === 'favorites' ? 'No available favorites yet. Save your active model as a favorite to find it here.' : filter === 'recent' ? 'Models you choose will appear here.' : choosing === 'backup' ? 'No more backups match this filter.' : 'No models available. Check your account access and provider connections.'}</p>}
     </div>
   </section>
 
   return <div ref={rootRef} className="agent-model-settings">
     <section className="amp-primary" aria-label="Active model">
-      <div className="amp-row"><h3>Active model</h3><span className="amp-caption">Used for your agent’s work</span></div>
+      <div className="amp-row"><h3>Active model</h3><span className="amp-caption">{backups.length ? `${backups.length} backup${backups.length === 1 ? '' : 's'}` : ''}</span></div>
       <div className="amp-row amp-selection">
         {selected && <ProviderLogo provider={providerKey} label={modelProviderLabel(providerKey)} size="md" />}
-        <div className="amp-model-name"><strong>{selected ? title(selected) : loading ? 'Loading models…' : 'Choose a model'}</strong><small>{selected ? selectedGroup?.label || modelProviderLabel(providerKey) : 'Browse models from your available providers.'}</small></div>
-        <button ref={changeRef} type="button" className="amp-change" disabled={busy} aria-expanded={choosing === 'primary'} aria-controls={choosing === 'primary' ? `${id}-chooser` : undefined} onClick={() => choosing === 'primary' ? close() : open('primary')}>{selected ? 'Change model' : 'Choose model'}</button>
+        <div className="amp-model-name"><strong>{selected ? title(selected) : loading ? 'Loading models…' : 'No model selected'}</strong><small>{selected ? selectedGroup?.label || modelProviderLabel(providerKey) : 'Select a provider and model to get started.'}</small></div>
+        <button ref={changeRef} type="button" className="amp-change" disabled={busy} aria-expanded={choosing === 'primary'} aria-controls={choosing === 'primary' ? `${id}-chooser` : undefined} onClick={() => choosing === 'primary' ? close() : open('primary')}>{selected ? 'Change model' : 'Browse models'}</button>
       </div>
       {selected && <div className="amp-row amp-secondary-actions">
         <button type="button" aria-pressed={favorite} disabled={busy} onClick={() => {

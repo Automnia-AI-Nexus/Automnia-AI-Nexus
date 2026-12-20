@@ -183,7 +183,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
   { id: 'missions', label: 'Missions', description: 'Defaults and collaboration', keywords: 'mission objective duration risk complexity collaboration evidence build test' },
-  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction' },
+  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'automated jobs cron scheduled schedule scheduler openclaw active running next run' },
   { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
@@ -1696,7 +1696,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     if (section === 'jobs') return (
       <div className="dui-settings-section" id="settings-section-jobs" role="tabpanel">
         <SectionHeader section="jobs" />
-        <SettingsCard title="Active and paused cron jobs" description="Edit existing OpenClaw schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
+        <SettingsCard title="Active and paused cron jobs" description="Edit or delete OpenClaw schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
           <SettingsAutomatedJobs />
         </SettingsCard>
       </div>
@@ -1711,6 +1711,13 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     'reset-all': { title: 'Reset all preferences?', text: 'Your agents, sign-ins, plugins, and files will stay in place.', action: 'Reset preferences' },
     'reset-runtime': { title: 'Restore agent defaults?', text: `This will restore the default work preferences for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}.`, action: 'Restore agent defaults' },
     'clear-workspace': { title: 'Clear team and responses?', text: 'This removes the active team and saved responses. Your agents will remain available.', action: 'Clear workspace' },
+  }
+
+  const chooseSection = (section: SettingsSectionId) => {
+    setActiveSection(section)
+    setSearchQuery('')
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    settingsRoot.current?.querySelector('.dui-settings-content')?.scrollTo?.({ top: 0, behavior: 'instant' })
   }
 
   const confirmPendingAction = () => {
@@ -1728,7 +1735,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <header className="dui-settings-topbar">
         <div><h2>Preferences</h2></div>
         <select className="dui-settings-compact-nav" aria-label="Settings category" value={normalizedSearch ? '' : activeSection}
-          onChange={event => { setActiveSection(event.target.value as SettingsSectionId); setSearchQuery('') }}>
+          onChange={event => chooseSection(event.target.value as SettingsSectionId)}>
           {normalizedSearch && <option value="" disabled>Search results</option>}
           {SETTINGS_SECTIONS.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
         </select>
@@ -1745,7 +1752,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <div className="dui-settings-layout">
         <nav className="dui-settings-nav" aria-label="Settings categories">
           {SETTINGS_SECTIONS.map((section) => (
-            <button key={section.id} type="button" aria-current={!normalizedSearch && activeSection === section.id ? 'page' : undefined} aria-controls={`settings-section-${section.id}`} data-settings-section={section.id} data-active={!normalizedSearch && activeSection === section.id ? 'true' : 'false'} onClick={() => { setActiveSection(section.id); setSearchQuery('') }}>
+            <button key={section.id} type="button" aria-current={!normalizedSearch && activeSection === section.id ? 'page' : undefined} aria-controls={`settings-section-${section.id}`} data-settings-section={section.id} data-active={!normalizedSearch && activeSection === section.id ? 'true' : 'false'} onClick={() => chooseSection(section.id)}>
               <span aria-hidden="true"><SettingsGlyph name={section.id} /></span>
               <div><strong>{section.label}</strong></div>
               <b aria-hidden="true">›</b>

@@ -265,3 +265,23 @@ html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list > [data-moni
 .gw-work-trail summary::after { content: '›'; margin-left: auto; color: var(--gw-muted); }
 .gw-work-trail[open] summary::after { transform: rotate(90deg); }
 .gw-work-trail ol { padding-inline-start: 1.25rem; margin: .25rem 0; font-size: .75rem; color: var(--gw-muted); overflow-wrap: anywhere; list-style-type: decimal; }
+
+@layer automnia-glass {
+  .gw-job__footer, .gw-job__actions, .dui-settings-job__head { flex-wrap: wrap; }
+  .dui-settings-job__head > div { flex: 1 1 9rem; }
+  .gw-job__actions button.gw-job-action, button.cron-trash {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent !important; border: 1px solid transparent !important; border-radius: 9px !important;
+    color: var(--glass-muted) !important; padding: 5px !important; min-width: 30px; min-height: 30px;
+    &:hover:enabled { background: var(--glass-hover) !important; color: var(--glass-accent) !important; }
+    &.cron-trash:hover:enabled { color: #f1d16f !important; }
+  }
+  .cron-delete-dialog {
+    width: min(92vw, 390px);
+    & p { overflow-wrap: anywhere; font-size: .84rem !important; line-height: 1.5; }
+    & p + p { margin-top: 8px; color: var(--glass-muted); }
+    & footer button { background: var(--glass-field) !important; color: var(--glass-ink) !important; padding: 8px 14px !important; border-radius: 10px !important; }
+    & footer button:last-child { background: rgb(239 192 115 / .13) !important; color: #f5d087 !important; }
+  }
+  .dui-settings-job__head b:is([data-state=failed], [data-state=error]) { color: #f1d16f !important; background: rgb(244 208 112 / .07) !important; border-color: rgb(244 208 112 / .23) !important; }
+}

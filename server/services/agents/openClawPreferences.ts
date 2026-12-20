@@ -1,10 +1,52 @@
-type Preference = { group: string; path: string; label: string; min?: number; max?: number }
+import { AUTOMNIA_COMPACTION_KEEP_RECENT_TOKENS } from '../gateway/compactionPolicy'
+
+type Preference = { options?: Record<string, string>; hint?: string; group: string; path: string; label: string; min?: number; max?: number }
 
 function group(name: string, prefix: string, fields: [string, string, number?, number?][]): Preference[] {
   return fields.map(([key, label, min, max]) => ({ group: name, path: prefix + '.' + key, label, min, max }))
 }
 
-const preferences = [
+function choice(group: string, path: string, label: string, options: Record<string, string>, hint?: string): Preference {
+  return { group, path, label, options, hint }
+}
+
+const preferences: Preference[] = [
+  choice('Subagents', 'agents.defaults.subagents.delegationMode', 'When to delegate',
+    { suggest: 'Suggest delegation', prefer: 'Prefer delegation' }, 'Guides the model. Agent permissions still apply.'),
+  ...group('Subagents', 'agents.defaults.subagents', [
+    ['requireAgentId', 'Require an explicit target for native delegation'],
+    ['announceTimeoutMs', 'Result announcement timeout (ms)', 1000, 600000],
+  ]),
+  choice('Context', 'agents.defaults.imageQuality', 'Image detail',
+    { auto: 'Automatic', efficient: 'Efficient', balanced: 'Balanced', high: 'High' }, 'Higher detail can use more tokens.'),
+  choice('Summaries', 'agents.defaults.compaction.mode', 'Summary strategy',
+    { default: 'Standard', safeguard: 'Safeguard' }, 'Use Safeguard to support quality checks.'),
+  choice('Summaries', 'agents.defaults.compaction.identifierPolicy', 'Keep exact identifiers',
+    { strict: 'Strict', off: 'Off' }, 'Preserve paths, IDs and reference numbers in summaries.'),
+  choice('Summaries', 'agents.defaults.compaction.postIndexSync', 'Index session memory after summaries',
+    { off: 'Off', async: 'In background', await: 'Wait for sync' }),
+  choice('Tool discovery', 'tools.toolSearch.mode', 'Tool catalog layout',
+    { tools: 'Search tools', directory: 'Directory' }, 'With Tool Search on, Directory shows a short list alongside search.'),
+  choice('Agent runs', 'agents.defaults.toolProgressDetail', 'Tool progress in supported clients',
+    { explain: 'Descriptions', raw: 'Raw details' }),
+  ...group('Agent runs', 'tools.exec', [
+    ['notifyOnExit', 'Wake the agent when a background command finishes'],
+    ['notifyOnExitEmptySuccess', 'Include successful commands with no output'],
+  ]),
+  ...group('Schedules', 'cron', [
+    ['skipMissedJobs', 'Skip missed recurring runs on startup'],
+    ['failureAlert.enabled', 'Send failure alerts to configured destinations'],
+  ]),
+  ...group('Skills', 'skills', [
+    ['load.watch', 'Watch local skills for changes'],
+    ['limits.maxSkillsInPrompt', 'Skills shown to the model', 0, 1000],
+    ['limits.maxSkillsPromptChars', 'Skill instructions budget (characters)', 0, 500000],
+  ]),
+  choice('Skills', 'skills.install.nodeManager', 'Node package manager for skill dependencies',
+    { npm: 'npm', pnpm: 'pnpm', yarn: 'Yarn', bun: 'Bun' }, 'Choose a command available to the Gateway.'),
+  ...group('Attachments', 'attachments', [
+    ['ttlHours', 'Retain temporary attachments (hours)', 1, 168],
+  ]),
   ...group('Browser', 'browser', [
     ['enabled', 'Browser control'],
     ['headless', 'Run managed browser in the background'],
@@ -18,6 +60,7 @@ const preferences = [
   ]),
   ...group('Page reading', 'tools.web.fetch', [
     ['enabled', 'Fetch web pages'],
+    ['readability', 'Extract the main article with Readability'],
     ['maxChars', 'Characters per page', 100, 1000000],
     ['maxCharsCap', 'Maximum requested characters', 100, 1000000],
     ['timeoutSeconds', 'Fetch timeout (seconds)', 1, 300],
@@ -31,7 +74,7 @@ const preferences = [
   ]),
   ...group('Long conversations', 'agents.defaults.compaction', [
     ['timeoutSeconds', 'Summary timeout (seconds)', 10, 3600],
-    ['keepRecentTokens', 'Recent tokens kept verbatim', 100, 500000],
+    ['keepRecentTokens', 'Recent tokens kept verbatim', 100, AUTOMNIA_COMPACTION_KEEP_RECENT_TOKENS],
     ['notifyUser', 'Show compaction updates'],
     ['memoryFlush.enabled', 'Save memories before compaction'],
   ]),
@@ -99,18 +142,21 @@ export function readOpenClawPreferences(config: unknown) {
     const value = field.path.split('.').reduce<unknown>((current, key) =>
       typeof current === 'boolean' && key === 'enabled' ? current :
       current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined, config)
-    return { ...field, value: typeof value === 'boolean' || typeof value === 'number' ? value : null }
+    return { ...field, value: typeof value === 'boolean' || typeof value === 'number' ||
+      (typeof value === 'string' && field.options && Object.hasOwn(field.options, value)) ? value : null }
   })
 }
 
-export function buildOpenClawPreferencesPatch(changes: Record<string, number | boolean | null>) {
+export function buildOpenClawPreferencesPatch(changes: Record<string, string | number | boolean | null>) {
   const patch: Record<string, unknown> = {}
   if (!Object.keys(changes).length) return null
   for (const [path, value] of Object.entries(changes)) {
     const field = preferences.find(option => option.path === path)
     if (!field) return null
     if (value !== null) {
-      if (field.min === undefined || field.max === undefined) {
+      if (field.options) {
+        if (typeof value !== 'string' || !Object.hasOwn(field.options, value)) return null
+      } else if (field.min === undefined || field.max === undefined) {
         if (typeof value !== 'boolean') return null
       } else if (typeof value !== 'number' || !Number.isInteger(value) || value < field.min || value > field.max) return null
     }

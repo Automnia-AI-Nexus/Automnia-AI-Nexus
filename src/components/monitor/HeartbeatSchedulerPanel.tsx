@@ -1,3 +1,4 @@
+import { CronDeleteButton } from './CronDeleteButton'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest, type ApiRequestOptions } from '../../api/client'
 import { isShiftStartResponse, isShiftListResponse, isShiftBatchResponse } from '../../api/responseValidation'
@@ -294,9 +295,11 @@ export function HeartbeatSchedulerPanel() {
     setDefaults((prev) => ({ ...prev, ...patch }))
   }, [])
 
+  const listRevision = useRef(0)
   const refreshShifts = useCallback(async () => {
+    const revision = ++listRevision.current
     const payload = await schedulerApiData<{ shifts?: ShiftSummary[] }>('/api/shifts', { timeoutMs: 20_000 }, 'Failed to load cron shifts.')
-    setShifts(payload.shifts || [])
+    if (revision === listRevision.current) setShifts(payload.shifts || [])
   }, [])
 
   const loadDefaults = useCallback(async () => {
@@ -1216,6 +1219,10 @@ export function HeartbeatSchedulerPanel() {
                         Read-only OS crontab
                       </span>
                     )}
+                    <CronDeleteButton job={shift} disabled={busy} refresh={async () => {
+                      setShifts(current => current.filter(row => row.id !== shift.id))
+                      await refreshShifts().catch(() => setStatus('Schedule deleted. Refresh the list to check other jobs.'))
+                    }} />
                   </div>
                 </div>
                 <p>Agent: {shift.agent}</p>

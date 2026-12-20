@@ -1,3 +1,4 @@
+import { CronDeleteButton } from './CronDeleteButton'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { GraphIcon } from '@phosphor-icons/react/dist/csr/Graph'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
@@ -626,9 +627,10 @@ function DoctorPanel({
 
 const GATEWAY_CRON_PAGE_SIZE = 8
 
-const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit, onRun, busy, running }: {
+const CronJobCard = memo(function CronJobCard({ job, agentById, refresh, onPause, onEdit, onRun, busy, running }: {
   job: RuntimeCronJob
   agentById: Map<string, OpenClawAgent>
+  refresh: () => Promise<void>
   onPause: (job: RuntimeCronJob) => void
   onEdit: (job: RuntimeCronJob) => void
   onRun: (job: RuntimeCronJob) => void
@@ -670,6 +672,7 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, onPause, onEdit,
             {!paused && <IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} />}
             <IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} />
             {!paused && <IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} />}
+            <CronDeleteButton job={job} disabled={busy} refresh={refresh} />
           </div>
         ) : <span className="gw-readonly">{finished ? 'Finished' : 'Managed by your system'}</span>}
       </div>
@@ -733,6 +736,10 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   const cronCancelPreview = useMemo(() => {
     return manageableCronJobs.slice(0, 3).map((job) => `${job.name} (${job.agent})`).join(', ')
   }, [manageableCronJobs])
+  const refreshAfterDelete = useCallback(async () => {
+    onRefresh()
+    await refreshCronJobs()
+  }, [onRefresh, refreshCronJobs])
   const pauseCronJob = useCallback(async (job: RuntimeCronJob) => {
     if (cronActionLock.current) return
     if (job.source === 'system-cron') {
@@ -970,7 +977,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
           <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">OpenClaw</option><option value="system-cron">System</option></select></div>
           {cronSyncError && <div className="gw-inline-notice" role="status" title={cronSyncError}>Couldn’t refresh schedules<button type="button" onClick={refreshAll}>Retry</button></div>}
           <div className="gw-job-list" aria-busy={cronLoading && !listedCronReady}>
-            {visibleCronJobs.map(job => <CronJobCard key={job.id} job={job} agentById={agentById} onPause={pauseCronJob} onEdit={editCronJob} onRun={triggerCronJob} busy={cronBusy} running={cronRunKey === job.id} />)}
+            {visibleCronJobs.map(job => <CronJobCard key={job.id} job={job} agentById={agentById} refresh={refreshAfterDelete} onPause={pauseCronJob} onEdit={editCronJob} onRun={triggerCronJob} busy={cronBusy} running={cronRunKey === job.id} />)}
             {!filteredCronJobs.length && !cronSyncError && <div className="gw-empty"><strong>{!listedCronReady && cronLoading ? 'Loading schedules…' : cronSearch || cronSource ? 'No matching schedules' : 'Nothing scheduled yet'}</strong>{(cronSearch || cronSource) ? <button type="button" className="gw-text-button" onClick={() => { setCronSearch(''); setCronSource(''); setCronPage(0) }}>Clear filters</button> : listedCronReady ? <button type="button" className="gw-text-button" onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))}>Open agents</button> : null}</div>}
           </div>
           <footer className="gw-list-footer"><span>{filteredCronJobs.length ? `${visibleCronStart + 1}–${Math.min(visibleCronStart + GATEWAY_CRON_PAGE_SIZE, filteredCronJobs.length)} of ${filteredCronJobs.length}` : '0 schedules'}</span><div role="group" aria-label="Scheduled run pages"><button type="button" className="gw-page-button" disabled={visibleCronPage === 0} onClick={() => setCronPage(Math.max(0, visibleCronPage - 1))} aria-label="Previous scheduled runs">‹</button><span className="gw-page-indicator" aria-live="polite">Page {visibleCronPage + 1} of {cronPageCount}</span><button type="button" className="gw-page-button" disabled={visibleCronPage >= cronPageCount - 1} onClick={() => setCronPage(visibleCronPage + 1)} aria-label="Next scheduled runs">›</button></div></footer>

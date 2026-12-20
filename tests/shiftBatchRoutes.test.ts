@@ -597,3 +597,14 @@ test('listing schedules remains responsive while an expiry sweep is waiting on t
     finishSweep()
   })
 })
+
+test('delete a paused Gateway schedule by its listed id without restarting it', async () => {
+  const job: RuntimeCronJobSummary = { id: 'cron:paused', cronId: 'paused', name: 'Daily', agent: 'a', every: '1d', scheduleKind: 'every', durationMinutes: 0, message: 'Daily status', startedAt: new Date().toISOString(), source: 'openclaw', status: 'paused' }
+  await withShiftTestServer({ extraListedJobs: [job] }, async (base, { openClawCalls }) => {
+    const response = await fetch(base + '/api/shifts/stop', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: job.id, remove: true }),
+    })
+    assert.equal(response.status, 200)
+    assert.deepEqual(openClawCalls, [['cron', 'rm', 'paused']])
+  })
+})

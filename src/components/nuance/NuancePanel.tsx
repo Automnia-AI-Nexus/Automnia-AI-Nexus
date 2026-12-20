@@ -47,6 +47,8 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const [devices, setDevices] = useState({ microphone: false, camera: false })
   const [switching, setSwitching] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  const [compact, setCompact] = useState(() => window.innerWidth < 640)
+  const [left, setLeft] = useState(false)
   const idle = phase === 'idle'
   const agents = useNexusStore(state => state.agents)
   const workers = agents.filter(a => eligibleWorker(a, id))
@@ -65,10 +67,16 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const [share, setShare] = useState(true)
   const [reviews, setReviews] = useState<Proposal[]>([])
   const [reports, setReports] = useState<Report[]>([])
+  useEffect(() => {
+    setReports(rows => rows.some(row => !agents.some(agent => agent.id === row.id))
+      ? rows.filter(row => agents.some(agent => agent.id === row.id)) : rows)
+  }, [agents])
   const [access, setAccess] = useState<boolean>()
   const reviewBox = useRef<HTMLDivElement>(null)
   const pending = reviews.length
-  useEffect(() => { if (pending) reviewBox.current?.scrollIntoView({ block: 'nearest' }) }, [pending])
+  useEffect(() => {
+    if (pending && !compact) reviewBox.current?.scrollIntoView({ block: 'nearest' })
+  }, [pending, compact])
   useEffect(() => {
     let revision = 0
     function refresh(event?: Event) {
@@ -97,16 +105,15 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
         stop()
         setSending(false)
         setPhase('idle')
+        setReviews([])
+        setCompact(false)
         setStatus('Settings changed. Reconnect to continue.')
       }
     }
     field.current?.focus({ preventScroll: true })
     function visibility() {
-      if (document.hidden && call.current) {
-        stop()
-        setSending(false)
-        setPhase('idle')
-        setStatus('Call ended when Automnia was hidden.')
+      if (document.hidden && call.current?.pauseDevices()) {
+        setStatus('Sharing paused while hidden. Turn devices back on when ready.')
       }
     }
     document.addEventListener('visibilitychange', visibility)
@@ -131,7 +138,6 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       setCaption('')
       setDraft('')
       setStatus('')
-      field.current?.focus()
     } catch { if (call.current === current) setStatus('Unable to send. Your draft is still here.') }
     finally { if (call.current === current) setSending(false) }
   }
@@ -155,6 +161,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       if (revision !== generation.current) return
       if (!video.current || !audio.current || document.hidden) {
         setPhase('idle')
+        setStatus('Return to Automnia and start the call again.')
         return
       }
       audio.current.muted = false
@@ -167,8 +174,14 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
             if (generation.current === revision) setAccess(allowed)
             return allowed
           },
-          review: setReviews,
-          progress: report => setReports(previous => [report, ...previous.filter(row => row.id !== report.id)]),
+          review: proposals => {
+            if (generation.current !== revision) return
+            if (proposals.length) setCompact(false)
+            setReviews(proposals)
+          },
+          progress: report => {
+            if (generation.current === revision) setReports(previous => [report, ...previous.filter(row => row.id !== report.id)])
+          },
         } : undefined,
         video: video.current, audio: audio.current,
         status: message => { if (generation.current === revision) setStatus(message) },
@@ -182,12 +195,13 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
           setPhase('live')
           setStatus('')
           if (draft.trim()) void send(draft.trim())
-          else field.current?.focus()
         },
         ended(message) {
           if (revision !== generation.current) return
           generation.current++
           call.current = null
+          setReviews([])
+          setCompact(false)
           setPhase('idle')
           setSending(false)
           setStatus(message)
@@ -199,8 +213,12 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       await current.start(id, name)
     } catch {
       if (revision !== generation.current) return
+      generation.current++
       call.current?.close()
-      setStatus('Could not load the video call. Reopen this card and try again.')
+      call.current = null
+      setReviews([])
+      setCompact(false)
+      setStatus('Could not start the call. Try again.')
       setPhase('idle')
     }
   }
@@ -236,7 +254,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     ? reports.length + (reports.length === 1 ? ' update' : ' updates')
     : access ? 'Auto-assign' : 'Review'
 
-  return <form className="nuance-panel au-glass-menu" data-phase={phase} aria-label={'Nuance call with ' + name}
+  return <form className="nuance-panel au-glass-menu" data-phase={phase} data-compact={compact} data-side={left ? 'left' : 'right'} aria-label={'Nuance call with ' + name}
     onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) close() }}
     onSubmit={e => { e.preventDefault(); if (idle) void start(); else if (phase === 'live') void send(draft.trim()) }}>
@@ -245,7 +263,13 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       <div className="nuance-identity">
         <strong title={showCharacter ? name + ' · ' + character : name}>{name}</strong>
         {phase === 'live' && <span>Live</span>}
+        <button type="button" className="nuance-move" title={left ? 'Move call to the right' : 'Move call to the left'}
+          aria-label={left ? 'Move call to the right' : 'Move call to the left'} onClick={() => setLeft(!left)} />
       </div>
+      <button type="button" disabled={pending > 0} className="nuance-minimize" aria-label={compact ? 'Expand call' : 'Minimize call'}
+        title={compact ? 'Expand call' : 'Minimize call'} onClick={() => setCompact(!compact)} aria-expanded={!compact}>
+        <CaretDownIcon size={16} style={{ transform: compact ? 'rotate(180deg)' : undefined }} />
+      </button>
       {idle && <button type="button" className="nuance-icon" aria-label="Agent settings" title="Agent settings" onClick={settings}>
         <GearSixIcon size={17} aria-hidden />
       </button>}

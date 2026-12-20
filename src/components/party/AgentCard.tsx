@@ -1,10 +1,10 @@
 import { durationLabel } from '../settings/durationInput'
-import { NuancePanel } from '../nuance/NuancePanel'
+import { NuanceSession } from '../nuance/session'
 import { useLiveProfile } from '../nuance/profile'
 import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
 import { AgentCardWork, AgentQuickMessage, type QuickMessageProps } from './AgentCardWork'
 import { AvatarFallback } from '../ui/AvatarFallback'
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
 import { useNexusStore } from '../../store/nexusStore'
 import { agentPortraitSrc } from '../../utils/portrait'
@@ -72,8 +72,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const [failedPortraitSrc, setFailedPortraitSrc] = useState<string | null>(null)
 
   const live = useLiveProfile(agent.id, agent.className)
-  const video = useRef<HTMLVideoElement>(null)
-  const showCall = live.enabled && quickOpen
+  const { active, anchor, open: openSession } = useContext(NuanceSession)
+  const showCall = active === agent.id
+  const otherCall = live.enabled && !!active && !showCall
   const listMode = displayMode === 'list'
   const work = cardWork(activityStatus, isBusy, externalWork)
   const inP = Boolean(inParty)
@@ -98,7 +99,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
 
   const openQuickMessage = () => {
     selectAgent(agent.id)
-    onQuickChange(agent.id)
+    if (live.enabled) {
+      if (!otherCall) { onQuickChange(null); openSession(agent.id) }
+    } else onQuickChange(agent.id)
   }
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -163,7 +166,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       aria-label={`${agent.name}, ${agent.role}. ${modelDisplay.cardLabel}${routeDiffersFromConfigured ? ` active route; configured model is ${configuredModelDisplay.cardLabel}` : ''}. ${isPinned ? 'Pinned favorite.' : ''} ${inP ? `In party slot ${displaySlot}.` : 'Not in party.'} ${isSelected ? 'Selected for Agent Chat.' : 'Not selected for Agent Chat.'}`}
       aria-description="Double-click or press Shift+Enter to send a quick message."
       aria-keyshortcuts="Shift+Enter"
-      draggable={!missionRunning && !quickOpen}
+      draggable={!missionRunning && !quickOpen && !showCall}
       onDragStart={handleDragStart}
       onClick={handleCardClick}
       onDoubleClick={event => {
@@ -228,19 +231,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
         </div>
       </div>
 
-      {showCall && <div className="nuance-session">
-        <div className="nuance-stage">
-          {showPortrait && !listMode && <img className="nuance-call-cover" alt="" src={portraitSrc}
-            style={{ objectPosition: `center ${agent.portraitFocusY ?? 50}%` }} />}
-          <video ref={video} className="nuance-portrait" muted playsInline autoPlay
-            onPlaying={e => { e.currentTarget.style.opacity = '1' }}
-            onEmptied={e => { e.currentTarget.style.opacity = '0' }}
-            aria-label="Live Nuance AI video" />
-        </div>
-        <NuancePanel key={agent.id} id={agent.id} name={agent.name} video={video}
-          profile={live.profile} error={live.error} close={() => onQuickChange(null)}
-          settings={() => { onQuickChange(null); openEditor(agent.id) }} />
-      </div>}
+      {showCall && <div className="nuance-anchor" ref={anchor} />}
       {/* Keep the grid's natural size during a call, without exposing the covered controls. */}
       {(!showCall || !listMode) && <div inert={showCall} className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
@@ -317,7 +308,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
             <button
               type="button"
               aria-label={live.enabled ? `Start Live with ${agent.name}` : `Chat with ${agent.name}`}
-              title={live.enabled ? 'Open Nuance Live' : 'Open Command Console'}
+              disabled={otherCall}
+              title={otherCall ? 'End the current call first' : live.enabled ? 'Open Nuance Live' : 'Open Command Console'}
               onClick={(event) => {
                 event.stopPropagation()
                 if (live.enabled) return openQuickMessage()
