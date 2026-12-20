@@ -480,7 +480,9 @@ function quickAgentSendToOverlay(channel, value) {
   if (value && !value.live && !value.appearanceOnly && (channel === 'automnia:quick-agent-open' || channel === 'automnia:quick-agent-context') && !value.contextPending) {
     quickAgentApprovedImageHash = value.image ? createHash('sha256').update(Buffer.from(value.image.data)).digest('hex') : ''
   }
-  quickAgentWindow.webContents.send(channel, value)
+  const payload = channel === 'automnia:quick-agent-context' && value && !value.appearanceOnly
+    ? { ...value, session: quickAgentOpenGeneration } : value
+  quickAgentWindow.webContents.send(channel, payload)
   return true
 }
 
@@ -890,7 +892,7 @@ async function observeQuickAgentClipboardImage() {
           image: image?.tooLarge ? null : image,
           message: image?.tooLarge ? 'Clipboard image is over 20 MB. Attach a smaller image.' : '',
         }
-        if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = { ...context, agentName: quickAgentSettings.agentName }
+        if (!quickAgentSendToOverlay('automnia:quick-agent-context', context)) quickAgentPendingContext = { ...quickAgentPendingContext, ...context, session: quickAgentOpenGeneration, agentName: quickAgentSettings.agentName }
       }
     }
   } catch (error) {

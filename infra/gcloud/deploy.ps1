@@ -199,8 +199,18 @@ $candidateTraffic = $null
 if ($service.status -and $service.status.PSObject.Properties['traffic'] -and $service.status.traffic) {
   $candidateTraffic = @($service.status.traffic | Where-Object { $_ -and $_.PSObject.Properties['tag'] -and $_.tag -eq 'candidate' } | Select-Object -First 1)
 }
-$candidateUrl = if ($candidateTraffic -and $candidateTraffic.url) { [string]$candidateTraffic.url } else { [string]$service.status.url }
-$health = & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ProjectId -Region $Region -BaseUrl $candidateUrl -ExpectedWriteMode $migrationWriteMode -SkipGmail:$SkipGmail
+# Never fall back to the production URL for candidate validation. A stale tag
+# or an old healthy revision must not pass the check for this deployment.
+if (-not $candidateTraffic -or -not $candidateTraffic.url -or -not $candidateTraffic.revisionName) {
+  throw 'Cloud Run has not published the candidate tag and revision.'
+}
+$candidateUrl = [string]$candidateTraffic.url
+$candidateRevision = [string]$candidateTraffic.revisionName
+if ($candidateRevision -ne [string]$service.status.latestCreatedRevisionName -or $candidateRevision -ne [string]$service.status.latestReadyRevisionName) {
+  throw "The candidate tag does not point to the latest ready deployment ($candidateRevision)."
+}
+$health = & (Join-Path $PSScriptRoot 'health.ps1') -ProjectId $ProjectId -Region $Region -BaseUrl $candidateUrl -ExpectedWriteMode $migrationWriteMode -SkipGmail:$SkipGmail -CheckRelayLimits
+if ([string]$health.Revision -ne $candidateRevision) { throw "Candidate URL served $($health.Revision), expected $candidateRevision." }
 if ($RouteImmediately) {
   $routedRevision = [string]$health.Revision
   if (-not $routedRevision) { throw 'Cannot route Cloud Run traffic because the validated candidate revision name is empty.' }

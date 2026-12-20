@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Settings → Channels & Telegram now supports trusted sender IDs for elevated execution. Send `/whoami` to your bot, save your own ID, then use `/elevate ask` and `/elevate off`. The short aliases use the same permission checks as `/elevated`.
+- Choose slash command menus, skill shortcuts, administrative commands, follow-up handling, overflow rules, rapid message grouping, typing indicators, reaction updates, usage summaries, group context and session resets.
+- Search Agent Chat by status and selected recipients. Export follows the visible results. Clearing every conversation now asks for confirmation and removes recent prompts.
+- Cursor Agent isolates late clipboard, attachment and send results between popups. Nuance handles device changes, repeated approvals and delayed team replies more reliably.
+- Shopify checks the store, topic, delivery ID and signed body before processing. Delayed subscription changes, unrelated refunds and duplicate payments have tighter safeguards. Cloud Run deployment checks the candidate revision and relay limits before switching traffic.
+
 - Mira now has a matching profile portrait in Recruit. Custom uploads take precedence. The Live card frames the portrait within the space above the call controls.
 - Added a 3:26 voice tutorial with two recorded Mira calls, corrected agent replies, downloadable prompts, a transcript and English captions.
 - Added the personal assistant film to the first slot in the storefront team carousel. It pauses offscreen and respects reduced motion.

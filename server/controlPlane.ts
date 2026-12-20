@@ -11106,7 +11106,7 @@ function patchedClawTalkRuntimeSource(source: string) {
 
 
 const CLAWTALK_REPAIR_SIGNATURE_VERSION = 'clawtalk-repair:v13'
-const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v20'
+const TELEGRAM_REPAIR_SIGNATURE_VERSION = 'telegram-routing-repair:v21'
 const clawTalkRepairSignatureCache = new Map<string, string>()
 const telegramRepairSignatureCache = new Map<string, string>()
 
@@ -11310,7 +11310,7 @@ async function sendClawTalkSmsWithRetry(client, logger, params) {
 
 function patchedTelegramBotRuntimeSource(source: string) {
   let next = source
-  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 27;'
+  const routingPatchVersion = 'var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 28;'
   const routingHelperPattern = /var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = \d+;[\s\S]*?\/\/#endregion telegram-agent-routing-patch/
   if (routingHelperPattern.test(next)) {
     next = next.replace(routingHelperPattern, () => TELEGRAM_AGENT_ROUTING_HELPER)
@@ -18398,7 +18398,10 @@ registerOpenClawCommandRoutes(app, {
     const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(10_000))
     if (!state) throw new Error('Gateway unavailable')
     if (update) {
+      const elevated = (update.patch.tools as { elevated?: { allowFrom?: Record<string, string[]> } } | undefined)?.elevated
+      const replacePaths = Object.keys(elevated?.allowFrom ?? {}).map(id => 'tools.elevated.allowFrom.' + id)
       await state.client.request('config.patch', {
+        ...(replacePaths.length ? { replacePaths } : {}),
         raw: JSON.stringify(update.patch), baseHash: update.hash, note: 'Automnia agent preferences',
       }, { timeoutMs: 20_000 })
       invalidateOpenclawConfigCache()

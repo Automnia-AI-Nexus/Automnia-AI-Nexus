@@ -40,7 +40,7 @@ import {
 
 const app = express();
 const port = process.env.PORT || 8080;
-const serviceVersion = '2.12.0';
+const serviceVersion = '2.12.1';
 const schemaVersion = '2026-11-19.2';
 const secrets = (process.env.SHOPIFY_WEBHOOK_SECRETS || process.env.SHOPIFY_WEBHOOK_SECRET || '')
   .split(',')
@@ -849,8 +849,8 @@ function configuredTierForOrder(order) {
   }).filter(line => line.plan);
   if (lines.length) {
     // Choose a base entitlement regardless of cart order and sum every paid refill.
-    const base = lines.find(line => line.plan.kind === 'subscription') ||
-      lines.find(line => line.plan.kind === 'license') || lines[0];
+    const entitlements = lines.filter(line => line.plan.kind !== 'topup');
+    const base = entitlements.reduce((best, line) => tierRank(line.plan.tier) > tierRank(best.plan.tier) ? line : best, entitlements[0] || lines[0]);
     const total = lines.reduce((sum, line) => sum + tokensGrantedForTier(line.plan), 0);
     if (!Number.isSafeInteger(total)) throw new Error('Invalid Shopify grant.');
     return { ...base.plan, lines, initialTokens: total, quantity: 1 };
@@ -1146,51 +1146,39 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
   const now = new Date().toISOString();
   const contractId = contractIdFromShopify(order, { allowPayloadId: false }) || null;
   const nextBillingAt = shopifyDateFromPayload(order, 'next_billing_date', 'nextBillingDate', 'nextBillingAt');
-  const incomingRank = tierRank(tierConfig.tier);
-  const currentRank = tierRank(record.tier);
-  const shouldUpgrade = incomingRank > currentRank || (
-    incomingRank === currentRank &&
-    planHasPermanentAccess(tierConfig) &&
-    !recordHasPermanentAccess(record)
-  );
-  const preserveExistingEntitlement = tierConfig.kind === 'topup' || !shouldUpgrade;
-  const nextTier = preserveExistingEntitlement ? record.tier : tierConfig.tier;
-  const nextMode = preserveExistingEntitlement ? record.mode : tierConfig.mode;
-  const nextPlanPriceCents = preserveExistingEntitlement
-    ? (Number.isInteger(Number(record.planPriceCents)) ? Number(record.planPriceCents) : tierConfig.planPriceCents ?? null)
-    : tierConfig.planPriceCents ?? null;
-  const nextPermanentAccess = recordHasPermanentAccess(record) || planHasPermanentAccess(tierConfig);
-  const nextByokAllowed = nextMode === 'byok' || (!creditsOnlyEntitlement({ tier: nextTier, mode: nextMode, planPriceCents: nextPlanPriceCents }) && (record.byokAllowed === true || byokAllowedForTier(nextTier)));
-  const nextSubscriptionStatus = nextPermanentAccess
-    ? 'permanent'
-    : tierConfig.kind === 'subscription' ? 'active' : record.subscriptionStatus || null;
+  // Firestore can replay this transaction with a newer wallet. Resolve the
+  // benefits, price and grant together from that specific read on each attempt.
+  function changesFor(current) {
+    const upgrade = tierConfig.kind !== 'topup' && (tierRank(tierConfig.tier) > tierRank(current.tier) ||
+      (tierRank(tierConfig.tier) === tierRank(current.tier) && planHasPermanentAccess(tierConfig) && !recordHasPermanentAccess(current)));
+    const tier = upgrade ? tierConfig.tier : current.tier;
+    const mode = upgrade ? tierConfig.mode : current.mode;
+    const planPriceCents = upgrade ? tierConfig.planPriceCents ?? null : current.planPriceCents ?? null;
+    const permanentAccess = recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig);
+    const balance = tokenBalanceForSource(current);
+    return {
+      tier, mode, planPriceCents,
+      byokAllowed: mode === 'byok' || (!creditsOnlyEntitlement({ tier, mode, planPriceCents }) &&
+        (current.byokAllowed === true || byokAllowedForTier(tier))),
+      permanentAccess,
+      accessType: permanentAccess ? 'permanent' : 'subscription',
+      ...materializeTokenBalance(current, balance + tokensGrantedForTier(tierConfig)),
+      modelCreditUnits: splitBalance(current, balance).paid + paidGrant(tierConfig),
+      subscriptionStatus: permanentAccess ? 'permanent'
+        : tierConfig.kind === 'subscription' ? 'active' : current.subscriptionStatus || null,
+      subscriptionContractId: tierConfig.kind === 'subscription' && contractId ? contractId : current.subscriptionContractId || null,
+      ...(earlyUpgrade ? { trialRetirementPending: true } : {}),
+      ...(current.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: current.trialConvertedAt || now } : {}),
+      ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
+      lastShopifyOrderId: orderId,
+      updatedAt: now,
+    };
+  }
 
   if (useInMemoryStorage) {
     if (testPaidOrders.has(orderId)) return record;
     queueReceipt(null, record, orderId, emailContext);
-    // An upgrade changes the canonical entitlement but never resets its
-    // existing hosted-credit wallet. A new plan grant is additive; separate
-    // prior wallet sources remain pooled through _creditSources.
-    const grant = tokensGrantedForTier(tierConfig);
-    const nextTokenBalance = tokenBalanceForSource(record) + grant;
-    Object.assign(record, {
-      tier: nextTier,
-      mode: nextMode,
-      planPriceCents: nextPlanPriceCents,
-      byokAllowed: nextByokAllowed,
-      permanentAccess: nextPermanentAccess,
-      accessType: nextPermanentAccess ? 'permanent' : 'subscription',
-      ...materializeTokenBalance(record, nextTokenBalance),
-      modelCreditUnits: splitBalance(record, tokenBalanceForSource(record)).paid + paidGrant(tierConfig),
-      subscriptionStatus: nextSubscriptionStatus,
-      ...(earlyUpgrade ? { trialRetirementPending: true } : {}),
-      ...(record.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: record.trialConvertedAt || now } : {}),
-      subscriptionContractId: contractId || record.subscriptionContractId || null,
-      ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
-      lastShopifyOrderId: orderId,
-      lastWebhookEventId: eventId,
-      updatedAt: now,
-    });
+    Object.assign(record, changesFor(record), { lastWebhookEventId: eventId });
     return record;
   }
 
@@ -1215,26 +1203,7 @@ async function updateHostedEntitlement({ record, order, tierConfig, topic, deliv
     // public response and relay wallet pool all non-revoked account sources,
     // including hosted credits earned before a BYOK or higher-tier upgrade.
     const grant = tokensGrantedForTier(tierConfig);
-    const nextTokenBalance = tokenBalanceForSource(current) + grant;
-    const update = {
-      tier: preserveExistingEntitlement ? current.tier : tierConfig.tier,
-      mode: preserveExistingEntitlement ? current.mode : tierConfig.mode,
-      planPriceCents: nextPlanPriceCents,
-      byokAllowed: nextMode === 'byok' || (!creditsOnlyEntitlement({ tier: nextTier, mode: nextMode, planPriceCents: nextPlanPriceCents }) && (current.byokAllowed === true || byokAllowedForTier(nextTier))),
-      permanentAccess: recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig),
-      accessType: (recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig)) ? 'permanent' : 'subscription',
-      ...materializeTokenBalance(current, nextTokenBalance),
-      modelCreditUnits: splitBalance(current, tokenBalanceForSource(current)).paid + paidGrant(tierConfig),
-      subscriptionStatus: (recordHasPermanentAccess(current) || planHasPermanentAccess(tierConfig))
-        ? 'permanent'
-        : tierConfig.kind === 'subscription' ? 'active' : current.subscriptionStatus || null,
-      subscriptionContractId: contractId || current.subscriptionContractId || null,
-      ...(earlyUpgrade ? { trialRetirementPending: true } : {}),
-      ...(current.trialEndsAt && tierConfig.kind === 'subscription' ? { trialConvertedAt: current.trialConvertedAt || now } : {}),
-      ...(tierConfig.kind === 'subscription' && nextBillingAt ? { nextBillingAt } : {}),
-      lastShopifyOrderId: orderId,
-      updatedAt: now,
-    };
+    const update = changesFor(current);
     transaction.update(licenseRef, update);
     transaction.create(eventRef, {
       topic,
@@ -1581,7 +1550,17 @@ async function processDueBillingRetries() {
   return { scanned, attempted, accepted };
 }
 
-async function updateShopifyState({ record, topic, deliveryId, subscriptionContractId, subscriptionStatus, paymentStatus, nextBillingAt, billingFailureCode }) {
+// Contract edits and payment attempts are separate timelines. Compare only
+// signed payload timestamps within one timeline and one contract, including
+// when Firestore replays the transaction after a concurrent update.
+function staleSubscriptionEvent(current, contractId, clock, eventAt) {
+  const previous = current[clock];
+  return eventAt && previous?.contractId === contractId && previous.at > eventAt;
+}
+
+async function updateShopifyState({ record, topic, deliveryId, subscriptionContractId, subscriptionStatus, paymentStatus, nextBillingAt, billingFailureCode, eventAt }) {
+  const clock = topic.startsWith('subscription_contracts/') ? 'lastContractEvent' : 'lastBillingEvent';
+  if (staleSubscriptionEvent(record, subscriptionContractId, clock, eventAt)) return record;
   const eventId = webhookEventId(topic, deliveryId, `${subscriptionContractId || record.orderId}:${subscriptionStatus || paymentStatus || 'state'}`);
   const now = new Date().toISOString();
   const trialStillOpen = trialEndTimestamp(record) > Date.now() && !record.trialConvertedAt;
@@ -1598,6 +1577,7 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
       ? nextMonthlyBillingDate(record.nextBillingAt || record.trialEndsAt || now)
       : null);
   const update = {
+    ...(eventAt && subscriptionContractId ? { [clock]: { contractId: subscriptionContractId, at: eventAt } } : {}),
     ...(subscriptionContractId ? { subscriptionContractId } : {}),
     ...(effectiveStatus ? { subscriptionStatus: effectiveStatus } : {}),
     ...(paymentStatus ? { paymentStatus } : {}),
@@ -1635,7 +1615,8 @@ async function updateShopifyState({ record, topic, deliveryId, subscriptionContr
     if (eventSnapshot.exists) return current;
     // The old trial's final webhook may already be in flight when a paid
     // replacement commits. Never roll back the new contract in that race.
-    if (current.trialConvertedAt && record.subscriptionContractId !== current.subscriptionContractId) return current;
+    if (subscriptionContractId && record.subscriptionContractId !== current.subscriptionContractId) return current;
+    if (staleSubscriptionEvent(current, subscriptionContractId, clock, eventAt)) return current;
     if (current.trialEndsAt && ['cancelled','canceled','expired','failed'].includes(current.subscriptionStatus)) return current;
     transaction.update(licenseRef, update);
     transaction.create(eventRef, {
@@ -2087,6 +2068,7 @@ app.get('/health', (_req, res) => res.status(200).json({
     maxHistoryMessages: automniaRelayTokenOptimization.maxHistoryMessages,
     maxInlineImages: automniaRelayTokenOptimization.maxInlineImages,
     maxInlineImageChars: automniaRelayTokenOptimization.maxInlineImageChars,
+    maxTotalInlineImageChars: automniaRelayTokenOptimization.maxTotalInlineImageChars,
     responseReplayCache: true,
   },
   billing: {
@@ -4227,6 +4209,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   if (!orderId || !customerEmail) throw new Error('Paid Shopify order is missing an order ID or customer email.');
   if (!tierConfig) throw new Error('Paid Shopify order does not match an owner-configured plan mapping.');
 
+  const paid = orderPaymentConfirmed(order, tierConfig);
   if (!trialWindow && tierConfig.lines?.some(({ plan }) => plan.trialDays > 0)) {
     if (shopifyOrderTotalCents(order) === 0) {
       // The contract webhook normally arrives within seconds. Queue only the
@@ -4243,7 +4226,16 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
       }
       return { action: 'trial_requires_contract' };
     }
-    if (tierConfig.lines.length !== 1 || !orderPaymentConfirmed(order, tierConfig)) return { action: 'order_rejected_unpaid' };
+    if (tierConfig.lines.length !== 1 || !paid) return { action: 'order_rejected_unpaid' };
+  }
+  // Replays use the canonical receipt owner. Avoid a full lookup and wallet
+  // merge by email on every duplicate delivery.
+  const previous = (trialWindow || paid) ? await paidOrderReceipt(orderId) : null;
+  if (previous) {
+    const owner = await findLicenseByOrderId(previous.licenseOrderId);
+    if (!owner || normalizeEmail(owner.email) !== customerEmail || !isEntitlementActive(owner)) return { action: 'duplicate_ignored' };
+    const delivery = await deliverLicenseEmail(owner, orderId, licenseEmailContextForOrder(order, tierConfig, String(owner.orderId) !== orderId));
+    return { action: delivery.action === 'email_sent' ? 'license_delivery_recovered' : 'duplicate_ignored', license: delivery.record || owner };
   }
   let existing = await findLicenseByEmail(customerEmail);
   if (trialWindow && existing && existing.orderId !== orderId) return { action: 'trial_already_used' };
@@ -4253,7 +4245,7 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
   // trial. Every other entitlement must have a positive order total and a
   // non-zero charge for its mapped line item. Shopify can mark a $0 order as
   // "paid", which must not mint a full credit grant.
-  if (!trialWindow && !orderPaymentConfirmed(order, tierConfig)) {
+  if (!trialWindow && !paid) {
     await recordRejectedShopifyOrder(order, deliveryId, tierConfig);
     console.warn(JSON.stringify({ event: 'shopify_zero_value_order_rejected', orderId, tier: tierConfig.tier }));
     const financialStatus = String(order?.financial_status || order?.financialStatus || '').trim().toLowerCase();
@@ -4278,14 +4270,6 @@ async function handlePaidOrder(order, deliveryId, trialWindow = null) {
       return { action: delivery.action === 'email_sent' ? 'zero_value_order_key_emailed' : 'zero_value_order_key_already_sent', license: delivery.record || existing };
     }
     return { action: 'order_rejected_unpaid' };
-  }
-
-  const previous = await paidOrderReceipt(orderId);
-  if (previous) {
-    const owner = await findLicenseByOrderId(previous.licenseOrderId);
-    if (!owner || normalizeEmail(owner.email) !== customerEmail || !isEntitlementActive(owner)) return { action: 'duplicate_ignored' };
-    const delivery = await deliverLicenseEmail(owner, orderId, { ...emailContext, isAccountUpdate: String(owner.orderId) !== orderId });
-    return { action: delivery.action === 'email_sent' ? 'license_delivery_recovered' : 'duplicate_ignored', license: owner };
   }
 
   const incomingContractId = tierConfig.kind === 'subscription'
@@ -4552,7 +4536,7 @@ async function handleSubscriptionState(payload, topic, deliveryId) {
     return { action: 'terminal_subscription_ignored' };
   }
   const preservesNonBillableContractState = topic === 'subscription_billing_attempts/success'
-    && ['paused', 'cancelled', 'expired', 'failed'].includes(String(record.subscriptionStatus || '').trim().toLowerCase());
+    && ['paused', 'cancelled', 'canceled', 'expired', 'failed'].includes(String(record.subscriptionStatus || '').trim().toLowerCase());
   let nextBillingAt = shopifyDateFromPayload(payload, 'next_billing_date', 'nextBillingDate');
   if (topic === 'subscription_billing_attempts/success' && !nextBillingAt && contractId) {
     try {
@@ -4569,16 +4553,17 @@ async function handleSubscriptionState(payload, topic, deliveryId) {
     subscriptionStatus: preservesNonBillableContractState ? null : subscriptionStatus,
     nextBillingAt,
     billingFailureCode: billingFailureCodeFromShopify(payload),
+    eventAt: shopifyDateFromPayload(payload, 'updated_at', 'updatedAt'),
   });
   return { action: 'subscription_state_updated', license: updated };
 }
 
 async function handlePaymentState(payload, topic, deliveryId) {
-  const customerEmail = customerEmailFromShopify(payload);
-  const orderId = String(topic === 'refunds/create' ? payload.order_id || '' : payload.id || '');
-  const receipt = orderId ? await paidOrderReceipt(orderId) : null;
-  const record = receipt ? await findLicenseByOrderId(receipt.licenseOrderId)
-    : orderId && await findLicenseByOrderId(orderId) || await findLicenseByEmail(customerEmail);
+  const orderId = String(topic === 'refunds/create' ? payload.order_id || '' : payload.id || '').trim();
+  // Another order from this customer may have nothing to do with Automnia.
+  if (!orderId || orderId.includes('/')) return { action: 'ignored' };
+  const receipt = await paidOrderReceipt(orderId);
+  const record = await findLicenseByOrderId(receipt ? receipt.licenseOrderId : orderId);
   if (!record) return { action: 'ignored' };
   const paymentStatus = topic === 'refunds/create' ? 'refund_review' : 'cancelled';
   // A refund or cancellation is recorded immediately. The existing paid
@@ -4591,21 +4576,35 @@ async function handlePaymentState(payload, topic, deliveryId) {
 }
 
 app.post('/shopify/webhooks/:webhookName', requireWritesEnabled, express.raw({ type: 'application/json', limit: '2mb' }), async (req, res) => {
-  const topic = shopifyWebhookTopics[req.params.webhookName];
+  const topic = Object.hasOwn(shopifyWebhookTopics, req.params.webhookName) && shopifyWebhookTopics[req.params.webhookName];
   if (!topic) return res.status(404).json({ error: 'Webhook endpoint not found.' });
   if (!secrets.length) return res.status(503).json({ error: 'Webhook verification is not configured.' });
   if (!hasValidShopifySignature(req.body, req.get('x-shopify-hmac-sha256') || '')) return res.status(401).json({ error: 'Invalid webhook signature.' });
   const configuredShopDomain = normalizedShopifyStoreDomain(shopifyAdminStoreDomain);
-  const incomingShopDomain = normalizedShopifyStoreDomain(req.get('x-shopify-shop-domain') || '');
+  const incomingShopDomain = String(req.get('x-shopify-shop-domain') || '').trim().toLowerCase();
   if (!configuredShopDomain || incomingShopDomain !== configuredShopDomain) {
     return res.status(401).json({ error: 'Webhook store is not authorized.' });
   }
 
+  const suppliedTopic = req.get('x-shopify-topic')?.trim();
+  if (suppliedTopic !== topic) return res.status(400).json({ error: 'Webhook topic does not match this endpoint.' });
   const deliveryId = String(req.get('x-shopify-webhook-id') || '').trim();
-  if (!deliveryId) return res.status(400).json({ error: 'Missing Shopify webhook delivery ID.' });
+  if (!deliveryId || deliveryId.length > 200) return res.status(400).json({ error: 'Invalid Shopify webhook delivery ID.' });
 
+  let payload;
   try {
-    const payload = JSON.parse(req.body.toString('utf8'));
+    // Shopify IDs may exceed JS safe integers. Node 22 provides the original
+    // number token so different orders never round to the same receipt key.
+    payload = JSON.parse(req.body.toString('utf8'), (key, value, context) =>
+      /(?:^|_)id$/i.test(key) && typeof value === 'number' && !Number.isSafeInteger(value)
+        ? context.source : value);
+  } catch {
+    return res.status(400).json({ error: 'Invalid webhook JSON.' });
+  }
+  if (!payload || Array.isArray(payload) || typeof payload !== 'object') {
+    return res.status(400).json({ error: 'Expected a Shopify object.' });
+  }
+  try {
     const result = topic === 'orders/paid'
       ? await handlePaidOrder(payload, deliveryId)
       : topic === 'subscription_contracts/create'

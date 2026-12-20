@@ -339,13 +339,14 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
           </details>
         </>}
       </div>}
-      {!!pending && <div ref={reviewBox} className="nuance-inbox">
+      {!!pending && <div ref={reviewBox} className="nuance-inbox" role="region" aria-label="Review requests">
+        <small role="status">{pending} {pending === 1 ? 'request' : 'requests'} · Each expires after 45 seconds</small>
         {reviews.map(proposal => <div key={proposal.id} className="nuance-review">
           <strong>Review · {proposal.name} ({proposal.id})</strong>
           <p>{proposal.task}</p>
           <div className="nuance-links">
-            <button type="button" onClick={() => proposal.resolve(false)}>Decline</button>
-            <button type="button" onClick={() => proposal.resolve(true)}>Approve</button>
+            <button type="button" aria-label={'Decline request from ' + proposal.name} onClick={() => proposal.resolve(false)}>Decline</button>
+            <button type="button" aria-label={'Approve request from ' + proposal.name} onClick={() => proposal.resolve(true)}>Approve</button>
           </div>
         </div>)}
       </div>}

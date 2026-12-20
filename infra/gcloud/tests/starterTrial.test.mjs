@@ -87,6 +87,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
     const body=JSON.stringify(payload);
     const res=await request('http://127.0.0.1:'+service.listener.address().port+'/shopify/webhooks/'+path,{
       method:'POST',headers:{'content-type':'application/json','x-shopify-shop-domain':'example.myshopify.com',
+        'x-shopify-topic':path.replace(/-([^-]+)$/, '/$1').replaceAll('-', '_'),
         'x-shopify-webhook-id':randomUUID(),'x-shopify-hmac-sha256':createHmac('sha256',secret).update(body).digest('base64')},body});
     const data=await res.json();
     assert.equal(res.status,expected,JSON.stringify(data));
@@ -227,4 +228,7 @@ test('signed Shopify events, expiry, cancellation, billing retry limits and conv
   assert.equal(updated.creditBalance,23_400);
   assert.equal(updated.licenseKey,wallet.licenseKey);
   assert.equal(service.isEntitlementActive(updated),true);
+  await post('subscription-contracts-update',{id:'701',status:'paused',updated_at:'2026-05-03T09:00:00Z'});
+  await post('subscription-contracts-update',{id:'701',status:'active',updated_at:'2026-05-03T08:00:00Z'});
+  assert.equal(updated.subscriptionStatus,'paused', 'a delayed active event must not undo a pause');
 });

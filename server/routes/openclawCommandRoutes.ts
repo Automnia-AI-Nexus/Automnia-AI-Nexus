@@ -225,17 +225,15 @@ export function registerOpenClawCommandRoutes(app: Express, options: OpenClawCom
   app.post('/api/openclaw/agent-preferences', async (req, res) => {
     const input = z.object({
       hash: z.string().min(1).max(256),
-      changes: z.record(z.string(), z.union([z.boolean(), z.number(), z.string().max(40), z.null()])),
+      changes: z.record(z.string(), z.union([z.boolean(), z.number(), z.string().max(2000), z.null()])),
     }).safeParse(req.body)
     if (!input.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid preferences.')
-    const patch = buildOpenClawPreferencesPatch(input.data.changes)
-    if (!patch) return apiFailure(res, 400, 'invalid_payload', 'Check the preference values and limits.')
     try {
-      if (patch.tools) {
-        const previous = await options.agentPreferences?.()
-        if (!previous || previous.hash !== input.data.hash) throw new Error('Gateway preferences changed')
-        preserveToolToggles(patch, previous.config)
-      }
+      const previous = await options.agentPreferences?.()
+      if (!previous || previous.hash !== input.data.hash) throw new Error('Gateway preferences changed')
+      const patch = buildOpenClawPreferencesPatch(input.data.changes, previous.config)
+      if (!patch) return apiFailure(res, 400, 'invalid_payload', 'Check the preference values, sender IDs and limits.')
+      preserveToolToggles(patch, previous.config)
       const state = await options.agentPreferences?.({ hash: input.data.hash, patch })
       if (!state) throw new Error('Gateway unavailable')
       return apiSuccess(res, { hash: state.hash, fields: readOpenClawPreferences(state.config) })

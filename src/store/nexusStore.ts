@@ -103,6 +103,7 @@ import {
   clearAllCommandConsoleDrafts,
   upsertCommandConsoleResponse,
   writeCommandConsoleQueueReceipt,
+  PROMPT_HISTORY_STORAGE_KEY,
   type NexusCommandConsoleResponseState,
 } from './commandConsoleState'
 import type { PromptRunOptions, QueuedCommandConsoleFollowup } from './commandConsolePromptOptions'
@@ -2883,6 +2884,9 @@ export const useNexusStore = create<NexusState>()(
             // session cache once, even when no transcript rows are mounted.
             const preserve = new Set(get().agentResponses.map(entry => entry.id))
             clearChatActivity(undefined, preserve)
+            // The recent prompt picker also survives component unmounts.
+            // New turns already remain available through agentResponses.
+            try { window.localStorage.removeItem(PROMPT_HISTORY_STORAGE_KEY) } catch { /* optional storage */ }
             const outcome = { ok: true, message: party ? 'Party and console sessions cleared.' : 'Console responses and AI sessions cleared.' }
             if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('automnia:console-clear-result', { detail: { ...outcome, party, preserve } }))
             return outcome

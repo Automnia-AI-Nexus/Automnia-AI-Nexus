@@ -186,6 +186,7 @@ async function runMode(writeMode) {
           headers: {
             'Content-Type': 'application/json',
             'x-shopify-hmac-sha256': signature,
+            'x-shopify-topic': webhookName.replace(/-([^-]+)$/, '/$1').replaceAll('-', '_'),
             'x-shopify-webhook-id': deliveryId,
             'x-shopify-shop-domain': shopDomain,
           },
@@ -610,6 +611,7 @@ async function runUnconfiguredDeliveryCheck() {
       headers: {
         'Content-Type': 'application/json',
         'x-shopify-hmac-sha256': signature,
+        'x-shopify-topic': 'orders/paid',
         'x-shopify-webhook-id': 'smoke-unconfigured-email',
         'x-shopify-shop-domain': 'j12hqc-h2.myshopify.com',
       },

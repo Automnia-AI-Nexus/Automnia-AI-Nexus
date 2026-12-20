@@ -14,7 +14,6 @@ export function modelRates(model, now = Date.now()) {
 
 export function paidGrant(plan) {
   if (plan.introductoryGrant) return plan.initialTokens;
-  if (plan.kind !== 'subscription' && !plan.meterByCost) return 0;
   // A mixed cart may contain raw-token packs in addition to the subscription.
   return (plan.lines || [{plan}]).reduce((sum, {plan: item}) =>
     sum + (item.kind === 'subscription' ? item.initialTokens : item.meterByCost ? item.initialTokens * (item.quantity || 1) : 0), 0);

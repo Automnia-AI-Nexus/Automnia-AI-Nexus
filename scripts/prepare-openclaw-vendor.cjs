@@ -1397,6 +1397,7 @@ async function main() {
   ensureGatewayManagedSidecarStartupGrace()
   ensureOpenClawStartupTraceAuthPhases(vendorRoot)
   ensureOpenClawSkillsSourceRetirementRetry(vendorRoot)
+  require('./lib/openclaw-elevate-alias.cjs').ensureElevateAlias(distRoot)
   ensureAgentsApiReasoningEvents(vendorRoot)
   ensureAgentDatabaseAdmissionPriorityQueue()
   ensureAutomniaAgentDatabaseStartupPreparationDisabled(distRoot)

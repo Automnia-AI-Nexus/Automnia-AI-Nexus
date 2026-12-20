@@ -31,7 +31,7 @@ import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
-import { indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
+import { filterConversationHistory, type HistoryFilter, indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
 import { CopyChatImage } from './CopyChatImage'
@@ -52,6 +52,7 @@ import {
   readCommandConsoleDraft,
   STALE_COMMAND_CONSOLE_QUEUE_AGE_MS,
   writeCommandConsoleDraft,
+  PROMPT_HISTORY_STORAGE_KEY,
   type CommandConsoleDraft,
 } from '../../store/commandConsoleState'
 import { useNexusStore } from '../../store/nexusStore'
@@ -116,7 +117,6 @@ const RARITY_RING: Record<string, string> = {
 
 const AUTOMNIA_RUNTIME_MARK_SRC = '/brand/automnia-ai-nexus-logo-transparent-cropped.png'
 const MESSAGE_RENDER_LIMIT = 60
-const PROMPT_HISTORY_STORAGE_KEY = 'automnia:command-console-prompt-history'
 const MAX_PROMPT_HISTORY = 36
 const DRAFTS_DISPOSED = 'console-drafts-disposed'
 const LANE_DIAGNOSTIC_WARN_MS = 10 * 60 * 1000
@@ -1076,6 +1076,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
+  const [historyFilter, setHistoryFilter] = useState<HistoryFilter>('all')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [historySearchOpen, setHistorySearchOpen] = useState(false)
   const [isFullScreen, setIsFullScreen] = useState(false)
   const compactChat = useCompactChatLayout()
@@ -1109,7 +1112,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const confirmedPartyIds = useNexusStore((s) => s.confirmedPartyIds)
   const responses = useNexusStore((s) => s.agentResponses)
-  const unreadResponseCount = Math.max(0, responses.findIndex((entry) => entry.id === lastReadResponseId.current))
   const busyAgentIds = useNexusStore((s) => s.busyAgentIds)
   const sendPromptToAgent = useNexusStore((s) => s.sendPromptToAgent)
   const sendPromptToSelectedAgents = useNexusStore((s) => s.sendPromptToSelectedAgents)
@@ -1355,6 +1357,18 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const storedPromptDraft = useMemo(() => readCommandConsoleDraft(draftStorageKey), [draftStorageKey])
   const prompt = promptDraft.storageKey === draftStorageKey ? promptDraft.value : storedPromptDraft
   const [storedPromptHistory, setStoredPromptHistory] = useState<string[]>(readPromptHistory)
+  useEffect(() => {
+    const cleared = (event: Event) => {
+      if (!(event as CustomEvent).detail?.ok) return
+      promptHistoryRef.current = null
+      setStoredPromptHistory([])
+      setHistoryFilter('all')
+      setResponseQuery('')
+      setHistorySearchOpen(false)
+    }
+    window.addEventListener('automnia:console-clear-result', cleared)
+    return () => window.removeEventListener('automnia:console-clear-result', cleared)
+  }, [])
   const promptHistory = useMemo(() => {
     const seen = new Set<string>()
     const history: string[] = []
@@ -1518,9 +1532,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     ? `Stop ${runningSurfaceCount} monitored running Command Console ${runningSurfaceCount === 1 ? 'run' : 'runs'}`
     : `Stop ${chatBusyAgents.length} running Command Console ${chatBusyAgents.length === 1 ? 'run' : 'runs'}`
   const deferredResponseQuery = useDeferredValue(responseQuery)
-  const chatHistoryResponses = useMemo(() => selectedTargets.length === 1
-    ? responses.filter((response) => response.agentId === selectedTargets[0].id)
-    : responses, [responses, selectedTargets])
+  const chatHistoryResponses = useMemo(() => filterConversationHistory(
+    responses, new Set(selectedTargets.map(agent => agent.id)), historyFilter,
+  ), [responses, selectedTargets, historyFilter])
   const responseHistory = useMemo(() => selectResponseHistory(
     chatHistoryResponses,
     deferredResponseQuery,
@@ -1529,6 +1543,20 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     containsHistoryText,
   ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById, containsHistoryText])
   const visibleDisplayedResponses = responseHistory.entries
+  const latestVisibleId = useRef<string | undefined>(undefined)
+  const historyScope = JSON.stringify([selectedAgentIds, historyFilter, deferredResponseQuery.trim()])
+  useLayoutEffect(() => {
+    olderResponseAnchor.current = null
+    stickToBottomRef.current = true
+    setFollowingLatest(true)
+    setResponseLimit(MESSAGE_RENDER_LIMIT)
+  }, [historyScope])
+  useLayoutEffect(() => {
+    latestVisibleId.current = visibleDisplayedResponses.at(-1)?.id
+    if (stickToBottomRef.current) lastReadResponseId.current = latestVisibleId.current
+  }, [visibleDisplayedResponses, historyScope])
+  const readIndex = visibleDisplayedResponses.findIndex(entry => entry.id === lastReadResponseId.current)
+  const unreadResponseCount = readIndex < 0 ? 0 : visibleDisplayedResponses.length - 1 - readIndex
   const hiddenResponseCount = responseHistory.total - visibleDisplayedResponses.length
   const historySearchPending = responseQuery !== deferredResponseQuery
   const agentReplyInFlight = chatBusyAgents.length > 0 || visibleDisplayedResponses.some((entry) => entry.streaming)
@@ -1564,7 +1592,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         currentList.scrollTop = target
         lastMessageScrollTopRef.current = currentList.scrollTop
         smoothFollowFrameRef.current = null
-        lastReadResponseId.current = useNexusStore.getState().agentResponses[0]?.id
+        lastReadResponseId.current = latestVisibleId.current
         setFollowingLatest(true)
         return
       }
@@ -1578,7 +1606,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         }
         lastMessageScrollTopRef.current = currentList.scrollTop
         smoothFollowFrameRef.current = null
-        lastReadResponseId.current = useNexusStore.getState().agentResponses[0]?.id
+        lastReadResponseId.current = latestVisibleId.current
         setFollowingLatest(true)
         return
       }
@@ -1606,7 +1634,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     stickToBottomRef.current = true
     setFollowingLatest(true)
     followToLatest()
-    lastReadResponseId.current = useNexusStore.getState().agentResponses[0]?.id
+    lastReadResponseId.current = latestVisibleId.current
   }, [followToLatest])
   const noteUserScrollActivity = useCallback((movingUp = false) => {
     userScrollActiveRef.current = true
@@ -1925,14 +1953,14 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     if (expectedProgrammaticTop !== null && Math.abs(list.scrollTop - expectedProgrammaticTop) <= 1) {
       programmaticScrollTopRef.current = null
       lastMessageScrollTopRef.current = list.scrollTop
-      if (distanceFromBottom < 64) lastReadResponseId.current = responses[0]?.id
+      if (distanceFromBottom < 64) lastReadResponseId.current = latestVisibleId.current
       return
     }
     // Content shrinking at the bottom can make the browser clamp scrollTop.
     // That is part of following the stream, not an upward gesture from the user.
     if (stickToBottomRef.current && !scrollbarDragActiveRef.current && distanceFromBottom <= 1) {
       lastMessageScrollTopRef.current = list.scrollTop
-      lastReadResponseId.current = responses[0]?.id
+      lastReadResponseId.current = latestVisibleId.current
       setFollowingLatest(true)
       return
     }
@@ -1944,9 +1972,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     stickToBottomRef.current = !movingUp && distanceFromBottom < 64
     setFollowingLatest(stickToBottomRef.current)
     if (stickToBottomRef.current) {
-      lastReadResponseId.current = responses[0]?.id
+      lastReadResponseId.current = latestVisibleId.current
     }
-  }, [noteUserScrollActivity, responses])
+  }, [noteUserScrollActivity])
 
   const handleMessageWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     if (event.deltaY !== 0) noteUserScrollActivity(event.deltaY < 0)
@@ -2780,6 +2808,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
 
   const closeHistorySearch = (restoreFocus = false) => {
     setHistorySearchOpen(false)
+    setHistoryFilter('all')
     setResponseQuery('')
     setResponseLimit(MESSAGE_RENDER_LIMIT)
     if (restoreFocus) window.requestAnimationFrame(() => document.getElementById('agent-chat-history-search-trigger')?.focus())
@@ -2803,9 +2832,16 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
-  const clearConversation = () => {
-    closeHistorySearch()
-    void clearAgentResponses()
+  const clearConversation = async () => {
+    if (resetting) return
+    setResetting(true)
+    try {
+      const outcome = await clearAgentResponses()
+      if (outcome.ok) closeHistorySearch()
+    } finally {
+      setResetting(false)
+      setConfirmReset(false)
+    }
   }
 
   const fullScreenPortalRoot = isFullScreen && typeof document !== 'undefined'
@@ -2969,10 +3005,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
               />
               <IconButton
-                onClick={clearConversation}
+                onClick={() => setConfirmReset(true)}
                 className="dy-command-console__clear"
-                title="Clear messages and reset AI sessions"
-                aria-label="Clear messages and reset AI sessions"
+                title="Clear all conversations and reset AI sessions"
+                aria-label="Clear all conversations and reset AI sessions"
                 variant="quiet"
                 size="compact"
                 icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
@@ -3362,19 +3398,33 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             type="search"
             aria-label="Search retained conversation"
             data-dialog-escape-handler
-            placeholder="Search conversation"
+            placeholder="Search agents, prompts and replies…"
+            autoComplete="off"
             value={responseQuery}
             onChange={(event) => { setResponseQuery(event.target.value); setResponseLimit(MESSAGE_RENDER_LIMIT) }}
             onKeyDown={(event) => {
-              if (event.key !== 'Escape') return
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
               event.preventDefault()
+              event.stopPropagation()
               closeHistorySearch(true)
             }}
             className="min-w-0 flex-1 rounded border border-white/15 bg-transparent px-2 py-2 text-[12px]"
           />
+          <select aria-label="Filter conversation by status" value={historyFilter}
+            onChange={event => setHistoryFilter(event.target.value as HistoryFilter)}>
+            <option value="all">All messages</option>
+            <option value="active">Running</option>
+            <option value="queued">Queued</option>
+            <option value="failed">Stopped or failed</option>
+            <option value="complete">Completed</option>
+          </select>
           {responseQuery && <Button size="compact" variant="quiet" aria-label="Clear conversation search" onClick={() => { setResponseQuery(''); setResponseLimit(MESSAGE_RENDER_LIMIT); historySearchInputRef.current?.focus() }}>Clear</Button>}
-          <Button size="compact" variant="quiet" onClick={exportVisibleConversation}>Export visible</Button>
-          {responseQuery.trim() && <span role="status" className="basis-full text-[12px] text-slate-400">{historySearchPending ? 'Searching conversation…' : `${responseHistory.total} ${responseHistory.total === 1 ? 'match' : 'matches'} in retained conversation`}</span>}
+          <Button size="compact" variant="quiet" onClick={exportVisibleConversation} disabled={historySearchPending || !visibleDisplayedResponses.length}
+            title="Save the displayed messages as JSON">Export visible</Button>
+          <IconButton size="compact" variant="quiet" aria-label="Close search" title="Close search (Esc)" onClick={() => closeHistorySearch(true)}
+            icon={<XIcon size={16} aria-hidden="true" />} />
+          <span role="status" className="dy-history-count">{historySearchPending ? 'Searching…' :
+            <>{visibleDisplayedResponses.length} of {responseHistory.total} {responseHistory.total === 1 ? 'message' : 'messages'} · {selectedTargets.length === 1 ? selectedTargets[0].name : selectedTargets.length ? selectedTargets.length + ' selected agents' : 'All agents'}</>}</span>
         </div>
       )}
       <div className="dy-chat-transcript">
@@ -3400,8 +3450,11 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           setFollowingLatest(false)
           setResponseLimit((current) => current + MESSAGE_RENDER_LIMIT)
         }}>Show {Math.min(MESSAGE_RENDER_LIMIT, hiddenResponseCount)} older {deferredResponseQuery.trim() ? 'matches' : 'messages'} ({hiddenResponseCount} remaining)</Button>}
-        {!historySearchPending && deferredResponseQuery.trim() && visibleDisplayedResponses.length === 0 && <p className="p-3 text-[13px]">No retained messages match this search.</p>}
-        {visibleDisplayedResponses.length === 0 && !responseQuery.trim() && (
+        {!historySearchPending && (deferredResponseQuery.trim() || historyFilter !== 'all') && !visibleDisplayedResponses.length &&
+          <div className="dy-history-empty"><p>No retained messages match this search.</p>
+            <Button variant="quiet" size="compact" onClick={() => { setResponseQuery(''); setHistoryFilter('all'); historySearchInputRef.current?.focus() }}>Reset filters</Button>
+          </div>}
+        {visibleDisplayedResponses.length === 0 && historyFilter === 'all' && !responseQuery.trim() && !historySearchPending && (
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">
@@ -3677,6 +3730,15 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   )
   return <>
     {fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel}
+    {confirmReset && <Dialog open title="Clear all conversations?" role="alertdialog"
+      preventClose={resetting} onClose={() => setConfirmReset(false)}
+      description="This resets every agent’s chat session, including messages hidden by the current filter."
+      footer={<>
+        <Button variant="quiet" disabled={resetting} onClick={() => setConfirmReset(false)}>Cancel</Button>
+        <Button variant="danger" loading={resetting} onClick={() => void clearConversation()}>{resetting ? 'Clearing…' : 'Clear all conversations'}</Button>
+      </>}>
+      <p>Running tasks will stop. Queued follow-ups and recent prompts will be removed.</p>
+    </Dialog>}
     {channelsOpen && <Dialog open title="Channel activity" className="dy-chat-channels" onClose={() => setChannelsOpen(false)}>
       <div className="gw-gateway-panel">
         <Suspense fallback={<p role="status">Loading activity…</p>}><ChannelTraffic activity={undefined} /></Suspense>

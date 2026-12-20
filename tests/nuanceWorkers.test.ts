@@ -939,3 +939,50 @@ test('an in-flight schedule cannot publish progress as a replacement worker', as
   assert.doesNotMatch(JSON.stringify(await team.run('get_task_status', '{}')), /Scheduled/)
   team.close()
 })
+
+test('Nuance suppresses a duplicate immediately after a long assignment completes', async t => {
+  const { rows, team, update, assign } = fixture()
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  team.start()
+  await assign('Elena')
+  now += 45000
+  Object.assign(rows[0], { streaming: false, response: 'Done' })
+  update()
+  await assign('Elena')
+  assert.equal(rows.length, 1)
+  now += 31000
+  await assign('Elena')
+  assert.equal(rows.length, 2)
+  team.close()
+})
+
+test('a camera publication that finishes after pause is removed again', async () => {
+  const call = Object.create(NuanceCall.prototype)
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
+  let unpublishes = 0, stops = 0
+  const track = { kind: 'video', stop: () => { stops++ } }
+  let publish!: () => void
+  const publishing = new Promise<void>(resolve => { publish = resolve })
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+    getUserMedia: async () => ({ getTracks: () => [track] }),
+  } })
+  Object.assign(call, { ready: true, deviceRevision: 0, grant: { camera: true }, desktop: { camera: async () => true },
+    view: { hardware() {} }, room: { localParticipant: {
+      publishTrack: () => publishing, unpublishTrack: async () => { unpublishes++ },
+    } },
+  })
+  try {
+    const pending = call.toggle('camera')
+    await delay(0)
+    call.pauseDevices()
+    publish()
+    await pending
+    assert.equal(call.camera, undefined)
+    assert.equal(stops, 1)
+    assert.equal(unpublishes, 2)
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'mediaDevices', previous)
+    else Reflect.deleteProperty(navigator, 'mediaDevices')
+  }
+})

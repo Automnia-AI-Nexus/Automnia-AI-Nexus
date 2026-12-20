@@ -842,3 +842,41 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     & .dy-chat-composer-hint__thinking { flex-shrink: 0; }
   }
 }
+
+.dy-command-console .dy-chat-history-tools {
+  align-items: center;
+  & select {
+    max-width: 100%;
+    min-height: 34px;
+    padding: 5px 9px;
+    border: 1px solid var(--glass-edge, #ffffff20);
+    border-radius: 9px;
+    background: var(--glass-field, #202124);
+    color: var(--glass-ink, #eee);
+    font: 500 13px/1.3 var(--font-body);
+  }
+  & select:focus-visible { outline: 2px solid var(--glass-accent, #b2cddd); outline-offset: 2px; }
+  & .dy-history-count {
+    flex: 1 0 100%;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--glass-muted, #abbac7);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  & button:disabled { opacity: .55; }
+  @media (max-width: 700px) {
+    & input { flex-basis: 100%; }
+    & select { flex: 1 1 100px; min-width: 0; }
+  }
+}
+.dy-history-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 12px;
+  text-align: center;
+  color: var(--glass-muted, #abbac7);
+  font-size: 14px;
+}

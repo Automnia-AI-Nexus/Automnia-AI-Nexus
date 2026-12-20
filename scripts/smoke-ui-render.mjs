@@ -2850,8 +2850,8 @@ async function inspectViewport(viewport) {
     "  const trigger = document.getElementById('agent-chat-history-search-trigger'); if (!trigger) return {ok:false, reason:'missing search trigger'}; trigger.click(); await pause(100)",
     "  const input = document.querySelector('input[aria-label=\"Search retained conversation\"]'); if (!input) return {ok:false, reason:'missing search input'}",
     "  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; const search = async value => {setValue.call(input, value); input.dispatchEvent(new Event('input',{bubbles:true})); await pause(200)}",
-    "  await search('cómmand console'); const count = document.querySelector('#agent-chat-history-search [role=status]')?.textContent || ''; const found = /^[1-9]\\d* match(?:es)? in retained conversation$/.test(count)",
-    "  await search('definitely-no-such-conversation-42'); const empty = document.querySelector('.dy-command-messages')?.textContent.includes('No retained messages match this search.') && document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 matches')",
+    "  await search('cómmand console'); const count = document.querySelector('#agent-chat-history-search [role=status]')?.textContent || ''; const found = /^[1-9]\\d* of [1-9]\\d* messages? · /.test(count)",
+    "  await search('definitely-no-such-conversation-42'); const empty = document.querySelector('.dy-command-messages')?.textContent.includes('No retained messages match this search.') && document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 of 0 messages')",
     '  await pause(800)',
     "  const clear = document.querySelector('button[aria-label=\"Clear conversation search\"]'); clear?.click(); await pause(100); const cleared = !!clear && !input.value && document.activeElement === input",
     "  await search('   '); const whitespace = !document.querySelector('.dy-command-messages')?.textContent.includes('No retained messages match this search.')",
@@ -2861,7 +2861,7 @@ async function inspectViewport(viewport) {
     '})()',
   ].join('\n'))
   for (let i = 0; i < 80; i += 1) {
-    if (await window.webContents.executeJavaScript("document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 matches') || false")) {
+    if (await window.webContents.executeJavaScript("document.querySelector('#agent-chat-history-search [role=status]')?.textContent.includes('0 of 0 messages') || false")) {
       fs.writeFileSync(path.join(outputDir, 'ui-chat-search-empty-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
       break
     }

@@ -178,7 +178,9 @@ export class WorkerTeam {
       this.assignments.delete(id)
     }
     if (!this.view.followChat && !this.jobs.size && !this.cursorTurns.size) return
+    const visibleIds = this.jobs.size ? new Set<string>() : undefined
     for (const r of agentResponses) {
+      visibleIds?.add(r.id)
       if (this.finished.has(r.id)) continue
       const agent = registry.get(r.agentId)
       if (!agent) {
@@ -229,12 +231,16 @@ export class WorkerTeam {
         ? (ours || submitted) && !!this.latestTurn && r.userTurnId === this.latestTurn
         : ours
       if (assigned && result) this.results.set(agent.id, result)
+      if (ours) {
+        const completed = this.lastTask.get(agent.id)
+        if (completed) completed.at = Date.now()
+      }
       this.publish(agent, { state: 'Replied', detail: result ? undefined : 'Answer kept in Agent Chat', result },
         { terminal: true, assignment })
     }
     for (const [id, job] of this.jobs) {
       const agent = registry.get(id)
-      if (!agent || (job.responseId && !agentResponses.some(r => r.id === job.responseId))) {
+      if (!agent || (job.responseId && visibleIds && !visibleIds.has(job.responseId))) {
         this.jobs.delete(id)
         this.lastTask.delete(id)
         if (agent) this.publish(agent, { state: 'Task no longer visible in Agent Chat' }, { terminal: true, assignment: job })

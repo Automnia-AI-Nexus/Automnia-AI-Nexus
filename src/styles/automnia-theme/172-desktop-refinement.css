@@ -265,3 +265,35 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-chat .dy-command-console[
     @media (max-width: 620px) { & .dui-settings-job__meta { grid-template-columns: 1fr !important; } }
   }
 }
+
+@layer automnia-glass {
+  [data-ui-revision="settings-v2"] .dy-openclaw-preferences {
+    scroll-margin-block: 92px;
+    & .dy-command-access {
+      display: grid;
+      grid-template-columns: minmax(120px, 1fr) 2fr;
+      gap: 12px 18px;
+      align-items: center;
+      background: var(--glass-field);
+      border: 1px solid var(--glass-divider);
+      padding: 14px;
+      border-radius: 14px;
+    }
+    & .dy-command-access strong, & code { color: var(--glass-accent); }
+    & .dy-command-access p, & .dy-command-hint {
+      font: 400 .78rem/1.5 var(--font-body);
+      color: var(--glass-muted);
+      margin: 4px 0 0;
+    }
+    & [data-sender] { grid-column: 1 / -1; }
+    & [data-sender] input { font-variant-numeric: tabular-nums; }
+    & [data-changed="true"] :is(select, input) { border-color: var(--glass-accent) !important; }
+    & :is(input, select, summary):focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 3px; }
+    & form[aria-busy=true] fieldset { opacity: .72; }
+    & [role="status"]:empty { display: none; }
+    @media (max-width: 650px) {
+      & .dy-command-access { grid-template-columns: 1fr; }
+      & .dui-settings-actions > button { flex: 1 1 auto; }
+    }
+  }
+}

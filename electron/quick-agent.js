@@ -77,7 +77,14 @@ function renderLive(data) {
       for (const action of ['decline', 'approve']) {
         const button = document.createElement('button')
         button.textContent = action === 'approve' ? 'Approve' : 'Decline'
-        button.onclick = () => bridge.control(session, action, item.key)
+        button.type = 'button'
+        button.setAttribute('aria-label', button.textContent + ' request from ' + item.name)
+        const reviewSession = session
+        button.onclick = () => {
+          if (reviewSession !== session || !composerOpen() || button.disabled) return
+          for (const control of row.querySelectorAll('button')) control.disabled = true
+          bridge.control(reviewSession, action, item.key)
+        }
         row.append(button)
       }
       reviews.append(row)
@@ -88,7 +95,9 @@ function renderLive(data) {
 function updateControls() {
   const busy = submitting || readingFiles > 0 || contextPending
   const hasContent = promptInput.value.trim() || clipboardContext || pendingFiles.length
-  team.disabled = busy || !promptInput.value.trim() || promptInput.value.length > 2000
+  const tooLong = promptInput.value.length > 2000
+  team.disabled = busy || !promptInput.value.trim() || tooLong
+  team.title = tooLong ? 'Nuance accepts up to 2,000 characters. Shorten the message or use Send.' : 'Send typed instructions directly to Nuance without attachments'
   sendButton.disabled = busy || !hasContent
   sendLabel.textContent = submitting ? 'Sending…' : 'Send'
   addButton.disabled = submitting
@@ -102,8 +111,10 @@ function updateControls() {
     const count = pendingFiles.length + (clipboardContext?.image ? 1 : 0)
     const bytes = pendingFiles.reduce((total, file) => total + file.size, clipboardContext?.image?.size || 0)
     const attachments = count ? `${count}/8 files · ${formatSize(bytes)}` : ''
-    meter.textContent = live.hidden ? [`${promptInput.value.length.toLocaleString()} / 16,000`, attachments].filter(Boolean).join(' · ') : attachments
-    meter.title = live.hidden ? 'Prompt characters · attachment count · size before processing' : 'Attachment count · size before processing'
+    const liveCount = promptInput.value.length ? promptInput.value.length.toLocaleString() + ' / 2,000 live' : ''
+    meter.setAttribute('data-over-limit', String(!live.hidden && tooLong))
+    meter.textContent = live.hidden ? [`${promptInput.value.length.toLocaleString()} / 16,000`, attachments].filter(Boolean).join(' · ') : [liveCount, attachments].filter(Boolean).join(' · ')
+    meter.title = live.hidden ? 'Prompt characters · attachment count · size before processing' : 'Nuance character limit · attachment count · size before processing'
   }
 }
 
@@ -291,6 +302,8 @@ function clearCapturedContext() {
 }
 
 function applyContext(context) {
+  if (context?.session !== undefined && context.session !== session) return
+  if (!context?.appearanceOnly && Number.isFinite(context?.captureRevision) && context.captureRevision < lastCaptureRevision) return
   if (context?.agentRarity) root.setAttribute('data-rarity', context.agentRarity)
   if (context?.appearance) {
     root.setAttribute('data-motion', context.appearance.motion === 'reduced' ? 'reduced' : 'standard')
@@ -303,7 +316,6 @@ function applyContext(context) {
   if (context?.live) { if (composerOpen()) renderLive(context.live); return }
   if (context?.appearanceOnly) return
   if (Number.isFinite(context?.captureRevision)) {
-    if (context.captureRevision < lastCaptureRevision) return
     lastCaptureRevision = context.captureRevision
   }
   contextPending = context?.contextPending === true
@@ -363,11 +375,18 @@ function composerOpen() {
 }
 
 function openComposer(context) {
+  // A handoff or file read can finish after a fresh popup has opened.
+  if (submitting) {
+    submitting = false
+    promptInput.value = ''
+    pendingFiles.length = 0
+  }
+  fileReadGeneration++
+  readingFiles = 0
   session = context.session
   live.hidden = !['voice', 'video'].includes(context.nuanceMode)
   team.hidden = live.hidden
   team.textContent = context.orchestrate ? 'Team' : 'Live'
-  team.title = 'Send typed instructions directly to Automnia Nuance without attachments'
   face.hidden = context.nuanceMode !== 'video'
   if (collapseTimer) window.clearTimeout(collapseTimer)
   collapseTimer = 0
@@ -513,7 +532,7 @@ root.addEventListener('drop', (event) => {
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault()
-  if (sendButton.disabled || !composerOpen() || !bridge) return
+  if (sendButton.disabled || !composerOpen() || !bridge || (event.submitter === team && (team.disabled || team.hidden))) return
   const submittedGeneration = composerGeneration
   submitting = true
   updateControls()
@@ -527,6 +546,7 @@ form.addEventListener('submit', async (event) => {
       clipboardImage: teamOnly ? null : clipboardContext?.image,
       attachments: teamOnly ? [] : pendingFiles.map(({ name, mimeType, size, data, sourcePath }) => ({ name, mimeType, size, data, sourcePath })),
     })
+    if (composerGeneration !== submittedGeneration) return
     if (!result?.ok) throw new Error(result?.message || 'The message could not be sent. Your draft is still here.')
     if (!teamOnly) {
       pendingFiles.length = 0
@@ -535,16 +555,17 @@ form.addEventListener('submit', async (event) => {
     promptInput.value = ''
     if (live.hidden && composerGeneration === submittedGeneration && composerOpen()) await bridge.close()
   } catch (error) {
-    if (composerGeneration !== submittedGeneration || !composerOpen()) clearCapturedContext()
+    if (composerGeneration !== submittedGeneration) return
+    if (!composerOpen()) clearCapturedContext()
     showNotice(error instanceof Error ? error.message : 'The message could not be sent. Your draft is still here.', 'error')
   } finally {
-    submitting = false
-    // A failure keeps exactly the draft that was submitted; a new capture can
-    // be requested explicitly. Never overwrite that draft during the handoff.
-    renderFiles()
-    renderContext()
-    updateControls()
-    updateStatus()
+    if (composerGeneration === submittedGeneration) {
+      submitting = false
+      renderFiles()
+      renderContext()
+      updateControls()
+      updateStatus()
+    }
   }
 })
 
@@ -649,15 +670,20 @@ function closeImagePreview() {
 
 async function refreshClipboard() {
   if (!bridge?.refresh || submitting || contextPending || readingFiles) return
+  const generation = composerGeneration
   dismissedText = ''
   contextPending = true
   updateControls()
   updateStatus()
   try {
     const result = await bridge.refresh()
+    if (generation !== composerGeneration || !composerOpen()) return
     if (!result?.ok) showNotice(result?.message || 'Clipboard could not be refreshed.', 'error')
-  } catch { showNotice('Clipboard could not be refreshed. Try again.', 'error') }
-  finally { contextPending = false; updateControls(); updateStatus() }
+  } catch {
+    if (generation === composerGeneration && composerOpen()) showNotice('Clipboard could not be refreshed. Try again.', 'error')
+  } finally {
+    if (generation === composerGeneration) { contextPending = false; updateControls(); updateStatus() }
+  }
 }
 
 refreshButton?.addEventListener('click', () => { void refreshClipboard() })

@@ -1,6 +1,6 @@
 import { AUTOMNIA_COMPACTION_KEEP_RECENT_TOKENS } from '../gateway/compactionPolicy'
 
-type Preference = { options?: Record<string, string>; hint?: string; group: string; path: string; label: string; min?: number; max?: number }
+type Preference = { channel?: string; options?: Record<string, string>; hint?: string; group: string; path: string; label: string; min?: number; max?: number }
 
 function group(name: string, prefix: string, fields: [string, string, number?, number?][]): Preference[] {
   return fields.map(([key, label, min, max]) => ({ group: name, path: prefix + '.' + key, label, min, max }))
@@ -10,7 +10,73 @@ function choice(group: string, path: string, label: string, options: Record<stri
   return { group, path, label, options, hint }
 }
 
+const commandGroup = 'Channel commands'
+const sessionGroup = 'Conversation history'
+const replyGroup = 'Replies and queues'
+const senderPrefix = 'tools.elevated.allowFrom.'
+
+function channelFields(config: unknown): Preference[] {
+  const current = config as { channels?: Record<string, unknown>; tools?: { elevated?: { allowFrom?: Record<string, unknown> } } } | undefined
+  const senders = current?.tools?.elevated?.allowFrom
+  const ids = new Set(['telegram', ...Object.keys(current?.channels ?? {}), ...Object.keys(senders ?? {})])
+  return [...ids].filter(id => /^[a-z][a-z0-9_-]{0,62}$/.test(id) &&
+    !['defaults', 'modelByChannel', 'constructor', 'prototype', 'status', 'bindings'].includes(id) && !Object.hasOwn(Object.prototype, id))
+    .map(channel => ({
+      group: commandGroup, path: senderPrefix + channel, channel, label: 'Trusted sender IDs',
+      hint: channel === 'telegram' ? 'Send /whoami to your bot. Enter your numeric user ID, never a group ID.' :
+        'Use the stable sender ID from /whoami. Separate multiple IDs with commas.',
+    }))
+}
+
+function senderIds(channel: string, input: unknown) {
+  if (typeof input !== 'string' || input.length > 2000) return null
+  const ids = input.split(/[,\s]+/u).filter(Boolean)
+  if (ids.length > 32 || (input.trim() && !ids.length)) return null
+  const pattern = channel === 'telegram' || channel === 'discord' ? /^[1-9]\d{0,19}$/u : /^[a-zA-Z0-9_+@.=-][a-zA-Z0-9_+@.=:/-]{0,127}$/u
+  if (ids.some(id => !pattern.test(id) || /^(?:name|username|tag|from|id|group|channel):/iu.test(id))) return null
+  // Explicit id: matches SenderId alone. A room, display name or shared From
+  // value must never acquire host access because it resembles a sender ID.
+  return [...new Set(ids)].map(id => 'id:' + id)
+}
+
 const preferences: Preference[] = [
+  choice(commandGroup, 'agents.defaults.elevatedDefault', 'New sessions for trusted senders',
+    { off: 'Wait for /elevate', ask: 'Request host execution with approvals', on: 'On with approvals', full: 'Full access if host policy permits' },
+    'Implicit OpenClaw defaults can enable host execution. Adding the first trusted sender sets this to off unless already configured.'),
+  { group: commandGroup, path: 'tools.elevated.enabled', label: 'Elevated execution', hint: 'Allows trusted senders to request host execution. Agent restrictions and approvals still apply.' },
+  { group: commandGroup, path: 'commands.text', label: 'Typed slash commands', hint: 'Recognize commands in messages on supported channels.' },
+  ...group(commandGroup, 'commands', [
+    ['native', 'Native command menus'], ['nativeSkills', 'Skill shortcuts'],
+    ['restart', '/restart and /update'], ['config', '/config · owner settings'],
+    ['mcp', '/mcp · owner servers'], ['plugins', '/plugins · inspect and manage'],
+    ['debug', '/debug · owner overrides'], ['bash', '/bash · host shell for elevated senders'],
+  ]),
+  choice(replyGroup, 'messages.queue.mode', 'While the agent is busy',
+    { collect: 'Combine follow-ups', followup: 'Answer in order', steer: 'Guide the current turn', interrupt: 'Stop and start a new turn' }),
+  ...group(replyGroup, 'messages', [
+    ['queue.cap', 'Queued messages per session', 1, 500],
+    ['inbound.debounceMs', 'Combine rapid messages (ms)', 0, 30000],
+    ['statusReactions.enabled', 'Show progress with reactions'],
+    ['groupChat.historyLimit', 'Recent group messages', 0, 500],
+  ]),
+  choice(replyGroup, 'messages.queue.drop', 'When the queue fills',
+    { summarize: 'Summarize overflow', old: 'Drop oldest', new: 'Drop newest' }),
+  choice(replyGroup, 'messages.responseUsage', 'Usage after each reply',
+    { off: 'Hide usage', tokens: 'Tokens', full: 'Detailed usage', on: 'Show usage' }),
+  choice(replyGroup, 'agents.defaults.typingMode', 'Start typing indicator',
+    { never: 'Never', instant: 'Immediately', thinking: 'When reasoning', message: 'When replying' }),
+  choice(replyGroup, 'agents.defaults.humanDelay.mode', 'Pause between reply blocks', { off: 'No delay', natural: 'Natural pace' }),
+  choice(replyGroup, 'messages.groupChat.unmentionedInbound', 'Group messages without a mention',
+    { user_request: 'Treat as requests', room_event: 'Keep as room activity' }, 'Channel mention requirements still apply.'),
+  choice(sessionGroup, 'session.dmScope', 'Separate direct conversations',
+    { 'per-peer': 'By sender', 'per-channel-peer': 'By channel and sender', 'per-account-channel-peer': 'By account, channel and sender' },
+    'Changing scope starts a separate history. Use account isolation for shared bots.'),
+  choice(sessionGroup, 'session.reset.mode', 'Start a new session', { none: 'Only on request', daily: 'Daily', idle: 'After inactivity' }),
+  ...group(sessionGroup, 'session', [
+    ['reset.atHour', 'Daily reset hour (0–23)', 0, 23],
+    ['reset.idleMinutes', 'Inactivity before reset (minutes)', 1, 525600],
+    ['notifyOnCreate', 'Announce new sessions'],
+  ]),
   choice('Subagents', 'agents.defaults.subagents.delegationMode', 'When to delegate',
     { suggest: 'Suggest delegation', prefer: 'Prefer delegation' }, 'Guides the model. Agent permissions still apply.'),
   ...group('Subagents', 'agents.defaults.subagents', [
@@ -138,22 +204,37 @@ export function preserveToolToggles(patch: Record<string, unknown>, current: unk
 }
 
 export function readOpenClawPreferences(config: unknown) {
-  return preferences.map(field => {
+  return [...channelFields(config), ...preferences].map(field => {
     const value = field.path.split('.').reduce<unknown>((current, key) =>
       typeof current === 'boolean' && key === 'enabled' ? current :
       current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined, config)
+    if (field.channel) {
+      const names = Array.isArray(value) ? value.map(entry => String(entry).replace(/^id:/iu, '')) : []
+      const ids = names.join(', ')
+      return { ...field, value: ids, ...(ids && !senderIds(field.channel, ids) ? { hint: 'Custom access rules detected. Editing replaces all rules for this channel with exact sender IDs.' } : {}) }
+    }
+    if (field.options && value !== undefined && (typeof value !== 'string' || !Object.hasOwn(field.options, value))) {
+      return { ...field, value: null, custom: true }
+    }
     return { ...field, value: typeof value === 'boolean' || typeof value === 'number' ||
       (typeof value === 'string' && field.options && Object.hasOwn(field.options, value)) ? value : null }
   })
 }
 
-export function buildOpenClawPreferencesPatch(changes: Record<string, string | number | boolean | null>) {
+export function buildOpenClawPreferencesPatch(changes: Record<string, string | number | boolean | null>, current?: unknown) {
   const patch: Record<string, unknown> = {}
   if (!Object.keys(changes).length) return null
+  const fields = [...channelFields(current), ...preferences]
+  const existing = current as { agents?: { defaults?: { elevatedDefault?: unknown } }; tools?: { elevated?: { allowFrom?: Record<string, unknown> } } } | undefined
+  const hasAccess = Object.values(existing?.tools?.elevated?.allowFrom ?? {}).some(ids => Array.isArray(ids) && ids.length)
+  let addingSender = false
   for (const [path, value] of Object.entries(changes)) {
-    const field = preferences.find(option => option.path === path)
+    const field = fields.find(option => option.path === path)
     if (!field) return null
-    if (value !== null) {
+    const senders = field.channel ? senderIds(field.channel, value) : null
+    if (field.channel && !senders) return null
+    if (senders?.length) addingSender = true
+    if (!field.channel && value !== null) {
       if (field.options) {
         if (typeof value !== 'string' || !Object.hasOwn(field.options, value)) return null
       } else if (field.min === undefined || field.max === undefined) {
@@ -167,7 +248,15 @@ export function buildOpenClawPreferencesPatch(changes: Record<string, string | n
       branch[key] ??= {}
       branch = branch[key] as Record<string, unknown>
     }
-    branch[leaf] = value
+    branch[leaf] = senders ?? value
+  }
+  // The bundled runtime falls back to "on" for allowlisted senders. Keep
+  // elevation session-scoped on first setup, preserving explicit operator policy.
+  if (addingSender && !hasAccess && existing?.agents?.defaults?.elevatedDefault == null &&
+      !Object.hasOwn(changes, 'agents.defaults.elevatedDefault')) {
+    const agents = (patch.agents ??= {}) as Record<string, unknown>
+    const defaults = (agents.defaults ??= {}) as Record<string, unknown>
+    defaults.elevatedDefault = 'off'
   }
   return patch
 }

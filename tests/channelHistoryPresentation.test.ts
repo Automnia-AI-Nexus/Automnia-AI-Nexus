@@ -28,3 +28,9 @@ test('pending outbound attempts are distinct from successful sends', () => {
   assert.equal(channelEventDisplay({ ...event, message: 'Telegram reply queued' }).label, 'Queued')
   assert.equal(channelEventDisplay({ ...event, message: 'Telegram delivery failed' }).label, 'Failed')
 })
+
+test('a queued message with a negative receipt takes precedence over pending delivery', () => {
+  for (const message of ['Queued reply not delivered', 'Sending message · delivery timed out', 'Send cancelled']) {
+    assert.equal(channelEventDisplay({ ...event, message }).label, 'Failed')
+  }
+})

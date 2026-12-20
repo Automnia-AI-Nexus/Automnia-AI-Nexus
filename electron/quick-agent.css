@@ -167,3 +167,9 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 #team { margin-left: auto; }
 .quick-agent__bubble:has(#live:not([hidden])) { overflow-y: auto; gap: 9px; }
 #live:not([hidden]) ~ form { min-height: 260px; }
+#composer-meter { font-variant-numeric: tabular-nums; }
+#composer-meter[data-over-limit="true"] { color: #f4bb70; font-weight: 600; }
+#live-reviews button:disabled, #team:disabled { opacity: .55; cursor: default; }
+#live-reviews button:focus-visible, #live button:focus-visible, #team:focus-visible { outline: 2px solid var(--rarity); outline-offset: 2px; }
+#live-mic[aria-pressed="true"] { border-color: var(--rarity); }
+#live-caption, #live-reviews { overscroll-behavior: contain; scrollbar-width: thin; }

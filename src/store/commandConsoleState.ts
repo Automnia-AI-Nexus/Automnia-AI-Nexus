@@ -2,6 +2,7 @@ import type { AgentActivityEvent, AgentResponse, AgentTurnAttachment } from '../
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
 import { forgetRememberedState } from '../hooks/useRememberedState'
 
+export const PROMPT_HISTORY_STORAGE_KEY = 'automnia:command-console-prompt-history'
 export const COMMAND_CONSOLE_DRAFT_PREFIX = 'automnia:command-draft:'
 export const MAX_COMMAND_CONSOLE_RESPONSES = 80
 export const COMMAND_CONSOLE_QUEUE_RECEIPTS_KEY = 'automnia:command-console-queue-receipts:v1'

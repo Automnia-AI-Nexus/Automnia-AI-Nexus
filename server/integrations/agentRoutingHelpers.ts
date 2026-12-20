@@ -620,7 +620,7 @@ async function runClawTalkControlCenterOrEmbeddedAgentTurn(options) {
 `.trim()
 
 export const TELEGRAM_AGENT_ROUTING_HELPER = String.raw`
-var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 27;
+var TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 28;
 var TELEGRAM_AGENT_ROUTE_MEMORY_KEY = '__openclawTelegramAgentRoutes';
 var TELEGRAM_AGENT_ROUTE_MEMORY_MAX_ENTRIES = 256;
 var TELEGRAM_AGENT_ROUTE_MEMORY_FILE_NAME = 'telegram-agent-routes.json';
@@ -1257,6 +1257,8 @@ function parseTelegramAgentRouteAutoStart(prompt, aliases) {
 function resolveTelegramAgentRouteIntent(prompt, config, fallbackAgentId) {
     var agents = /^\/agents(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i.exec(String(prompt || '').trim());
     if (agents) return { kind: 'agents', prompt: agents[1] || '' };
+    // Agent nicknames must not intercept native control directives.
+    if (/^\/(?:elevated|elevate|elev|approve|stop|whoami|id|commands|help|status|exec|bash|config|debug|mcp|plugins|restart|update)(?:@[A-Za-z0-9_]+)?(?:[\s:]|$)/i.test(String(prompt || '').trim())) return { kind: 'none' };
     var built = buildTelegramAgentAliases(config, fallbackAgentId);
     var reset = parseTelegramAgentRouteReset(prompt);
     if (reset) return {

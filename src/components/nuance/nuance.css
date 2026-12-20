@@ -352,3 +352,7 @@
     }
   }
 }
+.nuance-inbox > small { color: var(--glass-muted); font-size: 12px; }
+.nuance-review :is(strong, p) { min-width: 0; overflow-wrap: anywhere; }
+.nuance-review p { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+.nuance-review button:focus-visible { outline: 2px solid var(--glass-accent); outline-offset: 2px; }

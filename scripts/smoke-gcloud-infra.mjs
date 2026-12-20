@@ -112,7 +112,7 @@ assert.match(service, /resolveRelayOutputTokenBudget/, 'the hosted relay must ap
 assert.match(service, /thinkingConfig/, 'the relay must forward Gemini thinking configuration to Vertex')
 assert.match(service, /creditBalance: pooledCreditBalance\(record\)/, 'license responses must expose the pooled wallet')
 assert.match(service, /record\?\.mode === 'byok'\s*&&\s*pooledCreditBalance\(record\)\s*<=\s*0\s*\?\s*'provider_first'\s*:\s*'automnia_only'/, 'BYOK with a pooled balance must not be forced to provider-first')
-assert.match(service, /tokenBalanceForSource\(record\) \+ grant/, 'upgrades must add new tokens without resetting the current wallet')
+assert.match(service, /const balance = tokenBalanceForSource\(current\);[\s\S]*?materializeTokenBalance\(current, balance \+ tokensGrantedForTier\(tierConfig\)\)/, 'upgrades must add new tokens without resetting the current wallet')
 assert.match(service, /for \(const candidate of \[record, \.\.\.candidates\]\)/, 'the canonical upgraded entitlement must remain first in wallet allocation')
 assert.match(service, /creditSourcesFor\(canonical\)/, 'relay deductions must use every non-revoked wallet source')
 assert.match(service, /targetModel === 'gemini-4-neon'\s*&&\s*!proModelAllowedForTier\(access\.record\.tier\)/, 'hosted Neon must retain the Pro entitlement gate')

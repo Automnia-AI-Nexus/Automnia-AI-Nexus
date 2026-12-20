@@ -9,15 +9,35 @@ export function selectTargetAgentRuns<T extends { agentId?: string | null }>(
   return runs.filter((run) => typeof run.agentId === 'string' && targets.has(run.agentId))
 }
 
-const searchText = new WeakMap<AgentResponse, string>()
-export function responseMatchesQuery(entry: AgentResponse, query: string, agentName: string, contains: (text: string, query: string) => boolean = (text, value) => text.toLocaleLowerCase().includes(value)) {
+export type HistoryFilter = 'all' | 'active' | 'queued' | 'failed' | 'complete'
+
+export function filterConversationHistory(responses: AgentResponse[], targets: ReadonlySet<string>, filter: HistoryFilter) {
+  if (!targets.size && filter === 'all') return responses
+  return responses.filter(entry => {
+    if (targets.size && !targets.has(entry.agentId)) return false
+    switch (filter) {
+      case 'queued': return entry.streaming && entry.transport === 'command-console-queue'
+      case 'active': return entry.streaming && entry.transport !== 'command-console-queue'
+      case 'failed': return !entry.streaming && !entry.ok
+      case 'complete': return !entry.streaming && entry.ok
+      default: return true
+    }
+  })
+}
+
+type Match = (text: string, query: string) => boolean
+const includes: Match = (text, query) => text.toLocaleLowerCase().includes(query)
+const searchCache = new WeakMap<AgentResponse, { query: string; contains: Match; prompt: string; reply: string; matches: boolean }>()
+
+export function responseMatchesQuery(entry: AgentResponse, query: string, agentName: string, contains: Match = includes) {
   if (contains(agentName, query) || contains(entry.agentId, query)) return true
-  let text = searchText.get(entry)
-  if (text === undefined) {
-    text = `${entry.prompt}\n${entry.response}`
-    searchText.set(entry, text)
-  }
-  return contains(text, query)
+  // Don't repeat locale-aware scans over long, unchanged answers on every
+  // streaming update. Check both strings for in-place transport updates.
+  const cached = searchCache.get(entry)
+  if (cached && cached.query === query && cached.contains === contains && cached.prompt === entry.prompt && cached.reply === entry.response) return cached.matches
+  const matches = contains(entry.prompt, query) || contains(entry.response, query)
+  searchCache.set(entry, { query, contains, prompt: entry.prompt, reply: entry.response, matches })
+  return matches
 }
 
 export function indexResponseActivity(responses: AgentResponse[]) {

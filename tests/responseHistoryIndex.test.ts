@@ -67,3 +67,34 @@ test('conversation search supports accent and case insensitive matching through 
   }
   renderToStaticMarkup(createElement(SearchProbe))
 })
+
+test('multi-agent status filters exclude unrelated turns and do not treat queued work as failures', async () => {
+  const { filterConversationHistory } = await import('../src/store/responseHistoryIndex')
+  const base = { prompt: 'Review', response: '', timestamp: '', agentId: 'a', durationMs: 1, ok: false }
+  const rows = [
+    { ...base, id: '1', streaming: true, transport: 'command-console-queue' },
+    { ...base, id: '2', streaming: true },
+    { ...base, id: '3', agentId: 'b' },
+    { ...base, id: '4', agentId: 'c' },
+    { ...base, id: '5', ok: true },
+  ]
+  const agents = new Set(['a', 'b'])
+  assert.deepEqual(filterConversationHistory(rows, agents, 'all').map(r => r.id), ['1', '2', '3', '5'])
+  for (const [index, kind] of (['queued', 'active', 'failed', 'complete'] as const).entries()) {
+    assert.deepEqual(filterConversationHistory(rows, agents, kind), [rows[[0, 1, 2, 4][index]]])
+  }
+})
+
+test('search reuses unchanged results but handles growing answers on the same object', () => {
+  const entry = { id: '1', prompt: 'Review', response: 'Running', timestamp: '', agentId: 'a', durationMs: 1, ok: true }
+  let scans = 0
+  const contains = (text: string, query: string) => {
+    if (text === 'Running') scans++
+    return text.includes(query)
+  }
+  assert.equal(responseMatchesQuery(entry, 'ready', 'Elena', contains), false)
+  assert.equal(responseMatchesQuery(entry, 'ready', 'Elena', contains), false)
+  assert.equal(scans, 1)
+  entry.response = 'Report ready'
+  assert.equal(responseMatchesQuery(entry, 'ready', 'Elena', contains), true)
+})

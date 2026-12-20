@@ -29,6 +29,7 @@ export class CursorLive {
 
   private reset() {
     clearInterval(this.frames)
+    this.frames = undefined
     this.reviews.clear()
     this.cancel?.()
     this.cancel = undefined
@@ -50,7 +51,11 @@ export class CursorLive {
       if (action === 'mic') await this.call.toggle('microphone')
       if (action === 'sound') await this.call.enableSound()
       if (action === 'interrupt') await this.call.interrupt()
-      if (key && (action === 'approve' || action === 'decline')) this.reviews.get(key)?.resolve(action === 'approve')
+      if (key && (action === 'approve' || action === 'decline')) {
+        const proposal = this.reviews.get(key)
+        this.reviews.delete(key)
+        proposal?.resolve(action === 'approve')
+      }
     } catch {
       if (session === this.session && action !== 'start') this.update({ status: 'Check audio permissions and Nuance microphone settings.' })
     }
@@ -115,13 +120,15 @@ export class CursorLive {
         ready: () => {
           if (this.call !== call) return
           update({ ready: true, status: 'Live · Automnia Nuance' })
-          if (!voiceOnly) {
+          if (!voiceOnly && this.frames === undefined) {
+            let lastTime = -1
             const canvas = document.createElement('canvas')
             canvas.width = canvas.height = 200
             const ctx = canvas.getContext('2d')
             this.frames = window.setInterval(() => {
               const side = Math.min(video.videoWidth, video.videoHeight)
-              if (!side || !ctx || video.readyState < 2) return
+              if (this.call !== call || !side || !ctx || video.readyState < 2 || video.currentTime === lastTime) return
+              lastTime = video.currentTime
               ctx.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 200, 200)
               update({ frame: canvas.toDataURL('image/jpeg', 0.78) })
             }, 83)
@@ -135,6 +142,7 @@ export class CursorLive {
           this.cancel = undefined
           this.connecting = undefined
           clearInterval(this.frames)
+          this.frames = undefined
           this.reviews.clear()
           reject(new Error(status))
         },

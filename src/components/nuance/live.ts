@@ -176,6 +176,12 @@ export class NuanceCall {
         continue
       }
       retries = 0
+      // Some transports return an immediate empty page instead of long polling.
+      // Back off on empty or duplicate pages without delaying new events.
+      if (!page.events.some(event => event.id > cursor || event.type === 'ended' || (event.type === 'admitted' && !this.admitted))) {
+        await new Promise(resolve => setTimeout(resolve, 250))
+        continue
+      }
       for (const evt of page.events) {
         cursor = Math.max(cursor, evt.id)
         if (evt.type === 'ended') { this.finish(ending(evt.reason), true); return }
@@ -516,7 +522,10 @@ export class NuanceCall {
     const stream = voice
       ? (await requestSpeechMicrophone(readSpeechSettings(), navigator.mediaDevices, this.controller?.signal)).stream
       : await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } } })
-    const track = stream.getTracks()[0]
+    const tracks = stream.getTracks()
+    const track = tracks.find(t => t.kind === (voice ? 'audio' : 'video')) ?? tracks.find(t => !t.kind)
+    for (const other of tracks) if (other !== track) other.stop()
+    if (!track || track.readyState === 'ended') throw new DOMException('No live device track.', 'NotFoundError')
     if (this.closing || revision !== this.deviceRevision) { track.stop(); return }
     try {
       track.onended = () => {
@@ -531,12 +540,17 @@ export class NuanceCall {
       } else {
         this.camera = track
         await this.room.localParticipant.publishTrack(track, { source: Track.Source.Camera })
+        if (this.closing || revision !== this.deviceRevision || this.camera !== track) {
+          await this.room.localParticipant.unpublishTrack(track).catch(() => {})
+          return
+        }
       }
       this.report()
     } catch (error) {
-      track.stop()
-      if (voice) this.stopMic()
-      else this.stopCamera()
+      if (voice && this.mic?.mediaStream === stream) this.stopMic()
+      else if (!voice && this.camera === track) this.stopCamera()
+      else track.stop()
+      if (this.closing || revision !== this.deviceRevision) return
       this.report()
       throw error
     }

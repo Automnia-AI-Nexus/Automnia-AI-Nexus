@@ -88,7 +88,7 @@ test('Telegram runtime repair targets OpenClaw split message and ingress bundles
   assert.doesNotMatch(rootSelector, /electronResourcesPath|process\.cwd\(\)|WORKSPACE_ROOT/)
   assert.match(controlPlane, /hasMessageRoutingShape/)
   assert.match(controlPlane, /hasTelegramRuntimeRepairShape\(source\)/)
-  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 27/)
+  assert.match(controlPlane, /TELEGRAM_AGENT_ROUTING_PATCH_VERSION = 28/)
   assert.match(controlPlane, /TELEGRAM_PROGRESS_STATUS_HELPER/)
   assert.match(controlPlane, /bot-message-dispatch-turn\.ts/)
   assert.match(controlPlane, /resolveTelegramInboundBody/)
@@ -372,4 +372,11 @@ test('patched Telegram tool transitions publish bounded command names without ar
   assert.doesNotMatch(lines.join(' '), /private-file|unlisted|secret/)
   assert.deepEqual(lines.map(line => JSON.parse(line.slice('[automnia-telegram] '.length)).label),
     ['Thinking', 'Running git status', 'Reviewing results', 'Using exec', ''])
+})
+
+test('Telegram command names take precedence over identically named agents', () => {
+  const resolve = new Function(TELEGRAM_AGENT_ROUTING_HELPER + '\nreturn resolveTelegramAgentRouteIntent;')()
+  const config = { agents: { list: [{ id: 'elevate' }, { id: 'stop' }] } }
+  for (const input of ['/elevate ask', '/elevate@AutomniaBot on', '/stop']) assert.equal(resolve(input, config, 'main').kind, 'none')
+  assert.equal(resolve('@elevate prepare', config, 'main').kind, 'route')
 })

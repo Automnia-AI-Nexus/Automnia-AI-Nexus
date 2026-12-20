@@ -5,6 +5,7 @@ param(
   [string]$BaseUrl,
   [int]$TimeoutSeconds,
   [ValidateSet('active', 'read_only')][string]$ExpectedWriteMode = 'active',
+  [switch]$CheckRelayLimits,
   [switch]$SkipGmail
 )
 
@@ -25,6 +26,8 @@ $platforms = @('windows-x64', 'macos-arm64', 'macos-x64', 'linux-appimage-x64', 
 $configuredPlatforms = @(Get-ObjectPropertyValue $health.commerce 'installerPlatforms')
 
 $checks = [ordered]@{
+  healthy = $health.ok -eq $true
+  sameService = $ready.service -eq $health.service -and $ready.version -eq $health.version -and $ready.schemaVersion -eq $health.schemaVersion
   service = $health.service -eq $config.ServiceName
   schemaVersion = $health.schemaVersion -eq $config.SchemaVersion
   relayModel = $health.aiRelayModel -eq $config.AutomniaRelayModel
@@ -46,6 +49,11 @@ $checks = [ordered]@{
   planMappingHash = $health.commerce.planMappingHash -eq $expectedPlanHash
   webhookSecrets = $health.commerce.webhookSecretsConfigured -eq $true
   emailDelivery = $health.commerce.emailDeliveryConfigured -eq $true
+}
+if ($CheckRelayLimits) {
+  foreach ($key in @('MaxInputTokens','MaxOutputTokens','MaxToolTokens','MaxTools','MaxHistoryMessages','MaxInlineImages','MaxInlineImageChars','MaxTotalInlineImageChars')) {
+    $checks["relay$key"] = [int](Get-ObjectPropertyValue $health.tokenOptimization $key) -eq [int]$config["Relay$key"]
+  }
 }
 $passed = -not ($checks.Values -contains $false)
 $result = [pscustomobject]@{

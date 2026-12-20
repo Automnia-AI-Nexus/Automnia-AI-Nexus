@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {modelRates, planTurn, settleTurn, discountedGrant} from '../service/creditMeter.js';
+import {modelRates, planTurn, settleTurn, discountedGrant, paidGrant} from '../service/creditMeter.js';
 
 test('paid credit cost covers input and output for each model and January prices', () => {
   for (const [model, input, output] of [['gemini-4-hydrogen',1.5,7.5],['gemini-4-neon',3,15],['gemini-4-carbon',4,20]]) {
@@ -30,4 +30,10 @@ test('discounted grants shrink after fee reserve and cannot exceed full allowanc
   assert.equal(discountedGrant(plan,3000),36_000_000);
   assert.equal(discountedGrant(plan,1),0);
   assert.ok(discountedGrant(plan,1000)<18_000_000);
+});
+
+test('a license in a mixed cart does not turn metered refills into raw tokens', () => {
+  const license = { kind: 'license', initialTokens: 0 };
+  const refill = { kind: 'topup', quantity: 2, initialTokens: 5000, meterByCost: true };
+  assert.equal(paidGrant({ ...license, lines: [{plan:license},{plan:refill}] }), 10000);
 });

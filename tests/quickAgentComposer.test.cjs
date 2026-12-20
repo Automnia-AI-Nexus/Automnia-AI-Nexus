@@ -495,3 +495,58 @@ test('trusted capture respects native microphone denial and consumes each active
   assert.equal(await request({ mediaType: 'video' }), true)
   assert.equal(await request({ mediaTypes: ['video'] }), false)
 })
+
+test('an old Cursor handoff cannot erase a new session draft or its captured context', async () => {
+  const ui = composer()
+  ui.callbacks.open({ session: 1, text: 'first capture' })
+  let finish
+  ui.bridge.submit = () => new Promise(resolve => { finish = resolve })
+  const previous = submit(ui)
+  ui.callbacks.collapse()
+  ui.callbacks.open({ session: 2, text: 'second capture' })
+  ui.ids.prompt.value = 'Do this next'
+  ui.ids.prompt.listeners.input()
+  ui.callbacks.context({ session: 1, text: 'old', agentName: 'Retired agent' })
+  finish({ ok: true })
+  await previous
+  assert.equal(ui.ids.prompt.value, 'Do this next')
+  let current
+  ui.bridge.submit = async payload => { current = payload; return { ok: true } }
+  await submit(ui)
+  assert.equal(current.clipboardText, 'second capture')
+  assert.equal(current.session, 2)
+})
+
+test('late Cursor refresh errors cannot enable Send before the new capture arrives', async () => {
+  const ui = composer()
+  ui.callbacks.open({ session: 1 })
+  let finish
+  ui.bridge.refresh = () => new Promise(resolve => { finish = resolve })
+  ui.ids['refresh-context'].listeners.click()
+  ui.callbacks.open({ session: 2, contextPending: true })
+  ui.ids.prompt.value = 'Pending'
+  ui.ids.prompt.listeners.input()
+  finish({ ok: false, message: 'old clipboard' })
+  await settle()
+  assert.equal(ui.ids['send-button'].disabled, true)
+  ui.callbacks.context({ session: 2, contextPending: false })
+  assert.equal(ui.ids['send-button'].disabled, false)
+  assert.notEqual(ui.ids['quick-agent-status'].textContent, 'old clipboard')
+})
+
+test('Cursor live decisions are single-use and the Nuance text limit does not block normal messages', () => {
+  const ui = composer()
+  const calls = []
+  ui.bridge.control = (...args) => calls.push(args)
+  ui.callbacks.open({ session: 7, nuanceMode: 'voice' })
+  ui.callbacks.context({ session: 7, live: { reviews: [{ key: 'abc', name: 'Agent', task: 'Draft' }] } })
+  const [, decline, approve] = ui.ids['live-reviews'].children[0].children
+  approve.onclick()
+  decline.onclick()
+  assert.deepEqual(calls, [[7, 'approve', 'abc']])
+  ui.ids.prompt.value = 'a'.repeat(2001)
+  ui.ids.prompt.listeners.input()
+  assert.equal(ui.ids.team.disabled, true)
+  assert.equal(ui.ids['send-button'].disabled, false)
+  assert.equal(ui.ids['composer-meter'].getAttribute('data-over-limit'), 'true')
+})

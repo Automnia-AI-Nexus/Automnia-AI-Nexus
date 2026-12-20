@@ -56,10 +56,21 @@ test('Graph rejection recovers through the scheduler, then a repeat order delive
       line_items: [{ sku: plan.skus[0], product_id: plan.productIds[0], variant_id: plan.variantIds[0], price: '100.00', quantity: 1 }],
     };
     return post('/shopify/webhooks/orders-paid', payload, {
-      'x-shopify-shop-domain': 'test.myshopify.com', 'x-shopify-webhook-id': randomUUID(),
+      'x-shopify-topic': 'orders/paid', 'x-shopify-shop-domain': 'test.myshopify.com', 'x-shopify-webhook-id': randomUUID(),
       'x-shopify-hmac-sha256': createHmac('sha256', secret).update(JSON.stringify(payload)).digest('base64'),
     });
   };
+  const hook = (body, topic, path = 'orders-paid', domain = 'test.myshopify.com') => request(base + '/shopify/webhooks/' + path, {
+    method: 'POST', body, headers: {
+      'content-type': 'application/json', 'x-shopify-shop-domain': domain, 'x-shopify-webhook-id': randomUUID(),
+      'x-shopify-topic': topic, 'x-shopify-hmac-sha256': createHmac('sha256', secret).update(body).digest('base64'),
+    },
+  });
+  assert.equal((await hook('{}', 'orders/cancelled')).status, 400);
+  assert.equal((await hook('{', 'orders/paid')).status, 400);
+  assert.equal((await hook('[]', 'orders/paid')).status, 400);
+  assert.equal((await hook('{}', 'orders/paid', 'constructor')).status, 404);
+  assert.equal((await hook('{}', 'orders/paid', 'orders-paid', 'test.myshopify.com/path')).status, 401);
   assert.equal((await buy('101')).status, 503);
   const now = Date.now();
   let elapsed = 30_000;
@@ -77,6 +88,9 @@ test('Graph rejection recovers through the scheduler, then a repeat order delive
   assert.equal((await post('/api/account/setup', { email, licenseKey: key, password })).status, 200);
   assert.equal((await buy('102')).status, 200);
   assert.equal((await buy('101')).status, 200);
+  const refund = id => hook(JSON.stringify({ order_id: id, email }), 'refunds/create', 'refunds-create').then(response => response.json());
+  assert.equal((await refund('unknown')).action, 'ignored');
+  assert.equal((await refund('102')).action, 'payment_state_updated');
   assert.equal(messages.length, 3);
   for (const mime of messages) {
     assert.ok(mime.includes('From: Automnia AI Nexus <licenses@example.test>'));
@@ -87,6 +101,6 @@ test('Graph rejection recovers through the scheduler, then a repeat order delive
     assert.ok(mime.includes('Google sign-in is optional'));
   }
   const login = await (await post('/api/account/login', { email, password })).json();
-  assert.equal(login.creditBalance, 320000);
+  assert.equal(login.creditBalance, 2 * plan.initialTokens / 1000, 'two mapped grants, with no extra credits for the retry');
   assert.equal(login.licenseKey, key);
 });

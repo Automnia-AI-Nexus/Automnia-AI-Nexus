@@ -324,3 +324,38 @@ test('Gateway preferences reject unknown values and stale writes and read back t
     }
   })
 })
+
+test('elevation uses exact channel sender IDs and does not change who can DM or approve', async () => {
+  const writes: unknown[] = []
+  const config = { channels: { telegram: { allowFrom: ['*'] }, discord: {}, slack: {} } }
+  await withOpenClawCommandServer({
+    agentPreferences: async update => {
+      if (update) writes.push(update.patch)
+      return { hash: 'rev', config: { ...config, ...update?.patch } }
+    },
+  }, async ({ baseUrl }) => {
+    const url = baseUrl + '/api/openclaw/agent-preferences'
+    const post = (changes: Record<string, unknown>) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash: 'rev', changes }),
+    })
+    const telegram = 'tools.elevated.allowFrom.telegram'
+    const initial = await (await fetch(url)).json()
+    assert.equal(initial.data.fields.find((v: { path: string }) => v.path === telegram).value, '')
+    for (const input of ['*', '-10012', 'username:alice', '123, *', 'id:123', '0', null, true, ['123']]) {
+      assert.equal((await post({ [telegram]: input })).status, 400)
+    }
+    for (const key of ['__proto__', 'constructor', 'missing', 'telegram.foo']) {
+      assert.equal((await post({ ['tools.elevated.allowFrom.' + key]: '123' })).status, 400)
+    }
+    const response = await post({ [telegram]: '123, 456, 123', 'tools.elevated.allowFrom.slack': 'U01234',
+      'tools.elevated.enabled': true, 'commands.text': true })
+    assert.equal(response.status, 200)
+    const { data } = await response.json()
+    assert.equal(data.fields.find((v: { path: string }) => v.path === telegram).value, '123, 456')
+    assert.deepEqual(writes, [{ tools: { elevated: { enabled: true, allowFrom: {
+      telegram: ['id:123', 'id:456'], slack: ['id:U01234'],
+    } } }, commands: { text: true }, agents: { defaults: { elevatedDefault: 'off' } } }])
+    assert.equal((await post({ [telegram]: '' })).status, 200)
+    assert.deepEqual(writes[1], { tools: { elevated: { allowFrom: { telegram: [] } } } })
+  })
+})

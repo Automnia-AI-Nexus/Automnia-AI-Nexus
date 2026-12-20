@@ -185,7 +185,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'missions', label: 'Missions', description: 'Defaults and collaboration', keywords: 'mission objective duration risk complexity collaboration evidence build test' },
   { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'automated jobs cron scheduled schedule scheduler openclaw active running next run' },
-  { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
+  { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'elevate elevated shell bash owner trusted slash sender queue reply reset conversation telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
   { id: 'logs', label: 'Activity', description: 'Runs and events', keywords: 'logs activity agent runs gateway events tail automnia runtime response history channel telegram sms incoming sent retain trim memory' },
   { id: 'data', label: 'Backup & Reset', description: 'Save or restore preferences', keywords: 'reset default backup export clear console responses simulation party data' },
@@ -1077,6 +1077,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderTelegram = () => (
     <div className="dui-settings-section" id="settings-section-telegram">
       <SectionHeader section="telegram" />
+      <SettingsCard title="Commands and conversations" description="Manage slash commands, elevated access, reply queues and session history across channels.">
+        <OpenClawPreferences channels />
+      </SettingsCard>
       <fieldset disabled={telegramLoading || telegramSaving} style={{ display: 'contents' }}>
       <SettingsCard title="Channel reliability" description="Live OpenClaw probes cover every configured messaging channel. Connection, recovery, activity, and delivery evidence are shown separately so a successful send is never mistaken for a receipt.">
         <div className="dui-settings-metrics">

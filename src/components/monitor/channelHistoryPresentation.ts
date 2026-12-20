@@ -4,13 +4,15 @@ export type ChannelEventDisplay = { label: string; tone: 'neutral' | 'success' |
 
 export function channelDisplayName(channel: string): string {
   const names: Record<string, string> = { telegram: 'Telegram', discord: 'Discord', slack: 'Slack', whatsapp: 'WhatsApp', imessage: 'iMessage', clawtalk: 'ClawTalk', msteams: 'Teams', googlechat: 'Google Chat', sms: 'SMS' }
-  return names[channel.toLowerCase()] || channel.replace(/[-_]+/gu, ' ').replace(/\b\w/gu, character => character.toUpperCase())
+  return Object.hasOwn(names, channel.toLowerCase()) ? names[channel.toLowerCase()] : channel.replace(/[-_]+/gu, ' ').replace(/\b\w/gu, character => character.toUpperCase())
 }
 
 export function channelEventDisplay(event: GatewayChannelActivity | GatewayLogEntry): ChannelEventDisplay {
   const channel = channelDisplayName(event.channel || 'channel')
   const raw = event.message.trim()
-  if (event.level === 'error' || /\boutcome=(?:error|failed)\b|\b(?:send|delivery|reply|polling)\b.{0,50}\b(?:failed|failure|error)\b/iu.test(raw)) {
+  const outbound = event.direction === 'outbound'
+  const deliveryFailure = outbound && /\b(?:undelivered|not delivered|rejected by provider|delivery timed out|send timed out|send cancelled)\b/iu.test(raw)
+  if (event.level === 'error' || deliveryFailure || /\boutcome=(?:error|failed)\b|\b(?:send|delivery|reply|polling)\b.{0,50}\b(?:failed|failure|error)\b/iu.test(raw)) {
     return { label: 'Failed', tone: 'danger', title: `${channel} needs attention`, detail: raw }
   }
   if (event.direction === 'outbound' && /^(?:\[?\w+\]?\s+)?send(?:(?:Rich)?Message)?\s+ok\b/iu.test(raw)) {
@@ -22,10 +24,6 @@ export function channelEventDisplay(event: GatewayChannelActivity | GatewayLogEn
   }
   if (event.direction === 'outbound' && /\b(?:sending|queued|dispatching)\b/iu.test(raw) && !/\b(?:sent|delivered|send ok)\b/iu.test(raw)) {
     return { label: /\bqueued\b/iu.test(raw) ? 'Queued' : 'Sending', tone: 'neutral', title: `${channel} outgoing message`, detail: raw }
-  }
-  const outbound = event.direction === 'outbound'
-  if (outbound && /\b(?:undelivered|not delivered|rejected by provider|delivery timed out)\b/iu.test(raw)) {
-    return { label: 'Failed', tone: 'danger', title: `${channel} needs attention`, detail: raw }
   }
   const delivered = outbound && /^(?:reply|message|delivery|\w+ message) delivered\b/iu.test(raw)
   return {
