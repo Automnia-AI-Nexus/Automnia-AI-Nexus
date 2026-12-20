@@ -13,7 +13,11 @@
             poster="{{ 'an-mira-poster.jpg' | asset_url }}" src="{{ 'an-mira.mp4' | asset_url }}">
             <a href="{{ 'an-mira.mp4' | asset_url }}">Watch Mira and her team</a>
           </video>
-          <button type="button" data-mira-play aria-label="Play Mira’s personal assistant video" aria-controls="mira-film" hidden></button>
+          <button type="button" data-mira-play aria-label="Play Mira’s personal assistant video" aria-controls="mira-film" hidden>
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+              <path d="M24 20.5a2.5 2.5 0 0 1 3.8-2.14l19 11.5a2.5 2.5 0 0 1 0 4.28l-19 11.5A2.5 2.5 0 0 1 24 43.5z"/>
+            </svg>
+          </button>
         </div>
         <figcaption>
           <a href="{{ 'an-mira-workshop.txt' | asset_url }}" download="Automnia-Mira-workshop.txt"><span>Get the prompts <span aria-hidden="true">↓</span></span></a>

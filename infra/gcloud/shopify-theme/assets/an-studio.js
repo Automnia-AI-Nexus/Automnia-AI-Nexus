@@ -95,7 +95,7 @@
       timer = setTimeout(()=>{
         if(deck.querySelector('dialog[open], [data-slide] :focus-visible')) schedule()
         else show(current+1)
-      },deck.id==="specialists"?5200:3000)
+      },deck.id==="specialists"?5200:4500)
     }
     function show(index){
       const previous = current

@@ -244,7 +244,13 @@ html:has(:is(#enlarged,#calendar-practice-dialog,.studio-room)[open]){overflow:h
 .mira-screen{margin:0;min-width:0;width:100%}
 .mira-player{position:relative}
 .mira-player [data-mira-play]{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:clamp(12px,1.6vw,24px);padding:0;background:transparent;cursor:pointer}
+.mira-player [data-mira-play] svg{position:absolute;inset:0;margin:auto;width:clamp(46px,11%,74px);height:auto;aspect-ratio:1;border-radius:50%;color:#09251e;background:linear-gradient(155deg,#cefff1,var(--mint));box-shadow:inset 0 0 0 1px #ffffff80,0 0 0 5px #071d2166,0 6px 22px #0005;pointer-events:none}
 .mira-player [data-mira-play]:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+@media (prefers-reduced-motion:no-preference){
+ .mira-player [data-mira-play] svg{transition:transform .18s ease}
+ .mira-player [data-mira-play]:is(:hover,:focus-visible) svg{transform:scale(1.06)}
+ .mira-player [data-mira-play]:active svg{transform:scale(.96)}
+}
 .mira-screen video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:clamp(12px,1.6vw,24px);background:#0a171b;box-shadow:0 0 0 1px #c7ffef38,0 18px 54px #0004}
 .mira-screen video:fullscreen{border-radius:0;object-fit:contain}
 .mira-screen figcaption{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:13px 3px 0;color:#b4c5c6;font-size:13px;line-height:1.45}
