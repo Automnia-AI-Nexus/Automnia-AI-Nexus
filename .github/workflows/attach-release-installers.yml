@@ -43,7 +43,7 @@ jobs:
             test -n "$file"
             gh release upload "$VERSION" "$file" --clobber
           }
-          upload_asset automnia-windows-public-release '*Setup*.exe'
+          upload_asset automnia-windows-public-release '*Nexus*Setup*.exe'
           upload_asset automnia-macos-public-release '*-x64.dmg'
           upload_asset automnia-macos-arm64-public-release '*-arm64.dmg'
           upload_asset automnia-linux-public-release '*.AppImage'
