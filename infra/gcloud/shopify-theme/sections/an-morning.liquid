@@ -5,17 +5,16 @@
         <p class="kicker"><img src="{{ 'an-mira.webp' | asset_url }}" width="40" height="40" alt="" loading="lazy"> Mira · Automnia Nuance</p>
         <h2 id="team-personal">Meet your new<br>personal assistant.</h2>
         <p>Your venue cancels. Tomorrow, 93 guests will arrive. Hear Mira call in three agents, check a surprise fee and help everyone find the right door.</p>
-        <button type="button" data-mira-sound aria-controls="mira-film" hidden>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3.6a1 1 0 0 1 1.5-.86l14.2 8.4a1 1 0 0 1 0 1.72l-14.2 8.4A1 1 0 0 1 5 20.4z"/></svg>
-          <span>Watch with sound</span>
-        </button>
       </div>
       <figure class="mira-screen">
-        <video id="mira-film" data-mira-film controls muted playsinline preload="none" width="1600" height="900"
-          aria-label="A voice conversation with Mira and three agents about finding a new workshop venue. English captions included."
-          poster="{{ 'an-mira-poster.jpg' | asset_url }}" src="{{ 'an-mira.mp4' | asset_url }}">
-          <a href="{{ 'an-mira.mp4' | asset_url }}">Watch Mira and her team</a>
-        </video>
+        <div class="mira-player">
+          <video id="mira-film" data-mira-film controls playsinline preload="none" width="1600" height="900"
+            aria-label="A voice conversation with Mira and three agents about finding a new workshop venue. English captions included."
+            poster="{{ 'an-mira-poster.jpg' | asset_url }}" src="{{ 'an-mira.mp4' | asset_url }}">
+            <a href="{{ 'an-mira.mp4' | asset_url }}">Watch Mira and her team</a>
+          </video>
+          <button type="button" data-mira-play aria-label="Play Mira’s personal assistant video" aria-controls="mira-film" hidden></button>
+        </div>
         <figcaption>
           <a href="{{ 'an-mira-workshop.txt' | asset_url }}" download="Automnia-Mira-workshop.txt"><span>Get the prompts <span aria-hidden="true">↓</span></span></a>
           3:26 · English captions

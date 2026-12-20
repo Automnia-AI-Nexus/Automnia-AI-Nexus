@@ -39,4 +39,6 @@ scripts/smoke-responsive-grid.cjs` also checks grid reflow at three pane widths.
 
 ## Storefront video
 
-The initial slide in `#team-stories` lives in `sections/an-morning.liquid` under `infra/gcloud/shopify-theme`. Its player uses native controls, embedded English captions and a separate sound button. Test first entry, a direct link, a return visit, manual pause, a switch to another slide, tab visibility, end of playback and reduced motion. The film should hold the slide while playing or paused. Keep the other team examples accessible by keyboard and touch.
+The initial slide in `#team-stories` lives in `sections/an-morning.liquid` under `infra/gcloud/shopify-theme`. The team carousel rotates automatically while the poster is idle. Visitors start the video with the native player, which includes volume controls and embedded English captions. Playback holds the slide. Pausing or finishing the video lets the carousel continue unless the visitor paused the slideshow or prefers reduced motion.
+
+Test first entry, a direct link, a return visit, manual pause, switching slides, tab visibility, the end of playback and reduced motion. Leaving the slide or hiding the tab should pause the video. Returning should never start it. Keep the other team examples accessible by keyboard and touch.

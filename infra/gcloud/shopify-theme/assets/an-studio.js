@@ -46,56 +46,31 @@
     })
     let paused=false
     const film=deck.querySelector('[data-mira-film]')
-    const sound=deck.querySelector('[data-mira-sound]')
-    let inView=false, resumeFilm=true
-    function syncFilm(){
-      if(!film)return
-      if(!inView || document.hidden || !slides[current].contains(film)){
-        if(!film.paused){
-          resumeFilm=true
-          film.pause()
-        }
-        return
-      }
-      if(resumeFilm && !paused && !reduced.matches && !film.ended && film.paused){
-        resumeFilm=false
-        film.play().catch(()=>{resumeFilm=true})
-      }
-    }
     if(film){
-      sound.hidden=false
-      sound.onclick=()=>{
-        if(film.muted){
-          film.currentTime=0
-          film.muted=false
-          film.play().catch(()=>{film.muted=true})
-        }else{
-          film.muted=true
+      // Make the entire poster tappable, keeping native controls as the no-script fallback.
+      const poster=deck.querySelector('[data-mira-play]')
+      if(poster){
+        film.controls=false
+        poster.hidden=false
+        poster.onclick=event=>{
+          poster.hidden=true
+          film.controls=true
+          if(event.detail===0)film.focus({preventScroll:true})
+          film.play().catch(schedule)
         }
       }
-      film.addEventListener('volumechange',()=>{
-        sound.querySelector('span').textContent=film.muted?'Watch with sound':'Mute video'
-      })
       film.addEventListener('play',()=>{
-        if(!film.paused)resumeFilm=false
-        clearTimeout(timer)
+        if(document.hidden || !slides[current].contains(film))film.pause()
+        else clearTimeout(timer)
       })
+      film.addEventListener('pause',schedule)
       film.addEventListener('ended',schedule)
       film.addEventListener('error',schedule)
       new IntersectionObserver(entries=>{
-        // A direct link can scroll the player into view during the initial layout.
-        inView=entries[entries.length-1].intersectionRatio>=.35
-        syncFilm()
-      },{threshold:[0,.35]}).observe(film)
-      window.addEventListener('pageshow',()=>{
-        const rect=film.getBoundingClientRect()
-        inView=rect.height>0 && Math.min(rect.bottom,innerHeight)-Math.max(0,rect.top)>=rect.height*.35
-        syncFilm()
-      })
-      document.addEventListener('visibilitychange',syncFilm)
-      reduced.addEventListener('change',()=>{
-        if(reduced.matches && !film.paused){resumeFilm=true;film.pause()}
-        else syncFilm()
+        if(entries[entries.length-1].intersectionRatio<.35 && !film.paused)film.pause()
+      },{threshold:.35}).observe(film)
+      document.addEventListener('visibilitychange',()=>{
+        if(document.hidden && !film.paused)film.pause()
       })
     }
     if(deck.classList.contains('film-deck')){
@@ -108,8 +83,6 @@
         paused=!paused
         pause.textContent=paused?'▶':'Ⅱ'
         pause.setAttribute('aria-label',paused?'Resume team slides':'Pause team slides')
-        if(paused && film && !film.paused){resumeFilm=true;film.pause()}
-        else syncFilm()
         schedule()
       }
       nav.append(pause)
@@ -118,7 +91,7 @@
     function schedule(){
       clearTimeout(timer)
       if(paused || !visible || reduced.matches || document.hidden) return
-      if(film && slides[current].contains(film) && !film.ended && !film.error)return
+      if(film && !film.paused && !film.ended && !film.error)return
       timer = setTimeout(()=>{
         if(deck.querySelector('dialog[open], [data-slide] :focus-visible')) schedule()
         else show(current+1)
@@ -134,7 +107,7 @@
         slide.style.setProperty('--offset',i===current?'0%':i<current?'-104%':'104%')
         buttons[i].setAttribute('aria-pressed',String(i===current))
       })
-      syncFilm()
+      if(film && !film.paused && !slides[current].contains(film))film.pause()
       schedule()
     }
     show(0)
