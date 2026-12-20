@@ -107,7 +107,9 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
   const allowSet = new Set(allowed)
   const denySet = new Set(denied)
   const selected = (id: string) => (!allowSet.size || allowSet.has('*') || allowSet.has(id)) && !denySet.has('*') && !denySet.has(id)
-  const visibleGroups = pluginGroups ?? groups
+  const visibleGroups = (pluginGroups ?? groups).map(group => ({
+    ...group, tools: group.tools.filter(tool => tool.id !== 'browser' && tool.id !== 'computer'),
+  }))
   const term = query.trim().toLowerCase()
   const filtered = term ? visibleGroups.map(group => ({
     ...group, tools: group.tools.filter(t => `${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),

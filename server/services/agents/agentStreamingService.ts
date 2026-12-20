@@ -100,6 +100,7 @@ export type AgentStreamingServiceOptions = {
     signal: AbortSignal,
     reason?: BufferedRuntimeReason,
   ) => Promise<Record<string, unknown>>
+  hasAutomationTools?: (agentId: string) => Promise<boolean>
   resolveAgentPrimaryModelId: (agentId: string) => Promise<string>
   openAiCodexEmbeddedRuntimeReason: (
     modelId: string,
@@ -371,7 +372,8 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       )
     }
 
-    if (input.forceOpenClawRuntime) {
+    // Follow-ups like "click the second one" also need the prior tool session.
+    if (input.forceOpenClawRuntime || await options.hasAutomationTools?.(input.agent)) {
       return options.runBufferedAgentTurnForStream(
         {
           ...input,

@@ -59,6 +59,7 @@ type HeartbeatPatch = Partial<HeartbeatConfig>
 interface AvailableModel { id:string; alias:string; provider:string; name:string }
 type AgentConfigPayload = {
   sandbox?:OpenClawAgent['sandbox']
+  automation?:AutomationAccess
   tools?:{allow?:string[];deny?:string[];exec?:{security?:string;ask?:string}}
   model?:OpenClawAgent['model']
   heartbeat?:HeartbeatConfig
@@ -79,7 +80,8 @@ type AgentConfigPatch = {
 }
 type AgentConfigDirtySection = 'profile'|'model'|'runtime'|'heartbeat'|'policy'
 type ApplyAgentConfigOptions = { skipDirty?: boolean }
-type PolicyDraft = { allow:string; deny:string }
+type AutomationAccess = { browser:boolean; computer:boolean; showBrowser:boolean }
+type PolicyDraft = { allow:string; deny:string; automation?:AutomationAccess }
 type EditorAutosavePhase = 'saved'|'saving'|'attention'|'error'
 type FolderListPayload = { base?:string; folders?:string[] }
 type FolderPickerSessionPayload = { sessionId?:string; status?:'pending'|'selected'|'cancelled'|'error'; path?:string|null; cancelled?:boolean; detail?:string }
@@ -486,6 +488,7 @@ export function AgentEditorModal() {
   const [toolAccess,setToolAccess] = useState('')
 
 
+  const [automation,setAutomation] = useState<AutomationAccess>()
   const [tAllow,setTAllow] = useState(''); const [tDeny,setTDeny] = useState('')
   const [ps,setPs] = useState(false); const [psStatus,setPsStatus] = useState('')
   const [pendingToolAccessSave,setPendingToolAccessSave] = useState<string|null>(null)
@@ -919,6 +922,7 @@ export function AgentEditorModal() {
     const shouldApply = (section:AgentConfigDirtySection) => !options.skipDirty || !dirtyConfigSectionsRef.current.has(section)
     if(shouldApply('policy')){
       const t=config.tools||{}
+      setAutomation(config.automation)
       setToolAccess(t.exec?.security === 'full' && t.exec?.ask === 'off' ? 'full' : t.exec?.ask ? 'ask' : '')
       setTAllow((t.allow||[]).join(', '))
       setTDeny((t.deny||[]).join(', '))
@@ -973,18 +977,26 @@ export function AgentEditorModal() {
     setAutosaveMessage('Saving policy settings…')
 
     try {
-      const result = await apiRequest<{ok?:boolean;error?:string}>(`/api/party/agent/${encodeURIComponent(agent.id)}/config`, {
+      const result = await apiRequest<{config?:AgentConfigPayload}>(`/api/party/agent/${encodeURIComponent(agent.id)}/config`, {
         method: 'POST',
         timeoutMs: 18000,
-        body: {
-
+        body: draft.automation ? { automation:draft.automation } : {
           tools: { profile: 'full', allow: csv(draft.allow), deny: csv(draft.deny), alsoAllow: [] },
+          ...(automation && draft.deny.trim() !== '*' ? {automation} : {}),
         },
       })
       if (result.ok) {
 
         agentConfigCache.delete(agent.id)
-        if (revision === policyRevisionRef.current) clearConfigDirty('policy')
+        if (revision === policyRevisionRef.current) {
+          clearConfigDirty('policy')
+          const saved=result.data.config
+          if(saved){
+            setAutomation(saved.automation)
+            setTAllow((saved.tools?.allow||[]).join(', '))
+            setTDeny((saved.tools?.deny||[]).join(', '))
+          }
+        }
         setAutosavePhase('saved')
         setAutosaveMessage('All changes saved')
       }else{
@@ -1004,6 +1016,19 @@ export function AgentEditorModal() {
     const pending = policySaveQueueRef.current.catch(() => undefined).then(save)
     policySaveQueueRef.current = pending
     return pending
+  }
+
+  const changeAutomation = async (name:keyof AutomationAccess, enabled:boolean) => {
+    if(!agent || !automation || ps)return
+    try {
+      await flushPolicySave()
+    } catch { return }
+    try {
+      await SvP({allow:tAllow,deny:tDeny,automation:{...automation,[name]:enabled}})
+    } catch {
+      // The save handler displays the server error. Leave the last saved switches in place.
+      policySaveQueueRef.current = Promise.resolve()
+    }
   }
 
   const schedulePolicyAutosave = (patch:Partial<PolicyDraft>) => {
@@ -1689,6 +1714,8 @@ export function AgentEditorModal() {
     const runtimePolicy=currentAgent.runtimePolicy
     const think=runtimePolicy?.thinkingDefault||'off'
     const timeoutSeconds=Math.max(7200, runtimePolicy?.timeoutSeconds||7200)
+    setAutomation(undefined)
+    setPsStatus('')
     setNameDraft(currentAgent.name)
     setRoleDraft(currentAgent.role)
     setClassDraft(currentAgent.className)
@@ -2189,7 +2216,23 @@ export function AgentEditorModal() {
                         {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}{value === 'full' ? ' — tools on demand' : ''}</option>)}
                       </select>
                     </label>
-                    <p className="text-xs text-slate-400">Tools load on demand. Full access grants the available catalog and host commands without approval prompts. OS permissions and service logins still apply.</p>
+                    <p className="text-xs text-slate-400">Full access allows host commands without approval. The switches below control OpenClaw’s browser and desktop tools separately. Other tools such as shell commands can still interact with this computer.</p>
+                    <fieldset className="space-y-2" disabled={!automation || ps || Boolean(pendingToolAccessSave) || autosavePhase==='saving'}>
+                      <legend className="text-sm font-bold">Automation</legend>
+                      {(['browser','computer'] as const).map(name=><label key={name} className="flex items-start gap-3 rounded-lg bg-white/[0.03] p-3 text-xs">
+                        <input className="mt-0.5" type="checkbox" checked={Boolean(automation?.[name])} onChange={event=>void changeAutomation(name,event.target.checked)}/>
+                        <span><strong>{name==='browser'?'Browser use':'Computer use'}</strong>
+                          <span className="mt-1 block text-slate-400">{name==='browser'
+                            ? 'Use a dedicated browser with its own sign-ins across jobs. Runs in the background by default.'
+                            : 'See and control this computer, including open apps and signed-in accounts. Requires a vision model and an available desktop. Screenshots go to the model.'}</span>
+                        </span>
+                      </label>)}
+                      {automation?.browser && <label className="flex items-center gap-2 px-3 text-xs text-slate-300">
+                        <input type="checkbox" checked={automation.showBrowser} onChange={event=>void changeAutomation('showBrowser',event.target.checked)}/>
+                        Show browser window for sign-in (applies on next launch)
+                      </label>}
+                      <p className="text-xs text-slate-400">Applies to new turns and scheduled jobs. Computer use shares your desktop. Enable it only for trusted agents.</p>
+                    </fieldset>
                     <AgentWebSearchStatus key={`web-search-${agent.id}`} agentId={agent.id} revision={toolAccessRevision} />
                     {pendingToolAccessSave && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                       <p className="flex-1 text-xs text-amber-100">The agent is still working. You can leave it running and save again later, or stop its active work to apply these permissions now.</p>
@@ -2208,7 +2251,7 @@ export function AgentEditorModal() {
                       </div>
                       <div className="space-y-1">
                         <label htmlFor={`${dialogId}-deny`} className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Deny</label>
-                        <input type="text" id={`${dialogId}-deny`} value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, browser" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
+                        <input type="text" id={`${dialogId}-deny`} value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, process" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                     </div>
                     }

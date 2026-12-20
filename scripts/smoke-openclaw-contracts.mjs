@@ -347,7 +347,7 @@ assertIncludes(agentTurnStreamRoute, 'const browserIntent = await shouldRouteBro
 assertIncludes(agentTurnStreamRoute, "message: withManagedBrowserGuidance(parsed.data.message), intentMessage: parsed.data.intentMessage || parsed.data.message, thinking: 'off' as const", 'Streamed browser turns use the managed profile and browser-safe thinking mode')
 assertIncludes(agentTurnRoutes, "hostedBrowserIntent ? { message: withManagedBrowserGuidance(message), intentMessage: parsed.data.intentMessage || message, thinking: 'off' as const }", 'Hosted JSON browser turns preserve the original intent and managed profile')
 assertIncludes(agentTurnRoutes, 'if (browserIntent) effectiveMessage = withManagedBrowserGuidance(effectiveMessage)', 'Direct browser turns use the managed browser guidance')
-assertIncludes(agentTurnRoutes, 'Only attach to a personal browser or request an interactive browser window if the user explicitly asks for it.', 'Personal browser access stays opt-in')
+assertIncludes(agentTurnRoutes, 'use the browser tool with profile omitted. Automnia selects your dedicated managed browser.', 'Browser actions use the dedicated agent profile')
 assertIncludes(agentTurnStreamRoute, 'splitTextForSse(text)', 'Command Console stream delta chunking')
 assertIncludes(agentTurnStreamRoute, 'if (!closed) res.end()', 'Command Console stream response cleanup')
 assertIncludes(agentRuntimeTurn, "if (params.signal?.aborted) throw error", 'Command Console abort avoids transport fallback catch')

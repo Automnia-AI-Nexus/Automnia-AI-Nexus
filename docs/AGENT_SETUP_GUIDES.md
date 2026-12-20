@@ -106,16 +106,44 @@ Return sources and a draft for my approval.
 1. Open **Agents**, find the card, and click **Edit**. Right-clicking the card
    also opens the same editor.
 2. The Agent Editor tabs are **Profile**, **Model**, **Heartbeat scheduler**,
-   **Policy sandbox**, **Workspace**, **Skills**, and **Agent files**. Changes
-   save automatically; use **Done** to close after pending saves finish.
+   **Permissions**, **Workspace**, **Skills**, and **Agent files**. Changes
+   save automatically. Use **Done** to close after pending saves finish.
 3. Use **Model** for primary/fallback models, reasoning, and work timeout.
-4. Use **Policy sandbox** for sandbox mode, scope, workspace access, and
-   allow/deny tool lists. Start narrow. Do not give every agent unrestricted
-   file or browser access.
+4. Use **Permissions** to choose command approvals, browser and computer
+   access, and individual tools. Give each agent only the access it needs.
 5. Use **Skills** to search the shared skill library or ClawHub, install a
    reviewed skill, and check the box that enables it for this agent.
 6. Use **Agent files** for the markdown resource files that shape recurring
    behavior. Put stable role and safety rules here, not in one-off prompts.
+
+### Give an agent its own browser or desktop control
+
+Open **Agents → Edit → Permissions → Automation**. Wait for the save to finish.
+The choices apply to new turns, including scheduled jobs assigned to this
+agent. A change does not stop a running job.
+
+- **Browser use** gives the agent a dedicated OpenClaw browser profile with
+  its own site data. For a site that needs a login, select **Show browser
+  window for sign-in** before launching it. Ask the agent to open the site and
+  wait. Sign in yourself, then ask the agent to verify the account name.
+  Clear the window option for future background launches. If the browser is
+  already running, finish current work and have the agent stop its managed
+  browser before starting it again. Turning off Browser use keeps site data.
+- **Computer use** lets a trusted agent see and operate the shared desktop.
+  Use a model that supports images and tool calls. Screen captures can go to
+  the selected provider. On Windows the Gateway uses the bundled experimental
+  CUA driver. Keep the desktop available, avoid overlapping desktop jobs,
+  and pause the agent before entering credentials.
+
+For a first test, ask the agent to open a page, click a harmless control and
+report the visible result. For scheduled work, specify what to do if the site
+requests a login or the page changes. Keep Automnia and the Gateway running
+when the job is due.
+
+These switches govern OpenClaw's named tools. Full command access and
+desktop control can reach other apps, including browsers. Browser profiles
+separate site sessions on the same computer. Use separate OS accounts or
+machines when jobs require a stronger isolation boundary.
 
 ## 5. Plug-ins: install, configure, verify
 

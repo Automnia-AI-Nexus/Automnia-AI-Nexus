@@ -15,7 +15,7 @@ test('full operator permission authorizes tools without eagerly exposing schemas
   const original = { profile: 'minimal', exec: { security: 'full', ask: 'off' }, allow: ['read'], deny: ['exec'], alsoAllow: ['write'], byProvider: { google: { allow: ['read'] } }, sandbox: { tools: { deny: ['exec'] } } }
   assert.deepEqual(fullAccessToolPolicy(original), { profile: 'full', exec: original.exec, alsoAllow: ['write'] })
   assert.deepEqual(original.deny, ['exec'], 'do not mutate input')
-  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }])
+  assert.deepEqual(DYNAMIC_TOOL_SEARCH.exclude, ['web_search', 'web_fetch', 'automations', 'browser', 'computer'].map(name => ({ source: 'openclaw', name })))
 })
 
 test('tool-search defaults migrate without overwriting explicit operator choices', () => {
@@ -23,6 +23,7 @@ test('tool-search defaults migrate without overwriting explicit operator choices
   assert.deepEqual(resolveAutomniaToolSearch(undefined), DYNAMIC_TOOL_SEARCH)
   assert.deepEqual(resolveAutomniaToolSearch(legacy), DYNAMIC_TOOL_SEARCH)
   assert.deepEqual(resolveAutomniaToolSearch({ ...legacy, exclude: DYNAMIC_TOOL_SEARCH.exclude?.slice(0, 2) }), DYNAMIC_TOOL_SEARCH)
+  assert.deepEqual(resolveAutomniaToolSearch({ ...legacy, exclude: DYNAMIC_TOOL_SEARCH.exclude?.slice(0, 3) }), DYNAMIC_TOOL_SEARCH)
   for (const custom of [false, { enabled: false }, { ...legacy, exclude: [{ name: 'other' }] }, { ...legacy, maxSearchLimit: 12 }]) {
     assert.equal(resolveAutomniaToolSearch(custom), custom)
   }

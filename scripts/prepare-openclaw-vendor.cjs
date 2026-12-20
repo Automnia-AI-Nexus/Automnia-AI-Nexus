@@ -1398,6 +1398,8 @@ async function main() {
   ensureOpenClawStartupTraceAuthPhases(vendorRoot)
   ensureOpenClawSkillsSourceRetirementRetry(vendorRoot)
   require('./lib/openclaw-elevate-alias.cjs').ensureElevateAlias(distRoot)
+  require('./lib/openclaw-agent-browser.cjs').patchAgentBrowser(distRoot)
+  require('./lib/openclaw-agent-browser.cjs').patchComputerSchema(distRoot)
   ensureAgentsApiReasoningEvents(vendorRoot)
   ensureAgentDatabaseAdmissionPriorityQueue()
   ensureAutomniaAgentDatabaseStartupPreparationDisabled(distRoot)

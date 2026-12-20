@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { CREDITS_ONLY_MODEL_ACCESS_MESSAGE } from '../services/license/creditsOnlyModelPolicy'
 import { explainModelFallback } from '../services/providers/modelCenterService'
+import { agentAutomation, automationSettings, automationBlocker, setAgentAutomation, ensureAutomationRuntime, agentBrowserProfile } from '../services/agents/agentAutomation'
 import type { AgentConfigRoutesContext } from '../controlPlane'
 
 /**
@@ -72,6 +73,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       path: agentLocalConfigPath(target.id),
       config: {
         ...local,
+        automation: automationSettings(config, target.id, local.tools),
         model: modelSelectionForActiveBillingRoute?.(local.model) || local.model,
       },
     })
@@ -225,6 +227,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
           prune: z.record(z.string(), z.unknown()).optional(),
         })
         .optional(),
+      automation: z.object({ browser: z.boolean(), computer: z.boolean(), showBrowser: z.boolean().optional() }).optional(),
       tools: z
         .object({
           profile: z.string().optional(),
@@ -406,6 +409,25 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
         },
       })
     }
+    if (patch.automation) {
+      const desired = patch.automation
+      const previous = agentAutomation(target.tools)
+      const tools = setAgentAutomation(local.tools, desired)
+      const effective = agentAutomation(tools)
+      for (const name of ['browser', 'computer'] as const) {
+        if (!desired[name] || previous[name]) continue
+        const blocker = automationBlocker(config, name)
+        if (blocker || !effective[name]) return apiFailure(res, 409, 'shared_tool_policy_conflict', blocker || `An agent tool group denies ${name}.`)
+      }
+      local.tools = normalizeAgentToolsConfig(tools)
+      target.tools = local.tools
+      ensureAutomationRuntime(config)
+      const profile = config.browser?.profiles?.[agentBrowserProfile(target.id)]
+      if (desired.browser && profile && desired.showBrowser !== undefined) profile.headless = !desired.showBrowser
+      if (desired.browser && !previous.browser && !profile) {
+        return apiFailure(res, 409, 'shared_tool_policy_conflict', 'No dedicated browser port is available. Review OpenClaw browser profiles.')
+      }
+    }
     if (local.sandbox.mode === 'off') {
       local.sandbox = normalizeSandboxConfig({
         ...local.sandbox,
@@ -418,12 +440,13 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
 
     applyExecutionWorkspaceToLocalConfig(local, local.routing.workspace)
     const changed = JSON.stringify(local) !== beforeSerialized
-    if (!changed) {
+    if (!changed && !patch.automation) {
       return apiSuccess(res, {
         agentId: target.id,
         path: agentLocalConfigPath(target.id),
         config: {
           ...local,
+          automation: automationSettings(config, target.id, local.tools),
           model: modelSelectionForActiveBillingRoute?.(local.model) || local.model,
         },
         unchanged: true,
@@ -452,9 +475,10 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
     }
 
     applyLocalConfigToGlobal(target.id, local, config)
-    await writeOpenclawConfig(config, { allowDuringAgentTurn: Boolean(patch.model || patch.tools || patch.sandbox) })
+    await writeOpenclawConfig(config, { allowDuringAgentTurn: Boolean(patch.automation || patch.model || patch.tools || patch.sandbox) })
     const shouldResetContextSession = Boolean(
       needsDerivedFileSync ||
+      patch.automation ||
       patch.tools ||
       patch.sandbox ||
       patch.auth ||
@@ -472,6 +496,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       path: agentLocalConfigPath(target.id),
       config: {
         ...local,
+        automation: automationSettings(config, target.id, local.tools),
         model: modelSelectionForActiveBillingRoute?.(local.model) || local.model,
       },
       contextSessionReset,

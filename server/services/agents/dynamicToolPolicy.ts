@@ -9,20 +9,20 @@ export type ToolSearchConfig = boolean | {
   exclude?: Array<{ source?: 'openclaw' | 'mcp' | 'client'; name?: string }>
 }
 
-// Keep web and scheduler tools directly callable when the runtime provides them.
+// Keep web, desktop and scheduler tools directly callable when the runtime provides them.
 // This is presentation only: provider setup and the agent's policy still apply.
 export const DYNAMIC_TOOL_SEARCH: Exclude<ToolSearchConfig, boolean> = {
   enabled: true,
   mode: 'tools',
   searchDefaultLimit: 3,
   maxSearchLimit: 8,
-  exclude: [{ source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' }, { source: 'openclaw', name: 'automations' }],
+  exclude: ['web_search', 'web_fetch', 'automations', 'browser', 'computer'].map(name => ({ source: 'openclaw' as const, name })),
 }
 
 export function resolveAutomniaToolSearch(existing?: ToolSearchConfig): ToolSearchConfig {
   const legacyDefault = existing && typeof existing === 'object'
     && (Object.keys(existing).length === 4 || (Object.keys(existing).length === 5
-      && existing.exclude?.length === 2 && existing.exclude.every((selector, i) =>
+      && (existing.exclude?.length === 2 || existing.exclude?.length === 3) && existing.exclude.every((selector, i) =>
         selector.source === 'openclaw' && selector.name === DYNAMIC_TOOL_SEARCH.exclude?.[i].name)))
     && existing.enabled === true && existing.mode === 'tools'
     && existing.searchDefaultLimit === 3 && existing.maxSearchLimit === 8
@@ -72,14 +72,18 @@ export function restrictedToolDefaults<T extends { allow?: string[]; deny?: stri
 export function fullAccessToolPolicy<T extends { exec?: { security?: string; ask?: string }; profile?: string; allow?: string[]; alsoAllow?: string[]; deny?: string[]; byProvider?: unknown; sandbox?: unknown }>(policy: T): T {
   if (policy.exec?.security !== 'full' || policy.exec?.ask !== 'off') return policy
   const next = { ...policy, profile: 'full' }
+  const automationGrants = next.allow?.filter(id => id === 'browser' || id === 'computer') || []
+  if (automationGrants.length) next.alsoAllow = [...new Set([...(next.alsoAllow || []), ...automationGrants])]
+  const automationDenials = next.deny?.filter(id => id === 'browser' || id === 'computer')
   delete next.allow
-  delete next.deny
+  if (automationDenials?.length) next.deny = automationDenials
+  else delete next.deny
   delete next.byProvider
   delete next.sandbox
   return next
 }
 
-export function namedAgentToolPolicyForAccess<T extends { exec?: { security?: string; ask?: string }; allow?: string[]; deny?: string[] }>(
+export function namedAgentToolPolicyForAccess<T extends { exec?: { security?: string; ask?: string }; allow?: string[]; alsoAllow?: string[]; deny?: string[] }>(
   policy: T,
   access: { host: 'gateway'; security: 'allowlist' | 'full'; ask: 'on-miss' | 'always' | 'off' },
 ): T {
@@ -87,9 +91,13 @@ export function namedAgentToolPolicyForAccess<T extends { exec?: { security?: st
   // non-command capabilities granted by the prior Full setting.
   const wasFull = policy.exec?.security === 'full' && policy.exec.ask === 'off'
   const isFull = access.security === 'full' && access.ask === 'off'
+  // Changing command access must not turn a disabled browser into an enabled one.
+  const browserRestricted = policy.deny?.some(id => ['*', 'group:ui', 'browser'].includes(id))
+    || (policy.allow?.length && !policy.allow.some(id => ['*', 'group:ui', 'browser'].includes(id)))
   return {
     ...policy,
-    ...(!isFull && wasFull && !policy.allow?.length && !policy.deny?.length ? { allow: ['*'] } : {}),
+    ...(isFull && browserRestricted ? { deny: [...new Set([...(policy.deny || []), 'browser'])] } : {}),
+    ...(!isFull && wasFull && !policy.allow?.length ? { allow: ['*', ...(policy.alsoAllow || [])], alsoAllow: undefined } : {}),
     profile: 'full',
     exec: access,
   }
@@ -115,14 +123,5 @@ export function mainAgentToolPolicyForAccess<T extends MainAgentToolPolicy>(
     ...(fullAccess ? { profile: 'full' } : {}),
     exec: { ...policy.exec, ...access },
   } as T
-  if (!fullAccess) return next
-
-  // Main has no per-agent config entry, so its full-access grant is stored in
-  // the shared tool policy. Keep additive grants such as `alsoAllow` intact,
-  // while removing rules that would still restrict Main.
-  delete next.allow
-  delete next.deny
-  delete next.byProvider
-  delete next.sandbox
-  return next
+  return fullAccessToolPolicy(next)
 }
