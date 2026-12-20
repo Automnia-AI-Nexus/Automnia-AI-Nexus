@@ -20,7 +20,7 @@ function Cards() {
   </>
 }
 
-test('the workspace preserves call media and a draft across tab changes and closes on retirement', async t => {
+async function openWorkspace(t: test.TestContext) {
   t.after(cleanup)
   const original = globalThis.fetch
   globalThis.fetch = async () => Response.json({ fullAccess: false })
@@ -32,6 +32,11 @@ test('the workspace preserves call media and a draft across tab changes and clos
   const view = render(cards)
   fireEvent.click(view.getByText('First'))
   const draft = await view.findByLabelText('Message first')
+  return { view, draft, cards, agents }
+}
+
+test('the workspace preserves call media and a draft across tab changes and closes on retirement', async t => {
+  const { view, draft, cards, agents } = await openWorkspace(t)
   fireEvent.change(draft, { target: {value: 'Continue the review'} })
   const media = view.container.querySelector('.nuance-anchor video')
   assert.ok(media)
@@ -45,4 +50,39 @@ test('the workspace preserves call media and a draft across tab changes and clos
   act(() => useNexusStore.setState({ agents: agents.slice(1) }))
   assert.equal(view.container.querySelector('video'), null)
   assert.equal(view.container.querySelector('.nuance-dock')?.childElementCount, 0)
+})
+
+test('the floating call moves and resizes across tabs without dragging controls or losing the session', async t => {
+  const { view, cards } = await openWorkspace(t)
+  const other = <NuanceWorkspace><div>Another tab</div></NuanceWorkspace>
+  view.rerender(other)
+  const dock = view.container.querySelector<HTMLElement>('.nuance-dock')!
+  const move = view.getByLabelText('Move call')
+  const grip = dock.querySelector<HTMLElement>('.nuance-resize[data-edge=right]')!
+  const video = dock.querySelector('video')
+  dock.getBoundingClientRect = () => new dom.window.DOMRect(700, 60, 260, 368)
+  const value = (key: string) => dock.style.getPropertyValue('--call-' + key)
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 720, clientY: 90 }
+  move.setPointerCapture = grip.setPointerCapture = id => assert.equal(id, pointer.pointerId)
+  fireEvent.pointerDown(view.getByLabelText('Minimize call'), pointer)
+  fireEvent.pointerMove(dock, { ...pointer, clientX: 300 })
+  assert.equal(value('x'), '')
+  fireEvent.pointerDown(move, pointer)
+  fireEvent.pointerMove(move, { ...pointer, clientX: 320, clientY: 180 })
+  fireEvent.pointerUp(move, pointer)
+  fireEvent.click(move, { detail: 1 })
+  assert.deepEqual([value('x'), value('y')], ['300px', '150px'])
+
+  fireEvent.pointerDown(grip, pointer)
+  fireEvent.pointerMove(grip, { ...pointer, clientX: 750, clientY: 120 })
+  fireEvent.pointerCancel(grip, pointer)
+  fireEvent.pointerMove(grip, { ...pointer, clientX: 800 })
+  view.rerender(cards)
+  view.rerender(other)
+  assert.equal(dock.querySelector('video'), video)
+  assert.deepEqual([value('width'), value('height')], ['290px', '398px'])
+  fireEvent.keyDown(move, { key: 'ArrowLeft' })
+  assert.equal(value('x'), '690px')
+  fireEvent.click(view.getByLabelText('Close'))
+  assert.deepEqual(['x', 'y', 'width', 'height'].map(value), ['', '', '', ''])
 })

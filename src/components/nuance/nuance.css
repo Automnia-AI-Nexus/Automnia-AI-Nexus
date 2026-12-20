@@ -308,12 +308,16 @@
 .nuance-anchor { display: contents; }
 .nuance-dock:empty, .nuance-dock:has(.nuance-session:empty) { display: none; }
 .nuance-dock {
+  --dock-width: min(clamp(290px, var(--call-width, 324px), 390px), 100vw - 32px);
+  --dock-height: min(clamp(410px, var(--call-height, 460px), 550px), 100dvh - 80px);
+  --dock-left: min(88px, 100vw - var(--dock-width) - 16px);
   position: fixed;
   z-index: 65;
-  top: 64px;
-  right: 16px;
-  width: min(324px, calc(100vw - 32px));
-  height: min(460px, calc(100dvh - 100px));
+  box-sizing: border-box;
+  top: clamp(12px, var(--call-y, 64px), 100dvh - var(--dock-height) - 12px);
+  left: clamp(12px, var(--call-x, 100vw - var(--dock-width) - 16px), 100vw - var(--dock-width) - 12px);
+  width: var(--dock-width);
+  height: var(--dock-height);
   border: 1px solid var(--glass-edge);
   border-radius: 18px;
   overflow: hidden;
@@ -321,7 +325,39 @@
   background: var(--glass-surface);
   backdrop-filter: var(--glass-blur);
 }
-.nuance-dock:has([data-compact=true]) { height: 48px; }
+.nuance-dock:has([data-compact=true]) { --dock-height: 48px; }
+.nuance-resize { display: none; }
+.nuance-dock :is(.nuance-stage, .nuance-move, .nuance-resize) {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+.nuance-dock :is(.nuance-stage, .nuance-move) {
+  cursor: grab;
+  &:active { cursor: grabbing; }
+}
+.nuance-dock:has([data-compact=false]) .nuance-resize {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  color: var(--glass-muted);
+  opacity: .55;
+  &:hover, &:active { color: var(--glass-accent); opacity: 1; }
+  &::before {
+    content: '';
+    width: 11px;
+    height: 11px;
+    border-right: 2px solid;
+    border-bottom: 2px solid;
+    border-bottom-right-radius: 6px;
+  }
+  &[data-edge=right] { right: 0; cursor: nwse-resize; }
+  &[data-edge=left] { left: 0; cursor: nesw-resize; transform: scaleX(-1); }
+}
 .nuance-dock:has([data-compact=true]) .nuance-stage,
 .nuance-dock [data-compact=true] :is(.nuance-body, .nuance-send, .nuance-footer),
 .nuance-dock [data-compact=true] .nuance-header small,
@@ -331,11 +367,11 @@
   .agent-card-shell .nuance-panel .nuance-header :is(.nuance-minimize, .nuance-move) { display: none !important; }
   .nuance-dock {
     border-radius: 18px !important;
-    &:has([data-side=left]) { left: max(16px, min(88px, 100vw - 340px)); right: auto; }
     & .nuance-header .nuance-identity { flex-wrap: nowrap !important; position: relative; }
     & .nuance-panel .nuance-header .nuance-identity .nuance-move {
       position: absolute; inset: 0; width: 100% !important; background: transparent !important;
-      cursor: ew-resize;
+      cursor: grab;
+      &:active { cursor: grabbing; }
     }
     & .nuance-identity:has(.nuance-move:hover) strong { color: var(--glass-accent) !important; }
     & .nuance-identity strong { font-size: 13px !important; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }

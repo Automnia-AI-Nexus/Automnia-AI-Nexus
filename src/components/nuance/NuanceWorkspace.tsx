@@ -6,6 +6,7 @@ import { agentPortraitSrc } from '../../utils/portrait'
 import './nuance.css'
 import { useLiveProfile } from './profile'
 import { NuanceSession } from './session'
+import { attachDockControls } from './dock'
 
 const NuancePanel = lazy(async () => ({ default: (await import('./NuancePanel')).NuancePanel }))
 
@@ -16,7 +17,7 @@ function Session({ agent, close }: { agent: OpenClawAgent; close: () => void }) 
   const openEditor = useNexusStore(s => s.openEditor)
   return <>
     <div className="nuance-stage">
-      {portrait && <img className="nuance-call-cover" alt="" src={portrait} key={portrait}
+      {portrait && <img className="nuance-call-cover" alt="" src={portrait} key={portrait} draggable={false}
         onError={e => { e.currentTarget.hidden = true }} style={{ objectPosition: `center ${agent.portraitFocusY ?? 50}%` }} />}
       <video ref={video} className="nuance-portrait" muted playsInline autoPlay
         onPlaying={e => { e.currentTarget.style.opacity = '1' }}
@@ -28,6 +29,8 @@ function Session({ agent, close }: { agent: OpenClawAgent; close: () => void }) 
         profile={live.profile} error={live.error} close={close}
         settings={() => { close(); openEditor(agent.id) }} />
     </Suspense>
+    <div className="nuance-resize" data-edge="left" title="Resize call" />
+    <div className="nuance-resize" data-edge="right" title="Resize call" />
   </>
 }
 
@@ -50,6 +53,7 @@ export function NuanceWorkspace({ children }: { children: ReactNode }) {
   }), [active, anchor])
   useEffect(() => {
     if (!active) host?.remove()
+    else if (dock.current) return attachDockControls(dock.current)
   }, [active, host])
   if (active && !agent) setActive(null)
   return <NuanceSession.Provider value={context}>

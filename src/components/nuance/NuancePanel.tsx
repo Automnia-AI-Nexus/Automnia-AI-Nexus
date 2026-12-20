@@ -48,7 +48,6 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const [switching, setSwitching] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [compact, setCompact] = useState(() => window.innerWidth < 640)
-  const [left, setLeft] = useState(false)
   const idle = phase === 'idle'
   const agents = useNexusStore(state => state.agents)
   const workers = agents.filter(a => eligibleWorker(a, id))
@@ -254,7 +253,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
     ? reports.length + (reports.length === 1 ? ' update' : ' updates')
     : access ? 'Auto-assign' : 'Review'
 
-  return <form className="nuance-panel au-glass-menu" data-phase={phase} data-compact={compact} data-side={left ? 'left' : 'right'} aria-label={'Nuance call with ' + name}
+  return <form className="nuance-panel au-glass-menu" data-phase={phase} data-compact={compact} aria-label={'Nuance call with ' + name}
     onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}
     onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape' && !e.nativeEvent.isComposing) close() }}
     onSubmit={e => { e.preventDefault(); if (idle) void start(); else if (phase === 'live') void send(draft.trim()) }}>
@@ -263,8 +262,8 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
       <div className="nuance-identity">
         <strong title={showCharacter ? name + ' · ' + character : name}>{name}</strong>
         {phase === 'live' && <span>Live</span>}
-        <button type="button" className="nuance-move" title={left ? 'Move call to the right' : 'Move call to the left'}
-          aria-label={left ? 'Move call to the right' : 'Move call to the left'} onClick={() => setLeft(!left)} />
+        <button type="button" className="nuance-move" aria-label="Move call"
+          title="Drag to move or click to switch sides. Arrow keys move, Shift + arrows resize." />
       </div>
       <button type="button" disabled={pending > 0} className="nuance-minimize" aria-label={compact ? 'Expand call' : 'Minimize call'}
         title={compact ? 'Expand call' : 'Minimize call'} onClick={() => setCompact(!compact)} aria-expanded={!compact}>
