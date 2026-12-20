@@ -2,6 +2,7 @@ import type { Express, Response } from 'express'
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { z } from 'zod'
+import { customPluginSource } from '../../src/utils/customPlugin'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { missingRequiredPluginConfigFields, pluginIdFromPackageName } from '../services/plugins/pluginInventoryService'
 import { createPluginActionLedgerService, type PluginActionKind, type PluginActionLedgerEntry } from '../services/plugins/pluginActionLedgerService'
@@ -80,6 +81,7 @@ type PluginRoutesOptions = {
   isCreditsOnlyEntitlement?: () => boolean
   invalidateRuntimeStatusCache: () => void
   installOpenClawPlugin: (params: {
+    custom?: boolean
     spec: string
     pluginId?: string
     pin: boolean
@@ -294,6 +296,8 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
 
   app.post('/api/plugins/install', async (req, res) => {
     const schema = z.object({
+      custom: z.boolean().optional(),
+      trusted: z.boolean().optional(),
       spec: z.string().trim().min(1).max(320),
       pluginId: z.string().regex(options.pluginIdPattern).optional(),
       pin: z.boolean().optional().default(true),
@@ -305,6 +309,13 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
 
     try {
+      if (parsed.data.custom) {
+        const source = customPluginSource(parsed.data.spec)
+        if (!source || !parsed.data.trusted || parsed.data.enable || parsed.data.force || parsed.data.restart ||
+          parsed.data.pluginId || (source !== 'local' && !parsed.data.pin)) {
+          return apiFailure(res, 400, 'invalid_payload', 'Review a single trusted plugin package or absolute local path before installing.')
+        }
+      }
       const suggestedPluginId = parsed.data.pluginId || pluginIdFromPackageName(parsed.data.spec)
       const pluginId = options.pluginIdPattern.test(suggestedPluginId) ? suggestedPluginId : 'unspecified'
       const result = await runAuditedPluginAction('install', pluginId, () => options.installOpenClawPlugin(parsed.data))

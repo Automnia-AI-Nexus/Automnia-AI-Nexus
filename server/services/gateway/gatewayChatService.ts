@@ -2664,6 +2664,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     },
     abortRun,
     abortStaleWaiters,
+    currentConsoleKey(agentId: string) {
+      const base = `agent:${agentId}:control-center:console`
+      return requestedSessionGenerations.get(base)?.key || base
+    },
     ensureClient,
     ensureClientIfGatewayHealthy,
     getReadyClient: () => gatewayClientState?.ready ? gatewayClientState.client : null,

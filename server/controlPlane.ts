@@ -60,6 +60,8 @@ import { registerOpenClawCommandRoutes } from './routes/openclawCommandRoutes'
 import { registerPartyCoordinationRoutes } from './routes/partyCoordinationRoutes'
 import { registerPartyManagementRoutes } from './routes/partyManagementRoutes'
 import { registerPluginRoutes } from './routes/pluginRoutes'
+import { registerMcpRoutes } from './routes/mcpRoutes'
+import { createMcpRegistryService, type McpConfig } from './services/plugins/mcpRegistryService'
 import { registerProviderAuthRoutes } from './routes/providerAuthRoutes'
 import { registerRuntimeRoutes } from './routes/runtimeRoutes'
 import { createRuntimeStateBackupService } from './services/runtime/runtimeStateBackupService'
@@ -1521,6 +1523,7 @@ type OpenClawMemoryConfig = {
 }
 
 type OpenClawConfigFile = {
+  mcp?: McpConfig['mcp']
   models?: {
     providers?: Record<string, ModelProviderConfig>
     [key: string]: unknown
@@ -9818,7 +9821,7 @@ export function isAgentTurnExecuting(): boolean {
   return agentTurnExecutionGuard.isActive()
 }
 
-async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentTurn?: boolean } = {}) {
+async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentTurn?: boolean; requireUnchangedMcp?: boolean } = {}) {
   const desired = cloneJson((config || {}) as OpenClawConfigFile)
   const base = config && typeof config === 'object' ? configSnapshot(config) : undefined
   const write = async () => {
@@ -9830,6 +9833,10 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
       })
       const current = await readCurrent()
       const currentConfig = current === null ? undefined : hydrateOpenClawAgentEntries(JSON.parse(current.replace(/^\uFEFF/, '')) as OpenClawConfigFile)
+      // Never merge an enable decision onto a different command, endpoint or policy.
+      if (options.requireUnchangedMcp && JSON.stringify((base as McpConfig | undefined)?.mcp) !== JSON.stringify(currentConfig?.mcp)) {
+        throw new ConfigEditConflict()
+      }
       if (currentConfig !== undefined && base === undefined && JSON.stringify(currentConfig) !== JSON.stringify(desired)) throw new ConfigEditConflict()
       const parsed = cloneJson((currentConfig === undefined ? desired : mergeConfigEdit(base, desired, currentConfig)) as OpenClawConfigFile)
       ensureOpenclawRuntimeDefaults(parsed)
@@ -18539,6 +18546,25 @@ registerRuntimeRoutes(app, {
   runtimeStateBackups: runtimeStateBackupService,
 })
 runtimeStateBackupService.startScheduler()
+
+registerMcpRoutes(app, createMcpRegistryService({
+  read: readOpenclawConfig,
+  write: async config => {
+    await writeOpenclawConfig(config, { requireUnchangedMcp: true })
+    invalidateRuntimeStatusCache()
+  },
+  readDigests: () => readControlCenterStateRecord(CONTROL_CENTER_STATE_KEYS.mcpDefinitions),
+  writeDigests: digests => writeControlCenterStateRecord(CONTROL_CENTER_STATE_KEYS.mcpDefinitions, digests),
+  hasVariable: key => Boolean(process.env[key]?.trim() || readDotEnvValueSync(OPENCLAW_ENV_PATH, key)),
+  reservedPorts: [PORT, GATEWAY_HTTP_PORT],
+  effectiveTools: async agentId => {
+    if (!isValidAgentId(agentId) || isRetiredAgentId(agentId)) throw new Error('Unknown agent')
+    const state = await gatewayChatService.ensureClientIfGatewayHealthy(AbortSignal.timeout(8000))
+    if (!state) throw new Error('Gateway unavailable')
+    const sessionKey = gatewayChatService.currentConsoleKey(agentId)
+    return state.client.request('tools.effective', { agentId, sessionKey }, { timeoutMs: 10000 })
+  },
+}))
 
 registerPluginRoutes(app, {
   clawTalkPluginId: CLAWTALK_PLUGIN_ID,

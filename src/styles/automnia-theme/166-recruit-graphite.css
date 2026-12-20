@@ -1,15 +1,4 @@
 /* Recruit shares the graphite workspace, with category colors as accents. */
-html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav-action[data-tone="recruit"] {
-  border: 1px solid var(--border-default) !important;
-  border-radius: 3px !important;
-  background: var(--surface-2) !important;
-  color: var(--text-primary) !important;
-  box-shadow: none !important;
-}
-html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav-action[data-tone="recruit"]:hover {
-  border-color: var(--border-strong) !important;
-  background: var(--border-default) !important;
-}
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-modal="recruit-agent"] {
   --dui-recruit-ink: var(--surface-0);
   --dui-recruit-panel: var(--surface-1);

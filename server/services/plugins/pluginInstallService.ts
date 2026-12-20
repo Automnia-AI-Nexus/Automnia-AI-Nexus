@@ -52,6 +52,7 @@ export type PluginPostInstallRepairSummary = {
 }
 
 export type PluginInstallParams = {
+  custom?: boolean
   spec: string
   pluginId?: string
   pin: boolean
@@ -616,7 +617,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
 
   async function installOpenClawPlugin(params: PluginInstallParams): Promise<PluginInstallResult> {
     const requestedInput = parsePluginInstallInput(params.spec)
-    const bundledCodexSource = isCodexPluginInstallRequest(params, requestedInput)
+    const bundledCodexSource = !params.custom && isCodexPluginInstallRequest(params, requestedInput)
       ? options.resolveBundledCodexPluginRoot()
       : ''
     const input = bundledCodexSource
@@ -632,6 +633,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const beforeIds = new Set((before?.plugins || []).map((plugin) => plugin.id))
     const buildInstallArgs = (forceRetry = false) => {
       const args = ['plugins', 'install', spec, ...input.installArgs]
+      if (params.custom) args.push('--no-enable')
       if (!input.fromCommand && params.pin && !installUsesLocalPath) args.push('--pin')
       const hasForce = args.includes('--force')
       if ((!input.fromCommand && params.force) || (forceRetry && !hasForce)) args.push('--force')
@@ -655,7 +657,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       offlineRestart = offlineMutationRestart(offline)
     }
     let repair: PluginInstallRepairSummary | undefined
-    if (install.code !== 0) {
+    if (install.code !== 0 && !params.custom) {
       const retryArgs = buildInstallArgs(true)
       const attempt = await repairPluginInstallRenameFailure(install, retryArgs)
       if (attempt) {

@@ -1,5 +1,8 @@
 import '../../styles/automnia-theme/166-plugin-professional-layout.css'
 import './plugins-compact.css'
+import './plugin-connections.css'
+import { McpPanel } from './McpPanel'
+import { CustomPluginPanel } from './CustomPluginPanel'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useRememberedState } from '../../hooks/useRememberedState'
@@ -1076,6 +1079,7 @@ function PluginLoadingState() {
 }
 
 export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
+  const [section, setSection] = useState<'Library' | 'MCP servers' | 'Add plugin'>('Library')
   const [plugins, setPlugins] = useState<PluginEntry[]>(() => pluginsPanelCache?.plugins || [])
   const [query, setQuery] = useRememberedState('plugins-query', '')
   const [filter, setFilter] = useState<PluginFilter>(() => readPluginFilter())
@@ -1103,6 +1107,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   useEffect(() => {
     const nextQuery = focusQuery.trim()
     if (!nextQuery) return
+    setSection('Library')
     setFilter('all')
     setQuery(nextQuery)
     window.requestAnimationFrame(() => {
@@ -1400,7 +1405,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   return (
     <section
       data-dui-panel="plugins"
-      aria-busy={initialLoading}
+      aria-busy={section === 'Library' ? initialLoading : discoveryInstallBusy}
       className="dy-plugins-panel dy-plugins-panel--compact flex min-h-0 flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-[linear-gradient(180deg,#0b1425,#060b18)] shadow-2xl shadow-black/40"
     >
       <div className="dy-plugins-header">
@@ -1411,7 +1416,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
               <span title={cacheLabel}>{initialLoading ? 'Loading…' : `${stateSummary.installed} installed · ${stateSummary.enabled} enabled${attentionCount ? ` · ${attentionCount} need attention` : ''}`}</span>
             </div>
           </div>
-          <div className="dy-plugins-header-actions">
+          {section === 'Library' && <div className="dy-plugins-header-actions">
             <Button
               onClick={requestUpdateAllPlugins}
               disabled={updatingAll || loading || packageMutationBusy || updateAllConfirm || Boolean(uninstallConfirmPlugin) || updateableCount === 0}
@@ -1423,9 +1428,16 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             >
               {updatingAll ? 'Updating' : 'Update all'}
             </Button>
-          </div>
+          </div>}
         </div>
 
+        <div className="au-connect-segments au-connect-nav" role="group" aria-label="Plugin sections">
+          {(['Library', 'MCP servers', 'Add plugin'] as const).map(name => (
+            <button type="button" key={name} aria-pressed={section === name}
+              disabled={packageMutationsLocked || Boolean(busyPluginAction)} onClick={() => setSection(name)}>{name}</button>
+          ))}
+        </div>
+        {section === 'Library' && <>
         <div className="dy-plugins-discovery-wrap">
           <PluginDiscoveryPanel
             onInstalled={applyInstalledPayload}
@@ -1485,9 +1497,19 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             <span className="block break-words leading-relaxed" title={statusMessage}>{statusMessage}</span>
           </div>
         )}
+        </>}
       </div>
 
       <div data-workspace-scroll="plugins" className="dy-plugins-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        {section === 'MCP servers' ? <McpPanel onBusy={setDiscoveryInstallBusy}/> :
+          section === 'Add plugin' ? <CustomPluginPanel busy={discoveryInstallBusy} onBusy={setDiscoveryInstallBusy}
+            installed={payload => {
+              setSection('Library')
+              setQuery(payload.plugin?.id || '')
+              updateFilter('all')
+              applyInstalledPayload(payload)
+              setNotice('Plugin installed. Review its settings and enable it in the library.')
+            }}/> :
         <div className="dy-plugins-list min-h-full p-4">
           <div className="dy-plugins-card-grid">
             {setupPlugin && (
@@ -1574,7 +1596,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
               </div>
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </section>
   )

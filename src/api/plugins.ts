@@ -1,4 +1,5 @@
 import { apiErrorMessage, apiRequest, type ApiRequestOptions } from './client'
+import type { McpMutation, McpRegistry, McpTool } from '../types/mcp'
 
 export type PluginConfigField = {
   key: string
@@ -176,6 +177,8 @@ export type PluginSearchPayload = {
 }
 
 type PluginInstallRequest = {
+  custom?: boolean
+  trusted?: boolean
   spec: string
   pluginId?: string
   pin: boolean
@@ -278,6 +281,8 @@ export function installOpenClawPlugin(request: PluginInstallRequest): Promise<Pl
       method: 'POST',
       body: {
         spec: request.spec,
+        custom: request.custom,
+        trusted: request.trusted,
         pluginId: request.pluginId,
         pin: request.pin,
         enable: request.enable ?? true,
@@ -287,6 +292,18 @@ export function installOpenClawPlugin(request: PluginInstallRequest): Promise<Pl
     },
     'Plugin install failed.',
   )
+}
+
+export function fetchMcpRegistry() {
+  return pluginApiData<McpRegistry>('/api/plugins/mcp/servers', {}, 'Could not load MCP servers.')
+}
+
+export function changeMcpServer(body: McpMutation) {
+  return pluginApiData<McpRegistry>('/api/plugins/mcp/servers', { method: 'POST', body, timeoutMs: 30000 }, 'Could not save MCP settings.')
+}
+
+export function fetchMcpTools(agent: string) {
+  return pluginApiData<McpTool[]>('/api/plugins/mcp/tools?agent=' + encodeURIComponent(agent), { timeoutMs: 20000 }, 'Could not read chat tools.')
 }
 
 export function fetchPlugins(options: { force?: boolean } = {}): Promise<PluginApiPayload> {

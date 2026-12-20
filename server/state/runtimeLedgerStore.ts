@@ -59,6 +59,7 @@ export const CONTROL_CENTER_STATE_KEYS = {
   partyProfiles: 'agents:party-profiles',
   pluginListCache: 'plugins:list-cache',
   pluginRuntimeState: 'plugins:runtime-state',
+  mcpDefinitions: 'plugins:mcp-definitions',
   workboard: 'workboard:tasks',
   retiredAgentIds: 'agents:retired-ids',
   runtimeMonitorClear: 'runtime:monitor-clear',

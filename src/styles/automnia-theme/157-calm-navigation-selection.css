@@ -101,8 +101,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav :is(button, .
 
 /* Recruit opens a dialog instead of selecting a workspace. Keep its hover
    feedback in the label and icon so it cannot look like a second active tab. */
-html.dui-pro-overhaul .dy-human-rail .dy-human-nav > .dy-human-nav-action[data-tone="recruit"]:hover,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav > .dy-human-nav-action[data-tone="recruit"]:hover {
+html.dui-pro-overhaul .dy-human-rail .dy-human-nav > .dy-human-nav-action[data-tone="recruit"],
+html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-nav > .dy-human-nav-action[data-tone="recruit"] {
+  border-color: transparent !important;
   background: transparent !important;
 }
 

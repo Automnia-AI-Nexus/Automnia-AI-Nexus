@@ -1,0 +1,79 @@
+/* Keep these controls independent of the older plugin card and search rules. */
+.au-connections {
+  width: min(100%, 820px);
+  margin-inline: auto;
+  padding: clamp(14px, 3vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  color: var(--glass-ink);
+  font: 400 13px/1.55 var(--font-sans, sans-serif);
+  overflow-wrap: anywhere;
+}
+.au-connect-intro, .au-connect-between, .au-connect-actions, .au-connect-segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.au-connect-intro { gap: 14px; }
+.au-connect-intro > svg { color: var(--glass-accent); flex: none; }
+.au-connect-intro > div:first-of-type { flex: 1 1 220px; }
+.au-connect-between { justify-content: space-between; }
+.au-connect-segments {
+  gap: 3px;
+  padding: 3px;
+  width: fit-content;
+  max-width: 100%;
+  background: rgb(0 0 0 / .18);
+  border: 1px solid var(--glass-divider);
+}
+.au-connect-nav { margin-top: 12px; }
+.au-connect-form, .au-connect-empty, .au-connections details[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.au-connect-card {
+  padding: clamp(14px, 2.5vw, 21px);
+  background: linear-gradient(135deg, rgb(218 251 244 / .055), rgb(218 251 244 / .017));
+  border: 1px solid var(--glass-divider);
+  box-shadow: inset 0 1px rgb(255 255 255 / .035);
+}
+.au-connect-empty { gap: 9px; }
+.au-connect-empty .au-connect-actions { margin-top: 6px; }
+.au-connect-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.au-connections summary { cursor: pointer; color: var(--glass-accent); font-weight: 550; }
+.au-connections details[open] > * + * { margin-top: 10px; }
+.au-connections details > button { justify-self: start; }
+.au-connections label { display: grid; gap: 6px; color: var(--glass-ink); font-size: 12px; font-weight: 550; }
+.au-connections .au-connect-check { display: flex; align-items: center; gap: 9px; cursor: pointer; }
+.au-connect-check input { accent-color: var(--glass-accent); flex: none; }
+.au-connections code, .au-connections pre { font: 12px/1.6 var(--font-mono, monospace); color: var(--glass-accent); white-space: pre-wrap; overflow-wrap: anywhere; }
+.au-connections pre { overflow: auto; background: rgb(0 0 0 / .22); padding: 14px; margin: 0; }
+.au-connect-empty code { padding: 4px 9px; background: var(--glass-hover); }
+.au-connect-status { color: var(--glass-muted); font-size: 12px; }
+.au-connect-status[data-enabled="true"] { color: var(--glass-accent); }
+@layer automnia-glass {
+  .au-connections .au-connect-card { border-radius: 15px !important; }
+  .au-connect-segments, .au-connections pre, .au-connect-empty code { border-radius: 10px !important; }
+  .au-connect-segments button {
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 29px !important; padding: 5px 12px !important; font-size: 12px !important;
+    font-weight: 550 !important; border-radius: 7px !important; border: none !important;
+    color: var(--glass-muted) !important; background: transparent !important; box-shadow: none !important;
+  }
+  .au-connect-segments button:hover { color: var(--glass-ink) !important; background: var(--glass-field) !important; }
+  .au-connect-segments button[aria-pressed="true"] { color: var(--glass-accent) !important; background: var(--glass-hover) !important; }
+  .au-connections :is(input:not([type="checkbox"]), select, textarea) {
+    min-width: 0 !important; width: 100% !important; max-width: 100%; padding: 9px 11px !important;
+    background: rgb(0 0 0 / .17) !important; color: var(--glass-ink) !important;
+    font-size: 13px !important; font-weight: 400 !important; line-height: 1.5 !important;
+    border: 1px solid var(--glass-edge) !important; border-radius: 9px !important; box-shadow: none !important;
+  }
+  .au-connections select { flex: 1 1 190px; color-scheme: dark; }
+  .au-connections textarea { resize: vertical; min-height: 64px; }
+  .au-connect-segments button:focus-visible, .au-connections :is(summary, input, select, textarea, button):focus-visible {
+    outline: 2px solid var(--glass-accent) !important; outline-offset: 2px;
+  }
+  .au-connections h3 { margin: 0 !important; font-size: 15px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; }
+  .au-connections p { margin: 0 !important; font-size: 12.5px !important; line-height: 1.55 !important; color: var(--glass-muted) !important; }
+  .au-connections p[role="alert"] { color: #ffc1aa !important; }
+  .au-connections p[role="status"] { color: var(--glass-accent) !important; }
+}
