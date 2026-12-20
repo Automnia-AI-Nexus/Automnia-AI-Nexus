@@ -71,7 +71,7 @@ assert.match(
   'agent-turn stream endpoint should use the authenticated fetch boundary in src/api/agentTurns.ts',
 )
 assert.match(agentTurnsApi, /createSseFrameParser\(\)/, 'agent-turn API module should own SSE frame iteration')
-assert.match(agentTurnsApi, /contentType\.includes\('text\/event-stream'\)/, 'agent-turn API module should require event-stream responses before frame parsing')
+assert.match(agentTurnsApi, /contentType\.split\(';', 1\)\[0\]\.trim\(\)\.toLowerCase\(\) === 'text\/event-stream'/, 'agent-turn API module should require event-stream responses before frame parsing')
 assert.match(agentTurnsApi, /export function clearAgentTurnSessions/, 'agent-turn API module should own session clear requests')
 assert.match(agentTurnsApi, /apiRequest<AgentTurnSessionClearPayload>\('\/api\/openclaw\/agent-turn\/sessions\/clear'/, 'session clear endpoint should live in src/api/agentTurns.ts')
 assert.match(missionsApi, /export function fetchMissionProjection/, 'mission API module should own mission projection requests')
