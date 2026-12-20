@@ -27,15 +27,30 @@ for (const mode of ['sequential', 'parallel', 'hierarchical', 'swarm', 'speciali
         if (mode === 'swarm') assert.match(prompt, /Research only/)
         if (mode === 'sequential' && a.id === 'reviewer') assert.match(prompt, /editor-output/)
       }
-      return { ok: true, output: a.id + '-output api_key=my-secret-value' }
+      const handoff = mode === 'hierarchical' && phase !== 'plan' ? '\nHANDOFF: READY' : ''
+      return { ok: true, output: a.id + '-output api_key=my-secret-value' + handoff }
     }, () => false)
     const expected = members.map(a => a.id + '/work')
-    if (mode === 'hierarchical') expected[0] = 'writer/plan'
+    if (mode === 'hierarchical') expected.unshift('writer/plan')
     if (mode !== 'sequential') expected.push('writer/review')
     assert.deepEqual(calls, expected)
     if (mode === 'specialist') assert.equal(calls.length, 3)
   })
 }
+
+test('Command waits for the lead to execute and stops before a blocked handoff', async () => {
+  for (const reply of ['Blocker Report: dependency unmet', 'Status: Blocked\nHANDOFF: READY', 'Still thinking', 'HANDOFF: READY']) {
+    const calls: string[] = []
+    await assert.rejects(runTeamChat(team, { mode: 'hierarchical', capability: 'planning' }, 'Create and append notes', async (agent, prompt, phase) => {
+      calls.push(agent.id + '/' + phase)
+      if (phase === 'plan') return { ok: true, output: 'writer creates, editor appends, reviewer checks' }
+      if (agent.id === 'writer') return { ok: true, output: 'Created notes.md and verified section 1.\nHANDOFF: READY' }
+      assert.match(prompt, /Created notes.md and verified section 1/)
+      return { ok: true, output: reply }
+    }, () => false), /Command stopped/)
+    assert.deepEqual(calls, ['writer/plan', 'writer/work', 'editor/work'])
+  }
+})
 
 test('cancellation, failed dependencies and missing output prevent further stages', async () => {
   for (const result of [{ ok: true, output: ' ' }, { ok: false, output: 'failed' }, { ok: true, output: 'done', cancelled: true }]) {

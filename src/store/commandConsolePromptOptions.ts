@@ -1,7 +1,9 @@
 import type { AgentTurnAttachment, FastModeDefault, ThinkingLevel } from '../types/nexus'
 import type { CommandConsoleQueuedFollowup } from './commandConsoleState'
+import type { TeamPhase } from './teamChat'
 
 export type PromptRunOptions = {
+  commandPhase?: TeamPhase
   retryableText?: boolean
   displayPrompt?: string
   userTurnId?: string

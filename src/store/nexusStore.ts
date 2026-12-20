@@ -1,4 +1,4 @@
-import { runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
+import { commandResult, commandStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
 import { selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
@@ -2378,13 +2378,16 @@ export const useNexusStore = create<NexusState>()(
             turn = await post(gatewayChatMessage, true)
             payload = turn.payload
           }
-          const ok = !!payload.ok && turn.responseOk
+          const responseOk = !!payload.ok && turn.responseOk
           // Preserve the server's actionable runtime message on failures.
           // In particular, an exhausted Automnia balance must be visible in
           // the agent conversation instead of being replaced with the
           // generic "Try request again." placeholder.
-          const outputBase = extractOutput(payload) || (ok ? 'No response.' : 'Try request again.')
-          const output = outputBase
+          const output = extractOutput(payload) || (responseOk ? 'No response.' : 'Try request again.')
+          const commandIssue = responseOk && options.commandPhase && commandStepIssue(options.commandPhase, output)
+          const visibleOutput = options.commandPhase ? commandResult(output) || output : output
+          const ok = responseOk && !commandIssue
+          const reportedFailure = commandIssue ? 'team_blocked' : payload.failureKind
           if (turn.streamed || liveResponseCreated) {
             liveResponseModelId = modelIdFromTurnPayload(payload) || liveResponseModelId
             liveTransport = transportFromTurnPayload(payload) || liveTransport
@@ -2393,10 +2396,10 @@ export const useNexusStore = create<NexusState>()(
             liveUsagePriority = payload.usagePriority || liveUsagePriority
             liveBillingRoute = payload.billingRoute || liveBillingRoute
             liveFallbackUsed = payload.fallbackUsed === true || liveFallbackUsed
-            finalizeLiveResponse(output, ok, Date.now() - start, payload.failureKind)
+            finalizeLiveResponse(visibleOutput, ok, Date.now() - start, reportedFailure)
           } else {
-            const failureKind = typeof payload.failureKind === 'string' ? payload.failureKind : (!ok ? inferFailureKind(output) : undefined)
-            recordResponse(turnIdentity, aid, visiblePrompt, output, ok, Date.now() - start, modelIdFromTurnPayload(payload) || agent?.model?.primary, {
+            const failureKind = typeof reportedFailure === 'string' ? reportedFailure : (!ok ? inferFailureKind(output) : undefined)
+            recordResponse(turnIdentity, aid, visiblePrompt, visibleOutput, ok, Date.now() - start, modelIdFromTurnPayload(payload) || agent?.model?.primary, {
               failureKind,
               transport: transportFromTurnPayload(payload) || 'buffered-http',
               buffered: bufferedFromTurnPayload(payload),
@@ -3448,13 +3451,15 @@ export const useNexusStore = create<NexusState>()(
               const available = current.agents.find(a => a.id === agent.id)
               if (isRetiredAgentId(agent.id) || !available || current.busyAgentIds.includes(agent.id)
                 || (choice.mode === 'specialist' && !available.mds?.capabilities?.[choice.capability])
-                || (choice.mode === 'hierarchical' && phase !== 'work' && !available.mds?.capabilities?.orchestration)) {
+                || (choice.mode === 'hierarchical' && agent.id === members[0].id && !available.mds?.capabilities?.orchestration)) {
                 throw new Error(agent.name + ' is no longer available for this handoff.')
               }
               const result = await runAgentPrompt(agent.id, message, {
                 userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id),
                 forceOpenClawRuntime: true, includeRecentContext: false, contextAgentIds: team.ids,
-                freshSession: phase !== 'review' && /^\s*\/new\b/i.test(prompt),
+                commandPhase: choice.mode === 'hierarchical' ? phase : undefined,
+                freshSession: phase !== 'review' && !(choice.mode === 'hierarchical' && phase === 'work' && agent.id === members[0].id)
+                  && /^\s*\/new\b/i.test(prompt),
               })
               if (result && 'cancelled' in result && result.cancelled) team.stopped = true
               return result
