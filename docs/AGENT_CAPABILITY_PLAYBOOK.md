@@ -4,14 +4,14 @@ Use a Help card to get instructions for a task. Before sending work, choose the 
 
 ## Coordinate a decision with Mira
 
-A venue cancels the day before a workshop. Ask three agents to compare the quotes, check capacity and plan for guests who arrive at the wrong door. Have Mira review their work.
+A venue cancels the day before a workshop. Can you seat 105 people for $2,200 and tell guests where to go?
 
-1. In **Workspace**, select Mira and three teammates. Put Mira first in **Teamwork → Team order** and choose **Parallel**.
-2. Send the [workshop brief](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt). Wait for the team review. Verify that the stage leaves only 102 usable seats at the Loft.
-3. Add a mandatory $250 security fee to the Pier quote in Marcus’s thread. Check that the revised total exceeds the budget by $100.
-4. Ask Sarah for a guest message and a staff plan. Give Mira the revised figures and ask which conditions still need human confirmation. Review the draft without booking or sending anything.
+1. In **Agents**, choose **Live** on Mira’s card. Review **All agents**, **Access** and **Sharing**, start the call and turn on the microphone. Assign Elena the seats, Marcus the quotes and Sarah the guest update.
+2. Paste the [written brief](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) into the call. Check **Team activity**. A $250 fee pushes the Pier $100 over budget.
+3. Inspect the replies in **Workspace**. Only the Loft loses ten seats to a stage. Correct that detail if an agent has deducted seats elsewhere. Check that Sarah’s text gives the entrance and both times without adding an RSVP.
+4. Start a **Chat only** call with the corrected facts. Six extra guests would exceed the Garden’s capacity by one. Keep the original guest list and review the contract and entrance arrangements before committing.
 
-[Follow the film and inspect the replies](nuance-live.md).
+[Follow the recorded calls and compare the replies](nuance-live.md).
 
 ## The universal setup pattern
 

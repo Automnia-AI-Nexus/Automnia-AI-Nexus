@@ -11,7 +11,7 @@
 
 Automnia is a desktop app for coordinating AI agents on Windows, macOS, and Linux.
 
-[Watch the 3:10 demo](https://automnia.app/#team-stories) · [Follow the steps](docs/nuance-live.md) · [User guide](docs/USER_GUIDE.md) · [Run from source](#run-automnia-from-source)
+[Watch the 3:26 demo](https://automnia.app/#team-stories) · [Follow the steps](docs/nuance-live.md) · [User guide](docs/USER_GUIDE.md) · [Run from source](#run-automnia-from-source)
 
 </div>
 
@@ -21,20 +21,25 @@ Automnia is a desktop app for coordinating AI agents on Windows, macOS, and Linu
 
 ## Can Mira save Friday’s workshop?
 
-It’s Thursday afternoon. Your venue just canceled, 93 guests have tickets and 12 staff need seats. You have $2,200 and three quotes. Which room would you book?
+“Hey Mira, our venue just canceled. Ninety-three guests are coming tomorrow morning. Where do we start?”
 
-| Agent | What changes the decision |
+The host gives Mira the assignments by voice and pastes three quotes into the live call. With 12 staff, 105 people need seats. Then the lowest qualifying quote changes.
+
+| Moment | What to look for |
 | --- | --- |
-| Elena | The stage takes ten seats at the Loft. Only 102 people fit. |
-| Marcus | A late security fee raises the Pier’s price from $2,050 to $2,300. |
-| Sarah | Guests need the new entrance and start time. Someone also needs to meet anyone who goes to the old address. |
-| Mira | The Garden fits all 105 people with $50 left. Confirm the terms and access before making the announcement. |
+| 0:23 | Mira divides the work between Elena, Marcus and Sarah. |
+| 1:30 | A $250 fee puts the Pier $100 over budget. |
+| 1:46 | Two agents have deducted stage seats from every room. Correcting that assumption puts the Garden back in contention. |
+| 2:19 | Sarah removes a request for guests to RSVP. |
+| 2:48 | Six more guests would put the Garden one seat over capacity. |
 
-[Try the four prompts](infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) in **Workspace → Teamwork → Parallel**. Put Mira first so she reviews the replies. Nothing was booked or sent in the demonstration.
+[Try the spoken questions and written prompts](infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) · [See the replies and corrections](docs/nuance-live.md#build-the-team)
+
+The film combines two recorded Nuance calls and Agent Chat with a generated host voice. The workshop is fictional. Nothing was booked or sent.
 
 ## Agent Chat
 
-![Mira reviews the new quote and lists what to verify before booking in Agent Chat](docs/assets/readme/automnia-agent-chat.png)
+![Marcus revises the recommendation after the stage correction and calculates five spare seats and $50 left](docs/assets/readme/automnia-agent-chat.png)
 
 Select an agent to continue a conversation. Expand a step to inspect the command or output behind an answer. A yellow **Attention** label marks a step worth checking. Use **Teamwork** to send a brief to multiple agents from chat.
 

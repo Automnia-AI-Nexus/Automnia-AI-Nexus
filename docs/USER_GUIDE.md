@@ -57,11 +57,13 @@ Open **Recruit → Nuance Labs** to set up Mira using your Nuance key. In **Agen
 
 Open **Team activity** during a call and check the replies in **Workspace**. Expect five seats and $50 left. **End call** closes the call. Check outstanding assignments separately. Live time is billed through Nuance and each agent uses its own model route.
 
-To run the workshop exercise in Agent Chat, choose Mira and three teammates in **Workspace**. Open **Teamwork → Team order**, put Mira first and choose **Parallel**. Send [the group brief](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt), wait for Mira’s review and open individual conversations for follow-ups.
+In the [workshop tutorial](nuance-live.md), the host speaks to Mira, pastes three quotes into the call and checks two agents’ assumptions in **Workspace**. After the corrections, a second call uses **Chat only** to check the decision against a new headcount. Paste the confirmed figures into that call so Mira has the right context.
 
-![Mira’s final venue review in Agent Chat](assets/readme/automnia-agent-chat.png)
+![Marcus’s corrected venue comparison in Agent Chat](assets/readme/automnia-agent-chat.png)
 
-[Follow the complete example with screenshots and prompts](nuance-live.md) or [read the transcript](mira-transcript.md).
+To practice without a call, open **Workspace**, choose Mira and three teammates, put Mira first in **Teamwork → Team order** and choose **Parallel**. Send the group brief from [the prompt sheet](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt). Wait for the lead’s review, then open individual conversations for follow-ups.
+
+[Read the transcript](mira-transcript.md) · [Download captions](assets/academy/mira.vtt)
 
 ### 2.3. Work without opening the main window
 

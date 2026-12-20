@@ -1,45 +1,91 @@
-AUTOMNIA ACADEMY
+AUTOMNIA ACADEMY   /   A CALL TO MIRA
 Can Mira save Friday’s workshop?
 
-The room is gone. Tomorrow, 93 guests and 12 staff will turn up.
-Pick a replacement, then see what happens when the quote changes.
+You have one day, three quotes and 105 people to seat. Use these
+fictional details to practice a live handoff. Nothing needs to be booked
+or sent. Replace the names with teammates in your own Agent Registry.
 
-Open Workspace in Automnia. Select Mira and three teammates in Agent
-Chat. Under Teamwork, put Mira first in Team order and choose Parallel.
-Substitute your agents’ names throughout. You can do this exercise in
-chat without a live call. Use a draft-only workspace with limited access.
+01   START A CALL   /   0:16
 
-01   TEAM BRIEF   /   0:58
-Send this to the group and wait for the lead’s review.
+In Agents, choose Live on Mira’s card. Pick All agents. Review access and
+sharing, start the call and turn on the microphone. Type instead if you
+prefer. For this exercise, keep all work in draft and limit permissions.
 
-Friday's workshop venue cancelled. Choose the cheapest option that fits 93 guests + 12 staff under $2,200. Loft $1,700 for 112 seats minus 10 for the stage. Pier 120 seats, $1,500 rent + 20% on rent + $250 AV. Garden 110 seats, $2,150 all in. Elena check fit. Marcus audit costs. Sarah plan guest updates for 8:30 doors and 9 AM start. Mira compare risks and give a pick and backup after review. Under 60 words each. Draft only. No files, tools, messages or bookings.
+Say this first.
 
-02   REVISED QUOTE   /   2:06
-Open Marcus’s conversation and keep the first quote in the thread.
+Hey Mira, our venue just canceled. 93 guests are coming tomorrow morning. Where do we start?
 
-Pier just added a mandatory $250 security fee on top of your quote. Recheck the total against our cap and compare Garden. Give me two short lines. No tools or actions.
+Then give Mira the assignments.
 
-03   ARRIVALS   /   2:31
-Open Sarah’s conversation. Use this fictional address for the exercise.
+Mira, put the team on it. Have Elena check the seating, Marcus compare the quotes, and Sarah plan the guest update. I’ll paste the numbers now. Draft only.
 
-Prepare drafts for the Garden, 14 Willow Lane, east entrance. Friday, doors 8:30 AM, workshop 9 AM. Guest SMS under 140 characters. Then three short timed staff tasks with owners, including someone redirecting guests at the old venue. No budget in the SMS. No tools or sending.
+02   SHARE THE QUOTES   /   0:44
 
-04   FINAL REVIEW   /   2:50
-Open Mira’s conversation. Include the new price and headcount so the
-lead has the latest information.
+Paste the brief below into the call. If the agents have already started,
+ask Mira to update their assignments with these numbers.
 
-Pier now costs $2,300. Garden is $2,150 for 110 with 105 expected. The east entrance is planned. Give a two-line go or hold decision. Include what must be confirmed before booking and before notifying guests. Draft only, no tools.
+Friday workshop. 93 guests + 12 staff. Budget $2,200. Doors 8:30 AM, start 9 AM. Loft $1,700, 112 seats minus 10 for a stage. Pier 120 seats, $1,500 rent + 20% on rent + $250 AV. Garden 110 seats, $2,150 all in. Please delegate to all three agents now, using only these facts. Elena check usable seats, Marcus compare total costs, Sarah plan arrivals. Draft only, no files or sending. Give me their verdict and a backup.
+
+Check Team activity, then open the replies in Workspace. Ask Mira why
+the cheapest room is unsuitable.
+
+The Loft is only $1,700. Explain why we have to rule it out anyway. Which room is our backup?
+
+03   CHANGE THE PRICE   /   1:30
+
+Hold on. The Pier just added a mandatory $250 security fee. Can you have Marcus double-check the new total?
+
+Open Elena’s and Marcus’s replies. Only the Loft loses seats for a stage.
+If they deducted seats elsewhere, use these corrections in Agent Chat.
+
+For Elena
+
+Only the Loft loses seats for the stage. Pier has 120 usable seats and Garden has 110 usable seats. Recheck the three rooms for 105 people. One short line per room showing spare seats or shortfall. Draft only. No tools.
+
+For Marcus
+
+Correction. Only Loft loses 10 seats. Pier seats 120 and costs $2,300. Garden has 110 usable seats at $2,150 all in. For 105 people and $2,200, correct your recommendation. Give the budget and seating margin in two short lines. No tools.
+
+04   DRAFT THE GUEST MESSAGE   /   2:03
+
+Ask Mira by voice.
+
+Ask Sarah to draft a short text for the guests. It’s the Garden, 14 Willow Lane, east entrance. Doors open at 8:30. Please read it back to me, but don’t send it.
+
+Check Sarah’s chat before requesting another draft. In the recording,
+we followed up directly with Sarah.
+
+Draft a guest text under 140 characters for Friday's workshop at the Garden, 14 Willow Lane, east entrance. Doors 8:30 AM, start 9 AM. Then one line on who covers the old address from 8 AM. Draft only. No tools or sending.
+
+If the draft asks guests to confirm, request a revision.
+
+Drop the RSVP. No replies are required. Start with "Friday workshop" and spell out Lane. Keep the directions, east entrance and both times. Message only, under 140 characters. Draft only, no tools or sending.
+
+Ask Mira how to handle someone who misses the update.
+
+Someone’s bound to miss the message and go to the old address. What would you do?
+
+05   VERIFY THE PLAN   /   2:37
+
+End the first call. For an independent check, choose Chat only, paste
+the confirmed facts and choose Call & send.
+
+Quick final review for Friday's workshop. We have 105 people and $2,200. Loft seats 102. Pier costs $2,300. The Garden costs $2,150 all-in and has 110 usable seats. Doors 8:30 AM, 9 AM start, east entrance. Nothing booked or sent. In one short sentence recommend the venue and give its spare seats and dollars left. No action.
+
+Ask two questions. Pause for a reply after each one.
+
+What if six more people show up? Can we still make it work?
+
+Let’s stick with the original guest list. Walk me through what I need to confirm before I give the go-ahead.
 
 CHECK YOUR RESULT
-The Loft has only 102 usable seats. The Pier rises from $2,050 to
-$2,300. The Garden seats 110 for $2,150, leaving five spare seats
-and $50 in the budget. Check the terms and weather protection before
-booking. Verify the booking, signage and staffed entrance before
-notifying guests. No booking or delivery is part of the exercise.
 
-TRY A DIFFERENT ENDING
-Six more people register. Ask Mira to reassess all three venues.
-With 111 people, no quoted option meets both constraints. Ask which
-condition you could change and what you would need to confirm.
+The Garden has five spare seats and $50 left. Six extra people would put
+you one seat over capacity. Confirm the date, price and access before
+committing. Check that a greeter can cover the old venue and that the
+new entrance is staffed before doors open. The message stays in draft.
 
-Watch at https://automnia.app/#team-stories
+Without a live call, use Workspace and Teamwork. Put Mira first in Team
+order, choose Parallel, send the group brief and follow up in each chat.
+
+Watch the film at https://automnia.app/#team-stories

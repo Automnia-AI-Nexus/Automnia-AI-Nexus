@@ -1,169 +1,207 @@
-# Can Mira save Friday’s workshop?
+# A call to Mira
 
-[Watch the film](https://automnia.app/#team-stories) · [Follow along](nuance-live.md) · [Get the prompts](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) · [English captions](assets/academy/mira.vtt)
+[Watch the 3:26 film](https://automnia.app/#team-stories) · [Follow along](nuance-live.md) · [Get the prompts](../infra/gcloud/shopify-theme/assets/an-mira-workshop.txt) · [English captions](assets/academy/mira.vtt)
 
-The host narrates a fictional workshop rescue. Mira’s spoken greeting comes from a recorded Nuance call. The rest of the team exercise takes place in Agent Chat.
+The host’s questions were spoken into two live Nuance calls with a generated voice. Mira’s answers are excerpts from those calls. Related questions and answers are grouped for clarity. The workshop and venues are fictional.
 
-## 0:00 · The cancellation
+## 0:00 · A cancellation
 
-**Host**
+**Host speaking to Mira**
 
-It’s Thursday afternoon. Tomorrow’s workshop just lost its venue. Can Mira find a replacement before we notify 93 guests?
+Hey Mira, our venue just canceled. 93 guests are coming tomorrow morning. Where do we start?
 
-## 0:09 · Meet the team
-
-**Host**
-
-Open Agents. Elena checks the room layout, Marcus reviews the quotes, and Sarah handles guest communications.
-
-## 0:17 · Call settings
-
-**Host**
-
-On Mira’s card, choose Live. Select All agents. Now she can assign each part of the rescue to a different teammate.
-
-## 0:25 · Ask Mira
-
-**Host**
-
-Hey Mira, I’m planning Friday’s design workshop. Can you help me check the numbers with the team?
-
-## 0:30 · Mira replies
+## 0:07 · Mira asks for confirmation
 
 **Mira**
 
-Hey! Happy to. I’ll get the team looking at the numbers now. What’s the workshop about?
+Oh no. 93 people and, like, a day to fix it. Okay. First thing, do you have the venue’s cancellation in writing?
 
-## 0:38 · Count everyone
+## 0:16 · Set up a call
 
-**Host**
+**Narrator**
 
-Count the staff, too. We need room for 105 people. Three venues are available, and the budget is $2,200.
+In Agents, choose Live on Mira’s card. Pick All agents. Start the call and switch on the microphone.
 
-## 0:47 · Choose Parallel
+## 0:23 · Assign the work
 
-**Host**
+**Host speaking to Mira**
 
-For the detailed plan, switch to Workspace and open Teamwork. Put Mira first. In Parallel mode, each person tackles a different question, then Mira reviews their answers.
+Mira, put the team on it. Have Elena check the seating, Marcus compare the quotes, and Sarah plan the guest update. I’ll paste the numbers now. Draft only.
 
-## 0:58 · Send the brief
+## 0:33 · Mira divides the tasks
 
-**Host**
+**Mira**
 
-I’ll put each quote in writing, assign one job per agent, and tell Mira to keep everything in draft.
+Okay, Elena’s on seating, Marcus is comparing quotes, Sarah’s drafting the guest update. Paste the numbers whenever you’re ready and I’ll get them to the right person.
 
-**Typed in Agent Chat**
+## 0:44 · Enter the quotes
 
-> Friday's workshop venue cancelled. Choose the cheapest option that fits 93 guests + 12 staff under $2,200. Loft $1,700 for 112 seats minus 10 for the stage. Pier 120 seats, $1,500 rent + 20% on rent + $250 AV. Garden 110 seats, $2,150 all in. Elena check fit. Marcus audit costs. Sarah plan guest updates for 8:30 doors and 9 AM start. Mira compare risks and give a pick and backup after review. Under 60 words each. Draft only. No files, tools, messages or bookings.
+**Narrator**
 
-## 1:05 · Follow the replies
+I’m pasting all three quotes into the call, so everyone works from the same numbers.
 
-**Host**
+**Typed into the live call**
 
-One brief, four conversations. You can follow the replies as they come in, and open any agent’s chat to check the details.
+> Friday workshop. 93 guests + 12 staff. Budget $2,200. Doors 8:30 AM, start 9 AM. Loft $1,700, 112 seats minus 10 for a stage. Pier 120 seats, $1,500 rent + 20% on rent + $250 AV. Garden 110 seats, $2,150 all in. Please delegate to all three agents now, using only these facts. Elena check usable seats, Marcus compare total costs, Sarah plan arrivals. Draft only, no files or sending. Give me their verdict and a backup.
 
-## 1:13 · Allow for the stage
+## 0:49 · Confirm the handoff
 
-**Host**
+**Mira**
 
-Here’s the catch. A room can look big enough on paper and still be too small once the stage goes in.
+Got it. All three get exactly those numbers. I’ll bring you their verdict and a backup plan together.
 
-## 1:20 · Elena checks capacity
+## 0:56 · Open the replies
 
-**Host**
+**Narrator**
 
-Elena spots it. The Loft lists 112 seats. The stage takes 10. We’d be three seats short, so the cheapest option is out.
+Open Team activity to see who has the assignment. In Agent Chat, you can read each reply and ask a teammate a follow-up question.
 
-## 1:29 · Marcus checks the quote
+## 1:05 · Compare the prices
 
-**Host**
+**Host speaking to Mira**
 
-Marcus reads the fine print. The service fee applies to rent, not equipment. With audio and video included, the Pier costs $2,050.
+Why can’t we just take the cheapest room?
 
-## 1:39 · Compare the rooms
+## 1:07 · The Pier’s total
 
-**Host**
+**Mira**
 
-The Garden costs $100 more. It still fits the budget, with five seats to spare.
+Because cheapest isn’t the same as total. Pier’s rent is $1,500, but with the 20% on top and the AV, it lands at $2,050.
 
-## 1:46 · Sarah plans arrivals
+## 1:16 · The Loft’s usable seats
 
-**Host**
+**Written follow-up used for this answer**
 
-Sarah works out what guests need to know, and what the team still needs to confirm.
+> The Loft is only $1,700. Explain why we have to rule it out anyway. Which room is our backup?
 
-## 1:51 · Mira reviews the options
+**Mira**
 
-**Host**
+The Loft’s 112 minus 10 for the stage, so 102 seats. You need 105, so three people would be standing.
 
-Mira brings it together. Pick the Pier, keep the Garden as a backup, and confirm availability before telling guests.
+## 1:24 · First choice
 
-## 2:00 · A new fee
+**Mira**
 
-**Host**
+Pier’s the one I’d bet on too, but let me get Marcus and Sarah onto these exact numbers before we call it.
 
-Then the Pier adds a mandatory $250 fee. Does the recommendation still hold?
+## 1:30 · Security fee
 
-## 2:06 · Recheck the price
+**Host speaking to Mira**
 
-**Host**
+Hold on. The Pier just added a mandatory $250 security fee. Can you have Marcus double-check the new total?
 
-I’ll open Marcus’s chat and ask him to check the revised quote against the limit. He already has the original figures.
+## 1:39 · Revised price
 
-**Typed in Agent Chat**
+**Mira**
 
-> Pier just added a mandatory $250 security fee on top of your quote. Recheck the total against our cap and compare Garden. Give me two short lines. No tools or actions.
+Marcus is on it. My read before he’s back, that fee pushes Pier to $2,300, which is over your budget.
 
-## 2:14 · Change the plan
+## 1:46 · Check the stage deduction
 
-**Host**
+**Narrator**
 
-That brings the Pier to $2,300. It’s $100 over budget. The Garden is now our only viable option.
+Wait. Both agents took 10 seats out of every room. Only the Loft needs a stage. I’ll correct that in Agent Chat.
 
-## 2:23 · A guest at the old venue
+**Sent to Elena in Agent Chat**
 
-**Host**
+> Only the Loft loses seats for the stage. Pier has 120 usable seats and Garden has 110 usable seats. Recheck the three rooms for 105 people. One short line per room showing spare seats or shortfall. Draft only. No tools.
 
-Imagine you’re a guest, already on the way. What if you miss the update? We need someone at the old venue to direct late arrivals.
+## 1:54 · Revised recommendation
 
-## 2:31 · Ask Sarah for drafts
+**Narrator**
 
-**Host**
+Elena checks the seats again. Marcus revises his recommendation. Now we’ve got five spare seats and $50 left.
 
-Next, I’ll give Sarah the new venue, the entrance, and the arrival times. I want a guest message and a separate plan for staff.
+**Sent to Marcus in Agent Chat**
 
-**Typed in Agent Chat**
+> Correction. Only Loft loses 10 seats. Pier seats 120 and costs $2,300. Garden has 110 usable seats at $2,150 all in. For 105 people and $2,200, correct your recommendation. Give the budget and seating margin in two short lines. No tools.
 
-> Prepare drafts for the Garden, 14 Willow Lane, east entrance. Friday, doors 8:30 AM, workshop 9 AM. Guest SMS under 140 characters. Then three short timed staff tasks with owners, including someone redirecting guests at the old venue. No budget in the SMS. No tools or sending.
+Marcus’s corrected recommendation shows five spare seats and $50 remaining.
 
-## 2:39 · Review the message and shifts
+## 2:03 · Give Sarah the details
 
-**Host**
+**Host speaking to Mira**
 
-Check the guest message first. It should give clear directions without mentioning our budget. Then check who owns each task before the doors open.
+Ask Sarah to draft a short text for the guests. It’s the Garden, 14 Willow Lane, east entrance. Doors open at 8:30. Please read it back to me, but don’t send it.
 
-**Guest draft on screen**
+## 2:14 · Confirm the directions
 
-> Venue update: Friday workshop is at The Garden, 14 Willow Ln (East Entr). Doors open 8:30 AM, starts 9:00 AM sharp. See you there!
+**Mira**
 
-The staff plan covers the original venue from 8:00 AM, then check-in and room readiness at the Garden from 8:15 AM.
+Garden at 14 Willow Lane, east entrance, doors 8:30.
 
-## 2:50 · Get a final decision
+**Follow-up for Sarah in Agent Chat**
 
-**Host**
+> Draft a guest text under 140 characters for Friday's workshop at the Garden, 14 Willow Lane, east entrance. Doors 8:30 AM, start 9 AM. Then one line on who covers the old address from 8 AM. Draft only. No tools or sending.
 
-Before we send anything, I’ll ask Mira to challenge the plan. What still needs a human decision?
+## 2:19 · Remove the RSVP
 
-**Typed in Agent Chat**
+**Narrator**
 
-> Pier now costs $2,300. Garden is $2,150 for 110 with 105 expected. The east entrance is planned. Give a two-line go or hold decision. Include what must be confirmed before booking and before notifying guests. Draft only, no tools.
+Sarah added a request to reply. We don’t need one. I’ll ask her to take it out, and keep both times.
 
-**On screen**
+**Revision requested in Agent Chat**
 
-Mira recommends the Garden at $2,150. Confirm the contract and weather protection before booking, then confirm the booking and a staffed, clearly marked east entrance before telling guests.
+> Drop the RSVP. No replies are required. Start with "Friday workshop" and spell out Lane. Keep the directions, east entrance and both times. Message only, under 140 characters. Draft only, no tools or sending.
 
-## 3:01 · Your turn
+**Sarah’s revised draft**
 
-**Host**
+> Friday workshop is at The Garden, 14 Willow Lane (east entrance). Doors open at 8:30 AM, event starts at 9:00 AM. See you there!
 
-That’s our rescue plan. One venue that fits, a schedule for the team, and a message ready for review. Nothing booked or sent.
+## 2:27 · The old address
+
+**Host speaking to Mira**
+
+Someone’s bound to miss the message and go to the old address. What would you do?
+
+## 2:32 · The greeter
+
+**Mira**
+
+I’d post someone at the old venue’s door from eight, with a sign pointing to Willow Lane.
+
+## 2:37 · Start a second call
+
+**Narrator**
+
+For one last check, I start a new call in Chat only mode, and give Mira the corrected figures.
+
+**Opening text for the second call**
+
+> Quick final review for Friday's workshop. We have 105 people and $2,200. Loft seats 102. Pier costs $2,300. The Garden costs $2,150 all-in and has 110 usable seats. Doors 8:30 AM, 9 AM start, east entrance. Nothing booked or sent. In one short sentence recommend the venue and give its spare seats and dollars left. No action.
+
+## 2:44 · Mira’s decision
+
+**Mira**
+
+The Garden, with five spare seats and $50 left.
+
+## 2:48 · Change the headcount
+
+**Host speaking to Mira**
+
+What if six more people show up? Can we still make it work?
+
+## 2:52 · The new limit
+
+**Mira**
+
+No, that’d put you at 111 in a room with 110 seats. One over, so someone’s standing or you cap it.
+
+## 3:01 · Restore the guest list
+
+**Host speaking to Mira**
+
+Let’s stick with the original guest list. Walk me through what I need to confirm before I give the go-ahead.
+
+## 3:07 · Before booking
+
+**Mira**
+
+Before you say go, confirm the Garden’s hold on the date and that all-in price, and that the east entrance is open at 8:30 for your setup.
+
+## 3:18 · Try it yourself
+
+**Narrator**
+
+Try this with your own team. Download the prompts below, then change one detail and see what Mira catches.

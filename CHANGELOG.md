@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Mira now has a matching profile portrait in Recruit. Custom uploads take precedence. The Live card frames the portrait within the space above the call controls.
-- Added a 3:10 tutorial in which Mira and three agents find a new workshop venue. Includes four prompts, a transcript, captions and screenshots from Agent Chat.
+- Added a 3:26 voice tutorial with two recorded Mira calls, corrected agent replies, downloadable prompts, a transcript and English captions.
 - Added the personal assistant film to the first slot in the storefront team carousel. It pauses offscreen and respects reduced motion.
 - Updated the setup, navigation, Cursor Agent, sharing and troubleshooting guides for the current desktop app.
 
