@@ -58,7 +58,18 @@ test('preference bounds and types apply to every allowlisted option', () => {
   const fields = readOpenClawPreferences({})
   assert.equal(new Set(fields.map(field => field.path)).size, fields.length)
   assert.ok(fields.length >= 72)
-  for (const { path, min, max, options } of fields) {
+  for (const { path, min, max, options, channel } of fields) {
+    if (channel) {
+      const id = channel === 'telegram' || channel === 'discord' ? '123456789' : 'sender-123'
+      const patch = buildOpenClawPreferencesPatch({ [path]: id })
+      assert.ok(patch)
+      assert.equal(readOpenClawPreferences(patch).find(field => field.path === path)?.value, id)
+      assert.ok(buildOpenClawPreferencesPatch({ [path]: '' }))
+      for (const value of [false, true, null, '*', 'name:someone']) {
+        assert.equal(buildOpenClawPreferencesPatch({ [path]: value }), null)
+      }
+      continue
+    }
     if (options) {
       for (const value of [...Object.keys(options), null]) {
         const patch = buildOpenClawPreferencesPatch({ [path]: value })
