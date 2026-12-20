@@ -19,9 +19,3 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   outline: 1px solid #66bcea;
   outline-offset: 2px;
 }
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-error {
-  display: flex; align-items: center; gap: 8px; max-width: min(94%, 620px);
-  border-radius: 12px; border: 1px solid rgba(246, 185, 117, .25);
-  background: #29251f; color: #ffdbb4; padding: 8px 12px;
-}
-.dy-command-voice-error button { text-decoration: underline; text-underline-offset: 3px; }

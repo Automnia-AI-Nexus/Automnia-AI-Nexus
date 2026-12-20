@@ -728,37 +728,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-upload-error {
   border-radius: 9px !important;
 }
 
-html.dui-pro-overhaul .dy-command-voice-error,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-error {
-  margin: 0 12px 9px;
-  padding: 8px 10px;
-  border: 1px solid rgb(240 141 145 / .16);
-  border-radius: 7px;
-  background: rgb(240 141 145 / .035);
-  color: #ffd9dc;
-  font-size: 11px;
-  font-weight: 630;
-  line-height: 1.42;
-  transform-origin: bottom left;
-  animation: dy-command-voice-error-in 200ms cubic-bezier(.2, .7, .25, 1) both;
-}
-
-html.dui-pro-overhaul .dy-command-voice-error[data-exiting="true"],
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-error[data-exiting="true"] {
-  animation: dy-command-voice-error-out 240ms cubic-bezier(.4, 0, .2, 1) both;
-  pointer-events: none;
-}
-
-@keyframes dy-command-voice-error-in {
-  from { opacity: 0; transform: translateY(3px) scale(.99); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes dy-command-voice-error-out {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(2px) scale(.99); }
-}
-
 html.dui-pro-overhaul .dy-command-composer,
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-composer {
   padding: 10px 12px 12px !important;
@@ -848,7 +817,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice[data-phase="recording"] 
   background: rgb(190 57 70 / .88) !important;
   color: #fff !important;
   box-shadow: 0 5px 16px rgb(139 31 43 / .26) !important;
-  animation: dy-voice-recording-pulse 1.6s ease-in-out infinite;
 }
 
 html.dui-pro-overhaul .dy-command-voice-stop,
@@ -881,55 +849,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-waveform > i {
 
 html[data-dui-motion="reduced"] .dy-command-voice-waveform > i {
   transition: none;
-}
-
-html.dui-pro-overhaul .dy-command-voice-status,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-status {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 190px;
-  align-items: center;
-  gap: 7px;
-  color: #94aab8;
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1;
-}
-
-html.dui-pro-overhaul .dy-command-voice-status > span,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-status > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-html.dui-pro-overhaul .dy-command-voice-status[data-phase="recording"],
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-status[data-phase="recording"] {
-  color: #a9dbe7;
-}
-
-html.dui-pro-overhaul .dy-command-voice-status__label,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-status__label {
-  flex: 0 0 auto;
-  overflow: visible !important;
-  color: #d6edf3;
-  text-overflow: clip !important;
-}
-
-html.dui-pro-overhaul .dy-command-voice-status > time,
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-status > time {
-  flex: 0 0 auto;
-  min-width: 31px;
-  color: #e5f1f5;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes dy-voice-recording-pulse {
-  0%, 100% { box-shadow: 0 5px 16px rgb(139 31 43 / .22); }
-  50% { box-shadow: 0 5px 18px rgb(139 31 43 / .36), 0 0 0 3px rgb(255 126 136 / .10); }
 }
 
 html.dui-pro-overhaul [data-dui-panel="settings"] .dui-settings-voice-mode,
@@ -2340,11 +2259,6 @@ html[data-dui-high-contrast="true"] :is(input, select, textarea, button) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.dui-pro-overhaul .dy-command-voice-error,
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-command-voice-error {
-    animation: none !important;
-  }
-
   html.dui-pro-overhaul :is(.dui-button, .dy-command-composer button, .dy-monitor-toolbar button, .dui-template-tile, .dy-agent-editor-preset),
   html.dui-pro-overhaul.dui-cohesive-ui :is(.dui-button, .dy-command-composer button, .dy-monitor-toolbar button, .dui-template-tile, .dy-agent-editor-preset) {
     transform: none !important;

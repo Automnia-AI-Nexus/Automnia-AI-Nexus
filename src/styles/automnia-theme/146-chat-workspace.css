@@ -129,11 +129,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__avatar img {
   -webkit-user-drag: none;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile[data-voice-phase]:not([data-voice-phase="idle"]) .dy-chat-profile__avatar {
-  border-color: rgb(116 236 211 / .9);
-  box-shadow: 0 0 0 3px rgb(116 236 211 / .16), 0 0 18px rgb(116 236 211 / .3);
-}
-
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform {
   position: absolute;
   z-index: 3;
@@ -143,10 +138,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform {
   justify-content: center;
   gap: 2px;
   overflow: hidden;
-  border: 1px solid rgb(172 255 234 / .72);
-  border-radius: 50%;
-  background: rgb(8 22 24 / .38);
-  box-shadow: inset 0 0 12px rgb(116 236 211 / .18);
+  border: 1px solid #edaaa880;
+  border-radius: 50% !important;
+  background: rgb(18 20 24 / .64);
   backdrop-filter: blur(2px);
   pointer-events: none;
 }
@@ -155,30 +149,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform > i {
   width: 2px;
   height: 5px;
   border-radius: 2px;
-  background: #b7ffed;
-  box-shadow: 0 0 5px rgb(116 236 211 / .8);
-  animation: dy-profile-voice-wave 620ms ease-in-out infinite alternate;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform > i:nth-child(2),
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform > i:nth-child(4) {
-  animation-delay: 130ms;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform > i:nth-child(3) {
-  animation-delay: 260ms;
-}
-
-@keyframes dy-profile-voice-wave {
-  from { height: 4px; opacity: .62; }
-  to { height: 18px; opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile__voice-waveform > i {
-    animation: none;
-    height: 10px;
-  }
+  background: #f7c7c5;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-profile[aria-pressed="true"] .dy-chat-profile__avatar {

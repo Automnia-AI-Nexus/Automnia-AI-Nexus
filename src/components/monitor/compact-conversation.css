@@ -70,7 +70,13 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       & svg { color: var(--text-primary) !important; width: 1.24rem !important; height: 1.24rem !important; }
     }
     & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 4; }
-    & .dy-command-voice-status, & .dy-command-composer__actions > button:not(.dy-command-send, .dy-command-voice, .dy-compact-talk, .dy-chat-composer-hint) {
+    &:has(.dy-command-voice-status) {
+      grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.25rem 2.25rem !important;
+      & .dy-command-voice-status { grid-area: 2 / 3; max-width: 30cqi; }
+      & .dy-command-voice { grid-area: 2 / 4; }
+      & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 5; }
+    }
+    & .dy-command-composer__actions > button:not(.dy-command-send, .dy-command-voice, .dy-compact-talk, .dy-chat-composer-hint) {
       grid-column: 1 / -1; justify-self: center; max-width: 100%;
     }
   }

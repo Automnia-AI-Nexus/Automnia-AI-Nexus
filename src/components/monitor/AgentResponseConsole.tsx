@@ -108,6 +108,7 @@ import './command-console-jump-latest.css'
 import './agent-chat-refinements.css'
 import './compact-conversation.css'
 import './attachment-tray.css'
+import './composer-voice.css'
 const RARITY_RING: Record<string, string> = {
   legendary: 'ring-[#f2cc62]/55',
   epic: 'ring-[#b895d6]/45',
@@ -1020,46 +1021,44 @@ interface AgentResponseConsoleProps {
   isActive: boolean
 }
 
-function VoiceErrorNotice({ message, onDismiss, onOpenPermissions }: { message: string; onDismiss: (message: string) => void; onOpenPermissions: () => void }) {
-  const [shownMessage, setShownMessage] = useState(message)
-  const [isExiting, setIsExiting] = useState(false)
+function VoiceNotice({ message, onDismiss, onOpenPermissions, onRetry, onDiscard }: {
+  message: string
+  onDismiss: (message: string) => void
+  onOpenPermissions: () => void
+  onRetry?: () => void
+  onDiscard: () => void
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const needsPermission = /microphone.*(blocked|access)|permission/i.test(message)
+  const canRetry = Boolean(onRetry)
 
   useEffect(() => {
-    if (!message) return
-    const timeout = window.setTimeout(() => onDismiss(message), 8000)
+    if (!message || canRetry || hovered || focused) return
+    const timeout = window.setTimeout(() => onDismiss(message), message.length > 80 ? 10000 : 5000)
     return () => window.clearTimeout(timeout)
-  }, [message, onDismiss])
-
-  useEffect(() => {
-    if (message) {
-      if (shownMessage === message && !isExiting) return
-      const frame = window.requestAnimationFrame(() => {
-        setShownMessage(message)
-        setIsExiting(false)
-      })
-      return () => window.cancelAnimationFrame(frame)
-    }
-    if (!shownMessage) return
-
-    const frame = window.requestAnimationFrame(() => setIsExiting(true))
-    const timeout = window.setTimeout(() => {
-      setShownMessage('')
-      setIsExiting(false)
-    }, 240)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      window.clearTimeout(timeout)
-    }
-  }, [isExiting, message, shownMessage])
-
-  if (!shownMessage) return null
+  }, [message, canRetry, hovered, focused, onDismiss])
 
   return (
-    <div className="dy-command-voice-error shrink-0" data-exiting={isExiting ? 'true' : 'false'} role="alert">
+    <div className="dy-voice-notice"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
       <MicrophoneIcon size={16} aria-hidden="true" />
-      <span>{shownMessage}</span>
-      {/microphone.*(blocked|access)|permission/i.test(shownMessage) && <button type="button" onClick={onOpenPermissions}>Permissions</button>}
-      <button type="button" aria-label="Dismiss microphone notice" onClick={() => onDismiss(shownMessage)}>×</button>
+      <span role={message ? 'alert' : 'status'}>{message || 'Transcription canceled'}</span>
+      <div className="dy-voice-notice__actions">
+        {needsPermission && <button type="button" onClick={onOpenPermissions}>Permissions</button>}
+        {onRetry ? <>
+          <button type="button" aria-label="Retry recording" onClick={onRetry}>Retry</button>
+          <button type="button" aria-label="Discard recording" onClick={onDiscard}>Discard</button>
+        </> : (
+          <button type="button" aria-label="Dismiss microphone notice" onClick={() => onDismiss(message)}>
+            <XIcon size={14} weight="bold" aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -1161,7 +1160,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const voiceRequestRef = useRef<AbortController | null>(null)
   const [retryRecording, setRetryRecording] = useState<{ blob: Blob; mode: SpeechTranscriptionMode; target: VoiceDeliveryTarget } | null>(null)
   const [profileVoiceTarget, setProfileVoiceTarget] = useState<VoiceDeliveryTarget | null>(null)
-  const [speechProgress, setSpeechProgress] = useState<number | undefined>(undefined)
+  const [speechProgress, setSpeechProgress] = useState<number | 'loading'>()
   const [recordingSeconds, setRecordingSeconds] = useState(0)
   const [chatRemovedPartyIds, setChatRemovedPartyIds] = useState<string[]>([])
   const [laneDiagnosticNow, setLaneDiagnosticNow] = useState(() => Date.now())
@@ -2122,25 +2121,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
 
   const localSpeechProgress = useCallback((progress: LocalSpeechProgress) => {
     if (!voiceMountedRef.current) return
-    const backendLabel = progress.backend === 'webgpu' ? 'GPU' : 'CPU'
-    if (progress.phase === 'loading') {
-      setSpeechProgress(progress.progress)
-      const percentage = progress.progress === undefined ? '' : ` ${Math.round(progress.progress)}%`
-      setVoiceStatus(`Preparing local speech${percentage} · ${backendLabel}`)
-      return
-    }
-    if (progress.phase === 'transcribing') {
-      setSpeechProgress(undefined)
-      setVoiceStatus(`Transcribing on device · ${backendLabel}`)
-      return
-    }
-    if (progress.phase === 'processing') {
-      setVoiceStatus(`Preparing your recording · ${backendLabel}`)
-      return
-    }
-    setVoiceStatus(mediaRecorderRef.current?.state === 'recording'
-      ? `Listening · local ${backendLabel} ready`
-      : `Local ${backendLabel} ready`)
+    // The worker reports download progress only, never transcription progress.
+    if (progress.phase !== 'loading') setSpeechProgress(undefined)
+    else if (progress.progress !== undefined) setSpeechProgress(Math.round(progress.progress))
+    else setSpeechProgress(current => current ?? 'loading')
   }, [])
 
   const appendVoiceTranscript = useCallback((transcript: string) => {
@@ -2158,7 +2142,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     voiceStatusClearRef.current = window.setTimeout(() => {
       if (voiceMountedRef.current && mediaRecorderRef.current?.state !== 'recording') setVoiceStatus('')
       voiceStatusClearRef.current = null
-    }, 4_000)
+    }, 2_500)
   }, [])
 
   const deliverVoiceTranscript = useCallback((transcript: string, target: VoiceDeliveryTarget) => {
@@ -2200,22 +2184,16 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     useAgentVoiceStore.setState({ agentId: target.kind === 'agent' ? target.agentIds[0] ?? null : null })
     setVoicePhase('processing')
     setVoiceError('')
+    setVoiceStatus('Transcribing')
     try {
+      const audio = await decodeAudioToMono16Khz(blob)
+      if (controller.signal.aborted) return
       if (mode === 'local') {
-        setVoiceStatus('Preparing audio for on-device transcription')
-        const audio = await decodeAudioToMono16Khz(blob)
-        if (controller.signal.aborted) return
         const result = await transcribeAudioLocally(audio, localSpeechProgress, { signal: controller.signal, language: speechSettings.language })
         if (!voiceMountedRef.current || controller.signal.aborted) return
         deliverVoiceTranscript(result.text, target)
-        setRetryRecording(null)
-        settleVoiceStatus(target.kind !== 'draft' ? target.kind === 'party' ? 'Voice message sent to active party' : 'Voice message sent to agent' : `Transcript added · local ${result.backend === 'webgpu' ? 'GPU' : 'CPU'}`)
       } else {
-        setVoiceStatus('Preparing audio for accurate transcription')
-        const audio = await decodeAudioToMono16Khz(blob)
-        if (controller.signal.aborted) return
         const upload = encodeSpeechWav(prepareAudioForSpeechRecognition(audio).audio)
-        setVoiceStatus('Transcribing through Automnia Cloud with Google Speech-to-Text')
         const result = await apiRequest<OnlineSpeechTranscriptionPayload>(
           `/api/speech/transcribe?filename=${encodeURIComponent(voiceRecordingFileName(upload.type))}`,
           {
@@ -2235,14 +2213,14 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         if (!result.ok) throw new Error(apiErrorMessage(result.error))
         if (!voiceMountedRef.current || controller.signal.aborted) return
         deliverVoiceTranscript(result.data.text, target)
-        setRetryRecording(null)
-        settleVoiceStatus(target.kind !== 'draft' ? target.kind === 'party' ? 'Voice message sent to active party' : 'Voice message sent to agent' : 'Transcript added · Google Cloud')
       }
+      setRetryRecording(null)
+      settleVoiceStatus(target.kind === 'draft' ? 'Transcript added' : target.kind === 'party' ? 'Sent to party' : 'Sent to agent')
     } catch (error) {
       if (!voiceMountedRef.current || controller.signal.aborted) return
       const message = error instanceof Error ? error.message : String(error)
       const localSetupHint = mode === 'local' && /fetch|network|load|download/i.test(message)
-        ? ' Local speech needs internet once to download its model; after that it stays cached and runs offline.'
+        ? ' Connect to the internet once to download the speech model.'
         : ''
       setVoiceError(`${message}${localSetupHint}`)
       setVoiceStatus('')
@@ -2255,6 +2233,16 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       }
     }
   }, [deliverVoiceTranscript, localSpeechProgress, settleVoiceStatus, speechSettings.language, speechSettings.vocabulary, speechSettings.googleLocation, setVoicePhase])
+
+  const cancelTranscription = () => {
+    voiceRequestRef.current?.abort()
+    voiceRequestRef.current = null
+    localSpeechPreparationRef.current?.abort()
+    setVoiceError('')
+    setSpeechProgress(undefined)
+    setVoiceStatus('')
+    setVoicePhase('idle')
+  }
 
   const stopVoiceRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current
@@ -2295,7 +2283,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     if (voicePhase !== 'idle') return
     if (!microphoneEnabledRef.current) {
       useAgentVoiceStore.getState().reset()
-      setVoiceError('Microphone use is off in Voice settings. Turn it on to record a voice message.')
+      setVoiceError('Turn on the microphone in Voice settings to record.')
       setVoiceStatus('')
       setProfileVoiceTarget(null)
       return
@@ -2308,10 +2296,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
 
     if (voiceStatusClearRef.current !== null) window.clearTimeout(voiceStatusClearRef.current)
     voiceStatusClearRef.current = null
+    setVoiceError('')
+    setSpeechProgress(undefined)
     setRetryRecording(null)
     useAgentVoiceStore.setState({ agentId: target.kind === 'agent' ? target.agentIds[0] ?? null : null })
     setProfileVoiceTarget(target.kind === 'draft' ? null : target)
-    setVoiceStatus('Requesting microphone access')
+    setVoiceStatus('Connecting mic')
     setVoicePhase('requesting')
     const captureController = new AbortController()
     voiceCaptureRequestRef.current = captureController
@@ -2331,9 +2321,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         return
       }
 
-      setVoiceError('')
       mediaStreamRef.current = stream
-      if (usedFallback) setVoiceError('The selected microphone is unavailable. Recording with your default microphone.')
+      if (usedFallback) setVoiceError('Selected mic unavailable. Using your default mic.')
       recordingChunksRef.current = []
       recordingDiscardReasonRef.current = ''
       const mimeType = preferredRecordingMimeType()
@@ -2353,6 +2342,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         recordingDiscardReasonRef.current = `The voice recording failed and was discarded. ${message}`
         setRetryRecording(null)
         setVoiceError(recordingDiscardReasonRef.current)
+        setVoiceStatus('')
         setVoicePhase('idle')
         clearVoiceTimers()
         microphoneTrackEndCleanupRef.current?.()
@@ -2390,7 +2380,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           return
         }
         if (durationMs < 350 || !blob.size) {
-          setVoiceError('The voice recording was too short. Hold the thought for a moment, then press stop.')
+          setVoiceError('Recording too short. Speak a little longer and try again.')
           setVoiceStatus('')
           setVoicePhase('idle')
           return
@@ -2495,10 +2485,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
 
   const beginProfileVoiceHold = useCallback((event: React.PointerEvent<HTMLButtonElement>, target: VoiceDeliveryTarget) => {
     if (event.button !== 0 || event.isPrimary === false || voicePhase !== 'idle' || isUploading) return
-    if (target.kind !== 'draft' && !target.agentIds.length) {
-      setVoiceError('Add an agent to the active party before recording a voice message.')
-      return
-    }
     // Keep the press active if the pointer is dragged away from the profile.
     // Without capture, leaving the button ends push-to-talk before pointerup.
     try {
@@ -2513,6 +2499,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       timer: window.setTimeout(() => {
         if (profileVoiceHoldRef.current !== hold || !hold.held) return
         if (voicePhase !== 'idle' || useAgentVoiceStore.getState().phase !== 'idle') return
+        if (target.kind !== 'draft' && !target.agentIds.length) {
+          setVoiceError('Add an agent to the party to send a voice message.')
+          return
+        }
         hold.started = true
         if (target.kind === 'agent') selectAgent(target.agentIds[0])
         else clearSelectedAgents()
@@ -2575,7 +2565,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     setUploadError('')
     setMessageActionError('')
     if (voiceBusy) {
-      setMessageActionError('Finish voice input before sending this message.')
+      setVoiceError('Finish voice input before sending.')
       return
     }
     if (hardBlockedSendReason) {
@@ -2857,6 +2847,15 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     setCompactPanel(current => current === panel ? null : panel)
   }
   const showVoiceShortcut = compactChat && !prompt.trim() && !uploadedAttachments.length && !isUploading && targetCount > 0 && selectedTargets.length <= 1
+  const voiceRetry = voicePhase === 'idle' ? retryRecording : null
+  const loadingModel = voicePhase === 'processing' && retryRecording?.mode === 'local' && speechProgress !== undefined
+  const modelProgress = loadingModel && typeof speechProgress === 'number' ? speechProgress : undefined
+  const micLabel = {
+    idle: 'Start voice dictation',
+    requesting: 'Requesting microphone access',
+    recording: 'Stop recording and transcribe',
+    processing: 'Cancel transcription',
+  }[voicePhase]
   const consolePanel = (
     <section
       ref={consoleRootRef}
@@ -3085,7 +3084,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         >
           <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
             <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
-            {profileVoiceTarget?.kind === 'party' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
+            {profileVoiceTarget?.kind === 'party' && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
           </span>
           <span className="dy-chat-profile__name">Party</span>
         </button>
@@ -3115,7 +3114,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   ? <img src={portraitSrc} alt="" draggable={false} onError={() => markPortraitFailed(agent.id, portraitSrc)} />
                   : <AvatarFallback name={agent.name} />}
                 {busy && <i className="dy-chat-profile__busy" />}
-                {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
+                {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
               </span>
               <span className="dy-chat-profile__name">{agent.name}</span>
             </button>
@@ -3492,19 +3491,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           {messageActionError}
         </div>
       )}
-      <VoiceErrorNotice message={voiceError} onDismiss={dismissVoiceError} onOpenPermissions={() => { void openMicrophoneSettings().then(setVoiceError).catch((error) => setVoiceError(friendlyMicrophoneError(error))) }} />
-      {voicePhase === 'processing' && <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2">
-        {speechProgress !== undefined && <progress max={100} value={speechProgress} aria-label="Local speech model preparation" className="min-w-0 flex-1" />}
-        <Button size="compact" variant="quiet" onClick={() => {
-          voiceRequestRef.current?.abort()
-          setVoicePhase('idle')
-          setVoiceStatus('Transcription canceled. Your recording is available to retry.')
-        }}>Cancel transcription</Button>
-      </div>}
-      {retryRecording && voicePhase === 'idle' && <div className="flex shrink-0 flex-wrap gap-2 px-3 py-2">
-        <Button size="compact" onClick={() => void transcribeVoiceBlob(retryRecording.blob, retryRecording.mode, retryRecording.target)}>Retry recording</Button>
-        <Button size="compact" variant="quiet" onClick={() => { setRetryRecording(null); setVoiceError(''); setVoiceStatus('Recording discarded.') }}>Discard recording</Button>
-      </div>}
       {/* Input area */}
       <div className="dy-command-composer shrink-0"
         data-file-drag-active={fileDragActive ? 'true' : 'false'}
@@ -3514,6 +3500,13 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         onDrop={(event) => { fileDragDepth.current = 0; setFileDragActive(false); if (event.dataTransfer.files.length) { event.preventDefault(); addAttachments(Array.from(event.dataTransfer.files)) } }}
         onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); addAttachments(Array.from(event.clipboardData.files)) } }}
       >
+        {(voiceError || voiceRetry) && <VoiceNotice
+          message={voiceError}
+          onDismiss={dismissVoiceError}
+          onOpenPermissions={() => { void openMicrophoneSettings().then(setVoiceError).catch(error => setVoiceError(friendlyMicrophoneError(error))) }}
+          onRetry={voiceRetry ? () => void transcribeVoiceBlob(voiceRetry.blob, voiceRetry.mode, voiceRetry.target) : undefined}
+          onDiscard={() => { setRetryRecording(null); setVoiceError(''); settleVoiceStatus('Recording discarded') }}
+        />}
         {fileDragActive && <p role="status" className="px-3 pt-2 text-xs font-medium text-cyan-100">{isUploading ? 'Wait for the current upload to finish.' : 'Drop files to add them to this draft.'}</p>}
         <div
           className="dy-command-composer__row"
@@ -3626,28 +3619,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 className="hidden"
                 onChange={handleAttachmentUpload}
               />
-              {voiceStatus && (
-                <span
-                  className="dy-command-voice-status"
-                  data-phase={voicePhase}
-                  role="status"
-                  aria-live="polite"
-                >
-                  {voicePhase === 'recording' ? (
-                    <>
-                      <span className="dy-command-voice-status__label">Listening</span>
-                      <span ref={voiceWaveformRef} className="dy-command-voice-waveform" aria-hidden="true">
-                        <i /><i /><i /><i /><i /><i /><i />
-                      </span>
-                      <time aria-label={`${recordingSeconds} seconds recorded`}>
-                        {`${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`}
-                      </time>
-                    </>
-                  ) : (
-                    <span>{voiceStatus}</span>
-                  )}
-                </span>
-              )}
             </div>
 
             <div className="dy-command-composer__actions">
@@ -3669,24 +3640,41 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 <CaretRightIcon aria-hidden="true" />
               </button>}
               {isUploading && <Button size="compact" variant="quiet" onClick={() => uploadController.current?.abort()}>Cancel upload</Button>}
+              {voiceStatus && (voiceBusy || (!voiceError && !voiceRetry)) && (
+                <span className="dy-command-voice-status" data-phase={voicePhase} title={loadingModel ? 'Loading the on-device speech model' : voiceStatus}>
+                  {voicePhase === 'recording' ? <>
+                    <span ref={voiceWaveformRef} className="dy-command-voice-waveform" aria-hidden="true">
+                      <i /><i /><i /><i /><i /><i /><i />
+                    </span>
+                    <span role="status">Listening</span>
+                    <time aria-label={`${recordingSeconds} seconds recorded`}>
+                      {`${Math.floor(recordingSeconds / 60)}:${String(recordingSeconds % 60).padStart(2, '0')}`}
+                    </time>
+                  </> : <span role="status">{loadingModel ? 'Loading speech' : voiceStatus}</span>}
+                  {modelProgress !== undefined && (
+                    <span role="progressbar" aria-label="Local speech model preparation" aria-valuenow={modelProgress}>{modelProgress}%</span>
+                  )}
+                </span>
+              )}
               <IconButton
-                aria-label={voicePhase === 'recording' ? 'Stop recording and transcribe' : 'Start voice dictation'}
-                disabled={voicePhase === 'requesting' || voicePhase === 'processing' || isUploading}
-                onClick={() => voicePhase === 'recording' ? stopVoiceRecording() : void startVoiceRecording()}
+                aria-label={micLabel}
+                disabled={voicePhase === 'requesting' || (voicePhase === 'idle' && isUploading)}
+                onClick={() => {
+                  if (voicePhase === 'processing') cancelTranscription()
+                  else if (voicePhase === 'recording') stopVoiceRecording()
+                  else void startVoiceRecording()
+                }}
                 className="dy-command-voice flex h-10 w-10 shrink-0 items-center justify-center"
                 data-phase={voicePhase}
                 data-mode={speechMode}
-                title={voicePhase === 'recording'
-                  ? 'Stop and transcribe now · otherwise pause and it will stop automatically'
-                  : voicePhase === 'processing'
-                    ? 'Transcribing voice input'
-                    : speechMode === 'local'
-                      ? 'Speak to your agents · local transcription (change mode in Settings)'
-                      : 'Speak to your agents · cloud transcription (change mode in Settings)'}
+                title={voiceBusy ? micLabel : speechMode === 'local' ? 'Dictate on device' : 'Dictate in the cloud'}
                 variant="quiet"
                 icon={voicePhase === 'requesting' || voicePhase === 'processing' ? (
-                  <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.4" strokeDasharray="28 28" strokeLinecap="round" />
+                  <svg className="dy-voice-ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" opacity=".2" />
+                    <circle cx="12" cy="12" r="10" pathLength="100" strokeDasharray={`${modelProgress ?? 29} 100`}
+                      transform="rotate(-90 12 12)" className={modelProgress === undefined ? 'dy-voice-ring__spin' : undefined} />
+                    {voicePhase === 'processing' && <path d="M9 9l6 6m0-6-6 6" />}
                   </svg>
                 ) : voicePhase === 'recording' ? (
                   <svg className="dy-command-voice-stop" viewBox="0 0 24 24" aria-hidden="true">
@@ -3704,7 +3692,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   onPointerUp={event => endProfileVoiceHold(event.pointerId)}
                   onPointerCancel={event => cancelProfileVoiceHold(event.pointerId)}
                   onLostPointerCapture={event => cancelProfileVoiceHold(event.pointerId)}
-                  onClick={() => { if (!voiceBusy) settleVoiceStatus('Hold to speak. Release to send.') }}>
+                  onClick={() => { if (!voiceBusy) settleVoiceStatus('Hold to speak') }}>
                   <WaveformIcon size={21} weight="bold" aria-hidden="true" />
                 </button>
               ) : <IconButton
