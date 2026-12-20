@@ -596,8 +596,21 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 #calendar-practice .film-stage{contain:layout paint}
 #capabilities .film-box:not(.watching) .film-stage{position:relative;overflow:hidden;contain:layout paint}
 #capabilities #enlarged .film-box:not(.watching) .film-stage{overflow:auto}
-#calendar-practice [data-guide]{min-height:42px;padding:8px 0;font-size:13px}
-#calendar-practice .lab-actions [data-auto],#calendar-practice .lab-actions [data-reset-tour],#calendar-practice .lab-actions [data-skip]{display:none!important}
+#calendar-practice [data-guide]{position:static;display:flex;align-items:center;gap:10px;min-height:48px;min-width:0;padding:6px 0;font-size:13px;line-height:1.35}
+#calendar-practice [data-count]{color:var(--mint);white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+#calendar-practice .lab-actions{display:flex;gap:6px;align-items:center;flex:none}
+#calendar-practice .lab-actions [hidden]{display:none!important}
+#calendar-practice .lab-actions :is([data-auto],[data-take-over]){min-height:34px;background:#ffffff08;border:1px solid #ffffff14;border-radius:9px;font:inherit;font-size:13px;padding:6px 12px;color:#e1eceb;white-space:nowrap}
+#calendar-practice .lab-actions [data-take-over]{background:#253a36;border-color:#5d928340;color:#beebda}
+#calendar-practice .lab-actions :is([data-auto],[data-take-over]):hover{background:#35544f}
+#calendar-practice .lab-under{position:relative;container-type:inline-size;flex-wrap:wrap}
+#calendar-practice [data-guide]:before{content:"";position:absolute;left:0;top:0;height:2px;width:var(--progress,0%);background:var(--mint)}
+@container(max-width:570px){
+ #calendar-practice [data-guide]{width:100%;min-height:42px;font-size:12px}
+ #calendar-practice .lab-actions{width:100%;padding-bottom:4px}
+ #calendar-practice .lab-actions [data-full]{margin-left:auto}
+}
+
 #calendar-practice .lab-actions [data-full]{display:inline-flex;min-width:40px;min-height:40px}
 #calendar-practice #calendar-practice-dialog[open]{position:fixed;inset:0;box-sizing:border-box;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;display:flex;flex-direction:column;background:#0d1113;overflow:hidden;border:0;border-radius:0}
 #calendar-practice #calendar-practice-dialog .close{position:absolute;inset:max(10px,env(safe-area-inset-top)) 12px auto auto;width:42px;height:42px;z-index:6}
@@ -607,7 +620,7 @@ body:has(.registry-view) .mast .bar,.intro .wrap,.edition-wide{width:min(1390px,
 #calendar-practice #calendar-practice-dialog .room-tools button:disabled{opacity:.4}
 #calendar-practice #calendar-practice-dialog .now-playing{padding-right:64px}
 #calendar-practice #calendar-practice-dialog .screen-room{display:flex;flex:1;width:100%;max-width:none;min-height:0;padding:0 0 env(safe-area-inset-bottom);margin:0}
-#calendar-practice #calendar-practice-dialog .film-box{position:relative;display:flex;flex-direction:column;width:100%;max-width:none;height:100%;padding:0;border:0;border-radius:0;overflow:hidden;margin:0}
+#calendar-practice #calendar-practice-dialog .film-box{position:relative;inset:auto;display:flex;flex-direction:column;width:100%;max-width:none;height:100%;padding:0;border:0;border-radius:0;overflow:hidden;margin:0}
 #calendar-practice #calendar-practice-dialog .film-stage{flex:1;min-height:0;aspect-ratio:auto;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
 #calendar-practice #calendar-practice-dialog an-sandbox{position:relative;inset:auto;width:var(--zoom-width,100%);min-width:0;height:max(100%,calc(var(--zoom-width,720px) * .67));max-width:none}
 @media(max-width:700px){#calendar-practice .film-stage{aspect-ratio:1.05;min-height:420px}}

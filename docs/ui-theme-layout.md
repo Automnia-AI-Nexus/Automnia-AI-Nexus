@@ -42,3 +42,9 @@ scripts/smoke-responsive-grid.cjs` also checks grid reflow at three pane widths.
 The initial slide in `#team-stories` lives in `sections/an-morning.liquid` under `infra/gcloud/shopify-theme`. The “Meet your new” carousel advances every 4.5 seconds. A circular play button marks the center of Mira’s poster. Visitors can click or tap anywhere on the poster to start the video, then use the native playback and volume controls. The video includes English captions. Playback holds the slide. Pausing or finishing the video lets the carousel continue unless the visitor paused the slideshow or prefers reduced motion.
 
 Test first entry, a direct link, a return visit, manual pause, switching slides, tab visibility, the end of playback and reduced motion. Leaving the slide or hiding the tab should pause the video. Returning should never start it. Keep the other team examples accessible by keyboard and touch.
+
+## Storefront calendar
+
+The [weekend walkthrough](https://automnia.app/#schedule) runs inside the practice calendar in `sections/an-tour.liquid`. It shares the demo cursor and scheduler in `assets/an-desktop.js`. The guide assigns Leo a weekend inbox review at 8 AM in the sample calendar’s New York time zone. All entries stay in memory on the page. The walkthrough never contacts an agent or creates a real job.
+
+Check that **Pause** and **Resume** keep the current step. Click an option or choose **Take over** during typing and confirm that the guide stops without clearing the draft. Verify that weekend entries appear on Saturday and Sunday, edit one, then choose **Replay demo**. The edit should survive replay. With reduced motion enabled, the calendar waits for **Play demo**.

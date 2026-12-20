@@ -77,7 +77,7 @@ const identity=i=>`${face(i)}<span><strong>${people[i]}</strong><small>${(s.prac
 const symbols=['MagnifyingGlass','Headset','PencilSimple','Code','Lightning','Table']
 const keys=people.map(n=>n.toLowerCase())
 const prefs={model:'Swift',fallback:'None',access:'Ask for approval',effort:'Automatic',parallel:false,large:false,contrast:false,ready:false}
-let idx=0,step=0,s,auto=calendarOnly?false:!reduced.matches,seen=false,anim,delay,work,timeout,cycle=0,previous,hand=false
+let idx=0,step=0,s,auto=!reduced.matches,seen=false,anim,delay,work,timeout,cycle=0,previous,hand=false
 let saved=[],pinned=new Set(),archive=new Map(),team=[],bookmarks=[],layout='Simple'
 const active=()=>s?.free?undefined:topics[idx][step],find=k=>q('[data-k="'+k+'"]',pane),allowed=()=>!document.hidden&&(seen||modal.open)
 const label=a=>a===-3?'Automnia Assistant':a===-2?'Active party':people[a]||'Choose an agent'
@@ -357,6 +357,22 @@ function applies(j,key){
  return j.repeat==='Once'?j.dates.includes(key):j.repeat==='Weekly'?j.days.includes(w):j.repeat==='Monthly'?key.slice(-2)===j.date.slice(-2):j.repeat==='Weekdays'?w>0&&w<6:j.repeat==='Weekends'?w===6||w===0:true
 }
 const options=(a,v)=>a.map(n=>'<option '+(n===v?'selected':'')+'>'+esc(n)+'</option>').join('')
+// The guided calendar uses the same form, recurrence rules and in-memory jobs
+// as manual practice. A null step means the visitor owns the workspace.
+const weekendJob={title:'Weekend inbox',task:'Find delayed orders and draft replies. Leave them for my review.',repeat:'Weekends'}
+const weekendSteps=[
+ ['calDay2027-01-09','Start on Saturday, January 9.'],
+ ['agent','Choose who will handle the inbox.'],
+ ['calPickLeo','Assign Leo from customer support.'],
+ ['title','Name the task.',weekendJob.title],
+ ['task','Describe the work and who approves it.',weekendJob.task],
+ ['repeat','Make the task repeat.'],
+ ['calPickWeekends','Choose Saturdays and Sundays.'],
+ ['hour','Set the start time to 8 AM.','08:00'],
+ ['schedule','Check the next runs and schedule the task.']
+]
+let guideAt=calendarOnly?0:null,exampleRun
+const takeOver=q('[data-take-over]')
 let cal,drag,runId=3
 let runs=[['2027-01-05','10:00',2,'Shot list'],['2027-01-13','14:00',1,'Stock check'],['2027-01-21','11:00',3,'Edit audit']].map(([date,hour,agent,title],i)=>({id:i+1,title,hour,agent,task:byAgent(agent).task,date,dates:[date],repeat:'Once',days:[dateOf(date).getDay()]}))
 function openCalendar(agent,example){
@@ -364,9 +380,20 @@ function openCalendar(agent,example){
  s.view='calendar'
 }
 function startJob(keys,hour){
- const old=calendarOnly?{title:'Morning sales and delivery brief',task:'Check sales against incoming deliveries. Flag products likely to sell out before the next shipment.',repeat:'Weekdays'}:cal.example?byAgent(cal.agent):null
  const dates=keys.slice().sort(),date=dates[0]
- cal.form={date,dates,days:[...new Set(dates.map(d=>dateOf(d).getDay()))],hour:hour||(calendarOnly?'08:00':'09:00'),agent:cal.agent,title:old?.title||'Weekly quote review',task:old?.task||'Compare supplier quotes. Include setup fees and report the best annual price.',repeat:dates.length>1?'Once':old?.repeat||'Weekly'}
+ const guided=calendarOnly&&guideAt!==null
+ let preset=cal.example?byAgent(cal.agent):null
+ if(guided)preset={title:'',task:'',repeat:'Once'}
+ else if(calendarOnly)preset=[0,6].includes(dateOf(date).getDay())
+  ? weekendJob
+  : {title:'Morning sales and delivery brief',task:'Check sales against incoming deliveries. Flag products likely to sell out before the next shipment.',repeat:'Weekdays'}
+ cal.form={
+  date,dates,days:[...new Set(dates.map(d=>dateOf(d).getDay()))],
+  hour:hour||(calendarOnly&&!guided?'08:00':'09:00'),agent:cal.agent,
+  title:preset?.title??'Weekly quote review',
+  task:preset?.task??'Compare supplier quotes. Include setup fees and report the best annual price.',
+  repeat:dates.length>1?'Once':preset?.repeat||'Weekly'
+ }
  cal.notice='';step=5
 }
 function nextRuns(j){
@@ -378,6 +405,14 @@ function nextRuns(j){
  }
  return times
 }
+// A browser's native select popup cannot be opened by the animated cursor.
+// Mirror its real options for these two steps and feed clicks back to the select.
+function calendarChoices(field,values){
+ if(cal.menu!==field)return ''
+ return '<div class="cal-choices" role="group" aria-label="Choose '+field+'">'+values.map((value,i)=>
+  btn('calPick'+value,(field==='agent'?face(i):'')+esc(value),'',press(field==='agent'?cal.form.agent===i:cal.form.repeat===value))
+ ).join('')+'</div>'
+}
 function schedulePanel(){
  const j=cal.form
  if(!j)return ''
@@ -385,11 +420,11 @@ function schedulePanel(){
  return `<div class="backdrop booking"><div class="popup" role="dialog" aria-label="Schedule an agent">
  <div class="row"><strong>${j.id?'Edit schedule':'Schedule an agent'}</strong><span class="fill"></span>${tool('calClose','X','Close schedule')}</div>
  <div class="job-fields"><label>Agent<div class="row">${face(j.agent)}<select data-job="agent">${options(people,people[j.agent])}</select></div></label>
- <label>Title<input data-job="title" value="${esc(j.title)}" maxlength="64"></label></div>
+ <label>Title<input data-job="title" value="${esc(j.title)}" maxlength="64"></label>${calendarChoices('agent',people)}</div>
  <label>Task<textarea data-job="task" maxlength="500">${esc(j.task)}</textarea></label>
  <div class="timing"><label>Repeat<select data-job="repeat">${options(reps,j.repeat)}</select></label>
  ${batch?'<label>Selected days<small>'+j.dates.map(d=>pretty(d)).join(' · ')+'</small></label>':!['Daily','Weekdays','Weekends'].includes(j.repeat)?'<label>'+(j.repeat==='Weekly'?'Pick weekday':j.repeat==='Monthly'?'Day of month':'Date')+'<input type="date" data-job="date" min="'+sampleToday+'" value="'+j.date+'"></label>':''}
- <label>Time<input data-job="hour" type="time" value="${j.hour}"></label></div>
+ <label>Time<input data-job="hour" type="time" value="${j.hour}"></label>${calendarChoices('repeat',reps)}</div>
  <small class="zone">America/New York · Practice only</small>
  <div class="upcoming" aria-live="polite"></div>
  <div class="row">${j.id?btn('calDelete','Remove','outline'):''}<span class="fill"></span>${btn('calClose','Close','outline')+btn('schedule',j.id?'Save changes':'Schedule','action')}</div>
@@ -400,12 +435,22 @@ function syncRuns(){
  if(!up||!j)return
  const valid=!!(j.date&&j.date>=sampleToday&&j.hour&&j.task.trim().length>=5)
  find('schedule').disabled=!valid
+ if(calendarOnly&&guideAt!==null&&!valid){
+  up.textContent='Add a task to preview upcoming runs.'
+  return
+ }
  up.innerHTML=valid?'<strong>Next runs</strong><div>'+nextRuns(j).join(' &nbsp; · &nbsp; ')+'</div>':'Choose a valid day, time and task of at least five characters.'
 }
 function calendar(){
  const c=cal,m=c.view==='Month',at=dateOf(c.anchor),month=at.getMonth(),first=new Date(at.getFullYear(),month,1,12),start=dayKey(new Date(at.getFullYear(),month,1-first.getDay(),12))
  const title=m?at.toLocaleDateString('en-US',{month:'long',year:'numeric'}):pretty(c.anchor)
- const events=(key,h)=>runs.filter(j=>(c.filter==='All agents'||people[j.agent]===c.filter)&&applies(j,key)&&(!h||j.hour.slice(0,2)===h)).map(j=>btn('calEdit'+j.id,face(j.agent)+'<span>'+clockText(j.hour)+' '+esc(j.title||'Agent task')+'</span>','event','title="'+esc(people[j.agent]+' · '+j.title)+'"')).join('')
+ const events=(key,h)=>runs.filter(j=>(c.filter==='All agents'||people[j.agent]===c.filter)&&applies(j,key)&&(!h||j.hour.slice(0,2)===h)).map(j=>{
+  const time=clockText(j.hour),title=j.title||'Agent task'
+  const accessible=esc(people[j.agent]+' · '+title+' · '+pretty(key)+' · '+time)
+  const featured=calendarOnly&&j===exampleRun
+  const summary=featured?time.replace(':00','')+'<span class="owner"> · '+people[j.agent]+'</span>':time+' '+esc(title)
+  return btn('calEdit'+j.id,face(j.agent)+'<span>'+summary+'</span>',featured?'event weekend-run':'event','title="'+accessible+'" aria-label="'+accessible+'"')
+ }).join('')
  const grid=m?`<div class="month-grid">${dayNames.map(n=>'<small>'+n+'</small>').join('')}${Array.from({length:42},(_,i)=>{
  const key=shiftDay(start,i),d=dateOf(key)
  return `<div class="date ${d.getMonth()!==month?'other':''} ${key===sampleToday?'today':''} ${c.selected.includes(key)?'marked':''}" data-date="${key}">${btn(key==='2027-01-15'?'friday':'calDay'+key,d.getDate(),'date-hit','aria-label="Schedule on '+pretty(key)+'" '+(key<sampleToday?'disabled':''))}${events(key)}</div>`
@@ -416,6 +461,14 @@ function calendar(){
 }
 function calAction(k){
  const c=cal
+ if(k.startsWith('calPick')&&c.menu){
+  const field=q('[data-job="'+c.menu+'"]',pane)
+  c.menu=null
+  field.value=k.slice(7)
+  field.dispatchEvent(new Event('change',{bubbles:true}))
+  return true
+ }
+ c.menu=null
  if(k==='friday'||k.startsWith('calDay')){
   const key=k==='friday'?'2027-01-15':k.slice(6)
   c.anchor=key
@@ -440,8 +493,13 @@ function calAction(k){
   if(k!=='calDelete'){
    c.anchor=j.date;c.agent=j.agent;c.filter=people[j.agent];c.view='Month'
    const copy=runs.find(a=>['agent','title','task','hour','repeat'].every(v=>a[v]===j[v])&&nextRuns(a).join()===nextRuns(j).join())
-   if(!copy)runs.push({...j,id:j.id||++runId})
+   if(!copy){
+    const savedRun={...j,id:j.id||++runId}
+    runs.push(savedRun)
+    if(calendarOnly&&guideAt!==null)exampleRun=savedRun
+   }
    c.notice=(copy?'Already scheduled':'Task scheduled')+' · '+people[j.agent]+' · '+j.repeat+' · '+clockText(j.hour)+'  /  Practice only'
+   if(calendarOnly&&guideAt!==null)c.notice='Weekend inbox · Leo · Sat & Sun at 8 AM · Practice only'
    step=6
   }else {c.notice='Schedule removed';step=4}
   c.form=null;c.selected=[];c.multi=false
@@ -816,10 +874,51 @@ function waitForRecruit(){
 }
 for(const event of ['pointerdown','keydown','input','focusin'])box.addEventListener(event,cancelRecruitGuide,true)
 function stop(){cancelRecruitGuide();auto=false;clearGuide();update()}
+function takeCalendar(event){
+ if(!calendarOnly)return
+ if(cal.menu&&!event?.target?.closest('.cal-choices')){
+  cal.menu=null
+  q('.cal-choices',pane)?.remove()
+ }
+ if(guideAt===null)return
+ guideAt=null
+ stop()
+}
+function runCalendarStep(key,el,token){
+ const text=weekendSteps[guideAt][2]
+ function advance(){
+  guideAt++
+  if(guideAt===weekendSteps.length)auto=false
+  if(key==='agent'||key==='repeat'){cal.menu=key;render()}
+  else if(text){update();point()}
+  else calAction(key)
+ }
+ if(!text){advance();return}
+ // Type into the real inputs. Pausing, resizing or leaving the section can
+ // interrupt a word, so resume at the last character already in the draft.
+ let length=key==='hour'||reduced.matches ? text.length-1 : el.value.length
+ const type=()=>{
+  if(token!==cycle||!auto||!allowed())return
+  el.value=text.slice(0,++length)
+  el.dispatchEvent(new Event('input',{bubbles:true}))
+  if(length<text.length)delay=setTimeout(type,32)
+  else advance()
+ }
+ type()
+}
 function update(){
  if(calendarOnly){
+  const current=weekendSteps[guideAt],complete=guideAt===weekendSteps.length
   q('[data-full]').hidden=modal.open
-  tip.textContent=cal.form?'Edit the task, repeat interval and time.':cal.selected.length?'Select + Schedule to use the highlighted days.':'Choose a day to try scheduling a task.'
+  play.hidden=guideAt===null&&!!cal.form
+  play.textContent=!current?'Replay demo':auto?'Pause':guideAt?'Resume':'Play demo'
+  takeOver.hidden=!current
+  q('[data-count]').textContent=current?(guideAt+1)+' / '+weekendSteps.length:complete?'Done':'Practice'
+  bar.style.setProperty('--progress',100*(guideAt||0)/weekendSteps.length+'%')
+  if(current)tip.textContent=current[1]
+  else if(complete)tip.textContent='Leo is scheduled. Select a weekend entry to edit it.'
+  else if(cal.form)tip.textContent='Edit the task, repeat interval and time.'
+  else tip.textContent=cal.selected.length?'Select + Schedule to use the highlighted days.':'Choose a day or edit an existing task.'
   return
  }
  play.textContent=!active()?'Replay':auto?'Pause':'Auto'
@@ -849,9 +948,13 @@ function render(){
 }
 function point(){
  clearGuide()
- if(!auto||!allowed()||work||s.free)return
- const key=active()?.[0],el=key&&([...pane.querySelectorAll('[data-k="'+key+'"]')].at(-1))
+ if(!auto||!allowed()||work||(s.free&&!calendarOnly))return
+ const key=(calendarOnly?weekendSteps[guideAt]:active())?.[0]
+ const el=key&&(calendarOnly
+  ? q('[data-job="'+key+'"]',pane)||find(key)
+  : [...pane.querySelectorAll('[data-k="'+key+'"]')].at(-1))
  if(!key){
+  if(calendarOnly){stop();return}
   if(sample==='chat')delay=setTimeout(()=>reset(6),3600)
   else if(!small.matches)delay=setTimeout(()=>go((idx+1)%rows.length),4400)
   return
@@ -872,7 +975,7 @@ function point(){
  if(!b.width||!r.width)return
  const x=(r.left-b.left+r.width*.52)/b.width,y=(r.top-b.top+r.height*.55)/b.height
  if(x<0||y<0||x>1||y>1){stop();return}
- const pause=step===0?1200:625
+ const pause=calendarOnly ? (guideAt===0||key==='schedule' ? 1400 : 740) : (step===0 ? 1200 : 625)
  delay=setTimeout(()=>{
   if(token!==cycle||!allowed()||!auto)return
   if(!reduced.matches){
@@ -889,6 +992,7 @@ function point(){
     const tap=document.createElement('i');tap.className='tap';tap.style.left=x*100+'%';tap.style.top=y*100+'%';shell.append(tap)
     tap.animate([{transform:'scale(.25)',opacity:.75},{transform:'scale(1.5)',opacity:0}],{duration:360,fill:'forwards'}).onfinish=()=>tap.remove()
    }
+   if(calendarOnly){runCalendarStep(key,el,token);return}
    if(!reduced.matches&&['brief','follow','name','role','filter','browse','find'].includes(key)){
     const input=['brief','follow'].includes(key)?q('textarea',pane):el
     const text=({name:'Mira',role:'Compare supplier quotes and flag annual costs.',find:'supplier',filter:'Telegram',browse:'Browser',brief:promptFor(s.agent),follow:'How much would that save in a year?'})[key]
@@ -903,6 +1007,13 @@ function point(){
    }else act(key,true)
   },reduced.matches?850:1020)
  },pause)
+}
+if(calendarOnly){
+ for(const event of ['pointerdown','focusin','keydown','click','input','change']){
+  pane.addEventListener(event,e=>{if(e.isTrusted)takeCalendar(e)},true)
+ }
+ takeOver.onclick=()=>takeCalendar()
+ reduced.addEventListener('change',()=>{if(reduced.matches)stop()})
 }
 pane.addEventListener('pointerdown',()=>{hand=false;stop()})
 pane.addEventListener('focusin',()=>{cancelRecruitGuide();if(auto)stop()})
@@ -945,13 +1056,24 @@ rows.forEach((r,i)=>{
 })
 q('[data-skip]').onclick=()=>{auto=!reduced.matches;go(sample==='chat'?(idx===6?0:6):(idx+1)%rows.length)}
 play.onclick=()=>{
+ if(calendarOnly){
+  if(auto){stop();return}
+  auto=true
+  if(!weekendSteps[guideAt]){
+   // Remove only the unedited demo entry. Visitor-created and edited jobs survive replay.
+   runs=runs.filter(run=>run!==exampleRun)
+   exampleRun=null;previous=null;hand=false;guideAt=0
+   reset(0)
+  }else{update();point()}
+  return
+ }
  if(!active()&&replayRole())return
  if(!active()){auto=true;reset(idx)}
  else if(auto)stop()
  else{auto=true;if(s.pane&&s.pane!=='model')s.pane='';if(!find(active()[0])||find(active()[0]).disabled||s.view==='calendar'&&cal.multi)reset(idx);else render()}
  update();point()
 }
-q('[data-reset-tour]').onclick=()=>{if(!replayRole())reset(idx,true)}
+if(!calendarOnly)q('[data-reset-tour]').onclick=()=>{if(!replayRole())reset(idx,true)}
 
 let scale=1
 const room=q('.screen-room')
@@ -960,6 +1082,42 @@ const sandbox=q('an-sandbox',stage)
 if(tour.classList.contains('chat-lab'))sandbox.dataset.compact=''
 const responsive=document.createElement('style')
 responsive.textContent=`
+ :host([data-calendar]) :is(.job-fields,.timing){position:relative}
+ :host([data-calendar]) .calendar .weekend-run{background:#2a5048;border-left-color:var(--mint);color:#d5fff0}
+ :host([data-calendar]) .calendar .weekend-run:hover{background:#316057}
+ :host([data-calendar]) .date:has(.weekend-run){background:#202e2e}
+ @media(prefers-reduced-motion:no-preference){
+  :host([data-calendar]) .date .weekend-run{animation:reveal-job .32s ease-out}
+  @keyframes reveal-job{from{opacity:0;transform:translateY(3px)}}
+ }
+ .cal-choices{position:absolute;z-index:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;width:min(84%,335px);padding:5px;background:#202829;border:1px solid #c7ffed3d;border-radius:10px;box-shadow:0 8px 22px #0006}
+ .job-fields .cal-choices{top:100%}
+ .timing .cal-choices{bottom:100%}
+ .cal-choices button{min-height:clamp(25px,4.6cqw,47px);justify-content:start;gap:6px;padding:2px 8px;font-size:clamp(11px,1.9cqw,17px);border-radius:6px}
+ .cal-choices button[aria-pressed=true]{color:var(--mint);background:#abffdc14}
+ :host([data-calendar]) .cal-choices .face{width:clamp(18px,3.3cqw,31px);height:clamp(18px,3.3cqw,31px)}
+ :host([data-calendar]) .pointer{height:auto;width:clamp(17px,3cqw,34px)}
+ :host([data-calendar]) .tap{border:2px solid var(--mint);background:#77ffcb26;width:clamp(21px,4.4cqw,45px);height:auto;aspect-ratio:1;margin:0;translate:-50% -50%}
+ :host([data-calendar]) .booking .popup{margin:0}
+ :host([data-calendar]) .booking .timing:has(>label:nth-child(2):last-of-type){grid-template-columns:1fr 1fr}
+ @container(max-width:650px){
+  :host([data-calendar]) .booking .popup{width:min(95cqw,485px);padding:9px 12px;font-size:clamp(11px,2.55cqw,13px)}
+  :host([data-calendar]) .calendar .booking label{font-size:1em;margin:5px 0}
+  :host([data-calendar]) .calendar .booking :is(select,input,textarea){font-size:1.04em;min-height:28px;padding:4px}
+  :host([data-calendar]) .calendar .booking textarea{height:4em}
+  :host([data-calendar]) .booking .timing{grid-template-columns:1fr 1.23fr 1fr}
+  :host([data-calendar]) .booking .row button{min-height:28px}
+  :host([data-calendar]) .booking .upcoming{font-size:.92em;padding:6px}
+  :host([data-calendar]) .job-fields .face{width:19px;height:19px}
+  :host([data-calendar]) .notice{font-size:11px;line-height:1.35;padding:6px 0}
+  :host([data-calendar]) .date-hit{font-size:11px}
+  :host([data-calendar]) .date-hit:not(:last-child){height:17px}
+  :host([data-calendar]) .event{min-height:16px;font-size:9px}
+  :host([data-calendar]) .event .face{width:11px;height:11px}
+  :host([data-calendar]) .calendar .weekend-run{justify-content:center;min-height:23px}
+  :host([data-calendar]) .weekend-run .owner{display:none}
+ }
+
  :host([data-compact]:not([data-expanded])) .empty img{width:10cqw}
  :host([data-compact]:not([data-expanded])) .empty strong{font-size:3.4cqw}
  :host([data-compact]:not([data-expanded])) .to{display:none}
@@ -1009,12 +1167,21 @@ modal.addEventListener('close',()=>{
  position();if(!work)render();update()
  ;(mini||q('[data-full]')).focus({preventScroll:true})
 })
-new IntersectionObserver(([entry])=>{seen=entry.isIntersecting;point()},{threshold:.18}).observe(box)
+const minimumVisible=calendarOnly ? .4 : .18
+new IntersectionObserver(entries=>{
+ const entry=entries[entries.length-1]
+ seen=entry.isIntersecting&&(!calendarOnly||entry.intersectionRatio>=minimumVisible)
+ point()
+},{threshold:minimumVisible}).observe(box)
 document.addEventListener('visibilitychange',point)
 small.addEventListener('change',position)
 new ResizeObserver(point).observe(shell)
 q('link',root).onload=point
-if(calendarOnly){reset(0);continue}
+if(calendarOnly){
+ sandbox.dataset.calendar=''
+ reset(0)
+ continue
+}
 if(sample==='chat'&&!mini&&!reduced.matches){
  // The price comparison includes a second message that uses the first answer.
  auto=true
