@@ -12,6 +12,7 @@ function desktop() {
     ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
     safeStorage: {
       isEncryptionAvailable: () => true,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
       decryptString: () => JSON.stringify({ apiKey: 'nk_demo', prompt: 'Help', camera: true }),
     },
     systemPreferences: { askForMediaAccess: async () => true },
