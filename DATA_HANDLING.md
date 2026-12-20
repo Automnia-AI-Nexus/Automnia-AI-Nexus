@@ -5,7 +5,7 @@ Automnia AI is designed as a local-first desktop operator console. App configura
 ## Data locations
 
 - Local app state is stored on the operator machine.
-- OpenClaw state defaults to `~/.openclaw`.
+- The desktop app keeps managed runtime state under `~/.automnia-control-center/runtime-state` by default. An independent `~/.openclaw` profile stays separate.
 - Agent workspaces use folders selected by the operator.
 - Release diagnostics and logs may contain operational metadata and should be reviewed before sharing.
 
@@ -14,6 +14,16 @@ Automnia AI is designed as a local-first desktop operator console. App configura
 By default, Automnia AI keeps operator configuration, agent doctrine, runtime ledgers, mission history, plugin configuration, local sessions, and selected workspaces on the operator machine. Automnia AI does not require a cloud telemetry service for local operation.
 
 Local-first does not mean every enabled workflow is offline. External providers, plugins, channels, browser actions, and diagnostics can cross the local boundary when the operator configures them to do so.
+
+## Live calls and Cursor Agent
+
+Nuance receives the agent name, live instructions, a device identifier, time zone and conversation. Microphone and camera sharing start off. Each requires permission and an in-call action. Enter a Nuance key only in the dedicated field.
+
+In **Agents → Live**, review **Mode**, **Access** and **Sharing**. Sharing can include team activity, reply excerpts and full workspace paths. Use **Chat only** to keep Automnia actions out of a call. An assigned task may continue after you disconnect and uses the worker’s model and permissions.
+
+In **Settings → Cursor Agent**, check **Include current clipboard content**. With this enabled, Automnia checks locally for newly copied images. Review the popup before sending. For live pointer replies, the configured model reads submitted files and text. Nuance can receive reply excerpts, workspace paths and the original paths of submitted files. Close the popup to end the call.
+
+See the [live call guide](docs/nuance-live.md) for examples and sharing controls.
 
 ## Voice input
 

@@ -1,13 +1,6 @@
 # Automnia Agent Setup and Navigation Guides
 
-This guide is the user-facing source of truth for the Automnia Assistant. It
-describes the controls that exist in the current desktop app and separates them
-from setup that belongs to a provider, Google Cloud, Telegram, or OpenClaw.
-
-For the exhaustive documentation map, local startup path, every Agent Editor
-tab, the irreversible **Agents → Edit → Agent files → Retire** workflow, all
-Settings categories, and Google Cloud Help publishing, use
-[`AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md`](AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md).
+Use these guides to create your first agent, connect a service or test an existing setup. For a complete walkthrough, [watch Mira coordinate three agents](nuance-live.md). For the full list of editor controls, see the [operations manual](AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md).
 
 ## 1. Find the right Automnia control
 
@@ -16,12 +9,14 @@ The fixed left navigation rail is the starting point for every workflow:
 | Left-rail control | Use it for |
 | --- | --- |
 | **Recruit** | Create a new agent from a template or blank defaults. |
-| **Agents** | Select, deploy, edit, and talk to agents. The Command Console is on the right when enabled. |
-| **Missions** | Dispatch structured, repeatable, multi-agent work. |
+| **Workspace** | Open Agent Chat and review the original messages and replies. |
+| **Agents** | Select, deploy and edit agents. Open **Chat** for a quick message or **Live** for a Nuance call. |
 | **Monitor** | See Gateway health, logs, sessions, channel activity, active work, and recovery controls. |
 | **Plugins** | Install, start, stop, configure, inspect, refresh, and update plugins. |
 | **Settings** (bottom utility navigation) | Account, AI service, appearance, agent chat layout, agent defaults, voice, and recovery preferences. |
 | **Help** (bottom utility navigation) | Ask Automnia Assistant for product guidance. |
+
+For missions, choose **Quick Links → Open missions**.
 
 The top-right workspace chips summarize **Agents**, **In Party**, **Running**,
 **Gateway**, **Cron**, and **Results**. `Gateway: ON` is the ready state. If it
@@ -29,83 +24,34 @@ says `MIGRATING`, keep Automnia open and wait; do not start a second gateway or
 delete state files. If it says `OFF`, use **Monitor** before retrying a large
 task.
 
-## 2. Agent-first setup: give the configured primary agent the goal first
+## 2. Ask an agent to check the setup
 
-For a new model route, plugin, skill, integration, chat, or channel, Automnia
-defaults to **agent-first setup**. Do not begin by sending the user through a
-long manual configuration checklist when a configured primary agent is
-available. Select that agent in **Agents**, open the **Command Console**, and
-give it the desired outcome in plain language. The agent should inspect the
-current state, complete the safe setup and verification work its enabled tools
-allow, and report only the small secure or approval step that requires the
-operator.
+Open **Workspace**, choose the configured agent and describe the desired result. Start with a small read-only check. Ask which steps it can complete with existing permissions and which require a sign-in or approval.
 
-This lets the user start with the intent—such as “set up Telegram for support,”
-“connect this agent to the team chat,” or “prepare Gmail triage”—rather than
-needing to know every plugin, model, or runtime setting first. Automnia is
-responsible for turning that intent into a checked setup plan, using the
-primary agent as the setup lead. A primary agent still needs a working model
-route before it can lead another setup; if there is no configured agent yet,
-follow the bootstrap path in the next section.
+> Check whether this agent can draft replies to support requests. Inspect the configured model and email integration. Don’t change settings or send messages. Show me what’s ready and the next step.
 
-Use this default prompt shape:
+Use the relevant service guide below for any remaining account setup. Check the result with a sample task before enabling recurring work.
 
-```text
-Set up [MODEL, CHAT, CHANNEL, PLUGIN, OR WORKFLOW] for [AGENT OR OUTCOME].
-Inspect current Automnia, provider, plugin, and runtime readiness first. Complete
-all safe configuration and verification available to you. Do not send messages,
-publish, call anyone, or make destructive changes. If a credential, consent, or
-approval is needed, tell me the exact secure control to use; never ask me to put
-it in this chat. Return the final state, evidence, and the smallest remaining
-step, if any.
-```
+### Where to enter credentials
 
-### Secure credentials are a handoff, not a chat message
+Enter credentials in the matching setup form, such as **Provider connection**, **Plugins → Setup** or the **Nuance API key** field. Keep secrets out of Help, Agent Chat, instructions and attachments. Complete account consent in the provider’s sign-in window, then return to Automnia and run a small test.
 
-The user may supply an API key, bot token, OAuth consent, or similar credential
-only through the relevant **Provider connection** or **Plugins > Setup** secure
-field. They must never paste it into Help, a Command Console prompt, agent
-files, or an uploaded document. Once it is stored, the primary agent can
-continue the setup, validate the connection, and run a safe test. Giving a
-token to the agent means using that secure handoff; it never means revealing
-the token in normal chat.
+If you still need your first agent, skip to [create and configure an agent](#4-create-and-configure-an-agent).
 
-### Detailed manual path
+## 3. Give an agent a task
 
-Agent-first setup is the default, not the only option. When a user prefers to
-learn or perform the setup themselves, provide the exact manual instructions
-for the relevant provider/channel after the agent-first option. Use the
-manual paths below for first-agent bootstrap, a user who explicitly wants to
-configure it personally, or a requirement the agent cannot satisfy because it
-needs account ownership, OAuth consent, a secret, billing, or an approval.
+Open **Workspace** for Agent Chat. Older technical documents call this the Command Console. To keep drafts, use **Settings → Workspace → Agent Chat → Remember unfinished messages**.
 
-## 3. The Command Console: ask an agent to do the work
-
-Open **Agents**. The Agent Registry is the large center/left area, and the
-**Command Console / Agent Chat** is the right-hand panel. If the Console is
-hidden, use **Show console** in the Active Party strip toolbar. Its visibility,
-width, and draft behavior can also be changed in **Settings > Workspace >
-Agent chat panel**.
-
-1. In **Agent Registry**, click a card once to select an agent. The selected
-   card becomes a Command Console recipient. A card’s **Deploy** button adds it
-   to the active party; double-clicking a card also toggles party membership.
-2. In the right Command Console, check the recipient chips above the transcript.
-   Click an unwanted chip’s `×` to remove it from this chat.
-3. Type a clear task in the `Command console message` field and use the send
+1. Select the agent in the profile strip. In **Agents**, **Deploy** adds a party member. Double-clicking opens quick controls.
+2. Check the recipients above the transcript. Remove an unwanted recipient with the chip’s × button.
+3. Type a clear task in the message field and use the send
    arrow or `Enter`. Use `Shift+Enter` for a line break. The `+` control attaches
    an allowed file and the microphone control dictates a prompt.
 4. Read streamed progress and the final response. Use **Stop** only to cancel
    currently running turns. A `Gateway` or stream warning should be checked in
    **Monitor** before repeatedly retrying.
 
-Use the Command Console when the task is more than a short question: diagnose a
-setup, inspect files, research a subject, prepare content, build or review
-code, compare options, organize a workflow, or carry out an already-authorized
-tool action. For setup, start with the desired model, chat, channel, plugin, or
-workflow—not a manual form checklist—and ask the selected primary agent to
-lead it. Give the agent scope, result, constraints, and a verification request.
-Example:
+For a larger task, describe the result you need and any actions that require your review. Try this read-only check.
 
 ```text
 Set up a safe email-triage workflow for this agent. First inspect which Google
@@ -113,7 +59,7 @@ Workspace/Gog capabilities are ready. Do not send, archive, delete, or label
 mail. Report the exact remaining setup step, then give me a test plan.
 ```
 
-For an action with external impact, say the approval boundary explicitly:
+For work that may lead to a public post, ask for a draft and state which actions to avoid.
 
 ```text
 Research and draft three YouTube video concepts from the last 10 videos on this
@@ -123,7 +69,14 @@ Return sources and a draft for my approval.
 
 ## 4. Create and configure an agent
 
-### Create it (first-agent bootstrap)
+### Set up Mira for voice and video
+
+1. In the desktop app, choose **Recruit**, find **Nuance Labs** and select **Mira**. Use **Get an API key** and paste the key into the Nuance field. Choose a style and expression and review the live instructions.
+2. Keep the included portrait or upload a different one. Allow only the devices you plan to use. Create the agent.
+3. Open **Agents → Live** and select **Chat only** under **Mode** for a conversation, or choose **All agents** to include teammates. Review **Access** and **Sharing**. Type a question and use **Call & send**.
+4. After the reply, choose **End call**. In **Workspace**, check the original assignment and reply for each teammate. For account and microphone troubleshooting, see the [Mira guide](nuance-live.md).
+
+### Create a regular agent
 
 1. Click **Recruit** in the left rail.
 2. In **New Agent**, use **Template** to search or browse an agency template,

@@ -1,27 +1,19 @@
-# Automnia AI Support Guide
+# Automnia desktop support
 
-Last updated: 2026-09-26
+[Installation requirements](INSTALLER_SUPPORT.md) · [First task](USER_GUIDE.md#2-quick-start) · [Call troubleshooting](nuance-live.md#if-something-goes-wrong)
 
-Automnia AI is stable for Windows, macOS, and Linux. This guide covers recovery, feedback, local state, and safe operation for the desktop app, agent runtime, missions, schedules, plugins, compatible channels, and local-first data boundaries.
+## Start with the symptom
 
-## Supported paths
-
-| Build target | Status |
+| What you see | What to try |
 | --- | --- |
-| Windows desktop build | Stable supported path. |
-| macOS desktop build | Stable supported path. |
-| Linux desktop build | Stable supported path. |
-| Windows source run | Supported for development and validation. |
-| macOS source run | Supported for development and validation. |
-| Linux source run | Supported for development and validation. |
-| Server/headless source run | Advanced validation path for runtime or API testing. |
+| The registry looks empty after an upgrade | Check which profile is active. Automnia keeps its managed runtime separate from an independent OpenClaw profile. Preserve the old profile. See [running alongside OpenClaw](../README.md#running-alongside-openclaw). |
+| A yellow **Attention** label in chat | Expand the step. Check the last response and the affected tool before repeating a request, especially if it could change files or contact someone. |
+| Mira answers but a teammate does not | Open **Team activity** for the assignment, then check the teammate in **Workspace**. Verify its model and any pending approval. |
+| A live call will not start | Check the saved Nuance profile, account balance and active sessions. A working Agent Chat model does not guarantee a Nuance balance. |
+| Cursor Agent does not appear | Select **Agent for the pointer**, enable Cursor Agent, hide the window and hold the left button for three seconds. Check Input Monitoring on macOS. Linux requires X11. |
+| A setup screen looks different | Compare the installed version with the [release notes](BETA_RELEASE_NOTES.md). The guides cover the current source branch. |
 
-Recommended local tooling for source runs:
-
-- Node.js `24`, or Node.js `22.19+` for compatibility.
-- npm.
-- Git.
-- Model provider access for the providers you choose to use.
+For source builds, follow the [setup commands](../README.md#run-automnia-from-source).
 
 ## Before you connect tools
 
@@ -40,7 +32,7 @@ Recommended local tooling for source runs:
 5. Use `Clean Slate` only for stale Monitor or runtime projection state; it does not restore a lost response or credential.
 6. Use `Reset Gateway` when Gateway is unhealthy or disconnected. Wait for health to return before retrying.
 7. If the desktop view reports a connection problem, keep Automnia open while it retries. If the app itself closed, reopen one instance and check Monitor before resubmitting work.
-8. Reconnect expired provider or plugin access, then send a small direct Command Console prompt before retrying a mission or channel workflow.
+8. Reconnect expired provider or plugin access, then send a short message in Agent Chat before retrying a mission or channel workflow.
 
 ### Gateway startup migrations
 
@@ -57,7 +49,7 @@ Start with the least destructive option:
 
 Do not rename or delete Automnia or OpenClaw state folders as a routine recovery step. **Settings → Backup & Reset → Download backup** contains preferences and the current mission draft only. It does not back up agents, saved responses, workspace files, or OpenClaw runtime history.
 
-For an OpenClaw state backup from a source checkout, close Automnia AI first. The backup copies the configured OpenClaw state directory (by default `~/.openclaw`) to `~/Automnia Backups` and verifies copied files with checksums. Set `OPENCLAW_STATE_DIR` or `OPENCLAW_HOME` if the app uses a different state directory. Workspace files stored elsewhere and Automnia UI preferences are not included.
+For an OpenClaw state backup from a source checkout, close Automnia AI first. The backup copies the configured OpenClaw state directory (by default `~/.automnia-control-center/runtime-state`) to `~/Automnia Backups` and verifies copied files with checksums. Set `AUTOMNIA_STATE_DIR` if the app uses a different state directory. Workspace files stored elsewhere and Automnia UI preferences are not included.
 
 ```bash
 npm run state:backup
@@ -80,7 +72,7 @@ Include app version or commit, build target, operating system and architecture, 
 
 ## Local-first notes
 
-By default, Automnia AI keeps app state on the operator machine and OpenClaw runtime state under `~/.openclaw`. Agent workspaces stay in folders chosen by the operator. External providers, plugins, channels, browser tools, and feedback reports can cross the local boundary when configured by the operator.
+By default, Automnia AI keeps app state on the operator machine and OpenClaw runtime state under `~/.automnia-control-center/runtime-state`. Agent workspaces stay in folders chosen by the operator. External providers, plugins, channels, browser tools, and feedback reports can cross the local boundary when configured by the operator.
 
 ## Keep the local API local
 
@@ -91,7 +83,7 @@ Keep the Automnia AI local API and OpenClaw Gateway on loopback. Use supported c
 Use the GitHub feedback template:
 
 ```text
-https://github.com/hotboysupreme12-hash/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
+https://github.com/Automnia-AI-Nexus/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
 ```
 
 For security reports, follow `SECURITY.md`.

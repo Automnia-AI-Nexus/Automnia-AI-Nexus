@@ -1,5 +1,7 @@
 # OpenClaw Gateway Command Console Guide
 
+Open **Workspace → Agent Chat** to follow a conversation. The implementation calls this the Command Console. For live Nuance sessions and team assignments, see the [Mira call guide](nuance-live.md).
+
 This project keeps a local Markdown snapshot of the current OpenClaw docs in
 `docs/openclaw-latest`. Refresh it with:
 
@@ -9,11 +11,7 @@ npm run docs:openclaw:sync
 
 ## Console Architecture
 
-The Command Console should behave like a Gateway client, not like a separate
-runtime mode. The target behavior is the same shape as OpenClaw WebChat and
-ClawTalk: a warm session accepts a message immediately, streams the assistant
-reply as events, and lets the OpenClaw agent loop decide whether tools are
-needed inside that same turn.
+Agent Chat uses the Gateway as its runtime. A warm session accepts a message, streams reply events and lets the agent decide whether to use tools during the same turn.
 
 The preferred long-term execution path is:
 

@@ -230,6 +230,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
 
       {showCall && <div className="nuance-session">
         <div className="nuance-stage">
+          {showPortrait && !listMode && <img className="nuance-call-cover" alt="" src={portraitSrc}
+            style={{ objectPosition: `center ${agent.portraitFocusY ?? 50}%` }} />}
           <video ref={video} className="nuance-portrait" muted playsInline autoPlay
             onPlaying={e => { e.currentTarget.style.opacity = '1' }}
             onEmptied={e => { e.currentTarget.style.opacity = '0' }}

@@ -944,7 +944,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const [personalityDepth, setPersonalityDepth] = useState(DEFAULT_PERSONALITY_DEPTH)
   const [policy, setPolicy] = useState<RecruitPolicyDraft>({ ...DEFAULT_RECRUIT_POLICY })
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
-  const [avatarPreviewSrc, setAvatarPreviewSrc] = useState('')
+  const [pickedAvatarSrc, setPickedAvatarSrc] = useState('')
   const [avatarPreviewFailed, setAvatarPreviewFailed] = useState(false)
   const [primaryModel, setPrimaryModel] = useState(AUTOMNIA_DEFAULT_MODEL_ID)
   const [capabilities, setCapabilities] = useState<Record<CapabilityKey, boolean>>({ ...DEFAULT_CAPABILITIES })
@@ -962,6 +962,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const isNuance = selectedTemplate?.division === 'nuance-labs'
   // Keep the key outside wizard drafts, agent profiles and workspace files.
   const [nuance, setNuance] = useState(blankSetup)
+  const defaultPortrait = isNuance && nuance.personaId === 'mira' ? '/agents/mira-nuance.jpg' : ''
+  const avatarPreviewSrc = pickedAvatarSrc || defaultPortrait
   const nuanceIssue = !isNuance ? '' : !window.automniaDesktop?.nuance
     ? 'Use the updated desktop app to recruit a Nuance Labs agent.'
     : !/^nk_[!-~]{4,512}$/.test(nuance.apiKey.trim()) ? 'Enter a Nuance API key beginning with nk_.'
@@ -1152,11 +1154,11 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
   useEffect(() => {
     if (!avatarFile) {
-      setAvatarPreviewSrc('')
+      setPickedAvatarSrc('')
       return
     }
     const previewUrl = URL.createObjectURL(avatarFile)
-    setAvatarPreviewSrc(previewUrl)
+    setPickedAvatarSrc(previewUrl)
     return () => URL.revokeObjectURL(previewUrl)
   }, [avatarFile])
 
@@ -1212,7 +1214,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setPersonalityDepth(DEFAULT_PERSONALITY_DEPTH)
     setPolicy({ ...DEFAULT_RECRUIT_POLICY })
     setAvatarFile(null)
-    setAvatarPreviewSrc('')
+    setPickedAvatarSrc('')
     setPrimaryModel(AUTOMNIA_DEFAULT_MODEL_ID)
     setCapabilities({ ...DEFAULT_CAPABILITIES })
     setAddToParty(activePartyIds.length < 6)
@@ -1808,9 +1810,17 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
         } finally { setNuance(blankSetup()) }
       }
       let avatarWarning = ''
-      if (avatarFile) {
+      if (avatarFile || defaultPortrait) {
         try {
-          await uploadRecruitAvatar(result.agentId, avatarFile)
+          let portrait = avatarFile
+          if (!portrait) {
+            const response = await fetch(defaultPortrait, { signal: AbortSignal.timeout(5000) })
+            if (!response.ok || !response.headers.get('content-type')?.startsWith('image/jpeg')) {
+              throw new Error('Could not load the Mira portrait.')
+            }
+            portrait = new File([await response.blob()], 'mira-nuance.jpg', { type: 'image/jpeg' })
+          }
+          await uploadRecruitAvatar(result.agentId, portrait)
         } catch (error) {
           avatarWarning = ` The profile picture could not be saved: ${error instanceof Error ? error.message : String(error)}`
         }
@@ -2030,7 +2040,11 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                             <label className="dui-recruit-field"><span>Name <small>Required</small></span><input ref={nameRef} type="text" value={name} onChange={(event) => { const next = event.target.value; clearProfileError(); setName(next); if (!idTouched) setAgentId(slugifyAgentId(next)) }} placeholder="Nova Builder" maxLength={80} aria-invalid={profileAttempted && !trimmedName || undefined} required />{profileAttempted && !trimmedName && <small data-tone="error">Give your agent a name.</small>}</label>
                           </div>
                           <input ref={avatarInputRef} type="file" accept="image/*" className="sr-only" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; handleAvatarFileChange(file) }} />
-                          <div className="dui-recruit-photo-actions"><button type="button" onClick={() => avatarInputRef.current?.click()}>{avatarFile ? 'Change photo' : 'Add a photo'}</button>{avatarFile && <button type="button" onClick={() => setAvatarFile(null)}>Remove</button>}<span>Optional</span></div>
+                          <div className="dui-recruit-photo-actions">
+                            <button type="button" onClick={() => avatarInputRef.current?.click()}>{canPreviewAvatar ? 'Change photo' : 'Add a photo'}</button>
+                            {avatarFile && <button type="button" onClick={() => setAvatarFile(null)}>{defaultPortrait ? 'Use default' : 'Remove'}</button>}
+                            {!defaultPortrait && <span>Optional</span>}
+                          </div>
                           <label className="dui-recruit-field dui-recruit-purpose"><span>What should this agent do? <small>Required</small></span><textarea ref={roleRef} rows={3} value={role} onChange={(event) => { clearProfileError(); setRole(event.target.value) }} placeholder="Review code and flag regressions." maxLength={180} aria-invalid={profileAttempted && !role.trim() || undefined} />{profileAttempted && !role.trim() && <small data-tone="error">Describe what this agent should do.</small>}</label>
                           <details className="dui-recruit-advanced" open={profileAdvancedOpen} onToggle={event => setProfileAdvancedOpen(event.currentTarget.open)}>
                             <summary>Profile details <span>Agent ID, specialty, and level</span><RecruitIcon type="chevron" /></summary>

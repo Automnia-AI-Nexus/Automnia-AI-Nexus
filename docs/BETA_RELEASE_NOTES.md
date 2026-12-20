@@ -1,21 +1,17 @@
-# Automnia AI Release Notes
+# Automnia desktop release notes
 
-Last updated: 2026-07-05
+Use the [changelog](../CHANGELOG.md) to match a feature to your installed version. The [installer guide](INSTALLER_SUPPORT.md) lists platform requirements.
 
-Automnia AI is a local-first desktop command center for OpenClaw agents, missions, schedules, plugins, provider setup, compatible channels, and live runtime monitoring.
+## Current source branch
 
-## Platform status
+- **Mira and Nuance** give you a live conversation with typed or spoken requests. Choose which agents can help and review what comes back into the call. [Watch the workshop](https://automnia.app/#team-stories) or [try the same brief](nuance-live.md).
+- **Agent Chat** opens in **Workspace**. Inspect a step marked **Attention** and continue the conversation with the agent that did the work.
+- **Cursor Agent** offers quick access while the app is hidden. Choose the pointer’s agent and reply mode in **Settings**.
+- **Recruit** includes a portrait for Mira. A custom upload still takes precedence.
 
-Automnia AI is stable for Windows, macOS, and Linux.
+## Packaged release 1.0.33
 
-## What this release emphasizes
-
-- Configurable agents with roles, model lanes, workspaces, doctrine, skills, and schedules.
-- Missions for structured goals, recurring work, proof, and recovery.
-- Monitor views for Gateway health, sessions, logs, cron jobs, plugin activity, and recovery actions.
-- Plugin and channel support for model routes, browser workflows, skills, compatible communication channels, and service integrations.
-- Review gates for important actions.
-- Hosted CI evidence, packaged launch validation, screenshot capture, and release evidence for reviewed builds.
+The December 17 release includes runtime scheduling and recovery improvements, bundled tool discovery fixes and clearer account allowances. See the [release entry](../CHANGELOG.md#1033---2026-12-17) for details. The source branch can include features added since that build.
 
 ## Before you install
 
@@ -33,14 +29,10 @@ Automnia AI is stable for Windows, macOS, and Linux.
 5. Use Reset Gateway when Gateway is unhealthy or disconnected.
 6. Use Stop Gateway, close Automnia AI, and reopen it if plugin or channel state remains stale.
 7. Reconnect expired provider or plugin access.
-8. Send a small direct Command Console prompt before retrying a mission or channel workflow.
+8. Send a small message in Agent Chat before retrying a mission or channel workflow.
 
 ## Feedback
 
 When reporting feedback, include the app version or commit, build target, operating system, install type, steps, expected behavior, actual behavior, Gateway state, and a redacted log excerpt when useful.
 
-Use the feedback template:
-
-```text
-https://github.com/hotboysupreme12-hash/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
-```
+[Open the feedback form](https://github.com/Automnia-AI-Nexus/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml) · [Read the support guide](BETA_SUPPORT.md)

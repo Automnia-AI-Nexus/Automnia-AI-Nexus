@@ -26,22 +26,17 @@ screen fits. Run `npm run build:client` and `npm run smoke:ui` for the existing
 renderer smoke checks. After building, `node_modules/.bin/electron
 scripts/smoke-responsive-grid.cjs` also checks grid reflow at three pane widths.
 
-For comparison, a static inspection of selected integrity-checked styles from
-the installed ChatGPT/Codex package found shared font-size and spacing tokens,
-including a quarter-rem spacing unit and small and medium text values of
-0.875rem and 1rem. Its styles use shrinkable `minmax(0, 1fr)` tracks and
-responsive content-width limits. These are patterns, not proof of the computed
-styles of every screen. REA analyzed a JavaScript asset from that subset; the
-CSS observations came from a separate static inspection. REA's full-package
-analysis stopped on an integrity mismatch in an unpacked native dependency.
+## Desktop review checklist
 
-## ChatGPT Desktop REA Parity Architecture
+- Keep window drag regions on the title bar. Mark controls, inputs and tabs as non-draggable. Test buttons with both a pointer and a keyboard.
+- Check **Workspace** with long replies, narrow windows and multiple tabs. Streamed content must stay readable while the user scrolls. A step marked **Attention** should remain legible without relying on color alone.
+- In **Agents**, switch between Simple, Detailed and List. Open Mira’s **Live** card and expand **Sharing**. Verify that the idle portrait fits the space above the controls and the live video stays visible after resizing.
+- In **Recruit**, compare the default Mira portrait with a manual upload. Restore the default and switch to a different template. A previous image must not carry over unless explicitly chosen.
+- Check **Settings → Cursor Agent** in light and dark themes. The pointer uses the app emblem. The popup and preview use the selected agent’s identity.
+- Inspect text, focus rings and control backgrounds at increased zoom, with reduced motion and in a narrow desktop window.
 
-The UI architecture integrates findings from the ChatGPT desktop reverse-engineering analysis (`OpenAI.Codex`):
+[Agent Chat screenshot](assets/readme/automnia-agent-chat.png) · [Live card](assets/academy/mira.png) · [Active assignments](assets/academy/teamwork.png)
 
-1. **Window Drag Regions**: Top chrome (`.dy-brand-strip`, `.automnia-titlebar`, `.dy-shell-header`) defines `-webkit-app-region: drag` while isolating controls (`button`, `input`, `select`, `[role="button"]`, tabs) with `-webkit-app-region: no-drag`.
-2. **Visibility Handoff**: `data-window-state="ready"` prevents dark-to-light flicker and unstyled layout jumps during Electron/browser hydration.
-3. **Focus Accessibility**: High-contrast `:focus-visible` outlines ensure keyboard navigation compliance while eliminating pointer focus-ring noise (`:focus:not(:focus-visible)`).
-4. **Streaming Message Stabilization**: Agent conversation bubbles and execution console entries use `contain: paint` and `content-visibility: auto` to prevent cumulative layout reflows during token streaming.
-5. **Sidecar / Companion Viewport**: Narrow desktop viewport rules adapt the chat and human rail seamlessly for sidecar split-screen coding (480px-720px).
+## Storefront video
 
+The initial slide in `#team-stories` lives in `sections/an-morning.liquid` under `infra/gcloud/shopify-theme`. Its player uses native controls, embedded English captions and a separate sound button. Test first entry, a direct link, a return visit, manual pause, a switch to another slide, tab visibility, end of playback and reduced motion. The film should hold the slide while playing or paused. Keep the other team examples accessible by keyboard and touch.

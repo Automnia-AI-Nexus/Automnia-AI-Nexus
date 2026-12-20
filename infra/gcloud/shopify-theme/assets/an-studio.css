@@ -236,3 +236,19 @@ html:has(:is(#enlarged,#calendar-practice-dialog,.studio-room)[open]){overflow:h
  .film-deck .studio-nav .team-pause{display:none}
  .film-deck [data-slide]:not([inert]) .team-line,.studio-wave i{animation:none}
 }
+
+/* The tutorial shares the team carousel, with native controls for full screen and seeking. */
+.film-deck .scene-personal .kicker{display:flex;align-items:center;gap:12px}
+.scene-personal .kicker img{border-radius:50%;box-shadow:0 0 0 2px #afffe42e}
+.film-deck .scene-personal h2{font-size:clamp(32px,3.48vw,55px);letter-spacing:-.047em;line-height:1.05}
+.scene-personal [data-mira-sound]:not([hidden]){display:inline-flex;align-items:center;gap:10px;padding:13px 21px;border:0;border-radius:99px;color:#09251e;background:var(--mint);font:inherit;font-weight:650;cursor:pointer}
+.scene-personal [data-mira-sound]:hover{background:#c3ffef}
+.mira-screen{margin:0;min-width:0;width:100%}
+.mira-screen video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:clamp(12px,1.6vw,24px);background:#0a171b;box-shadow:0 0 0 1px #c7ffef38,0 18px 54px #0004}
+.mira-screen video:fullscreen{border-radius:0;object-fit:contain}
+.mira-screen figcaption{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:13px 3px 0;color:#b4c5c6;font-size:13px;line-height:1.45}
+.mira-screen figcaption span{color:var(--mint);font-weight:600}
+@media(max-width:990px){
+ .film-deck .scene-personal h2{font-size:clamp(30px,8.2vw,46px)}
+ .mira-screen figcaption{font-size:12px}
+}

@@ -45,6 +45,59 @@
       return button
     })
     let paused=false
+    const film=deck.querySelector('[data-mira-film]')
+    const sound=deck.querySelector('[data-mira-sound]')
+    let inView=false, resumeFilm=true
+    function syncFilm(){
+      if(!film)return
+      if(!inView || document.hidden || !slides[current].contains(film)){
+        if(!film.paused){
+          resumeFilm=true
+          film.pause()
+        }
+        return
+      }
+      if(resumeFilm && !paused && !reduced.matches && !film.ended && film.paused){
+        resumeFilm=false
+        film.play().catch(()=>{resumeFilm=true})
+      }
+    }
+    if(film){
+      sound.hidden=false
+      sound.onclick=()=>{
+        if(film.muted){
+          film.currentTime=0
+          film.muted=false
+          film.play().catch(()=>{film.muted=true})
+        }else{
+          film.muted=true
+        }
+      }
+      film.addEventListener('volumechange',()=>{
+        sound.querySelector('span').textContent=film.muted?'Watch with sound':'Mute video'
+      })
+      film.addEventListener('play',()=>{
+        if(!film.paused)resumeFilm=false
+        clearTimeout(timer)
+      })
+      film.addEventListener('ended',schedule)
+      film.addEventListener('error',schedule)
+      new IntersectionObserver(entries=>{
+        // A direct link can scroll the player into view during the initial layout.
+        inView=entries[entries.length-1].intersectionRatio>=.35
+        syncFilm()
+      },{threshold:[0,.35]}).observe(film)
+      window.addEventListener('pageshow',()=>{
+        const rect=film.getBoundingClientRect()
+        inView=rect.height>0 && Math.min(rect.bottom,innerHeight)-Math.max(0,rect.top)>=rect.height*.35
+        syncFilm()
+      })
+      document.addEventListener('visibilitychange',syncFilm)
+      reduced.addEventListener('change',()=>{
+        if(reduced.matches && !film.paused){resumeFilm=true;film.pause()}
+        else syncFilm()
+      })
+    }
     if(deck.classList.contains('film-deck')){
       const pause=document.createElement('button')
       pause.type='button'
@@ -55,6 +108,8 @@
         paused=!paused
         pause.textContent=paused?'▶':'Ⅱ'
         pause.setAttribute('aria-label',paused?'Resume team slides':'Pause team slides')
+        if(paused && film && !film.paused){resumeFilm=true;film.pause()}
+        else syncFilm()
         schedule()
       }
       nav.append(pause)
@@ -63,6 +118,7 @@
     function schedule(){
       clearTimeout(timer)
       if(paused || !visible || reduced.matches || document.hidden) return
+      if(film && slides[current].contains(film) && !film.ended && !film.error)return
       timer = setTimeout(()=>{
         if(deck.querySelector('dialog[open], [data-slide] :focus-visible')) schedule()
         else show(current+1)
@@ -78,19 +134,21 @@
         slide.style.setProperty('--offset',i===current?'0%':i<current?'-104%':'104%')
         buttons[i].setAttribute('aria-pressed',String(i===current))
       })
+      syncFilm()
       schedule()
     }
     show(0)
     deck.addEventListener('pointerdown',()=>clearTimeout(timer))
     ;['pointerup','pointercancel','pointerleave'].forEach(event=>deck.addEventListener(event,schedule))
     deck.addEventListener('click',schedule)
-    deck.addEventListener('touchstart',e=>{start=e.target.closest('.studio-track')?e.touches[0]:null}, {passive:true})
+    deck.addEventListener('touchstart',e=>{start=e.target.closest('.studio-track') && !e.target.closest('video')?e.touches[0]:null}, {passive:true})
     deck.addEventListener('touchend',e=>{
       if(!start || deck.querySelector('dialog[open]'))return
       const end=e.changedTouches[0], dx=start.clientX-end.clientX
       if(Math.abs(dx)>Math.max(52,Math.abs(start.clientY-end.clientY)*1.5))show(current+Math.sign(dx))
     },{passive:true})
-    const observer = new IntersectionObserver(([entry])=>{
+    const observer = new IntersectionObserver(entries=>{
+      const entry=entries[entries.length-1]
       if(!visible && entry.isIntersecting && entry.intersectionRatio>=.24)revealTitle()
       visible=entry.isIntersecting && entry.intersectionRatio>=.24
       schedule()

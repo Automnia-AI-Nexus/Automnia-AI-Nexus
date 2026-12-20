@@ -1,16 +1,16 @@
-# Automnia AI User Guide
+# Automnia desktop user guide
 
-Last updated: 2026-09-26
+[Watch Mira work with three agents](https://automnia.app/#team-stories) · [Try the workshop](nuance-live.md) · [Find a control](AUTOMNIA_UI_REFERENCE.md) · [Get help](BETA_SUPPORT.md)
 
-Automnia AI is a local-first desktop cockpit for configurable agents. It helps you create agents, give them roles and workspaces, connect model/provider routes, launch missions, schedule recurring work, manage plugins, route compatible channels, and monitor runtime evidence from one place.
-
-Use this guide as the public operating manual. It focuses on what a tester or operator needs to understand, not internal build plans.
+Start with a single question in Agent Chat. Once the answer looks right, bring in teammates, give each one a responsibility and review the result. This guide covers the current desktop source. Check the [release notes](BETA_RELEASE_NOTES.md) if your installer looks different.
 
 ## Table of contents
 
 - [1. Mental model](#1-mental-model)
 - [2. Quick start](#2-quick-start)
 - [2.1. Account activation and offline access](#21-account-activation-and-offline-access)
+- [2.2. Ask Mira to coordinate a team](#22-ask-mira-to-coordinate-a-team)
+- [2.3. Work without opening the main window](#23-work-without-opening-the-main-window)
 - [3. Main surfaces](#3-main-surfaces)
 - [4. Agent design](#4-agent-design)
 - [5. Model and provider setup](#5-model-and-provider-setup)
@@ -30,114 +30,59 @@ Use this guide as the public operating manual. It focuses on what a tester or op
 
 ## 1. Mental model
 
-Automnia AI turns agent work into a visible local operating system.
+An **agent** has a name, instructions, a model, a workspace and permissions. The **Agent Registry** is your roster. Select an agent to talk to it, or use **Deploy** to add it to the **Active Party** for a mission. A live call has its own **Mode** for deciding who can receive work.
 
-```text
-Operator
-  -> Automnia AI desktop cockpit
-  -> Agents, Missions, Monitor, Plugins, Settings
-  -> OpenClaw Gateway and runtime services
-  -> Models, files, browser tools, skills, channels, and configured external systems
-  -> Approval loop when important actions need review
-```
-
-Think in five questions:
-
-| Question | Where to look |
-| --- | --- |
-| Who should do this? | Agents |
-| What should the agent use? | Model lane, tools, plugins, skills, workspace |
-| When should it happen? | Missions and schedules |
-| What is happening right now? | Monitor |
-| What needs my approval? | Approval gates and Command Console |
-
-You can run one broad operator agent, a specialist for every task, or a mix of both.
-
----
+For a safe first run, use the numbers in this guide. You can test the whole conversation without sharing files or connecting a store.
 
 ## 2. Quick start
 
-Recommended runtime for source runs: Node.js 24, or Node.js 22.19+ for compatibility.
+1. Install the [desktop app for your platform](INSTALLER_SUPPORT.md) and sign in. Leave it open during first-run setup. If the Gateway is migrating, check progress in **Monitor**.
+2. Open **Recruit**, choose a template, review the name, model and workspace, then select **Create Agent**. Keep permissions limited to what the task needs.
+3. Choose **Workspace** and select the agent in **Agent Chat**. Check the recipient above the messages. Send the prompt below.
+4. Look for **15 seats** in the reply. If you see **Attention**, expand the step to see what needs review. Check the most recent output before retrying.
 
-```bash
-git clone <this repository>
-cd <this repository>
-npm ci
-npm run desktop
-```
+> A workshop has 120 seats. Reserve 12 for staff and subtract 93 bookings. How many seats remain? Show the calculation. Use only these figures.
 
-First safe path:
-
-1. Open Automnia AI.
-2. Connect one provider or model route.
-3. Choose or create one focused agent.
-4. Give the agent a narrow workspace only if the task needs files.
-5. Send a small Command Console test.
-6. Open Monitor and confirm Gateway, session, logs, and result.
-7. Launch a mission only after the direct path works.
-
-Good first prompt:
-
-```text
-Review this folder at a high level. Tell me what you inspected, what looks risky, and one safe next step.
-```
-
-Avoid broad first prompts like:
-
-```text
-Fix everything.
-```
+![Agent Chat with the workshop brief and Sarah’s revised invitation](assets/readme/automnia-agent-chat.png)
 
 ### 2.1. Account activation and offline access
 
-Automnia no longer asks customers to paste a Control Center access token. On
-first activation, enter the email from the order and the Automnia license key,
-then create a password of at least 12 characters. That key links the purchase to
-one account; later purchases are merged automatically by Google Cloud and the
-account receives its highest purchased tier. The desktop app stores only a
-scrypt password verifier locally; later sign-in creates a short-lived local
-session, and the password itself is never used as a bearer token.
+Use the email linked to your purchase. Follow the activation prompts if the account is new. For a returning account, use the linked sign-in method. If Google sign-in is available, select the matching email. Keep license keys, passwords and provider credentials out of chat and support screenshots.
 
-Google sign-in is available when the app's Google OAuth client is configured and
-the Google account email matches the Automnia license email. Password changes
-require the current password. There is no public email-plus-license-key reset
-path; support can perform an account migration when ownership has been verified.
+**Settings → Account** shows your current plan and credits. Starter uses Automnia credits and requires online verification. On an eligible Pro plan you can connect a provider and choose the route order. A local provider may support offline model work after activation. Hosted models, Nuance calls and remote integrations need connectivity.
 
-| Plan | Access policy |
-| --- | --- |
-| Starter | 23,400 hosted credits per paid month for essential hosted models, agents, and workflows. This straightforward plan uses Automnia credits only. |
-| Pro | 32,500 hosted credits per paid month plus every advanced capability formerly offered in Enterprise: all Automnia models and workflows, provider connections, offline-capable provider access, and configurable provider/credit fallback routing. |
+### 2.2. Ask Mira to coordinate a team
 
-When a customer owns more than one product, the account automatically uses the
-highest tier. Customers do not need to manage a separate key for each purchase.
-After the first account link, password or Google sign-in restores the account
-entitlement across devices. Starter requires online subscription verification and
-is locked to Automnia credits; when the confirmed balance is zero, the app stops
-and tells the user to refill. Pro can use a connected provider plus a confirmed
-pooled Automnia balance—including credits carried over from Starter—and can
-choose either provider-first or Automnia-first ordering within that combined
-route. If Automnia-first is selected and the confirmed balance reaches zero, the
-connected provider is used. Credit refills add to the pooled balance. Refills add 1,040 credits per US dollar, metered by model and usage. Refills are available in $5, $10, $25, $50 and $100 sizes. A $100 refill adds 104,000 credits. Paid purchases include an email with the account email, license key, sign-in instructions and a private installer page.
-Credits from purchases using the same verified email are pooled across the
-account.
+Open **Recruit → Nuance Labs** to set up Mira using your Nuance key. In **Agents**, select **Live** on her card. Set **Mode** to **All agents** and review **Access** and **Sharing**. Choose **Start call** to speak or type first and choose **Call & send**. Enable the microphone during the call if you want to speak.
 
----
+> Ask one agent to verify the seat count and another to calculate sales at $40 a ticket. Give me the maximum safe offer and the expected gross sales. No files, tools or external messages.
+
+Open **Team activity** for status. Select the individual agents in **Workspace** to see their work. **End call** closes the call. Check outstanding assignments separately. Live time is billed through Nuance and agent work uses each agent’s own model route.
+
+[Follow the complete example with screenshots and prompts](nuance-live.md) or [read the transcript](mira-transcript.md).
+
+### 2.3. Work without opening the main window
+
+In **Settings → Cursor Agent**, choose **Agent for the pointer**. Review clipboard sharing and enable the feature. Hide the main window while Automnia stays running, then hold the left mouse button for three seconds. Inspect any text, images and files in the popup before sending. Press **Esc** to close it.
+
+With Mira selected, **Automnia Nuance replies** offers **Agent Chat only**, **Voice only** or **Circular video + voice**. Turn on **Orchestration mode** for team tasks. The pointer keeps the Automnia emblem and the popup identifies the selected agent.
 
 ## 3. Main surfaces
 
-| Surface | Purpose |
+| Where to go | What you can do |
 | --- | --- |
-| **Agents** | Create, browse, edit, deploy, and direct agents. |
-| **Missions** | Turn goals into structured work with timing, roles, risk, and proof. |
-| **Monitor** | Inspect Gateway health, sessions, runs, cron jobs, channel activity, logs, failures, and recovery controls. |
-| **Plugins** | Configure provider routes, tools, channels, skills, memory, browser flows, and external services. |
-| **Settings** | Tune runtime policy, UI density, motion, contrast, defaults, timeouts, and local preferences. |
-
----
+| **Recruit** | Add an agent and configure its initial identity and permissions. |
+| **Workspace** | Read Agent Chat, switch conversations, review work and send a brief through **Teamwork**. |
+| **Agents** | Manage the registry, use **Chat** or **Live**, edit profiles and build the active party. |
+| **Quick Links → Open missions** | Create a structured plan with a goal, owners, timing and verification. |
+| **Monitor** | Review Gateway health, runs, scheduled jobs, sessions and logs. |
+| **Plugins** | Connect and manage supported providers, tools and channels. |
+| **Settings** | Review your account, appearance, Cursor Agent, voice and runtime preferences. |
+| **Help** | Ask Automnia Assistant about a workflow or a control. |
 
 ## 4. Agent design
 
-Agents work best when they have clear lanes.
+Give each agent one responsibility and a way to check its work.
 
 | Area | What to configure |
 | --- | --- |
@@ -183,7 +128,7 @@ Recommended setup pattern:
 1. Start with one dependable primary model.
 2. Add one fallback.
 3. Set timeout and thinking level.
-4. Send one small direct Command Console test.
+4. Send a short test message in Agent Chat.
 5. Check Monitor for the route used.
 6. Use the agent in missions, channels, or schedules after the direct path works.
 
@@ -234,7 +179,7 @@ Use narrow workspaces. Do not give every agent broad file access by default.
 
 ## 7. Missions
 
-Missions are for structured work.
+Choose **Quick Links → Open missions** or **Settings → Missions → Open Missions**.
 
 Use missions when you need:
 
@@ -438,43 +383,15 @@ The goal is not to slow the app down. The goal is to let agents prepare useful w
 
 ## 14. Feedback and beta reports
 
-Use the GitHub beta feedback template when something is confusing, broken, slow, or hard to recover from:
+[Open the feedback form](https://github.com/Automnia-AI-Nexus/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml). Include the app version or commit, operating system, install method and the smallest set of steps that reproduces the problem. Describe what you expected, what happened and what **Monitor** showed.
 
-```text
-https://github.com/hotboysupreme12-hash/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
-```
-
-Include the build target you tested:
-
-- Windows desktop build.
-- Windows source run.
-- Linux desktop build.
-- Linux source run.
-- macOS desktop build.
-- macOS source run.
-- Server/headless source run.
-- Other.
-
-Useful report shape:
-
-```text
-Version or commit:
-Build target:
-Operating system:
-Install type:
-What I did:
-What I expected:
-What happened:
-Gateway state from Monitor:
-Provider/plugin/channel involved:
-Safe log excerpt:
-```
-
-Before sharing logs, remove API keys, OAuth tokens, bearer tokens, cookies, passwords, private prompts, personal messages, and sensitive file paths.
-
----
+Remove API keys, sign-in details, personal messages, prompts and private file paths before sharing screenshots or logs. For startup and recovery issues, see [desktop support](BETA_SUPPORT.md).
 
 ## 15. Troubleshooting
+
+### Mira cannot start a call or reach a teammate
+
+Check the [live call troubleshooting table](nuance-live.md#if-something-goes-wrong). Test a direct message in **Workspace** to distinguish a model issue from a call issue.
 
 ### Agent does not respond
 
@@ -510,7 +427,9 @@ Use Monitor, inspect logs, use Clean Slate, then Reset Gateway only if needed.
 | --- | --- |
 | Agent | A configured OpenClaw worker with identity, model, workspace, policy, memory, and tools. |
 | Active Party | Agents currently deployed for party chat or mission work. |
-| Command Console | Live operator chat surface for direct agent or party work. |
+| Agent Chat | The conversation view in Workspace. Some technical guides call it the Command Console. |
+| Nuance | The live conversation service used by Mira. |
+| Cursor Agent | A desktop popup for chat and optional live replies while the main window is hidden. |
 | Mission | A structured objective with dispatch mode, timing, proof, and agent assignment. |
 | Gateway | The OpenClaw background process that runs chat, sessions, plugins, channels, and runtime work. |
 | Plugin | Runtime extension for providers, tools, channels, memory, browser automation, skills, or services. |

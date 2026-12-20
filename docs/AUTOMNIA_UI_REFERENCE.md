@@ -1,11 +1,8 @@
-# Automnia UI Reference: Exact Navigation and Control Guide
+# Automnia desktop interface
 
-This reference is the source of truth for Automnia Assistant when it explains the product interface. Use visible labels exactly as written here. When a user asks where to click, lead with the screen name, then the control label, then what it changes. Do not invent settings or promise that an action completed until the interface reports a result.
+[Quick start](USER_GUIDE.md) · [Mira walkthrough](nuance-live.md) · [Setup guides](AGENT_SETUP_GUIDES.md) · [Operations manual](AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md)
 
-For the complete operating sequence—including every Agent Editor tab, the
-irreversible **Agent files → Retire** lifecycle, all Settings categories, the
-documentation-source map, and Google Cloud Help publishing—see
-[`AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md`](AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md).
+Use the labels below to find the right control. Product support should confirm the result on screen before reporting that an operation succeeded.
 
 ## How Automnia is laid out
 
@@ -14,24 +11,24 @@ Automnia AI Nexus has a fixed left navigation rail, a workspace header, and a ma
 | Location | What it is for | Exact action |
 | --- | --- | --- |
 | Left rail, first item | **Recruit** | Opens the new-agent flow. Its sublabel is **Discover**. |
-| Left rail | **Agents** | Select agents, form the active party, edit agents, and use the Command Console. |
-| Left rail | **Missions** | Configure and launch a structured multi-agent mission. |
+| Left rail | **Workspace** | Open Agent Chat, switch agents, review responses and send a task. |
+| Left rail | **Agents** | Browse the registry, edit profiles, start a live call and manage the active party. |
 | Left rail | **Monitor** | Inspect Gateway state, scheduled work, runtime performance, and activity logs. |
 | Left rail | **Plugins** | Search, install, configure, refresh, start, stop, inspect, restart, update, and remove plugins. |
 | Bottom of left rail | **Settings** | Opens the system control center. Its sublabel is **System**. |
 | Bottom of left rail | **Help** | Opens Automnia Assistant. Its sublabel is **Assistant**. |
 
-Every workspace header has status chips on the upper right:
+The **Agents** header includes these status chips. For a mission, choose **Quick Links → Open missions**.
 
 | Chip | Meaning | Useful next action |
 | --- | --- | --- |
 | **Agents** | Total rostered agents. | Open **Agents** to browse or edit them. |
-| **In Party** | Number in the active party. | Open **Agents** and double-click an agent card to add or remove it from the party. |
+| **In Party** | Number in the active party. | Open **Agents** and use **Deploy** or **Remove** on a card. |
 | **Running** | Agents with active work. | Open **Monitor** to inspect activity, or use the Command Console **Stop** control for active console turns. |
 | **Gateway** | Whether the OpenClaw Gateway is loading, online, offline, or migrating. | Open **Monitor → Gateway**; use **Doctor**, **Restart Gateway**, or the reported recovery action if necessary. |
 | **Cron** | Number of active scheduled jobs. | Click it to open **Monitor**. Use Delete or the context menu on the chip only when intentionally reviewing scheduled jobs for clearing. |
-| **Results** | Number of Command Console responses. | Open **Agents** and review the console. |
-| **Mission** | Appears only for an active mission and shows its status. | Open **Missions** to steer or stop it. |
+| **Results** | Number of Command Console responses. | Open **Workspace** and review Agent Chat. |
+| **Mission** | Appears only for an active mission and shows its status. | Choose **Quick Links → Open missions** to steer or stop it. |
 
 These chips report state; they do not replace a verification step. For example, a green Gateway chip means the Gateway is online, not that a specific plugin account or OAuth connection is authorized.
 
@@ -52,17 +49,11 @@ Use Recruit when the user needs an agent based on a built-in template or a blank
 9. Use **Auto Forge** only when the interface presents it and the user wants Automnia to draft the setup. Review the generated fields and files before saving.
 10. Click **Create Agent**. Resolve any on-screen duplicate-ID, required-field, or account/model warning before retrying.
 
-After creation, continue in **Agents** to select the new agent, enable skills, edit deeper configuration, or give it a task in the Command Console.
+After creation, choose **Workspace** to test the agent or **Agents → Edit** to adjust its configuration.
 
-## Agents: roster, active party, editor, and Command Console
+## Agents and the active party
 
-**Click path:** left rail → **Agents**.
-
-This workspace is the normal control room for agent work. It combines the active-party strip, the agent registry, agent editing, and the optional Command Console on the right.
-
-### Active Party
-
-The **Active Party** strip shows the agents currently available to a mission or console conversation. Use it to verify who will receive a task before sending it. The workspace has a toolbar control to show or hide the console; the same preference is available from **Settings → Workspace → Agent chat panel → Show the chat panel**.
+Open **Agents**. The **Active Party** strip shows the group available for a mission. The **Agent Registry** below it contains all agents. Selection, party membership and eligibility for a live call are separate. Check the recipients in Agent Chat or the **Mode** menu on the Live card before sending work.
 
 ### Agent registry
 
@@ -73,16 +64,16 @@ Use the registry toolbar to narrow the roster before choosing agents:
 | Search field | Finds agents by relevant identity and capability text. Use the clear control when finished. |
 | Sort | Changes order, including party-first, level, name, and rarity views. |
 | Rarity filter | Limits the roster to All, Legendary, Epic, Rare, or Common. |
-| View buttons | Change between showcase, grid, or list density. The chosen view is remembered. |
+| View buttons | Choose **Simple**, **Detailed** or **List**. The chosen view is remembered. |
 | Pagination controls | Move through a roster when the current display mode does not show all cards. |
 
 Agent card interaction is deliberate:
 
 | User action | Result |
 | --- | --- |
-| Single-click a card | Selects the agent for inspection and the Command Console. |
+| Single-click a card | Toggles selection for Agent Chat. |
 | Press Enter on a focused card | Selects that agent. |
-| Double-click a card | Adds the agent to, or removes it from, the active party. |
+| Double-click or press **Shift+Enter** | Opens the card’s quick message or live controls. |
 | Right-click / context menu | Opens the agent editor. |
 | **Deploy** or **Remove** on a card | Adds or removes the agent from the active party. |
 | **Edit** on a card | Opens the agent editor. |
@@ -95,7 +86,7 @@ Open it with a card's **Edit** button or its context menu. The editor saves chan
 
 | Editor tab | Use it for |
 | --- | --- |
-| **Profile** | Name, role, identity details, portrait, and agent-facing description. |
+| **Profile** | Name, role, portrait and description. For a Nuance agent, review character, voice, instructions and device access. Save these with **Save Nuance settings**. |
 | **Model** | Primary model and provider route choices. A model must be available and authorized for the account. |
 | **Heartbeat scheduler** | Agent-specific tick/cadence and scheduled runtime behavior. |
 | **Policy sandbox** | Runtime policy and safeguards. Use this to limit work appropriately before autonomous tasks. |
@@ -105,14 +96,28 @@ Open it with a card's **Edit** button or its context menu. The editor saves chan
 
 The editor also exposes a **Retire** control. Treat it as an intentional lifecycle action: verify the correct agent and preserve any needed workspace or instructions before retiring it.
 
-### Command Console
+### Live calls
 
-The Command Console appears on the right side of **Agents** when enabled. This is the main place to give an agent a real task. For complicated work, help should explain both paths:
+On a Nuance agent’s card, choose **Live**. The number beside **All agents** shows how many teammates are eligible. For one assignment, pick a name in **Single agent**. **My model** uses the caller’s configured model. **Chat only** keeps Automnia actions out of the call.
 
-1. The guided path: make the configuration change yourself using the relevant UI instructions.
-2. The agent-assisted path: select a configured agent in **Agents**, confirm its skills, plugin access, workspace, and policy, then give it a bounded command in the Command Console.
+| Control | What to check |
+| --- | --- |
+| **Access** | **Ask first** presents an approval. **Full access · Auto** allows automatic actions. This line reports the agent’s policy. |
+| **Sharing** | Review **Follow team chats** and **Share reply excerpts and full workspace paths** before starting. |
+| **Start call** or **Call & send** | Start without a message or send a typed brief as the call opens. |
+| **Microphone** and **Camera** | Turn on allowed devices during the call. Both start off. |
+| **Team activity** | Expand a row for progress or a reply. A worker can still be running when Mira speaks. |
+| **Interrupt reply** and **End call** | Stop the spoken turn or close the call. Check any assigned tasks separately. |
 
-The second path is appropriate for multi-step investigation, drafting, coding, research, recurring operational work, or using already-authorized plugins. The assistant must not claim that an agent can bypass a login, grant itself a permission, invent a phone number, or approve a payment.
+[See a recorded call and the three resulting conversations](nuance-live.md).
+
+## Workspace and Agent Chat
+
+Open **Workspace** in the left rail. Choose an agent in the profile strip and check **To** before sending. **Teamwork** lets you coordinate a task across agents. Use **Bookmarks** to return to saved work. Select a progress row to inspect the underlying step, especially if it shows **Attention** in yellow.
+
+![Workshop invitation in Agent Chat](assets/readme/automnia-agent-chat.png)
+
+Older technical documentation calls this conversation view the Command Console.
 
 | Console control | How to use it |
 | --- | --- |
@@ -129,7 +134,7 @@ A useful command pattern is: “Inspect the current setup for [goal]. Use only c
 
 ## Missions: repeatable multi-agent work
 
-**Click path:** left rail → **Missions**.
+Choose **Quick Links → Open missions** or **Settings → Missions → Open Missions**.
 
 Missions dispatch the current active party into a structured workflow. Add the right agents to the party first in **Agents**; the Missions screen shows “Add agents from the registry first” if nobody is available.
 
@@ -260,11 +265,13 @@ Use **Appearance** for visual and accessibility choices:
 
 ### Workspace
 
-Use **Workspace** to adjust the agent list and chat panel:
+**Settings → Workspace** controls the default agent list, rarity colors, card background, order and filters. In **Agent Chat**, **Remember unfinished messages** keeps unsent text. **Open Agent Chat** takes you back to the conversation.
 
-- **Agent list:** Default view, Use rarity colors, Card background, Agent order, and persistent Rarity filter.
-- **Agent chat panel:** Show the chat panel, Chat panel width (360–760px before responsive adjustment), and Remember unfinished messages.
-- **Restore workspace defaults** resets these layout preferences. **Open Agents** returns directly to the workspace.
+### Cursor Agent
+
+Choose **Agent for the pointer** and review **Include current clipboard content**. With a Nuance profile, choose **Agent Chat only**, **Voice only** or **Circular video + voice** under **Automnia Nuance replies**. For live team access, enable **Orchestration mode**.
+
+Turn on **Enable cursor agent**, hide the main window and hold the left mouse button for three seconds. Drag while holding to select text. Check the popup’s agent and attachments. Move it by its header or close it with **Esc**. On macOS, grant Input Monitoring if requested. Global pointer activation on Linux requires X11.
 
 ### Voice
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Mira now has a matching profile portrait in Recruit. Custom uploads take precedence. The Live card frames the portrait within the space above the call controls.
+- Added a narrated 2:58 workshop tutorial with captions, a transcript, Agent Chat screenshots and a reproducible three-agent example.
+- Added the personal assistant film to the first slot in the storefront team carousel. It pauses offscreen and respects reduced motion.
+- Updated the setup, navigation, Cursor Agent, sharing and troubleshooting guides for the current desktop app.
+
 ## 1.0.33 - 2026-12-17
 
 ### More reliable agent workflows and an expanded storefront
@@ -275,7 +282,7 @@
 - State backups skip symlinked plugin-skill entries and record them in the manifest instead of following the link target.
 - Public release signing, public auto-update, paid distribution, multi-user cloud auth, and LAN/public control-plane exposure remain outside this beta milestone.
 - The local Control Plane API and OpenClaw Gateway must remain loopback-only.
-- Beta feedback should use the GitHub issue template: https://github.com/hotboysupreme12-hash/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
+- Beta feedback should use the GitHub issue template: https://github.com/Automnia-AI-Nexus/Automnia-AI-Nexus/issues/new?template=beta_feedback.yml
 
 ### Security
 

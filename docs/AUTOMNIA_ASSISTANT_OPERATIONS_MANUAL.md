@@ -27,6 +27,7 @@ instructions.
 | `docs/AGENT_SETUP_GUIDES.md` | Detailed setup recipes and agent-assisted alternatives. | New agent, provider, plugin, channel, Gog, YouTube, and workflow setup. |
 | `docs/AGENT_CAPABILITY_PLAYBOOK.md` | Outcome-based templates, ready-to-paste agent prompts, manual paths, safety boundaries, and a 100-idea capability catalog. | Help suggestions for customizing agents, email, phone, Telegram, skills, recurring work, browser/Instagram/YouTube workflows, Google Cloud, and advanced teams. |
 | `docs/BUNDLED_SKILLS_CATALOG.md` | Bundled and discoverable skill capability catalog. | Skills, ClawHub, prerequisites, and safe installation guidance. |
+| [Mira and Nuance calls](nuance-live.md) | Live controls, modes, task sharing, Cursor Agent and the recorded workshop. | Distinguish live status, completed work and actual delivery. |
 | `docs/OPENCLAW_GATEWAY_COMMAND_CONSOLE_GUIDE.md` | Automnia/OpenClaw Command Console and Gateway integration details. | Streaming, sessions, fallback, recovery, and console behavior. |
 | `docs/GCLOUD_ADMIN_GUIDE.md` | Automnia Cloud Run, Firestore, service configuration, deployment, verification, and rollback. | Operator-only cloud administration; do not present as a normal customer click path. |
 | `docs/BETA_SUPPORT.md`, `docs/BETA_RELEASE_NOTES.md` | Support boundaries, known issues, recovery, and release context. | Troubleshooting and escalation. |
@@ -93,7 +94,7 @@ source files to edit.
    this phase. Wait for it to settle; do not start a second Gateway or delete
    the state directory.
 5. Use **Monitor → Gateway → Doctor** if the runtime does not become healthy.
-6. Create or select an agent before using Command Console. A green Gateway
+6. Create or select an agent before opening Agent Chat in Workspace. A green Gateway
    chip means the runtime is online; it does not prove that a provider,
    plugin, OAuth account, or channel is configured.
 
@@ -102,7 +103,7 @@ source files to edit.
 | Area | Source | Responsibility |
 | --- | --- | --- |
 | Renderer entry | `src/main.tsx`, `src/App.tsx` | React providers, authentication/license gates, and shell mounting. |
-| Shell | `src/components/layout/NexusShell.tsx` | Left rail, workspace switching, status chips, Help navigation, recruit modal, and Agents/Command Console split view. |
+| Shell | `src/components/layout/NexusShell.tsx` | Left rail, workspace switching, status chips, Help navigation, recruit modal, and Agent Chat. |
 | State | `src/store/` | Agent roster, active party, mission, runtime projection, console state, persistence, and configuration saves. |
 | Agent UI | `src/components/party/`, `src/components/editor/`, `src/components/recruit/` | Registry, party selection, Agent Editor, and Recruit. |
 | Server | `server/index.ts`, `server/controlPlane.ts`, `server/routes/` | Local API, OpenClaw lifecycle, filesystem safety, agent state, missions, plugins, and diagnostics. |
@@ -117,8 +118,8 @@ workspace. **Recruit** is above the primary workspaces. **Settings** and
 | Rail item | Exact label | What it does |
 | --- | --- | --- |
 | Recruit | **Recruit** | Opens the new-agent/template flow. |
-| Agents | **Agents** | Select agents, manage the active party, edit agents, and use Command Console. |
-| Missions | **Missions** | Configure and launch repeatable multi-agent work. |
+| Workspace | **Workspace** | Open Agent Chat, choose recipients and inspect the conversation. |
+| Agents | **Agents** | Select and edit agents, manage the active party and open **Chat** or **Live**. |
 | Monitor | **Monitor** | Inspect Gateway health, scheduler, performance, logs, sessions, and recovery evidence. |
 | Plugins | **Plugins** | Install, configure, start, stop, inspect, restart, update, and remove runtime extensions. |
 | Settings | **Settings** | Account, appearance, workspace, voice, mission defaults, agent behavior, and backup/reset controls. |
@@ -134,9 +135,7 @@ Header chips are projections, not proof of a specific operation:
 - **Results** is the number of stored Command Console responses.
 - **Mission** appears when a mission is active.
 
-The Agents workspace can show a registry-only view or a split view with
-Command Console. The split handle is draggable; the stored width is clamped
-between 360px and 760px and is further limited by the available window width.
+Open **Workspace** for Agent Chat. Older engineering references call this the Command Console. Use **Quick Links → Open missions** or **Settings → Missions → Open Missions** for structured work.
 
 ### Selected agent versus active party
 
@@ -176,11 +175,15 @@ Open **Recruit** from the left rail.
 10. Click **Create Agent** and resolve duplicate ID, missing model, workspace,
     or provider warnings.
 
-The card registry supports search, sort, rarity filtering, showcase/grid/list
-display, pagination, party deploy/remove, and Edit. Single-click selects a
-card; Enter selects a focused card; double-click toggles party membership;
-right-click opens the editor; **Deploy**, **Remove**, and **Edit** are explicit
-card actions.
+The registry supports search, sorting, rarity filters and **Simple**, **Detailed** and **List** views. A click or **Enter** toggles selection. Double-click or use **Shift+Enter** for a quick message. Use **Deploy** and **Remove** to change party membership. Choose **Edit** to open the editor.
+
+### Live coordination with Mira
+
+For a voice or video request, confirm the user is running the desktop app with a Nuance Labs agent. Use **Agents → Live** for the call and **Agents → Edit → Profile** to manage its character, instructions, key and device permissions. Use **Save Nuance settings** before calling. Do not collect the key in Help.
+
+Check **Mode** before diagnosing missing teammates. **All agents** includes eligible new recruits and scheduling. The **Single agent** group limits dispatch to a named agent. **My model** uses the coordinator’s configured model. **Chat only** exposes no Automnia actions. The **Access** indicator reflects the current policy. Review a proposed action in **Ask first** before approving it.
+
+Check **Sharing** before requesting reply excerpts or full workspace paths. For results, open **Team activity**, then read the original in **Workspace**. **Interrupt reply** stops speech. **End call** ends the session. Check assigned work separately before sending another request. Nuance time and model usage have separate balances. See the [recorded example](nuance-live.md).
 
 ## 5. Agent Editor: every tab and control
 
@@ -431,15 +434,13 @@ Agent list:
 - **Agent order**: Team first, Highest level, Name A–Z, or Rarity.
 - **Rarity filter**: All, Legendary, Epic, Rare, or Common.
 
-Agent chat panel:
+Under **Agent Chat**, **Remember unfinished messages** restores unsent text. **Restore workspace defaults** resets the view preferences. **Open Agent Chat** opens the conversation workspace.
 
-- **Show the chat panel** hides or restores the chat area.
-- **Chat panel width** is adjustable from 360px to 760px and is clamped on narrow
-  windows.
-- **Remember unfinished messages** restores unsent text after reload. Turning it
-  off clears stored drafts; it does not delete sent responses.
-- **Restore workspace defaults** resets registry and console preferences.
-- **Open Agents** navigates directly to the Agents workspace.
+### Cursor Agent
+
+Choose **Settings → Cursor Agent → Agent for the pointer**. With Mira, check **Automnia Nuance replies** and select **Voice only**, **Circular video + voice** or **Agent Chat only**. For team tasks, enable **Orchestration mode**. Verify **Include current clipboard content** before sharing files or text.
+
+With **Enable cursor agent** on, keep Automnia running and hide its main window. Hold the left mouse button for three seconds. The popup shows the selected agent. Close it to end a pointer call. For activation problems check macOS Input Monitoring or the Linux X11 requirement.
 
 ### Voice
 
@@ -523,7 +524,7 @@ Retire** path for that lifecycle action.
 ### Missions
 
 Use **Agents** to recruit/configure agents and create the active party first.
-Open **Missions**, select a preset if useful, enter a concrete objective, pick
+Choose **Quick Links → Open missions**, select a preset if useful, enter a concrete objective, pick
 the dispatch mode and mission type, confirm timing/cadence, review readiness,
 and choose **Deploy & Run Now**. During execution, **Stop Mission** cancels and
 **Steer Mission** changes direction. Read Mission History and the final report;
@@ -552,7 +553,7 @@ token for the operator.
 
 ### Command Console
 
-The console sends a task through the local OpenClaw Gateway. Before sending,
+Open **Workspace** to send a task through the local OpenClaw Gateway. Before sending,
 review the target chips, Gateway/stream status, attachments, voice mode, and
 message boundaries. A good bounded request includes:
 
@@ -579,7 +580,7 @@ For setup questions, use this order:
 
 1. State the outcome and the exact Automnia surface.
 2. If a configured primary agent can help, give the agent-first path first:
-   select the agent in **Agents**, open **Command Console**, and provide a
+   open **Workspace**, select the agent in **Agent Chat**, and provide a
    ready-to-paste bounded prompt.
 3. Say what the agent can inspect, configure, and verify with its enabled tools.
 4. Name the smallest remaining human step when account ownership, OAuth,

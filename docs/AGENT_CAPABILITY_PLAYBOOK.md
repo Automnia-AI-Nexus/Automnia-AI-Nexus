@@ -1,13 +1,16 @@
 # Automnia Agent Capability Playbook
 
-This playbook is the source for the outcome templates shown in Automnia Help.
-It is written for a user who knows what they want an agent to accomplish but
-does not want to memorize every plugin, skill, model, policy, or scheduler
-control.
+Use a Help card to get instructions for a task. Before sending work, choose the agent, check its access and decide what evidence you want back.
 
-The Help cards are suggestions, not automatic actions. Clicking one asks
-Automnia Assistant for a guide. It does not configure an account, send a
-message, publish content, or start a mission by itself.
+## Coordinate a decision with Mira
+
+A useful first exercise is to test a proposed offer against a fixed limit. In **Agents**, open **Live** on Mira’s card. Choose **All agents** and review **Sharing**.
+
+> We have 120 seats, 12 reserved for staff and 93 sold. Ask Elena for the remaining capacity, Marcus for potential sales at $40 each, and Sarah for a one-line invitation. Draft only. Use no files or tools.
+
+Open **Team activity** and ask what would happen if you sold 20 tickets. The numbers should rule out that proposal. Check for **15 seats** and **$600** in potential gross sales. In **Workspace**, choose Sarah and request a shorter draft. Replace the example names with your own agents.
+
+[Watch the walkthrough and inspect the replies](nuance-live.md).
 
 ## The universal setup pattern
 
@@ -15,8 +18,7 @@ For any new capability, use the same sequence:
 
 1. **Choose the outcome.** Say what the agent should produce, who owns the
    decision, and what it must not do.
-2. **Let the configured primary agent inspect first.** Select it in **Agents**,
-   open the **Command Console**, and ask it to inventory the current model,
+2. **Let the configured primary agent inspect first.** Select it in **Workspace → Agent Chat** and ask it to inventory the current model,
    plugins, skills, policy, workspace, and runtime readiness.
 3. **Complete the secure handoff yourself.** Use **Provider connection** or
    **Plugins → Setup** for credentials, OAuth, tokens, phone ownership, and
@@ -249,7 +251,7 @@ cadence, duration, and outbound boundary.
 
 ### Manual path
 
-1. Run the workflow once in **Agents → Command Console** and verify the output.
+1. Run the workflow once in **Workspace → Agent Chat** and verify the output.
 2. For structured repeatable multi-agent work, open **Missions** and add the
    right agents to the active party.
 3. Choose a preset if useful, set **Mission title**, **Dispatch mode**, and

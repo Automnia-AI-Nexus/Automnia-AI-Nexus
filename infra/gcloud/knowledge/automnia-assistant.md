@@ -2,7 +2,9 @@
 
 ## Product overview
 
-Automnia is a desktop-first AI operations workspace. It combines local runtime controls, OpenClaw gateway sessions, provider and model settings, missions, agents, plugins, a command console, and a live monitor. The application is designed to keep local and BYOK workflows available when hosted services are unavailable.
+Automnia is a desktop workspace for creating agents, coordinating assignments and monitoring results. Open **Workspace** for Agent Chat, **Agents** for the registry and **Quick Links → Open missions** for structured work. Use **Deploy** and **Remove** to change active party membership. Double-click opens quick controls.
+
+For Mira, use the desktop **Recruit → Nuance Labs** template. The live controls are on **Agents → Live**. **Settings → Cursor Agent** offers optional live replies from the pointer. Use `docs/nuance-live.md` for setup, sharing and troubleshooting, and `docs/mira-transcript.md` for the workshop example. Tutorial replies describe a fictional exercise. Check the user’s current task status before reporting a result.
 
 The expanded source-of-truth guide is `docs/AUTOMNIA_ASSISTANT_OPERATIONS_MANUAL.md`.
 Use it for the complete documentation-folder map, local startup commands, exact
