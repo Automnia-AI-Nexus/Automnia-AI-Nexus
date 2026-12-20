@@ -62,6 +62,7 @@ export const CONTROL_CENTER_STATE_KEYS = {
   workboard: 'workboard:tasks',
   retiredAgentIds: 'agents:retired-ids',
   runtimeMonitorClear: 'runtime:monitor-clear',
+  agentJobConsole: 'chat:agent-job-console',
 } as const
 
 const CONTROL_CENTER_STATE_NAMESPACE = 'control-center'

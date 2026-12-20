@@ -482,7 +482,7 @@ export function upsertCommandConsoleResponse(
     ? current.agentResponses.map((entry) => (entry.id === next.id ? next : entry))
     : [next, ...current.agentResponses].slice(0, MAX_COMMAND_CONSOLE_RESPONSES)
   // Waiting rows are displayed as streaming, but have not started a run.
-  const agentStillStreaming = agentResponses.some((entry) => entry.agentId === next.agentId && entry.streaming && entry.transport !== 'command-console-queue')
+  const agentStillStreaming = agentResponses.some((entry) => entry.agentId === next.agentId && entry.streaming && !entry.job && entry.transport !== 'command-console-queue')
   return {
     agentResponses,
     busyAgentIds: agentStillStreaming

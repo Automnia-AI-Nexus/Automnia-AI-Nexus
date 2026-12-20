@@ -880,3 +880,15 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
   color: var(--glass-muted, #abbac7);
   font-size: 14px;
 }
+.dy-chat-job-source {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-block-end: 5px;
+  color: var(--glass-accent);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.dy-chat-job-source svg { flex: none }
+.dy-chat-job-source span { max-width: 42ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }

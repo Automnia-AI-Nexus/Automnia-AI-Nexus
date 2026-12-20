@@ -31,6 +31,7 @@ const searchCache = new WeakMap<AgentResponse, { query: string; contains: Match;
 
 export function responseMatchesQuery(entry: AgentResponse, query: string, agentName: string, contains: Match = includes) {
   if (contains(agentName, query) || contains(entry.agentId, query)) return true
+  if (entry.job && [entry.job.source, entry.job.name, entry.job.role || ''].some(text => contains(text, query))) return true
   // Don't repeat locale-aware scans over long, unchanged answers on every
   // streaming update. Check both strings for in-place transport updates.
   const cached = searchCache.get(entry)

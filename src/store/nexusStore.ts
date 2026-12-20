@@ -645,6 +645,7 @@ export type RecruitAgentResult = {
 }
 
 type ClawTalkConsoleEvent = {
+  entry?: AgentResponse
   responseId?: string
   progressText?: string
   snapshot?: boolean
@@ -1728,7 +1729,7 @@ export const useNexusStore = create<NexusState>()(
             return buildRecentTeammateMemoryBlock({
               currentAgentId: aid,
               agents: s.agents,
-              agentResponses: s.agentResponses,
+              agentResponses: s.agentResponses.filter(entry => !entry.job),
               contextAgentIds: options.contextAgentIds,
               activeMission: s.activeMission,
               confirmedPartyIds: s.confirmedPartyIds,
@@ -3714,7 +3715,7 @@ export const useNexusStore = create<NexusState>()(
           return false
         },
         ingestClawTalkConsoleEvent: (frame) => {
-          if (frame.source !== 'clawtalk') return
+          if (frame.source !== 'clawtalk' && frame.source !== 'agent-job') return
           const eventName = frame.event?.trim() || ''
           if (!eventName || eventName === 'heartbeat') return
           if (frame.id) {
@@ -3724,6 +3725,27 @@ export const useNexusStore = create<NexusState>()(
               const [oldest] = seenClawTalkConsoleEventIds
               if (oldest) seenClawTalkConsoleEventIds.delete(oldest)
             }
+          }
+
+          if (frame.source === 'agent-job') {
+            const entry = frame.entry
+            if (!entry?.job || !entry.id || !entry.agentId || entry.agentId !== frame.agentId || isRetiredAgentId(entry.agentId)) return
+            // Jobs are already running in their own sessions. Only update the transcript.
+            set(state => {
+              const previous = state.agentResponses.find(item => item.id === entry.id)
+              if (previous && !previous.streaming && entry.streaming) return state
+              if (previous) return { agentResponses: state.agentResponses.map(item => item.id === entry.id ? entry : item) }
+              const agentResponses = [...state.agentResponses]
+              const index = agentResponses.findIndex(item => item.timestamp < entry.timestamp)
+              agentResponses.splice(index < 0 ? agentResponses.length : index, 0, entry)
+              if (agentResponses.length > MAX_COMMAND_CONSOLE_RESPONSES) {
+                let oldest = agentResponses.length - 1
+                while (oldest >= 0 && agentResponses[oldest].streaming) oldest--
+                if (oldest >= 0) agentResponses.splice(oldest, 1)
+              }
+              return { agentResponses }
+            })
+            return
           }
 
           const rawText = [frame.text, frame.reply, frame.message, frame.error, frame.detail]

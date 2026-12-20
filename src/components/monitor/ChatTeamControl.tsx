@@ -16,10 +16,14 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { CrosshairIcon } from '@phosphor-icons/react/dist/csr/Crosshair'
 import { CirclesThreeIcon } from '@phosphor-icons/react/dist/csr/CirclesThree'
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { StopIcon } from '@phosphor-icons/react/dist/csr/Stop'
+import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
 import { Button } from '../ui'
 import { useNexusStore } from '../../store/nexusStore'
+import { cardActivityStatus } from '../../store/agentActivitySelector'
+import { agentPortraitSrc } from '../../utils/portrait'
 import { teamModes, teamCapabilities, teamMembers, teamReadiness, type TeamChoice } from '../../store/teamChat'
-import type { MissionDraft, OpenClawAgent } from '../../types/nexus'
+import type { AgentResponse, MissionDraft, MissionRun, OpenClawAgent } from '../../types/nexus'
 import { MDSValidator } from '../../engine/MDSValidator'
 import { toLocalDateTimeInput } from './cronEditState'
 import './schedule-fields.css'
@@ -34,6 +38,80 @@ type Props = {
   files: boolean
   partySize: number
   useParty: () => void
+  viewTeam: (ids: string[]) => void
+}
+
+function belongsToTeam(entry: AgentResponse, run: MissionRun) {
+  return entry.missionId === run.id && (run.id.startsWith('adhoc-') || entry.job?.source === 'Teamwork')
+}
+
+function teamStatus(agentId: string, responses: AgentResponse[], run?: MissionRun) {
+  const scheduler = run?.scheduler
+  const entries = responses.filter(entry => entry.agentId === agentId && (!run || belongsToTeam(entry, run)))
+  const live = entries.find(entry => entry.streaming && entry.transport !== 'command-console-queue')
+  if (live) {
+    const activity = cardActivityStatus(live)
+    const label = activity.kind === 'reply' ? 'Writing' : activity.label.startsWith('Using ') ? 'Using tools' : activity.label
+    return { label, tone: 'active', detail: activity.detail }
+  }
+  if (entries.some(entry => entry.streaming)) return { label: 'Queued' }
+  if (!run) return { label: 'Idle' }
+  const jobs = scheduler?.jobs?.filter(job => job.agentId === agentId &&
+    (job.scheduleKind === 'recurring' || job.round === scheduler.round)) || []
+  const executing = jobs.find(job => job.status === 'running')
+  const latest = entries[0]
+  if (executing && (!latest || !latest.id.startsWith('cron:' + executing.cronId + ':'))) {
+    return { label: 'Working', tone: 'active' }
+  }
+  const outcome = jobs.find(job => job.status === 'failed' || job.lastRunStatus === 'failed')
+  if (outcome || (latest && !latest.ok && latest.job?.round === scheduler?.round)) return { label: 'Failed', tone: 'error' }
+  if (scheduler?.status === 'waiting') return { label: 'Waiting' }
+  if (jobs.some(job => job.status === 'created')) return { label: 'Queued' }
+  if ((latest && latest.job?.round === scheduler?.round) || jobs.some(job => job.status === 'completed')) return { label: 'Done' }
+  return { label: 'Waiting' }
+}
+
+function TeamActivity({ run, agents }: { run?: MissionRun; agents: OpenClawAgent[] }) {
+  const responses = useNexusStore(s => s.agentResponses)
+  const ids = run?.selectedAgents || agents.map(agent => agent.id)
+  const members = ids.map(id => {
+    const agent = agents.find(item => item.id === id)
+    return { id, name: agent?.name || id, portrait: agentPortraitSrc(id, agent?.portrait), status: teamStatus(id, responses, run) }
+  })
+  const count = members.filter(member => member.status.tone === 'active').length
+  if (!run && !members.some(member => member.status.label !== 'Idle')) return null
+  const schedule = run?.scheduler
+  const next = schedule?.nextRoundAt && new Date(schedule.nextRoundAt)
+  const mode = teamModes.find(item => item[0] === run?.collaborationMode)?.[1]
+  const round = schedule?.round ? 'Round ' + schedule.round + (schedule.maxCycles ? ' of ' + schedule.maxCycles : '') : ''
+  const state = count ? count + ' working' : schedule?.status === 'waiting' ? 'Scheduled'
+    : schedule?.status === 'failed' ? 'Failed' : members.some(member => member.status.label === 'Queued') ? 'Queued' : 'Waiting'
+  return <section className="au-team-live" aria-label="Team activity">
+    {run && <>
+      <div className="au-team-live__title">{run.title}</div>
+      <div className="au-team-live__meta">
+        <span>{[mode, round].filter(Boolean).join(' · ')}</span>
+        <span data-working={count > 0}>{state}</span>
+      </div>
+    </>}
+    <ul aria-label="Agent activity" aria-live="polite">
+      {members.map(({ id, name, portrait, status }) => <li key={id}>
+        <span className="au-team-live__avatar" aria-hidden="true">
+          {name.slice(0, 1).toUpperCase()}
+          {portrait && <img src={portrait} alt="" onError={event => { event.currentTarget.hidden = true }} />}
+        </span>
+        <span className="au-team-live__name" title={name}>{name}</span>
+        <span className="au-team-live__status" data-tone={status.tone} title={status.detail}>{status.label}</span>
+      </li>)}
+    </ul>
+    {next && <div className="au-team-live__next">
+      <ClockIcon size={14}/>Next run
+      <time dateTime={schedule?.nextRoundAt || undefined} title={next.toLocaleString()}>
+        {next.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+      </time>
+    </div>}
+    {schedule?.lastError && <p role="alert">{schedule.lastError}</p>}
+  </section>
 }
 
 export function ChatTeamControl(props: Props) {
@@ -41,9 +119,13 @@ export function ChatTeamControl(props: Props) {
   const active = useNexusStore(s => s.activeMission)
   const pending = useNexusStore(s => s.missionLaunchPending)
   const scheduled = active?.status === 'running' && !active.id.startsWith('adhoc-') ? active : null
+  const working = useNexusStore(s => scheduled ? new Set(s.agentResponses.filter(entry =>
+    entry.streaming && belongsToTeam(entry, scheduled)).map(entry => entry.agentId)).size : 0)
   const current = teamModes.find(m => m[0] === props.choice?.mode)
   const Icon = scheduled ? ClockIcon : current ? icons[current[0]] : UsersThreeIcon
-  const label = pending ? 'Starting…' : scheduled ? (scheduled.scheduler?.round ? 'Round ' + scheduled.scheduler.round : 'Scheduled') : current?.[1] || 'Teamwork'
+  const label = pending ? 'Starting…' : working ? working + ' working' : scheduled
+    ? (scheduled.scheduler?.status === 'running' && scheduled.scheduler.round ? 'Round ' + scheduled.scheduler.round : 'Scheduled')
+    : current?.[1] || 'Teamwork'
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger className="au-team-button" data-dialog-popover-trigger data-selected={!!current || !!scheduled}
       aria-label={label === 'Teamwork' ? label : 'Teamwork · ' + label} title="Teamwork">
@@ -59,7 +141,7 @@ export function ChatTeamControl(props: Props) {
   </Popover.Root>
 }
 
-function TeamMenu({ agents, choice, change, prompt, files, close, partySize, useParty }: Props & { close: () => void }) {
+function TeamMenu({ agents, choice, change, prompt, files, close, partySize, useParty, viewTeam }: Props & { close: () => void }) {
   useLayoutEffect(() => {
     const notify = () => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
     notify()
@@ -118,7 +200,8 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
     : timing === 'continuous' && invalid(cycles, 1000) ? 'Choose 1–1,000 rounds.'
     : MDSValidator.readinessReport(members, draft).issues.find(i => i.severity === 'error')?.message)
   const running = active?.status === 'running'
-  const run = running ? active : latest
+  const run = running ? null : latest
+  const agentCount = running ? active.selectedAgents.length : agents.length
   const canChoose = agents.length > 1 && !pending && !running
   const choose = (next: TeamChoice['mode']) => {
     setMode(next)
@@ -141,24 +224,37 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   return <>
     <div className="au-team-heading">
       {details && <button type="button" className="au-team-back" aria-label="Back to modes" onClick={back}><CaretLeftIcon size={15}/></button>}
+      {!details && <UsersThreeIcon size={18} weight="duotone" aria-hidden="true"/>}
       <Popover.Title>{scheduled ? 'Schedule team' : specialist ? 'Specialist' : 'Teamwork'}</Popover.Title>
-      <span>{agents.length} {agents.length === 1 ? 'agent' : 'agents'}</span>
+      <span>{agentCount} {agentCount === 1 ? 'agent' : 'agents'}</span>
     </div>
     <div className="au-team-body" data-details={details}>
       {pending && <p role="status">Checking agents and saving the schedule…</p>}
-      {run && !details && <details open={running || launched} className="au-team-run">
-        <summary>{run.status} · {run.title}</summary>
-        {!running && history.length > 1 && <label>History<select value={run.id} onChange={e => setHistoryId(e.target.value)}>
+      {!details && <TeamActivity run={running ? active : undefined} agents={running ? roster : agents}/>}
+      {run && !details && <details open={launched} className="au-team-run">
+        <summary><CaretRightIcon size={13}/><span>{run.title}</span><small>{run.status}</small></summary>
+        {history.length > 1 && <label>History<select value={run.id} onChange={e => setHistoryId(e.target.value)}>
           {history.map(r => <option key={r.id} value={r.id}>{new Date(r.startedAt).toLocaleDateString()} · {r.title}</option>)}
         </select></label>}
-        <p>{teamModes.find(m => m[0] === run.collaborationMode)?.[1]} · {run.scheduler?.status} · Round {run.scheduler?.round ?? 0}{run.scheduler?.maxCycles && ' / ' + run.scheduler.maxCycles}{run.scheduler?.nextRoundAt && ' · Next ' + new Date(run.scheduler.nextRoundAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>
-        {!running && report?.evidence && <p>{report.evidence.completedRuns} completed · {report.evidence.failedRuns} failed · {report.evidence.verificationFailures} verification issues</p>}
+        <p>{teamModes.find(m => m[0] === run.collaborationMode)?.[1]}{run.scheduler?.round ? ' · Round ' + run.scheduler.round : ''}</p>
+        {report?.evidence && <p>{report.evidence.completedRuns} completed · {report.evidence.failedRuns} failed · {report.evidence.verificationFailures} verification issues</p>}
         {run.scheduler?.lastError && <p role="alert">{run.scheduler.lastError}</p>}
-        {run.scheduler?.jobs?.slice(0, 16).map(job => <p key={job.id}><b>{job.agentId} · {job.role}</b> {job.summary || job.status}</p>)}
+        {run.scheduler?.jobs?.length ? <>
+          <div className="au-team-controls">
+            <button type="button" onClick={() => { viewTeam(run.selectedAgents); close() }}><ChatCircleIcon size={15}/>View team chat</button>
+          </div>
+          {run.scheduler.jobs.slice(0, 16).map(job => <p key={job.id} className="au-team-result">
+            <b>{roster.find(agent => agent.id === job.agentId)?.name || job.agentId} · {job.role}</b>
+            {job.summary || job.status}
+          </p>)}
+        </> : null}
       </details>}
       {launched && !pending && !running && event && <p role="status">{event.message}</p>}
-      {running && choice && <Button size="compact" variant="quiet" onClick={() => { change(null); close() }}>Normal chat</Button>}
-      {running && !active.id.startsWith('adhoc-') && <Button size="compact" variant="danger" onClick={() => useNexusStore.getState().stopMission()}>Stop run</Button>}
+      {running && (choice || !active.id.startsWith('adhoc-')) && <div className="au-team-controls">
+        {choice ? <button type="button" onClick={() => { change(null); close() }}>Normal chat</button>
+          : <button type="button" onClick={() => { viewTeam(active.selectedAgents); close() }}><ChatCircleIcon size={15}/>View team chat</button>}
+        {!active.id.startsWith('adhoc-') && <button type="button" className="au-team-stop" onClick={() => useNexusStore.getState().stopMission()}><StopIcon size={11} weight="fill"/>Stop run</button>}
+      </div>}
       {!running && !pending && agents.length < 2 && <>
         <p>Choose at least two agents to use team modes.</p>
         {partySize > 1 && <Button size="compact" onClick={useParty}>Use active party ({partySize})</Button>}

@@ -211,6 +211,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   redactHiddenReasoningAndSecrets: (text: string) => string
   redactSensitiveText: (text: string) => string
   channelWork?: Pick<ReturnType<typeof import('./channelWork').createChannelWork>, 'observe' | 'clear'>
+  observeJob?: (event: string, payload: Record<string, unknown>) => void
   pushGatewayLog: (stream: 'stdout' | 'stderr' | 'lifecycle' | 'gateway' | 'channel', message: string, level?: string) => void
   log?: Pick<typeof console, 'log' | 'warn'>
   clientFactory?: (options: LightweightGatewayClientOptions) => GatewayClientLike
@@ -1388,12 +1389,18 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     const eventName = typeof evt.event === 'string' ? evt.event : ''
     const payload = isLooseRecord(evt.payload) ? evt.payload : null
     if (!eventName || !payload) return
+    // Cron starts have a job ID and execution time, but no chat run ID.
+    if (eventName === 'cron') {
+      options.observeJob?.(eventName, payload)
+      return
+    }
     const eventRunId = gatewayPayloadRunId(payload)
     if (!eventRunId) return
     const runId = gatewayChatRunAliases.get(eventRunId) || eventRunId
     const waiter = gatewayChatRunWaiters.get(runId)
     if (!waiter) {
       options.channelWork?.observe(eventName, payload)
+      options.observeJob?.(eventName, payload)
       return
     }
     if (eventName === 'session.tool' || eventName === 'agent') {

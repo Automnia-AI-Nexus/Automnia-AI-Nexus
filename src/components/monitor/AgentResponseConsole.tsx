@@ -1,4 +1,6 @@
 import { ChatTeamControl } from './ChatTeamControl'
+import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
+import { cardActivityStatus } from '../../store/agentActivitySelector'
 import { teamMembers, teamReadiness, type TeamChoice } from '../../store/teamChat'
 import { withoutChatTelemetry } from './agentWorkTimeline'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
@@ -548,7 +550,7 @@ const ResponseMessage = memo(function ResponseMessage({
   // the response a standalone Automnia message. Keep the real agent identity
   // visible so tool activity streams under the agent that owns the run.
   const displayName = name
-  const displayRole = role
+  const displayRole = entry.job?.role ? entry.job.role[0].toUpperCase() + entry.job.role.slice(1) : role
   const displayAvatar = avatar
   const rarity = meta?.rarity || 'common'
   const avatarRing = RARITY_RING[rarity] ?? RARITY_RING.common
@@ -820,6 +822,7 @@ const ResponseMessage = memo(function ResponseMessage({
 
 const UserPromptMessage = memo(function UserPromptMessage({
   prompt,
+  job,
   imagePreviews = [],
   targetIds,
   timestamp,
@@ -828,6 +831,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
   onResend,
 }: {
   prompt: string
+  job?: AgentResponse['job']
   imagePreviews?: Array<{ name: string; src: string }>
   targetIds: string[]
   timestamp: string
@@ -892,6 +896,10 @@ const UserPromptMessage = memo(function UserPromptMessage({
             />
           ) : (
             <>
+              {job && <div className="dy-chat-job-source">
+                {job.source === 'Teamwork' ? <UsersThreeIcon size={14} /> : <ClockIcon size={13} />}
+                <span>{job.source}{job.round ? ' · Round ' + job.round : job.name && job.name !== prompt ? ' · ' + job.name : ''}</span>
+              </div>}
               <div className="dy-chat-user-text">{prompt}</div>
               {imagePreviews.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached images">
                 {imagePreviews.map((image) => <span className="dy-chat-image-frame" key={image.name + image.src}><a href={image.src} target="_blank" rel="noreferrer" title={`Open ${image.name}`}>
@@ -983,7 +991,7 @@ const ResponseMessages = memo(function ResponseMessages({
       <Fragment key={turn.id}>
       {startsDay && <div className="dy-chat-day"><time dateTime={turn.timestamp}>{turnDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</time></div>}
       <div className="dy-chat-turn">
-        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} imagePreviews={imagePreviewsByTurn[turn.id]} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
+        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} job={turn.entries[0].entry.job} imagePreviews={imagePreviewsByTurn[turn.id]} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
         {orderedEntries.map(({ entry, index }) => {
           const meta = agentMetaById.get(entry.agentId)
           const avatar = meta?.portrait || ''
@@ -1371,7 +1379,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const promptHistory = useMemo(() => {
     const seen = new Set<string>()
     const history: string[] = []
-    for (const value of [...storedPromptHistory, ...responses.map((entry) => entry.prompt)]) {
+    for (const value of [...storedPromptHistory, ...responses.filter(entry => !entry.job).map(entry => entry.prompt)]) {
       const trimmed = value.trim()
       if (!trimmed || seen.has(trimmed)) continue
       seen.add(trimmed)
@@ -1465,7 +1473,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const busyAgents = useMemo(
     () => [...new Set([
       ...busyAgentIds,
-      ...responses.filter((entry) => entry.streaming && entry.transport !== 'command-console-queue').map((entry) => entry.agentId),
+      ...responses.filter((entry) => entry.streaming && !entry.job && entry.transport !== 'command-console-queue').map((entry) => entry.agentId),
       ...(runtimeSummaryStatus?.activeRuns || []).filter((run) => run.status === 'running').flatMap((run) => run.agentId ? [run.agentId] : []),
     ])].map((id) => agentById.get(id)).filter((a): a is OpenClawAgent => Boolean(a)),
     [agentById, busyAgentIds, responses, runtimeSummaryStatus],
@@ -1787,7 +1795,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           return
         }
         ingestClawTalkConsoleEvent(payload)
-        if (payload.source === 'clawtalk' && typeof payload.id === 'string') lastClawTalkCursor = payload.id
+        if ((payload.source === 'clawtalk' || payload.source === 'agent-job') && typeof payload.id === 'string') lastClawTalkCursor = payload.id
       } catch {
         // The console stream is best-effort; malformed frames should not break chat.
       }
@@ -2966,6 +2974,11 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             <div className="dy-command-console__meta" role="group" aria-label="Conversation actions">
               <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
                 partySize={partyTargetIds.length} useParty={clearSelectedAgents}
+                viewTeam={ids => {
+                  closeHistorySearch()
+                  ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+                  setCompactPanel(null)
+                }}
                 change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
               <select
                 id="agent-chat-target-picker"
@@ -3090,7 +3103,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         </button>
         {agents.map((agent) => {
           const selected = selectedTargets.length === 1 && selectedTargets[0].id === agent.id
-          const busy = busyAgentIds.includes(agent.id)
+          const busy = busyAgentIds.includes(agent.id) || activeResponseByAgent.has(agent.id)
           const portraitSrc = portraitSrcForAgent(agent)
           const portraitFailed = portraitSrc ? failedPortraitKeys.has(portraitFailureKey(agent.id, portraitSrc)) : false
           return (
@@ -3140,6 +3153,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               const portraitSrc = portraitSrcForAgent(agent)
               const portraitFailed = portraitSrc ? failedPortraitKeys.has(portraitFailureKey(agent.id, portraitSrc)) : false
               const queuedForAgent = queuedResponsesByAgent.get(agent.id) || 0
+              const working = activeResponseByAgent.get(agent.id)
+              const activity = working && cardActivityStatus(working)
               const laneDiagnostic = laneDiagnosticsByAgent.get(agent.id)
               return (
                 <span
@@ -3177,8 +3192,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   </div>
                   <span className="dy-command-target-identity">
                     <strong title={agent.name}>{agent.name}</strong>
-                    <small title={`Model: ${agent.model?.primary || 'Default model'}`}>
-                      {compactModelLabel(agent.model?.primary) || 'Default model'}
+                    <small title={activity?.detail || `Model: ${agent.model?.primary || 'Default model'}`}>
+                      {activity ? [activity.source, activity.label].filter(Boolean).join(' · ') : compactModelLabel(agent.model?.primary) || 'Default model'}
                     </small>
                   </span>
                   {queuedForAgent > 0 && (

@@ -228,6 +228,7 @@ import {
   type AutomniaCompactionSettings,
 } from './services/gateway/compactionPolicy'
 import { createGatewayChatService, gatewayHasAdminGrant } from './services/gateway/gatewayChatService'
+import { createAgentJobConsole } from './services/agents/agentJobConsole'
 import { createBufferedAgentTurnService } from './services/agents/agentTurnService'
 import { createGatewayAgentTurnService } from './services/agents/gatewayAgentTurnService'
 import { createAgentRuntimeService } from './services/agents/agentRuntimeService'
@@ -3863,6 +3864,7 @@ function isGatewayInternalDiagnosticMessage(value: string) {
 
 const gatewayChatService = createGatewayChatService({
   channelWork: gatewayLogService.channelWork,
+  observeJob: (event, payload) => agentJobConsole.observe(event, payload),
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   clientVersion: '1.0.0',
   gatewayAgentSessionsEnabled: CONTROL_CENTER_GATEWAY_AGENT_SESSIONS,
@@ -4768,6 +4770,7 @@ let signalShutdownInFlight = false
 let controlServerClosing = false
 
 function clearShutdownPinnedTimers(): void {
+  agentJobConsole.stop()
   modelCatalogService.clearRefreshTimer()
   if (gatewayAutostartTimer) {
     clearTimeout(gatewayAutostartTimer)
@@ -6327,6 +6330,21 @@ type ClawTalkConsoleMirrorContext = {
 const consoleRunSnapshots = new ConsoleRunSnapshots()
 const clawTalkConsoleEvents: Array<Record<string, unknown>> = []
 const clawTalkConsoleClients = new Map<string, { write: (chunk: string) => unknown; closed: boolean }>()
+const agentJobConsole = createAgentJobConsole({
+  open() {
+    const file = cronStateDbPath()
+    const { DatabaseSync } = optionalRequire('node:sqlite') as SqliteModule
+    return DatabaseSync && existsSync(file) ? new DatabaseSync(file, { readOnly: true }) : undefined
+  },
+  read: () => readControlCenterStateRecord(CONTROL_CENTER_STATE_KEYS.agentJobConsole),
+  save: value => writeControlCenterStateRecord(CONTROL_CENTER_STATE_KEYS.agentJobConsole, value),
+  visible: agentId => isValidAgentId(agentId) && !isRetiredAgentId(agentId),
+  sanitize: text => redactHiddenReasoningAndSecrets(sanitizeUserVisibleRuntimeText(text)),
+  missions, shifts: activeShifts,
+  connected: () => clawTalkConsoleClients.size > 0,
+  publish: frame => broadcastConsoleFrame(frame.event, frame),
+  warn: error => console.warn('[agent-job-console]', redactSensitiveText(String(error))),
+})
 const clawTalkConsoleMirrorsBySessionKey = new Map<string, ClawTalkConsoleMirrorContext>()
 const CLAWTALK_CONSOLE_MIRROR_TTL_MS = 10 * 60 * 1000
 
@@ -6407,6 +6425,11 @@ function emitClawTalkConsoleFrame(event: string, context: ClawTalkConsoleMirrorC
   context.updatedAt = Date.now()
   const payload = consoleRunSnapshots.record(normalizeClawTalkConsoleFrame(event, context, data))
   if (event === 'final') context.terminalEmitted = true
+  broadcastConsoleFrame(event, payload)
+  return true
+}
+
+function broadcastConsoleFrame(event: string, payload: Record<string, unknown>) {
   clawTalkConsoleEvents.unshift(payload)
   if (clawTalkConsoleEvents.length > CLAWTALK_CONSOLE_EVENT_LIMIT) {
     clawTalkConsoleEvents.length = CLAWTALK_CONSOLE_EVENT_LIMIT
@@ -6423,7 +6446,6 @@ function emitClawTalkConsoleFrame(event: string, context: ClawTalkConsoleMirrorC
       clawTalkConsoleClients.delete(id)
     }
   }
-  return true
 }
 
 async function assertUpstreamOk(response: globalThis.Response, provider: string) {
@@ -19482,6 +19504,7 @@ registerToolApprovalRoutes(app, {
 registerAgentTurnRoutes(app, {
   clearConsoleRecovery(agentId) {
     consoleRunSnapshots.clear(agentId)
+    agentJobConsole.clear(agentId)
     for (let i = clawTalkConsoleEvents.length - 1; i >= 0; i--) {
       if (!agentId || clawTalkConsoleEvents[i].agentId === agentId) clawTalkConsoleEvents.splice(i, 1)
     }
@@ -19603,7 +19626,8 @@ registerAgentTurnRoutes(app, {
 })
 
 registerClawTalkConsoleRoutes(app, {
-  getRunSnapshots: () => consoleRunSnapshots.values(),
+  getRunSnapshots: () => [...consoleRunSnapshots.values(), ...agentJobConsole.values()]
+    .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp))),
   clawTalkConsoleClients,
   clawTalkConsoleEvents,
   initializeSseResponse,
@@ -20144,6 +20168,7 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
     } finally {
       if (controlServer && !controlServerClosing) {
         startMissionCronExpirySweep()
+        agentJobConsole.start()
       }
     }
   })()

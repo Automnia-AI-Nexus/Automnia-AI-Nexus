@@ -441,6 +441,12 @@ export interface AgentActivityEvent {
 export interface AgentResponse {
   retryableText?: boolean
   id: string
+  job?: {
+    source: 'Calendar' | 'Cron' | 'Teamwork' | 'Task'
+    name: string
+    round?: number
+    role?: string
+  }
   /** Groups responses dispatched from one operator message in the chat UI. */
   userTurnId?: string
   missionId?: string

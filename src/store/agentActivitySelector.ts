@@ -17,6 +17,11 @@ function latestVisibleActivity(response: AgentResponse): AgentActivityEvent | un
 }
 
 export function cardActivityStatus(response: AgentResponse): AgentCardActivityStatus {
+  if (response.job) {
+    const detail = response.progressLabel || 'Working'
+    const writing = detail === 'Writing reply'
+    return { source: response.job.source, detail, label: writing ? 'Writing' : detail, kind: writing ? 'reply' : 'working' }
+  }
   const event = latestVisibleActivity(response)
   const type = event?.type.toLowerCase() || ''
   if (response.transport === 'command-console-queue' || type.startsWith('run.queued')) {
