@@ -89,7 +89,7 @@ assert.match(
 
 assert.match(
   providerModal,
-  /<h3[^>]*>Manage \{label\}<\/h3>/,
+  /<h3[^>]*>\{ready \? 'Manage' : 'Connect'\} \{label\}<\/h3>/,
   'provider auth modal must title the provider access path',
 )
 assert.match(
@@ -116,7 +116,7 @@ assert.match(
 )
 assert.match(
   agentEditor,
-  /Connect this provider to finish autosave\./,
+  /Connect \$\{authLabelForProvider\(providerStatus\.provider, providerStatus\)\} to save this model\./,
   'Agent editor model autosave must stop on missing provider auth before runtime work starts',
 )
 assert.match(

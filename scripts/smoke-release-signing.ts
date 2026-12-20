@@ -49,7 +49,8 @@ const unsignedTag29 = "(github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW
 const unsignedTag30 = "(github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true')"
 const unsignedTag31 = "(github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true')"
 const unsignedTag32 = "(github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true')"
-const unsignedTagPair = `${unsignedTag28} || ${unsignedTag29} || ${unsignedTag30} || ${unsignedTag31} || ${unsignedTag32}`
+const unsignedTag34 = "(github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true')"
+const unsignedTagPair = `${unsignedTag28} || ${unsignedTag29} || ${unsignedTag30} || ${unsignedTag31} || ${unsignedTag32} || ${unsignedTag34}`
 const publicReleaseLines = publicReleaseSource.split(/\r?\n/)
 const releaseSigningLine = publicReleaseLines.find((line) => line.includes('AUTOMNIA_RELEASE_REQUIRE_SIGNING:')) || ''
 const platformSigningLine = publicReleaseLines.find((line) => line.includes('AUTOMNIA_PLATFORM_SIGNING_REQUIRED:')) || ''
@@ -75,7 +76,8 @@ assert.match(packageDesktopSource, /spctl'[\s\S]*'--assess'/, 'repaired mac DMGs
 assert.match(readme, /npm run release:sign/, 'README must document release signing')
 assert.match(readme, /AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE/, 'README must document private-key file based signing')
 assert.match(readme, /Tagged customer releases ordinarily require Windows Authenticode and macOS Developer ID plus Apple notarization credentials/, 'README must document the normal customer-release signing requirement')
-assert.match(readme, /v1\.0\.28[\s\S]*v1\.0\.29[\s\S]*v1\.0\.30[\s\S]*v1\.0\.31[\s\S]*v1\.0\.32[\s\S]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_32[\s\S]*updater manifests remain signed/, 'README must document the guarded v1.0.28 through v1.0.32 unsigned exceptions and retained updater signing')
+assert.match(readme, /docs\/RELEASE_GOVERNANCE\.md/, 'README must link to release signing governance')
+assert.match(governance, /v1\.0\.28[\s\S]*v1\.0\.29[\s\S]*v1\.0\.30[\s\S]*v1\.0\.31[\s\S]*v1\.0\.32[\s\S]*AUTOMNIA_ALLOW_UNSIGNED_V1_0_32[\s\S]*updater manifest remains signed/, 'Governance must document unsigned exceptions and retained updater signing')
 assert.match(readme, /INSTALLER_SUPPORT\.md/, 'README must link the platform support and installer validation matrix')
 assert.match(governance, /Branch Protection/, 'release governance docs must define branch protection expectations')
 assert.match(governance, /AUTOMNIA_RELEASE_REQUIRE_SIGNING/, 'release governance docs must define mandatory release signing')

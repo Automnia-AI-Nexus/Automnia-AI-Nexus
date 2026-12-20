@@ -27,6 +27,8 @@ Manual `workflow_dispatch` runs produce unsigned candidates for CI installation 
 
 ## Release Signing
 
+The v1.0.34 installers also permit a version-scoped unsigned exception through `AUTOMNIA_ALLOW_UNSIGNED_V1_0_34=true`. The update-channel manifest remains signed. All other new tags require platform signing.
+
 Tagged releases set `AUTOMNIA_RELEASE_REQUIRE_SIGNING=1` so `distribution-signing.json` is required by release validation. The guarded v1.0.28, v1.0.29, v1.0.30, v1.0.31, and v1.0.32 exceptions set it to `0` only for their matching tags when `AUTOMNIA_ALLOW_UNSIGNED_V1_0_28`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_29`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_30`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_31`, or `AUTOMNIA_ALLOW_UNSIGNED_V1_0_32` is enabled. Use `npm run release:sign` with `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE` or `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_PEM` when checksum evidence signing is enabled. The separate update-channel signing key remains required for every published update channel.
 
 Configure these repository Actions secrets before tagging a customer release:

@@ -144,7 +144,9 @@ flowchart TD
 
 Run `npm run release:validate` to check a packaged release candidate, including its `distribution-signing.json` evidence when platform signing is required. When checksum-evidence signing is enabled, `npm run release:sign` can use `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE` for the signing key. Public release signing rules and the version-specific unsigned exceptions are documented in [Release Governance](docs/RELEASE_GOVERNANCE.md).
 
-For platform signing, notarization, updater manifests and version-specific exceptions, consult the [release rules](docs/RELEASE_GOVERNANCE.md) before tagging a build.
+Tagged customer releases ordinarily require Windows Authenticode and macOS Developer ID plus Apple notarization credentials. For platform signing, notarization, updater manifests and version-specific exceptions, consult the [release rules](docs/RELEASE_GOVERNANCE.md) before tagging a build.
+
+The guarded exceptions for v1.0.28, v1.0.29, v1.0.30, v1.0.31 and v1.0.32 use their matching version variables through AUTOMNIA_ALLOW_UNSIGNED_V1_0_32. The v1.0.34 exception uses AUTOMNIA_ALLOW_UNSIGNED_V1_0_34. In all cases updater manifests remain signed.
 
 ## Documentation
 
