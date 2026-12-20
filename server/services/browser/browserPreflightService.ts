@@ -34,7 +34,7 @@ export type BrowserPreflightServiceOptions = {
   ensureGatewayReady: () => Promise<boolean>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
-  tryStartBrowserRelayWithRepair: () => Promise<BrowserRelayStartResult>
+  tryStartBrowserRelayWithRepair: (agentId?: string) => Promise<BrowserRelayStartResult>
   runBrowserToolProbe: (agentId: string) => Promise<BrowserToolProbeResult>
   tryReleaseBrowserRelayPort: () => Promise<{ released: boolean; detail: string }>
   hasBrowserRelayPortConflict: (detail: string) => boolean
@@ -116,7 +116,7 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
     return { ok: false, detail: lastDetail }
   }
 
-  const startBrowserRelay = async () => normalizeRelayStartResult(await options.tryStartBrowserRelayWithRepair(), redact)
+  const startBrowserRelay = async (agentId?: string) => normalizeRelayStartResult(await options.tryStartBrowserRelayWithRepair(agentId), redact)
 
   async function checkBrowserPreflight(agentId?: string, { probe = true } = {}): Promise<BrowserPreflightResult> {
     await options.ensureOpenclawAgentRunConfigDefaults(agentId).catch(() => undefined)
@@ -147,7 +147,7 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
     if (!gatewayOk) {
       const recheck = await waitForGatewayHealthy(gatewayRecoveryWaitMs)
       if (recheck.ok) {
-        const browserStartedAfterRecovery = await startBrowserRelay()
+        const browserStartedAfterRecovery = await startBrowserRelay(agentId)
         if (browserStartedAfterRecovery.started) {
           return {
             ok: true,
@@ -172,7 +172,7 @@ export function createBrowserPreflightService(options: BrowserPreflightServiceOp
       }
     }
 
-    const started = await startBrowserRelay()
+    const started = await startBrowserRelay(agentId)
     if (!started.started) {
       const startDetail = started.detail || 'browser relay bootstrap did not produce diagnostic output.'
       const attachHint = options.hasNoAttachedBrowserTab(startDetail)

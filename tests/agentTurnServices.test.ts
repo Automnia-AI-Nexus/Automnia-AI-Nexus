@@ -882,6 +882,7 @@ test('agent streaming service keeps hosted tool/runtime turns in the configured 
   const histories = new Map<string, Array<{ role: 'user' | 'assistant'; content: string }>>()
   const memories: string[] = []
   let streamCalled = false
+  let automationEnabled = false
   let hostedRelayActive = false
   let hostedUsagePriority: 'automnia_only' | 'provider_first' = 'automnia_only'
   let hostedBalanceRefreshes = 0
@@ -911,6 +912,7 @@ test('agent streaming service keeps hosted tool/runtime turns in the configured 
     },
     agentRuntimeShortcutReason: () => ({ code: 'runtime-shortcut', message: 'shortcut' }),
     bufferedAgentRuntimeReason: () => null,
+    hasAutomationTools: async () => automationEnabled,
     getHostedRelayCredentials: () => hostedRelayActive
       ? { email: 'subscriber@example.test', licenseKey: 'license-key', mode: 'hosted_credits', usagePriority: hostedUsagePriority }
       : null,
@@ -1010,6 +1012,15 @@ test('agent streaming service keeps hosted tool/runtime turns in the configured 
   assert.equal((result.streaming as Record<string, unknown>).conversationMessages, 2)
   assert.equal(events.some((entry) => entry.event === 'start' && entry.data.transport === 'openai-compatible'), true)
   assert.equal(memories.some((entry) => entry.includes('completed streaming')), true)
+
+  automationEnabled = true
+  await service.streamProviderAgentTurn({
+    agent: 'agent-alpha', message: 'Click the second one', thinking: 'low', sessionKey: 'console',
+  }, () => undefined, createAbortSignal())
+  assert.deepEqual(bufferedMessages, ['Click the second one'])
+  assert.equal(bufferedInputs.at(-1)?.forceOpenClawRuntime, true)
+  bufferedMessages.length = 0
+  automationEnabled = false
 
   const byokRuntimeResult = await service.streamProviderAgentTurn({
     agent: 'agent-alpha',
