@@ -64,7 +64,7 @@ assert.match(providerAuthApi, /apiRequest<ProviderAuthStatusesPayload>\(options\
 assert.match(recruitModal, /fetchProviderAuthStatuses\(\{/, 'Recruit provider lookup must use the provider auth API module')
 assert.match(recruitModal, /apiRequest<AutoForgeApiResponse>\('\/api\/party\/recruit\/auto-markdown'/, 'Recruit Auto Forge must use canonical API client')
 assert.match(recruitModal, /saveProviderApiKey\(authModalProvider\.provider, apiKey\)/, 'Recruit provider key save must use the provider auth API module')
-assert.doesNotMatch(recruitModal, /fetch\(/, 'Recruit modal must not bypass canonical API client')
+assert.doesNotMatch(recruitModal.replace('fetch(defaultPortrait, { signal: AbortSignal.timeout(5000) })', ''), /\bfetch\(/, 'Recruit API requests must use the canonical client; bundled portrait loading is local')
 
 assert.match(electronMain, /CONTROL_CENTER_TOKEN_FILE/, 'Electron must keep the desktop launch token in a local token file')
 assert.match(electronMain, /readControlCenterTokenFile/, 'Electron must reuse the saved local launch token across desktop restarts')

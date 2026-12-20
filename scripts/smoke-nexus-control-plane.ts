@@ -106,7 +106,7 @@ assert(
   agentTurnsApi.includes("fetchControlCenterWithAuth(apiUrl('/api/openclaw/agent-turn/stream')"),
   'SSE agent-turn endpoint should live in src/api/agentTurns.ts',
 )
-assert(agentTurnsApi.includes("contentType.includes('text/event-stream')"), 'SSE route should still require event-stream parsing')
+assert(agentTurnsApi.includes("contentType.split(';', 1)[0].trim().toLowerCase() === 'text/event-stream'"), 'SSE route should still require event-stream parsing')
 assert(agentTurnsApi.includes('createSseFrameParser()'), 'agent-turn API helper should own SSE frame iteration')
 assert(store.includes('sendStreamingAgentTurn('), 'nexusStore should delegate SSE agent-turn transport to src/api/agentTurns.ts')
 
