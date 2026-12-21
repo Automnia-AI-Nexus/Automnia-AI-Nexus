@@ -11,7 +11,7 @@ import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
 import { rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
 import { Popover } from '@base-ui/react/popover'
-import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { useDialogFocus } from '../ui/Dialog'
@@ -37,6 +37,7 @@ type Props = {
   onClearAll: () => void
   visible: boolean
   actions: ReactNode
+  fullscreen: ReactNode
   picker: ReactNode
 }
 
@@ -55,8 +56,10 @@ function HistoryMenu({ filter, change, clear, disabled }: {
 }) {
   const [open, setOpen] = useState(false)
   return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger type="button" data-dialog-popover-trigger aria-label="History options"
-      className="au-history-view" title={'Filter chats · ' + viewLabels[filter]} data-active={filter !== 'recent'}><SlidersHorizontalIcon size={16}/></Popover.Trigger>
+    <Popover.Trigger type="button" data-dialog-popover-trigger aria-label={'Filter chats · ' + viewLabels[filter]}
+      className="au-history-view" title={'Filter chats · ' + viewLabels[filter]} data-active={filter !== 'recent'}>
+      Filter{filter !== 'recent' && ' · ' + viewLabels[filter]} <CaretDownIcon size={13} aria-hidden="true"/>
+    </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner align="start" sideOffset={6} collisionPadding={12} style={{ zIndex: 10004 }}>
         <Popover.Popup className="au-glass-menu au-history-menu">
@@ -210,7 +213,7 @@ function initialCollapse() {
   try { return localStorage.getItem(collapseKey) === 'true' } catch { return false }
 }
 
-export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, picker }: Props) {
+export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, fullscreen, picker }: Props) {
   const { active, threads, warning, loading, retry, find } = history
   const [collapsed, collapse] = useState(initialCollapse)
   const [drawer, showDrawer] = useState(false)
@@ -316,30 +319,26 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
       aria-modal={drawer || undefined} tabIndex={-1}>
       <div className="au-history-tools au-chat-actions"
         onClick={event => {
-          if (drawer && event.target instanceof Element && event.target.closest('#agent-chat-history-search-trigger,.dy-command-console__fullscreen,[data-agent-editor-trigger]')) showDrawer(false)
+          if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen')) showDrawer(false)
         }} role="group" aria-label="Conversation actions">
-        <button type="button" aria-label="New chat" title="New chat" className="au-history-compose"
-          onClick={() => open(currentIds.length ? currentIds : agents.slice(0, 1).map(a => a.id))} disabled={!agents.length}>
-          <NotePencilIcon size={18}/>
-        </button>
         {actions}
         <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={finding}
           onClick={() => { search(''); showSearch(!finding) }}>
           {finding ? <XIcon size={16}/> : <ListMagnifyingGlassIcon size={16}/>}
         </button>
-        <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
-        <button ref={closeRef} type="button" aria-label="Collapse chat history" title="Collapse chat history" onClick={toggle}>
-          {drawer ? <XIcon size={19}/> : <SidebarSimpleIcon size={17}/>}
-        </button>
+        {fullscreen}
       </div>
-      <div className="au-history-filters" onChange={() => showDrawer(false)}>{picker}</div>
-      {finding && <input data-dialog-escape-handler ref={searchRef} autoFocus type="search" value={query} aria-label="Search titles, agents, teams and messages"
-        placeholder="Search all messages…" onChange={event => search(event.target.value)}/>}
-      {(finding || filter !== 'recent') && <div className="au-filter-summary" role="status">
-        {filter !== 'recent' && <button type="button" aria-label="Clear history filter" onClick={() => setFilter('recent')}>{viewLabels[filter]} <XIcon size={12}/></button>}
-        <span>{pending ? 'Searching…' : count + (count === 1 ? ' chat' : ' chats')}</span>
-      </div>}
+      <div className="au-history-filters">
+        <div onChange={() => showDrawer(false)}>{picker}</div>
+        <div className="au-filter-summary">
+          <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
+          {filter !== 'recent' && <button type="button" aria-label="Clear history filter" title="Clear history filter"
+            onClick={() => setFilter('recent')}><XIcon size={13}/></button>}
+        </div>
+        {finding && <input data-dialog-escape-handler ref={searchRef} autoFocus type="search" value={query} aria-label="Search titles, agents, teams and messages"
+          placeholder="Search all messages…" onChange={event => search(event.target.value)}/>}
+      </div>
       <div className="au-history-list">
         {warning && <p role="alert">{warning} <button type="button" onClick={retry}>Retry</button></p>}
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
@@ -365,7 +364,12 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {!groups.length && !pending && <p>{loading ? 'Loading history…' : query ? 'No matching chats.' : filter === 'recent'
           ? 'Start a chat to see it here.' : 'No ' + viewLabels[filter].toLowerCase() + ' chats.'}</p>}
       </div>
-
+      <div className="au-history-footer">
+        <span role="status">{pending ? 'Searching…' : count + (count === 1 ? ' chat' : ' chats')}</span>
+        <button ref={closeRef} type="button" aria-label="Collapse chat history" title="Collapse chat history" onClick={toggle}>
+          {drawer ? <XIcon size={18}/> : <SidebarSimpleIcon size={18}/>}
+        </button>
+      </div>
     </aside>
     <HistoryResize/>
   </div>

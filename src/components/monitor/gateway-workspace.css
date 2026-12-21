@@ -255,9 +255,6 @@ html.dui-pro-overhaul #nexus-workspace-monitor .dy-monitor-tab-list > [data-moni
   html.dui-pro-overhaul #nexus-workspace-monitor [data-monitor-active-tab="gateway"] .dy-monitor-tools > .dy-monitor-tool-button { flex: 0 0 auto !important; }
 }
 
-.dy-chat-channels .gw-traffic { height: min(64dvh, 36rem); min-height: 16rem; }
-.dy-chat-channels .gw-section-head { padding-block: .5rem; }
-.dy-chat-channels .gw-section-title h3 { font-size: .85rem; }
 .gw-traffic .gw-telegram-working { flex: none; max-height: min(12rem, 25dvh); overflow-y: auto; scrollbar-width: thin; }
 .gw-telegram-work strong { min-width: 0; max-width: 33%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw-telegram-work small { color: var(--gw-muted); }
