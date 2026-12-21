@@ -13,6 +13,14 @@ if (process.env.AUTOMNIA_ELECTRON_E2E_SCREENSHOT_DIR && process.env.CONTROL_CENT
 }
 
 contextBridge.exposeInMainWorld('automniaDesktop', {
+  ...(process.argv.includes('--automnia-titlebar') ? {
+    openWindowMenu: (index, left, bottom) => ipcRenderer.invoke('automnia:open-window-menu', index, left, bottom),
+    onOpenHelp: listener => {
+      const open = () => listener()
+      ipcRenderer.on('automnia:open-help', open)
+      return () => ipcRenderer.removeListener('automnia:open-help', open)
+    },
+  } : {}),
   ...(supportsMainIpcV2 ? { copyText: (text) => ipcRenderer.invoke('automnia:copy-text', text) } : {}),
   ...(supportsMainIpcV2 ? { copyImageAt: (x, y) => ipcRenderer.invoke('automnia:copy-image-at', x, y) } : {}),
   nuance: {

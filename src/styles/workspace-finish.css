@@ -126,8 +126,6 @@
     }
     & .dy-command-send:enabled svg { color: inherit !important }
     & .au-history-item { border-radius: .66rem !important }
-    & .au-history-item[data-selected=true]::before { border-radius: 1rem !important }
-    & .au-history-subject { font-weight: 480 !important }
     & .au-history-label { letter-spacing: .065em !important; text-transform: uppercase !important }
     & .au-history-notice { border-bottom: 1px solid var(--au-edge) !important; color: var(--text-secondary) !important }
   }

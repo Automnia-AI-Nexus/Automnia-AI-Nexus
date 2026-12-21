@@ -436,24 +436,24 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ac
    Rem dimensions keep readable text and controls aligned through the app’s
    compact pixel-scaling build pass. */
 html body [data-dui-overlay="agent-editor"] {
-  background: rgb(8 12 13 / .76) !important;
+  background: rgb(5 6 6 / .56) !important;
   backdrop-filter: none !important;
 }
 html body [data-dui-overlay="agent-editor"][data-windows="true"] { backdrop-filter: none !important; }
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh {
-  --editor-surface: #202729;
-  --editor-card: #252d2f;
-  --editor-line: rgb(205 224 217 / .12);
-  --editor-muted: #a5b4ae;
+  --editor-surface: var(--surface-0);
+  --editor-card: var(--glass-panel);
+  --editor-line: var(--glass-divider);
+  --editor-muted: var(--text-muted);
   width: min(70rem, calc(100vw - 3rem)) !important;
   max-width: 70rem !important;
-  height: min(49.375rem, calc(100dvh - 3rem)) !important;
-  max-height: calc(100dvh - 3rem) !important;
-  border: 0.0625rem solid rgb(202 225 216 / .16) !important;
+  height: min(49.375rem, calc(var(--window-content, 100dvh) - 3rem)) !important;
+  max-height: calc(var(--window-content, 100dvh) - 3rem) !important;
+  border: 0.0625rem solid var(--glass-edge) !important;
   border-radius: 1rem !important;
   background: var(--editor-surface) !important;
-  box-shadow: 0 1.75rem 5.625rem rgb(0 0 0 / .48), 0 0.0625rem 0 rgb(255 255 255 / .05) inset !important;
+  box-shadow: var(--glass-shadow) !important;
   animation: agent-settings-enter 150ms ease-out both !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] {
@@ -461,7 +461,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-he
   z-index: 2 !important;
   padding: 1.125rem 1.5rem !important;
   border-bottom: 0.0625rem solid var(--editor-line) !important;
-  background: #242c2d !important;
+  background: var(--glass-panel) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] > .flex { align-items: center !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-avatar] {
@@ -496,7 +496,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-he
   padding: 0.75rem !important;
   border: 0.0625rem solid var(--editor-line) !important;
   border-radius: 0.5625rem !important;
-  background: #273032 !important;
+  background: var(--glass-solid) !important;
   box-shadow: 0 0.75rem 1.875rem rgb(0 0 0 / .3) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header-actions] { gap: 1.125rem !important; }
@@ -538,7 +538,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-na
   min-height: 0 !important;
   padding: 1.375rem 0.75rem 1rem !important;
   border-right: 0.0625rem solid var(--editor-line) !important;
-  background: #1c2325 !important;
+  background: linear-gradient(var(--surface-rail), var(--surface-0)) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-nav-heading] {
   margin: 0 0.625rem 0.75rem !important;
@@ -606,7 +606,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-ta
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-tab]:hover { background: rgb(197 230 217 / .06) !important; color: #edf8f2 !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-tab][data-active="true"] {
   border-color: rgb(164 212 197 / .18) !important;
-  background: rgb(164 212 197 / .11) !important;
+  background: var(--surface-2) !important;
   color: #e9f8f1 !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-tab][data-active="true"] svg { color: #a9ddca !important; }
@@ -654,7 +654,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-pa
   min-height: 2.625rem !important;
   border: 0.0625rem solid rgb(200 222 213 / .19) !important;
   border-radius: 0.5rem !important;
-  background: #1d2426 !important;
+  background: var(--surface-field) !important;
   transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] :where(input:not([type="range"]):not([type="checkbox"]):not([type="file"]), select, textarea):focus {
@@ -759,7 +759,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
 
 
 @media (max-width: 47.5rem) {
-  html body [data-dui-modal="agent-editor"].agent-settings-refresh { width: calc(100vw - 1.5rem) !important; height: calc(100dvh - 1.5rem) !important; max-height: calc(100dvh - 1.5rem) !important; border-radius: 0.8125rem !important; }
+  html body [data-dui-modal="agent-editor"].agent-settings-refresh { width: calc(100vw - 1.5rem) !important; height: calc(var(--window-content, 100dvh) - 1.5rem) !important; max-height: calc(var(--window-content, 100dvh) - 1.5rem) !important; border-radius: 0.8125rem !important; }
   html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] { padding: 0.9375rem 1rem !important; }
   html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-layout] { flex-direction: column !important; }
   html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-navigation] { flex: 0 0 auto !important; padding: 0.5rem 0.625rem !important; border-right: 0 !important; border-bottom: 0.0625rem solid var(--editor-line) !important; }

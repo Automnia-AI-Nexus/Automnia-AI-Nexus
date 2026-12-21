@@ -1,7 +1,7 @@
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-design="modern"][data-chat-panel="true"] {
   --chat-divider: #ffffff14;
   --chat-accent: var(--accent-primary);
-  --chat-composer-surface: var(--surface-2);
+  --chat-composer-surface: var(--surface-3);
   --dui-readable-chat-response: var(--dui-readable-body, .875rem);
   border-color: #ffffff19 !important;
   background: var(--surface-0) !important;
@@ -91,10 +91,10 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"][data-chat-design="modern"] .dy-chat-user-bubble:not([data-editing="true"]) {
-  border: 1px solid #44605a !important;
+  border: 1px solid var(--border-soft) !important;
   border-radius: 1.125rem !important;
-  background: #2b3d38 !important;
-  color: #edf6f2 !important;
+  background: color-mix(in srgb, var(--surface-0) 90%, var(--text-primary)) !important;
+  color: var(--text-primary) !important;
   padding: 10px 15px !important;
 }
 
@@ -108,7 +108,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   border: 1px solid #3d4945 !important;
   border-radius: 11px;
   padding: 10px 12px !important;
-  background: #101416 !important;
+  background: var(--surface-rail) !important;
   box-shadow: inset 0 1px 2px #0004;
 }
 
@@ -152,7 +152,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   overflow: hidden;
   border: 1px solid #ffffff24;
   border-radius: 50%;
-  background: #28312f;
+  background: var(--surface-2);
   color: #e1eee7;
   font-size: var(--dui-readable-caption, 12px);
   font-weight: 650;
@@ -324,7 +324,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul .dy-chat-model-menu[role="dialog"] {
-  background: #333637 !important; border-color: #ffffff1c; box-shadow: 0 10px 30px #0004;
+  background: var(--glass-surface) !important; border-color: var(--glass-edge); box-shadow: var(--glass-shadow);
 }
 .dy-chat-model-menu {
   position: fixed;
@@ -471,7 +471,7 @@ html[data-dui-motion="reduced"] .dy-chat-model-menu__ticks :is(span, i) { animat
   place-items: center;
   border: 1px solid #55595a !important;
   border-radius: 7px !important;
-  background: #3b3e40 !important;
+  background: var(--surface-3) !important;
   color: inherit !important;
   box-shadow: none !important;
   cursor: pointer;
@@ -952,3 +952,164 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
 }
 
 @keyframes au-unread-breathe { from { opacity: .24 } to { opacity: .62 } }
+
+/* The reading column belongs to the space beside the resizable history. */
+@media (min-width: 65.626rem) {
+  /* Only the message list scrolls vertically. A second reserved scrollbar
+     on the console otherwise shifts both the profile strip and transcript. */
+  html.dui-pro-overhaul .dy-command-console[data-chat-panel]:not([data-compact-panel]) {
+    --chat-canvas: var(--surface-0);
+    scrollbar-gutter: auto;
+  }
+  .dy-command-console[data-chat-panel]:not([data-compact-panel]) .au-chat-reading {
+    --chat-measure: min(46rem, calc(100% - 2 * var(--chat-gutter)));
+    background: var(--chat-canvas);
+    & .dy-chat-turn { gap: .625rem }
+    & .dy-chat-turn + .dy-chat-turn { margin-top: 1rem }
+    & .dy-conversation-work { margin-block: .25rem .4375rem }
+    & .dy-chat-user-message:not([data-editing=true]) {
+      max-width: min(82%, 34.75rem);
+      grid-template-columns: minmax(0, 1fr) 2rem;
+      gap: .5rem;
+    }
+    & .dy-chat-user-attachments {
+      order: -1;
+      justify-content: flex-end;
+      margin: 0 0 .5rem;
+      gap: .5rem;
+      & a { border: 1px solid var(--chat-divider); border-radius: .625rem }
+      & img { width: 5rem; height: 5rem; object-fit: cover }
+    }
+    @media (hover: hover) {
+      & .dy-chat-user-attachments .dy-chat-image-frame:not(:hover,:focus-within) .dy-chat-image-copy:not(:has([role=status])) {
+        opacity: 0;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html:not([data-dui-motion=reduced]) & .dy-chat-image-copy { transition: opacity 140ms ease }
+    }
+  }
+}
+
+@layer workspace-finish {
+  @media (min-width: 65.626rem) {
+    .dy-command-console[data-chat-panel]:not([data-compact-panel]) .au-chat-page {
+      --chat-label: var(--dui-readable-control, 14px);
+      --chat-detail: var(--dui-readable-caption, 13px);
+      --chat-meta: calc(var(--chat-detail) - .0625rem);
+      --chat-bubble: color-mix(in srgb, var(--surface-0) 90%, var(--text-primary));
+      --chat-prose: calc(var(--dui-readable-body) - .0625rem);
+
+      & #chat-agent-profiles {
+        gap: .25rem !important;
+        padding: .3125rem .625rem !important;
+        background: var(--surface-1) !important;
+        border-radius: .75rem 0 0 0 !important;
+        border-bottom-color: color-mix(in srgb, var(--text-primary) 6%, transparent) !important;
+        & .dy-chat-profile {
+          grid-template-columns: 2.5rem minmax(0, 1fr);
+          gap: 1px .5rem !important;
+          padding: .25rem .625rem .25rem .375rem !important;
+          border-radius: .625rem !important;
+        }
+        & .dy-chat-profile__avatar { width: 2.5rem !important; height: 2.5rem !important }
+        & .dy-chat-profile__name {
+          font: 475 var(--chat-label)/1.25 var(--font-body) !important;
+          letter-spacing: -.01em !important;
+        }
+        & .dy-chat-profile__role { font: 400 var(--chat-meta)/1.35 var(--font-body) !important }
+      }
+      & .dy-command-target-bar {
+        padding: .25rem 1rem !important;
+        gap: .5rem !important;
+        background: var(--chat-canvas) !important;
+        border-bottom-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
+      }
+      & .dy-chat-recipient-label { font: 420 var(--chat-detail)/1.35 var(--font-body) !important }
+      & .dy-command-target-chip {
+        padding: .1875rem .375rem !important;
+        gap: .4375rem !important;
+        border-radius: .5rem !important;
+      }
+      & .dy-command-target-avatar { border-radius: 50% !important; overflow: hidden !important }
+      & .dy-command-target-identity { gap: 0 !important }
+      & .dy-command-target-identity strong { font: 510 var(--chat-detail)/1.25 var(--font-body) !important }
+      & .dy-command-target-identity small { font: 400 var(--chat-meta)/1.25 var(--font-body) !important }
+
+      & .dy-command-idle-hint { gap: 1.625rem !important }
+      & .dy-command-idle-hint__title {
+        font: 400 clamp(1.5rem, 2vw, 1.75rem)/1.3 var(--font-body) !important;
+        letter-spacing: -.02em !important;
+      }
+      & .dy-command-message {
+        padding: .375rem 0 .875rem !important;
+        border-bottom-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
+      }
+      & .dy-command-message-header { margin: 0 0 .25rem !important; padding-inline: 0 !important; gap: .5rem !important }
+      & .dy-command-message-avatar { width: 2rem !important; height: 2rem !important }
+      & .dy-command-agent-name { font: 520 var(--chat-label)/1.3 var(--font-body) !important }
+      & .dy-command-agent-context { margin: 1px 0 0 !important; opacity: 1 }
+      & :is(.dy-command-agent-role,.dy-chat-user-time,.dy-chat-reply-time) {
+        font: 400 var(--chat-meta)/1.3 var(--font-body) !important;
+        letter-spacing: 0 !important;
+      }
+      & .dy-work-timeline:not(.dy-work-timeline--live) > .dy-work-timeline__heading {
+        font: 420 var(--chat-detail)/1.4 var(--font-body) !important;
+        min-height: 1.75rem !important;
+        padding-block: .1875rem !important;
+      }
+      & .dy-command-message-body {
+        padding-block: 0 !important;
+        color: var(--text-primary) !important;
+      }
+      & :is(.dy-chat-user-text,.dy-command-message-body,.dy-reply-markdown,.dy-reply-markdown > p,.dy-reply-markdown li) {
+        font-size: var(--chat-prose) !important;
+        font-weight: 380 !important;
+        line-height: 1.64 !important;
+        letter-spacing: 0 !important;
+      }
+      & .dy-chat-user-bubble[data-editing=false] {
+        padding: .55rem 1rem !important;
+        border: 0 !important;
+        border-radius: 1.25rem !important;
+        background: var(--chat-bubble) !important;
+        color: var(--text-primary) !important;
+      }
+      & .dy-chat-user-bubble[data-editing=false]:has(.dy-chat-user-attachments) {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        padding: 0 !important;
+        background: transparent !important;
+        & .dy-chat-user-text {
+          background: var(--chat-bubble);
+          border-radius: 1.25rem !important;
+          padding: .55rem 1rem;
+          max-width: 100%;
+        }
+      }
+      & .dy-command-composer { padding-bottom: 1rem !important }
+      & .dy-command-composer__row {
+        padding: .625rem .5rem .375rem !important;
+        gap: .3125rem !important;
+        border-radius: 1.25rem !important;
+        background: var(--surface-3) !important;
+        box-shadow: none !important;
+      }
+      & .dy-command-composer__row:focus-within {
+        border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent) !important;
+        box-shadow: 0 0 0 1px var(--focus-ring-fill) !important;
+      }
+      & .dy-command-textarea {
+        padding: .125rem .25rem !important;
+        font: 400 var(--chat-label)/1.5 var(--font-body) !important;
+      }
+      & .dy-command-textarea::placeholder { font: inherit !important }
+      & :is(.dy-chat-composer-hint, .dui-project-folder-control__compact-trigger) span {
+        font: 450 var(--chat-detail)/1.35 var(--font-body) !important;
+        letter-spacing: 0 !important;
+      }
+      & .dy-command-composer__actions { gap: .25rem !important }
+    }
+  }
+}

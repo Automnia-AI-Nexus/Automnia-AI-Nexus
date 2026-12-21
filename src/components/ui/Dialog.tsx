@@ -7,7 +7,7 @@ import { cx } from './utils'
 import './dialog.css'
 
 const focusableSelector = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
-type DialogLayer = { root: HTMLElement; panel: HTMLElement }
+type DialogLayer = { root: HTMLElement; panel: HTMLElement; titleBar: HTMLElement | null }
 const layers: DialogLayer[] = []
 const originalInert = new Map<HTMLElement, boolean>()
 let originalOverflow = ''
@@ -33,6 +33,7 @@ function syncBackground() {
     return
   }
   const allowed = [active.root, ...ownedPopovers(active)]
+  if (active.titleBar) allowed.push(active.titleBar)
   const visit = (parent: HTMLElement) => {
     for (const child of Array.from(parent.children)) {
       if (!(child instanceof HTMLElement)) continue
@@ -62,13 +63,16 @@ export function useDialogFocus({ open, rootRef, panelRef, onClose, preventClose 
     const panel = panelRef.current
     if (!open || !root || !panel) return
     const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const layer = { root, panel }
+    // Full-screen chat is a workspace. Nested dialogs still own focus exclusively.
+    const titleBar = panel.dataset.chatFullscreen === 'true'
+      ? document.querySelector<HTMLElement>('.automnia-titlebar') : null
+    const layer = { root, panel, titleBar }
     if (!layers.length) originalOverflow = document.body.style.overflow
     layers.push(layer)
     document.body.style.overflow = 'hidden'
     syncBackground()
     const isTop = () => layers.at(-1) === layer
-    const isInside = (target: Node) => panel.contains(target) || ownedPopovers(layer).some((node) => node.contains(target))
+    const isInside = (target: Node) => panel.contains(target) || titleBar?.contains(target) || ownedPopovers(layer).some((node) => node.contains(target))
     const focusables = () => Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter((node) => node.tabIndex >= 0
       && node.getClientRects().length > 0
       && node.getAttribute('aria-hidden') !== 'true'

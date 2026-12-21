@@ -4,6 +4,7 @@ import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
+import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
@@ -84,8 +85,9 @@ const Portrait = memo(function Portrait({ agent }: { agent: OpenClawAgent }) {
   </span>
 })
 
-const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing, onOpen, onAction }: {
+const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing, recent, onOpen, onAction }: {
   thread: ChatThread
+  recent?: boolean
   selected: boolean
   working: boolean
   missing: boolean
@@ -105,7 +107,8 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   return <div className="au-history-item" data-selected={selected} data-working={working}>
     <button type="button" className="au-history-link" aria-current={selected ? 'page' : undefined}
       title={title} disabled={missing} onClick={() => onOpen(thread.ids, thread)}>
-      {thread.pinned && <PushPinIcon size={12} weight="fill" aria-label="Pinned"/>}
+      {thread.pinned ? <PushPinIcon size={12} weight="fill" aria-label="Pinned"/>
+        : recent && <ChatCircleIcon className="au-recent-icon" size={16} aria-hidden="true"/>}
       {unread(thread) && <span className="au-history-unread" role="img" aria-label="Unread reply"/>}
       <span className="au-history-text">
         <span key={label} className="au-history-subject">{label}</span>
@@ -138,13 +141,7 @@ function HistoryGroup({ group, active, working, open, onAction }: {
           {members.slice(0, 2).map(agent => <Portrait key={agent.id} agent={agent}/>)}
           {!members.length && <span className="au-history-face" aria-hidden="true">{name[0]}</span>}
         </span>
-        {agent ? <span className="au-history-text au-history-identity">
-          <span className="au-history-name-line">
-            <span>{name}</span>
-            <span className="au-history-model">{model}</span>
-          </span>
-          {title && <span className="au-history-role">{title}</span>}
-        </span> : <span className="au-history-text">{name}</span>}
+        <span className="au-history-text">{name}</span>
       </button>
       {!missing.length && <button type="button" className="au-history-add" aria-label={'New chat with ' + name}
         title={'New chat with ' + name} onClick={() => open(ids)}>
@@ -332,7 +329,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {showRecents && <section className="au-recents" aria-label="Recents">
           <div className="au-history-label">Recents</div>
           {recents.slice(0, recentLimit).map(thread =>
-            <HistoryRow key={thread.id} thread={thread} selected={active === thread.id}
+            <HistoryRow key={thread.id} thread={thread} recent selected={active === thread.id}
               working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
               onOpen={open} onAction={act}/>)}
           {recents.length > recentLimit && <button type="button" className="au-history-more"
