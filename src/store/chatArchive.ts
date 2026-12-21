@@ -128,6 +128,7 @@ export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: Agent
         // prompt, the team turn identity and the tool history. Keep the full row.
         if (previous && !row.userTurnId && previous.userTurnId) return
         const saved = savedReply(row)
+        if (previous && !saved.response?.trim() && previous.response?.trim()) return
         messages.put({ ...saved, thread, activity: saved.activity ?? previous?.activity })
         runs.put(makeRunSample(row, thread, metadata.ids.length > 1))
       }
@@ -171,6 +172,7 @@ export function eraseThread(db: IDBDatabase, thread: string, extraIds: string[])
 }
 
 export function foldedText(value: string) {
+  if (typeof value !== 'string') return ''
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 }
 

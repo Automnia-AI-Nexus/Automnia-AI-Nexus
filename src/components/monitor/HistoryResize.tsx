@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
 const setting = 'automnia:chat-history-width'
-const minimum = 232
+const minimum = 224
 const maximum = 460
 
 function savedWidth() {

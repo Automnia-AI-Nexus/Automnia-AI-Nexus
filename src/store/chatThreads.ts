@@ -38,10 +38,13 @@ export function threadFor(entry: AgentResponse) {
 }
 
 export function chatTitle(prompt: string, previous?: string) {
-  const text = applyDiagnosticRedactions(prompt.slice(0, 4000))
-    .replace(/^[\s\S]*?^#*\s*my request:\s*/im, '')
+  const request = /^#*\s*my request:\s*/im.exec(prompt)
+  const content = request ? prompt.slice(request.index + request[0].length) : prompt
+  const text = applyDiagnosticRedactions(content.slice(0, 4000))
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/https?:\/\/([^\s/?#]+)\S*/gi, '$1')
+    .replace(/https?:\/\/[^\s]+/gi, value => {
+      try { return new URL(value).hostname } catch { return 'link' }
+    })
     .replace(/^[\s#>*_-]+|[*_`]{2,}/g, '')
     .replace(/^(?:(?:hey|hello|hi|please|pls|could you|can you|would you|help me|i (?:want|need) (?:you )?to|\/new)\b[,!\s]*)+/i, '')
     .replace(/\s+/g, ' ').trim().replace(/[.?!]+$/, '')
@@ -51,7 +54,8 @@ export function chatTitle(prompt: string, previous?: string) {
   // Keep the subject when the next instruction only makes sense in context.
   if (previous && previous !== 'Quick conversation' && /^(?:and |also |now )?(?:make (?:it|that|this)|do (?:that|the same)|use (?:that|the other)|change (?:it|that)|go with|try (?:it|that)|add (?:it|that)|remove (?:it|that))\b/i.test(text)) return previous
   const subject = text.split(/(?<=[.?!])\s/)[0]
-  const topic = subject.length > 68 ? subject.slice(0, 68).replace(/\s+\S*$/, '') + '…' : subject
+  const chars = Array.from(subject)
+  const topic = chars.length > 68 ? chars.slice(0, 68).join('').replace(/\s+\S*$/, '') + '…' : subject
   const title = topic === topic.toUpperCase() && topic.length > 15 ? topic.toLowerCase() : topic
   return title.charAt(0).toUpperCase() + title.slice(1)
 }

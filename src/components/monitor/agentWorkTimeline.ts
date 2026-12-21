@@ -192,13 +192,14 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
   // rendering idempotent while preserving the first occurrence's position.
   const seenEventIds = new Set<string>()
   for (const event of events) {
-    if (event.id && seenEventIds.has(event.id)) continue
-    if (event.id) seenEventIds.add(event.id)
+    const eventKey = event.runId ? JSON.stringify([event.runId, event.id]) : event.id
+    if (event.id && seenEventIds.has(eventKey)) continue
+    if (event.id) seenEventIds.add(eventKey)
     const type = event.type.toLowerCase()
     if (type === 'message.block' || type === 'message.preview' || type === 'message.reasoning') {
       const text = withoutChatTelemetry(event.label, agentName)
       const authored = event.rawSource === 'gateway.agent.preamble' || event.payload?.narrativeKind === 'commentary'
-      if (text && (authored || type === 'message.reasoning' || !isSetupStatus(text))) parts.push({ kind: type === 'message.reasoning' ? 'reasoning' : 'commentary', id: event.id, text, complete: event.payload?.phase === 'complete', truncated: event.payload?.truncated === true })
+      if (text && (authored || type === 'message.reasoning' || !isSetupStatus(text))) parts.push({ kind: type === 'message.reasoning' ? 'reasoning' : 'commentary', id: eventKey, text, complete: event.payload?.phase === 'complete', truncated: event.payload?.truncated === true })
       continue
     }
     if (!/^(tool|command|file|browser|approval)\./.test(type)) continue
@@ -242,7 +243,7 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     const action = value(payload, 'toolAction', 'action', 'operation', 'verb')
     const item: WorkItem = {
       ...(payload.summaryOnly === true && event.rawSource === 'chat.archive' ? { summaryOnly: true } : {}),
-      id: event.id, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
+      id: eventKey, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
       action: workAction(kind, type, name, action),
       target,
       description: event.label.trim(), timestamp: event.timestamp, finishedAt: finished ? event.timestamp : undefined, command,
@@ -253,7 +254,7 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     if (itemKey) byId.set(itemKey, item)
     const previous = parts.at(-1)
     if (previous?.kind === 'group' && previous.group.kind === kind) previous.group.items.push(item)
-    else parts.push({ kind: 'group', id: event.id, group: { kind, items: [item] } })
+    else parts.push({ kind: 'group', id: eventKey, group: { kind, items: [item] } })
   }
   return parts
 }

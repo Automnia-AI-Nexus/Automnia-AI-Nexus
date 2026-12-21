@@ -6,7 +6,7 @@ import {
   clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveThread, searchTranscripts,
 } from '../../store/chatArchive'
 import {
-  byRecency, combineReplies, displayTitle, formatTranscript, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
+  byRecency, combineReplies, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
 } from '../../store/conversationDirectory'
 import { useNexusStore } from '../../store/nexusStore'
 
@@ -120,10 +120,10 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       if (cache.deleting.has(id)) continue
       cache.seen.add(row)
       const previous = cache.index.get(id)
-      if (row.streaming && previous?.ids.includes(row.agentId) && previous.updated >= row.timestamp) continue
+      if (row.streaming && previous?.ids.includes(row.agentId) && timestampOrder(previous.updated, row.timestamp) >= 0) continue
       // A recovery frame may omit the user turn id. Do not let it overwrite
       // a richer archived title, date, tool timeline or team membership.
-      if (cache.completed.has(row.id) && (!row.userTurnId || row.streaming)) continue
+      if (cache.completed.has(row.id) && (!row.userTurnId || row.streaming || !row.response?.trim())) continue
       const pending = cache.pending.get(id)
       const mission = row.job && row.missionId
         ? [state.activeMission, ...state.missionHistory].find(m => m?.id === row.missionId)
@@ -166,7 +166,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     const rows = await readReplies(db, id)
     if (cache.index.get(id) === snapshot && snapshot && !cache.deleting.has(id) && rows.length < 150) {
       // Keep just a few small transcripts warm, never the whole archive.
-      const size = rows.reduce((n, row) => n + row.response.length + row.prompt.length, 0)
+      const size = rows.reduce((n, row) => n + (row.response?.length || 0) + (row.prompt?.length || 0), 0)
       if (size < 250_000) {
         cache.reads.set(id, rows)
         if (cache.reads.size > 3) cache.reads.delete(cache.reads.keys().next().value!)
@@ -286,7 +286,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
 
   const begin = useCallback((targets: string[], choice: TeamChoice | null, prompt: string) => {
     const same = rosterKey(targets) === roster
-    const id = same && active && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) && !cache.deleting.has(active)
+    const id = same && active && !cache.index.get(active)?.archived && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) && !cache.deleting.has(active)
       ? active : crypto.randomUUID()
     cache.pending.set(id, { ids: targets, choice: same ? choice : null })
     if (same) open(targets, id)

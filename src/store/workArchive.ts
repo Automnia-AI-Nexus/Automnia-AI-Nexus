@@ -31,13 +31,14 @@ export function archiveWork(events: AgentActivityEvent[] | undefined) {
   const result: AgentActivityEvent[] = []
   const calls = new Map<string, string>()
   const seen = new Set<string>()
-  let remaining = maxBytes
+  let remaining = maxBytes - 4
   // Spend the storage budget on the most recent calls first, so a long
   // sequence never drops its final failure or completion from the summary.
   for (const event of events.slice(-stepLimit).reverse()) {
     if (!allowed.test(event.type) || !Number.isFinite(Date.parse(event.timestamp))) continue
-    if (event.id && seen.has(event.id)) continue
-    if (event.id) seen.add(event.id)
+    const token = JSON.stringify([event.runId, event.id])
+    if (event.id && seen.has(token)) continue
+    if (event.id) seen.add(token)
     const payload = event.payload ?? {}
     const approval = event.type.startsWith('approval.')
     const identity = (approval && activityField(payload, 'approvalId', 'requestId')) || workCallId(payload)
@@ -67,7 +68,7 @@ export function archiveWork(events: AgentActivityEvent[] | undefined) {
         summaryOnly: true,
       },
     }
-    remaining -= JSON.stringify(item).length * 2
+    remaining -= (JSON.stringify(item).length + 1) * 2
     if (remaining < 0) break
     result.push(item)
   }
@@ -78,8 +79,9 @@ export function workRollup(events: AgentActivityEvent[]) {
   const outcomes = new Map<string, ReturnType<typeof workEventOutcome>>()
   const seen = new Set<string>()
   for (const event of events) {
-    if (!allowed.test(event.type) || (event.id && seen.has(event.id))) continue
-    if (event.id) seen.add(event.id)
+    const token = JSON.stringify([event.runId, event.id])
+    if (!allowed.test(event.type) || (event.id && seen.has(token))) continue
+    if (event.id) seen.add(token)
     const payload = event.payload || {}
     const approval = event.type.startsWith('approval.')
     const raw = (approval && activityField(payload, 'approvalId', 'requestId')) || workCallId(payload)

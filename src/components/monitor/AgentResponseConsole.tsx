@@ -24,6 +24,8 @@ import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
 import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
+import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise'
 import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -3020,14 +3022,21 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               aria-haspopup="dialog"
               variant="quiet"
               size="compact"
-              icon={<CaretLeftIcon size={21} weight="bold" aria-hidden="true" />}
+              icon={<ListIcon size={22} aria-hidden="true" />}
             />}
             <GatewayStartupIndicator active={gatewayStarting} inline />
             {compactChat && <>
               <button type="button" className="dy-compact-recipient" aria-expanded={compactPanel === 'agents'}
                 aria-controls="chat-agent-profiles" onClick={event => toggleCompactPanel('agents', event.currentTarget)}>
                 <strong>{mobileTitle}</strong>
-                <span title={streamTitle}><i data-state={clawTalkStreamHealth.state} />{composerModelAgent ? activeModelLabel + ' · ' : ''}{streamLabel[clawTalkStreamHealth.state]}</span>
+                <span title={streamTitle}>
+                  <i data-state={clawTalkStreamHealth.state} />
+                  {clawTalkStreamHealth.state === 'live' && composerModelAgent ? activeModelLabel : streamLabel[clawTalkStreamHealth.state]}
+                </span>
+              </button>
+              <button type="button" className="au-history-phone" aria-label="Open chat history" aria-haspopup="dialog"
+                onClick={() => { setCompactPanel(null); window.dispatchEvent(new Event('automnia:open-chat-history')) }}>
+                <ClockCounterClockwiseIcon size={22} weight="bold"/>
               </button>
               <button type="button" aria-label="Compose message" title="Compose message" onClick={openComposer}><NotePencilIcon size={21} weight="bold" /></button>
               <button type="button" aria-label="Chat options" title="Chat options" aria-controls="chat-tools" aria-expanded={compactPanel === 'tools'}

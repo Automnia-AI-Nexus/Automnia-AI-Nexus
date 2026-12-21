@@ -90,6 +90,19 @@ export function uniqueRuns(saved: RunSample[], live: RunSample[]) {
   for (const sample of live) {
     const previous = index.get(sample.id)
     if (previous && !isPending(previous.status) && isPending(sample.status)) continue
+    if (previous && previous.status === sample.status) {
+      index.set(sample.id, {
+        ...sample,
+        runtime: sample.runtime ?? previous.runtime,
+        firstOutput: sample.firstOutput ?? previous.firstOutput,
+        wait: sample.wait ?? previous.wait,
+        model: sample.model || previous.model,
+        route: sample.route || previous.route,
+        fallback: sample.fallback ?? previous.fallback,
+        timestamp: sample.timestamp || previous.timestamp,
+      })
+      continue
+    }
     index.set(sample.id, sample)
   }
   return [...index.values()].sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id))
@@ -173,6 +186,7 @@ export function performanceReport(input: {
   const buckets = new Map<string, RunSample[]>()
   for (const row of input.rows) {
     if (input.source !== 'all' && row.source !== input.source) continue
+    if (!Number.isFinite(row.timestamp)) continue
     if (row.timestamp < input.since && !isPending(row.status)) continue
     const existing = buckets.get(row.agentId)
     if (existing) existing.push(row)
@@ -219,7 +233,7 @@ export function bucketRuns(rows: RunSample[], from: number, now: number, count =
 
 export function prettyTime(ms: number | null) {
   if (ms == null || !Number.isFinite(ms) || ms < 0) return '—'
-  if (ms < 1000) return Math.round(ms) + ' ms'
+  if (ms < 999.5) return Math.round(ms) + ' ms'
   if (ms < 9950) return (ms / 1000).toFixed(1) + ' s'
   const seconds = Math.round(ms / 1000)
   if (seconds < 60) return seconds + ' s'

@@ -21,12 +21,17 @@ export function displayTitle(thread: ChatThread) {
   return thread.customTitle || thread.title || 'Untitled conversation'
 }
 
+export function timestampOrder(a: string, b: string) {
+  const millis = (value: string) => value === '0' ? 0 : Date.parse(value) || 0
+  return millis(a) - millis(b)
+}
+
 export function unread(thread: ChatThread) {
-  return !!thread.lastRead && thread.lastRead < thread.updated
+  return !!thread.lastRead && timestampOrder(thread.lastRead, thread.updated) < 0
 }
 
 export function byRecency(a: ChatThread, b: ChatThread) {
-  return b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id)
+  return timestampOrder(b.updated, a.updated) || a.id.localeCompare(b.id)
 }
 
 export function orderedThreads(threads: ChatThread[]) {
@@ -83,7 +88,7 @@ export function makeGroups(input: {
     if (input.filter === 'unread' && (thread.id === input.active || !unread(thread))) continue
     const group = directory(thread.ids, thread.members)
     if (search && !input.matches.has(thread.id)) {
-      const fields = [group.name, displayTitle(thread), thread.preview || '', ...group.members.map(a => a.name)]
+      const fields = [group.name, displayTitle(thread), thread.preview || '', ...group.members.map(a => a.name), ...Object.values(thread.members ?? {})]
       if (!fields.some(value => foldedText(value).includes(search))) continue
     }
     group.rows.push(thread)
@@ -109,7 +114,7 @@ export function updateDirectoryEntry(input: {
   const { previous, row, mission, pending } = input
   const ids = [...new Set([...(pending?.ids ?? previous?.ids ?? mission?.selectedAgents ?? []), row.agentId])]
   const id = threadFor(row)
-  const latest = !previous || row.timestamp >= previous.updated
+  const latest = !previous || timestampOrder(row.timestamp, previous.updated) >= 0
   const title = latest ? chatTitle(mission?.title || row.job?.name || row.prompt, previous?.title) : previous.title
   const preview = !row.streaming && latest
     ? applyDiagnosticRedactions(row.response.slice(0, 320)).replace(/[\s#*`]+/g, ' ').trim().slice(0, 140)
@@ -128,9 +133,9 @@ export function updateDirectoryEntry(input: {
     preview,
     replies,
     steps: (previous?.steps ?? 0) + steps,
-    source: row.job?.source,
+    source: latest ? row.job?.source ?? previous?.source : previous.source,
     status: latest ? statusFor(row) : previous.status,
-    choice: pending ? pending.choice : previous?.choice,
+    choice: pending && latest ? pending.choice : previous?.choice,
     lastRead: input.active ? updated : previous?.lastRead || '0',
   } satisfies ChatThread
 }
@@ -141,15 +146,17 @@ export function combineReplies(live: AgentResponse[], saved: AgentResponse[]) {
     const previous = byId.get(row.id)
     if (previous && !previous.streaming && row.streaming) continue
     if (previous?.userTurnId && !row.userTurnId) continue
+    if (previous?.response?.trim() && !row.response?.trim() && !row.streaming) continue
     byId.set(row.id, row)
   }
-  return [...byId.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+  return [...byId.values()].sort((a, b) => timestampOrder(b.timestamp, a.timestamp))
 }
 
 export function formatTranscript(thread: ChatThread, rows: AgentResponse[]) {
   const lines = ['# ' + displayTitle(thread), '']
   const sent = new Set<string>()
-  for (const row of [...rows].reverse()) {
+  // The console supplies newest first. Preserve its inverse order for tied team replies.
+  for (const row of [...rows].reverse().sort((a, b) => timestampOrder(a.timestamp, b.timestamp))) {
     const turn = row.userTurnId || row.id
     if (!sent.has(turn) && row.prompt.trim()) {
       lines.push('## You', '', row.prompt.trim(), '')
@@ -162,6 +169,6 @@ export function formatTranscript(thread: ChatThread, rows: AgentResponse[]) {
 }
 
 export function transcriptFileName(title: string) {
-  const safe = title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 75)
+  const safe = Array.from(title.replace(/\p{Cc}/gu, ' ').replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 75).join('')
   return 'Automnia - ' + (safe || 'Chat') + '.md'
 }

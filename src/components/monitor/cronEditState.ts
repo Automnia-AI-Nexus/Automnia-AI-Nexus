@@ -78,3 +78,10 @@ export function toLocalDateTimeInput(value: string): string {
   if (!Number.isFinite(date.getTime())) return ''
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
+
+/** null means start now. An empty datetime field is an unfinished selection. */
+export function validTeamStart(value: string | null, now: number) {
+  if (value === null) return true
+  const timestamp = Date.parse(value)
+  return Number.isFinite(timestamp) && timestamp > now && toLocalDateTimeInput(value) === value
+}

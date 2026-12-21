@@ -1,5 +1,5 @@
-import { readTeams } from '../../store/savedTeams'
-import { useLayoutEffect, useState } from 'react'
+import { readTeams, watchTeams } from '../../store/savedTeams'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
@@ -26,7 +26,7 @@ import { agentPortraitSrc } from '../../utils/portrait'
 import { teamModes, teamCapabilities, teamMembers, teamReadiness, type TeamChoice } from '../../store/teamChat'
 import type { AgentResponse, MissionDraft, MissionRun, OpenClawAgent } from '../../types/nexus'
 import { MDSValidator } from '../../engine/MDSValidator'
-import { toLocalDateTimeInput } from './cronEditState'
+import { toLocalDateTimeInput, validTeamStart } from './cronEditState'
 import './schedule-fields.css'
 import './chat-team.css'
 
@@ -150,7 +150,8 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   }, [])
   const roster = useNexusStore(s => s.agents)
   const defaults = useNexusStore(s => s.missionDraft)
-  const [teams] = useState(readTeams)
+  const [teams, setTeams] = useState(readTeams)
+  useEffect(() => watchTeams(() => setTeams(readTeams())), [])
   const [presetId, setPresetId] = useState('')
   const available = (ids: string[]) => roster.filter(a => ids.includes(a.id)).length === ids.length && new Set(ids).size === ids.length && ids.length >= 2
   const preset = teams.find(t => t.id === presetId)
@@ -161,9 +162,16 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const [interval, setIntervalMinutes] = useState(30)
   const [duration, setDuration] = useState(defaults.durationValue || 2)
   const [unit, setUnit] = useState(defaults.durationUnit || 'hours')
-  const [openedAt] = useState(() => Date.now())
+  const [checkedAt, checkAt] = useState(() => Date.now())
   const [startTime, setStartTime] = useState<string | null>(null)
   const startDate = startTime !== null ? new Date(startTime) : null
+  useEffect(() => {
+    if (!startTime) return
+    const remaining = Date.parse(startTime) - Date.now()
+    if (!Number.isFinite(remaining) || remaining > 2_147_483_646) return
+    const timer = window.setTimeout(() => checkAt(Date.now()), Math.max(0, remaining + 1))
+    return () => window.clearTimeout(timer)
+  }, [startTime])
   const [cycles, setCycles] = useState(3)
   const [scheduled, setScheduled] = useState(false)
   const [launched, setLaunched] = useState(false)
@@ -177,17 +185,20 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const busy = useNexusStore(s => s.busyAgentIds)
   const event = useNexusStore(s => s.missionFeed[0])
   const [order, setOrder] = useState(() => [...new Set([...(choice?.order ?? []), ...agents.map(a => a.id)])])
-  const targets = scheduled && preset ? preset.agentIds.flatMap(id => roster.find(a => a.id === id) ?? []) : agents
+  const targets = scheduled && presetId ? (preset?.agentIds ?? []).flatMap(id => roster.find(a => a.id === id) ?? []) : agents
   const members = teamMembers(targets, { mode, capability, order })
-  const issue = scheduled && preset && !available(preset.agentIds) ? 'This saved team has unavailable members. Choose another team.'
+  const issue = scheduled && presetId && !preset ? 'This team was removed. Choose another team.'
+    : scheduled && preset && !available(preset.agentIds) ? 'This saved team has unavailable members. Choose another team.'
     : targets.length < 2 ? 'Choose at least two available agents.' : teamReadiness(targets, { mode, capability, order }, busy)
   const move = (index: number, offset: -1 | 1) => {
-    const next = [...order]
+    const next = [...new Set([...order, ...members.map(member => member.id)])]
+    if (!members[index] || !members[index + offset]) return
     const from = next.indexOf(members[index].id)
     const to = next.indexOf(members[index + offset].id)
     if (from < 0 || to < 0) return
-    next[from] = order[to]
-    next[to] = order[from]
+    const swap = next[from]
+    next[from] = next[to]
+    next[to] = swap
     setOrder(next)
   }
   const description = objective.trim()
@@ -200,7 +211,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const invalid = (n: number, max: number) => !Number.isInteger(n) || n < 1 || n > max
   const scheduleError = scheduled && (files ? 'Scheduled runs accept text only. Remove the attachments or run in chat.'
     : description.length > 2000 ? 'Shorten the objective to 2,000 characters.'
-    : startDate && (toLocalDateTimeInput(startTime ?? '') !== startTime || startDate.getTime() <= openedAt) ? 'Choose a valid future local time.'
+    : !validTeamStart(startTime, checkedAt) ? 'Choose a valid future local time.'
     : members.length > 8 ? 'Choose up to eight agents.'
     : timing !== 'instant' && invalid(interval, 1440) ? 'Choose an interval of 1–1,440 minutes.'
     : timing === 'timed' && invalid(duration, 52) ? 'Choose a duration from 1 to 52.'
@@ -224,9 +235,16 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
     change({ mode: next, capability, order })
     close()
   }
-  const submit = () => {
+  const submit = (submittedAt: number) => {
     if (!scheduled || !canChoose || !description || issue || scheduleError) return
-    useNexusStore.getState().deployMission({ ids: members.map(a => a.id), draft, cadence: interval * 60, firstRunAt: startDate?.toISOString(), cycles: timing === 'continuous' ? cycles : undefined })
+    if (!validTeamStart(startTime, submittedAt)) { checkAt(submittedAt); return }
+    const current = useNexusStore.getState()
+    if (preset && !readTeams().some(t => t.id === preset.id && JSON.stringify(t.agentIds) === JSON.stringify(preset.agentIds))) {
+      setTeams(readTeams())
+      return
+    }
+    if (current.missionLaunchPending || current.activeMission?.status === 'running') return
+    current.deployMission({ ids: members.map(a => a.id), draft, cadence: timing === 'instant' ? 1800 : interval * 60, firstRunAt: startDate?.toISOString(), cycles: timing === 'continuous' ? cycles : undefined })
     setHistoryId('')
     setLaunched(true)
     setScheduled(false)
@@ -349,7 +367,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
           {(startTime !== null || timing !== 'instant') && <p>Keep Automnia open for scheduled runs.</p>}
           <div className="au-team-submit">
             <small>{turns} {turns === 1 ? 'turn' : 'turns'}{timing !== 'instant' && ' per round'}</small>
-            <Button size="compact" variant="primary" disabled={!description || !!issue || !!scheduleError} onClick={submit}
+            <Button size="compact" variant="primary" disabled={!description || !!issue || !!scheduleError} onClick={() => submit(Date.now())}
               trailingIcon={<ArrowRightIcon size={15}/>}>{startTime !== null ? 'Schedule' : 'Start now'}</Button>
           </div>
         </>}

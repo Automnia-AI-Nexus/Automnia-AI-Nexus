@@ -955,7 +955,7 @@ const MonitorPerformancePanel = memo(function MonitorPerformancePanel() {
         </div>
       )}
       <div>
-        <Button variant="secondary" size="compact" aria-expanded={reportsOpen} aria-controls={reportsOpen ? reportsId : undefined} onClick={() => setReportsOpen((open) => !open)}>
+        <Button className="au-reports-toggle" variant="secondary" size="compact" aria-expanded={reportsOpen} aria-controls={reportsOpen ? reportsId : undefined} onClick={() => setReportsOpen((open) => !open)}>
           {reportsOpen ? 'Hide mission reports' : 'View mission reports'}
         </Button>
       </div>

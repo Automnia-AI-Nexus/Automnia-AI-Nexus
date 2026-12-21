@@ -7,7 +7,7 @@
 }
 .au-chat-page { flex-direction: column }
 .au-history {
-  --history-width: var(--chat-rail-size, clamp(258px, 18vw, 320px));
+  --history-width: var(--chat-rail-size, clamp(14rem, 18vw, 20rem));
   --history-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
   width: var(--history-width);
   display: flex;
@@ -67,16 +67,16 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-histor
 .au-history input { margin: 4px; padding: 6px 9px; border-radius: 8px; background: var(--surface-2); color: inherit; min-width: 0 }
 .au-history .au-history-toggle { display: none !important }
 .au-history .au-history-shade { display: none !important }
-@media (min-width:1051px) {
+@media (min-width:65.626rem) {
   .au-history[data-collapsed=true] { width: 38px; border: none; padding: 8px 2px }
   .au-history[data-collapsed=true] aside { display: none }
   .au-history[data-collapsed=true] .au-history-toggle { display: flex !important }
   /* Keep the existing centered reading column when the left gutter can hold the rail. */
   .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-page {
-    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(258px,18vw,320px))), var(--chat-rail-size, clamp(258px,18vw,320px)));
+    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(14rem,18vw,20rem))), var(--chat-rail-size, clamp(14rem,18vw,20rem)));
   }
 }
-@media (max-width:1050px) {
+@media (max-width:65.625rem) {
   .au-history { width: 0; border: 0; z-index: 12 }
   .au-history aside { display: none }
   .au-history .au-history-toggle {

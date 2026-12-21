@@ -58,7 +58,7 @@ function useSavedRuns(account: string, generation: number) {
 }
 
 function sameSample(a: RunSample, b: RunSample) {
-  return a.id === b.id && a.status === b.status && a.timestamp === b.timestamp
+  return a.id === b.id && a.agentId === b.agentId && a.status === b.status && a.timestamp === b.timestamp
     && a.model === b.model && a.runtime === b.runtime && a.firstOutput === b.firstOutput
     && a.wait === b.wait && a.failure === b.failure && a.route === b.route
     && a.source === b.source && a.fallback === b.fallback && a.thread === b.thread
@@ -120,7 +120,7 @@ export function usePerformanceData(days: number) {
       document.removeEventListener('visibilitychange', update)
     }
   }, [])
-  const rows = useMemo(() => {
+  const merged = useMemo(() => {
     // A team member may have fallen out of the live 80-row window. Prefer
     // archived membership over inferring a solo chat from the remaining row.
     const previous = new Map(saved.rows.map(row => [row.id, row]))
@@ -131,11 +131,14 @@ export function usePerformanceData(days: number) {
       }
       return row
     })
+    return uniqueRuns(saved.rows, samples)
+  }, [saved.rows, live])
+  const rows = useMemo(() => {
     // Ignore corrupt dates and clocks far in the future. One bad timestamp
     // must not shift the entire chart out of the current reporting period.
     const upper = now + 60_000
-    return uniqueRuns(saved.rows, samples).filter(row => row.timestamp <= upper)
-  }, [saved.rows, live, now])
+    return merged.filter(row => row.timestamp <= upper)
+  }, [merged, now])
   const end = Math.max(now, rows[0]?.timestamp || 0)
   const since = Math.max(cutoff + 1, end - day * days)
   return {

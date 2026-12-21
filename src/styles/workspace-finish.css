@@ -1,0 +1,539 @@
+/* Shared finishes for legacy workspaces. The layer keeps component geometry
+   independent of the older full-screen and panel-specific theme selectors. */
+.au-credit-label { display: none }
+
+@layer workspace-finish {
+  html.dui-cohesive-ui {
+    --au-edge: color-mix(in srgb, var(--text-primary) 10%, transparent);
+    --au-wash: color-mix(in srgb, var(--accent-primary) 9%, transparent);
+    --au-highlight: color-mix(in srgb, var(--accent-primary) 29%, transparent);
+    --au-soft: color-mix(in srgb, var(--surface-1) 55%, var(--surface-0));
+  }
+
+  .dy-human-rail {
+    background: var(--surface-rail) !important;
+    border-right: 1px solid var(--au-edge) !important;
+  }
+
+  #nexus-navigation .dy-human-nav button {
+    border-radius: .75rem !important;
+    color: var(--text-muted) !important;
+    box-shadow: none !important;
+  }
+  #nexus-navigation .dy-human-nav button:is(:hover,:focus-visible) {
+    background: var(--surface-hover) !important;
+    color: var(--text-primary) !important;
+  }
+  #nexus-navigation .dy-human-nav button[aria-current=page] {
+    background: var(--au-wash) !important;
+    color: var(--accent-primary-hover) !important;
+    box-shadow: inset 0 0 0 1px var(--au-highlight) !important;
+  }
+  #nexus-navigation :is(.dy-human-nav-icon,.dy-human-nav-icon-img) {
+    box-shadow: none !important;
+    filter: none !important;
+  }
+  #nexus-navigation .dy-human-nav-icon { background: transparent !important }
+  .dy-human-rail .au-credit-ring {
+    color: var(--accent-primary) !important;
+    border-radius: 1rem !important;
+  }
+
+  .dy-workspace-context .dy-status-chip {
+    font-variant-numeric: tabular-nums;
+    font-size: .75rem !important;
+    letter-spacing: 0 !important;
+  }
+  .dy-workspace-context .dy-status-label { color: var(--text-muted) !important }
+  .dy-workspace-context .dy-workspace-context__heading { letter-spacing: -.025em !important }
+  .dy-workspace-context .dy-workspace-context__state { color: var(--text-secondary) }
+  :is(.dy-human-rail,.dy-workspace-context,.au-performance,.dui-settings-panel,.dy-monitor-tabbar,.team-presets)
+  :is(button,summary,select,a):focus-visible {
+    outline: 2px solid var(--focus-ring) !important;
+    outline-offset: -2px !important;
+  }
+
+  /* Conversation reading and writing surfaces */
+  .dy-command-console {
+    & .dy-command-console__header { border-bottom-color: var(--au-edge) !important }
+    & .dy-command-console__action-stack button:not(.dy-command-send) { border-radius: .55rem !important }
+    & .dy-command-console__action:enabled:is(:hover,:focus-visible) { background-color: var(--surface-hover) !important }
+    & .dy-command-console__clear:enabled:is(:hover,:focus-visible) {
+      color: var(--accent-red) !important;
+      background: color-mix(in srgb, var(--accent-red) 10%, transparent) !important;
+    }
+    & .dy-chat-profiles {
+      background: var(--au-soft) !important;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-default) transparent;
+      scroll-padding-inline: 1rem;
+    }
+    & .dy-chat-profile {
+      border-radius: .8rem !important;
+      padding-inline: .5rem .75rem !important;
+      gap: .52rem !important;
+    }
+    & .dy-chat-profile[aria-pressed=true] {
+      background: var(--au-wash) !important;
+      box-shadow: inset 0 0 0 1px var(--au-highlight) !important;
+    }
+    & .dy-chat-profile__name { font-size: .8rem !important; font-weight: 500 !important }
+    & .dy-command-target-bar { background: var(--surface-0) !important; border-color: var(--au-edge) !important }
+    & .dy-command-target-chip { border-radius: .65rem !important; background: var(--surface-1) !important }
+    & :is(.dy-command-message-avatar,.dy-chat-user-avatar,.dy-command-target-chip img) {
+      border-radius: 50% !important;
+      clip-path: circle(50%);
+      box-shadow: none !important;
+    }
+    & .dy-chat-user-avatar { background: var(--surface-2) !important; color: var(--text-secondary) !important }
+    & .dy-chat-day time { color: var(--text-muted) !important; font-weight: 450 !important; font-size: .76rem !important }
+    & .dy-chat-user-bubble:not([data-editing=true]) {
+      border-radius: 1.1rem 1.1rem .35rem 1.1rem !important;
+      background: color-mix(in srgb, var(--surface-0) 86%, var(--accent-primary)) !important;
+      box-shadow: none !important;
+    }
+    & .dy-chat-user-text { font-weight: 450 !important; line-height: 1.55 !important; overflow-wrap: anywhere }
+    & .dy-command-agent-name { font-weight: 600 !important; letter-spacing: -.012em !important }
+    & .dy-command-agent-role { color: var(--text-muted) !important; font-size: .78rem !important }
+    & .dy-chat-reply-time, & .dy-chat-user-time {
+      font-size: .72rem !important;
+      color: var(--text-muted) !important;
+      font-variant-numeric: tabular-nums;
+    }
+    & .dy-work-timeline__heading {
+      color: var(--text-secondary) !important;
+      border-radius: .55rem !important;
+      min-height: 2rem !important;
+    }
+    & .dy-work-timeline__heading:hover { background: var(--surface-hover) !important }
+    & .dy-work-timeline__count { font-variant-numeric: tabular-nums; color: var(--text-muted) !important }
+    & .dy-command-composer__row {
+      background: var(--surface-field) !important;
+      border-color: var(--border-default) !important;
+      border-radius: 1.28rem !important;
+      box-shadow: 0 .28rem 1.45rem #0002 !important;
+    }
+    & .dy-command-composer__row:focus-within {
+      border-color: color-mix(in srgb, var(--accent-primary) 52%, transparent) !important;
+      box-shadow: 0 0 0 2px var(--focus-ring-fill) !important;
+    }
+    & .dy-command-textarea { line-height: 1.5 !important; font-weight: 400 !important; caret-color: var(--accent-primary) }
+    & .dy-command-textarea::placeholder { color: var(--text-muted) !important; opacity: 1 !important }
+    & .dy-command-send:enabled {
+      border-radius: 50% !important;
+      background: var(--accent-primary) !important;
+      color: var(--accent-primary-ink) !important;
+    }
+    & .dy-command-send:enabled svg { color: inherit !important }
+    & .au-history-item { border-radius: .66rem !important }
+    & .au-history-item[data-selected=true]::before { border-radius: 1rem !important }
+    & .au-history-subject { font-weight: 480 !important }
+    & .au-history-preview { font-weight: 400 !important }
+    & .au-history-label { letter-spacing: .065em !important; text-transform: uppercase !important }
+    & .au-history-notice { border-bottom: 1px solid var(--au-edge) !important; color: var(--text-secondary) !important }
+  }
+
+  /* Registry and saved team controls */
+  .dy-agents-workspace {
+    & .agent-registry-pager-count {
+      font-size: .76rem !important;
+      letter-spacing: .015em !important;
+      text-transform: none !important;
+      color: var(--text-secondary) !important;
+      font-variant-numeric: tabular-nums;
+    }
+    & :is(.agent-registry-pager-btn,.agent-registry-pager-count,.active-party-action,.registry-filter-toggle) {
+      border: 1px solid var(--au-edge) !important;
+      background: var(--surface-1) !important;
+      border-radius: .52rem !important;
+      box-shadow: none !important;
+    }
+    & [data-agent-filter-search] input { border-radius: .72rem !important; border-color: var(--au-edge) !important }
+    & [data-agent-view-switch] button { letter-spacing: 0 !important; text-transform: none !important }
+    & [data-agent-card=true] { border-radius: .92rem !important; overflow-wrap: anywhere }
+    & .agent-card-role { color: var(--text-secondary) !important; font-weight: 450 !important }
+    & .party-slot-empty { border-radius: .75rem !important; color: var(--text-muted) !important }
+  }
+
+  .team-presets__identity { min-width: 0; overflow-wrap: anywhere }
+  .team-presets__identity small { line-height: 1.45 !important; color: var(--text-muted) !important }
+  .team-presets__row { border-color: var(--au-edge) !important; align-items: center }
+  .team-presets__row button:last-child:hover { color: var(--accent-red) !important }
+
+  /* Missions */
+  .dui-mission-wrap {
+    background: var(--surface-0) !important;
+    & .dui-missions-page-head { border-color: var(--au-edge) !important; padding-block: .7rem !important }
+    & .dui-missions-page-head h2 { letter-spacing: -.025em !important }
+    & .dui-missions-page-status { border-radius: 1.5rem !important; background: var(--surface-1) !important }
+    & .dui-card {
+      border-radius: .95rem !important;
+      border-color: var(--au-edge) !important;
+      background: var(--au-soft) !important;
+      box-shadow: none !important;
+    }
+    & :is(.dui-template-tile,.dui-option) {
+      border-radius: .75rem !important;
+      border-color: var(--au-edge) !important;
+      background: var(--surface-0) !important;
+      box-shadow: none !important;
+    }
+    & :is(.dui-template-tile,.dui-option):hover { border-color: var(--border-strong) !important }
+    & :is(.dui-template-tile.is-active,.dui-option[aria-pressed=true]) {
+      border-color: var(--au-highlight) !important;
+      background: var(--au-wash) !important;
+      box-shadow: inset 0 0 0 1px var(--au-highlight) !important;
+    }
+    & .dui-control { background: var(--surface-field) !important; border-radius: .6rem !important; border-color: var(--au-edge) !important }
+    & .dui-control:focus-visible { outline: 2px solid var(--focus-ring) !important }
+    & .dui-readiness-checklist { line-height: 1.65; padding-left: 0 }
+    & .dui-readiness-checklist button { color: var(--accent-primary) !important; text-decoration-thickness: 1px; text-underline-offset: .2em }
+    & .dui-stat-grid { font-variant-numeric: tabular-nums; border-radius: .72rem !important }
+    & .dui-mission-deploy-button { border-radius: .68rem !important }
+  }
+
+  /* Monitor and reports */
+  .dy-monitor-tabs {
+    background: var(--surface-0) !important;
+    border-color: var(--au-edge) !important;
+    & .dy-monitor-tab-list { border-radius: .8rem !important; background: var(--surface-rail) !important; padding: .25rem !important }
+    & [role=tab] {
+      background: transparent !important;
+      border: none !important;
+      font-size: .8rem !important;
+      border-radius: .6rem !important;
+      letter-spacing: 0 !important;
+      text-transform: none !important;
+      color: var(--text-muted) !important;
+    }
+    & [role=tab][aria-selected=true] { color: var(--accent-primary-hover) !important; background: var(--surface-2) !important }
+    & .dy-monitor-tools {
+      display: flex !important;
+      border: none !important;
+      gap: .24rem !important;
+      width: auto !important;
+      max-width: 100% !important;
+      flex-wrap: wrap !important;
+    }
+    & .dy-monitor-tools .dy-monitor-tool-button {
+      flex: none !important;
+      width: max-content !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      padding-inline: .7rem !important;
+      font-size: .76rem !important;
+      border-radius: .55rem !important;
+      font-weight: 500 !important;
+    }
+    & .dy-monitor-tools .dui-button__label { max-width: none !important; overflow: visible !important }
+  }
+  :is(.au-performance-header, .au-performance-filters, .dui-user-profile-picture__actions) button,
+  .au-reports-toggle {
+    border-radius: .6rem !important;
+    padding-inline: .85rem !important;
+    min-height: 2.3rem !important;
+    border: 1px solid var(--border-default) !important;
+    font-size: .82rem !important;
+    font-weight: 500 !important;
+    background: var(--surface-1) !important;
+    color: var(--text-primary) !important;
+    &:enabled:hover { background: var(--surface-hover) !important }
+  }
+  .au-performance {
+    & .au-performance-search input { padding-left: 2rem !important }
+    & :is(.au-performance-metrics,.au-performance-chart,.au-performance-list) {
+      border-radius: .92rem !important;
+      border-color: var(--au-edge) !important;
+      background: var(--au-soft) !important;
+    }
+    & :is(.au-performance-metrics,.au-performance-list) { overflow: clip }
+    & .au-performance-metrics dd:not(.au-performance-caption) { letter-spacing: -.03em !important; font-variant-numeric: tabular-nums }
+    & :is(.au-performance-filters,.au-performance-header) :is(input,select) {
+      min-height: 2.3rem !important;
+      background: var(--surface-field) !important;
+      border-radius: .58rem !important;
+      border-color: var(--au-edge) !important;
+      font-size: .82rem !important;
+    }
+    & .au-agent-performance[open] summary { background: var(--au-wash) !important }
+    & .au-agent-breakdown li { line-height: 1.5 !important }
+    & .au-performance-columns { background: var(--surface-2) !important }
+    & .au-performance-help summary { color: var(--text-secondary) !important; padding: .45rem 0 !important }
+  }
+  .dy-plugins-panel--compact {
+    & .dy-plugin-row { border-radius: .8rem !important; background: var(--au-soft) !important; border-color: var(--au-edge) !important }
+    & .dy-plugin-card-icon { border-radius: .63rem !important }
+    & .dy-plugin-card-description { color: var(--text-muted) !important; line-height: 1.5 !important }
+  }
+
+  /* Settings */
+  .dui-settings-panel {
+    background: var(--surface-0) !important;
+    border-radius: 1rem !important;
+    border: 1px solid var(--au-edge) !important;
+    & .dui-settings-topbar { background: var(--au-soft) !important; border-bottom-color: var(--au-edge) !important }
+    & .dui-settings-search {
+      border: 1px solid var(--border-default) !important;
+      border-radius: .7rem !important;
+      background: var(--surface-field) !important;
+      overflow: hidden;
+    }
+    & .dui-settings-search:focus-within { border-color: var(--accent-primary) !important }
+    & .dui-settings-search input {
+      flex: 1;
+      width: 100% !important;
+      max-width: none !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: transparent !important;
+    }
+    & .dui-settings-nav { background: var(--surface-rail) !important; border-color: var(--au-edge) !important }
+    & .dui-settings-nav button {
+      font-weight: 480 !important;
+      border-radius: .6rem !important;
+      border: 1px solid transparent !important;
+    }
+    & .dui-settings-nav button[aria-current=page] {
+      background: var(--au-wash) !important;
+      border-color: var(--au-highlight) !important;
+      color: var(--accent-primary-hover) !important;
+    }
+    & .dui-settings-section__icon { border-radius: .68rem !important; background: var(--au-wash) !important; color: var(--accent-primary) !important }
+    & .dui-settings-card { background: var(--au-soft) !important; border-color: var(--au-edge) !important; border-radius: .95rem !important }
+    & .dui-settings-card__head { border-color: var(--au-edge) !important }
+    & .dui-settings-field { border-color: var(--au-edge) !important }
+    & .dui-settings-field :is(input[type=text],input[type=number],select,textarea) {
+      border-radius: .62rem !important;
+      background: var(--surface-field) !important;
+      border-color: var(--au-edge) !important;
+    }
+    & .dui-user-profile-picture {
+      border: none !important;
+      padding: 0 !important;
+      background: transparent !important;
+    }
+    & .dui-user-profile-picture__preview {
+      border-radius: 50% !important;
+      clip-path: circle(50%);
+      background: var(--au-wash) !important;
+      color: var(--accent-primary-hover) !important;
+    }
+    & .dui-user-profile-picture__content small { line-height: 1.45 !important }
+    & .dui-user-profile-picture__actions { flex-wrap: wrap !important }
+    & .dui-settings-voice-mode button { border-radius: .76rem !important; text-align: left !important }
+    & .dui-settings-voice-mode small { color: var(--text-muted) !important; font-weight: 400 !important }
+    & input[type=range] { accent-color: var(--accent-primary) }
+  }
+}
+
+/* Use the same breakpoint as useCompactChatLayout. */
+@media (max-width: 45rem) {
+  @layer workspace-finish {
+    .app-bg[data-compact-chat=true] > #automnia-main {
+      width: 100% !important;
+      margin-inline: 0 !important;
+      max-width: 100% !important;
+      padding-top: env(safe-area-inset-top) !important;
+    }
+    .app-bg[data-compact-chat=true] #nexus-navigation {
+      width: min(19rem, 85vw) !important;
+      align-items: stretch !important;
+      padding: max(.75rem, env(safe-area-inset-top)) .85rem max(.85rem, env(safe-area-inset-bottom)) !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      border-radius: 0 1.2rem 1.2rem 0 !important;
+      & .dy-compact-navigation-close {
+        display: flex !important;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 600;
+        font-size: 1.12rem !important;
+        color: var(--text-primary) !important;
+        padding-inline: .8rem !important;
+        margin-bottom: .85rem;
+      }
+      & :is(.dy-human-rail-navigation,.dy-human-nav,.dy-human-rail-bottom) {
+        width: 100% !important;
+        align-items: stretch !important;
+        flex-shrink: 0;
+      }
+      & .dy-human-nav, & .dy-human-rail-navigation, & .dy-human-rail-bottom {
+        display: flex !important;
+        flex-direction: column !important;
+        max-width: none !important;
+        margin-inline: 0 !important;
+        padding-inline: 0 !important;
+      }
+      & .dy-human-nav button, & .au-credit-ring {
+        max-width: none !important;
+        margin-inline: 0 !important;
+        flex: none !important;
+        display: flex !important;
+        width: 100% !important;
+        min-height: 3.1rem !important;
+        justify-content: flex-start !important;
+        align-items: center !important;
+        gap: 1rem !important;
+        padding-inline: .85rem !important;
+      }
+      & .dy-human-nav-icon { width: 1.5rem !important; flex: none }
+      & .dy-human-nav button > .dui-button__label,
+      & .dy-human-nav-copy, & .dy-human-nav-copy strong, & .au-credit-label {
+        transform: none !important;
+        max-width: none !important;
+        clip: auto !important;
+        overflow: visible !important;
+        line-height: 1.4 !important;
+        text-align: left !important;
+        margin: 0 !important;
+        text-transform: none !important;
+        letter-spacing: 0 !important;
+        display: block !important;
+        font-size: .95rem !important;
+        font-weight: 500 !important;
+        position: static !important;
+        opacity: 1 !important;
+        color: inherit !important;
+        visibility: visible !important;
+        width: auto !important;
+        height: auto !important;
+        clip-path: none !important;
+      }
+      & .dy-human-nav-copy span { display: none !important }
+      & .au-credit-ring { margin-top: auto; flex-shrink: 0 }
+      & .au-credit-label { font-variant-numeric: tabular-nums }
+    }
+    .dy-compact-navigation-backdrop { background: #080c10a3 !important }
+    .dy-workspace-context {
+      justify-content: flex-start !important;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: .25rem !important;
+      padding: .5rem .65rem !important;
+      & .dy-workspace-context__copy {
+        display: flex !important;
+        align-items: center;
+        gap: .44rem;
+        justify-content: start !important;
+        margin-inline: 0 !important;
+        width: 100% !important;
+      }
+      & .au-workspace-menu {
+        display: grid;
+        place-items: center;
+        width: 2.65rem;
+        height: 2.65rem;
+        border: none !important;
+        background: transparent !important;
+        color: var(--text-primary) !important;
+      }
+      & .dy-workspace-context__heading { font-size: 1.05rem !important }
+      & .dy-workspace-context__meta { gap: .45rem !important; flex-wrap: wrap; padding-inline: .4rem !important }
+      & .dy-status-grid { gap: .55rem !important }
+      & .dy-status-chip { font-size: .72rem !important }
+    }
+    .dy-command-console[data-compact-panel] {
+      & .dy-command-console__header { padding: .6rem .36rem !important; background: var(--au-soft) !important }
+      & .dy-command-console__title-row { gap: 0 !important }
+      & .dy-command-console__title-row > button:not(.dy-compact-recipient) {
+        width: 2.65rem !important;
+        min-height: 2.75rem !important;
+      }
+      & .dy-compact-recipient { text-align: left; padding: 0 .22rem !important }
+      & .dy-compact-recipient strong { letter-spacing: -.02em !important; font-weight: 600 !important }
+      & .dy-compact-recipient span { font-size: .75rem !important; color: var(--text-muted) !important }
+      & .dy-command-console__action-stack {
+        max-height: 38dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: .6rem .45rem .2rem;
+        border-top: 1px solid var(--au-edge);
+      }
+      & .dy-command-console__meta { row-gap: .45rem !important }
+      & .dy-command-console__meta :is(.dy-command-console__action,.dy-command-console__clear) {
+        min-width: 2.55rem !important;
+        min-height: 2.55rem !important;
+      }
+      & .dy-command-messages { padding-top: .8rem !important; scroll-padding-bottom: 1rem }
+      & .dy-chat-user-text { font-size: .95rem !important }
+      & .dy-chat-user-avatar { width: 1.8rem !important; height: 1.8rem !important }
+      & .dy-work-timeline__heading { min-height: 2.6rem !important }
+      & .dy-command-composer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)) !important }
+      & .dy-command-composer__row { border-radius: 1.6rem !important; padding-block: .38rem !important }
+      & .dy-command-textarea { font-size: 1rem !important }
+      & .dy-command-textarea::placeholder { font-size: .88rem !important }
+      & .dy-command-send, & .dy-compact-talk { min-height: 2.35rem !important; min-width: 2.35rem !important }
+      & .au-history[data-drawer=true] aside { border-radius: 0 1.2rem 1.2rem 0 !important }
+      & .au-history[data-drawer=true] .au-history-shade { background: #0007 !important }
+      & .au-history-notice { font-size: .84rem !important; padding-block: .7rem !important }
+    }
+    .dui-mission-wrap {
+      & .dui-missions-page-head { gap: .6rem !important }
+      & .dui-missions-page-head > div:first-child { display: none !important }
+      & .dui-missions-page-actions { width: 100% !important; justify-content: space-between !important }
+      & .dui-missions-page-actions button { min-height: 2.6rem !important; font-size: .87rem !important }
+      & .dui-section-head { flex-wrap: wrap !important; gap: .4rem !important }
+      & .dui-section-head > div:first-child { flex-basis: 100% !important }
+      & .dui-section-head :is(h2,h3) { white-space: normal !important; overflow: visible !important; line-height: 1.24 !important }
+      & .dui-template-card .dui-section-head > div:last-child { justify-content: space-between; flex: 1 }
+      & .dui-card { padding: 1rem !important }
+      & .dui-control { min-height: 2.75rem !important; font-size: 1rem !important }
+      & .dui-template-strip, & .dui-segment-grid { gap: .55rem !important }
+      & .dui-template-tile, & .dui-option { min-height: 4.5rem !important; padding: .7rem !important }
+    }
+    .dy-monitor-tabs {
+      padding: .55rem !important;
+      & .dy-monitor-tabbar { display: grid !important; grid-template-columns: minmax(0,1fr) !important; gap: .5rem }
+      & .dy-monitor-tab-list { width: 100% !important; display: flex !important; overflow-x: auto !important }
+      & [role=tab] { min-height: 2.6rem !important; padding-inline: .45rem !important; flex: 1 0 auto !important }
+      & .dy-monitor-tools { display: flex !important; flex-wrap: wrap; justify-content: space-between !important }
+      & .dy-monitor-tools .dy-monitor-tool-button { min-height: 2.5rem !important; padding-inline: .4rem !important }
+    }
+    .au-performance {
+      & .au-performance-filters :is(select,input), & .au-performance-header select { min-height: 2.75rem !important; width: 100% !important }
+      & .au-performance-header label { flex: 1 1 100%; display: grid; grid-template-columns: auto 1fr }
+      & .au-performance-header button { min-height: 2.5rem !important }
+      & .au-performance-filters { display: grid !important; grid-template-columns: repeat(2,minmax(0,1fr)) !important }
+      & .au-performance-search { grid-column: 1 / -1 }
+      & .au-performance-search input { font-size: 1rem !important }
+      & .au-performance-filters select { padding-inline: .45rem !important }
+      & .au-performance-filters select:last-child { grid-column: 1 / -1 }
+      & .au-performance-header h2 { font-size: 1.05rem !important }
+      & .au-agent-breakdown li { row-gap: .45rem; padding-block: .8rem }
+      & .au-performance-chart { padding: .85rem !important }
+      & .au-performance-axis { font-size: .72rem !important; line-height: 1.4 }
+    }
+    .dui-settings-panel {
+      border: none !important;
+      background: transparent !important;
+      & .dui-settings-topbar {
+        display: flex !important;
+        flex-flow: row nowrap !important;
+        gap: .55rem !important;
+        padding: .6rem !important;
+        align-items: center;
+        border-radius: .85rem !important;
+      }
+      & .dui-settings-topbar > div:first-child { display: none !important }
+      & .dui-settings-compact-nav { flex: 0 1 41% !important; min-width: 0 !important; width: 41% !important; padding-inline: .55rem !important; background: var(--surface-field) !important }
+      & .dui-settings-search { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; height: 2.72rem !important; padding-inline: .5rem !important }
+      & .dui-settings-compact-nav, & .dui-settings-search input {
+        font-size: .88rem !important;
+        min-height: 2.72rem !important;
+        border-radius: .7rem !important;
+      }
+      & .dui-settings-search input { min-width: 0 !important; padding-inline: 0 !important; font-size: 1rem !important }
+      & .dui-settings-search input::placeholder { font-size: .82rem !important }
+      & .dui-settings-section__head { padding: .75rem .2rem !important }
+      & .dui-settings-field :is(select,input[type=text],textarea) { min-height: 2.8rem !important; max-width: 100% !important }
+      & .dui-settings-voice-mode { display: grid !important; grid-template-columns: 1fr !important; gap: .55rem !important; width: 100% !important }
+      & .dui-settings-voice-mode button { padding: .78rem !important; min-height: 3.9rem !important; width: 100% !important }
+      & .dui-settings-card__head p, & .dui-settings-field small { line-height: 1.5 !important }
+    }
+    .agent-registry-pager-btn, .registry-filter-toggle, .active-party-action { min-height: 2.55rem !important }
+    .team-presets__row { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: .55rem }
+    .team-presets__identity { grid-column: 1 / -1 }
+    .team-presets__row button { min-height: 2.65rem !important }
+    .au-conversation-dialog button { min-height: 2.75rem !important }
+  }
+}

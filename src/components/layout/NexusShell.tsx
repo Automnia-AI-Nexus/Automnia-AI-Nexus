@@ -6,6 +6,7 @@ import { NavigationTooltip } from './NavigationTooltip'
 import { GatewayStartupIndicator } from './GatewayStartupIndicator'
 import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
 import { useDialogFocus } from '../ui/Dialog'
+import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { beginMigrationNotice } from './migrationNotice'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -198,11 +199,13 @@ export function NexusShell() {
   const navigationPanelRef = useRef<HTMLElement>(null)
   const closeCompactNavigation = useCallback(() => setCompactNavigationOpen(false), [])
   useEffect(() => {
-    window.addEventListener('resize', closeCompactNavigation)
-    return () => window.removeEventListener('resize', closeCompactNavigation)
+    // Visual viewport changes (keyboard, address bar) must not dismiss navigation.
+    const breakpoint = window.matchMedia('(max-width: 45rem)')
+    breakpoint.addEventListener('change', closeCompactNavigation)
+    return () => breakpoint.removeEventListener('change', closeCompactNavigation)
   }, [closeCompactNavigation])
   useDialogFocus({
-    open: compactChat && compactNavigationOpen,
+    open: compactChatLayout && compactNavigationOpen,
     rootRef: navigationLayerRef,
     panelRef: navigationPanelRef,
     onClose: closeCompactNavigation,
@@ -597,7 +600,7 @@ export function NexusShell() {
     return () => window.removeEventListener('automnia:console-ready', focusConsole)
   }, [focusCommandConsole, tab])
   return (
-    <div data-compact-chat={compactChat ? 'true' : 'false'} data-compact-navigation={compactNavigationOpen ? 'open' : 'closed'} className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
+    <div data-compact-chat={compactChatLayout ? 'true' : 'false'} data-compact-navigation={compactNavigationOpen ? 'open' : 'closed'} className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
       <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', overflow: 'hidden' }}>
         <defs><filter id="automnia-generated-icon-ink" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
           <feComponentTransfer result="shape"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 1" /></feComponentTransfer>
@@ -610,18 +613,18 @@ export function NexusShell() {
       <a className="dy-skip-link" href="#automnia-main">Skip to workspace</a>
 
       <div ref={navigationLayerRef} className="dy-navigation-layer">
-      {compactChat && compactNavigationOpen && <button type="button" className="dy-compact-navigation-backdrop" aria-label="Close navigation" tabIndex={-1} onClick={closeCompactNavigation} />}
+      {compactChatLayout && compactNavigationOpen && <button type="button" className="dy-compact-navigation-backdrop" aria-label="Close navigation" tabIndex={-1} onClick={closeCompactNavigation} />}
       <aside
         id="nexus-navigation"
         ref={navigationPanelRef}
         className="dy-human-rail fixed z-40 flex flex-col overflow-hidden"
         aria-label="Automnia AI Nexus navigation"
-        role={compactChat && compactNavigationOpen ? 'dialog' : undefined}
-        aria-modal={compactChat && compactNavigationOpen || undefined}
-        inert={compactChat && !compactNavigationOpen}
+        role={compactChatLayout && compactNavigationOpen ? 'dialog' : undefined}
+        aria-modal={compactChatLayout && compactNavigationOpen || undefined}
+        inert={compactChatLayout && !compactNavigationOpen}
         tabIndex={-1}
       >
-        {compactChat && compactNavigationOpen && <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><XIcon aria-hidden="true" /></button>}
+        {compactChatLayout && compactNavigationOpen && <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><span>Automnia</span><XIcon aria-hidden="true" /></button>}
         <GatewayStartupIndicator active={showGatewayStartup} />
 
         <div className="dy-human-rail-navigation">
@@ -670,7 +673,7 @@ export function NexusShell() {
           {!approvalsAvailable && <div className="dy-approvals-status" role="status" title="Approval requests may be unavailable while the connection is being restored.">Approvals reconnecting</div>}
           <nav className="dy-human-nav dy-human-nav--utility flex flex-col" aria-label="Utility navigation">
             <Button
-              id="nexus-nav-settings"
+              id="nexus-nav-settings" aria-keyshortcuts="Alt+5"
               variant="quiet"
               data-tone="settings"
               className={`dy-human-nav-utility flex items-center gap-3 text-left ${tab === 'settings' ? 'is-active' : ''}`}
@@ -722,6 +725,9 @@ export function NexusShell() {
         {/* Workspace header */}
         {tab !== 'chat' && <section className="dy-workspace-context" data-workspace={tab} data-status-style="inline" aria-labelledby="automnia-workspace-title">
           <div className="dy-workspace-context__copy">
+            {compactChatLayout && <button type="button" className="au-workspace-menu" aria-label="Open navigation"
+              aria-controls="nexus-navigation" aria-expanded={compactNavigationOpen} aria-haspopup="dialog"
+              onClick={() => setCompactNavigationOpen(true)}><ListIcon size={22}/></button>}
             <h1
               id="automnia-workspace-title"
               className="dy-workspace-context__heading"

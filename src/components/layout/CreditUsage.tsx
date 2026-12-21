@@ -23,6 +23,7 @@ export function CreditUsage() {
           strokeDasharray={`${fraction * 100} 100`} transform="rotate(-90 13 13)"/>
         <path d="M13 8.4 17.6 13 13 17.6 8.4 13Z" fill="currentColor" opacity={known ? 1 : .45}/>
       </svg>
+      <span className="au-credit-label">{summary}</span>
     </Tooltip.Trigger>
     <Tooltip.Portal>
       <Tooltip.Positioner side="right" sideOffset={9} collisionPadding={10} style={{ zIndex: 10002 }}>

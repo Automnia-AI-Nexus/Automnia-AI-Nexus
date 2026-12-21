@@ -1,142 +1,230 @@
 .au-history {
-  --history-dim: color-mix(in srgb, var(--text-secondary) 82%, transparent);
-  --history-divider: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+  --history-dim: var(--text-muted);
+  --history-divider: var(--border-soft);
+  --row-height: 2.25rem;
+  --rail-touch: 2.15rem;
+  --history-selected: color-mix(in srgb, var(--accent-primary) 10%, transparent);
 }
 
 .au-history aside {
   max-height: 100%;
+  background: color-mix(in srgb, var(--surface-rail) 72%, var(--surface-0));
+  padding: .8rem .65rem 0;
 }
 
-.au-history-tools,
-.au-history-filters {
-  flex: none;
-}
-
-.au-history-filters {
+.au-history-tools, .au-history-filters {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin: 2px 7px 5px;
-  padding-block: 2px 8px;
+  flex: none;
+  gap: .25rem;
+  margin: 0;
+}
+
+.au-history-filters {
+  margin: .45rem 0 .4rem;
+  padding: 0 .5rem .4rem 0;
   border-bottom: 1px solid var(--history-divider);
+  justify-content: space-between;
 }
 
 .au-history-filters span,
-.au-history-missing {
-  color: var(--history-dim);
-  font-size: 11px;
+.au-history-missing,
+.au-history-caption {
+  color: var(--history-dim, var(--text-muted));
+  font-size: .75rem;
   font-variant-numeric: tabular-nums;
 }
 
-.au-history-missing {
+.au-history-missing, .au-history-caption {
   display: block;
-  padding: 4px 8px;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history-filters select {
-  width: auto !important;
-  max-width: 60%;
-  background-color: transparent !important;
-  padding: 3px 20px 3px 3px !important;
-  box-shadow: none !important;
-  color: var(--text-secondary) !important;
-  border: none !important;
-  font-size: 12px !important;
-  cursor: pointer;
+  padding: .45rem .65rem;
 }
 
 .au-history-list {
   flex: 1;
   min-height: 0;
+  scrollbar-color: var(--border-default) transparent;
+  padding: 0 0 1rem;
+  scroll-padding-block: 1rem;
 }
 
 .au-history-label {
-  margin-block: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: .9rem .6rem .42rem;
+  color: var(--history-dim);
+  letter-spacing: .09em;
+  font-size: .68rem;
+  text-transform: uppercase;
+  opacity: 1;
 }
+.au-history-label span { font-weight: 500; font-variant-numeric: tabular-nums }
+.au-history-group { margin-bottom: .65rem }
+.au-history-heading { min-height: var(--row-height) }
+.au-history-rows { padding-left: .5rem; margin-left: .95rem; border-left: 1px solid var(--history-divider) }
 
 .au-history-item {
   position: relative;
   display: flex;
   align-items: center;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: .65rem;
+  margin-block: .14rem;
 }
 
-.au-history-item:hover {
+.au-history-item:hover,
+.au-history-item:has([aria-expanded=true]) {
   background: var(--history-hover);
 }
 
-.au-history-item .au-history-link {
-  flex: 1;
-  gap: 6px !important;
-  overflow: hidden;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item button.au-history-link {
-  padding-right: 33px !important;
-  font-variant-numeric: tabular-nums;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item button.au-history-options {
+.au-history-item[data-selected=true] { background: var(--history-selected) }
+.au-history-item[data-selected=true]::before {
+  content: "";
   position: absolute;
-  right: 2px;
-  width: 27px;
-  height: 26px;
-  min-height: 26px;
-  justify-content: center;
-  padding: 0 !important;
-  opacity: 0;
+  left: calc(-.5rem - 2px);
+  height: 1.15rem;
+  width: 4px;
+  border-radius: 1rem;
+  background: var(--accent-primary);
 }
 
-.au-history-item:is(:hover, :focus-within, [data-selected=true]) .au-history-options,
-.au-history-item .au-history-options[aria-expanded=true] {
-  opacity: 1 !important;
+.au-history-subject, .au-history-preview {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.48;
 }
 
-.au-history-item:has(.au-history-options[aria-expanded=true]) {
-  background: var(--history-hover);
+.au-history-subject { font-weight: 500; color: var(--text-primary) }
+.au-history-preview { color: var(--history-dim); font-weight: 400 }
+.au-history-item[data-selected=true] .au-history-subject { color: var(--accent-primary-hover) }
+
+@layer history {
+  .dy-command-console .au-history {
+    & button { min-height: var(--row-height) !important; height: auto !important }
+    & aside { outline: none; }
+    & .au-history-tools button, & .au-history-heading button, & button.au-history-view {
+      border-radius: .6rem !important;
+      gap: .5rem !important;
+      padding: .25rem .5rem !important;
+    }
+    & .au-history-tools button:first-child {
+      background: var(--surface-2) !important;
+      color: var(--text-primary) !important;
+      justify-content: flex-start;
+      padding-inline: .8rem !important;
+      font-weight: 550 !important;
+      box-shadow: inset 0 0 0 1px var(--border-soft) !important;
+    }
+    & .au-history-tools button:first-child:hover { background: var(--surface-3) !important }
+    & .au-history-tools button:first-child svg { color: var(--accent-primary) !important }
+    & .au-history-tools button:not(:first-child), & button.au-history-add {
+      width: var(--rail-touch) !important;
+      justify-content: center;
+    }
+    & .au-history-heading .au-history-text { font-weight: 600 !important; font-size: .86rem !important }
+    & .au-history-heading button:disabled { opacity: 1 !important; cursor: default }
+    & .au-history-heading button:disabled .au-history-caret { visibility: hidden }
+    & .au-history-face { width: 1.75rem !important; height: 1.75rem !important }
+    & .au-history-face + .au-history-face { margin-left: -.6rem; outline: 2px solid var(--surface-rail) }
+    & .au-history-item button.au-history-link {
+      flex: 1;
+      gap: .35rem !important;
+      padding: .47rem 2.15rem .47rem .68rem !important;
+      overflow: hidden;
+      background: transparent !important;
+    }
+    & .au-history-subject { font-size: .83rem !important; letter-spacing: 0 !important }
+    & .au-history-preview { font-size: .75rem !important; letter-spacing: 0 !important }
+    & .au-history-item button.au-history-options {
+      position: absolute;
+      right: .15rem;
+      width: var(--rail-touch) !important;
+      justify-content: center;
+      padding: 0 !important;
+      opacity: 0;
+    }
+    & .au-history-item:is(:hover, :focus-within, [data-selected=true]) .au-history-options,
+    & .au-history-options[aria-expanded=true] { opacity: 1 !important }
+    & input[type=search] {
+      width: 100% !important;
+      margin: .65rem 0 0;
+      border: 1px solid var(--border-default) !important;
+      border-radius: .6rem !important;
+      padding: .62rem .8rem !important;
+      background: var(--surface-1) !important;
+      font-size: .84rem !important;
+    }
+    & input:focus-visible { outline: 2px solid var(--focus-ring) !important }
+    & button:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -2px }
+    & button.au-history-view { font-size: .8rem !important; color: var(--text-secondary) !important }
+    & .au-history-more { color: var(--text-muted) !important; opacity: 1 }
+  }
+
+  .au-history-menu { width: min(16rem, calc(100vw - 2rem)) !important }
+  .au-history-menu button[aria-pressed=true] { color: var(--accent-primary) !important; justify-content: space-between }
+  .au-history-menu button[data-danger] {
+    margin-top: .35rem;
+    box-shadow: 0 -1px var(--border-default) !important;
+    color: var(--accent-red) !important;
+  }
+  @media (hover: none), (max-width: 65.625rem) {
+    .dy-command-console .au-history .au-history-item button.au-history-options { opacity: 1 !important }
+  }
 }
 
 .au-history-time {
   display: none;
+  right: .65rem;
   position: absolute;
-  right: 5px;
-  font-size: 10px !important;
   color: var(--history-dim);
   pointer-events: none;
+  font-size: .7rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.au-history-link > svg {
-  color: var(--accent-primary);
-}
-
-.au-history-link .au-history-error {
-  color: #e7ac7e;
-}
-
-.au-history-unread,
-.au-history-dot {
+.au-history-link > svg { color: var(--accent-primary) }
+.au-history-link .au-history-error { color: var(--attention-text) }
+.au-history-unread, .au-history-dot {
   clip-path: circle(50%);
-  width: 7px;
-  height: 7px;
+  width: .45rem;
+  height: .45rem;
   flex: none;
 }
+.au-history-unread { background: var(--accent-blue) }
 
-.au-history-unread {
-  background: #66b6fc;
+@media (hover: hover) and (min-width: 65.626rem) {
+  @container history (min-width: 20rem) {
+    .au-history-item:not(:hover,:focus-within,[data-selected=true]):not(:has([aria-expanded=true])) .au-history-time { display: block }
+    .au-history-item:not(:hover,:focus-within,[data-selected=true]) .au-history-text { margin-right: 3.25rem }
+  }
 }
 
-.au-history-item:has(.au-history-unread) .au-history-text {
-  color: var(--text-primary);
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button.au-history-clear-all {
-  border-top: 1px solid var(--history-divider) !important;
-  border-radius: 0 !important;
-  color: var(--history-dim) !important;
-  flex: none;
-  margin-top: 6px;
-  font-size: 12px !important;
+@media (max-width: 65.625rem) {
+  .au-history {
+    --row-height: 2.8rem;
+    --rail-touch: 2.7rem;
+  }
+  .au-history[data-drawer=true] { z-index: 33 }
+  .au-history[data-drawer=true] aside {
+    width: min(22rem, 91vw);
+    padding: max(.85rem, env(safe-area-inset-top)) .9rem max(.85rem, env(safe-area-inset-bottom));
+    border-radius: 0 1.2rem 1.2rem 0;
+    border-right: 1px solid var(--border-default);
+    box-shadow: 1rem 0 3rem #0004;
+  }
+  .au-history-rows { margin-left: .72rem }
+  .au-history-item .au-history-text { margin-right: .65rem }
+  @layer history {
+    .au-history-menu button { min-height: 2.8rem !important }
+    .dy-command-console .au-history .au-history-subject { font-size: .92rem !important }
+    .dy-command-console .au-history .au-history-preview { font-size: .81rem !important }
+    .dy-command-console .au-history input[type=search] { font-size: 1rem !important }
+    .dy-command-console .au-history .au-history-heading .au-history-text { font-size: .95rem !important }
+    .dy-command-console[data-compact-panel] .au-history .au-history-toggle { display: none !important }
+  }
 }
 
 .au-history-menu {
@@ -223,23 +311,6 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   flex: none;
 }
 
-@container history (min-width: 320px) {
-  .au-history-item:not(:hover,:focus-within,[data-selected=true]):not(:has([aria-expanded=true])) .au-history-time {
-    display: block;
-  }
-
-  html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item:not(:hover,:focus-within,[data-selected=true]) button.au-history-link {
-    padding-right: 86px !important;
-  }
-}
-
-@media (hover: none), (max-width: 1050px) {
-  .au-history-item .au-history-time { display: none !important }
-  .au-history-item .au-history-options {
-    opacity: 1 !important;
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-dui-motion="reduced"]) .au-history-item {
     transition: background-color .13s ease;
@@ -253,7 +324,7 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   display: none;
 }
 
-@media (min-width: 1051px) {
+@media (min-width: 65.626rem) {
   .au-history {
     position: relative;
     container: history / inline-size;
