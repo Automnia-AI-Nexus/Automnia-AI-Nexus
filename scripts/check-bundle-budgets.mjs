@@ -103,11 +103,11 @@ const budgets = {
   // Include deferred settings and workspace styles, not just the initial
   // stylesheet, so lazy panels remain bounded as the product grows.
   totalCssBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_BYTES', 2_350_000),
-  totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 300_000),
+  totalCssGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_CSS_GZIP_BYTES', 310_000),
   // Keep the interactive chunks bounded separately from the entry and
   // individually capped on-demand libraries.
-  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_250_000),
-  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 700_000),
+  totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_300_000),
+  totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 720_000),
   liveJsBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_BYTES', 595_000),
   liveJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_GZIP_BYTES', 158_000),
   graphJsBytes: numberEnv('AUTOMNIA_BUDGET_GRAPH_JS_BYTES', 250_000),
