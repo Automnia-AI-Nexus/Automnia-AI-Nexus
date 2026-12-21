@@ -1088,6 +1088,18 @@ function VoiceNotice({ message, onDismiss, onOpenPermissions, onRetry, onDiscard
 }
 
 
+const scrollbarTimers = new WeakMap<HTMLElement, number>()
+
+function revealChatScrollbar({ target }: { target: EventTarget }) {
+  if (!(target instanceof HTMLElement) || !target.matches('.au-history-list, .dy-chat-profiles, .dy-command-messages')) return
+  window.clearTimeout(scrollbarTimers.get(target))
+  if (!target.hasAttribute('data-scrolling')) target.setAttribute('data-scrolling', '')
+  scrollbarTimers.set(target, window.setTimeout(() => {
+    target.removeAttribute('data-scrolling')
+    scrollbarTimers.delete(target)
+  }, 650))
+}
+
 function updateHistoryEdges(list: HTMLElement) {
   const remaining = list.scrollHeight - list.clientHeight - list.scrollTop
   list.toggleAttribute('data-fade-start', list.scrollTop > 1)
@@ -3042,6 +3054,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const consolePanel = (
     <section
       ref={consoleRootRef}
+      onScrollCapture={revealChatScrollbar}
       data-dui-panel="command-console"
       data-chat-panel="true"
       data-chat-design="modern"

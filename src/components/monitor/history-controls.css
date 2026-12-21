@@ -47,7 +47,6 @@
 .au-history-list {
   flex: 1;
   min-height: 0;
-  scrollbar-color: var(--border-default) transparent;
   padding: 0 0 1rem;
   scroll-padding-block: 1rem;
 }
@@ -451,3 +450,19 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 
 .au-stream-notice { align-self: center; margin-left: auto; white-space: nowrap; gap: .4rem }
 .au-stream-notice::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #d9aa67 }
+
+/* Keep native drag targets and gutter dimensions stable while the thumb fades. */
+@layer workspace-finish {
+  @media (forced-colors: none) {
+    html:not([data-dui-contrast="high"]) .dy-command-console[data-chat-panel] :is(.au-history-list, .dy-chat-profiles, .dy-command-messages) {
+      scrollbar-color: transparent transparent !important;
+      &[data-scrolling] { scrollbar-color: rgb(183 198 193 / .48) transparent !important; }
+      @media (prefers-reduced-motion: no-preference) {
+        html:not([data-dui-motion="reduced"]) & {
+          transition: scrollbar-color 260ms ease-out !important;
+          &[data-scrolling] { transition-duration: 60ms !important; }
+        }
+      }
+    }
+  }
+}
