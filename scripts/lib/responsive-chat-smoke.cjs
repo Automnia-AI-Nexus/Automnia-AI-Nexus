@@ -97,7 +97,7 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     const agents = visible('.dy-chat-profiles') && visible('.dy-command-target-bar')
     q('[aria-label="Chat options"]').click()
     await pause(200)
-    const tools = visible('.dy-chat-agent-picker') && visible('.dy-chat-composer-hint') && visible('.dui-project-folder-control__compact-trigger')
+    const tools = visible('.au-chat-inline-tools .au-team-button') && visible('.dy-chat-composer-hint') && visible('.dui-project-folder-control__compact-trigger')
     q('[aria-label="Compose message"]').click()
     await pause(200)
     const focused = document.activeElement === field && before === field.value
@@ -177,8 +177,8 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
       const rect = panel?.getBoundingClientRect()
       panel.querySelector('[aria-label="Chat options"]')?.click(); await pause(150)
       const links = panel.querySelector('#agent-chat-quick-links-trigger').getBoundingClientRect()
-      const picker = panel.querySelector('#agent-chat-target-picker').getBoundingClientRect()
-      const separate = links.width > 0 && picker.width > 0 && links.bottom <= picker.top + 1
+      const team = panel.querySelector('.au-team-button').getBoundingClientRect()
+      const separate = links.width > 0 && team.width > 0 && team.right <= links.left
       panel.querySelector('[aria-label="Chat options"]')?.click(); await pause(150)
       const fits = rect?.left === 0 && rect?.right === innerWidth && rect?.top === 0 && rect?.bottom === innerHeight
       document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(250)

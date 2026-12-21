@@ -98,8 +98,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
         if (disposed) { db.close(); return }
         connection = db
         if (reset) await clearArchive(db)
-        const recent = useNexusStore.getState().agentResponses.map(row => row.id)
-        const saved = await loadDirectory(db, recent)
+        const saved = await loadDirectory(db)
         if (disposed || reset) return
         for (const thread of saved.threads) cache.index.set(thread.id, thread)
         cache.removed = saved.removed

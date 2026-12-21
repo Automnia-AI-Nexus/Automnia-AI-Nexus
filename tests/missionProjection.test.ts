@@ -33,7 +33,7 @@ test('mission projection preserves scheduler failure and configured duration mod
   assert.equal(projected.durationUnit, 'days')
   assert.equal(projected.durationValue, 3)
   assert.equal(projected.status, 'failed')
-  assert.equal(projected.schedulerLifecycle, 'OpenClaw cron leader-first, round 2')
+  assert.equal(projected.schedulerLifecycle, 'Automnia cron leader-first, round 2')
 })
 
 test('mission event projection keeps agent identity and maps assignment to agent activity', () => {

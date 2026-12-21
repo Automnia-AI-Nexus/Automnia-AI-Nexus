@@ -1,7 +1,6 @@
 import { type ReactNode, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
@@ -38,7 +37,6 @@ type Props = {
   visible: boolean
   actions: ReactNode
   fullscreen: ReactNode
-  picker: ReactNode
 }
 
 const viewLabels: Record<HistoryFilter, string> = {
@@ -119,25 +117,14 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   </div>
 })
 
-function HistoryGroup({ group, active, working, open, searching, onAction }: {
+function HistoryGroup({ group, active, working, open, onAction }: {
   group: ConversationGroup
   active?: string
   working: Set<string>
   open: Props['onOpen']
-  searching: boolean
   onAction: RunHistoryCommand
 }) {
-  const [folded, fold] = useState(false)
-  const [limit, setLimit] = useState(5)
   const { name, members, rows, ids, missing } = group
-  const expanded = !folded || searching
-  const visible = useMemo(() => {
-    const items = rows.slice(0, limit)
-    const selected = rows.find(thread => thread.id === active)
-    if (selected && !items.includes(selected)) items.push(selected)
-    return items
-  }, [active, limit, rows])
-  const live = rows.some(thread => working.has(thread.id))
   const agent = ids.length === 1 ? members[0] : undefined
   const modelId = agent?.effectiveModel?.primary || agent?.model?.primary
   const model = modelId ? describeAgentModel(modelId).modelLabel : 'Default'
@@ -146,8 +133,7 @@ function HistoryGroup({ group, active, working, open, searching, onAction }: {
     : [...members.map(a => a.name), ...missing.map(id => id + ' (unavailable)')].join(', ')
   return <section className="au-history-group">
     <div className="au-history-heading">
-      <button type="button" aria-expanded={rows.length ? expanded : undefined}
-        disabled={searching && !!rows.length} onClick={() => rows.length ? fold(!folded) : open(ids)} title={label}>
+      <button type="button" disabled={!!missing.length} onClick={() => open(ids, rows[0])} title={label}>
         <span className="au-history-faces">
           {members.slice(0, 2).map(agent => <Portrait key={agent.id} agent={agent}/>)}
           {!members.length && <span className="au-history-face" aria-hidden="true">{name[0]}</span>}
@@ -159,25 +145,18 @@ function HistoryGroup({ group, active, working, open, searching, onAction }: {
           </span>
           {title && <span className="au-history-role">{title}</span>}
         </span> : <span className="au-history-text">{name}</span>}
-        {!expanded && rows.some(unread) && <span className="au-history-unread" role="img" aria-label="Unread replies"/>}
-        {live && !expanded && <span className="au-history-dot" role="img" aria-label="Working"/>}
-        {!!rows.length && <CaretRightIcon size={12} className="au-history-caret" aria-hidden="true"/>}
       </button>
       {!missing.length && <button type="button" className="au-history-add" aria-label={'New chat with ' + name}
         title={'New chat with ' + name} onClick={() => open(ids)}>
         <NotePencilIcon size={15}/>
       </button>}
     </div>
-    {!!missing.length && expanded && <small className="au-history-missing">Missing members · Export available</small>}
-    {expanded && <div className="au-history-rows">
-      {visible.map(thread => <HistoryRow key={thread.id} thread={thread}
+    {!!missing.length && <small className="au-history-missing">Missing members · Export available</small>}
+    <div className="au-history-rows">
+      {rows.map(thread => <HistoryRow key={thread.id} thread={thread}
         selected={active === thread.id} working={working.has(thread.id)} missing={!!missing.length}
         onOpen={open} onAction={onAction}/>)}
-      {visible.length < rows.length && <button type="button" className="au-history-more" onClick={() => setLimit(limit + 15)}>
-        Show more · {rows.length - visible.length}
-      </button>}
-      {limit > 5 && <button type="button" className="au-history-more" onClick={() => setLimit(5)}>Show less</button>}
-    </div>}
+    </div>
   </section>
 }
 
@@ -213,7 +192,7 @@ function initialCollapse() {
   try { return localStorage.getItem(collapseKey) === 'true' } catch { return false }
 }
 
-export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, fullscreen, picker }: Props) {
+export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, fullscreen }: Props) {
   const { active, threads, warning, loading, retry, find } = history
   const [collapsed, collapse] = useState(initialCollapse)
   const [drawer, showDrawer] = useState(false)
@@ -330,7 +309,6 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {fullscreen}
       </div>
       <div className="au-history-filters">
-        <div onChange={() => showDrawer(false)}>{picker}</div>
         <div className="au-filter-summary">
           <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
           {filter !== 'recent' && <button type="button" aria-label="Clear history filter" title="Clear history filter"
@@ -348,7 +326,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
             <div className="au-history-label">{label}<span>{subset.length}</span></div>
             {subset.map(group => <HistoryGroup key={group.id} group={group}
               active={group.id === selectedKey ? active : undefined} working={working} open={open}
-              searching={!!query.trim()} onAction={act}/>)}
+              onAction={act}/>)}
           </div>
         })}
         {showRecents && <section className="au-recents" aria-label="Recents">

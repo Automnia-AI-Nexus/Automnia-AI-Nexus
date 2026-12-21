@@ -172,7 +172,7 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
   return (
     <section className="dui-card mt-5 rounded-2xl border border-white/10 bg-slate-950/45 p-4 sm:p-5" aria-labelledby="openclaw-workboard-title">
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div><span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">OpenClaw coordination</span><h3 id="openclaw-workboard-title" className="mt-1 text-lg font-semibold text-white">Workboard</h3><p className="mt-1 text-xs text-slate-400">Durable task cards linked to Automnia missions, with renewable agent leases, exclusive file locks, prerequisites, and append-only evidence notes.</p></div>
+        <div><span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">Automnia coordination</span><h3 id="openclaw-workboard-title" className="mt-1 text-lg font-semibold text-white">Workboard</h3><p className="mt-1 text-xs text-slate-400">Durable task cards linked to Automnia missions, with renewable agent leases, exclusive file locks, prerequisites, and append-only evidence notes.</p></div>
         <button type="button" onClick={() => void refresh().catch((error) => setNotice(error instanceof Error ? error.message : String(error)))} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5">Refresh</button>
       </header>
 

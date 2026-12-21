@@ -122,7 +122,7 @@ function formatCronStatus(value: string | null | undefined): string {
 function formatCronSource(value: string | null | undefined): string {
   const normalized = value?.trim().toLowerCase()
   if (normalized === 'control-center') return 'Automnia schedule'
-  if (normalized === 'openclaw') return 'OpenClaw schedule'
+  if (normalized === 'openclaw') return 'Automnia Gateway schedule'
   if (normalized === 'system-cron') return 'System crontab'
   return value?.trim() ? value.trim().replace(/[-_]+/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase()) : 'Connected schedule'
 }
@@ -361,7 +361,7 @@ function doctorFindingAction(finding: DoctorFinding): string {
   const command = guidedAction?.command?.length ? `Run: ${guidedAction.command.join(' ')}` : ''
   const doctorRepairHint = finding.fixHint
     || finding.repairAction
-    || (guidedAction?.allowsDoctorRepair ? 'Run openclaw doctor --fix to quarantine invalid plugin config.' : '')
+    || (guidedAction?.allowsDoctorRepair ? 'Run Automnia’s repair tool to quarantine invalid plugin config.' : '')
   return [
     guidedAction?.label,
     command,
@@ -523,7 +523,7 @@ function DoctorPanel({
                                 )}
                                 {confirmingRepair && (
                                   <div className="dy-doctor-report__confirm" role="group" aria-label="Confirm Doctor repair">
-                                    <p>This runs OpenClaw Doctor --fix and may change OpenClaw configuration. Review the finding before continuing.</p>
+                                    <p>This runs Automnia’s repair tool and may change Automnia configuration. Review the finding before continuing.</p>
                                     <div className="dy-doctor-report__actions">
                                       <Button size="compact" variant="quiet" onClick={() => setRepairConfirmationKey('')}>Cancel</Button>
                                       <Button size="compact" variant="secondary" disabled={Boolean(repairBusyKey)} onClick={() => void runGuidedRepair(finding, findingKey)}>
@@ -695,7 +695,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   const pauseCronJob = useCallback(async (job: RuntimeCronJob) => {
     if (cronActionLock.current) return
     if (job.source === 'system-cron') {
-      setRuntimeNotice('System crontab jobs must be managed outside OpenClaw.')
+      setRuntimeNotice('System crontab jobs must be managed outside Automnia.')
       return
     }
     cronActionLock.current = true
@@ -926,7 +926,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
             <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={17} aria-hidden="true" /></span><h3 id="gateway-schedules-title">Schedules</h3></div>
             <div className="gw-heading-actions"><button type="button" className="gw-icon-button" onClick={refreshAll} disabled={cronLoading || cronBusy} aria-label="Refresh scheduled runs" title="Refresh scheduled runs"><ArrowsClockwiseIcon size={16} className={cronLoading ? 'gw-spin' : ''} aria-hidden="true" /></button>{manageableCronJobs.length > 0 && <button type="button" className="gw-text-button" disabled={cronBusy} onClick={requestCancelAllCronJobs}>{cronCancelKey === '__all__' ? 'Pausing…' : cronListTruncated ? 'Pause loaded' : 'Pause all'}</button>}</div>
           </header>
-          <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">OpenClaw</option><option value="system-cron">System</option></select></div>
+          <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">Automnia Gateway</option><option value="system-cron">System</option></select></div>
           {cronSyncError && <div className="gw-inline-notice" role="status" title={cronSyncError}>Couldn’t refresh schedules<button type="button" onClick={refreshAll}>Retry</button></div>}
           <div className="gw-job-list" aria-busy={cronLoading && !listedCronReady}>
             {visibleCronJobs.map(job => <CronJobCard key={job.id} job={job} agentById={agentById} refresh={refreshAfterDelete} onPause={pauseCronJob} onEdit={editCronJob} onRun={triggerCronJob} busy={cronBusy} running={cronRunKey === job.id} />)}
@@ -1313,11 +1313,11 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
 
             <p className="dy-clean-slate-preserved">
               <span>Preserved</span>
-              <span>Durable OpenClaw transcripts</span>
+              <span>Durable Automnia transcripts</span>
               <span>Active Gateway work</span>
             </p>
 
-            <span className="sr-only">{cleanSlateSummary(cleanSlateResult)} Monitor cache was cleared; durable OpenClaw transcripts and active Gateway work were preserved.</span>
+            <span className="sr-only">{cleanSlateSummary(cleanSlateResult)} Monitor cache was cleared; durable Automnia transcripts and active Gateway work were preserved.</span>
           </div>
         </div>
       )}
@@ -1385,7 +1385,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               variant="secondary"
               loading={gatewayRestartBusy}
               className="dy-monitor-tool-button dy-gateway-restart-button"
-              title="Restart the OpenClaw Gateway and refresh runtime status."
+              title="Restart the Automnia Gateway and refresh runtime status."
             >
               {gatewayRestartBusy ? 'Restarting' : 'Restart Gateway'}
             </Button>

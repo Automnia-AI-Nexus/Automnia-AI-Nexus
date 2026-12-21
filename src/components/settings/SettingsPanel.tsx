@@ -608,7 +608,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       setTelegramGatewaySettings(settled)
       saveTelegramSettings(settled)
       setNotice(payload.restartPending
-        ? { tone: 'neutral', text: 'Telegram settings saved. OpenClaw queued the managed Gateway restart needed to apply them.' }
+        ? { tone: 'neutral', text: 'Telegram settings saved. Automnia queued the managed Gateway restart needed to apply them.' }
         : { tone: 'success', text: 'Telegram settings saved and applied.' })
     } catch (error) {
       setNotice({ tone: 'error', text: `Some Telegram settings could not be saved. ${error instanceof Error ? error.message : String(error)}` })
@@ -975,7 +975,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </select>
         </Field>
         <Field label="Names and special terms" hint="Add names, products, or uncommon words separated by commas. This is used for cloud dictation.">
-          <textarea rows={3} maxLength={1000} value={speechSettings.vocabulary || ''} onChange={(event) => updateSpeechSettings({ vocabulary: event.target.value }, 'Dictation vocabulary')} placeholder="Automnia, OpenClaw, Jean" />
+          <textarea rows={3} maxLength={1000} value={speechSettings.vocabulary || ''} onChange={(event) => updateSpeechSettings({ vocabulary: event.target.value }, 'Dictation vocabulary')} placeholder="Automnia, Jean" />
         </Field>
       </SettingsCard>
       <SettingsCard title="Recording" description="Choose when dictation stops and how long it can record.">
@@ -1068,7 +1068,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
         <div className="dui-settings-actions"><button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving preferences…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button><button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => { setRuntimeDraft({ targetKey: runtimeTargetKey, values: DEFAULT_RUNTIME_SETTINGS, changedKeys: Object.keys(DEFAULT_RUNTIME_SETTINGS) as Array<keyof RuntimeDefaultsDraft> }); setPendingConfirmation('reset-runtime') }}>Restore agent defaults</button></div>
       </SettingsCard>
-      <SettingsCard title="OpenClaw defaults" description="Applies across the Gateway. Clear a number or choose Default to restore the runtime setting. Saving may reload the Gateway.">
+      <SettingsCard title="Automnia defaults" description="Applies across the Gateway. Clear a number or choose Default to restore the runtime setting. Saving may reload the Gateway.">
         <OpenClawPreferences />
       </SettingsCard>
     </div>
@@ -1081,7 +1081,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         <OpenClawPreferences channels />
       </SettingsCard>
       <fieldset disabled={telegramLoading || telegramSaving} style={{ display: 'contents' }}>
-      <SettingsCard title="Channel reliability" description="Live OpenClaw probes cover every configured messaging channel. Connection, recovery, activity, and delivery evidence are shown separately so a successful send is never mistaken for a receipt.">
+      <SettingsCard title="Channel reliability" description="Live Automnia probes cover every configured messaging channel. Connection, recovery, activity, and delivery evidence are shown separately so a successful send is never mistaken for a receipt.">
         <div className="dui-settings-metrics">
           <div><span>Live probe</span><strong>{channelDeliveryStatus ? channelDeliveryStatus.probe.state.replace(/-/g, ' ') : 'Not checked'}</strong></div>
           <div><span>Connected accounts</span><strong>{channelDeliveryStatus ? `${channelDeliveryStatus.totals.connectedAccounts}/${channelDeliveryStatus.totals.configuredAccounts}` : 'Not checked'}</strong></div>
@@ -1116,7 +1116,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             </div>)
             : <div><span>Configured channels</span><strong>None found</strong><small>Connect a channel in Plugins, then check again.</small></div>}
         </div>}
-        <p className="text-sm text-slate-400">Pending pairing requests are not listed because OpenClaw’s list command can prune expired requests. Account names, targets, message bodies, secrets, and diagnostic text never appear here. Activity is local observation; only an explicit provider confirmation is labeled as a receipt.</p>
+        <p className="text-sm text-slate-400">Pending pairing requests are not listed because Automnia’s list command can prune expired requests. Account names, targets, message bodies, secrets, and diagnostic text never appear here. Activity is local observation; only an explicit provider confirmation is labeled as a receipt.</p>
         <div className="dui-settings-actions">
           <button type="button" className="is-primary" onClick={() => void refreshChannelDeliveryStatus()} disabled={channelDeliveryLoading}>{channelDeliveryLoading ? 'Checking channels…' : 'Check channel status'}</button>
           {channelDeliveryStatus?.checkedAt && <span className="text-xs text-slate-400">Checked {new Date(channelDeliveryStatus.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
@@ -1129,7 +1129,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
           </select>
         </Field>
-        <Field label="Native skill commands" hint="Choose whether OpenClaw skills can register their Telegram commands alongside Automnia’s built-ins.">
+        <Field label="Native skill commands" hint="Choose whether Installed skills can register their Telegram commands alongside Automnia’s built-ins.">
           <select value={telegramSettings.nativeSkills} onChange={(event) => updateTelegramDraft('nativeSkills', event.target.value as TelegramSettings['nativeSkills'])}>
             <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
           </select>
@@ -1143,9 +1143,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </select>
         </Field>
         <Field label="Trusted Telegram user IDs" hint={telegramSettings.allowFrom.split(/[\s,;]+/u).some((entry) => /^@[a-z0-9_]{5,32}$/iu.test(entry))
-          ? 'OpenClaw ignores legacy @username entries. Replace them with numeric Telegram user IDs before changing this access policy.'
+          ? 'Automnia ignores legacy @username entries. Replace them with numeric Telegram user IDs before changing this access policy.'
           : telegramSettings.dmPolicy !== 'open' && telegramSettings.allowFrom.split(/[\s,;]+/u).includes('*')
-            ? 'OpenClaw still has a wildcard with a restricted policy. Saving removes the wildcard; allowlist mode needs at least one numeric ID.'
+            ? 'Automnia still has a wildcard with a restricted policy. Saving removes the wildcard; allowlist mode needs at least one numeric ID.'
             : telegramSettings.dmPolicy === 'open'
               ? 'Anyone can message this bot while access is open. Keep numeric IDs here so you can restore a restricted policy later.'
               : 'IDs listed here are trusted directly. Unlisted users still need pairing approval; allowlist mode requires at least one numeric ID.'}>
@@ -1291,7 +1291,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       </SettingsCard>
       </fieldset>
 
-      <SettingsCard title="Save Telegram settings" description="OpenClaw hot-reloads changes, restarting only the Telegram channel when needed. The Gateway restarts only when required.">
+      <SettingsCard title="Save Telegram settings" description="Automnia hot-reloads changes, restarting only the Telegram channel when needed. The Gateway restarts only when required.">
         <div className="dui-settings-actions">
           <button type="button" onClick={() => void loadTelegramFromGateway()} disabled={telegramLoading || telegramSaving}>{telegramLoading ? 'Refreshing…' : 'Refresh settings'}</button>
           <button type="button" onClick={() => { const next = normalizeTelegramSettings(DEFAULT_TELEGRAM_SETTINGS); setTelegramSettings(next); saveTelegramSettings(next); void applyTelegramSettings(next) }} disabled={telegramLoading || telegramSaving}>{telegramSaving ? 'Applying…' : 'Restore safe defaults'}</button>
@@ -1699,7 +1699,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     if (section === 'jobs') return (
       <div className="dui-settings-section" id="settings-section-jobs" role="tabpanel">
         <SectionHeader section="jobs" />
-        <SettingsCard title="Active and paused cron jobs" description="Edit or delete OpenClaw schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
+        <SettingsCard title="Active and paused cron jobs" description="Edit or delete Automnia schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
           <SettingsAutomatedJobs />
         </SettingsCard>
       </div>

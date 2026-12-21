@@ -45,6 +45,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await until("!!document.querySelector('.au-history-group .au-history-unread') && !!document.querySelector('.dy-chat-profile[data-unread=true]')")
     const modelControlsFit = () => js("(() => { const buttons = [...document.querySelectorAll('.au-model-actions button,.dy-command-composer__actions .dy-command-voice')].map(el => el.getBoundingClientRect()); return buttons.length === 3 && buttons.every((b,i) => b.width > 0 && (!i || b.left >= buttons[i-1].right || b.top >= buttons[i-1].bottom)) })()")
     assert.ok(await modelControlsFit(), 'model tools and microphone have separate targets')
+    assert.equal(await js("getComputedStyle(document.querySelector('.dy-chat-profile[data-unread=true] .dy-chat-profile__avatar'),'::before').animationName"), 'au-unread-breathe')
     await capture('unread')
     await js("document.hasFocus = () => true; Object.defineProperty(document, 'hidden', {value:false, configurable:true}); window.dispatchEvent(new Event('focus'))")
     await until("!document.querySelector('.au-history-unread') && !document.querySelector('.dy-chat-profile[data-unread=true]')")
@@ -66,7 +67,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     window.webContents.sendInputEvent({ type: 'mouseMove', x: 360, y: 350 })
     assert.equal(await js("getComputedStyle(document.querySelector('.au-history-face')).borderRadius"), '50%')
     await js(`{
-      const ids = [...document.querySelectorAll('#agent-chat-target-picker option')].slice(1).map(o => o.value)
+      const ids = [...document.querySelectorAll('.dy-chat-profile[data-agent-id]')].map(o => o.dataset.agentId)
       if (ids.length < 3) throw Error('Need three agents')
       localStorage.setItem('automnia:team-presets:v1',JSON.stringify([{ id:'launch', name:'Launch team', agentIds:ids.slice(1,3) }]))
     }`)
@@ -122,7 +123,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(await js("document.querySelector('.au-history-footer button').getBoundingClientRect().top > innerHeight - 80"))
     assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 2)
     assert.equal((await stats()).titles.length, 3)
-    const layout = await js(`['#agent-chat-target-picker','.au-history-tools','.au-history-tools svg','.dy-chat-profile__avatar','.dy-chat-profiles','.au-history aside'].map(name => {
+    const layout = await js(`['.au-history-filters','.au-history-tools','.au-history-tools svg','.dy-chat-profile__avatar','.dy-chat-profiles','.au-history aside'].map(name => {
       const el = document.querySelector(name)
       const css = getComputedStyle(el)
       return [name,el.clientWidth,el.clientHeight,css.maxWidth,css.backgroundImage.slice(0,40)]
@@ -132,7 +133,8 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(layout[4][2] < 72, 'compact rail')
     assert.ok(layout[1][2] < 40, 'one toolbar row')
     assert.ok(layout[2][1] >= 16, 'toolbar icons are legible')
-    assert.ok(Math.abs(layout[0][1] - layout[1][1]) < 4, 'selector fills the toolbar width')
+    assert.ok(Math.abs(layout[0][1] - layout[1][1]) < 4, 'filter area aligns with toolbar')
+    assert.equal(await js("document.querySelector('.au-history select, .au-history-heading [aria-expanded], .au-history-rows .au-history-more')"), null)
     await capture('library')
     const reload = async () => {
       await window.loadURL(window.webContents.getURL())
@@ -348,11 +350,11 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       })
       const db = await archive.openChatArchive(account)
       try {
-        const index = await archive.loadDirectory(db, ['row-0', 'missing'])
+        const index = await archive.loadDirectory(db)
         const rows = await archive.readRunSamples(db, 0)
         const hits = await archive.searchTranscripts(db, 'cafe 121', new AbortController().signal)
         const removed = await archive.eraseThread(db, 'old', [])
-        const after = await archive.loadDirectory(db, [])
+        const after = await archive.loadDirectory(db)
         return [index.threads[0].replies, index.completed.size, rows.length, rows[0].source, hits.has('old'),
           removed.size, after.removed.size, after.threads.length, (await archive.readRunSamples(db, 0)).length,
           (await archive.readReplies(db, 'old')).length]
@@ -361,7 +363,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
         indexedDB.deleteDatabase(name)
       }
     })()`)
-    assert.deepEqual(upgrade, [125, 1, 125, 'team', true, 125, 125, 0, 0, 0])
+    assert.deepEqual(upgrade, [125, 125, 125, 'team', true, 125, 125, 0, 0, 0])
     return { ok: true, label: viewport.label, sessions: sessions.length, migrated: upgrade[0] }
   } catch (error) {
     await capture('failure')

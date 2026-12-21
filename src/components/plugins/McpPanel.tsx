@@ -53,7 +53,7 @@ function ServerEditor({ server, busy, save, cancel }: {
       <label>Server URL<input required type="url" autoComplete="off" spellCheck={false} placeholder={draft.transport === 'sse' ? 'https://example.org/sse' : 'https://example.org/mcp'}
         value={draft.url} onChange={e => update({ url: e.target.value })}/></label>
       <p>Use HTTPS or a local address such as http://127.0.0.1:3000/mcp. Keep tokens out of the URL.</p>
-      <label className="au-connect-check"><input type="checkbox" checked={draft.oauth} onChange={e => update({ oauth: e.target.checked })}/>Use shared OpenClaw OAuth</label>
+      <label className="au-connect-check"><input type="checkbox" checked={draft.oauth} onChange={e => update({ oauth: e.target.checked })}/>Use shared Automnia OAuth</label>
       {draft.oauth && <label>OAuth scopes · optional<input value={draft.scope} onChange={e => update({ scope: e.target.value })} placeholder="Space-separated scopes"/></label>}
     </>}
     <div className="au-connect-pair">
@@ -141,7 +141,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
   return <div className="au-connections">
     <div className="au-connect-intro">
       <PlugsConnectedIcon size={24} weight="duotone"/>
-      <div><h3>MCP servers</h3><p>Connect local and remote tools to eligible OpenClaw agents.</p></div>
+      <div><h3>MCP servers</h3><p>Connect local and remote tools to eligible Automnia agents.</p></div>
       {!editor && <div className="au-connect-actions">
         <Button size="compact" variant="quiet" disabled={busy} onClick={load} aria-label="Refresh MCP servers" leadingIcon={<ArrowsClockwiseIcon size={15}/>}>Refresh</Button>
         <Button size="compact" variant="primary" disabled={!registry || busy} onClick={() => { setEditor('new'); setNotice(''); setError(''); setReview(undefined) }}
@@ -169,7 +169,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
             <code>{definition.url || definition.command}</code>
             <p>Allowed tools · {definition.toolFilter.include.join(', ')}{definition.toolFilter.exclude && ' · Excluded ' + definition.toolFilter.exclude.join(', ')}</p>
             {enabled && definition.auth && <p>To sign in, ask the agent to connect to {name} in a private owner chat. Only authorize the intended provider. This account is shared with eligible agents.</p>}
-          </> : <p>Managed outside this editor. Settings and credentials are hidden. Use OpenClaw to edit or re-enable it.</p>}
+          </> : <p>Managed outside this editor. Settings and credentials are hidden. Use the original configuration to edit or re-enable it.</p>}
           {definition && (!reviewing ? <div className="au-connect-actions">
             {enabled ? <Button size="compact" variant="secondary" disabled={busy}
               onClick={() => change({ action: 'disable', name, revision })}>Disable</Button> : definition && <>
@@ -181,7 +181,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
             {review.action === 'enable' ? <>
               <pre>{JSON.stringify(definition, null, 2)}</pre>
               <p>{definition?.command ? 'This launches local code with your account permissions.' : 'This server receives tool inputs from your agents.'} Enabling applies to all eligible agents. Tool approval behavior depends on their runtime. Only enable a server you trust.</p>
-            </> : <p>Remove {name} from OpenClaw? This does not revoke credentials at the provider.</p>}
+            </> : <p>Remove {name} from Automnia? This does not revoke credentials at the provider.</p>}
             <div className="au-connect-actions">
               <Button size="compact" variant="quiet" disabled={busy} onClick={() => setReview(undefined)}>Cancel</Button>
               <Button size="compact" variant={review.action === 'enable' ? 'primary' : 'danger'} disabled={busy} onClick={() => change(review.action === 'enable'

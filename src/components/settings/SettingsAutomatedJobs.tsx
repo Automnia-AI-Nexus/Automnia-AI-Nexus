@@ -53,7 +53,7 @@ export function SettingsAutomatedJobs() {
       <div className="dui-settings-jobs__toolbar">
         <div>
           <strong>{error ? (jobs.length ? 'Last known scheduler snapshot' : 'Scheduler unavailable') : `${jobs.length} scheduled job${jobs.length === 1 ? '' : 's'}`}</strong>
-          <small>{error && jobs.length ? 'Showing the last successful response' : ready ? 'Live OpenClaw scheduler state' : 'Reading the OpenClaw scheduler…'}</small>
+          <small>{error && jobs.length ? 'Showing the last successful response' : ready ? 'Live Automnia scheduler state' : 'Reading the Automnia scheduler…'}</small>
         </div>
         <button type="button" className="dui-settings-jobs__refresh" onClick={() => void refresh()} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh'}
@@ -81,8 +81,8 @@ export function SettingsAutomatedJobs() {
               <article key={job.cronId || job.id} className="dui-settings-job" role="listitem" data-job-id={job.cronId}>
                 <div className="dui-settings-job__head">
                   <div>
-                    <strong>{job.name || 'OpenClaw cron job'}</strong>
-                    <span>{owner} · {job.source === 'control-center' ? 'Automnia schedule' : job.source === 'system-cron' ? 'System crontab' : 'OpenClaw schedule'}</span>
+                    <strong>{job.name || 'Automnia cron job'}</strong>
+                    <span>{owner} · {job.source === 'control-center' ? 'Automnia schedule' : job.source === 'system-cron' ? 'System crontab' : 'Automnia Gateway schedule'}</span>
                   </div>
                   <b data-state={job.status || 'active'}>{statusLabel(job)}</b>
                   {job.source !== 'system-cron' && !job.systemOwned && job.status !== 'completed' && job.status !== 'ended' && (

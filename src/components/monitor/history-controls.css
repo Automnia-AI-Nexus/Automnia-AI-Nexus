@@ -123,10 +123,7 @@
     & button.au-history-add { width: var(--rail-touch) !important; justify-content: center }
     & .au-history-heading .au-history-text { font-weight: 600 !important; font-size: .86rem !important }
     & .au-history-heading button:has(.au-history-identity) { position: relative; padding: .4rem .12rem .4rem .38rem !important; gap: .4rem !important }
-    & .au-history-heading [aria-expanded] .au-history-role { padding-right: 1rem }
-    & .au-history-heading button:has(.au-history-role) .au-history-caret { position: absolute; right: .12rem; bottom: .5rem }
     & .au-history-heading button:disabled { opacity: 1 !important; cursor: default }
-    & .au-history-heading button:disabled .au-history-caret { visibility: hidden }
     & .au-history-face { width: 1.75rem !important; height: 1.75rem !important }
     & .au-history-face + .au-history-face { margin-left: -.6rem; outline: 2px solid var(--surface-rail) }
     & .au-history-item button.au-history-link {
@@ -431,16 +428,6 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
     flex-wrap: wrap !important;
     justify-content: flex-end;
     & .au-model-actions { --rail-touch: 2.35rem }
-  }
-  html.dui-cohesive-ui #agent-chat-target-picker.dy-chat-agent-picker {
-    flex: 1 1 100% !important;
-    width: 100% !important; min-width: 0 !important; max-width: none !important;
-    height: 2.25rem !important; padding-inline: .7rem !important;
-    font: 550 .84rem/1.4 var(--font-body) !important;
-    color: var(--text-primary) !important;
-    background-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
-    border: 1px solid var(--border-soft) !important; border-radius: .6rem !important;
-    cursor: pointer;
   }
   .dy-command-console[data-chat-panel] .au-history .au-history-item button.au-history-link {
     padding-block: .32rem !important;

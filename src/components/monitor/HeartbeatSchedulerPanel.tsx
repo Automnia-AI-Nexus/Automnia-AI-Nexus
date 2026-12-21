@@ -1229,7 +1229,7 @@ export function HeartbeatSchedulerPanel() {
                 <p>
                   {formatShiftScheduleSummary(shift)} | {shiftTimingLabel(shift)}: {formatShiftTime(shiftTimingValue(shift))} | Model: {shift.model || 'default'}
                 </p>
-                <p>Source: {shift.source || 'openclaw'} | Status: {shift.status || 'active'}</p>
+                <p>Source: {shift.source && shift.source !== 'openclaw' ? shift.source : 'Automnia Gateway'} | Status: {shift.status || 'active'}</p>
                 <p className="truncate">Instruction: {shift.message}</p>
               </div>
             ))

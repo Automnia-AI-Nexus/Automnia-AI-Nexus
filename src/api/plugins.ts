@@ -211,7 +211,7 @@ export function runOpenClawPluginCommand(command: string, options: { refreshPlug
       },
       timeoutMs: 620_000,
     },
-    'OpenClaw command failed.',
+    'Automnia command failed.',
   )
 }
 

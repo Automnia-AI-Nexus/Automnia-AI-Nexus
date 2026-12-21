@@ -1080,7 +1080,7 @@ export const useNexusStore = create<NexusState>()(
       const summarizeFail = (raw: string) => {
         const t = normalizeGatewayUnavailable(strip(raw)); if (!t) return null
         if (hasDockerFail(t)) return ['Runtime sandbox failed: Docker image/runtime is not ready.', 'Start Docker and check the image in Agent Settings → Execution Policy, then retry.'].join('\n')
-        if (hasGwClosed(t)) return ['Gateway connection dropped.', 'Restart OpenClaw gateway and retry.', 'Tip: openclaw gateway --allow-unconfigured'].join('\n')
+        if (hasGwClosed(t)) return ['Gateway connection dropped.', 'Restart the Automnia Gateway and retry.', 'Open Monitor to check the Gateway.'].join('\n')
         return null
       }
 
@@ -2226,7 +2226,7 @@ export const useNexusStore = create<NexusState>()(
         try {
           const preferOpenClawRuntime = options.forceOpenClawRuntime === true
           if (preferOpenClawRuntime) {
-            addLiveProgressLine('Opening OpenClaw session.', {
+            addLiveProgressLine('Opening Automnia session.', {
               label: 'Routing',
               activityType: 'run.routing',
               rawSource: 'control-center.client.gateway_runtime',
@@ -2272,7 +2272,7 @@ export const useNexusStore = create<NexusState>()(
             liveFirstTokenAt = ''
             liveTransport = 'buffered-openclaw'
             liveBuffered = true
-            addLiveProgressLine('Provider lane lacked tools; retrying through OpenClaw runtime.', {
+            addLiveProgressLine('Provider lane lacked tools; retrying through Automnia runtime.', {
               label: 'Routing',
               activityType: 'run.routing',
               rawSource: 'control-center.client.runtime_retry',

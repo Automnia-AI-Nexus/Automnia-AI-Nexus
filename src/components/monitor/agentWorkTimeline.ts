@@ -30,7 +30,7 @@ function isStatusEvent(type: string) {
 }
 
 function isSetupStatus(value: string) {
-  return isInternalWorkStatus(value) || /^(?:sending request to automnia control center|opening openclaw session|provider lane lacked tools; retrying through openclaw runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent session is preparing|agent started working|tool work started)\.?$/i.test(value)
+  return isInternalWorkStatus(value) || /^(?:sending request to automnia control center|opening (?:openclaw|automnia) session|provider lane lacked tools; retrying through (?:openclaw|automnia) runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent session is preparing|agent started working|tool work started)\.?$/i.test(value)
     || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b/i.test(value)
     || /^(?:i(?:'ll| will) (?:get started|take a look|look into that|begin|start working)|let me (?:get started|take a look|look into that|begin|start))\.?$/i.test(value)
     || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat|gateway (?:turn )?admission|preparing (?:the )?(?:agent )?workspace|preparing (?:the )?gateway runtime|gateway.{0,80}(?:startup|turn admission|admission|initiali[sz](?:e|ing|ation)|preparing))\b/i.test(value)
@@ -43,7 +43,7 @@ function isInternalWorkStatus(text: string) {
 }
 
 function isWorkspaceNotice(text: string) {
-  return /^(?:agent is |is )?(?:(?:using|checking) the current workspace context|using workspace tools for this request)[.…]*$/i.test(text)
+  return /^(?:.+? is |is )?(?:resolving (?:the )?agent workspace|(?:using|checking) the current workspace context|using workspace tools for this request)[.…]*$/i.test(text)
 }
 
 // Match whole progress frames only. Preserve discussion of workspace issues and code samples.
