@@ -691,6 +691,10 @@ function startStaticServer() {
           const { sessionKey } = JSON.parse(requestBody)
           ;(agentTurnStreamStats.sessions ??= []).push(sessionKey)
           response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+          for (const phase of ['started', 'finished']) {
+            const step = { message: 'Checking budget', activityType: 'command.' + phase, toolId: 'audit', toolName: 'exec', command: 'private-command' }
+            response.write('event: status\ndata: ' + JSON.stringify(step) + '\n\n')
+          }
           response.end('event: final\ndata: {"ok":true,"code":0,"reply":"Review complete.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
           return
         }
@@ -1761,6 +1765,7 @@ async function inspectWorkspaceNavigation(window) {
     "      textareaAriaLabel: textarea ? textarea.getAttribute('aria-label') || '' : '',",
     "      textareaPlaceholder: textarea ? textarea.getAttribute('placeholder') || '' : '',",
     "      sendButtonPresent: Boolean(sendButton),",
+    "      voiceWhenEmpty: Boolean(commandConsole?.querySelector('.dy-compact-talk')?.offsetWidth && !textarea?.value && !sendButton),",
     "      sendDisabledWhenEmpty: sendButton ? Boolean(sendButton.disabled) : false,",
     "      attachButtonPresent: Boolean(attachButton),",
     "      conversationSearchButtonPresent: Boolean(conversationSearchButton),",
@@ -1948,6 +1953,10 @@ async function inspectAgentChatMode(window) {
     "    const directTargetSelected = Boolean(agentOption && await waitFor(() => agentPicker?.value === agentOption.value && selectedProfile()?.getAttribute('aria-pressed') === 'true'))",
     "    const previousOverflow = document.body.style.overflow",
     "    const openButton = commandConsole?.querySelector('button[aria-label=\"Open full-screen chat\"]')",
+    "    if (commandConsole?.dataset.compactPanel === 'closed') {",
+    "      commandConsole.querySelector('[aria-controls=chat-tools]')?.click()",
+    "      await waitFor(() => openButton?.offsetWidth)",
+    "    }",
     "    openButton?.focus()",
     "    openButton?.click()",
     "    const fullScreenPanel = await waitFor(() => document.querySelector('[data-chat-fullscreen=\"true\"]'))",
@@ -1961,7 +1970,10 @@ async function inspectAgentChatMode(window) {
     "    const fullscreenRuleMatches = fullScreenPanel?.matches('html.dui-pro-overhaul .dy-command-console--fullscreen') || false",
     "    const fullscreenRuleText = Array.from(document.styleSheets).flatMap((sheet) => { try { return Array.from(sheet.cssRules || []).filter((rule) => rule.selectorText?.includes('.dy-command-console--fullscreen')).map((rule) => rule.cssText) } catch { return [] } }).slice(0, 3)",
     "    const sidebar = fullScreenPanel?.querySelector('.dy-chat-profiles')",
+    "    const recipients = fullScreenPanel?.querySelector('.dy-compact-recipient')",
+    "    if (recipients) { recipients.click(); await wait(150) }",
     "    const sidebarRect = sidebar?.getBoundingClientRect()",
+    "    if (recipients) { recipients.click(); await wait(120) }",
     "    const chatMainRect = fullScreenPanel?.querySelector('.dy-command-console__fullscreen-main')?.getBoundingClientRect()",
     "    const textareaFocused = Boolean(textarea && document.activeElement === textarea)",
     "    const activeElementAfterOpen = document.activeElement ? { tag: document.activeElement.tagName, ariaLabel: document.activeElement.getAttribute('aria-label'), className: document.activeElement.className } : null",
@@ -1978,7 +1990,7 @@ async function inspectAgentChatMode(window) {
     "    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
     "    await waitFor(() => document.querySelector('[data-chat-fullscreen=\"false\"]'))",
     "    await wait(80)",
-    "    const focusRestoreButton = document.querySelector('button[aria-label=\"Open full-screen chat\"]')",
+    "    const focusRestoreButton = document.querySelector('.dy-command-console[data-compact-panel] [aria-controls=chat-tools]') || document.querySelector('button[aria-label=\"Open full-screen chat\"]')",
     "    const result = {",
     "      attempted: Boolean(commandConsole && agentPicker && openButton),",
     "      directTargetSelected,",
@@ -2035,7 +2047,6 @@ async function seedRunningCommandConsole(window) {
     "  return (async () => {",
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
-    "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
     "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
     "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
     "    if (agentPicker && agentOption) {",
@@ -2045,16 +2056,15 @@ async function seedRunningCommandConsole(window) {
     "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
     "      await wait(120)",
     "    }",
-    "    if (!commandConsole || !textarea || !sendButton) {",
+    "    if (!commandConsole || !textarea) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
     "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set",
     "    if (setter) setter.call(textarea, 'UI smoke: keep a Command Console run active.')",
     "    else textarea.value = 'UI smoke: keep a Command Console run active.'",
     "    textarea.dispatchEvent(new Event('input', { bubbles: true }))",
-    "    await waitFor(() => !sendButton.disabled, 3000)",
-    "    const sendEnabled = !sendButton.disabled",
-    "    if (!sendEnabled) return { attempted: false, reason: 'send-button-stayed-disabled' }",
+    "    const sendButton = await waitFor(() => commandConsole.querySelector('button[aria-label=\"Send message\"]:enabled'), 3000)",
+    "    if (!sendButton) return { attempted: false, reason: 'send-button-stayed-disabled' }",
     "    sendButton.click()",
     "    const stopButton = await waitFor(() => commandConsole.querySelector('button.dy-command-stop-run'), 5000)",
     "    const busyIndicator = commandConsole.querySelector('.dy-command-busy')",
@@ -2146,7 +2156,6 @@ async function seedMissingProviderAuthCommandConsole(window) {
     "    }",
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
-    "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
     "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
     "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
     "    if (agentPicker && agentOption) {",
@@ -2156,15 +2165,15 @@ async function seedMissingProviderAuthCommandConsole(window) {
     "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
     "      await wait(120)",
     "    }",
-    "    if (!commandConsole || !textarea || !sendButton) {",
+    "    if (!commandConsole || !textarea) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
     "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set",
     "    if (setter) setter.call(textarea, 'UI smoke: trigger missing provider auth.')",
     "    else textarea.value = 'UI smoke: trigger missing provider auth.'",
     "    textarea.dispatchEvent(new Event('input', { bubbles: true }))",
-    "    await waitFor(() => !sendButton.disabled, 3000)",
-    "    if (sendButton.disabled) return { attempted: false, reason: 'send-button-stayed-disabled' }",
+    "    const sendButton = await waitFor(() => commandConsole.querySelector('button[aria-label=\"Send message\"]:enabled'), 3000)",
+    "    if (!sendButton) return { attempted: false, reason: 'send-button-stayed-disabled' }",
     "    sendButton.click()",
     "    const cta = await waitFor(() => Array.from(commandConsole.querySelectorAll('.dy-command-response-cta')).find((element) => /Connect provider/.test(element.textContent || '')), 5000)",
     "    const message = cta ? cta.closest('.dy-command-message') : null",
@@ -2208,7 +2217,6 @@ async function seedRedactedFailedCommandConsole(window) {
     "    }",
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
     "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
-    "    const sendButton = commandConsole ? commandConsole.querySelector('button[aria-label=\"Send message\"]') : null",
     "    const agentPicker = commandConsole?.querySelector('select[aria-label=\"Select an agent or party for this chat\"]')",
     "    const agentOption = agentPicker ? Array.from(agentPicker.options).find((option) => !option.disabled && option.value !== '__party__' && option.value !== '__multiple__') : null",
     "    if (agentPicker && agentOption) {",
@@ -2218,15 +2226,15 @@ async function seedRedactedFailedCommandConsole(window) {
     "      agentPicker.dispatchEvent(new Event('change', { bubbles: true }))",
     "      await wait(120)",
     "    }",
-    "    if (!commandConsole || !textarea || !sendButton) {",
+    "    if (!commandConsole || !textarea) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
     "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set",
     "    if (setter) setter.call(textarea, 'UI smoke: trigger redacted failed command.')",
     "    else textarea.value = 'UI smoke: trigger redacted failed command.'",
     "    textarea.dispatchEvent(new Event('input', { bubbles: true }))",
-    "    await waitFor(() => !sendButton.disabled, 3000)",
-    "    if (sendButton.disabled) return { attempted: false, reason: 'send-button-stayed-disabled' }",
+    "    const sendButton = await waitFor(() => commandConsole.querySelector('button[aria-label=\"Send message\"]:enabled'), 3000)",
+    "    if (!sendButton) return { attempted: false, reason: 'send-button-stayed-disabled' }",
     "    sendButton.click()",
     "    const cta = await waitFor(() => Array.from(commandConsole.querySelectorAll('.dy-command-response-cta')).find((element) => /Restart gateway/.test(element.textContent || '')), 5000)",
     "    const message = cta ? cta.closest('.dy-command-message') : null",
@@ -2236,7 +2244,7 @@ async function seedRedactedFailedCommandConsole(window) {
     "    const ctaText = cta ? cta.textContent.replace(/\\s+/g, ' ').trim() : ''",
     "    const rect = cta ? cta.getBoundingClientRect() : null",
     "    const rawLeakPattern = /(sk-ui-smoke-failed-command|ui-smoke-bearer-secret|leak@example\\.com|555[)\\s.-]*010[\\s.-]*1280|automnia_session|Users\\\\UiSmoke)/i",
-    "    const markerPatterns = [/api_key=\\[redacted\\]/i, /Authorization=\\[redacted\\]/i, /\\[redacted-email\\]/i, /\\[redacted-phone\\]/i, /%USERPROFILE%/i, /Cookie=\\[redacted\\]/i]",
+    "    const markerPatterns = [/api_key=\\[redacted\\]/i, /Authorization=\\[redacted\\]/i, /\\[redacted-email\\]/i, /\\[redacted-phone\\]/i, /(?:%USERPROFILE%|~)\\\\AppData\\\\Local\\\\Automnia\\\\secret\\.txt/i, /Cookie=\\[redacted\\]/i]",
     "    return {",
     "      attempted: true,",
     "      redactedFailureCtaPresent: Boolean(cta),",
@@ -2665,11 +2673,11 @@ async function inspectViewport(viewport) {
     "  if (!panel) return { ok: false, reason: 'settings did not open' }",
     "  const icons = Array.from(panel.querySelectorAll('.dui-settings-nav button svg.dy-settings-glyph'))",
     "  const visibleIcons = icons.filter(icon => { const rect = icon.getBoundingClientRect(); const path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
-    "  const voice = panel.querySelector('[data-settings-section=\"voice\"]'); voice?.click(); await pause(100)",
+    "  const voice = panel.querySelector('[data-settings-section=\"voice\"]'); const categories = panel.querySelector('.dui-settings-compact-nav'); const compact = Boolean(categories?.offsetWidth); if (compact) { categories.value = 'voice'; categories.dispatchEvent(new Event('change', { bubbles: true })) } else voice?.click(); await pause(100)",
     "  const voiceDetails = Array.from(panel.querySelectorAll('.dui-settings-voice-mode small')); const voiceGroup = panel.querySelector('.dui-settings-field:has(.dui-settings-voice-mode)'); const voiceColumns = voiceGroup ? getComputedStyle(voiceGroup).gridTemplateColumns : ''; const voiceDetailsFit = voiceDetails.length === 2 && voiceDetails.every(detail => getComputedStyle(detail).whiteSpace === 'normal' && detail.scrollWidth <= detail.clientWidth + 1)",
     "  const voiceSelected = voice?.getAttribute('data-active') === 'true'; const search = panel.querySelector('input[aria-label=\"Search settings\"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(search, 'micrôphone'); search.dispatchEvent(new Event('input', { bubbles: true })); await pause(250)",
     "  const matches = panel.querySelectorAll('[data-search-match=\"true\"]').length; const fields = panel.querySelectorAll('[data-setting-label]').length; const searchValue = search.value; const clear = panel.querySelector('button[aria-label=\"Clear settings search\"]'); clear?.click(); await pause(100); const restored = search.value === '' && document.activeElement === search",
-    "  return { ok: icons.length === 12 && visibleIcons === 12 && voiceSelected && voiceDetailsFit && voiceColumns.trim().split(/\\s+/).length === 1 && matches > 0 && restored, total: icons.length, visibleIcons, voiceSelected, voiceDetailsFit, voiceColumns, matches, fields, searchValue, restored }",
+    "  return { ok: icons.length === 12 && (compact ? categories.options.length >= 12 && categories.value === 'voice' : visibleIcons === 12) && voiceSelected && voiceDetailsFit && voiceColumns.trim().split(/\\s+/).length === 1 && matches > 0 && restored, total: icons.length, visibleIcons, voiceSelected, voiceDetailsFit, voiceColumns, matches, fields, searchValue, restored }",
     '})()',
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 200))
@@ -2779,6 +2787,10 @@ async function inspectViewport(viewport) {
   const agentChatFullscreenImage = await window.webContents.capturePage()
   const agentChatFullscreenScreenshotPath = path.join(outputDir, 'ui-agent-chat-fullscreen-' + viewport.label + '.png')
   fs.writeFileSync(agentChatFullscreenScreenshotPath, agentChatFullscreenImage.toPNG())
+  if (viewport.label === 'mobile') {
+    await window.webContents.executeJavaScript("document.querySelector('[data-chat-fullscreen][data-compact-panel=closed] [aria-controls=chat-tools]')?.click()")
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
   const chatIcons = await window.webContents.executeJavaScript([
     '(() => {',
     "  const panel = document.querySelector('[data-chat-fullscreen=\"true\"]'); const icons = Array.from(panel?.querySelectorAll('.dy-command-console__action svg.dy-phosphor, .dy-command-console__clear svg.dy-phosphor') || [])",
@@ -2953,8 +2965,8 @@ async function inspectViewport(viewport) {
     && chatHeaderLabelsDoNotOverlap
     && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.left >= agentLayout?.chatTitleRect?.right - 1)
     && chatNavItem.commandConsole.textareaAriaLabel === 'Command console message'
-    && chatNavItem.commandConsole.sendButtonPresent
-    && chatNavItem.commandConsole.sendDisabledWhenEmpty
+    && ((chatNavItem.commandConsole.sendButtonPresent && chatNavItem.commandConsole.sendDisabledWhenEmpty)
+      || (viewport.label === 'mobile' && chatNavItem.commandConsole.voiceWhenEmpty))
     && chatNavItem.commandConsole.attachButtonPresent
     && chatNavItem.commandConsole.conversationSearchButtonPresent
     && chatNavItem.commandConsole.conversationSearchExpanded === 'false'

@@ -113,6 +113,11 @@ html[data-dui-contrast="high"] {
     border-color: var(--glass-divider) !important;
     box-shadow: none !important;
   }
+  /* The Markdown editor overlays a transparent textarea on the syntax preview. */
+  .dui-recruit-code-editor {
+    --glass-field: transparent;
+    background: #07090a !important;
+  }
   .dui-dialog__close {
     background: transparent !important;
     border: none !important;

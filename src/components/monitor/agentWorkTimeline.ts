@@ -4,7 +4,7 @@ import { formatPublicProgress } from '../../utils/publicAgentProgress'
 import { activityField as value, workCallId, workEventOutcome, type WorkOutcome } from '../../utils/workEventOutcome'
 export { workEventOutcome, type WorkOutcome } from '../../utils/workEventOutcome'
 
-export type WorkItem = { id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
+export type WorkItem = { summaryOnly?: boolean; id: string; label: string; action: string; target: string; description: string; timestamp: string; finishedAt?: string; command: string; input: string; output: string; failed: boolean; finished: boolean; outcome: WorkOutcome; truncated: boolean }
 export type WorkGroup = { kind: 'commands' | 'files' | 'browser' | 'approvals' | 'tools'; items: WorkItem[] }
 type NarrativePart = { id: string; text: string; complete: boolean; truncated: boolean }
 export type WorkPart = ({ kind: 'commentary' } & NarrativePart) | ({ kind: 'reasoning' } & NarrativePart) | { kind: 'group'; id: string; group: WorkGroup }
@@ -127,7 +127,10 @@ function detailValue(payload: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
     const candidate = payload[key]
     if (candidate === undefined || candidate === null || candidate === '') continue
-    if (typeof candidate === 'string') return candidate.trim()
+    if (typeof candidate === 'string') {
+      if (candidate.trim()) return candidate.trim()
+      continue
+    }
     try { return JSON.stringify(candidate, null, 2) } catch { /* Try another field. */ }
   }
   return ''
@@ -212,14 +215,17 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     // Approval settlement is separate from command completion, even when both
     // refer to the same tool call. Granting approval must not finish the tool.
     const identity = kind === 'approvals' ? value(payload, 'approvalId', 'requestId') || toolId : toolId
-    const itemKey = identity ? `${kind === 'approvals' ? 'approval' : 'tool'}:${identity}` : ''
+    const itemKey = identity ? JSON.stringify([event.runId || '', kind === 'approvals' ? 'approval' : 'tool', identity]) : ''
     const existing = itemKey ? byId.get(itemKey) : undefined
     const outcome = workEventOutcome(event)
     const failed = outcome === 'failed'
     const finished = outcome !== 'active'
     if (existing) {
       existing.description ||= event.label.trim()
-      if (!existing.timestamp || Date.parse(event.timestamp) < Date.parse(existing.timestamp)) existing.timestamp = event.timestamp
+      if (Number.isFinite(Date.parse(event.timestamp)) &&
+        (!Number.isFinite(Date.parse(existing.timestamp)) || Date.parse(event.timestamp) < Date.parse(existing.timestamp))) {
+        existing.timestamp = event.timestamp
+      }
       existing.command ||= command
       existing.input ||= input
       existing.target ||= target
@@ -235,6 +241,7 @@ export function buildWorkParts(events: AgentActivityEvent[], agentName = ''): Wo
     }
     const action = value(payload, 'toolAction', 'action', 'operation', 'verb')
     const item: WorkItem = {
+      ...(payload.summaryOnly === true && event.rawSource === 'chat.archive' ? { summaryOnly: true } : {}),
       id: event.id, label: [name, action && action !== name ? action : ''].filter(Boolean).join(' · ') || event.label.trim(),
       action: workAction(kind, type, name, action),
       target,
@@ -269,5 +276,7 @@ export function workDuration(ms: number): string {
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
-  return `${minutes}m${remainder ? ` ${remainder}s` : ''}`
+  if (minutes < 60) return `${minutes}m${remainder ? ` ${remainder}s` : ''}`
+  const hours = Math.floor(minutes / 60)
+  return [hours + 'h', minutes % 60 ? minutes % 60 + 'm' : '', remainder ? remainder + 's' : ''].filter(Boolean).join(' ')
 }

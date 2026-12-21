@@ -1,3 +1,4 @@
+import { AgentPerformancePanel } from './AgentPerformancePanel'
 import { CronDeleteButton } from './CronDeleteButton'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { GraphIcon } from '@phosphor-icons/react/dist/csr/Graph'
@@ -13,7 +14,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
-import type { AgentActivityEvent, AgentOperationState, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
+import type { AgentActivityEvent, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
 import { clearRuntimeMonitor, restartGatewayRuntime, runRuntimeDoctor, runRuntimeDoctorRepair, stopCronShift, runCronShift, updateCronShift, useRuntimeCronJobs } from '../../hooks/useRuntimeStatus'
 import type { DoctorFinding, DoctorRun, GatewayLogEntry, RuntimeCronJob, RuntimeMonitorClearResult, RuntimeStatus } from '../../hooks/useRuntimeStatus'
 import { agentPortraitSrc } from '../../utils/portrait'
@@ -149,14 +150,6 @@ function cronMissionTitle(job: RuntimeCronJob): string {
   return match?.[1]?.trim() || job.name
 }
 
-function clampMetric(value: number) {
-  if (!Number.isFinite(value)) return 0
-  return Math.max(0, Math.min(100, Math.round(value)))
-}
-
-type MonitorTone = 'cyan' | 'emerald' | 'amber' | 'rose'
-
-
 function activityStatusTone(item: Pick<ActivityItem, 'ok'>, isControlCenter: boolean): BadgeTone {
   if (isControlCenter) return 'neutral'
   return item.ok ? 'success' : 'error'
@@ -203,54 +196,13 @@ function LiveText({ text }: { text: string }) {
   )
 }
 
-const MetricBar = memo(function MetricBar({ label, value, tone = 'cyan' }: { label: string; value: number; tone?: MonitorTone }) {
-  return (
-    <div className="dy-monitor-gauge" data-tone={tone}>
-      <div className="mb-1 flex items-center justify-between gap-2 text-[12px] font-semibold uppercase tracking-[0.10em]">
-        <span className="dy-monitor-gauge-label">{label}</span>
-        <span className="dy-monitor-gauge-value tabular-nums">{value}</span>
-      </div>
-      <div className="dy-monitor-gauge-track h-1.5 overflow-hidden rounded-none">
-        <div className="dy-monitor-gauge-fill h-full rounded-none"
-          style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
-      </div>
-    </div>
-  )
-})
-
-type AgentLiveMetrics = {
-  turns: number
-  failures: number
-  successRate: number
-  runtime: number
-  stability: number
-  efficiency: number
-  avgDurationMs: number
-  lastTurnAt?: string
-}
-
-function deriveAgentMetrics(agent: OpenClawAgent, recentResponses: AgentResponse[], op?: AgentOperationState, busy = false): AgentLiveMetrics {
-  const recent = recentResponses.slice(0, 20)
-  const turns = recent.length
-  const failures = recent.filter((response) => !response.ok).length
-  const successRate = turns ? ((turns - failures) / turns) * 100 : (busy || op?.heartbeatStatus === 'active' ? 100 : 0)
-  const completed = recent.filter((response) => response.ok && response.durationMs > 0)
-  const avgDurationMs = completed.length ? Math.round(completed.reduce((sum, response) => sum + response.durationMs, 0) / completed.length) : 0
-  const timeoutMs = Math.max(30_000, (agent.runtimePolicy?.timeoutSeconds || 90) * 1000)
-  const speedScore = avgDurationMs ? clampMetric(100 - (avgDurationMs / timeoutMs) * 65) : (turns ? 65 : 0)
-  const runtime = clampMetric(turns ? speedScore : (busy ? 72 : 0))
-  const retryPenalty = (op?.retryCount || 0) * 8
-  const stability = clampMetric(turns ? successRate - retryPenalty : (op?.heartbeatStatus === 'active' ? 88 : 0))
-  const efficiency = clampMetric(turns ? ((successRate * 0.62) + (speedScore * 0.38)) - retryPenalty : (busy ? 68 : 0))
-  return { turns, failures, successRate: clampMetric(successRate), runtime, stability, efficiency, avgDurationMs, lastTurnAt: recent[0]?.timestamp }
-}
-
 type MonitorTab = 'gateway' | 'heartbeat' | 'performance' | 'logs'
 
+const monitorTabs: MonitorTab[] = ['gateway', 'heartbeat', 'performance', 'logs']
 const MONITOR_TAB_TITLE: Record<MonitorTab, string> = {
   gateway: 'Runtime status, scheduled runs, and live message flow',
   heartbeat: 'Schedule tasks on the agent calendar',
-  performance: 'Live runtime, efficiency, stability, and success metrics',
+  performance: 'Measured run times, first output, throughput and outcomes',
   logs: 'Unified Gateway Activity for agent runs and Gateway events',
 }
 
@@ -312,7 +264,7 @@ function isVisibleAgentActivity(event: AgentActivityEvent): boolean {
 
 function makeResponseActivity(entry: AgentResponse): ActivityItem {
   const files = extractFiles(`${entry.prompt}\n${entry.response}`)
-  return { kind: 'response', id: entry.id, agentId: entry.agentId, timestamp: entry.timestamp, ok: entry.ok, title: entry.ok ? 'Completed' : 'Attention', detail: summarizeActivity(entry.response || entry.prompt), files, modelId: entry.modelId, failureKind: entry.failureKind }
+  return { kind: 'response', id: entry.id, agentId: entry.agentId, timestamp: entry.timestamp, ok: entry.streaming || entry.ok, title: entry.streaming ? entry.transport === 'command-console-queue' ? 'Queued' : 'Working' : entry.ok ? 'Completed' : 'Attention', detail: summarizeActivity(entry.response || entry.prompt), files, modelId: entry.modelId, failureKind: entry.failureKind }
 }
 
 function makeAgentActivity(entry: AgentResponse, event: AgentActivityEvent): ActivityItem {
@@ -988,63 +940,13 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
 })
 
 
-const MonitorPerformancePanel = memo(function MonitorPerformancePanel({ visibleAgents }: { visibleAgents: OpenClawAgent[] }) {
+const MonitorPerformancePanel = memo(function MonitorPerformancePanel() {
   const [reportsOpen, setReportsOpen] = useState(false)
   const reportsId = useId()
-  const operationStates = useNexusStore((state) => state.operationStates)
-  const agentResponses = useNexusStore((state) => state.agentResponses)
   const latestReport = useNexusStore((state) => state.missionReports[0])
-  const busyAgentIds = useNexusStore((state) => state.busyAgentIds)
-  const visibleAgentIds = useMemo(() => new Set(visibleAgents.map((agent) => agent.id)), [visibleAgents])
-  const busyAgentIdSet = useMemo(() => new Set(busyAgentIds), [busyAgentIds])
-  const recentResponsesByAgent = useMemo(() => {
-    const grouped = new Map<string, AgentResponse[]>()
-    for (const response of agentResponses.slice(0, 80)) {
-      if (!visibleAgentIds.has(response.agentId)) continue
-      const bucket = grouped.get(response.agentId)
-      if (bucket) {
-        if (bucket.length < 20) bucket.push(response)
-      } else {
-        grouped.set(response.agentId, [response])
-      }
-    }
-    return grouped
-  }, [agentResponses, visibleAgentIds])
-  const liveMetricsByAgent = useMemo(() => {
-    const metrics = new Map<string, AgentLiveMetrics>()
-    for (const agent of visibleAgents) {
-      metrics.set(agent.id, deriveAgentMetrics(agent, recentResponsesByAgent.get(agent.id) || [], operationStates[agent.id], busyAgentIdSet.has(agent.id)))
-    }
-    return metrics
-  }, [busyAgentIdSet, operationStates, recentResponsesByAgent, visibleAgents])
-
   return (
-    <div className="grid gap-3">
-      {!visibleAgents.length && (
-        <div className="flex flex-col items-center">
-          <div className="dy-monitor-empty dy-session-empty-state py-8 text-center" role="status" aria-live="polite">
-            <strong>No active agents to measure.</strong>
-            <span>Performance metrics appear here after agents join the active party and complete work.</span>
-          </div>
-          <Button onClick={() => window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' }))} variant="secondary" size="compact" className="mt-3">Open Agents</Button>
-        </div>
-      )}
-      {visibleAgents.map((agent) => (
-        <div key={agent.id} className="rounded-xl border border-white/[0.04] bg-white/[0.015] p-4">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-bold text-slate-100">{agent.name}</p>
-            <span className="rounded-full border border-cyan-400/15 bg-cyan-400/[0.04] px-2.5 py-1 text-[12px] font-semibold text-cyan-100/90">
-              {(liveMetricsByAgent.get(agent.id)?.turns || 0)} turns · {liveMetricsByAgent.get(agent.id)?.lastTurnAt ? new Date(liveMetricsByAgent.get(agent.id)!.lastTurnAt!).toLocaleTimeString() : 'no runs'}
-            </span>
-          </div>
-          <div className="grid gap-3 md:grid-cols-4">
-            <MetricBar label="Efficiency" value={liveMetricsByAgent.get(agent.id)?.efficiency || 0} />
-            <MetricBar label="Runtime" value={liveMetricsByAgent.get(agent.id)?.runtime || 0} />
-            <MetricBar label="Stability" value={liveMetricsByAgent.get(agent.id)?.stability || 0} />
-            <MetricBar label="Success" value={liveMetricsByAgent.get(agent.id)?.successRate || 0} />
-          </div>
-        </div>
-      ))}
+    <div className="grid min-w-0 gap-3">
+      <AgentPerformancePanel />
       {latestReport && (
         <div className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3.5">
           <p className="text-[11px] text-cyan-200/90 leading-relaxed">
@@ -1237,7 +1139,6 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
   error: string
   onRefresh: () => void
 }) {
-  const activePartyIds = useNexusStore((state) => state.activePartyIds)
   const agents = useNexusStore((state) => state.agents)
   const resetSimulation = useNexusStore((state) => state.resetSimulation)
   const [tab, setTab] = useRememberedState<MonitorTab>('monitor-tab', 'gateway')
@@ -1252,8 +1153,6 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
   const [cleanSlateError, setCleanSlateError] = useState('')
   const [cleanSlateResult, setCleanSlateResult] = useState<RuntimeMonitorClearResult | null>(null)
 
-  const activePartyIdSet = useMemo(() => new Set(activePartyIds), [activePartyIds])
-  const visibleAgents = useMemo(() => agents.filter((agent) => activePartyIdSet.has(agent.id)), [agents, activePartyIdSet])
   const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents])
   const persistedDoctorRun = runtimeStatus?.diagnostics?.doctor?.lastRun || null
   const rawDisplayedDoctorRun = doctorRun || (doctorError ? null : persistedDoctorRun)
@@ -1441,8 +1340,19 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
             role="tablist"
             aria-label="Monitor views"
           >
-          {(['gateway', 'heartbeat', 'performance', 'logs'] as MonitorTab[]).map((item) => (
-            <Button key={item} id={`monitor-tab-${item}`} data-monitor-tab={item} role="tab" onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} aria-label={item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)} title={MONITOR_TAB_TITLE[item]}
+          {monitorTabs.map((item, index) => (
+            <Button key={item} id={`monitor-tab-${item}`} data-monitor-tab={item} role="tab" tabIndex={tab === item ? 0 : -1}
+              onKeyDown={event => {
+                const indexToFocus = event.key === 'Home' ? 0 : event.key === 'End' ? monitorTabs.length - 1
+                  : event.key === 'ArrowRight' ? (index + 1) % monitorTabs.length
+                    : event.key === 'ArrowLeft' ? (index + monitorTabs.length - 1) % monitorTabs.length : null
+                if (indexToFocus === null) return
+                event.preventDefault()
+                const next = monitorTabs[indexToFocus]
+                setTab(next)
+                document.getElementById('monitor-tab-' + next)?.focus()
+              }}
+              onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} aria-label={item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)} title={MONITOR_TAB_TITLE[item]}
               variant={tab === item ? 'primary' : 'quiet'}
               size="compact"
               leadingIcon={<MonitorTabIcon tab={item} />}
@@ -1502,7 +1412,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
       >
         {tab === 'heartbeat' && <AgentCalendar />}
 
-        {tab === 'performance' && <MonitorPerformancePanel visibleAgents={visibleAgents} />}
+        {tab === 'performance' && <MonitorPerformancePanel />}
 
         {tab === 'logs' && <GatewayActivityWorkspace agentById={agentById} gatewayLogs={runtimeStatus?.gateway.logs || []} />}
 

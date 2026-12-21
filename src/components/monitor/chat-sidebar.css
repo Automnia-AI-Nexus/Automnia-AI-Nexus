@@ -7,7 +7,7 @@
 }
 .au-chat-page { flex-direction: column }
 .au-history {
-  --history-width: clamp(248px, 17vw, 290px);
+  --history-width: var(--chat-rail-size, clamp(258px, 18vw, 320px));
   --history-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
   width: var(--history-width);
   display: flex;
@@ -73,7 +73,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-histor
   .au-history[data-collapsed=true] .au-history-toggle { display: flex !important }
   /* Keep the existing centered reading column when the left gutter can hold the rail. */
   .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-page {
-    padding-right: clamp(0px, calc(100cqi - 56rem - clamp(248px,17vw,290px)), clamp(248px,17vw,290px));
+    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(258px,18vw,320px))), var(--chat-rail-size, clamp(258px,18vw,320px)));
   }
 }
 @media (max-width:1050px) {

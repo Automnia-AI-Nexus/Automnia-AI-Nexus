@@ -1,32 +1,57 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { AgentResponse } from '../../types/nexus'
 import type { TeamChoice } from '../../store/teamChat'
-import { chatTitle, openChatArchive, readReplies, readThreads, rosterKey, saveChats, threadFor, type ChatThread } from '../../store/chatThreads'
+import { chatThreadId, rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
+import {
+  clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveThread, searchTranscripts,
+} from '../../store/chatArchive'
+import {
+  byRecency, combineReplies, displayTitle, formatTranscript, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
+} from '../../store/conversationDirectory'
 import { useNexusStore } from '../../store/nexusStore'
 
-type Selection = { roster: string; id: string }
-const archiveWarning = 'Chat storage is unavailable. Recent messages are still visible in this window.'
+type Loaded = { id: string; replies: AgentResponse[] }
+type Pending = { ids: string[]; choice: TeamChoice | null }
+type Archive = { db?: IDBDatabase; account: string; generation: number }
+const archiveWarning = 'History could not be saved. Check available storage and retry.'
+const closed = 'This conversation has already been removed.'
 
-export function useChatHistory(account: string, ids: string[], responses: AgentResponse[]) {
+function createDirectory(account: string, generation: number) {
+  return {
+    account, generation,
+    index: new Map<string, ChatThread>(),
+    seen: new WeakSet<AgentResponse>(),
+    pending: new Map<string, Pending>(),
+    completed: new Set<string>(),
+    removed: new Set<string>(),
+    deleting: new Set<string>(),
+    reads: new Map<string, AgentResponse[]>(),
+  }
+}
+
+export function useChatHistory(account: string, ids: string[], responses: AgentResponse[], visible: boolean) {
   const roster = rosterKey(ids)
-  const cache = useMemo(() => ({
-    account, index: new Map<string, ChatThread>(), seen: new WeakSet<AgentResponse>(),
-    pending: new Map<string, Pick<ChatThread, 'ids' | 'choice'>>(),
-  }), [account])
-  const [archive, setArchive] = useState<{ db?: IDBDatabase; account: string }>()
-  const db = archive?.account === account ? archive.db : undefined
+  const [generation, retry] = useState(0)
+  const cache = useMemo(() => createDirectory(account, generation), [account, generation])
+  const [archive, setArchive] = useState<Archive>()
+  const ready = archive?.account === account && archive.generation === cache.generation
+  const db = ready ? archive.db : undefined
   const [threads, setThreads] = useState<ChatThread[]>([])
-  const [selection, select] = useState<Selection>()
+  const [selection, select] = useState<Record<string, string>>({})
   const [warning, warn] = useState('')
-  const [loaded, setLoaded] = useState<{ id: string; replies: AgentResponse[] }>()
-  const current = selection?.roster === roster ? selection.id : undefined
-  const active = current ?? threads.find(thread => !thread.id.includes(':') && rosterKey(thread.ids) === roster)?.id
+  const [loaded, setLoaded] = useState<Loaded>()
+  const [failedRead, setFailedRead] = useState('')
+  const current = selection[roster]
+  const active = current ?? threads.find(thread => !thread.archived && !thread.id.includes(':') && rosterKey(thread.ids) === roster)?.id
+  const selected = threads.find(thread => thread.id === active)
+  const refresh = useCallback(() => setThreads([...cache.index.values()].sort(byRecency)), [cache])
 
   useEffect(() => {
-    let closed = false
+    let disposed = false
     let connection: IDBDatabase | undefined
     let reset = false
-    select(undefined)
+    setArchive(undefined)
+    select({})
     setLoaded(undefined)
     setThreads([])
     warn('')
@@ -35,63 +60,92 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       reset = true
       cache.index.clear()
       cache.pending.clear()
+      cache.reads.clear()
+      cache.completed.clear()
+      cache.removed.clear()
       cache.seen = new WeakSet()
       setThreads([])
       setLoaded(undefined)
-      select(undefined)
-      if (connection) void saveChats(connection, [], [], true).catch(() => warn('Could not erase saved chats on this device.'))
+      select({})
+      if (connection) void clearArchive(connection).catch(() => warn('Could not erase saved chats on this device.'))
     }
     window.addEventListener('automnia:console-clear-result', clear)
     async function start() {
       try {
         if (!account) return
         const db = await openChatArchive(account)
-        if (closed) { db.close(); return }
+        if (disposed) { db.close(); return }
         connection = db
-        if (reset) await saveChats(db, [], [], true)
-        const saved = await readThreads(db)
-        if (!closed && !reset) for (const thread of saved) cache.index.set(thread.id, thread)
-      } catch { if (!closed) warn(archiveWarning) }
-      finally {
-        if (!closed) {
-          setThreads([...cache.index.values()].sort(newest))
-          setArchive({ db: connection, account })
+        if (reset) await clearArchive(db)
+        const recent = useNexusStore.getState().agentResponses.map(row => row.id)
+        const saved = await loadDirectory(db, recent)
+        if (disposed || reset) return
+        for (const thread of saved.threads) cache.index.set(thread.id, thread)
+        cache.removed = saved.removed
+        cache.completed = saved.completed
+        // The Gateway can replay the same response after a renderer reload.
+        // Ignore deleted ids before they can become new local conversations.
+        if (saved.removed.size) useNexusStore.setState(state => ({
+          agentResponses: state.agentResponses.filter(row => !saved.removed.has(row.id)),
+        }))
+      } catch {
+        if (!disposed) warn(archiveWarning)
+      } finally {
+        if (!disposed) {
+          refresh()
+          setArchive({ db: connection, account, generation: cache.generation })
         }
       }
     }
     void start()
     return () => {
-      closed = true
+      disposed = true
       connection?.close()
       window.removeEventListener('automnia:console-clear-result', clear)
     }
-  }, [account, cache])
+  }, [account, cache, refresh])
 
   useEffect(() => {
-    if (archive?.account !== account) return
+    if (!ready) return
     let changed = false
     const completed: AgentResponse[] = []
     const state = useNexusStore.getState()
+    const names = new Map(state.agents.map(agent => [agent.id, agent.name]))
+    let replayed = false
     for (let i = responses.length - 1; i >= 0; i--) {
       const row = responses[i]
+      if (cache.removed.has(row.id)) { replayed = true; continue }
       if (cache.seen.has(row)) continue
-      cache.seen.add(row)
       const id = threadFor(row)
+      if (cache.deleting.has(id)) continue
+      cache.seen.add(row)
       const previous = cache.index.get(id)
       if (row.streaming && previous?.ids.includes(row.agentId) && previous.updated >= row.timestamp) continue
+      // A recovery frame may omit the user turn id. Do not let it overwrite
+      // a richer archived title, date, tool timeline or team membership.
+      if (cache.completed.has(row.id) && (!row.userTurnId || row.streaming)) continue
       const pending = cache.pending.get(id)
-      const mission = row.job && row.missionId ? [state.activeMission, ...state.missionHistory].find(m => m?.id === row.missionId) : null
-      const ids = [...new Set([...(pending?.ids ?? previous?.ids ?? mission?.selectedAgents ?? []), row.agentId])]
-      const updated = previous && previous.updated > row.timestamp ? previous.updated : row.timestamp
-      const title = previous && updated > row.timestamp ? previous.title
-        : chatTitle(mission?.title || row.job?.name || row.prompt, previous?.title)
-      const thread = { id, ids, title, updated, choice: pending ? pending.choice : previous?.choice }
+      const mission = row.job && row.missionId
+        ? [state.activeMission, ...state.missionHistory].find(m => m?.id === row.missionId)
+        : null
+      const thread = updateDirectoryEntry({
+        row, pending, previous, mission, names,
+        active: visible && active === id,
+        additional: !cache.completed.has(row.id),
+      })
       cache.index.set(id, thread)
       cache.pending.delete(id)
-      if (!previous || previous.updated !== updated || previous.title !== title || previous.ids.length !== ids.length || pending) changed = true
-      if (!row.streaming) completed.push(row)
+      changed = true
+      if (!row.streaming) {
+        cache.completed.add(row.id)
+        completed.push(row)
+        cache.reads.delete(id)
+      }
     }
-    if (changed) setThreads([...cache.index.values()].sort(newest))
+    if (replayed) useNexusStore.setState(s => ({
+      agentResponses: s.agentResponses.filter(row => !cache.removed.has(row.id)),
+    }))
+    if (changed) refresh()
     if (!completed.length) return
     if (db) {
       const updated = [...new Set(completed.map(threadFor))].map(id => cache.index.get(id)!)
@@ -100,45 +154,150 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     setLoaded(old => {
       if (!old) return old
       const additions = completed.filter(row => threadFor(row) === old.id)
-      return additions.length ? { ...old, replies: mergeReplies(additions, old.replies) } : old
+      return additions.length ? { ...old, replies: combineReplies(additions, old.replies) } : old
     })
-  }, [account, archive, cache, db, responses])
+  }, [active, cache, db, ready, refresh, responses, visible])
+
+  const read = useCallback(async (id: string) => {
+    const cached = cache.reads.get(id)
+    if (cached) return cached
+    if (!db) return []
+    const snapshot = cache.index.get(id)
+    const rows = await readReplies(db, id)
+    if (cache.index.get(id) === snapshot && snapshot && !cache.deleting.has(id) && rows.length < 150) {
+      // Keep just a few small transcripts warm, never the whole archive.
+      const size = rows.reduce((n, row) => n + row.response.length + row.prompt.length, 0)
+      if (size < 250_000) {
+        cache.reads.set(id, rows)
+        if (cache.reads.size > 3) cache.reads.delete(cache.reads.keys().next().value!)
+      }
+    }
+    return rows
+  }, [cache, db])
 
   useEffect(() => {
     let cancelled = false
+    setFailedRead('')
     if (db && active) {
-      void readReplies(db, active).then(replies => {
-        if (!cancelled) setLoaded(old => ({ id: active, replies: mergeReplies(old?.id === active ? old.replies : [], replies) }))
-      }).catch(() => { if (!cancelled) warn(archiveWarning) })
+      void read(active).then(replies => {
+        if (cancelled || cache.deleting.has(active)) return
+        setLoaded(old => ({
+          id: active,
+          replies: combineReplies(old?.id === active ? old.replies : [], replies),
+        }))
+      }).catch(() => { if (!cancelled) setFailedRead(active) })
     }
     return () => { cancelled = true }
-  }, [db, active])
+  }, [db, active, read, cache])
+
+  const patch = useCallback(async (id: string, patch: ThreadPatch) => {
+    const previous = cache.index.get(id)
+    if (!previous || cache.deleting.has(id)) throw new Error(closed)
+    if (!db) throw new Error(archiveWarning)
+    const thread = { ...previous, ...patch }
+    cache.index.set(id, thread)
+    refresh()
+    try {
+      await saveThread(db, thread)
+    } catch {
+      if (cache.index.get(id) === thread) cache.index.set(id, previous)
+      refresh()
+      throw new Error(archiveWarning)
+    }
+  }, [cache, db, refresh])
+
+  useEffect(() => {
+    if (warning || !db || !selected || !visible || selected.updated === selected.lastRead || selected.archived) return
+    if (selected.status === 'running' || selected.status === 'queued') return
+    if (cache.deleting.has(selected.id)) return
+    void patch(selected.id, { lastRead: selected.updated }).catch(() => warn(archiveWarning))
+  }, [cache, db, patch, selected, visible, warning])
+
+  const forgetSelection = useCallback((id: string) => {
+    select(old => Object.fromEntries(Object.entries(old).filter(([, value]) => value !== id)))
+    setLoaded(old => old?.id === id ? undefined : old)
+  }, [])
+
+  const remove = useCallback(async (id: string) => {
+    if (!db) throw new Error(archiveWarning)
+    if (!cache.index.has(id) || cache.deleting.has(id)) throw new Error(closed)
+    const live = useNexusStore.getState().agentResponses.filter(row => threadFor(row) === id)
+    if (live.some(row => row.streaming) || cache.pending.has(id)) {
+      throw new Error('Wait for this chat to finish or stop its run before deleting it.')
+    }
+    cache.deleting.add(id)
+    try {
+      const stored = await readReplies(db, id)
+      const rows = combineReplies(live, stored)
+      if (useNexusStore.getState().agentResponses.some(row => threadFor(row) === id && row.streaming)) {
+        throw new Error('A new run started. Stop it before deleting this chat.')
+      }
+      const removed = await eraseThread(db, id, rows.map(row => row.id))
+      for (const key of removed) {
+        cache.removed.add(key)
+        cache.completed.delete(key)
+      }
+      cache.reads.delete(id)
+      cache.index.delete(id)
+      forgetSelection(id)
+      useNexusStore.setState(state => ({
+        agentResponses: state.agentResponses.filter(row => !removed.has(row.id)),
+      }))
+      refresh()
+      return rows
+    } finally {
+      cache.deleting.delete(id)
+    }
+  }, [cache, db, forgetSelection, refresh])
+
+  const exportChat = useCallback(async (thread: ChatThread) => {
+    const live = useNexusStore.getState().agentResponses.filter(row => threadFor(row) === thread.id)
+    const rows = combineReplies(live, await read(thread.id))
+    if (!rows.length) throw new Error('This conversation has no messages to export.')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([formatTranscript(thread, rows)], { type: 'text/markdown;charset=utf-8' }))
+    link.download = transcriptFileName(displayTitle(thread))
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+  }, [read])
+
+  const find = useCallback((query: string, signal: AbortSignal) => {
+    return db ? searchTranscripts(db, query, signal) : Promise.resolve(new Set<string>())
+  }, [db])
 
   const view = useMemo(() => {
-    // A freshly assembled team must never display its members' private threads.
-    if (!active) return responses.filter(row => !row.userTurnId?.startsWith('chat:'))
-    const live = responses.filter(row => threadFor(row) === active)
-    return loaded?.id === active ? mergeReplies(live, loaded.replies) : live
-  }, [active, loaded, responses])
+    const available = responses.filter(row => !cache.removed.has(row.id))
+    if (!active) {
+      const archived = new Set(threads.filter(t => t.archived).map(t => t.id))
+      return available.filter(row => {
+        if (chatThreadId(row.userTurnId)) return false
+        const id = threadFor(row)
+        return id.includes(':') && !archived.has(id)
+      })
+    }
+    const live = available.filter(row => threadFor(row) === active)
+    if (loaded?.id !== active) return live
+    return combineReplies(live, loaded.replies)
+  }, [active, cache, loaded, responses, threads])
 
   const open = useCallback((ids: string[], id: string = crypto.randomUUID()) => {
-    select({ roster: rosterKey(ids), id })
+    select(old => ({ ...old, [rosterKey(ids)]: id }))
   }, [])
+
   const begin = useCallback((targets: string[], choice: TeamChoice | null, prompt: string) => {
     const same = rosterKey(targets) === roster
-    const id = same && active && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) ? active : crypto.randomUUID()
+    const id = same && active && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) && !cache.deleting.has(active)
+      ? active : crypto.randomUUID()
     cache.pending.set(id, { ids: targets, choice: same ? choice : null })
     if (same) open(targets, id)
     return 'chat:' + id + ':' + crypto.randomUUID()
   }, [active, cache, open, roster])
-  return { threads, active, view, begin, open, warning, choice: threads.find(t => t.id === active)?.choice }
-}
 
-function newest(a: ChatThread, b: ChatThread) {
-  return b.updated.localeCompare(a.updated)
-}
-
-function mergeReplies(live: AgentResponse[], saved: AgentResponse[]) {
-  const ids = new Set(live.map(row => row.id))
-  return [...live, ...saved.filter(row => !ids.has(row.id))].sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+  return {
+    threads, active, selected, view, begin, open, patch, remove, exportChat, find, forgetSelection,
+    warning: failedRead ? 'The saved conversation could not be loaded.' : warning,
+    loading: !!account && (!ready || (!!db && !!active && loaded?.id !== active && !failedRead && !view.length)),
+    retry: () => retry(current => current + 1),
+    choice: selected?.choice,
+  }
 }

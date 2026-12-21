@@ -549,8 +549,9 @@ export function NexusShell() {
   useEffect(() => { applyStoredUiSettings() }, [])
   useEffect(() => {
     const handleWorkspaceShortcut = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.repeat || event.defaultPrevented) return
+      if (document.querySelector('[aria-modal="true"]')) return
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k' && !event.defaultPrevented) {
-        if (document.querySelector('[aria-modal="true"]')) return
         event.preventDefault()
         setQuickLinksOpen((open) => !open)
         return
@@ -561,6 +562,7 @@ export function NexusShell() {
       if (target?.isContentEditable || tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return
 
       const shortcuts: Record<string, AppTab | 'recruit'> = {
+        '0': 'chat',
         '1': 'agents',
         '2': 'missions',
         '3': 'monitor',
@@ -642,6 +644,7 @@ export function NexusShell() {
             <Button
               key={t.id}
               id={`nexus-nav-${t.id}`}
+              aria-keyshortcuts={t.id === 'chat' ? 'Alt+0' : t.id === 'agents' ? 'Alt+1' : t.id === 'monitor' ? 'Alt+3' : t.id === 'plugins' ? 'Alt+4' : undefined}
               variant="quiet"
               onPointerEnter={() => prefetchWorkspace(t.id)}
               onFocus={() => prefetchWorkspace(t.id)}

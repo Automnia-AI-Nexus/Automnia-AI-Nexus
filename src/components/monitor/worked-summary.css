@@ -1,0 +1,38 @@
+.au-work-attention,
+.au-work-outcomes {
+  color: #e6ae86;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.au-work-attention {
+  white-space: nowrap;
+}
+
+.au-work-saved {
+  color: var(--text-secondary);
+  line-height: 1.55;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+html.dui-pro-overhaul .dy-command-console .dy-work-timeline button.au-work-earlier {
+  padding: 5px 9px !important;
+  border: 1px solid var(--border-soft, #ffffff12) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 12px !important;
+}
+
+@container work-history (max-width: 390px) {
+  .dy-work-timeline__metrics:has(.au-work-attention) .dy-work-timeline__count {
+    display: none;
+  }
+  .au-work-outcomes {
+    overflow-wrap: anywhere;
+  }
+}

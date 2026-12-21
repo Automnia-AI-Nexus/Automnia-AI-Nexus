@@ -44,7 +44,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await click('.au-history-tools button')
     assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 0)
     await send('Draft a product announcement')
-    await click('.au-history-rows button:nth-child(2)')
+    await click('.au-history-item:nth-child(2) .au-history-link')
     await until('document.querySelector(".dy-command-messages").innerText.includes("launch budget")')
     assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 1)
     await send('Keep going')
@@ -91,26 +91,95 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await send('Compare three launch strategies')
     await until("document.querySelectorAll('.au-history-group').length === 2")
     await capture('library')
-    await window.loadURL(window.webContents.getURL())
-    await wait(1300)
-    if (await js('!!document.querySelector("input[type=email]")')) {
-      await js(`{
-        for (const [type,value] of [['email','ui-smoke@example.com'],['password','fixture-password-only']]) {
-          const input = document.querySelector('input[type='+type+']')
-          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input,value)
-          input.dispatchEvent(new Event('input',{bubbles:true}))
-        }
-      }`)
-      await wait(150)
-      await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in').click()")
+    const reload = async () => {
+      await window.loadURL(window.webContents.getURL())
+      await wait(1300)
+      if (await js('!!document.querySelector("input[type=email]")')) {
+        await js(`{
+          for (const [type,value] of [['email','ui-smoke@example.com'],['password','fixture-password-only']]) {
+            const input = document.querySelector('input[type='+type+']')
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input,value)
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+        }`)
+        await wait(150)
+        await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Sign in').click()")
+      }
+      await click('#nexus-nav-chat')
     }
-    await click('#nexus-nav-chat')
-    await until('document.querySelectorAll(".au-history-group").length === 2')
+    await reload()
+    await until('document.querySelectorAll(".au-history-item").length === 3')
     await click('.au-history-rows button')
     await until('document.querySelectorAll(".dy-chat-turn").length === 2')
     await until("document.querySelector('.au-history-rows [aria-current]')?.innerText.includes('launch budget')")
     assert.equal(await js("document.querySelector('.au-history-rows button').innerText.trim()"), 'Review the launch budget')
+    const resizeKey = async key => {
+      await js("document.querySelector('.au-history-resize').dispatchEvent(new KeyboardEvent('keydown', { key: " + JSON.stringify(key) + ", bubbles: true }))")
+      await wait(150)
+    }
+    await resizeKey('End')
+    assert.equal(await js("localStorage.getItem('automnia:chat-history-width')"), '460')
+    await resizeKey('ArrowLeft')
+    assert.equal(await js("localStorage.getItem('automnia:chat-history-width')"), '450')
+    await resizeKey('Enter')
+    assert.equal(await js("localStorage.getItem('automnia:chat-history-width')"), null)
     await capture('restored')
+    await click('.dy-work-timeline__heading')
+    await until("!!document.querySelector('.dy-work-timeline__body .dy-work-group')")
+    assert.ok(!await js("document.querySelector('.dy-work-timeline__body').innerText.includes('private-command')"))
+    await capture('worked')
+    const press = async (selector, name) => {
+      const button = '[...document.querySelectorAll(' + JSON.stringify(selector) + ')].find(b => b.textContent.trim() === ' + JSON.stringify(name) + ')'
+      await until('!!' + button)
+      await js(button + '.click()')
+      await wait(300)
+    }
+    const type = async (selector, value) => {
+      await js("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(document.querySelector(" + JSON.stringify(selector) + "), " + JSON.stringify(value) + ")")
+      await js("document.querySelector(" + JSON.stringify(selector) + ").dispatchEvent(new Event('input',{bubbles:true}))")
+      await wait(300)
+    }
+    const menu = async name => {
+      await click('.au-history-item[data-selected=true] .au-history-options')
+      await press('.au-history-menu button', name)
+    }
+    await menu('Pin chat')
+    await menu('Rename')
+    await type('[aria-label="Chat title"]', 'Quarterly budget')
+    await press('.au-conversation-dialog button', 'Save title')
+    await until("document.querySelector('.au-history-link').innerText.includes('Quarterly budget')")
+    await click('[aria-label="Find chats"]')
+    await type('.au-history input[type=search]', 'Keep going')
+    await until("document.querySelectorAll('.au-history-item').length === 1")
+    await click('[aria-label="Find chats"]')
+    await menu('Archive chat')
+    await until("document.querySelectorAll('.au-history-item').length === 2")
+    await press('button', 'Undo')
+    await until("document.querySelectorAll('.au-history-item').length === 3")
+    await click('.au-history-link')
+    await click('.dy-command-console__clear')
+    await press('.au-conversation-dialog button', 'Cancel')
+    assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 2)
+    await click('#nexus-nav-monitor')
+    await click('#monitor-tab-performance')
+    await until("document.querySelectorAll('.au-performance-bars button').length === 24")
+    await click('.au-agent-performance summary')
+    await until("!!document.querySelector('.au-agent-breakdown li')")
+    await capture('performance')
+    const filterRuns = async source => {
+      await js(`{
+        const select = document.querySelector('[aria-label="Run source"]')
+        select.value = ${JSON.stringify(source)}
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      }`)
+      await wait(200)
+    }
+    await filterRuns('team')
+    assert.equal(await js("document.querySelector('.au-performance-metrics dd').innerText"), '3')
+    await filterRuns('scheduled')
+    assert.equal(await js("document.querySelector('.au-performance-metrics dd').innerText"), '0')
+    await click('#nexus-nav-chat')
+    await click('.au-history-link')
     window.setContentSize(390, 844)
     await wait(400)
     await click('.au-history-toggle')
@@ -119,6 +188,45 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     window.setContentSize(1440, 950)
     await wait(400)
     await click('.dy-command-console__clear')
+    await capture('delete')
+    await press('.au-conversation-dialog button', 'Delete chat')
+    await until("document.querySelectorAll('.au-history-item').length === 2")
+    assert.ok(!await js("document.querySelector('.au-history-list').innerText.includes('Quarterly budget')"))
+    await click('.au-history-link')
+    await until('document.querySelector(".dy-command-messages").innerText.includes("product announcement")')
+    const counts = await js(`(async () => {
+      const [{ name }] = (await indexedDB.databases()).filter(db => db.name.startsWith('automnia-chats:'))
+      return new Promise(resolve => {
+        const request = indexedDB.open(name)
+        request.onsuccess = () => {
+          const db = request.result
+          const names = ['threads', 'messages', 'runs', 'removed']
+          const tx = db.transaction(names)
+          const counts = names.map(name => tx.objectStore(name).count())
+          tx.oncomplete = () => { db.close(); resolve(counts.map(count => count.result)) }
+        }
+      })
+    })()`)
+    assert.deepEqual(counts, [2, 4, 4, 2])
+    await reload()
+    await until("document.querySelectorAll('.au-history-item').length === 2")
+    assert.ok(!await js("document.querySelector('.au-history-list').innerText.includes('Quarterly budget')"))
+    window.setContentSize(390, 844)
+    await wait(400)
+    await click('.au-history-toggle')
+    await click('.au-history-link')
+    await until("document.querySelector('.dy-command-messages').innerText.includes('product announcement')")
+    await click('[aria-label="Compose message"]')
+    await send('Refine the announcement for a small screen')
+    await until('document.querySelectorAll(".dy-chat-turn").length === 2')
+    await capture('mobile-chat')
+    await click('[aria-label="Chat options"]')
+    await until("document.querySelector('.dy-command-console__clear').getBoundingClientRect().width > 0")
+    await click('.dy-command-console__clear')
+    await press('.au-conversation-dialog button', 'Cancel')
+    await click('[aria-label="Chat options"]')
+    await click('.au-history-toggle')
+    await click('.au-history-clear-all')
     await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Clear all conversations').click()")
     await until('!document.querySelector(".au-history-rows button")')
     await until(`(async () => {
@@ -132,7 +240,50 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
         }
       })
     })()`)
-    return { ok: true, label: viewport.label, sessions: sessions.length }
+    // Exercise the real upgrade transaction in Chromium with a separate
+    // generated account and a thread longer than the live console buffer.
+    const archive = require('esbuild').buildSync({
+      entryPoints: [path.resolve(__dirname, '../../src/store/chatArchive.ts')],
+      bundle: true, platform: 'browser', globalName: 'archive', write: false,
+    }).outputFiles[0].text
+    const upgrade = await js(`(async () => {
+      ${archive}
+      const account = 'fixture-' + crypto.randomUUID()
+      const name = 'automnia-chats:' + account
+      const timestamp = new Date().toISOString()
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open(name, 1)
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => { request.result.close(); resolve() }
+        request.onupgradeneeded = () => {
+          const db = request.result
+          const directory = db.createObjectStore('threads', { keyPath: 'id' })
+          const messages = db.createObjectStore('messages', { keyPath: 'id' })
+          messages.createIndex('thread', 'thread')
+          directory.put({ id: 'old', title: 'Campaign', ids: ['a','b'], updated: timestamp })
+          for (let i = 0; i < 125; i++) messages.put({
+            id: 'row-' + i, thread: 'old', timestamp, agentId: 'a', ok: true,
+            prompt: 'Review budget', response: 'Café ' + i, durationMs: 200,
+          })
+        }
+      })
+      const db = await archive.openChatArchive(account)
+      try {
+        const index = await archive.loadDirectory(db, ['row-0', 'missing'])
+        const rows = await archive.readRunSamples(db, 0)
+        const hits = await archive.searchTranscripts(db, 'cafe 121', new AbortController().signal)
+        const removed = await archive.eraseThread(db, 'old', [])
+        const after = await archive.loadDirectory(db, [])
+        return [index.threads[0].replies, index.completed.size, rows.length, rows[0].source, hits.has('old'),
+          removed.size, after.removed.size, after.threads.length, (await archive.readRunSamples(db, 0)).length,
+          (await archive.readReplies(db, 'old')).length]
+      } finally {
+        db.close()
+        indexedDB.deleteDatabase(name)
+      }
+    })()`)
+    assert.deepEqual(upgrade, [125, 1, 125, 'team', true, 125, 125, 0, 0, 0])
+    return { ok: true, label: viewport.label, sessions: sessions.length, migrated: upgrade[0] }
   } catch (error) {
     await capture('failure')
     throw error

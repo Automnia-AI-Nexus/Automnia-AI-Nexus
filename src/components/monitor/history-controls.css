@@ -1,0 +1,284 @@
+.au-history {
+  --history-dim: color-mix(in srgb, var(--text-secondary) 82%, transparent);
+  --history-divider: color-mix(in srgb, var(--text-secondary) 12%, transparent);
+}
+
+.au-history aside {
+  max-height: 100%;
+}
+
+.au-history-tools,
+.au-history-filters {
+  flex: none;
+}
+
+.au-history-filters {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 2px 7px 5px;
+  padding-block: 2px 8px;
+  border-bottom: 1px solid var(--history-divider);
+}
+
+.au-history-filters span,
+.au-history-missing {
+  color: var(--history-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.au-history-missing {
+  display: block;
+  padding: 4px 8px;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history-filters select {
+  width: auto !important;
+  max-width: 60%;
+  background-color: transparent !important;
+  padding: 3px 20px 3px 3px !important;
+  box-shadow: none !important;
+  color: var(--text-secondary) !important;
+  border: none !important;
+  font-size: 12px !important;
+  cursor: pointer;
+}
+
+.au-history-list {
+  flex: 1;
+  min-height: 0;
+}
+
+.au-history-label {
+  margin-block: 7px;
+}
+
+.au-history-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 8px;
+}
+
+.au-history-item:hover {
+  background: var(--history-hover);
+}
+
+.au-history-item .au-history-link {
+  flex: 1;
+  gap: 6px !important;
+  overflow: hidden;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item button.au-history-link {
+  padding-right: 33px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item button.au-history-options {
+  position: absolute;
+  right: 2px;
+  width: 27px;
+  height: 26px;
+  min-height: 26px;
+  justify-content: center;
+  padding: 0 !important;
+  opacity: 0;
+}
+
+.au-history-item:is(:hover, :focus-within, [data-selected=true]) .au-history-options,
+.au-history-item .au-history-options[aria-expanded=true] {
+  opacity: 1 !important;
+}
+
+.au-history-item:has(.au-history-options[aria-expanded=true]) {
+  background: var(--history-hover);
+}
+
+.au-history-time {
+  display: none;
+  position: absolute;
+  right: 5px;
+  font-size: 10px !important;
+  color: var(--history-dim);
+  pointer-events: none;
+}
+
+.au-history-link > svg {
+  color: var(--accent-primary);
+}
+
+.au-history-link .au-history-error {
+  color: #e7ac7e;
+}
+
+.au-history-unread,
+.au-history-dot {
+  clip-path: circle(50%);
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+
+.au-history-unread {
+  background: #66b6fc;
+}
+
+.au-history-item:has(.au-history-unread) .au-history-text {
+  color: var(--text-primary);
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button.au-history-clear-all {
+  border-top: 1px solid var(--history-divider) !important;
+  border-radius: 0 !important;
+  color: var(--history-dim) !important;
+  flex: none;
+  margin-top: 6px;
+  font-size: 12px !important;
+}
+
+.au-history-menu {
+  display: grid;
+  width: min(212px, calc(100vw - 24px));
+  padding: 5px;
+  overflow: auto;
+  max-height: min(340px, var(--available-height, 70vh));
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  padding: 6px 10px !important;
+  font-size: 13px !important;
+  color: var(--text-primary) !important;
+  background: transparent !important;
+  border-radius: 7px !important;
+  border: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button[data-danger] {
+  color: #ffaca8 !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:hover,:focus-visible) {
+  background: rgb(172 208 200 / .1) !important;
+}
+
+.au-history-menu button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.au-history-menu small {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.au-conversation-rename,
+.au-conversation-delete {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.au-conversation-rename input:not([type=checkbox]) {
+  width: 100%;
+  padding: 10px;
+}
+
+.au-conversation-rename label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.au-conversation-delete span,
+.au-conversation-rename label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.au-conversation-dialog [role=alert] {
+  margin-top: 10px;
+  color: #ffaca8;
+}
+
+.au-history-notice {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 15px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  flex: none;
+}
+
+@container history (min-width: 320px) {
+  .au-history-item:not(:hover,:focus-within,[data-selected=true]):not(:has([aria-expanded=true])) .au-history-time {
+    display: block;
+  }
+
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-item:not(:hover,:focus-within,[data-selected=true]) button.au-history-link {
+    padding-right: 86px !important;
+  }
+}
+
+@media (hover: none), (max-width: 1050px) {
+  .au-history-item .au-history-time { display: none !important }
+  .au-history-item .au-history-options {
+    opacity: 1 !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-dui-motion="reduced"]) .au-history-item {
+    transition: background-color .13s ease;
+  }
+  html:not([data-dui-motion="reduced"]) .au-history-options {
+    transition: opacity .12s ease;
+  }
+}
+
+.au-history-resize {
+  display: none;
+}
+
+@media (min-width: 1051px) {
+  .au-history {
+    position: relative;
+    container: history / inline-size;
+  }
+
+  .au-history[data-collapsed=false] .au-history-resize {
+    display: block;
+    position: absolute;
+    inset: 0 -4px 0 auto;
+    width: 8px;
+    touch-action: none;
+    cursor: col-resize;
+    z-index: 3;
+    user-select: none;
+  }
+
+  .au-history-resize:is(:hover, :focus-visible, [data-dragging=true])::before {
+    content: "";
+    position: absolute;
+    inset: 0 3px;
+    background: var(--accent-primary);
+    opacity: .65;
+  }
+
+  .au-chat-body:has(.au-history-resize[data-dragging=true]) {
+    user-select: none;
+  }
+}

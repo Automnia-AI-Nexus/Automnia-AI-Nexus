@@ -115,3 +115,19 @@ export function clearChatActivity(storage = sessionStorage(), preserve?: Readonl
   if (storage) parsedHistory.delete(storage)
   try { storage?.removeItem(key) } catch { /* Storage may be unavailable. */ }
 }
+
+export function removeChatActivity(ids: ReadonlySet<string>, storage = sessionStorage()) {
+  if (!storage || !ids.size) return
+  const keep = read(storage).filter(row => !ids.has(row.responseId))
+  if (!keep.length) {
+    clearChatActivity(storage)
+    return
+  }
+  const raw = JSON.stringify(keep)
+  try {
+    storage.setItem(key, raw)
+    parsedHistory.set(storage, { raw, entries: keep })
+  } catch {
+    parsedHistory.delete(storage)
+  }
+}

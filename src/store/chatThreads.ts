@@ -1,3 +1,5 @@
+import { archiveWork } from './workArchive'
+import type { RunStatus } from './runMetrics'
 import type { AgentResponse } from '../types/nexus'
 import type { TeamChoice } from './teamChat'
 import { applyDiagnosticRedactions } from '../utils/diagnosticRedaction'
@@ -8,6 +10,16 @@ export type ChatThread = {
   title: string
   updated: string
   choice?: TeamChoice | null
+  customTitle?: string
+  pinned?: boolean
+  archived?: boolean
+  lastRead?: string
+  preview?: string
+  status?: RunStatus
+  replies?: number
+  steps?: number
+  source?: string
+  members?: Record<string, string>
 }
 
 export function rosterKey(ids: string[]) {
@@ -20,7 +32,8 @@ export function chatThreadId(turn?: string) {
 }
 
 export function threadFor(entry: AgentResponse) {
-  return chatThreadId(entry.userTurnId) || (entry.job && entry.missionId
+  const recovered = entry.sessionKey?.match(/:control-center:console:([a-f0-9-]{36})(?::|$)/i)?.[1]
+  return chatThreadId(entry.userTurnId) || recovered || (entry.job && entry.missionId
     ? 'mission:' + entry.missionId : 'turn:' + (entry.userTurnId || entry.id))
 }
 
@@ -47,51 +60,9 @@ export function chatTitle(prompt: string, previous?: string) {
 // attachment bytes or in-progress execution state when restoring a transcript.
 export function savedReply(entry: AgentResponse) {
   const { id, agentId, prompt, response, timestamp, ok, durationMs, userTurnId, job, missionId,
-    completedAt, startedAt, modelId, billingRoute, tokenCountEstimate, failureKind } = entry
+    completedAt, startedAt, queuedAt, firstTokenAt, modelId, billingRoute, tokenCountEstimate, failureKind, fallbackUsed, transport, buffered } = entry
+  const activity = archiveWork(entry.activity)
   return { id, agentId, prompt, response, timestamp, ok, durationMs, userTurnId, job, missionId,
-    completedAt, startedAt, modelId, billingRoute, tokenCountEstimate, failureKind }
-}
-
-export function openChatArchive(account: string) {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('automnia-chats:' + account, 1)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      db.createObjectStore('threads', { keyPath: 'id' })
-      db.createObjectStore('messages', { keyPath: 'id' }).createIndex('thread', 'thread')
-    }
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => resolve(request.result)
-  })
-}
-
-export function readThreads(db: IDBDatabase): Promise<ChatThread[]> {
-  return readAll(db.transaction('threads').objectStore('threads').getAll())
-}
-
-export function readReplies(db: IDBDatabase, id: string): Promise<AgentResponse[]> {
-  return readAll(db.transaction('messages').objectStore('messages').index('thread').getAll(id))
-}
-
-function readAll<T>(request: IDBRequest<T[]>) {
-  return new Promise<T[]>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: AgentResponse[], clear = false) {
-  return new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(['threads', 'messages'], 'readwrite')
-    tx.oncomplete = () => resolve()
-    tx.onabort = () => reject(tx.error)
-    const index = tx.objectStore('threads')
-    const messages = tx.objectStore('messages')
-    if (clear) {
-      index.clear()
-      messages.clear()
-    }
-    for (const thread of threads) index.put(thread)
-    for (const entry of replies) messages.put({ ...savedReply(entry), thread: threadFor(entry) })
-  })
+    ...(activity ? { activity } : {}),
+    completedAt, startedAt, queuedAt, firstTokenAt, modelId, billingRoute, tokenCountEstimate, failureKind, fallbackUsed, transport, buffered }
 }

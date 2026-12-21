@@ -24,6 +24,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dui-project-folder-control {
 
 .dui-project-folder-control__panel.is-floating {
   position: fixed;
+  --glass-surface: var(--surface-overlay);
+  --glass-field: transparent;
+  --glass-blur: none;
   z-index: 10000;
   box-sizing: border-box;
   width: min(360px, calc(100vw - 24px));

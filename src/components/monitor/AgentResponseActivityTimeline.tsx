@@ -21,6 +21,7 @@ import { ViewedImagePreviews } from './ViewedImagePreviews'
 import { AgentReasoningSummary } from './AgentReasoningSummary'
 import { formatToolInput, formatToolOutput } from './toolDetailText'
 import './agent-work-polish.css'
+import './worked-summary.css'
 
 const groupLabels = { commands: 'Commands', files: 'Files', browser: 'Browser', approvals: 'Approvals', tools: 'Tools' }
 const workIcons = { commands: TerminalWindowIcon, files: FileCodeIcon, browser: GlobeIcon, approvals: ShieldCheckIcon, tools: WrenchIcon }
@@ -52,11 +53,11 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
   const label = stepLabels[item.action] || item.action.replace(/^Using /, '')
   const DetailIcon = workIcons[kind]
   const StateIcon = state === 'failed' ? WarningCircleIcon : state === 'done' ? CheckCircleIcon : DetailIcon
-  const input = open && item.input ? formatToolInput(item.input, item.command) : ''
+  const input = useMemo(() => open && item.input ? formatToolInput(item.input, item.command) : '', [open, item.input, item.command])
   const output = useMemo(() => open && item.output ? formatToolOutput(item.output) : null, [open, item.output])
   const duration = item.finishedAt ? workDuration(Date.parse(item.finishedAt) - Date.parse(item.timestamp)) : ''
   const hasDetails = Boolean(item.command || item.output || input)
-  const imagePaths = useMemo(() => viewedImagePaths(item), [item])
+  const imagePaths = useMemo(() => !item.summaryOnly ? viewedImagePaths(item) : [], [item])
   return <><details className="dy-work-step" data-status={state} open={open} onToggle={(event) => onOpenChange(item.id, event.currentTarget.open)}>
     <summary>
       <StateIcon className="dy-work-step__icon" aria-hidden="true" />
@@ -76,7 +77,8 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
         {output && <ResponseCodeBlock label="Output" text={output.text} />}
       </div>}
       {output?.raw && <details className="dy-work-step__raw" open={rawOpen} onToggle={(event) => setRawOpen(event.currentTarget.open)}><summary>Raw result</summary>{rawOpen && <ResponseCodeBlock label="Raw result" text={output.raw} />}</details>}
-      {!hasDetails && !item.description && <p>No details were returned for this step.</p>}
+      {item.summaryOnly && <p className="au-work-saved">Saved step summary · Raw inputs and results stay in the live session.</p>}
+      {!hasDetails && !item.description && !item.summaryOnly && <p>No details were returned for this step.</p>}
       {item.truncated && <p className="dy-reply-code__note">The runtime shortened these details.</p>}
     </div>}
   </details>{imagePaths.length > 0 && <ViewedImagePreviews paths={imagePaths} />}</>
@@ -93,16 +95,19 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   summaryOnly?: boolean
   details?: ReactNode
 }) {
-  const [{ open, visited }, setDisclosure] = useState({ open: false, visited: false })
+  const [open, setDisclosure] = useState(false)
+  const [visibleGroups, setVisibleGroups] = useState(24)
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({})
   const { isFocusVisible, focusProps } = useFocusRing()
   const onStepOpenChange = useCallback((id: string, next: boolean) => {
     setExpandedSteps((current) => (current[id] === true) === next ? current : { ...current, [id]: next })
   }, [])
   const parts = useMemo(() => buildWorkParts(events, agentName), [events, agentName])
-  const { count, active, latestCommentary } = useMemo(() => {
+  const { count, active, failed, cancelled, latestCommentary } = useMemo(() => {
     let count = 0
     let active = 0
+    let failed = 0
+    let cancelled = 0
     let latestCommentary: string | undefined
     for (const part of parts) {
       if (part.kind === 'commentary') latestCommentary = part.id
@@ -110,10 +115,18 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       for (const item of part.group.items) {
         count++
         if (!item.finished) active++
+        if (item.failed) failed++
+        if (item.outcome === 'cancelled') cancelled++
       }
     }
-    return { count, active, latestCommentary }
+    return { count, active, failed, cancelled, latestCommentary }
   }, [parts])
+  const hiddenGroups = Math.max(0, parts.length - visibleGroups)
+  const issues = [
+    failed && failed + ' failed',
+    cancelled && cancelled + ' stopped',
+    !streaming && active && active + ' without a result',
+  ].filter(Boolean).join(' · ')
   const updates = useMemo(() => streaming ? statusUpdatesForWork(events, progressLines) : noProgress, [events, progressLines, streaming])
   const duration = workDuration(elapsed)
   const liveStatus = useMemo(() => streaming
@@ -129,7 +142,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     {!!count && <span>{count} {count === 1 ? 'step' : 'steps'}</span>}
   </div>
 
-  return <details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={(event) => { const next = event.currentTarget.open; setDisclosure((current) => ({ open: next, visited: current.visited || next })) }} data-phase={liveStatus.phase} data-status-kind={streaming ? liveStatus.kind : 'finished'}>
+  return <details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={event => setDisclosure(event.currentTarget.open)} data-phase={liveStatus.phase} data-status-kind={streaming ? liveStatus.kind : 'finished'}>
     <summary className="dy-work-timeline__heading" {...focusProps} data-focus-visible={isFocusVisible || undefined}>
       {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName}: {liveStatus.text}</span>}
       <span className="dy-work-timeline__signal" aria-hidden="true"><WrenchIcon /></span>
@@ -139,12 +152,18 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       </span>
       {!!count && (!streaming || open) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
+        {!!failed && !streaming && <span className="au-work-attention" title={issues}>{failed} failed</span>}
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
       </span>}
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
-    {(open || visited) && <div className="dy-work-timeline__body">
-      {parts.map((part) => {
+    {open && <div className="dy-work-timeline__body">
+      {!!issues && <div className="au-work-outcomes">{issues}</div>}
+      {hiddenGroups > 0 && <button type="button" className="au-work-earlier"
+        onClick={() => setVisibleGroups(value => value + 24)}>
+        Show earlier activity · {hiddenGroups} remaining
+      </button>}
+      {parts.slice(hiddenGroups).map((part) => {
         if (part.kind === 'commentary') return <div className="dy-work-timeline__commentary dy-conversation-work__narration" key={part.id} data-active={streaming && !writing && part.id === latestCommentary}><StreamedResponseMarkdown text={formatPublicProgress(part.text)} streaming={streaming && !writing && part.id === latestCommentary} />{part.truncated && <p className="dy-reasoning-summary__note">This update was shortened.</p>}</div>
         if (part.kind === 'reasoning') return <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete} truncated={part.truncated} />
         const GroupIcon = workIcons[part.group.kind]
@@ -155,7 +174,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
           </ol>
         </section>
       })}
-      {!streaming && open && details}
+      {!streaming && details}
     </div>}
   </details>
 }, (before, after) => before.streaming === after.streaming && before.writing === after.writing

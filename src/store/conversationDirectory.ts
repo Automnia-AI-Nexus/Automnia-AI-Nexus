@@ -1,0 +1,167 @@
+import type { AgentResponse, OpenClawAgent } from '../types/nexus'
+import { chatTitle, rosterKey, threadFor, type ChatThread } from './chatThreads'
+import { foldedText } from './chatArchive'
+import { statusFor } from './runMetrics'
+import { workRollup } from './workArchive'
+import { applyDiagnosticRedactions } from '../utils/diagnosticRedaction'
+import type { TeamChoice } from './teamChat'
+
+export type HistoryFilter = 'recent' | 'pinned' | 'unread' | 'archived'
+export type ThreadPatch = Pick<ChatThread, 'pinned' | 'archived' | 'customTitle' | 'lastRead'>
+export type ConversationGroup = {
+  id: string
+  ids: string[]
+  members: OpenClawAgent[]
+  name: string
+  rows: ChatThread[]
+  missing: string[]
+}
+
+export function displayTitle(thread: ChatThread) {
+  return thread.customTitle || thread.title || 'Untitled conversation'
+}
+
+export function unread(thread: ChatThread) {
+  return !!thread.lastRead && thread.lastRead < thread.updated
+}
+
+export function byRecency(a: ChatThread, b: ChatThread) {
+  return b.updated.localeCompare(a.updated) || a.id.localeCompare(b.id)
+}
+
+export function orderedThreads(threads: ChatThread[]) {
+  return [...threads].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || byRecency(a, b))
+}
+
+export function threadStamp(value: string, now: Date) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  }
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday'
+  return date.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  })
+}
+
+export function makeGroups(input: {
+  threads: ChatThread[]
+  agents: OpenClawAgent[]
+  teams: { name: string; agentIds: string[] }[]
+  filter: HistoryFilter
+  query: string
+  matches: Set<string>
+  active?: string
+}) {
+  const names = new Map(input.teams.map(team => [rosterKey(team.agentIds), team.name]))
+  const agents = new Map(input.agents.map(agent => [agent.id, agent]))
+  const groups = new Map<string, ConversationGroup>()
+  const search = foldedText(input.query)
+  const directory = (ids: string[], fallback: Record<string, string> = {}) => {
+    const id = rosterKey(ids)
+    const existing = groups.get(id)
+    if (existing) return existing
+    const members = ids.flatMap(key => agents.get(key) ?? [])
+    const missing = ids.filter(key => !agents.has(key))
+    const labels = ids.map(key => agents.get(key)?.name || fallback[key] || key)
+    const name = ids.length === 1 ? labels[0] : names.get(id)
+      || labels.slice(0, 2).map(label => label.split(' ')[0]).join(' & ')
+        + (labels.length > 2 ? ' +' + (labels.length - 2) : '')
+    const group: ConversationGroup = { id, ids, members, name, rows: [], missing }
+    groups.set(id, group)
+    return group
+  }
+  for (const thread of orderedThreads(input.threads)) {
+    if (!thread.ids.length) continue
+    if (input.filter === 'archived' ? !thread.archived : thread.archived) continue
+    if (input.filter === 'pinned' && !thread.pinned) continue
+    if (input.filter === 'unread' && (thread.id === input.active || !unread(thread))) continue
+    const group = directory(thread.ids, thread.members)
+    if (search && !input.matches.has(thread.id)) {
+      const fields = [group.name, displayTitle(thread), thread.preview || '', ...group.members.map(a => a.name)]
+      if (!fields.some(value => foldedText(value).includes(search))) continue
+    }
+    group.rows.push(thread)
+  }
+  const visible = [...groups.values()].filter(group => group.rows.length)
+  if (visible.length || input.threads.length || search || input.filter !== 'recent') return visible
+  for (const agent of input.agents) directory([agent.id])
+  for (const team of input.teams) {
+    if (team.agentIds.length > 1 && team.agentIds.every(id => agents.has(id))) directory(team.agentIds)
+  }
+  return [...groups.values()]
+}
+
+export function updateDirectoryEntry(input: {
+  row: AgentResponse
+  previous?: ChatThread
+  pending?: { ids: string[]; choice?: TeamChoice | null }
+  mission?: { selectedAgents: string[]; title: string } | null
+  names: Map<string, string>
+  active: boolean
+  additional: boolean
+}) {
+  const { previous, row, mission, pending } = input
+  const ids = [...new Set([...(pending?.ids ?? previous?.ids ?? mission?.selectedAgents ?? []), row.agentId])]
+  const id = threadFor(row)
+  const latest = !previous || row.timestamp >= previous.updated
+  const title = latest ? chatTitle(mission?.title || row.job?.name || row.prompt, previous?.title) : previous.title
+  const preview = !row.streaming && latest
+    ? applyDiagnosticRedactions(row.response.slice(0, 320)).replace(/[\s#*`]+/g, ' ').trim().slice(0, 140)
+    : previous?.preview
+  const updated = latest ? row.timestamp : previous.updated
+  const members = Object.fromEntries(ids.map(key => [key, input.names.get(key) || previous?.members?.[key] || key]))
+  const steps = input.additional && !row.streaming ? workRollup(row.activity || []).steps : 0
+  const replies = (previous?.replies ?? 0) + Number(!row.streaming && input.additional)
+  return {
+    ...previous,
+    id,
+    ids,
+    members,
+    title,
+    updated,
+    preview,
+    replies,
+    steps: (previous?.steps ?? 0) + steps,
+    source: row.job?.source,
+    status: latest ? statusFor(row) : previous.status,
+    choice: pending ? pending.choice : previous?.choice,
+    lastRead: input.active ? updated : previous?.lastRead || '0',
+  } satisfies ChatThread
+}
+
+export function combineReplies(live: AgentResponse[], saved: AgentResponse[]) {
+  const byId = new Map(saved.map(row => [row.id, row]))
+  for (const row of live) {
+    const previous = byId.get(row.id)
+    if (previous && !previous.streaming && row.streaming) continue
+    if (previous?.userTurnId && !row.userTurnId) continue
+    byId.set(row.id, row)
+  }
+  return [...byId.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+}
+
+export function formatTranscript(thread: ChatThread, rows: AgentResponse[]) {
+  const lines = ['# ' + displayTitle(thread), '']
+  const sent = new Set<string>()
+  for (const row of [...rows].reverse()) {
+    const turn = row.userTurnId || row.id
+    if (!sent.has(turn) && row.prompt.trim()) {
+      lines.push('## You', '', row.prompt.trim(), '')
+      sent.add(turn)
+    }
+    const label = thread.members?.[row.agentId] || row.agentId
+    lines.push('## ' + label, '', row.completedAt || row.timestamp, '', row.response.trim(), '')
+  }
+  return lines.join('\n')
+}
+
+export function transcriptFileName(title: string) {
+  const safe = title.replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 75)
+  return 'Automnia - ' + (safe || 'Chat') + '.md'
+}

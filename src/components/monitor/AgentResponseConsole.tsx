@@ -1,3 +1,6 @@
+import { ConversationDialog, type HistoryDialog, type RunHistoryCommand } from './ConversationActions'
+import { measuredRuntime } from '../../store/runMetrics'
+import { removeChatActivity } from '../../store/chatActivityHistory'
 import { useChatHistory } from './useChatHistory'
 import { ChatSidebar } from './ChatSidebar'
 import { ChatTeamControl } from './ChatTeamControl'
@@ -53,6 +56,8 @@ import {
   commandConsoleQueueAgeMs,
   isCommandConsoleQueueStale,
   makeCommandConsoleDraftStorageKey,
+  removeCommandConsoleDraft,
+  removeCommandConsoleQueueReceipts,
   readCommandConsoleDraft,
   STALE_COMMAND_CONSOLE_QUEUE_AGE_MS,
   writeCommandConsoleDraft,
@@ -572,7 +577,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
   const firstTokenLabel = formatMs(firstTokenMs)
-  const workedMs = timestampDeltaMs(entry.startedAt || entry.queuedAt || entry.timestamp, entry.completedAt)
+  const workedMs = measuredRuntime(entry) ?? 0
   const transport = transportLabel(entry.transport, entry.buffered)
   const queuePositionLabel = entry.transport === 'command-console-queue' && entry.queuePosition && entry.queueDepth
     ? `${entry.queuePosition}/${entry.queueDepth}`
@@ -1243,7 +1248,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         const focusTarget = previousFocus?.isConnected
           ? previousFocus
           : document.querySelector<HTMLElement>('.app-bg button[aria-label="Open full-screen chat"]')
-        focusTarget?.focus({ preventScroll: true })
+        const visibleTarget = focusTarget && focusTarget !== document.body && focusTarget.getClientRects().length ? focusTarget
+          : document.querySelector<HTMLElement>('.dy-command-console[data-compact-panel] [aria-controls="chat-tools"]')
+        visibleTarget?.focus({ preventScroll: true })
         fullScreenReturnFocusRef.current = null
       })
     }
@@ -1313,8 +1320,18 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     [agentById, partyTargetIds, selectedTargets],
   )
   const teamKey = JSON.stringify(armedTargets.map(a => a.id))
-  const { threads, active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, warning: historyWarning, choice: savedChoice } =
-    useChatHistory(account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '', armedTargets.map(a => a.id), responses)
+  const chatHistory = useChatHistory(
+    account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '',
+    armedTargets.map(a => a.id), responses, !!isActive,
+  )
+  const { active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, choice: savedChoice } = chatHistory
+  const [historyDialog, setHistoryDialog] = useState<HistoryDialog>()
+  const [historyNotice, setHistoryNotice] = useState<{ text: string; undoId?: string }>()
+  useEffect(() => {
+    if (!historyNotice) return
+    const timer = window.setTimeout(() => setHistoryNotice(undefined), 5500)
+    return () => window.clearTimeout(timer)
+  }, [historyNotice])
   const [teamSelection, setTeamSelection] = useState<{ key: string; choice: TeamChoice | null }>()
   const teamChoice = armedTargets.length < 2 ? null : teamSelection?.key === teamKey ? teamSelection.choice : savedChoice ?? null
   const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
@@ -2838,12 +2855,82 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
+  const handleHistoryCommand: RunHistoryCommand = (thread, command) => {
+    if (command === 'rename' || command === 'delete') {
+      setHistoryDialog({ thread, command })
+      return
+    }
+    const change = async () => {
+      if (command === 'export') {
+        await chatHistory.exportChat(thread)
+        return
+      }
+      if (command === 'archive' || command === 'restore') {
+        await chatHistory.patch(thread.id, { archived: command === 'archive' })
+        if (command === 'archive') {
+          if (activeThread === thread.id) setTeamSelection(undefined)
+          chatHistory.forgetSelection(thread.id)
+          setHistoryNotice({ text: 'Chat archived', undoId: thread.id })
+        } else setHistoryNotice({ text: 'Chat restored' })
+        return
+      }
+      await chatHistory.patch(thread.id, { pinned: command === 'pin' })
+    }
+    void change().catch(error => setMessageActionError(error instanceof Error ? error.message : String(error)))
+  }
+
+  const removeConversation = async (id: string) => {
+    const route = 'thread:' + id
+    if (isUploading && activeDraftRoute.current === route) throw new Error('Wait for the attachment upload to finish.')
+    const rows = await chatHistory.remove(id)
+    const responseIds = new Set(rows.map(row => row.id))
+    const deletedPrompts = new Set(rows.map(row => row.prompt.trim()))
+    const deletedTurns = new Set(rows.map(row => row.userTurnId))
+    removeChatActivity(responseIds)
+    removeCommandConsoleQueueReceipts(responseIds)
+    const key = makeCommandConsoleDraftStorageKey(route)
+    if (pendingDraftWrite.current?.key === key) pendingDraftWrite.current = null
+    removeCommandConsoleDraft(key)
+    for (const file of attachmentDrafts[route] ?? []) if (file.preview) URL.revokeObjectURL(file.preview)
+    setAttachmentDrafts(current => {
+      const next = { ...current }
+      delete next[route]
+      return next
+    })
+    const revoked = new Set<string>()
+    for (const [turn, entries] of Object.entries(imagePreviewsByTurn)) {
+      if (!deletedTurns.has(turn)) continue
+      for (const image of entries) {
+        URL.revokeObjectURL(image.src)
+        revoked.add(image.src)
+      }
+    }
+    chatImageUrls.current = chatImageUrls.current.filter(url => !revoked.has(url))
+    setImagePreviewsByTurn(current => Object.fromEntries(Object.entries(current).filter(([turn]) => !deletedTurns.has(turn))))
+    promptHistoryRef.current = null
+    const next = storedPromptHistory.filter(prompt => !deletedPrompts.has(prompt.trim()))
+    writePromptHistory(next)
+    setStoredPromptHistory(next)
+    if (id === activeThread) {
+      setTeamSelection(undefined)
+      closeHistorySearch()
+    }
+    setHistoryNotice({ text: 'Chat deleted from this device' })
+  }
+
   const clearConversation = async () => {
     if (resetting) return
     setResetting(true)
     try {
       const outcome = await clearAgentResponses()
-      if (outcome.ok) closeHistorySearch()
+      if (outcome.ok) {
+        closeHistorySearch()
+        setTeamSelection(undefined)
+        setHistoryNotice(undefined)
+        for (const url of chatImageUrls.current) URL.revokeObjectURL(url)
+        chatImageUrls.current = []
+        setImagePreviewsByTurn({})
+      } else setMessageActionError(outcome.message)
     } finally {
       setResetting(false)
       setConfirmReset(false)
@@ -2896,6 +2983,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}
       onKeyDown={(event) => {
+        // Portaled project and history menus handle Escape independently.
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         if (event.target instanceof Element && event.target.closest('.au-team-menu')) return
         if (event.key === 'Escape' && compactPanel && !historySearchOpen && !modelSelectorOpen) {
           event.preventDefault()
@@ -2904,7 +2994,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           compactToggleRef.current?.focus({ preventScroll: true })
           return
         }
-        if (!threadResponses.length || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+        if (!threadResponses.length) return
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
           event.preventDefault()
           if (historySearchOpen) historySearchInputRef.current?.focus({ preventScroll: true })
@@ -3026,10 +3116,13 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
               />
               <IconButton
-                onClick={() => setConfirmReset(true)}
+                onClick={() => {
+                  if (chatHistory.selected) handleHistoryCommand(chatHistory.selected, 'delete')
+                }}
+                disabled={!chatHistory.selected || threadResponses.some(row => row.streaming)}
                 className="dy-command-console__clear"
-                title="Clear all conversations and reset AI sessions"
-                aria-label="Clear all conversations and reset AI sessions"
+                title={threadResponses.some(row => row.streaming) ? 'Stop this run before deleting the chat' : 'Delete this chat'}
+                aria-label="Delete this chat"
                 variant="quiet"
                 size="compact"
                 icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
@@ -3415,17 +3508,29 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
 
       {/* Messages area */}
       <div className="au-chat-body">
-        <ChatSidebar agents={agents} threads={threads} active={activeThread} warning={historyWarning}
+        <ChatSidebar agents={agents} history={chatHistory} visible={!!isActive}
+          onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
           currentIds={armedTargets.map(a => a.id)} responses={responses}
           onOpen={(ids, thread) => {
             closeHistorySearch()
             ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
             openThread(ids, thread?.id)
-            if (thread) setTeamSelection({ key: JSON.stringify(ids), choice: thread.choice ?? null })
+            setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
+            setMessageActionError('')
+            setUploadError('')
             setCompactPanel(null)
             requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
           }} />
         <div className="au-chat-page">
+          {historyNotice && <div className="au-history-notice" role="status">
+            <span>{historyNotice.text}</span>
+            {historyNotice.undoId && <Button size="compact" variant="quiet" onClick={() => {
+              const row = chatHistory.threads.find(t => t.id === historyNotice.undoId)
+              if (row) handleHistoryCommand(row, 'restore')
+            }}>Undo</Button>}
+            <IconButton size="compact" variant="quiet" aria-label="Dismiss history notice"
+              onClick={() => setHistoryNotice(undefined)} icon={<XIcon size={14}/>}/>
+          </div>}
       {threadResponses.length > 0 && historySearchOpen && (
         <div id="agent-chat-history-search" className="dy-chat-history-tools flex min-w-0 shrink-0 flex-wrap gap-2 px-3 py-2" role="search">
           <input
@@ -3489,7 +3594,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           <div className="dy-history-empty"><p>No retained messages match this search.</p>
             <Button variant="quiet" size="compact" onClick={() => { setResponseQuery(''); setHistoryFilter('all'); historySearchInputRef.current?.focus() }}>Reset filters</Button>
           </div>}
-        {visibleDisplayedResponses.length === 0 && historyFilter === 'all' && !responseQuery.trim() && !historySearchPending && (
+        {chatHistory.loading && !visibleDisplayedResponses.length && <div className="au-history-notice" role="status">Loading conversation…</div>}
+        {!chatHistory.loading && visibleDisplayedResponses.length === 0 && historyFilter === 'all' && !responseQuery.trim() && !historySearchPending && (
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">
@@ -3756,6 +3862,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   )
   return <>
     {fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel}
+    {historyDialog && <ConversationDialog action={historyDialog} onClose={() => setHistoryDialog(undefined)}
+      onDelete={removeConversation} onPatch={chatHistory.patch}/>}
     {confirmReset && <Dialog open title="Clear all conversations?" role="alertdialog"
       preventClose={resetting} onClose={() => setConfirmReset(false)}
       description="This clears saved chats on this device and resets every agent’s chat session, including messages hidden by the current filter."

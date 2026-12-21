@@ -34,10 +34,20 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     display: none !important;
   }
   & .dy-command-console__quick-links-row { grid-area: 3 / 1 !important; justify-self: start; }
-  & .dy-command-console__meta { grid-area: 2 / 1 !important; }
+  & .dy-command-console__meta {
+    grid-area: 2 / 1 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    height: auto !important;
+    gap: .3rem !important;
+  }
+  & .dy-command-console__meta #agent-chat-target-picker {
+    flex: 1 0 min(10rem, 100%) !important;
+    min-width: min(10rem, 100%) !important;
+  }
   & .dy-command-messages { padding-block: .65rem !important; scrollbar-width: thin; }
   & .dy-command-composer { padding: .34rem 0 max(.6rem, env(safe-area-inset-bottom)) !important; }
-  & .dy-command-composer__row { width: min(94%, 37rem) !important; }
+  & .dy-command-composer__row { width: min(calc(100% - 2.5rem), 37rem) !important; }
   & .dy-command-composer__row .dy-command-textarea {
     display: block !important; scrollbar-gutter: auto;
     min-height: 1.5rem !important; max-height: min(23dvh, 9rem) !important;
