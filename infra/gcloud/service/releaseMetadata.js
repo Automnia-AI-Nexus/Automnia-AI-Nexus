@@ -1,1 +1,1 @@
-export const AUTOMNIA_DESKTOP_VERSION = '1.0.35';
+export const AUTOMNIA_DESKTOP_VERSION = '1.0.36';

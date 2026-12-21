@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.0.36
+
+- Unifies graphite colors, glass panels, and soft shadows throughout the desktop app.
+- Refines Agent Registry, Active Party, Agent Settings, and Recruit layouts.
+- Cleans up Agent Chat history with shorter titles and a fading, transparent collapsed rail.
+- Fits the Windows app content below the integrated title bar.
+
 ## 1.0.35
 
 - Add per-agent managed browsers and opt-in desktop control.
