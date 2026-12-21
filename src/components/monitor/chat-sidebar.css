@@ -1,0 +1,100 @@
+.au-chat-body, .au-chat-page {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.au-chat-page { flex-direction: column }
+.au-history {
+  --history-width: clamp(248px, 17vw, 290px);
+  --history-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  width: var(--history-width);
+  display: flex;
+  flex: none;
+  color: var(--text-secondary);
+  border-right: 1px solid var(--chat-divider);
+}
+.au-history aside {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 6px;
+  background: var(--surface-0);
+}
+.au-history-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 2px 16px }
+.au-history-tools, .au-history-heading, .au-history-faces { display: flex; align-items: center }
+.au-history-tools { margin: 0 2px 4px }
+.au-history :is(.au-history-tools,.au-history-heading) button:first-child { flex: 1 }
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button {
+  display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+  border: none !important; background: transparent !important; box-shadow: none !important;
+  color: inherit !important; font-size: 13px !important; font-weight: 500 !important;
+  height: 32px; min-height: 32px; line-height: 1.25; min-width: 0; padding: 0 8px !important; border-radius: 8px !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button:is(:hover,:focus-visible,[aria-current]) {
+  background: var(--history-hover) !important; color: var(--text-primary) !important;
+}
+.au-history button:focus-visible { outline: 2px solid var(--accent-primary) !important; outline-offset: -2px }
+.au-history :is(svg, .au-history-faces) { flex: none }
+.au-history-text { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.au-history-label, .au-history p { font-size: 12px; line-height: 1.5; margin: 13px 8px 6px; opacity: .8 }
+.au-history-label { font-weight: 650 }
+.au-history-group { margin-bottom: 8px }
+.au-history-heading { color: var(--text-primary) }
+.au-history-heading .au-history-add { opacity: .45 }
+.au-history-heading:is(:hover,:focus-within) .au-history-add { opacity: 1 }
+.au-history-heading [aria-expanded=true] .au-history-caret { transform: rotate(90deg) }
+.au-history-caret { opacity: .64 }
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-face {
+  position: relative; display: grid; place-items: center; width: 25px; height: 25px;
+  border-radius: 50% !important; clip-path: circle(50%); overflow: hidden !important; background: var(--surface-2); color: var(--text-primary);
+  font-size: 10px; box-shadow: 0 0 0 1px #9ebbbf44;
+}
+.au-history-face + .au-history-face { margin-left: -8px; box-shadow: 0 0 0 2px var(--surface-0) }
+.au-history-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+.au-history-rows { padding-left: 25px }
+.au-history-rows button { width: 100% }
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-rows button .au-history-text {
+  font-size: 13px !important; font-weight: 450 !important; letter-spacing: 0 !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-rows button[aria-current] {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent) !important;
+}
+.au-history-more { opacity: .72 }
+.au-history-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-primary); flex: none }
+.au-history input { margin: 4px; padding: 6px 9px; border-radius: 8px; background: var(--surface-2); color: inherit; min-width: 0 }
+.au-history .au-history-toggle { display: none !important }
+.au-history .au-history-shade { display: none !important }
+@media (min-width:1051px) {
+  .au-history[data-collapsed=true] { width: 38px; border: none; padding: 8px 2px }
+  .au-history[data-collapsed=true] aside { display: none }
+  .au-history[data-collapsed=true] .au-history-toggle { display: flex !important }
+  /* Keep the existing centered reading column when the left gutter can hold the rail. */
+  .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-page {
+    padding-right: clamp(0px, calc(100cqi - 56rem - clamp(248px,17vw,290px)), clamp(248px,17vw,290px));
+  }
+}
+@media (max-width:1050px) {
+  .au-history { width: 0; border: 0; z-index: 12 }
+  .au-history aside { display: none }
+  .au-history .au-history-toggle {
+    display: flex !important; position: absolute; left: 3px; top: 3px; color: var(--text-secondary);
+  }
+  .au-chat-body .dy-chat-transcript .dy-command-messages { padding-top: 38px !important }
+  .au-history[data-drawer=true] aside {
+    display: flex; position: absolute; inset: 0 auto 0 0; width: min(286px, 87vw);
+    z-index: 2; box-shadow: 8px 0 26px #0004;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history[data-drawer=true] button.au-history-shade {
+    display: block !important; position: absolute; inset: 0; height: 100%; width: 100%; background: #0006 !important;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-dui-motion="reduced"]) .au-history-face { animation: au-face-in .22s ease-out both }
+  html:not([data-dui-motion="reduced"]) .au-history-dot { animation: au-working 1.4s ease-in-out infinite alternate }
+  html:not([data-dui-motion="reduced"]) .au-history-caret { transition: transform .16s ease }
+}
+@keyframes au-face-in { from { opacity: 0; transform: scale(.8) translateY(3px) } }
+@keyframes au-working { to { opacity: .45; transform: scale(.85) } }

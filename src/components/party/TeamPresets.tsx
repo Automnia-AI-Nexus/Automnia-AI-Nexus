@@ -1,18 +1,9 @@
+import { readTeams, STORAGE_KEY, type TeamPreset } from '../../store/savedTeams'
 import { useId, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import { MAX_PARTY_SIZE, sanitizePartyIds } from '../../store/agentConfigState'
 import { Button, Dialog } from '../ui'
 import './team-presets.css'
-
-type TeamPreset = { id: string; name: string; agentIds: string[] }
-const STORAGE_KEY = 'automnia:team-presets:v1'
-function readTeams(): TeamPreset[] {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-    if (!Array.isArray(value)) return []
-    return value.filter((item): item is TeamPreset => item && typeof item.id === 'string' && typeof item.name === 'string' && Array.isArray(item.agentIds) && item.agentIds.length <= 6 && item.agentIds.every((id: unknown) => typeof id === 'string')).slice(0, 20)
-  } catch { return [] }
-}
 
 export function TeamPresets() {
   const [open, setOpen] = useState(false)

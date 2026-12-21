@@ -1,3 +1,4 @@
+import { chatThreadId } from './chatThreads'
 import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAgent, buildParallelLanePrompt, shouldUseAdHocCoordinationForPrompt } from './teamCoordinationPrompts'
 import { commandResult, commandStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
@@ -1631,7 +1632,7 @@ export const useNexusStore = create<NexusState>()(
             return buildRecentTeammateMemoryBlock({
               currentAgentId: aid,
               agents: s.agents,
-              agentResponses: s.agentResponses.filter(entry => !entry.job),
+              agentResponses: s.agentResponses.filter(entry => !entry.job && chatThreadId(entry.userTurnId) === chatThreadId(options.userTurnId)),
               contextAgentIds: options.contextAgentIds,
               activeMission: s.activeMission,
               confirmedPartyIds: s.confirmedPartyIds,
@@ -3357,7 +3358,7 @@ export const useNexusStore = create<NexusState>()(
                 throw new Error(agent.name + ' is no longer available for this handoff.')
               }
               const result = await runAgentPrompt(agent.id, message, {
-                userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id),
+                userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true, includeRecentContext: false, contextAgentIds: team.ids,
                 commandPhase: choice.mode === 'hierarchical' ? phase : undefined,
                 freshSession: phase !== 'review' && !(choice.mode === 'hierarchical' && phase === 'work' && agent.id === members[0].id)
@@ -3390,7 +3391,7 @@ export const useNexusStore = create<NexusState>()(
             thinking: continuation ? MISSION_THINKING : undefined,
             timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
             attachments,
-            sessionKey: commandConsoleSessionKey(aid),
+            sessionKey: commandConsoleSessionKey(aid, chatThreadId(userTurnId)),
             forceOpenClawRuntime: true,
             contextAgentIds,
           }
@@ -3423,7 +3424,7 @@ export const useNexusStore = create<NexusState>()(
             thinking: continuation ? MISSION_THINKING : undefined,
             timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
             attachments,
-            sessionKey: commandConsoleSessionKey(agent.id),
+            sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
             forceOpenClawRuntime: true,
             contextAgentIds: allContextAgentIds,
           })
@@ -3458,7 +3459,7 @@ export const useNexusStore = create<NexusState>()(
                 thinking: continuation ? MISSION_THINKING : undefined,
                 timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
                 attachments,
-                sessionKey: commandConsoleSessionKey(agent.id),
+                sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true,
                 contextAgentIds,
               }),
@@ -3473,7 +3474,7 @@ export const useNexusStore = create<NexusState>()(
                 thinking: continuation ? MISSION_THINKING : undefined,
                 timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
                 attachments,
-                sessionKey: commandConsoleSessionKey(agent.id),
+                sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true,
                 contextAgentIds,
               }),
@@ -3502,7 +3503,7 @@ export const useNexusStore = create<NexusState>()(
             thinking: continuation ? MISSION_THINKING : undefined,
             timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
             attachments,
-            sessionKey: commandConsoleSessionKey(agent.id),
+            sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
             forceOpenClawRuntime: true,
             contextAgentIds: allContextAgentIds,
           })
@@ -3537,7 +3538,7 @@ export const useNexusStore = create<NexusState>()(
                 thinking: continuation ? MISSION_THINKING : undefined,
                 timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
                 attachments,
-                sessionKey: commandConsoleSessionKey(agent.id),
+                sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true,
                 contextAgentIds,
               }),
@@ -3552,7 +3553,7 @@ export const useNexusStore = create<NexusState>()(
                 thinking: continuation ? MISSION_THINKING : undefined,
                 timeoutSeconds: continuation ? resolveMissionTimeoutSeconds(agent, { continuation: true }) : undefined,
                 attachments,
-                sessionKey: commandConsoleSessionKey(agent.id),
+                sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true,
                 contextAgentIds,
               }),

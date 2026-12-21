@@ -1,0 +1,14 @@
+.dy-human-rail .au-credit-ring {
+  display: grid; place-items: center; width: 40px; height: 40px; flex: none; margin: auto auto 6px;
+  color: var(--text-secondary); border: 0; background: transparent; border-radius: 10px; cursor: pointer;
+}
+.dy-human-rail .au-credit-ring:is(:hover,:focus-visible) { background: #ffffff0c; color: var(--accent-primary) }
+.au-credit-tip {
+  display: grid; gap: 3px; padding: 9px 12px; border-radius: 11px; background: var(--surface-2);
+  color: var(--text-primary); border: 1px solid #ffffff12; box-shadow: 0 4px 16px #0003;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.au-credit-tip span { color: var(--text-secondary) }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-dui-motion="reduced"]) .au-credit-ring circle { transition: stroke-dasharray .35s ease-out }
+}

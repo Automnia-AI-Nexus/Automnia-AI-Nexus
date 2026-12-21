@@ -1,3 +1,4 @@
+import { readTeams } from '../../store/savedTeams'
 import { useLayoutEffect, useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
@@ -38,7 +39,7 @@ type Props = {
   files: boolean
   partySize: number
   useParty: () => void
-  viewTeam: (ids: string[]) => void
+  viewTeam: (ids: string[], missionId: string) => void
 }
 
 function belongsToTeam(entry: AgentResponse, run: MissionRun) {
@@ -149,6 +150,10 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   }, [])
   const roster = useNexusStore(s => s.agents)
   const defaults = useNexusStore(s => s.missionDraft)
+  const [teams] = useState(readTeams)
+  const [presetId, setPresetId] = useState('')
+  const available = (ids: string[]) => roster.filter(a => ids.includes(a.id)).length === ids.length && new Set(ids).size === ids.length && ids.length >= 2
+  const preset = teams.find(t => t.id === presetId)
   const [specialist, setSpecialist] = useState(false)
   const [mode, setMode] = useState(choice?.mode ?? 'parallel')
   const [capability, setCapability] = useState(choice?.capability ?? defaults.missionType)
@@ -172,8 +177,10 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const busy = useNexusStore(s => s.busyAgentIds)
   const event = useNexusStore(s => s.missionFeed[0])
   const [order, setOrder] = useState(() => [...new Set([...(choice?.order ?? []), ...agents.map(a => a.id)])])
-  const members = teamMembers(agents, { mode, capability, order })
-  const issue = teamReadiness(agents, { mode, capability, order }, busy)
+  const targets = scheduled && preset ? preset.agentIds.flatMap(id => roster.find(a => a.id === id) ?? []) : agents
+  const members = teamMembers(targets, { mode, capability, order })
+  const issue = scheduled && preset && !available(preset.agentIds) ? 'This saved team has unavailable members. Choose another team.'
+    : targets.length < 2 ? 'Choose at least two available agents.' : teamReadiness(targets, { mode, capability, order }, busy)
   const move = (index: number, offset: -1 | 1) => {
     const next = [...order]
     const from = next.indexOf(members[index].id)
@@ -201,8 +208,15 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
     : MDSValidator.readinessReport(members, draft).issues.find(i => i.severity === 'error')?.message)
   const running = active?.status === 'running'
   const run = running ? null : latest
-  const agentCount = running ? active.selectedAgents.length : agents.length
-  const canChoose = agents.length > 1 && !pending && !running
+  const agentCount = running ? active.selectedAgents.length : targets.length
+  const canChoose = !pending && !running && (scheduled || agents.length > 1)
+  const startSchedule = () => {
+    const first = agents.length < 2 ? teams.find(team => available(team.agentIds)) : undefined
+    setPresetId(first?.id ?? '')
+    if (first) setOrder(first.agentIds)
+    setMode(choice?.mode ?? defaults.collaborationMode)
+    setScheduled(true)
+  }
   const choose = (next: TeamChoice['mode']) => {
     setMode(next)
     if (next === 'specialist' && !specialist) { setSpecialist(true); return }
@@ -220,7 +234,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const turns = members.length + Number(mode !== 'sequential' && members.length > 1)
   const details = scheduled || specialist
   const ModeIcon = icons[mode]
-  const back = () => { setScheduled(false); setSpecialist(false); setMode(choice?.mode ?? 'parallel') }
+  const back = () => { setPresetId(''); setOrder(choice?.order ?? agents.map(a => a.id)); setScheduled(false); setSpecialist(false); setMode(choice?.mode ?? 'parallel') }
   return <>
     <div className="au-team-heading">
       {details && <button type="button" className="au-team-back" aria-label="Back to modes" onClick={back}><CaretLeftIcon size={15}/></button>}
@@ -241,7 +255,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
         {run.scheduler?.lastError && <p role="alert">{run.scheduler.lastError}</p>}
         {run.scheduler?.jobs?.length ? <>
           <div className="au-team-controls">
-            <button type="button" onClick={() => { viewTeam(run.selectedAgents); close() }}><ChatCircleIcon size={15}/>View team chat</button>
+            <button type="button" onClick={() => { viewTeam(run.selectedAgents, run.id); close() }}><ChatCircleIcon size={15}/>View team chat</button>
           </div>
           {run.scheduler.jobs.slice(0, 16).map(job => <p key={job.id} className="au-team-result">
             <b>{roster.find(agent => agent.id === job.agentId)?.name || job.agentId} · {job.role}</b>
@@ -252,20 +266,21 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
       {launched && !pending && !running && event && <p role="status">{event.message}</p>}
       {running && (choice || !active.id.startsWith('adhoc-')) && <div className="au-team-controls">
         {choice ? <button type="button" onClick={() => { change(null); close() }}>Normal chat</button>
-          : <button type="button" onClick={() => { viewTeam(active.selectedAgents); close() }}><ChatCircleIcon size={15}/>View team chat</button>}
+          : <button type="button" onClick={() => { viewTeam(active.selectedAgents, active.id); close() }}><ChatCircleIcon size={15}/>View team chat</button>}
         {!active.id.startsWith('adhoc-') && <button type="button" className="au-team-stop" onClick={() => useNexusStore.getState().stopMission()}><StopIcon size={11} weight="fill"/>Stop run</button>}
       </div>}
-      {!running && !pending && agents.length < 2 && <>
-        <p>Choose at least two agents to use team modes.</p>
-        {partySize > 1 && <Button size="compact" onClick={useParty}>Use active party ({partySize})</Button>}
+      {!running && !pending && !details && <>
+        {agents.length < 2 && <p>Choose at least two agents to use team modes.</p>}
+        {agents.length < 2 && teams.length > 0 && <div className="au-team-footer"><button type="button" className="au-team-schedule" onClick={startSchedule}><ClockIcon size={17}/>Schedule saved team<CaretRightIcon size={13}/></button></div>}
+        {agents.length < 2 && partySize > 1 && <Button size="compact" onClick={useParty}>Use active party ({partySize})</Button>}
         {roster.length > agents.length ? <label>Add agent<select aria-label="Add teammate" value="" onChange={e => {
           const state = useNexusStore.getState()
-          if (!state.selectedAgentIds.length && agents.length) state.selectAgent(agents[0].id)
+          if (!state.selectedAgentIds.length) agents.forEach((agent, index) => state.selectAgent(agent.id, { toggle: index > 0 }))
           state.selectAgent(e.target.value, { toggle: true })
         }}>
           <option value="" disabled>Choose…</option>
           {roster.filter(a => !agents.some(target => target.id === a.id)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select></label> : <Button size="compact" onClick={() => { close(); window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' })) }}>Open Agents</Button>}
+        </select></label> : agents.length < 2 && <Button size="compact" onClick={() => { close(); window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'agents' })) }}>Open Agents</Button>}
       </>}
       {canChoose && <>
         {!details && <div className="au-team-modes" role="group" aria-label="Team mode">
@@ -278,6 +293,16 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
             </button>
           })}
         </div>}
+        {scheduled && <label className="au-setting"><UsersThreeIcon size={18}/>Team<select aria-label="Scheduled team" value={presetId} onChange={e => {
+          const next = teams.find(team => team.id === e.target.value)
+          setPresetId(e.target.value)
+          setOrder(next?.agentIds ?? choice?.order ?? agents.map(a => a.id))
+        }}>
+          <option value="">Chat recipients ({agents.length})</option>
+          {teams.map(team => <option key={team.id} value={team.id} disabled={!available(team.agentIds)}>
+            {team.name} ({team.agentIds.length}){available(team.agentIds) ? '' : ' · Unavailable'}
+          </option>)}
+        </select></label>}
         {scheduled && <textarea className="au-field" aria-label="Scheduled objective" placeholder="What should the team deliver?" value={objective} onChange={e => setObjective(e.target.value)} rows={2} />}
         {scheduled && <label className="au-setting"><ModeIcon size={18} weight="duotone"/>Mode<select aria-label="Scheduled team mode" value={mode} onChange={e => setMode(e.target.value as TeamChoice['mode'])}>
           {teamModes.map(([id, title]) => <option value={id} key={id}>{title}</option>)}
@@ -299,10 +324,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
         </details>
         {!details && choice && <p>{turns} model {turns === 1 ? 'turn' : 'turns'} per message · Shared replies</p>}
         {!details && <div className="au-team-footer">
-          <button type="button" className="au-team-schedule" onClick={() => {
-            setMode(choice?.mode ?? defaults.collaborationMode)
-            setScheduled(true)
-          }}><ClockIcon size={17}/>Schedule<CaretRightIcon size={13}/></button>
+          <button type="button" className="au-team-schedule" onClick={startSchedule}><ClockIcon size={17}/>Schedule<CaretRightIcon size={13}/></button>
           {choice && <button type="button" onClick={() => { change(null); close() }}>Normal chat</button>}
         </div>}
         {specialist && <Button size="compact" variant="primary" disabled={!!issue} onClick={() => choose('specialist')}>Use Specialist</Button>}

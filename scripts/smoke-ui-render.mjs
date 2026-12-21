@@ -288,6 +288,13 @@ function startStaticServer() {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
+        if (requestPath === '/api/openclaw/agent-turn/sessions/clear') return sendJson(response, 200, { ok: true })
+        if (requestPath === '/api/missions/start') {
+          agentTurnStreamStats.scheduled = JSON.parse(await readRequestBody(request)).party
+          return sendJson(response, 409, { error: 'Fixture captured schedule' })
+        }
+      }
       if (requestPath === '/api/workboard/tasks' && request.method === 'GET') {
         const fixtureTask = { description: '', status: 'open', missionId: null, assignedAgentId: 'fixture-agent', leaseOwnerAgentId: null, leaseExpiresAt: null, lastHeartbeatAt: null, claimedFiles: [], comments: [], createdAt: '', updatedAt: '' }
         const tasks = [{ ...fixtureTask, id: 'ui-smoke-task', title: 'Review accessibility', dependsOn: [] }, { ...fixtureTask, id: 'ui-smoke-dependent', title: 'Ship improvements', dependsOn: ['ui-smoke-task'] }]
@@ -418,6 +425,7 @@ function startStaticServer() {
           subscriptionStatus: 'active',
           usagePriority: chatModelMenuFixture ? 'byok_only' : 'automnia_first',
           creditBalance: 1000,
+          ...(process.env.AUTOMNIA_UI_CHAT_HISTORY === '1' && { billingUnitVersion: 2, creditUsageBaseline: 2000 }),
           creditBalanceUpdatedAt: new Date().toISOString(),
           activatedAt: new Date().toISOString(),
           verifiedAt: new Date().toISOString(),
@@ -679,6 +687,13 @@ function startStaticServer() {
       }
       if (requestPath === '/api/openclaw/agent-turn/stream') {
         const requestBody = await readRequestBody(request)
+        if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
+          const { sessionKey } = JSON.parse(requestBody)
+          ;(agentTurnStreamStats.sessions ??= []).push(sessionKey)
+          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+          response.end('event: final\ndata: {"ok":true,"code":0,"reply":"Review complete.","streaming":{"transport":"gateway-chat","liveTokens":true}}\n\n')
+          return
+        }
         if (process.env.AUTOMNIA_UI_AGENTS_REFINEMENT === '1') agentTurnStreamStats.agent = JSON.parse(requestBody).agent
         if (chatModelMenuFixture) {
           const { agent, thinking } = JSON.parse(requestBody)
@@ -2516,7 +2531,7 @@ async function inspectViewport(viewport) {
       nodeIntegration: false,
       // Keep Clean Slate and other persisted preferences local to this viewport.
       partition: 'fixture-' + viewport.label,
-      offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1',
+      offscreen: process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1' || process.env.AUTOMNIA_UI_CHAT_HISTORY === '1',
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
@@ -2560,6 +2575,10 @@ async function inspectViewport(viewport) {
     "  })()"
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
+  if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
+    const { inspectChatHistory } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/chat-history-smoke.cjs'))})
+    return inspectChatHistory(window, { outputDir, viewport })
+  }
   if (process.env.AUTOMNIA_UI_GATEWAY_WORKSPACE === '1') {
     const { inspectGatewayWorkspace } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/gateway-workspace-smoke.cjs'))})
     return inspectGatewayWorkspace(window, { outputDir, viewport })

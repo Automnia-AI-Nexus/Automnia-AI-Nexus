@@ -491,8 +491,8 @@ export function upsertCommandConsoleResponse(
   }
 }
 
-export function commandConsoleSessionKey(agentId: string): string {
-  return `agent:${agentId}:control-center:console`
+export function commandConsoleSessionKey(agentId: string, threadId?: string): string {
+  return `agent:${agentId}:control-center:console${threadId ? ':' + threadId : ''}`
 }
 
 export function queueProgressLines(position: number, depth: number): string[] {

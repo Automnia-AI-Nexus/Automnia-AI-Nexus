@@ -17,6 +17,7 @@ import type { RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
 import { useWorkspaceScroll } from '../../hooks/useWorkspaceScroll'
 import type { HelpNavigationTarget } from '../help/HelpAssistantPanel'
+import { CreditUsage } from './CreditUsage'
 import type { SettingsSectionId } from '../settings/SettingsPanel'
 import { ActivePartyStrip } from '../party/ActivePartyStrip'
 import { PartySelector } from '../party/PartySelector'
@@ -661,6 +662,7 @@ export function NexusShell() {
           </nav>
         </div>
 
+        <CreditUsage />
         <div className="dy-human-rail-bottom">
           {!approvalsAvailable && <div className="dy-approvals-status" role="status" title="Approval requests may be unavailable while the connection is being restored.">Approvals reconnecting</div>}
           <nav className="dy-human-nav dy-human-nav--utility flex flex-col" aria-label="Utility navigation">

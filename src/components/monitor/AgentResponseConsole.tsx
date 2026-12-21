@@ -1,3 +1,5 @@
+import { useChatHistory } from './useChatHistory'
+import { ChatSidebar } from './ChatSidebar'
 import { ChatTeamControl } from './ChatTeamControl'
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { cardActivityStatus } from '../../store/agentActivitySelector'
@@ -1311,8 +1313,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     [agentById, partyTargetIds, selectedTargets],
   )
   const teamKey = JSON.stringify(armedTargets.map(a => a.id))
+  const { threads, active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, warning: historyWarning, choice: savedChoice } =
+    useChatHistory(account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '', armedTargets.map(a => a.id), responses)
   const [teamSelection, setTeamSelection] = useState<{ key: string; choice: TeamChoice | null }>()
-  const teamChoice = armedTargets.length > 1 && teamSelection?.key === teamKey ? teamSelection.choice : null
+  const teamChoice = armedTargets.length < 2 ? null : teamSelection?.key === teamKey ? teamSelection.choice : savedChoice ?? null
   const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
     const cleanPrompt = editedPrompt.trim()
     const recipients = [...new Set(targetIds)].filter((id) => agentById.has(id))
@@ -1320,7 +1324,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       setMessageActionError('This message no longer has an available agent recipient.')
       return false
     }
-    const userTurnId = crypto.randomUUID()
+    const userTurnId = beginChatTurn(recipients, teamChoice, cleanPrompt)
     setMessageActionError('')
     if (teamChoice && recipients.length > 1) {
       const members = teamMembers(armedTargets, teamChoice)
@@ -1338,7 +1342,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       })
     }
     return true
-  }, [agentById, armedTargets, sendPromptToAgent, teamChoice])
+  }, [agentById, armedTargets, beginChatTurn, sendPromptToAgent, teamChoice])
   const conversationTargetIds = useMemo(() => new Set(armedTargets.map((agent) => agent.id)), [armedTargets])
 
   useEffect(() => {
@@ -1349,10 +1353,11 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   }, [basePartyTargetIds])
 
   const draftRouteKey = useMemo(() => {
+    if (activeThread) return `thread:${activeThread}`
     if (selectedTargets.length === 1) return `direct:${selectedTargets[0].id}`
     if (selectedTargets.length > 1) return `selected:${selectedTargets.map((agent) => agent.id).sort().join(',')}`
     return `party:${[...partyTargetIds].sort().join(',')}`
-  }, [partyTargetIds, selectedTargets])
+  }, [activeThread, partyTargetIds, selectedTargets])
   const uploadedAttachments = attachmentDrafts[draftRouteKey] || []
   const activeDraftRoute = useRef(draftRouteKey)
   activeDraftRoute.current = draftRouteKey
@@ -1543,8 +1548,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     : `Stop ${chatBusyAgents.length} running Command Console ${chatBusyAgents.length === 1 ? 'run' : 'runs'}`
   const deferredResponseQuery = useDeferredValue(responseQuery)
   const chatHistoryResponses = useMemo(() => filterConversationHistory(
-    responses, new Set(selectedTargets.map(agent => agent.id)), historyFilter,
-  ), [responses, selectedTargets, historyFilter])
+    threadResponses, new Set(selectedTargets.map(agent => agent.id)), historyFilter,
+  ), [threadResponses, selectedTargets, historyFilter])
   const responseHistory = useMemo(() => selectResponseHistory(
     chatHistoryResponses,
     deferredResponseQuery,
@@ -1554,7 +1559,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById, containsHistoryText])
   const visibleDisplayedResponses = responseHistory.entries
   const latestVisibleId = useRef<string | undefined>(undefined)
-  const historyScope = JSON.stringify([selectedAgentIds, historyFilter, deferredResponseQuery.trim()])
+  const historyScope = JSON.stringify([activeThread, selectedAgentIds, historyFilter, deferredResponseQuery.trim()])
   useLayoutEffect(() => {
     olderResponseAnchor.current = null
     stickToBottomRef.current = true
@@ -2166,7 +2171,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       throw new Error('This agent is no longer available. Your recording is saved for retry.')
     }
     // The send action owns execution and queuing; recording can end immediately.
-    const userTurnId = crypto.randomUUID()
+    const userTurnId = beginChatTurn(recipientIds, teamChoice, text)
     const reportSendError = (error: unknown) => {
       if (voiceMountedRef.current) setVoiceError(`Could not send voice message: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -2179,7 +2184,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         void sendPromptToAgent(recipientId, text, undefined, userTurnId).catch(reportSendError)
       }
     }
-  }, [appendVoiceTranscript, sendPromptToActiveParty, sendPromptToAgent, teamChoice, teamKey])
+  }, [appendVoiceTranscript, beginChatTurn, sendPromptToActiveParty, sendPromptToAgent, teamChoice, teamKey])
 
   const transcribeVoiceBlob = useCallback(async (blob: Blob, mode: SpeechTranscriptionMode, target: VoiceDeliveryTarget) => {
     if (!voiceMountedRef.current) return
@@ -2631,7 +2636,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       setIsUploading(false)
     }
     const msg = buildMessage(draftPrompt, attachments)
-    const userTurnId = crypto.randomUUID()
+    const userTurnId = beginChatTurn(armedTargets.map(a => a.id), teamChoice, draftPrompt)
     const chatImages = uploadedAttachments
       .filter((entry) => entry.kind === 'image' && entry.file.type.startsWith('image/'))
       .map((entry) => {
@@ -2899,7 +2904,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           compactToggleRef.current?.focus({ preventScroll: true })
           return
         }
-        if (!responses.length || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+        if (!threadResponses.length || event.nativeEvent.isComposing || event.keyCode === 229 || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
           event.preventDefault()
           if (historySearchOpen) historySearchInputRef.current?.focus({ preventScroll: true })
@@ -2977,8 +2982,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             <div className="dy-command-console__meta" role="group" aria-label="Conversation actions">
               <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
                 partySize={partyTargetIds.length} useParty={clearSelectedAgents}
-                viewTeam={ids => {
+                viewTeam={(ids, missionId) => {
                   closeHistorySearch()
+                  openThread(ids, 'mission:' + missionId)
                   ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
                   setCompactPanel(null)
                 }}
@@ -3028,7 +3034,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 size="compact"
                 icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
               />
-              {responses.length > 0 && (
+              {threadResponses.length > 0 && (
                 <IconButton
                   id="agent-chat-history-search-trigger"
                   onClick={toggleHistorySearch}
@@ -3408,7 +3414,19 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       )}
 
       {/* Messages area */}
-      {responses.length > 0 && historySearchOpen && (
+      <div className="au-chat-body">
+        <ChatSidebar agents={agents} threads={threads} active={activeThread} warning={historyWarning}
+          currentIds={armedTargets.map(a => a.id)} responses={responses}
+          onOpen={(ids, thread) => {
+            closeHistorySearch()
+            ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+            openThread(ids, thread?.id)
+            if (thread) setTeamSelection({ key: JSON.stringify(ids), choice: thread.choice ?? null })
+            setCompactPanel(null)
+            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
+          }} />
+        <div className="au-chat-page">
+      {threadResponses.length > 0 && historySearchOpen && (
         <div id="agent-chat-history-search" className="dy-chat-history-tools flex min-w-0 shrink-0 flex-wrap gap-2 px-3 py-2" role="search">
           <input
             ref={historySearchInputRef}
@@ -3731,6 +3749,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           </div>
         </div>
       </div>
+        </div>
+      </div>
       </div>
     </section>
   )
@@ -3738,7 +3758,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     {fullScreenPortalRoot ? createPortal(consolePanel, fullScreenPortalRoot) : consolePanel}
     {confirmReset && <Dialog open title="Clear all conversations?" role="alertdialog"
       preventClose={resetting} onClose={() => setConfirmReset(false)}
-      description="This resets every agent’s chat session, including messages hidden by the current filter."
+      description="This clears saved chats on this device and resets every agent’s chat session, including messages hidden by the current filter."
       footer={<>
         <Button variant="quiet" disabled={resetting} onClick={() => setConfirmReset(false)}>Cancel</Button>
         <Button variant="danger" loading={resetting} onClick={() => void clearConversation()}>{resetting ? 'Clearing…' : 'Clear all conversations'}</Button>
