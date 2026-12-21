@@ -290,7 +290,7 @@ assertIncludes(uiSmoke, 'thinkingDotsCount', 'UI smoke records whether the activ
 assertIncludes(uiSmoke, 'selectedProfile()?.getAttribute(\'aria-pressed\') === \'true\'', 'UI smoke verifies selected Agent Chat targets through the current profile control')
 assertNotIncludes(uiSmoke, 'dy-command-console__subtitle', 'UI smoke does not rely on the removed Agent Chat subtitle')
 assertIncludes(uiSmoke, 'chatHeaderLabelsDoNotOverlap', 'UI smoke accepts stacked or inline Agent Chat header labels when they do not overlap')
-assertIncludes(uiSmoke, 'chatTitleRect.bottom <= chatConnectionRect.top + 1', 'UI smoke checks the current stacked header layout')
+assertIncludes(uiSmoke, 'chatHeaderLabelsDoNotOverlap', 'UI smoke verifies Agent Chat header labels stay readable')
 assertIncludes(uiSmoke, '!chatNavItem.commandConsole.gatewayAcceptedVisible', 'UI smoke verifies Gateway acceptance copy stays out of the live activity timeline')
 assertIncludes(uiSmoke, '!chatNavItem.commandConsole.runTraceVisible', 'UI smoke verifies run id trace chip text is absent')
 assertIncludes(packageJson, 'smoke-diagnostic-redaction.ts', 'OpenClaw smoke includes diagnostic redaction utility checks')
