@@ -72,6 +72,7 @@ async function withShiftTestServer<T>(
     activeShifts?: Map<string, Shift>
     extraListedJobs?: RuntimeCronJobSummary[]
     editCronJob?: Parameters<typeof registerShiftRoutes>[1]['editCronJob']
+    modelSelectionBlocked?: Parameters<typeof registerShiftRoutes>[1]['modelSelectionBlocked']
     onCreateShift?: (input: StartShiftPayload) => void
     onOpenClaw?: (args: string[]) => { stdout: string; stderr: string; code: number } | Promise<{ stdout: string; stderr: string; code: number }>
     onSweep?: () => Promise<unknown>
@@ -118,6 +119,7 @@ async function withShiftTestServer<T>(
     invalidateRuntimeStatusCache: () => undefined,
     isValidAgentId: overrides.isValidAgentId || ((agentId) => /^[a-z0-9-]+$/i.test(agentId)),
     editCronJob: overrides.editCronJob,
+    modelSelectionBlocked: overrides.modelSelectionBlocked,
     listActiveCronJobViews: options => ({
       active: [
         ...Array.from(activeShifts.values()).map((shift) => ({
@@ -546,6 +548,28 @@ test('the editor includes paused schedules without adding them to active lists o
     assert.equal(response.status, 200)
     assert.equal((await response.json()).data.shift.status, 'paused')
     assert.deepEqual(edits, [{ id: 'paused', edit: { message: 'Revised' } }])
+    assert.deepEqual(openClawCalls, [])
+  })
+})
+
+test('cron model edits enforce plan access, refresh shift state and support reset', async () => {
+  const shift: Shift = { id: 'shift-a', cronId: 'cron-a', name: 'Daily', agent: 'a', every: '1d', durationMinutes: 0, message: 'Status', startedAt: new Date().toISOString(), endsAt: null, model: 'provider/first' }
+  const activeShifts = new Map([[shift.id, shift]])
+  const edits: unknown[] = []
+  await withShiftTestServer({
+    activeShifts, editCronJob: async (id, edit) => { edits.push({ id, edit }) },
+    modelSelectionBlocked: model => model === 'provider/locked' ? 'Model unavailable on this plan' : null,
+  }, async (base, { openClawCalls }) => {
+    const change = (model: string | null) => fetch(base + '/api/shifts/update', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shiftId: shift.id, model }),
+    })
+    assert.equal((await change('provider/locked')).status, 403)
+    assert.equal((await change('--invalid')).status, 400)
+    assert.equal((await change('')).status, 400)
+    assert.equal((await (await change('provider/second')).json()).data.shift.model, 'provider/second')
+    assert.equal((await change(null)).status, 200)
+    assert.equal(activeShifts.get(shift.id)?.model, undefined)
+    assert.deepEqual(edits, [{ id: 'cron-a', edit: { model: 'provider/second' } }, { id: 'cron-a', edit: { model: null } }])
     assert.deepEqual(openClawCalls, [])
   })
 })

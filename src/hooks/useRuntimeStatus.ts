@@ -644,6 +644,7 @@ export async function runCronShift(shiftId: string) {
 
 export async function updateCronShift(payload: {
   shiftId: string
+  model?: string | null
   name?: string
   scheduleKind?: 'every' | 'cron' | 'at'
   schedule?: string

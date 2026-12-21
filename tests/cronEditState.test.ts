@@ -6,6 +6,17 @@ import { buildCronEditPatch, editableCronValue, toLocalDateTimeInput } from '../
 const job: RuntimeCronJob = { id: 'shift-a', cronId: 'cron-a', name: 'Morning report', agent: 'reporter', every: '15m', scheduleKind: 'every', scheduleLabel: '15m', durationMinutes: 60, startedAt: '2026-12-09T10:00:00Z', message: 'Prepare the report.', source: 'openclaw' }
 const draft = { name: job.name, kind: 'every' as const, schedule: '15m', timezone: '', message: job.message }
 
+test('scheduled model changes distinguish inheritance from an unchanged selection', () => {
+  const saved = { ...job, payloadKind: 'agentTurn', model: 'provider/first' }
+  assert.deepEqual(buildCronEditPatch(saved, { ...draft, model: saved.model }).patch, {})
+  assert.deepEqual(buildCronEditPatch(saved, { ...draft, model: 'provider/second' }).patch, { model: 'provider/second' })
+  assert.deepEqual(buildCronEditPatch(saved, { ...draft, model: '' }).patch, { model: null })
+  assert.deepEqual(buildCronEditPatch(job, { ...draft, model: '' }).patch, {})
+  for (const payloadKind of ['systemEvent', 'command', 'script']) {
+    assert.deepEqual(buildCronEditPatch({ ...saved, payloadKind }, { ...draft, model: 'provider/second' }).patch, {})
+  }
+})
+
 test('renaming and editing instructions never resubmit unchanged timing', () => {
   assert.deepEqual(buildCronEditPatch(job, draft).patch, {})
   assert.deepEqual(buildCronEditPatch(job, { ...draft, name: 'Weekly report' }).patch, { name: 'Weekly report' })

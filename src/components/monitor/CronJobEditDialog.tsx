@@ -7,7 +7,8 @@ import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { Dialog, Button } from '../ui'
 import type { RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import type { OpenClawAgent } from '../../types/nexus'
-import { buildCronEditPatch, editableCronKind, editableCronValue, intervalInput, toLocalDateTimeInput, type CronEditPatch } from './cronEditState'
+import { buildCronEditPatch, canEditCronModel, editableCronKind, editableCronValue, intervalInput, toLocalDateTimeInput, type CronEditPatch } from './cronEditState'
+import { CronModelField } from './CronModelField'
 import type { ShiftScheduleKind } from './shiftScheduleHelpers'
 import './schedule-fields.css'
 import './cron-editor.css'
@@ -52,15 +53,16 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   const [drafts, setDrafts] = useState<Record<ShiftScheduleKind, string>>(() => ({ every: '1h', cron: '0 9 * * 1-5', at: new Date(Date.now() + 3_600_000).toISOString(), [editableCronKind(job)]: initialSchedule }))
   const [timezone, setTimezone] = useState(job.timezone || '')
   const [message, setMessage] = useState(job.message)
+  const [model, setModel] = useState(job.model || '')
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [discarding, setDiscarding] = useState(false)
   const submitLock = useRef(false)
   const schedule = drafts[kind]
-  const result = useMemo(() => buildCronEditPatch(job, { name, kind, schedule, timezone, message }), [job, name, kind, schedule, timezone, message])
+  const result = useMemo(() => buildCronEditPatch(job, { name, kind, schedule, timezone, message, model }), [job, name, kind, schedule, timezone, message, model])
   const changed = result.error
     ? name.trim() !== job.name.trim() || kind !== editableCronKind(job) || schedule.trim() !== initialSchedule ||
-      (kind === 'cron' && timezone.trim() !== (job.timezone || '')) || message.trim() !== job.message.trim()
+      (kind === 'cron' && timezone.trim() !== (job.timezone || '')) || message.trim() !== job.message.trim() || model !== (job.model || '')
     : Object.keys(result.patch).length > 0
   const messageEditable = job.payloadKind !== 'command' && job.payloadKind !== 'script'
   const owner = agentById.get(job.agent)?.name || job.agent
@@ -74,7 +76,7 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   }
   const submit = async () => {
     setSubmitted(true)
-    const validated = buildCronEditPatch(job, { name, kind, schedule, timezone, message })
+    const validated = buildCronEditPatch(job, { name, kind, schedule, timezone, message, model })
     if (validated.error || !Object.keys(validated.patch).length || submitLock.current || saving) return
     submitLock.current = true
     setError('')
@@ -119,6 +121,8 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
             rows={3} maxLength={50_000} required={messageEditable} placeholder="What should the agent do?" />
           {!messageEditable && <small>System commands are managed outside this editor.</small>}
         </label>
+        {canEditCronModel(job) && <CronModelField agent={agentById.get(job.agent)} saved={job.model || ''}
+          value={model} disabled={saving} onChange={value => { setModel(value); setError('') }} />}
         <fieldset className="gw-schedule-fieldset" disabled={saving}>
           <legend className="sr-only">When should this run?</legend>
           <div className="gw-schedule-types">

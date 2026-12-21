@@ -39,6 +39,21 @@ test('timezone changes preserve the live expression and stagger', async () => {
   } })
 })
 
+test('model edits send a partial agent payload and can clear just the override', async () => {
+  for (const edit of [{ model: 'provider/new' }, { model: null }, { model: 'provider/new', message: 'New instructions' }]) {
+    const api = client()
+    await editGatewayCronJob(api, 'existing', edit)
+    assert.deepEqual(api.calls[1], { method: 'cron.update', params: {
+      id: 'existing', expectedConfigRevision: 'rev', patch: { payload: { kind: 'agentTurn', ...edit } },
+    } })
+  }
+  for (const kind of ['systemEvent', 'command', 'script']) {
+    const api = client(kind)
+    await assert.rejects(editGatewayCronJob(api, 'existing', { model: 'provider/new' }), /agent runs/)
+    assert.equal(api.calls.length, 1)
+  }
+})
+
 test('unsupported and protected edits fail before sending a mutation', async () => {
   for (const api of [client('script'), client('command'), client('agentTurn', ''), client('agentTurn', 'rev', 'heartbeat:a')]) {
     await assert.rejects(editGatewayCronJob(api, 'existing', { message: 'new instructions' }))

@@ -1,4 +1,12 @@
 .gw-schedule-fieldset { display: grid; gap: 10px; }
+.gw-cron-model { display: grid; gap: 5px; min-width: 0; }
+.gw-cron-model select { text-overflow: ellipsis; cursor: pointer; }
+.gw-cron-model small button { color: var(--glass-accent); text-decoration: underline; }
+@media (pointer: coarse) {
+  @layer automnia-glass {
+    .gw-cron-editor .gw-cron-model select { min-height: 44px !important; font-size: 1rem !important; }
+  }
+}
 .gw-schedule-types {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -16947,7 +16947,7 @@ function shiftToRuntimeCronJob(shift: Shift): RuntimeCronJobSummary {
     nextRunAt: shift.scheduleKind === 'at' ? shift.scheduleLabel || shift.every : null,
     endsAt: shift.endsAt,
     message: redactSensitiveText(shift.message),
-    payloadKind: 'agentTurn',
+    payloadKind: shift.session === 'main' ? 'systemEvent' : 'agentTurn',
   }
 }
 

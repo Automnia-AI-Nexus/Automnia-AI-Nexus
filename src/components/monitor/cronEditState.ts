@@ -4,11 +4,17 @@ import { validateClientShiftSchedule, type ShiftScheduleKind } from './shiftSche
 
 export type CronEditPatch = {
   name?: string
+  model?: string | null
   scheduleKind?: ShiftScheduleKind
   schedule?: string
   timezone?: string
   message?: string
   messageMode?: 'message' | 'system-event'
+}
+
+export function canEditCronModel(job: RuntimeCronJob) {
+  if (job.systemOwned || job.source === 'system-cron') return false
+  return job.payloadKind ? /^agent-?turn$/i.test(job.payloadKind) : job.session !== 'main'
 }
 
 export function editableCronKind(job: RuntimeCronJob): ShiftScheduleKind {
@@ -43,11 +49,15 @@ export function buildCronEditPatch(job: RuntimeCronJob, draft: {
   schedule: string
   timezone: string
   message: string
+  model?: string
 }, now = Date.now()): { patch: CronEditPatch; error: string } {
   const patch: CronEditPatch = {}
   const name = draft.name.trim()
   if (!name || name.length > 80 || name.startsWith('-') || Array.from(name).some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return { patch, error: 'Enter a name of 1–80 characters without control characters or a leading dash.' }
   if (name !== job.name.trim()) patch.name = name
+  if (draft.model !== undefined && canEditCronModel(job) && draft.model !== (job.model || '')) {
+    patch.model = draft.model || null
+  }
   const existing = editableCronValue(job)
   const schedule = draft.kind === 'every' ? intervalSchedule(draft.schedule.trim()) : draft.schedule.trim()
   const timingChanged = draft.kind !== editableCronKind(job) || (schedule !== existing && !(draft.kind === 'every' && intervalInput(schedule) === intervalInput(existing)))

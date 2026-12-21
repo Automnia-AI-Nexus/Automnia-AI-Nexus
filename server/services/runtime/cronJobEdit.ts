@@ -6,6 +6,8 @@ export type CronJobEdit = {
   schedule?: string
   timezone?: string
   message?: string
+  /** Omit to preserve the override, or send null to inherit the agent model. */
+  model?: string | null
 }
 
 function durationMs(value: string) {
@@ -28,9 +30,14 @@ export async function editGatewayCronJob(client: Pick<GatewayClientLike, 'reques
   }
   const patch: Record<string, unknown> = {}
   if (edit.name) patch.name = edit.name
-  if (edit.message) {
+  if (edit.message || edit.model !== undefined) {
     const kind = current.payload.kind
-    if (kind === 'agentTurn') patch.payload = { kind, message: edit.message }
+    if (kind === 'agentTurn') patch.payload = {
+      kind,
+      ...(edit.message ? { message: edit.message } : {}),
+      ...(edit.model !== undefined ? { model: edit.model } : {}),
+    }
+    else if (edit.model !== undefined) throw new Error('Only agent runs support a model override.')
     else if (kind === 'systemEvent') patch.payload = { kind, text: edit.message }
     else throw new Error('This job does not accept instruction edits.')
   }

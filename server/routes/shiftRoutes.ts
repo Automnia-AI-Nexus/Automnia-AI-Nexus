@@ -404,6 +404,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       ...(patch.schedule ? { scheduleLabel: patch.schedule } : {}),
       ...(patch.timezone ? { timezone: patch.timezone } : {}),
       ...(patch.message ? { message: patch.message } : {}),
+      ...(patch.model !== undefined ? { model: patch.model ?? undefined } : {}),
     }
     activeShifts.set(shift.id, next)
   }
@@ -935,6 +936,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
       scheduleKind: z.enum(['every', 'cron', 'at']).optional(),
       schedule: z.string().min(1).max(240).optional(),
       message: z.string().min(1).max(50000).optional(),
+      model: z.string().trim().min(3).max(160).nullable().optional(),
       timezone: z.string().trim().min(1).max(120).optional(),
       messageMode: z.enum(['message', 'system-event']).optional(),
     })
@@ -958,6 +960,22 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
     const args = ['cron', 'edit', cronId]
     const updatePatch: CronJobEdit = {}
+
+    if (payload.model !== undefined) {
+      const kind = listedJob?.payloadKind
+      if (kind ? !/^agent-?turn$/i.test(kind) : (listedJob?.session ?? shift?.session) === 'main') {
+        return apiFailure(res, 400, 'invalid_payload', 'Only agent runs support a model override.')
+      }
+      if (payload.model === null) {
+        args.push('--clear-model')
+      } else {
+        if (!isSafeCliOptionValue(payload.model)) return apiFailure(res, 400, 'invalid_payload', 'Invalid model ID.')
+        const blocked = modelSelectionBlocked?.(payload.model)
+        if (blocked) return apiFailure(res, 403, 'byok_not_allowed', blocked)
+        args.push('--model', payload.model)
+      }
+      updatePatch.model = payload.model
+    }
 
     if (payload.name !== undefined) {
       const name = payload.name.trim()
