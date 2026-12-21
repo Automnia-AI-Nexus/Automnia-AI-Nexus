@@ -135,6 +135,15 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(layout[2][1] >= 16, 'toolbar icons are legible')
     assert.ok(Math.abs(layout[0][1] - layout[1][1]) < 4, 'filter area aligns with toolbar')
     assert.equal(await js("document.querySelector('.au-history select, .au-history-heading [aria-expanded], .au-history-rows .au-history-more')"), null)
+    const bars = `[...document.querySelectorAll('.au-history-list, .dy-chat-profiles, .dy-command-messages')]`
+    const sizes = await js(bars + '.map(el => [el.clientWidth, el.clientHeight])')
+    assert.equal(sizes.length, 3)
+    await js(bars + ".forEach(el => el.dispatchEvent(new Event('scroll')))")
+    await wait(140)
+    assert.ok(await js(bars + ".every(el => el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor.includes('183'))"))
+    await wait(1000)
+    assert.ok(await js(bars + ".every(el => !el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor === 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)')"))
+    assert.deepEqual(await js(bars + '.map(el => [el.clientWidth, el.clientHeight])'), sizes)
     await capture('library')
     const reload = async () => {
       await window.loadURL(window.webContents.getURL())
