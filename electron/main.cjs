@@ -3388,6 +3388,35 @@ function presentMainWindow(win) {
   presentWindow(win, app)
 }
 
+function installWindowsMenu(win) {
+  // Keep native roles and accelerators even though the labels live in the title bar.
+  const menu = Menu.buildFromTemplate([
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    { label: 'Help', submenu: [
+      { label: 'Automnia Assistant', click: () => win.webContents.send('automnia:open-help') },
+      { role: 'about' },
+    ] },
+  ])
+  win.setMenu(menu)
+  win.setMenuBarVisibility(false)
+  ipcMain.handle('automnia:open-window-menu', (event, index, left, bottom) => {
+    if (!isTrustedRendererSender(event) || event.sender !== win.webContents ||
+        !Number.isInteger(index) || !Number.isFinite(left) || !Number.isFinite(bottom)) return
+    const popup = menu.items[index]?.submenu
+    if (!popup) return
+    const zoom = win.webContents.getZoomFactor()
+    const [width, height] = win.getContentSize()
+    const x = Math.round(left * zoom)
+    const y = Math.round(bottom * zoom)
+    if (x < 0 || x > width || y < 0 || y > height) return
+    return new Promise(resolve => popup.popup({ window: win, x, y, callback: () => resolve() }))
+  })
+  win.once('closed', () => ipcMain.removeHandler('automnia:open-window-menu'))
+}
+
 function createMainWindow() {
   const stateFile = path.join(app.getPath('userData'), 'window-placement.json')
   let savedWindowState = {}
@@ -3405,6 +3434,10 @@ function createMainWindow() {
     minWidth: placement.minWidth,
     minHeight: placement.minHeight,
     backgroundColor: '#191d1f', title: 'Automnia', show: false,
+    ...(process.platform === 'win32' ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: '#e4e7e6', height: 36 },
+    } : {}),
     paintWhenInitiallyHidden: true,
     acceptFirstMouse: true,
     ...(resolveAppIcon() ? { icon: resolveAppIcon() } : {}),
@@ -3412,7 +3445,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       // Keep newer renderer IPC calls from reaching an older, already-running
       // Electron main process during a dev reload or partial app update.
-      additionalArguments: ['--automnia-main-ipc-v2'],
+      additionalArguments: ['--automnia-main-ipc-v2', ...(process.platform === 'win32' ? ['--automnia-titlebar'] : [])],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -3425,6 +3458,7 @@ function createMainWindow() {
   })
   bindWindowFocus(win)
   mainWindow = win
+  if (process.platform === 'win32') installWindowsMenu(win)
   let saveTimer = null
   let writeQueue = Promise.resolve()
   const savePlacement = () => {

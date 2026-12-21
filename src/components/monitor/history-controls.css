@@ -65,14 +65,7 @@
 .au-history-label span { font-weight: 500; font-variant-numeric: tabular-nums }
 .au-history-group { margin-bottom: .65rem }
 .au-history-heading { min-height: var(--row-height) }
-.au-history-identity { display: grid; gap: .14rem; min-width: 0; line-height: 1.3 }
-.au-history-name-line { display: flex; align-items: baseline; gap: .42rem; min-width: 0 }
-.au-history-name-line > span, .au-history-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.au-history-name-line > span:first-child { flex: none; max-width: 63% }
-.au-history-model, .au-history-role { font-size: .74rem; font-weight: 400; letter-spacing: 0 }
-.au-history-model { min-width: 0; color: var(--accent-primary); font-size: .7rem }
-.au-history-role { color: var(--history-dim) }
-.au-history-rows { padding-left: .5rem; margin-left: .95rem; border-left: 1px solid var(--history-divider) }
+.au-history-rows { padding-left: 1.5rem }
 
 .au-history-item {
   position: relative;
@@ -89,16 +82,6 @@
 }
 
 .au-history-item[data-selected=true] { background: var(--history-selected) }
-.au-history-item[data-selected=true]::before {
-  content: "";
-  position: absolute;
-  left: calc(-.5rem - 2px);
-  height: 1.15rem;
-  width: 4px;
-  border-radius: 1rem;
-  background: var(--accent-primary);
-}
-
 .au-history-subject {
   display: block;
   overflow: hidden;
@@ -107,7 +90,7 @@
   line-height: 1.48;
 }
 
-.au-history-subject { font-weight: 500; color: var(--text-primary) }
+.au-history-subject { color: var(--text-secondary) }
 .au-history-item[data-selected=true] .au-history-subject { color: var(--accent-primary-hover) }
 
 @layer history {
@@ -121,7 +104,6 @@
     }
     & button.au-history-add { width: var(--rail-touch) !important; justify-content: center }
     & .au-history-heading .au-history-text { font-weight: 600 !important; font-size: .86rem !important }
-    & .au-history-heading button:has(.au-history-identity) { position: relative; padding: .4rem .12rem .4rem .38rem !important; gap: .4rem !important }
     & .au-history-heading button:disabled { opacity: 1 !important; cursor: default }
     & .au-history-face { width: 1.75rem !important; height: 1.75rem !important }
     & .au-history-face + .au-history-face { margin-left: -.6rem; outline: 2px solid var(--surface-rail) }
@@ -132,7 +114,6 @@
       overflow: hidden;
       background: transparent !important;
     }
-    & .au-history-subject { font-size: .83rem !important; letter-spacing: 0 !important }
     & .au-history-item button.au-history-options {
       position: absolute;
       right: .15rem;
@@ -193,11 +174,9 @@
     border-right: 1px solid var(--border-default);
     box-shadow: 1rem 0 3rem #0004;
   }
-  .au-history-rows { margin-left: .72rem }
   .au-history-item .au-history-text { margin-right: .65rem }
   @layer history {
     .au-history-menu button { min-height: 2.8rem !important }
-    .dy-command-console .au-history .au-history-subject { font-size: .92rem !important }
     .dy-command-console .au-history input[type=search] { font-size: 1rem !important }
     .dy-command-console .au-history .au-history-heading .au-history-text { font-size: .95rem !important }
     .dy-command-console[data-compact-panel] .au-history .au-history-toggle { display: none !important }
@@ -359,8 +338,8 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 .au-history-footer svg { width: 1.08rem; height: 1.08rem }
 .au-history-view[aria-expanded=true] svg { transform: rotate(180deg) }
 .au-recents { margin-top: 1rem; border-top: 1px solid var(--history-divider) }
-.au-recents .au-history-item[data-selected=true]::before { left: 0 }
 .au-history-unread { background: var(--accent-primary) }
+.au-recent-icon { display: none }
 .au-history-list {
   mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 24px), transparent);
   padding-bottom: 1.8rem;
@@ -434,17 +413,75 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   }
   .dy-command-console[data-chat-panel] .au-history .au-history-item button.au-history-options { min-height: 2rem !important }
   .dy-command-console[data-chat-panel] .au-history .au-history-item .au-history-subject {
-    font-weight: 430 !important; font-size: .84rem !important;
-  }
-  .dy-command-console[data-chat-panel] .au-history .au-history-item:has(.au-history-unread) .au-history-subject {
-    font-weight: 570 !important;
+    font: 380 var(--dui-readable-caption)/1.45 var(--font-body) !important;
+    letter-spacing: 0 !important;
   }
   .dy-command-console[data-chat-panel] .au-history .au-history-label {
     text-transform: none !important; font-size: .78rem !important; letter-spacing: .01em !important;
   }
+  @media (min-width: 65.626rem) {
+    .dy-command-console[data-chat-panel] .au-history {
+      & :is(.au-filter-summary,.au-history-footer) button {
+        padding-inline: .5rem !important;
+        font: 420 var(--dui-readable-control)/1.35 var(--font-body) !important;
+      }
+      & .au-history-label {
+        font: 570 var(--dui-readable-caption)/1.4 var(--font-body) !important;
+        letter-spacing: 0 !important;
+      }
+      & .au-history-heading button:first-child {
+        padding: .25rem 0 .25rem .125rem !important;
+        gap: .375rem !important;
+      }
+      & .au-history-heading .au-history-text {
+        font: 540 var(--dui-readable-control)/1.25 var(--font-body) !important;
+      }
+      & .au-history-face {
+        width: 1.5rem !important;
+        height: 1.5rem !important;
+      }
+      & .au-history-item {
+        border-radius: .5rem !important;
+        & button.au-history-link {
+          min-height: var(--row-height) !important;
+          padding: .1875rem var(--rail-touch) .1875rem .5rem !important;
+          gap: .5rem !important;
+        }
+        & button.au-history-options { min-height: var(--row-height) !important }
+      }
+    }
+  }
   @media (max-width: 65.625rem) {
     .dy-command-console[data-chat-panel] .au-history .au-history-item button:is(.au-history-options,.au-history-link) { min-height: 2.7rem !important }
     .dy-command-console[data-chat-panel]:not([data-compact-panel]) .dy-chat-profiles { margin-left: 2.6rem !important }
+  }
+}
+
+/* Desktop history uses an 8px outer inset and a shared title column at 40px. */
+@media (min-width: 65.626rem) {
+  .au-history {
+    --row-height: 1.875rem;
+    --rail-touch: var(--row-height);
+    --history-selected: color-mix(in srgb, var(--text-primary) 8%, transparent);
+    --history-divider: color-mix(in srgb, var(--text-primary) 7%, transparent);
+    & aside {
+      padding: .5rem .5rem 0;
+      background: linear-gradient(var(--surface-rail), color-mix(in srgb, var(--surface-rail) 35%, var(--surface-0)));
+    }
+    & .au-history-filters { margin-top: .1875rem; padding-bottom: .1875rem; border: 0 }
+    & .au-history-list { mask-image: none; padding-block: 0 .75rem; scrollbar-gutter: stable }
+    & .au-history-label { margin: 1rem .5rem .375rem }
+    & .au-history-label span { font-weight: 400 }
+    & .au-history-group { margin-bottom: .5rem }
+    & .au-history-item { margin-block: 1px }
+    & .au-history-link .au-history-text { max-width: 24ch }
+    & .au-history-item:is(:hover,:focus-within,[data-selected=true],:has(.au-history-unread)) .au-history-subject {
+      color: var(--text-primary);
+    }
+    & .au-recents { margin-top: 1.25rem; border: 0 }
+    & .au-recents .au-history-link > svg:first-child:not(.au-history-error) { display: block; width: 1rem }
+    & .au-recent-icon { color: var(--text-secondary) }
+    & .au-history-footer { padding: .375rem 0 .375rem .5rem; font-size: var(--dui-readable-caption) }
   }
 }
 
@@ -453,8 +490,31 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 
 /* Keep native drag targets and gutter dimensions stable while the thumb fades. */
 @layer workspace-finish {
+  /* The whole strip opens history. Only the icon needs to be visible at rest. */
+  @media (min-width: 65.626rem) {
+    .au-history[data-collapsed=true] {
+      background: transparent !important;
+      & button.au-history-toggle {
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        color: var(--text-secondary) !important;
+        @media (hover: hover) and (forced-colors: none) {
+          html:not([data-dui-high-contrast=true]) &:not(:hover, :focus-visible) { opacity: .22 !important }
+        }
+        @media (prefers-reduced-motion: no-preference) {
+          html:not([data-dui-motion=reduced]) & { transition: opacity 340ms ease, background-color 240ms ease !important }
+        }
+        &:is(:hover, :focus-visible) {
+          background-color: var(--surface-hover) !important;
+          opacity: 1 !important;
+          transition-duration: 100ms !important;
+        }
+      }
+    }
+  }
   @media (forced-colors: none) {
-    html:not([data-dui-contrast="high"]) .dy-command-console[data-chat-panel] :is(.au-history-list, .dy-chat-profiles, .dy-command-messages) {
+    html:not([data-dui-high-contrast="true"]) .dy-command-console[data-chat-panel] :is(.au-history-list, .dy-chat-profiles, .dy-command-messages) {
       scrollbar-color: transparent transparent !important;
       &[data-scrolling] { scrollbar-color: rgb(183 198 193 / .48) transparent !important; }
       @media (prefers-reduced-motion: no-preference) {

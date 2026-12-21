@@ -1,0 +1,219 @@
+/* Use the same surface roles in the shell and in lazy-loaded workspaces.
+   Keep backdrop filters off long scroll regions and portrait grids. */
+@layer automnia-glass {
+  html.dui-cohesive-ui :is(.app-bg, .dy-app-main, .dy-tab-content, .dy-workspace-context,
+    .dy-agents-workspace, .dy-active-party-pane, .agent-registry-pane,
+    [data-dui-panel="active-party"], [data-dui-panel="agent-registry"],
+    .dy-monitor-shell, .dy-plugins-panel, .dui-settings-layout, .dui-settings-content) {
+    background: var(--surface-0) !important;
+    border-color: var(--glass-divider) !important;
+    box-shadow: none !important;
+  }
+  .dy-workspace-context__heading {
+    font: 560 1.15rem/1.35 var(--font-body) !important;
+    letter-spacing: -.025em !important;
+    color: var(--glass-ink) !important;
+  }
+
+  :is(.gw-surface, .dy-agent-calendar, .dy-monitor-log-box, .au-performance-metrics,
+    .au-performance-list, .au-performance-chart, .dy-plugin-row, .dui-settings-card,
+    .dui-mission-wrap .dui-card, .dui-recruit-guide, .amp-results) {
+    background: var(--glass-panel) !important;
+    border-color: var(--glass-divider) !important;
+    border-radius: .9rem !important;
+    box-shadow: var(--shadow-panel-soft) !important;
+  }
+  :is(.dy-monitor-tools, .dy-plugins-header, .dy-plugin-discovery, .gw-section-head,
+    .dui-settings-topbar, [data-editor-content], [data-agent-registry-scroll]) {
+    background: transparent !important;
+    border-color: var(--glass-divider) !important;
+    box-shadow: none !important;
+  }
+  :is(.gw-search, .gw-gateway-panel select, .dy-plugin-search-field, .dy-plugin-view-filter,
+    .dui-recruit-template-search, .dui-settings-search, [data-agent-filter-search] input,
+    [data-agent-filter-select], [data-agent-filter-pinned]) {
+    background-color: var(--surface-field) !important;
+    border-radius: .625rem !important;
+    color: var(--text-secondary) !important;
+    font: 420 var(--dui-readable-caption)/1.4 var(--font-body) !important;
+    &:not(:focus-within) { border-color: var(--glass-divider) !important }
+    &:focus-within { border-color: var(--focus-ring) !important }
+  }
+  :is(.dy-plugin-search-field, .dui-recruit-template-search) input {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    font: inherit !important;
+  }
+  :is(.dy-plugins-panel, .dy-monitor-shell, .dui-settings-panel) {
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  :is(.dy-plugins-title-row h2, .dui-settings-topbar h2) {
+    font: 540 1rem/1.4 var(--font-body) !important;
+    letter-spacing: -.015em !important;
+  }
+  .gw-gateway-panel {
+    --gw-bg: var(--surface-1);
+    --gw-line: var(--glass-divider);
+    --gw-field: var(--surface-field);
+    & .gw-job { border-color: var(--glass-divider) !important }
+  }
+  .dy-agent-calendar {
+    --cal-border: var(--glass-divider);
+    --cal-muted: var(--text-muted);
+    & :is(.dy-agent-calendar__bar, .dy-agent-calendar__header, .dy-agent-calendar__weekday) {
+      background: transparent !important;
+      border-color: var(--glass-divider) !important;
+    }
+  }
+  .dy-plugins-panel {
+    & .dy-plugin-card-description { font: 400 .8rem/1.5 var(--font-body) !important }
+    & .dy-plugin-card-heading h3 { font: 540 .9rem/1.35 var(--font-body) !important }
+    & .dy-plugin-card-signal {
+      border: 0 !important;
+      background: transparent !important;
+      padding: .2rem 0 !important;
+      & span { font: 420 .75rem/1.4 var(--font-body) !important }
+    }
+    & .dy-plugin-row:is(:hover,:focus-within) { border-color: var(--glass-edge) !important }
+    & .dy-plugin-row-action { border-radius: .55rem !important; font-weight: 480 !important }
+  }
+  .dui-settings-panel .dui-settings-nav {
+    background: linear-gradient(var(--surface-rail),var(--surface-0)) !important;
+    & button[aria-current=page] {
+      background: var(--surface-2) !important;
+      border-color: var(--glass-divider) !important;
+    }
+  }
+  .dui-recruit-step-intro h3 {
+    font: 550 1.35rem/1.3 var(--font-body) !important;
+    letter-spacing: -.025em !important;
+  }
+  .dui-recruit-template-card {
+    background: var(--glass-field) !important;
+    border-color: var(--glass-divider) !important;
+    border-radius: .7rem !important;
+    & strong { font: 520 .825rem/1.4 var(--font-body) !important }
+    & :is(span, small) { font: 400 .75rem/1.45 var(--font-body) !important }
+    &:enabled:hover { background: var(--surface-hover) !important; border-color: var(--glass-edge) !important }
+    &[data-active=true] {
+      background: var(--surface-selected) !important;
+      border-color: color-mix(in srgb, var(--accent-primary) 58%, transparent) !important;
+    }
+  }
+  .dui-recruit-guide {
+    & :is(p, dd, dt) { font: 410 var(--dui-readable-caption)/1.45 var(--font-body) !important }
+    & dd { color: var(--text-primary) !important }
+  }
+
+  .dy-agents-workspace {
+    & :is(.active-party-head, [data-dui-panel=agent-registry] > div:first-child) {
+      border-color: transparent !important;
+      & :is(h2,h3) { font: 550 1rem/1.35 var(--font-body) !important; letter-spacing: -.015em !important }
+    }
+    & .agent-registry-pager-count {
+      padding-inline: .5rem !important;
+      background: transparent !important;
+      border: none !important;
+      color: var(--text-muted) !important;
+      font-weight: 420 !important;
+    }
+    & [data-agent-registry-scroll] { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent !important }
+    & :is(.active-party-grid, [data-agent-grid-mode]) { background: transparent !important }
+    & [data-agent-view-switch] {
+      padding: .15rem !important;
+      border: 1px solid var(--glass-divider) !important;
+      background: var(--surface-rail) !important;
+      border-radius: .7rem !important;
+    }
+    & [data-agent-view-choice] {
+      border: 0 !important;
+      border-radius: .5rem !important;
+      background: transparent !important;
+      color: var(--text-muted) !important;
+      font-weight: 440 !important;
+      box-shadow: none !important;
+    }
+    & :is([data-agent-view-choice], .active-party-action, .agent-registry-pager-btn, [data-agent-filter-pinned]):enabled:hover {
+      background: var(--surface-2) !important;
+      color: var(--text-primary) !important;
+    }
+    & :is([data-agent-view-choice][data-active=true], [data-agent-filter-pinned][aria-pressed=true]) {
+      background: var(--surface-2) !important;
+      color: var(--accent-primary-hover) !important;
+      box-shadow: var(--shadow-panel-soft) !important;
+    }
+
+    & [data-slot-card]:not([data-drag-over=true]) {
+      border-radius: .8rem !important;
+      border: 1px solid var(--glass-divider) !important;
+      background: var(--glass-panel) !important;
+      box-shadow: var(--shadow-panel-soft) !important;
+      &[data-slot-state=empty] {
+        background: var(--surface-1) !important;
+        border-style: dashed !important;
+        box-shadow: none !important;
+      }
+      &:is(:hover, :focus-within) { border-color: var(--border-strong) !important }
+    }
+    @media (min-width: 70.01rem) {
+      & .party-slot-content {
+        --party-portrait: clamp(2.25rem, 3vw, 3rem);
+        grid-template-columns: var(--party-portrait) minmax(0, 1fr) !important;
+        align-items: center !important;
+        padding-inline: .625rem .25rem !important;
+        gap: .55rem !important;
+      }
+      & .active-party-avatar {
+        align-self: center !important;
+        width: var(--party-portrait) !important;
+        height: var(--party-portrait) !important;
+        min-height: 0 !important;
+        border-radius: 50% !important;
+        box-shadow: 0 0 0 1px var(--glass-edge), 0 3px 8px #0003 !important;
+      }
+      & .active-party-avatar img { object-fit: cover !important }
+      & .party-agent-info { padding: 0 .25rem 0 0 !important; gap: .12rem !important }
+      & .party-agent-name { font-size: .82rem !important; font-weight: 550 !important }
+      & .party-agent-role { font-size: .75rem !important; -webkit-line-clamp: 1 }
+      & .party-agent-model { font-size: .7rem !important; color: var(--text-muted) !important }
+    }
+    & .party-agent-info * { text-shadow: none !important }
+    & [data-agent-card-theme=rarity] .agent-card-shell {
+      --card-accent: var(--agent-card-rarity, var(--accent-primary));
+    }
+    & .agent-card-shell {
+      --card-accent: var(--accent-primary);
+      border: 1px solid var(--glass-divider) !important;
+      background: var(--surface-1) !important;
+      box-shadow: var(--shadow-panel-soft) !important;
+      &:hover { border-color: var(--border-default) !important; box-shadow: var(--shadow-panel) !important }
+      &[data-agent-selected=true] { border-color: var(--card-accent) !important }
+      & .agent-card-media > .avatar-fallback {
+        background: radial-gradient(ellipse at 50% 42%, var(--surface-3), var(--surface-rail) 80%) !important;
+        font-weight: 460 !important;
+      }
+      & .dy-agent-star {
+        background: rgb(18 20 21 / .74) !important;
+        border: 1px solid var(--glass-edge) !important;
+        border-radius: 50% !important;
+        color: var(--text-secondary) !important;
+        &[aria-pressed=true] { color: var(--accent-yellow) !important }
+        &:hover { background: var(--surface-2) !important; color: var(--text-primary) !important }
+      }
+      & .agent-card-actions button {
+        border-radius: .55rem !important;
+        font-weight: 460 !important;
+        border-color: var(--glass-divider) !important;
+        background: var(--glass-field) !important;
+        &.agent-card-action-primary {
+          color: color-mix(in srgb, var(--card-accent) 70%, var(--text-primary)) !important;
+          background: color-mix(in srgb, var(--card-accent) 8%, transparent) !important;
+          border-color: color-mix(in srgb, var(--card-accent) 21%, transparent) !important;
+        }
+        &:enabled:hover { background: var(--surface-3) !important; border-color: var(--glass-edge) !important }
+      }
+    }
+  }
+}

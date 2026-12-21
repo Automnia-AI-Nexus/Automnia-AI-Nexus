@@ -375,6 +375,7 @@ export function NexusShell() {
     : 'Loading cron jobs...'
   const [isRecruitOpen, setRecruitOpen] = useState(false)
   const [isHelpOpen, setHelpOpen] = useState(false)
+  useEffect(() => window.automniaDesktop?.onOpenHelp?.(() => setHelpOpen(true)), [])
   const [isQuickLinksOpen, setQuickLinksOpen] = useState(false)
   const closeQuickLinks = useCallback(() => setQuickLinksOpen(false), [])
   const [storageWarning, setStorageWarning] = useState(false)

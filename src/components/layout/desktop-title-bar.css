@@ -1,0 +1,81 @@
+/* Electron supplies the actual caption geometry, including Windows scaling and zoom. */
+@layer workspace-finish {
+  html.au-window-overlay {
+    --caption-height: env(titlebar-area-height, 2.25rem);
+    --window-content: calc(100dvh - var(--caption-height));
+    --window-surface: linear-gradient(105deg, var(--surface-rail), var(--surface-0) 54%, color-mix(in srgb, var(--surface-rail) 96%, var(--accent-primary)));
+
+    & #root { padding-top: var(--caption-height); box-sizing: border-box }
+    & .automnia-titlebar {
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 10005;
+      display: flex;
+      align-items: center;
+      height: var(--caption-height);
+      padding-left: .75rem;
+      padding-right: max(0px, calc(100% - env(titlebar-area-width, calc(100% - 9rem))));
+      overflow: hidden;
+      user-select: none;
+      background: var(--window-surface);
+      -webkit-app-region: drag;
+    }
+    & .au-window-brand {
+      display: flex;
+      align-items: center;
+      gap: .375rem;
+      margin-right: .625rem;
+      color: var(--text-secondary);
+      font: 520 min(.875rem, calc(var(--caption-height) * .56))/1 var(--font-body);
+    }
+    & .au-window-brand img { width: 1.125rem; height: 1.125rem; border-radius: .3rem }
+    & .automnia-titlebar button {
+      -webkit-app-region: no-drag;
+      padding: 0 .7rem !important;
+      height: min(1.75rem, 90%) !important;
+      min-height: 0 !important;
+      min-width: 0 !important;
+      background: transparent !important;
+      border: 0 !important;
+      border-radius: .4rem !important;
+      box-shadow: none !important;
+      color: var(--text-muted) !important;
+      font: 440 min(.875rem, calc(var(--caption-height) * .56))/1 var(--font-body) !important;
+      letter-spacing: 0 !important;
+    }
+    & .automnia-titlebar button:is(:hover,:focus-visible,[aria-expanded=true]) {
+      background: var(--surface-hover) !important;
+      color: var(--text-primary) !important;
+    }
+    & .automnia-titlebar button:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -2px }
+    & .app-bg, & .app-bg > .dy-app-main { min-height: var(--window-content) !important }
+    & .app-bg > .dy-app-main[data-workspace=chat], & .dy-command-console--fullscreen, & #nexus-navigation {
+      min-height: 0 !important;
+      height: var(--window-content) !important;
+      max-height: var(--window-content) !important;
+    }
+    @media (min-width: 901px) and (min-height: 650px) {
+      & .app-bg > .dy-app-main:is([data-workspace=monitor],[data-workspace=plugins]) {
+        height: var(--window-content) !important;
+      }
+    }
+    & :is(#nexus-navigation, .dui-help-overlay, .dui-dialog-backdrop, .dui-modal-backdrop,
+      .dui-recruit-backdrop, [data-dui-overlay=agent-editor]) {
+      top: var(--caption-height) !important;
+    }
+    & :is([data-dui-modal=recruit-agent], .dui-recruit-form-shell, [data-dui-modal=agent-editor]) {
+      max-height: calc(var(--window-content) - 2rem) !important;
+    }
+    & .dui-dialog-backdrop > .dui-dialog { max-block-size: calc(var(--window-content) - 1.5rem) !important }
+    @media (max-width: 36rem) {
+      & .automnia-titlebar { padding-left: .25rem }
+      & .au-window-brand { display: none }
+      & .automnia-titlebar button { padding-inline: .3rem !important }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      &:not([data-dui-motion=reduced]) .automnia-titlebar button {
+        transition: background-color 120ms ease, color 120ms ease !important;
+      }
+    }
+  }
+}

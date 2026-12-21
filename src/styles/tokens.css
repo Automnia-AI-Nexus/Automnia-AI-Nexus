@@ -2,14 +2,14 @@
   color-scheme: dark;
 
   /* One palette owns app chrome. Component themes consume these roles. */
-  --surface-0: #191d1f;
-  --surface-1: #202428;
-  --surface-2: #2a3032;
-  --surface-3: #333637;
-  --surface-overlay: #333637;
+  --surface-0: #181a1b;
+  --surface-1: #1c1e1f;
+  --surface-2: #282c2e;
+  --surface-3: #33393b;
+  --surface-overlay: var(--surface-3);
   --surface-rail: #15191b;
-  --surface-field: #252b2d;
-  --surface-code: #191e20;
+  --surface-field: #232729;
+  --surface-code: var(--surface-rail);
   --surface-hover: #ffffff08;
   --surface-selected: #a4d4c514;
 
@@ -62,8 +62,8 @@
   --control-padding-x: 14px;
   --icon-button-size: 36px;
 
-  --shadow-panel: 0 12px 32px #10131466;
-  --shadow-panel-soft: 0 6px 20px #10131440;
+  --shadow-panel: 0 12px 32px #0004;
+  --shadow-panel-soft: inset 0 1px #ffffff06, 0 4px 14px #0002;
   --shadow-glow: 0 0 16px #a4d4c51f;
   --shadow-glow-cy: var(--shadow-glow);
   --shadow-glow-am: none;

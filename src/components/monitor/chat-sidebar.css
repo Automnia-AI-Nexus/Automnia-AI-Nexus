@@ -7,7 +7,7 @@
 }
 .au-chat-page, .au-chat-reading { flex-direction: column }
 .au-history {
-  --history-width: var(--chat-rail-size, clamp(16.5rem, 20vw, 21rem));
+  --history-width: var(--chat-rail-size, clamp(15rem, 18vw, 16.25rem));
   --history-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
   width: var(--history-width);
   display: flex;
@@ -38,7 +38,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button:is(
 }
 .au-history button:focus-visible { outline: 2px solid var(--accent-primary) !important; outline-offset: -2px }
 .au-history :is(svg, .au-history-faces) { flex: none }
-.au-history-text { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.au-history-text { flex: 1; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
 .au-history-label, .au-history p { font-size: 12px; line-height: 1.5; margin: 13px 8px 6px; opacity: .8 }
 .au-history-label { font-weight: 650 }
 .au-history-group { margin-bottom: 8px }
@@ -71,10 +71,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-histor
   .au-history[data-collapsed=true] { width: 38px; border: none; padding: 8px 2px }
   .au-history[data-collapsed=true] aside { display: none }
   .au-history[data-collapsed=true] .au-history-toggle { display: flex !important }
-  /* Keep the existing centered reading column when the left gutter can hold the rail. */
-  .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-reading {
-    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(16.5rem,20vw,21rem))), var(--chat-rail-size, clamp(16.5rem,20vw,21rem)));
-  }
 }
 @media (max-width:65.625rem) {
   .au-history { width: 0; border: 0; z-index: 12 }

@@ -1,17 +1,17 @@
 /* Component-owned mission pass: flatter hierarchy, calmer accents, denser controls. */
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(.dy-workspace-context[data-workspace="missions"]) {
-  --mission-canvas: #050707;
-  --mission-surface: #080a0b;
-  --mission-surface-2: #0a0c0d;
-  --mission-surface-3: #0d0f10;
-  --mission-border: rgba(222, 228, 224, .13);
+  --mission-canvas: var(--surface-0);
+  --mission-surface: var(--surface-1);
+  --mission-surface-2: var(--surface-2);
+  --mission-surface-3: var(--surface-3);
+  --mission-border: var(--border-soft);
   --mission-border-strong: rgba(152, 202, 170, .28);
-  --mission-text: #f2f4f1;
-  --mission-text-2: #cdd4ce;
-  --mission-muted: #96a19a;
-  --mission-faint: #83908a;
-  --mission-accent: #8bd4aa;
-  --mission-accent-rgb: 139, 212, 170;
+  --mission-text: var(--text-primary);
+  --mission-text-2: var(--text-secondary);
+  --mission-muted: var(--text-muted);
+  --mission-faint: var(--text-subtle);
+  --mission-accent: var(--accent-primary);
+  --mission-accent-rgb: var(--accent-primary-rgb);
   --mission-amber: #d7b66f;
   --mission-amber-rgb: 215, 182, 111;
   --mission-violet: #b5a4da;
@@ -532,7 +532,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-row
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar {
   border-color: rgba(222, 228, 224, .14) !important;
   border-radius: 8px !important;
-  background: #080b0c !important;
+  background: var(--surface-rail) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="missions"] .dui-agent-avatar img {

@@ -1244,11 +1244,11 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     if (!isFullScreen) return
     const root = consoleRootRef.current
     root?.style.setProperty('position', 'fixed', 'important')
-    root?.style.setProperty('inset', '0', 'important')
+    root?.style.setProperty('inset', 'var(--caption-height, 0px) 0 0', 'important')
     root?.style.setProperty('z-index', '49', 'important')
     root?.style.setProperty('display', 'grid', 'important')
     root?.style.setProperty('width', '100vw', 'important')
-    root?.style.setProperty('height', '100dvh', 'important')
+    root?.style.setProperty('height', 'var(--window-content, 100dvh)', 'important')
     textareaRef.current?.focus({ preventScroll: true })
     const focusFrame = window.requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
     return () => {
@@ -1717,7 +1717,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     const reveal = () => {
       const rail = profiles.getBoundingClientRect()
       const button = selected.getBoundingClientRect()
-      if (button.left < rail.left) profiles.scrollLeft += button.left - rail.left - 4
+      // Return to the leading edge if both Party and the recipient fit.
+      if (button.right - rail.left + profiles.scrollLeft <= profiles.clientWidth) profiles.scrollLeft = 0
+      else if (button.left < rail.left) profiles.scrollLeft += button.left - rail.left - 4
       else if (button.right > rail.right) profiles.scrollLeft += button.right - rail.right + 4
     }
     reveal()
@@ -3066,12 +3068,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       tabIndex={-1}
       style={isFullScreen ? {
         position: 'fixed',
-        inset: 0,
+        inset: 'var(--caption-height, 0px) 0 0',
         zIndex: 49,
         display: 'grid',
         gridTemplateColumns: 'minmax(0, 1fr)',
         width: '100vw',
-        height: '100dvh',
+        height: 'var(--window-content, 100dvh)',
       } : undefined}
       className={`dy-command-console flex min-h-0 flex-col overflow-hidden${isFullScreen ? ' dy-command-console--fullscreen' : ''}`}
       onWheel={handleConsoleWheel}

@@ -1,32 +1,39 @@
 /* Teamwork and Quick links share these values with dialogs and floating menus.
    The layer takes priority over the older per-workspace !important themes. */
 :root {
-  --glass-surface: #1b2023;
+  /* Scrolling panels share a shallow highlight. Only floating surfaces blur. */
+  --glass-panel: linear-gradient(155deg, #ffffff06, transparent 55%), var(--surface-1);
+  --glass-solid: linear-gradient(145deg, var(--surface-2), var(--surface-1) 80%);
+  --glass-surface: var(--glass-solid);
   --glass-blur: none;
-  --glass-ink: #eff5f4;
-  --glass-muted: #b5c1c4;
-  --glass-accent: #acd9d0;
-  --glass-edge: rgb(225 248 246 / .16);
-  --glass-divider: rgb(255 255 255 / .09);
-  --glass-hover: rgb(178 227 217 / .1);
+  --glass-ink: var(--text-primary);
+  --glass-muted: var(--text-muted);
+  --glass-accent: var(--accent-primary);
+  --glass-edge: var(--border-default);
+  --glass-divider: var(--border-soft);
+  --glass-hover: var(--surface-hover);
   --glass-field: rgb(255 255 255 / .045);
   --glass-shadow: inset 0 1px rgb(255 255 255 / .055), 0 16px 52px rgb(0 0 0 / .38);
 }
 @supports (backdrop-filter: blur(1px)) {
   @media (prefers-reduced-transparency: no-preference) {
-    html:not([data-dui-contrast="high"]) {
-      --glass-surface: linear-gradient(145deg, rgb(42 48 51 / .79), rgb(21 26 30 / .81));
-      --glass-blur: blur(24px) saturate(140%);
+    html:not([data-dui-high-contrast="true"]) {
+      --glass-surface: linear-gradient(145deg,
+        color-mix(in srgb, var(--surface-2) 90%, transparent),
+        color-mix(in srgb, var(--surface-1) 91%, transparent) 80%);
+      --glass-blur: blur(24px) saturate(110%);
     }
   }
 }
-html[data-dui-contrast="high"] {
+html[data-dui-high-contrast="true"] {
   --glass-muted: #e1eeea;
   --glass-edge: #8ea8a5;
   --glass-divider: #637b79;
 }
 @media (forced-colors: active) {
   html:root {
+    --glass-panel: Canvas;
+    --glass-solid: Canvas;
     --glass-surface: Canvas;
     --glass-blur: none;
     --glass-ink: CanvasText;
@@ -41,7 +48,7 @@ html[data-dui-contrast="high"] {
 @layer automnia-glass {
   :is(.dui-dialog-backdrop, .dui-modal-backdrop, .dui-recruit-backdrop, .pa-overlay,
     .dui-help-overlay, .au-glass-backdrop, [data-dui-overlay="agent-editor"], [data-editor-loading]) {
-    background: rgb(5 9 11 / .56) !important;
+    background: rgb(5 6 6 / .56) !important;
     backdrop-filter: none !important;
   }
 
@@ -63,7 +70,7 @@ html[data-dui-contrast="high"] {
   .au-glass-menu[data-vaul-drawer] { border-radius: 15px 15px 0 0 !important; }
   :is(.dui-navigation-tooltip, .dy-response-tooltip) { border-radius: 9px !important; }
   [data-dui-modal][data-windows="true"] {
-    background: #1b2023 !important;
+    background: var(--glass-solid) !important;
     backdrop-filter: none !important;
   }
   /* The dialog itself can receive initial focus. Keep rings on its actual controls. */
@@ -88,7 +95,7 @@ html[data-dui-contrast="high"] {
     font-weight: 600 !important;
     line-height: 1.4 !important;
     text-transform: none !important;
-    letter-spacing: .025em !important;
+    letter-spacing: -.01em !important;
     text-shadow: none !important;
   }
   .dui-dialog__header p {

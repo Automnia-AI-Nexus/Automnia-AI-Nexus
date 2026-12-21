@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './automnia-app-theme.css'
 import './styles/workspace-finish.css'
+import './styles/graphite-workspaces.css'
 import App from './App.tsx'
+import { DesktopTitleBar } from './components/layout/DesktopTitleBar'
 import { installAuthenticatedFetch } from './api/authenticatedFetch'
 import { applyStoredUiSettings } from './components/settings/uiSettings'
 import { applyRegistryCardTheme, readRegistryPreferences } from './components/settings/workspaceSettings'
@@ -59,6 +61,7 @@ function renderBootFailure(error: unknown): void {
 try {
   if (isWindowsClient) document.documentElement.classList.add('dy-windows-client')
   if (isDesktopClient) document.documentElement.classList.add('dy-desktop-client')
+  if (window.automniaDesktop?.openWindowMenu) document.documentElement.classList.add('au-window-overlay')
   if (isWindowsClient && isDesktopClient) document.documentElement.classList.add('dy-desktop-safe-renderer')
   document.documentElement.dataset.dyTheme = 'dark'
   applyStoredUiSettings()
@@ -75,6 +78,7 @@ if (rendererBootReady) try {
   if (!root) throw new Error('Renderer root element is missing')
   createRoot(root).render(
     <StrictMode>
+      {window.automniaDesktop?.openWindowMenu && <DesktopTitleBar />}
       <AppErrorBoundary>
         <App />
       </AppErrorBoundary>
