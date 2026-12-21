@@ -13,7 +13,6 @@ import { withoutChatTelemetry } from './agentWorkTimeline'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
-import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
 import { CornersInIcon } from '@phosphor-icons/react/dist/csr/CornersIn'
@@ -37,10 +36,9 @@ import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { GatewayStartupIndicator } from '../layout/GatewayStartupIndicator'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { useRememberedState } from '../../hooks/useRememberedState'
-import { Fragment, lazy, Suspense, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
+import { Fragment, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent as ReactMouseEvent, type WheelEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
-import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { filterConversationHistory, type HistoryFilter, indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
@@ -1085,7 +1083,6 @@ function VoiceNotice({ message, onDismiss, onOpenPermissions, onRetry, onDiscard
   )
 }
 
-const ChannelTraffic = lazy(() => import('./GatewayActivityCard').then(module => ({ default: module.GatewayActivityCard })))
 
 function updateHistoryEdges(list: HTMLElement) {
   const remaining = list.scrollHeight - list.clientHeight - list.scrollTop
@@ -1108,7 +1105,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   useEffect(() => {
     if (!compactChat || !isActive) setCompactPanel(null)
   }, [compactChat, isActive])
-  const [channelsOpen, setChannelsOpen] = useState(false)
   const [modelSelectorAgentId, setModelSelectorAgentId] = useState('')
   const modelSelectorAnchorRef = useRef<HTMLButtonElement | null>(null)
   const modelSelectorId = useId()
@@ -3000,27 +2996,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         setCompactPanel(null)
       }}
       change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
-    <IconButton
-      onClick={() => setChannelsOpen(true)}
-      className="dy-command-console__action"
-      aria-label="Open channel activity"
-      title="Channel activity · Telegram and other channels"
-      aria-haspopup="dialog"
-      variant="quiet"
-      size="compact"
-      icon={<PaperPlaneTiltIcon className="dy-phosphor" aria-hidden="true" />}
-    />
-    <IconButton
-      onClick={() => { if (chatSettingsAgent) openAgentEditor(chatSettingsAgent.id) }}
-      data-agent-editor-trigger="true"
-      className="dy-command-console__action dy-command-console__agent-settings"
-      title={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
-      aria-label={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
-      disabled={!chatSettingsAgent}
-      variant="quiet"
-      size="compact"
-      icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
-    />
     <Bookmarks iconOnly />
     <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
       variant="quiet" size="compact" onClick={onToggleQuickLinks}
@@ -3028,33 +3003,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
       aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
       icon={<LinkSimpleIcon aria-hidden="true" />} />
-    <IconButton
-      onClick={() => {
-        if (chatHistory.selected) handleHistoryCommand(chatHistory.selected, 'delete')
-      }}
-      disabled={!chatHistory.selected || threadResponses.some(row => row.streaming)}
-      className="dy-command-console__clear"
-      title={threadResponses.some(row => row.streaming) ? 'Stop this run before deleting the chat' : 'Delete this chat'}
-      aria-label="Delete this chat"
-      variant="quiet"
-      size="compact"
-      icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
-    />
-    <IconButton
-      disabled={!threadResponses.length}
-      id="agent-chat-history-search-trigger"
-      onClick={toggleHistorySearch}
-      className="dy-command-console__action"
-      title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
-      aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
-      aria-keyshortcuts="Control+F Meta+F"
-      aria-controls="agent-chat-history-search"
-      aria-expanded={historySearchOpen}
-      data-active={historySearchOpen ? 'true' : 'false'}
-      variant="quiet"
-      size="compact"
-      icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
-    />
+  </>
+  const fullscreenAction = (
     <IconButton
       onClick={() => {
         if (!isFullScreen) {
@@ -3071,7 +3021,37 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       size="compact"
       icon={isFullScreen ? <CornersInIcon className="dy-phosphor" aria-hidden="true" /> : <CornersOutIcon className="dy-phosphor" aria-hidden="true" />}
     />
-  </>
+  )
+  const modelActions = (
+    <div className="au-model-actions" role="group" aria-label="Current conversation">
+      <IconButton
+        onClick={() => { if (chatSettingsAgent) openAgentEditor(chatSettingsAgent.id) }}
+        data-agent-editor-trigger="true"
+        className="dy-command-console__action dy-command-console__agent-settings"
+        title={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
+        aria-label={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
+        disabled={!chatSettingsAgent}
+        variant="quiet"
+        size="compact"
+        icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
+      />
+      <IconButton
+        disabled={!threadResponses.length}
+        id="agent-chat-history-search-trigger"
+        onClick={toggleHistorySearch}
+        className="dy-command-console__action"
+        title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
+        aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+        aria-keyshortcuts="Control+F Meta+F"
+        aria-controls="agent-chat-history-search"
+        aria-expanded={historySearchOpen}
+        data-active={historySearchOpen ? 'true' : 'false'}
+        variant="quiet"
+        size="compact"
+        icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
+      />
+    </div>
+  )
   const inlineTools = compactChat && compactPanel === 'tools'
   const consolePanel = (
     <section
@@ -3153,14 +3133,15 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               onClick={event => toggleCompactPanel('tools', event.currentTarget)}><DotsThreeIcon size={25} weight="bold" /></button>
           </div>
           {inlineTools && <div id="chat-tools" className="au-chat-inline-tools">
-            <div className="au-chat-actions">{chatActions}</div>
+            <div className="au-chat-actions">{chatActions}{fullscreenAction}</div>
             {agentPicker}
           </div>}
         </div>
       </div>}
       <div className="au-chat-body">
         <ChatSidebar agents={agents} history={chatHistory} visible={!!isActive}
-          actions={inlineTools ? null : chatActions} picker={inlineTools ? null : agentPicker}
+          actions={inlineTools ? null : chatActions} fullscreen={inlineTools ? null : fullscreenAction}
+          picker={inlineTools ? null : agentPicker}
           onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
           currentIds={armedTargets.map(a => a.id)} responses={responses}
           onOpen={(ids, thread) => {
@@ -3765,6 +3746,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 <span className="dy-chat-composer-hint__thinking">{CONSOLE_THINKING_LABELS[activeThinkingLevel]}</span>
                 <CaretRightIcon aria-hidden="true" />
               </button>}
+              {modelActions}
               {isUploading && <Button size="compact" variant="quiet" onClick={() => uploadController.current?.abort()}>Cancel upload</Button>}
               {voiceStatus && (voiceBusy || (!voiceError && !voiceRetry)) && (
                 <span className="dy-command-voice-status" data-phase={voicePhase} title={loadingModel ? 'Loading the on-device speech model' : voiceStatus}>
@@ -3857,11 +3839,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         <Button variant="danger" loading={resetting} onClick={() => void clearConversation()}>{resetting ? 'Clearing…' : 'Clear all conversations'}</Button>
       </>}>
       <p>Running tasks will stop. Queued follow-ups and recent prompts will be removed.</p>
-    </Dialog>}
-    {channelsOpen && <Dialog open title="Channel activity" className="dy-chat-channels" onClose={() => setChannelsOpen(false)}>
-      <div className="gw-gateway-panel">
-        <Suspense fallback={<p role="status">Loading activity…</p>}><ChannelTraffic activity={undefined} /></Suspense>
-      </div>
     </Dialog>}
     {modelSelectorOpen && composerModelAgent && modelSelectorAnchorRef.current && <ChatModelMenu
       id={modelSelectorId}

@@ -11,7 +11,7 @@
   background:
     radial-gradient(ellipse 135% 45% at 15% 0%, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent),
     linear-gradient(165deg, var(--surface-rail), color-mix(in srgb, var(--surface-rail) 60%, var(--surface-0)) 65%, var(--surface-0));
-  padding: .8rem .65rem 0;
+  padding: .56rem .65rem 0;
 }
 
 .au-history-tools, .au-history-filters {
@@ -25,8 +25,8 @@
 .au-history-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin: .45rem 0 0;
-  padding: 0 0 .7rem;
+  margin: .35rem 0 0;
+  padding: 0 0 .25rem;
   border-bottom: 1px solid var(--history-divider);
   justify-content: space-between;
 }
@@ -149,7 +149,7 @@
     & .au-history-options[aria-expanded=true] { opacity: 1 !important }
     & input[type=search] {
       width: 100% !important;
-      margin: .65rem 0 0;
+      margin: 0 0 .35rem;
       border: 1px solid var(--border-default) !important;
       border-radius: .6rem !important;
       padding: .62rem .8rem !important;
@@ -337,14 +337,14 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 
 .au-chat-actions {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: .15rem;
   align-items: center;
   justify-items: center;
 }
 .au-chat-inline-tools { min-width: 0; grid-column: 1 / -1 }
-.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(8, minmax(0,1fr)); margin-bottom: .4rem }
-.au-stream-notice, .au-filter-summary {
+.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: .4rem }
+.au-stream-notice, .au-filter-summary, .au-history-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -352,6 +352,16 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   padding: .4rem .5rem;
   color: var(--text-secondary);
 }
+.au-filter-summary { padding: 0 }
+.au-history-footer {
+  flex: none;
+  padding: .25rem 0 .25rem .55rem;
+  border-top: 1px solid var(--history-divider);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.au-history-footer svg { width: 1.08rem; height: 1.08rem }
+.au-history-view[aria-expanded=true] svg { transform: rotate(180deg) }
 .au-recents { margin-top: 1rem; border-top: 1px solid var(--history-divider) }
 .au-recents .au-history-item[data-selected=true]::before { left: 0 }
 .au-history-unread { background: var(--accent-primary) }
@@ -371,7 +381,8 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 
 @layer workspace-finish {
   html.dui-cohesive-ui .dy-command-console[data-chat-panel] .au-chat-body .au-history .au-chat-actions,
-  .dy-command-console[data-chat-panel] .au-chat-inline-tools .au-chat-actions {
+  .dy-command-console[data-chat-panel] .au-chat-inline-tools .au-chat-actions,
+  .dy-command-console[data-chat-panel] .au-model-actions {
     & button {
       display: grid !important;
       place-items: center !important;
@@ -389,13 +400,37 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
       cursor: pointer;
     }
     & button svg { width: 1.125rem !important; height: 1.125rem !important; color: inherit !important }
-    & button:is(.au-history-compose,[data-selected=true]) { color: var(--accent-primary) !important }
+    & button[data-selected=true] { color: var(--accent-primary) !important }
     & button:enabled:is(:hover,:focus-visible,[data-active=true],[aria-expanded=true]) {
       background: var(--surface-hover) !important;
       color: var(--accent-primary) !important;
     }
     & button:disabled { opacity: .38 !important; cursor: default }
-    & button.dy-command-console__clear:enabled:is(:hover,:focus-visible) { color: var(--accent-red) !important }
+  }
+  .dy-command-console[data-chat-panel] .au-history :is(.au-history-footer, .au-filter-summary) button {
+    height: var(--rail-touch) !important;
+    min-height: var(--rail-touch) !important;
+    padding-inline: .55rem !important;
+    gap: .4rem !important;
+    color: var(--text-secondary) !important;
+  }
+  .dy-command-console[data-chat-panel] .au-history .au-filter-summary button[data-active=true] { color: var(--accent-primary) !important }
+  .dy-command-console[data-chat-panel] .au-model-actions {
+    --rail-touch: 1.95rem;
+    display: grid;
+    grid-template-columns: repeat(2, var(--rail-touch));
+    flex: none;
+    align-items: center;
+    padding-right: .35rem;
+    margin-inline: .12rem .3rem;
+    border-right: 1px solid var(--chat-divider);
+    & button svg { width: 1rem !important; height: 1rem !important }
+  }
+  .dy-command-console[data-compact-panel]:not([data-compact-panel=tools]) .au-model-actions { display: none !important }
+  .dy-command-console[data-compact-panel=tools] .dy-command-composer__actions {
+    flex-wrap: wrap !important;
+    justify-content: flex-end;
+    & .au-model-actions { --rail-touch: 2.35rem }
   }
   html.dui-cohesive-ui #agent-chat-target-picker.dy-chat-agent-picker {
     flex: 1 1 100% !important;

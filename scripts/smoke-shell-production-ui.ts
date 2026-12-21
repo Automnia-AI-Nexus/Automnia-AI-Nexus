@@ -281,19 +281,22 @@ assert.match(monitorPanel, /import \{ Badge, Button, IconButton \} from '\.\.\/u
 assert.match(monitorPanel, /data-cron-job/, 'Cron cards should expose a stable automation selector')
 assert.match(monitorPanel, /className="gw-job__header"/, 'Cron cards should expose a clear schedule header')
 assert.match(monitorPanel, /className="gw-job__timing"/, 'Cron cards should explain the scheduled run clearly')
-assert.match(commandConsole, /import \{ Badge, Button, IconButton, StatusChip \} from '\.\.\/ui'/, 'Command Console controls and runtime chips should use local UI primitives')
+assert.match(commandConsole, /import \{ Badge, Button, IconButton \} from '\.\.\/ui'/, 'Command Console controls should use local UI primitives')
+assert.match(commandConsole, /className="au-stream-notice" role="status"[\s\S]*streamLabel\[clawTalkStreamHealth\.state\]/, 'connection changes should remain accessible without a separate chat heading')
+assert.match(commandConsole, /className="dy-chat-composer-hint"[\s\S]*\{modelActions\}/, 'current conversation actions should sit alongside the model')
+assert.doesNotMatch(commandConsole, /dy-command-console__clear|Open channel activity/, 'chat should not duplicate the conversation menu or channel monitor')
 assert.match(commandConsole, /import \{ createPortal \} from 'react-dom'/, 'full-screen chat should escape monitor containment through a portal')
 assert.match(commandConsole, /createPortal\(consolePanel, fullScreenPortalRoot\)/, 'full-screen chat should render at the app root instead of inside the clipped monitor panel')
 assert.match(commandConsole, /data-chat-fullscreen=\{isFullScreen \? 'true' : 'false'\}/, 'chat should expose its full-screen state for presentation and accessibility')
-assert.match(commandConsole, /aria-label="Select an agent or party for this chat"[\s\S]*selectAgent\(event\.currentTarget\.value\)/, 'chat should let the operator switch to one agent directly from its header')
-assert.match(commandConsole, /openAgentEditor\(chatSettingsAgent\.id\)/, 'chat should open the selected agent settings from its header')
+assert.match(commandConsole, /aria-label="Select an agent or party for this chat"[\s\S]*selectAgent\(event\.currentTarget\.value\)/, 'chat should let the operator switch to one agent from the selector')
+assert.match(commandConsole, /openAgentEditor\(chatSettingsAgent\.id\)/, 'chat should open the selected agent settings beside the model')
 assert.match(commandConsole, /useDialogFocus\(\{[\s\S]*open: isFullScreen,[\s\S]*rootRef: consoleRootRef,[\s\S]*panelRef: consoleRootRef,[\s\S]*onClose: \(\) => setIsFullScreen\(false\)/, 'full-screen chat should share the nested dialog focus and scroll-lock stack')
 assert.match(agentEditorModal, /return createPortal\([\s\S]*document\.body,/, 'agent settings must render above body-level full-screen chat')
 assert.doesNotMatch(commandConsole, /if \(!isFullScreen \|\| isAgentEditorOpen\) return/, 'full-screen focus ownership should be managed by the shared dialog stack')
 assert.match(dialogFocus, /if \(!isTop\(\) \|\| event\.defaultPrevented\) return/, 'nested controls should get first chance to handle Escape and Tab')
 assert.match(dialogFocus, /node\.getAttribute\('aria-hidden'\) !== 'true'[\s\S]*getComputedStyle\(node\)\.visibility !== 'hidden'/, 'dialog tab order should skip hidden controls')
 assert.match(agentEditorModal, /if\(closeInFlightRef\.current\)return/, 'repeated settings closes should not duplicate pending autosaves')
-assert.match(commandConsole, /filterConversationHistory\(\s*responses, new Set\(selectedTargets\.map\(agent => agent\.id\)\), historyFilter/, 'selected agents should scope conversation history')
+assert.match(commandConsole, /filterConversationHistory\(\s*threadResponses, new Set\(selectedTargets\.map\(agent => agent\.id\)\), historyFilter/, 'selected agents should scope conversation history')
 assert.match(read('src/store/responseHistoryIndex.ts'), /if \(targets\.size && !targets\.has\(entry\.agentId\)\) return false/, 'history must exclude unselected agents')
 assert.match(commandConsole, /selectTargetAgentRuns\(activeRuntimeRuns, conversationTargetIds\)/, 'chat runtime activity should be limited to the addressed agents')
 assert.match(commandConsole, /stopActiveAgentRuns\(chatBusyAgents\.map\(\(agent\) => agent\.id\)\)/, 'chat stop controls should not stop unrelated agents')
@@ -323,7 +326,6 @@ for (const [sourceName, source, primitive] of [
   ['Monitor', monitorPanel, 'Badge'],
   ['Command Console', commandConsole, 'Button'],
   ['Command Console', commandConsole, 'IconButton'],
-  ['Command Console', commandConsole, 'StatusChip'],
   ['Command Console', commandConsole, 'Badge'],
   ['Missions', missionPanel, 'Button'],
   ['Missions', missionPanel, 'StatusChip'],
