@@ -11,6 +11,8 @@ export type ChatThread = {
   updated: string
   choice?: TeamChoice | null
   customTitle?: string
+  generatedTitle?: string
+  unreadAgentIds?: string[]
   pinned?: boolean
   archived?: boolean
   lastRead?: string

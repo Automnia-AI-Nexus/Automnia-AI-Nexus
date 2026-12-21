@@ -129,8 +129,8 @@ export function ChatTeamControl(props: Props) {
     : current?.[1] || 'Teamwork'
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger className="au-team-button" data-dialog-popover-trigger data-selected={!!current || !!scheduled}
-      aria-label={label === 'Teamwork' ? label : 'Teamwork · ' + label} title="Teamwork">
-      <Icon size={16} weight="duotone"/>{label}<CaretDownIcon size={11} weight="bold"/>
+      aria-label={label === 'Teamwork' ? label : 'Teamwork · ' + label} title={label === 'Teamwork' ? label : 'Teamwork · ' + label}>
+      <Icon size={18} weight="duotone" aria-hidden="true"/>
     </Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12} style={{ zIndex: 10001 }}>

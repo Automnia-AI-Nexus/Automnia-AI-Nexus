@@ -1,8 +1,10 @@
+import { BookmarksIcon } from '@phosphor-icons/react/dist/csr/Bookmarks'
 import { useNexusStore } from '../../store/nexusStore'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Button, Dialog, Field, Input, Select, Textarea } from '../ui'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Button, Dialog, Field, IconButton, Input, Select, Textarea } from '../ui'
 import { FormFeedback } from '../ui/FormFeedback'
 import { ResponseMarkdown } from '../monitor/ResponseMarkdown'
+import { foldedText } from '../../store/chatArchive'
 import { copyText } from '../../utils/copyText'
 import { readBookmarks, saveBookmarks, subscribeBookmarks, type Bookmark } from './bookmarkStore'
 import './bookmarks.css'
@@ -45,7 +47,7 @@ function BookmarkNote({ bookmark }: { bookmark: Bookmark }) {
   </form>
 }
 
-export function Bookmarks({ className }: { className?: string }) {
+export function Bookmarks({ className, iconOnly }: { className?: string; iconOnly?: boolean }) {
   const bookmarks = useSyncExternalStore(subscribeBookmarks, readBookmarks, readBookmarks)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -59,8 +61,12 @@ export function Bookmarks({ className }: { className?: string }) {
   const returnToId = useRef('')
   const selected = bookmarks.find((entry) => entry.id === selectedId)
   const originalAvailable = useNexusStore((state) => !selected || (selected.kind === 'response' ? state.agentResponses.some((entry) => entry.id === selected.sourceId) : state.missionHistory.some((entry) => entry.id === selected.sourceId) || state.missionReports.some((entry) => entry.missionId === selected.sourceId)))
-  const term = query.trim().toLowerCase()
-  const filtered = bookmarks.filter((entry) => (!kind || entry.kind === kind) && `${entry.title} ${entry.text} ${entry.note || ''}`.toLowerCase().includes(term))
+  const term = foldedText(query)
+  const filtered = useMemo(() => {
+    if (!open || selected) return []
+    return bookmarks.filter(entry => (!kind || entry.kind === kind) &&
+      (!term || [entry.title, entry.note, entry.text].some(value => value && foldedText(value).includes(term))))
+  }, [bookmarks, kind, open, selected, term])
   const showingDetail = Boolean(selected)
 
   useLayoutEffect(() => {
@@ -78,6 +84,9 @@ export function Bookmarks({ className }: { className?: string }) {
 
   const close = () => {
     setOpen(false)
+    setQuery('')
+    setKind('')
+    setRemoved(null)
     setSelectedId('')
     setNotice('')
     returnToId.current = ''
@@ -89,7 +98,10 @@ export function Bookmarks({ className }: { className?: string }) {
   }
 
   return <>
-    <Button size="compact" variant="quiet" className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>Bookmarks{bookmarks.length ? ` (${bookmarks.length})` : ''}</Button>
+    {iconOnly ? <IconButton size="compact" variant="quiet" className={className} aria-haspopup="dialog"
+      aria-label="Bookmarks" title={bookmarks.length ? 'Bookmarks (' + bookmarks.length + ')' : 'Bookmarks'}
+      onClick={() => setOpen(true)} icon={<BookmarksIcon aria-hidden="true"/>}/> :
+    <Button size="compact" variant="quiet" className={className} aria-haspopup="dialog" onClick={() => setOpen(true)}>Bookmarks{bookmarks.length ? ` (${bookmarks.length})` : ''}</Button>}
     <Dialog open={open} title="Saved bookmarks" description="Copies saved on this device. Clearing response history does not remove these bookmarks." onClose={close} footer={<>
       <Button size="compact" disabled={!bookmarks.length} onClick={() => {
         const url = URL.createObjectURL(new Blob([JSON.stringify({ format: 'automnia-bookmarks', version: 1, bookmarks }, null, 2)], { type: 'application/json' }))
@@ -125,7 +137,7 @@ export function Bookmarks({ className }: { className?: string }) {
           <Button size="compact" onClick={() => { setSelectedId(''); setNotice('') }}>Back to bookmarks</Button>
           <h3 ref={heading} tabIndex={-1} className="my-3 break-words text-lg font-semibold">{selected.title}</h3>
           <p className="mb-3 text-xs text-slate-400">Saved {new Date(selected.savedAt).toLocaleString()}</p>
-          {!originalAvailable && <p className="mb-3 text-sm text-amber-200">The original is no longer in local history. Your saved copy is shown below.</p>}
+          {!originalAvailable && <p className="mb-3 text-sm text-amber-200">The original isn’t loaded. You’re viewing your saved copy.</p>}
           {selected.kind === 'mission' ? <pre className="dui-document-surface">{selected.text}</pre> : <ResponseMarkdown text={selected.text} />}
           <BookmarkNote key={selected.id} bookmark={selected} />
           <div className="mt-3 flex flex-wrap gap-2">

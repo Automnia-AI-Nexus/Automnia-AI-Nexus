@@ -96,6 +96,7 @@
   "POST /api/openclaw/agent-turn",
   "POST /api/openclaw/agent-turn/sessions/clear",
   "POST /api/openclaw/agent-turn/stream",
+  "POST /api/openclaw/chat-title",
   "POST /api/openclaw/clawtalk-console/final",
   "POST /api/openclaw/command",
   "POST /api/openclaw/runtime/backup",

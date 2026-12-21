@@ -17,18 +17,18 @@ function inspectFrame() {
   const railRect = bounds(rail)
   const composerRect = bounds(chat?.querySelector('.dy-command-composer__row'))
   const transcriptRect = bounds(chat?.querySelector('.dy-command-messages'))
-  const controlRects = [...(chat?.querySelectorAll('.dy-command-console__meta > *, .dy-command-send, .dy-command-console__navigation-toggle') || [])]
-    .filter(node => getComputedStyle(node).display !== 'none').map(bounds)
+  const controlRects = [...(chat?.querySelectorAll('.au-chat-actions > button, .dy-command-send, .dy-command-console__navigation-toggle') || [])]
+    .filter(node => node.getClientRects().length).map(bounds)
   const expectedLeft = compact ? 0 : railRect?.right
   const fits = chatRect && Math.abs(chatRect.left - expectedLeft) < 1 && Math.abs(chatRect.right - innerWidth) < 1 && chatRect.top === 0 && Math.abs(chatRect.bottom - innerHeight) < 1
   const controlsFit = controlRects.every(rect => rect.left >= expectedLeft && rect.right <= innerWidth + 1 && rect.top >= 0 && rect.bottom <= innerHeight)
-  const actions = bounds(chat?.querySelector('.dy-command-console__meta'))
-  const links = bounds(chat?.querySelector('.dy-command-console__quick-links-row'))
+  const tools = [...(chat?.querySelectorAll('.au-chat-actions button') || [])].filter(el => el.getClientRects().length).map(bounds)
   const folded = chat?.dataset.compactPanel === 'closed'
   const compactHeader = bounds(chat?.querySelector('.dy-command-console__header'))
   const slim = !compact || (folded && compactHeader?.height <= 65 && composerRect?.height <= 60 &&
     !chat.querySelector('.dy-chat-profiles').clientHeight && !chat.querySelector('.dy-command-target-bar')?.clientHeight)
-  const separate = actions && links && (actions.right <= links.left + 1 || links.bottom <= actions.top + 1)
+  const separate = tools.every((a, index) => tools.slice(index + 1).every(b =>
+    a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1))
   const composerFits = composerRect && composerRect.left >= expectedLeft && composerRect.right <= innerWidth && composerRect.bottom <= innerHeight && composerRect.height >= 40
   const jump = bounds(chat?.querySelector('.dy-command-jump-latest__button'))
   const transcriptFits = transcriptRect?.height >= 100 && (!jump || jump.top >= transcriptRect.bottom - 1)
@@ -134,9 +134,12 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     const closed = getComputedStyle(panel).visibility === 'hidden' && document.activeElement === trigger
     trigger.click(); await pause(350)
     document.querySelector('#nexus-nav-settings').click(); await pause(500)
-    const settingsReachable = Boolean(document.querySelector('#automnia-main[data-workspace=settings]')) && !panel.inert
+    const menu = document.querySelector('#automnia-main[data-workspace=settings] .au-workspace-menu')
+    const settingsReachable = Boolean(menu?.getClientRects().length) && panel.inert
+    menu?.click(); await pause(350)
+    const reopened = !panel.inert && panel.contains(document.activeElement)
     document.querySelector('#nexus-nav-chat').click(); await pause(350)
-    const returned = document.querySelector('.app-bg').dataset.compactChat === 'true' && panel.inert
+    const returned = reopened && Boolean(document.querySelector('#automnia-main[data-workspace=chat]')) && panel.inert
     const conversationPreserved = Boolean(document.querySelector('.dy-command-message[data-message-state=complete]'))
     return { ok: opened && closed && settingsReachable && returned && conversationPreserved, opened, closed, settingsReachable, returned, conversationPreserved }
   })
@@ -172,9 +175,11 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
       document.querySelector('button[aria-label="Open full-screen chat"]').click(); await pause(250)
       const panel = document.querySelector('[data-chat-fullscreen=true]')
       const rect = panel?.getBoundingClientRect()
-      const links = panel.querySelector('.dy-command-console__quick-links-row').getBoundingClientRect()
-      const actions = panel.querySelector('.dy-command-console__meta').getBoundingClientRect()
-      const separate = actions.right <= links.left + 1 || links.bottom <= actions.top + 1
+      panel.querySelector('[aria-label="Chat options"]')?.click(); await pause(150)
+      const links = panel.querySelector('#agent-chat-quick-links-trigger').getBoundingClientRect()
+      const picker = panel.querySelector('#agent-chat-target-picker').getBoundingClientRect()
+      const separate = links.width > 0 && picker.width > 0 && links.bottom <= picker.top + 1
+      panel.querySelector('[aria-label="Chat options"]')?.click(); await pause(150)
       const fits = rect?.left === 0 && rect?.right === innerWidth && rect?.top === 0 && rect?.bottom === innerHeight
       document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await pause(250)
       return { ok: Boolean(fits && separate && !document.querySelector('[data-chat-fullscreen=true]')), fits, separate }

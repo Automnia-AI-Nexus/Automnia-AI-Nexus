@@ -44,6 +44,13 @@ function subscribeMotion(callback: () => void) {
 function reducedMotion() { return document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches }
 function serverMotion() { return true }
 
+function findTrigger(id: string) {
+  const trigger = document.getElementById(id)
+  if (trigger?.getClientRects().length) return trigger
+  return Array.from(document.querySelectorAll<HTMLElement>('.au-history-toggle,.au-history-phone'))
+    .find(button => button.getClientRects().length)
+}
+
 export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', anchorId = 'nexus-quick-links-trigger' }: QuickLinksMenuProps) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -86,16 +93,22 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
   useEffect(() => {
     if (placement !== 'anchored') return
     const positionMenu = () => {
-      const trigger = document.getElementById(anchorId)
-      if (!trigger) return
-      const rect = trigger.getBoundingClientRect()
+      const anchor = findTrigger(anchorId)
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
       const position = quickLinksPosition(rect, window.innerWidth, window.innerHeight, menu.current?.offsetWidth || 320, menu.current?.scrollHeight || 544)
       setAnchorPosition((current) => current && current.top === position.top && current.right === position.right && current.maxHeight === position.maxHeight ? current : position)
     }
     positionMenu()
+    const observer = new ResizeObserver(positionMenu)
+    const trigger = document.getElementById(anchorId)
+    const panel = trigger?.closest('aside')
+    if (panel) observer.observe(panel)
+    if (menu.current) observer.observe(menu.current)
     window.addEventListener('resize', positionMenu)
     document.addEventListener('scroll', positionMenu, true)
     return () => {
+      observer.disconnect()
       window.removeEventListener('resize', positionMenu)
       document.removeEventListener('scroll', positionMenu, true)
     }
@@ -110,7 +123,7 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       onClose()
-      requestAnimationFrame(() => document.getElementById(anchorId)?.focus({ preventScroll: true }))
+      requestAnimationFrame(() => findTrigger(anchorId)?.focus({ preventScroll: true }))
     }
     document.addEventListener('pointerdown', closeOnOutsidePointer)
     document.addEventListener('keydown', closeOnEscape)
@@ -145,7 +158,7 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
         if (event.key !== 'Tab' || (clear.current && (event.shiftKey ? event.target === clear.current : event.target === input.current))) return
         event.preventDefault()
         onClose()
-        requestAnimationFrame(() => document.getElementById(anchorId)?.focus({ preventScroll: true }))
+        requestAnimationFrame(() => findTrigger(anchorId)?.focus({ preventScroll: true }))
       }}
     >
       <div className="border-b border-white/[0.08] px-3 pb-3 pt-3">
@@ -169,7 +182,11 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
           placeholder="Search links..."
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if ((event.key === 'Home' || event.key === 'End') && !query && filtered.length) {
+              event.preventDefault()
+              revealSelection.current = true
+              setActive(event.key === 'Home' ? 0 : filtered.length - 1)
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               if (filtered.length > 1) {
                 revealSelection.current = true

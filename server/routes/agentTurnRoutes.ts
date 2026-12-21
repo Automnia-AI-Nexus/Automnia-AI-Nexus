@@ -203,6 +203,7 @@ type AgentTurnRoutesOptions = {
     billingRoute: 'automnia-only' | 'automnia-first' | 'provider-first' | 'provider-only'
   } | null
   isRetiredAgentId(agent: string): boolean
+  generateChatTitle(agentId: string, subject: string, signal: AbortSignal): Promise<string>
   isValidAgentId(agent: string): boolean
   launchChromeHost(url?: string): Promise<HostLaunchResult>
   openClawErrorResult(error: unknown): OpenClawResultLike
@@ -321,6 +322,31 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     withRuntimeTimeoutResumeAdvice,
     writeSseEvent,
   } = options
+
+  // Cosmetic suggestions should never queue behind or compete with a burst of turns.
+  let titleRequests = 0
+  app.post('/api/openclaw/chat-title', async (req, res) => {
+    const parsed = z.object({ agent: z.string().min(1).max(128), subject: z.string().trim().min(1).max(160) }).safeParse(req.body)
+    if (!parsed.success || !isValidAgentId(parsed.data.agent) || isRetiredAgentId(parsed.data.agent)) {
+      return apiFailure(res, 400, 'invalid_payload', 'Invalid title request.')
+    }
+    if (titleRequests >= 2 || hostedCreditsOnlyBlocker?.()) return apiSuccess(res, { title: '' })
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    res.once('close', cancel)
+    const timer = setTimeout(cancel, 7500)
+    titleRequests++
+    try {
+      const title = await options.generateChatTitle(parsed.data.agent, parsed.data.subject, controller.signal)
+      if (!res.destroyed) return apiSuccess(res, { title })
+    } catch {
+      if (!res.destroyed) return apiSuccess(res, { title: '' })
+    } finally {
+      titleRequests--
+      clearTimeout(timer)
+      res.off('close', cancel)
+    }
+  })
 
   app.post('/api/openclaw/agent-preflight', async (req, res) => {
     const schema = z.object({ agent: z.string().min(1) })

@@ -8,7 +8,9 @@
 
 .au-history aside {
   max-height: 100%;
-  background: color-mix(in srgb, var(--surface-rail) 72%, var(--surface-0));
+  background:
+    radial-gradient(ellipse 135% 45% at 15% 0%, color-mix(in srgb, var(--accent-primary) 7%, transparent), transparent),
+    linear-gradient(165deg, var(--surface-rail), color-mix(in srgb, var(--surface-rail) 60%, var(--surface-0)) 65%, var(--surface-0));
   padding: .8rem .65rem 0;
 }
 
@@ -21,8 +23,10 @@
 }
 
 .au-history-filters {
-  margin: .45rem 0 .4rem;
-  padding: 0 .5rem .4rem 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: .45rem 0 0;
+  padding: 0 0 .7rem;
   border-bottom: 1px solid var(--history-divider);
   justify-content: space-between;
 }
@@ -96,7 +100,7 @@
   background: var(--accent-primary);
 }
 
-.au-history-subject, .au-history-preview {
+.au-history-subject {
   display: block;
   overflow: hidden;
   white-space: nowrap;
@@ -105,32 +109,18 @@
 }
 
 .au-history-subject { font-weight: 500; color: var(--text-primary) }
-.au-history-preview { color: var(--history-dim); font-weight: 400 }
 .au-history-item[data-selected=true] .au-history-subject { color: var(--accent-primary-hover) }
 
 @layer history {
   .dy-command-console .au-history {
     & button { min-height: var(--row-height) !important; height: auto !important }
     & aside { outline: none; }
-    & .au-history-tools button, & .au-history-heading button, & button.au-history-view {
+    & .au-history-heading button {
       border-radius: .6rem !important;
       gap: .5rem !important;
       padding: .25rem .5rem !important;
     }
-    & .au-history-tools button:first-child {
-      background: var(--surface-2) !important;
-      color: var(--text-primary) !important;
-      justify-content: flex-start;
-      padding-inline: .8rem !important;
-      font-weight: 550 !important;
-      box-shadow: inset 0 0 0 1px var(--border-soft) !important;
-    }
-    & .au-history-tools button:first-child:hover { background: var(--surface-3) !important }
-    & .au-history-tools button:first-child svg { color: var(--accent-primary) !important }
-    & .au-history-tools button:not(:first-child), & button.au-history-add {
-      width: var(--rail-touch) !important;
-      justify-content: center;
-    }
+    & button.au-history-add { width: var(--rail-touch) !important; justify-content: center }
     & .au-history-heading .au-history-text { font-weight: 600 !important; font-size: .86rem !important }
     & .au-history-heading button:has(.au-history-identity) { position: relative; padding: .4rem .12rem .4rem .38rem !important; gap: .4rem !important }
     & .au-history-heading [aria-expanded] .au-history-role { padding-right: 1rem }
@@ -147,7 +137,6 @@
       background: transparent !important;
     }
     & .au-history-subject { font-size: .83rem !important; letter-spacing: 0 !important }
-    & .au-history-preview { font-size: .75rem !important; letter-spacing: 0 !important }
     & .au-history-item button.au-history-options {
       position: absolute;
       right: .15rem;
@@ -185,16 +174,6 @@
   }
 }
 
-.au-history-time {
-  display: none;
-  right: .65rem;
-  position: absolute;
-  color: var(--history-dim);
-  pointer-events: none;
-  font-size: .7rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .au-history-link > svg { color: var(--accent-primary) }
 .au-history-link .au-history-error { color: var(--attention-text) }
 .au-history-unread, .au-history-dot {
@@ -203,21 +182,14 @@
   height: .45rem;
   flex: none;
 }
-.au-history-unread { background: var(--accent-blue) }
-
-@media (hover: hover) and (min-width: 65.626rem) {
-  @container history (min-width: 20rem) {
-    .au-history-item:not(:hover,:focus-within,[data-selected=true]):not(:has([aria-expanded=true])) .au-history-time { display: block }
-    .au-history-item:not(:hover,:focus-within,[data-selected=true]) .au-history-text { margin-right: 3.25rem }
-  }
-}
-
 @media (max-width: 65.625rem) {
   .au-history {
     --row-height: 2.8rem;
     --rail-touch: 2.7rem;
   }
   .au-history[data-drawer=true] { z-index: 33 }
+  .au-history[data-drawer=true] aside { overflow-y: auto; overscroll-behavior: contain }
+  .au-history[data-drawer=true] .au-history-list { min-height: 6rem }
   .au-history[data-drawer=true] aside {
     width: min(22rem, 91vw);
     padding: max(.85rem, env(safe-area-inset-top)) .9rem max(.85rem, env(safe-area-inset-bottom));
@@ -230,7 +202,6 @@
   @layer history {
     .au-history-menu button { min-height: 2.8rem !important }
     .dy-command-console .au-history .au-history-subject { font-size: .92rem !important }
-    .dy-command-console .au-history .au-history-preview { font-size: .81rem !important }
     .dy-command-console .au-history input[type=search] { font-size: 1rem !important }
     .dy-command-console .au-history .au-history-heading .au-history-text { font-size: .95rem !important }
     .dy-command-console[data-compact-panel] .au-history .au-history-toggle { display: none !important }
@@ -363,3 +334,98 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
     user-select: none;
   }
 }
+
+.au-chat-actions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .15rem;
+  align-items: center;
+  justify-items: center;
+}
+.au-chat-inline-tools { min-width: 0; grid-column: 1 / -1 }
+.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(8, minmax(0,1fr)); margin-bottom: .4rem }
+.au-stream-notice, .au-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: .76rem;
+  padding: .4rem .5rem;
+  color: var(--text-secondary);
+}
+.au-recents { margin-top: 1rem; border-top: 1px solid var(--history-divider) }
+.au-recents .au-history-item[data-selected=true]::before { left: 0 }
+.au-history-unread { background: var(--accent-primary) }
+.au-history-list {
+  mask-image: linear-gradient(to bottom, transparent, #000 8px, #000 calc(100% - 24px), transparent);
+  padding-bottom: 1.8rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-dui-motion="reduced"]) .au-history-subject { animation: au-title-in .36s ease-out both }
+  html:not([data-dui-motion="reduced"]) .au-history[data-drawer=true] aside { animation: au-drawer-in .2s ease-out both }
+}
+@keyframes au-title-in {
+  from { clip-path: inset(0 100% 0 0); opacity: .2; transform: translateY(2px) }
+  to { clip-path: inset(0); opacity: 1; transform: translateY(0) }
+}
+@keyframes au-drawer-in { from { transform: translateX(-14px); opacity: .35 } }
+
+@layer workspace-finish {
+  html.dui-cohesive-ui .dy-command-console[data-chat-panel] .au-chat-body .au-history .au-chat-actions,
+  .dy-command-console[data-chat-panel] .au-chat-inline-tools .au-chat-actions {
+    & button {
+      display: grid !important;
+      place-items: center !important;
+      justify-content: center !important;
+      width: min(100%, var(--rail-touch, 2.45rem)) !important;
+      min-width: 0 !important;
+      min-height: var(--rail-touch, 2.45rem) !important;
+      height: var(--rail-touch, 2.45rem) !important;
+      padding: 0 !important;
+      border: none !important;
+      border-radius: .6rem !important;
+      background: transparent !important;
+      color: var(--text-secondary) !important;
+      box-shadow: none !important;
+      cursor: pointer;
+    }
+    & button svg { width: 1.125rem !important; height: 1.125rem !important; color: inherit !important }
+    & button:is(.au-history-compose,[data-selected=true]) { color: var(--accent-primary) !important }
+    & button:enabled:is(:hover,:focus-visible,[data-active=true],[aria-expanded=true]) {
+      background: var(--surface-hover) !important;
+      color: var(--accent-primary) !important;
+    }
+    & button:disabled { opacity: .38 !important; cursor: default }
+    & button.dy-command-console__clear:enabled:is(:hover,:focus-visible) { color: var(--accent-red) !important }
+  }
+  html.dui-cohesive-ui #agent-chat-target-picker.dy-chat-agent-picker {
+    flex: 1 1 100% !important;
+    width: 100% !important; min-width: 0 !important; max-width: none !important;
+    height: 2.25rem !important; padding-inline: .7rem !important;
+    font: 550 .84rem/1.4 var(--font-body) !important;
+    color: var(--text-primary) !important;
+    background-color: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
+    border: 1px solid var(--border-soft) !important; border-radius: .6rem !important;
+    cursor: pointer;
+  }
+  .dy-command-console[data-chat-panel] .au-history .au-history-item button.au-history-link {
+    padding-block: .32rem !important;
+    min-height: 2.05rem !important;
+  }
+  .dy-command-console[data-chat-panel] .au-history .au-history-item button.au-history-options { min-height: 2rem !important }
+  .dy-command-console[data-chat-panel] .au-history .au-history-item .au-history-subject {
+    font-weight: 430 !important; font-size: .84rem !important;
+  }
+  .dy-command-console[data-chat-panel] .au-history .au-history-item:has(.au-history-unread) .au-history-subject {
+    font-weight: 570 !important;
+  }
+  .dy-command-console[data-chat-panel] .au-history .au-history-label {
+    text-transform: none !important; font-size: .78rem !important; letter-spacing: .01em !important;
+  }
+  @media (max-width: 65.625rem) {
+    .dy-command-console[data-chat-panel] .au-history .au-history-item button:is(.au-history-options,.au-history-link) { min-height: 2.7rem !important }
+    .dy-command-console[data-chat-panel]:not([data-compact-panel]) .dy-chat-profiles { margin-left: 2.6rem !important }
+  }
+}
+
+.au-stream-notice { align-self: center; margin-left: auto; white-space: nowrap; gap: .4rem }
+.au-stream-notice::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #d9aa67 }

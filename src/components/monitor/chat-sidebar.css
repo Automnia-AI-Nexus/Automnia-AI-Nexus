@@ -1,13 +1,13 @@
-.au-chat-body, .au-chat-page {
+.au-chat-body, .au-chat-page, .au-chat-reading {
   display: flex;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   position: relative;
 }
-.au-chat-page { flex-direction: column }
+.au-chat-page, .au-chat-reading { flex-direction: column }
 .au-history {
-  --history-width: var(--chat-rail-size, clamp(14rem, 18vw, 20rem));
+  --history-width: var(--chat-rail-size, clamp(16.5rem, 20vw, 21rem));
   --history-hover: color-mix(in srgb, var(--text-primary) 5%, transparent);
   width: var(--history-width);
   display: flex;
@@ -26,7 +26,7 @@
 .au-history-list { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 2px 16px }
 .au-history-tools, .au-history-heading, .au-history-faces { display: flex; align-items: center }
 .au-history-tools { margin: 0 2px 4px }
-.au-history :is(.au-history-tools,.au-history-heading) button:first-child { flex: 1 }
+.au-history .au-history-heading button:first-child { flex: 1 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button {
   display: flex; align-items: center; gap: 9px; cursor: pointer; text-align: left;
   border: none !important; background: transparent !important; box-shadow: none !important;
@@ -72,8 +72,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-histor
   .au-history[data-collapsed=true] aside { display: none }
   .au-history[data-collapsed=true] .au-history-toggle { display: flex !important }
   /* Keep the existing centered reading column when the left gutter can hold the rail. */
-  .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-page {
-    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(14rem,18vw,20rem))), var(--chat-rail-size, clamp(14rem,18vw,20rem)));
+  .au-chat-body:has(.au-history[data-collapsed=false]) .au-chat-reading {
+    padding-right: clamp(0px, calc(100cqi - 52rem - 25px - var(--chat-rail-size, clamp(16.5rem,20vw,21rem))), var(--chat-rail-size, clamp(16.5rem,20vw,21rem)));
   }
 }
 @media (max-width:65.625rem) {
@@ -82,7 +82,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-histor
   .au-history .au-history-toggle {
     display: flex !important; position: absolute; left: 3px; top: 3px; color: var(--text-secondary);
   }
-  .au-chat-body .dy-chat-transcript .dy-command-messages { padding-top: 38px !important }
+
   .au-history[data-drawer=true] aside {
     display: flex; position: absolute; inset: 0 auto 0 0; width: min(286px, 87vw);
     z-index: 2; box-shadow: 8px 0 26px #0004;

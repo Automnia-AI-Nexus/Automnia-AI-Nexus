@@ -312,3 +312,44 @@ test('requests handle responses, timeouts, event gaps, and socket closures', asy
   context.mock.timers.tick(60_000)
   assert.equal(Socket.instances.length, 2)
 })
+
+test('an admitted startup retry outlives the initial handshake timeout on the same socket', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { socket, hellos } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'starting', retryable: true, retryAfterMs: 5000 })
+  await flush()
+  context.mock.timers.tick(4999)
+  assert.equal(socket.closed, false)
+  assert.equal(socket.sent.length, 1)
+  context.mock.timers.tick(1)
+  assert.equal(socket.sent.length, 2)
+  socket.response('connect', {})
+  context.mock.timers.tick(10000)
+  assert.equal(hellos.length, 1)
+  assert.equal(Socket.instances.length, 1)
+})
+
+test('the fresh handshake still times out if the retry is never acknowledged', async context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { socket } = fixture(context)
+  socket.open()
+  socket.response('connect', {}, { code: 'UNAVAILABLE', message: 'starting', retryable: true, retryAfterMs: 3000 })
+  await flush()
+  context.mock.timers.tick(3000)
+  assert.equal(socket.closed, false)
+  context.mock.timers.tick(1000)
+  assert.equal(socket.closed, true)
+})
+
+test('whitespace traffic cannot hide a missing heartbeat', context => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  const { socket } = fixture(context)
+  socket.open()
+  socket.response('connect', { policy: { tickIntervalMs: 30000 } })
+  for (let i = 0; i < 5; i++) {
+    socket.emit('message', { data: ' ' })
+    context.mock.timers.tick(30000)
+  }
+  assert.equal(socket.closed, true)
+})
