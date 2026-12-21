@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { apiRequest } from '../../api/client'
 import type { AgentResponse } from '../../types/nexus'
 import type { TeamChoice } from '../../store/teamChat'
 import { chatThreadId, rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
@@ -6,7 +7,7 @@ import {
   clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveThread, searchTranscripts,
 } from '../../store/chatArchive'
 import {
-  byRecency, combineReplies, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
+  byRecency, unread, combineReplies, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
 } from '../../store/conversationDirectory'
 import { useNexusStore } from '../../store/nexusStore'
 
@@ -22,6 +23,7 @@ function createDirectory(account: string, generation: number) {
     index: new Map<string, ChatThread>(),
     seen: new WeakSet<AgentResponse>(),
     pending: new Map<string, Pending>(),
+    titles: new Map<string, AbortController>(),
     completed: new Set<string>(),
     removed: new Set<string>(),
     deleting: new Set<string>(),
@@ -30,6 +32,20 @@ function createDirectory(account: string, generation: number) {
 }
 
 export function useChatHistory(account: string, ids: string[], responses: AgentResponse[], visible: boolean) {
+  const [focused, setFocused] = useState(() => document.hasFocus() && !document.hidden)
+  useEffect(() => {
+    const update = () => setFocused(document.hasFocus() && !document.hidden)
+    window.addEventListener('focus', update)
+    window.addEventListener('blur', update)
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => {
+      window.removeEventListener('focus', update)
+      window.removeEventListener('blur', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [])
+  const reading = visible && focused
   const roster = rosterKey(ids)
   const [generation, retry] = useState(0)
   const cache = useMemo(() => createDirectory(account, generation), [account, generation])
@@ -55,9 +71,14 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     setLoaded(undefined)
     setThreads([])
     warn('')
+    const cancelTitles = () => {
+      cache.titles.forEach(controller => controller.abort())
+      cache.titles.clear()
+    }
     const clear = (event: Event) => {
       if (!(event as CustomEvent).detail?.ok) return
       reset = true
+      cancelTitles()
       cache.index.clear()
       cache.pending.clear()
       cache.reads.clear()
@@ -100,10 +121,34 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     void start()
     return () => {
       disposed = true
+      cancelTitles()
       connection?.close()
       window.removeEventListener('automnia:console-clear-result', clear)
     }
   }, [account, cache, refresh])
+
+  // Title generation is independent of the agent run and never replays on hydration.
+  const suggestTitle = useCallback(async (id: string, agent: string, subject: string) => {
+    if (!agent || !subject || subject === 'Quick conversation' || cache.titles.has(id)) return
+    const controller = new AbortController()
+    cache.titles.set(id, controller)
+    try {
+      const result = await apiRequest<{ title?: string }>('/api/openclaw/chat-title', {
+        method: 'POST', body: { agent, subject }, signal: controller.signal, timeoutMs: 8500,
+      })
+      const previous = cache.index.get(id)
+      if (!result.ok || !result.data?.title || !previous || previous.customTitle || controller.signal.aborted || cache.deleting.has(id)) return
+      const title = result.data.title
+      const thread = { ...previous, title, generatedTitle: title }
+      cache.index.set(id, thread)
+      refresh()
+      if (db && thread.replies) await saveThread(db, thread).catch(() => warn(archiveWarning))
+    } catch {
+      // Keep the instant local title when the provider is unavailable.
+    } finally {
+      cache.titles.delete(id)
+    }
+  }, [cache, db, refresh])
 
   useEffect(() => {
     if (!ready) return
@@ -130,10 +175,11 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
         : null
       const thread = updateDirectoryEntry({
         row, pending, previous, mission, names,
-        active: visible && active === id,
+        active: reading && active === id,
         additional: !cache.completed.has(row.id),
       })
       cache.index.set(id, thread)
+      if (pending && !previous) void suggestTitle(id, pending.ids[0], thread.title)
       cache.pending.delete(id)
       changed = true
       if (!row.streaming) {
@@ -156,7 +202,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       const additions = completed.filter(row => threadFor(row) === old.id)
       return additions.length ? { ...old, replies: combineReplies(additions, old.replies) } : old
     })
-  }, [active, cache, db, ready, refresh, responses, visible])
+  }, [active, cache, db, ready, refresh, responses, reading, suggestTitle])
 
   const read = useCallback(async (id: string) => {
     const cached = cache.reads.get(id)
@@ -207,11 +253,11 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
   }, [cache, db, refresh])
 
   useEffect(() => {
-    if (warning || !db || !selected || !visible || selected.updated === selected.lastRead || selected.archived) return
-    if (selected.status === 'running' || selected.status === 'queued') return
+    if (warning || !db || !selected || !reading || !unread(selected) || selected.archived || failedRead === active) return
+    if (loaded?.id !== selected.id) return
     if (cache.deleting.has(selected.id)) return
-    void patch(selected.id, { lastRead: selected.updated }).catch(() => warn(archiveWarning))
-  }, [cache, db, patch, selected, visible, warning])
+    void patch(selected.id, { lastRead: selected.updated, unreadAgentIds: [] }).catch(() => warn(archiveWarning))
+  }, [active, cache, db, failedRead, loaded?.id, patch, reading, selected, warning])
 
   const forgetSelection = useCallback((id: string) => {
     select(old => Object.fromEntries(Object.entries(old).filter(([, value]) => value !== id)))
@@ -238,6 +284,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
         cache.completed.delete(key)
       }
       cache.reads.delete(id)
+      cache.titles.get(id)?.abort()
       cache.index.delete(id)
       forgetSelection(id)
       useNexusStore.setState(state => ({

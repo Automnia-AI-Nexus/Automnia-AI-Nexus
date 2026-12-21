@@ -1,8 +1,8 @@
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
+import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
@@ -11,13 +11,13 @@ import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
 import { rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
 import { Popover } from '@base-ui/react/popover'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { useDialogFocus } from '../ui/Dialog'
 import { readTeams, watchTeams } from '../../store/savedTeams'
 import {
-  displayTitle, makeGroups, threadStamp, unread,
+  displayTitle, makeGroups, unread,
   type ConversationGroup, type HistoryFilter,
 } from '../../store/conversationDirectory'
 import { isFailure } from '../../store/runMetrics'
@@ -36,6 +36,8 @@ type Props = {
   onAction: RunHistoryCommand
   onClearAll: () => void
   visible: boolean
+  actions: ReactNode
+  picker: ReactNode
 }
 
 const viewLabels: Record<HistoryFilter, string> = {
@@ -54,7 +56,7 @@ function HistoryMenu({ filter, change, clear, disabled }: {
   const [open, setOpen] = useState(false)
   return <Popover.Root open={open} onOpenChange={setOpen}>
     <Popover.Trigger type="button" data-dialog-popover-trigger aria-label="History options"
-      className="au-history-view">{viewLabels[filter]}<CaretDownIcon size={14}/></Popover.Trigger>
+      className="au-history-view" title={'Filter chats · ' + viewLabels[filter]} data-active={filter !== 'recent'}><SlidersHorizontalIcon size={16}/></Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner align="start" sideOffset={6} collisionPadding={12} style={{ zIndex: 10004 }}>
         <Popover.Popup className="au-glass-menu au-history-menu">
@@ -81,12 +83,11 @@ const Portrait = memo(function Portrait({ agent }: { agent: OpenClawAgent }) {
   </span>
 })
 
-const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing, now, onOpen, onAction }: {
+const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing, onOpen, onAction }: {
   thread: ChatThread
   selected: boolean
   working: boolean
   missing: boolean
-  now: Date
   onOpen: Props['onOpen']
   onAction: RunHistoryCommand
 }) {
@@ -94,36 +95,33 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   const label = displayTitle(thread)
   const title = [
     label,
+    Object.values(thread.members || {}).join(', '),
     Number.isFinite(Date.parse(thread.updated)) && new Date(thread.updated).toLocaleString(),
     thread.replies && thread.replies + (thread.replies === 1 ? ' reply' : ' replies'),
     thread.steps && thread.steps + (thread.steps === 1 ? ' step' : ' steps'),
-    thread.preview,
     missing && 'A member is unavailable. Use Options to export the conversation.',
   ].filter(Boolean).join('\n')
   return <div className="au-history-item" data-selected={selected} data-working={working}>
     <button type="button" className="au-history-link" aria-current={selected ? 'page' : undefined}
       title={title} disabled={missing} onClick={() => onOpen(thread.ids, thread)}>
       {thread.pinned && <PushPinIcon size={12} weight="fill" aria-label="Pinned"/>}
+      {unread(thread) && <span className="au-history-unread" role="img" aria-label="Unread reply"/>}
       <span className="au-history-text">
-        <span className="au-history-subject">{label}</span>
-        {thread.preview && <span className="au-history-preview">{thread.preview}</span>}
+        <span key={label} className="au-history-subject">{label}</span>
       </span>
       {working ? <span className="au-history-dot" role="img" aria-label="Working"/>
-        : failed ? <WarningCircleIcon className="au-history-error" size={14} aria-label="Needs attention"/>
-          : !selected && unread(thread) ? <span className="au-history-unread" role="img" aria-label="Unread"/> : null}
+        : failed && <WarningCircleIcon className="au-history-error" size={14} aria-label="Needs attention"/>}
     </button>
-    <time dateTime={thread.updated} className="au-history-time">{threadStamp(thread.updated, now)}</time>
     <ConversationActions thread={thread} working={working} onAction={onAction}/>
   </div>
 })
 
-function HistoryGroup({ group, active, working, open, searching, now, onAction }: {
+function HistoryGroup({ group, active, working, open, searching, onAction }: {
   group: ConversationGroup
   active?: string
   working: Set<string>
   open: Props['onOpen']
   searching: boolean
-  now: Date
   onAction: RunHistoryCommand
 }) {
   const [folded, fold] = useState(false)
@@ -158,6 +156,7 @@ function HistoryGroup({ group, active, working, open, searching, now, onAction }
           </span>
           {title && <span className="au-history-role">{title}</span>}
         </span> : <span className="au-history-text">{name}</span>}
+        {!expanded && rows.some(unread) && <span className="au-history-unread" role="img" aria-label="Unread replies"/>}
         {live && !expanded && <span className="au-history-dot" role="img" aria-label="Working"/>}
         {!!rows.length && <CaretRightIcon size={12} className="au-history-caret" aria-hidden="true"/>}
       </button>
@@ -168,7 +167,7 @@ function HistoryGroup({ group, active, working, open, searching, now, onAction }
     </div>
     {!!missing.length && expanded && <small className="au-history-missing">Missing members · Export available</small>}
     {expanded && <div className="au-history-rows">
-      {visible.map(thread => <HistoryRow key={thread.id} thread={thread} now={now}
+      {visible.map(thread => <HistoryRow key={thread.id} thread={thread}
         selected={active === thread.id} working={working.has(thread.id)} missing={!!missing.length}
         onOpen={open} onAction={onAction}/>)}
       {visible.length < rows.length && <button type="button" className="au-history-more" onClick={() => setLimit(limit + 15)}>
@@ -211,14 +210,13 @@ function initialCollapse() {
   try { return localStorage.getItem(collapseKey) === 'true' } catch { return false }
 }
 
-export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible }: Props) {
+export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, picker }: Props) {
   const { active, threads, warning, loading, retry, find } = history
   const [collapsed, collapse] = useState(initialCollapse)
   const [drawer, showDrawer] = useState(false)
   const [query, search] = useState('')
   const [finding, showSearch] = useState(false)
   const [filter, setFilter] = useState<HistoryFilter>('recent')
-  const [now, setNow] = useState(() => new Date())
   const [teams, setTeams] = useState(readTeams)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLElement>(null)
@@ -230,6 +228,10 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
   const working = useMemo(() => new Set(responses.filter(row => row.streaming).map(threadFor)), [responses])
   const groups = useMemo(() => makeGroups({ agents, threads, teams, filter, matches, active, query: deferred }),
     [agents, threads, teams, filter, matches, active, deferred])
+  const [recentLimit, setRecentLimit] = useState(8)
+  const agentIds = useMemo(() => new Set(agents.map(agent => agent.id)), [agents])
+  const recents = useMemo(() => threads.filter(row => !row.archived && row.ids.length), [threads])
+  const showRecents = filter === 'recent' && !query.trim() && recents.length > 0
   const count = groups.reduce((n, group) => n + group.rows.length, 0)
   const selectedKey = rosterKey(currentIds)
   // The console passes new handlers on each streamed update. Keep event
@@ -241,7 +243,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     showDrawer(false)
     if (thread?.archived) act(thread, 'restore')
     setFilter('recent')
-    if (!thread) { search(''); showSearch(false) }
+    if (!thread) { search(''); showSearch(false); setRecentLimit(8) }
     handlers.current.onOpen(ids, thread)
   }, [act])
   const toggle = useCallback(() => {
@@ -277,21 +279,22 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     if (!visible) return
     const refresh = () => setTeams(readTeams())
     refresh()
-    const timer = window.setInterval(() => setNow(new Date()), 60_000)
     const shortcuts = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || document.querySelector('[aria-modal="true"]')) return
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault()
-        if (window.matchMedia('(max-width: 1050px)').matches) showDrawer(true)
-        else collapse(false)
-        showSearch(true)
-        requestAnimationFrame(() => searchRef.current?.focus())
+      if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'f') return
+      const modal = document.querySelector('[aria-modal="true"]')
+      if (modal && !modal.contains(rootRef.current) && modal !== panelRef.current) return
+      event.preventDefault()
+      if (window.matchMedia('(max-width: 1050px)').matches) showDrawer(true)
+      else {
+        collapse(false)
+        try { localStorage.setItem(collapseKey, 'false') } catch { /* session only */ }
       }
+      showSearch(true)
+      requestAnimationFrame(() => searchRef.current?.focus())
     }
     window.addEventListener('keydown', shortcuts, true)
     const stop = watchTeams(refresh)
     return () => {
-      window.clearInterval(timer)
       window.removeEventListener('keydown', shortcuts, true)
       stop()
     }
@@ -301,7 +304,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
       if (!event.currentTarget.contains(event.target as Node)) return
-      if (finding) { search(''); showSearch(false); closeRef.current?.focus() }
+      if (finding) { search(''); showSearch(false); event.currentTarget.querySelector<HTMLButtonElement>('.au-history-find')?.focus() }
       else if (drawer) toggle()
       else return
       event.stopPropagation()
@@ -311,24 +314,32 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     {drawer && <button className="au-history-shade" tabIndex={-1} type="button" aria-label="Dismiss chat history" onClick={toggle}/>}
     <aside ref={panelRef} aria-label="Chat history" role={drawer ? 'dialog' : undefined}
       aria-modal={drawer || undefined} tabIndex={-1}>
-      <div className="au-history-tools">
-        <button type="button" onClick={() => open(currentIds.length ? currentIds : agents.slice(0, 1).map(a => a.id))} disabled={!agents.length}>
-          <NotePencilIcon size={17}/>New chat
+      <div className="au-history-tools au-chat-actions"
+        onClick={event => {
+          if (drawer && event.target instanceof Element && event.target.closest('#agent-chat-history-search-trigger,.dy-command-console__fullscreen,[data-agent-editor-trigger]')) showDrawer(false)
+        }} role="group" aria-label="Conversation actions">
+        <button type="button" aria-label="New chat" title="New chat" className="au-history-compose"
+          onClick={() => open(currentIds.length ? currentIds : agents.slice(0, 1).map(a => a.id))} disabled={!agents.length}>
+          <NotePencilIcon size={18}/>
         </button>
-        <button type="button" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
-          aria-expanded={finding} onClick={() => { search(''); showSearch(!finding) }}>
-          {finding ? <XIcon size={16}/> : <MagnifyingGlassIcon size={16}/>}
+        {actions}
+        <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
+          aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={finding}
+          onClick={() => { search(''); showSearch(!finding) }}>
+          {finding ? <XIcon size={16}/> : <ListMagnifyingGlassIcon size={16}/>}
         </button>
+        <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
         <button ref={closeRef} type="button" aria-label="Collapse chat history" title="Collapse chat history" onClick={toggle}>
           {drawer ? <XIcon size={19}/> : <SidebarSimpleIcon size={17}/>}
         </button>
       </div>
+      <div className="au-history-filters" onChange={() => showDrawer(false)}>{picker}</div>
       {finding && <input data-dialog-escape-handler ref={searchRef} autoFocus type="search" value={query} aria-label="Search titles, agents, teams and messages"
         placeholder="Search all messages…" onChange={event => search(event.target.value)}/>}
-      <div className="au-history-filters">
-        <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
-        <span role="status">{pending ? 'Searching…' : count + (count === 1 ? ' chat' : ' chats')}</span>
-      </div>
+      {(finding || filter !== 'recent') && <div className="au-filter-summary" role="status">
+        {filter !== 'recent' && <button type="button" aria-label="Clear history filter" onClick={() => setFilter('recent')}>{viewLabels[filter]} <XIcon size={12}/></button>}
+        <span>{pending ? 'Searching…' : count + (count === 1 ? ' chat' : ' chats')}</span>
+      </div>}
       <div className="au-history-list">
         {warning && <p role="alert">{warning} <button type="button" onClick={retry}>Retry</button></p>}
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
@@ -336,11 +347,21 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
           const subset = groups.filter(group => (group.ids.length === 1) === (label === 'Agents'))
           return subset.length > 0 && <div key={label}>
             <div className="au-history-label">{label}<span>{subset.length}</span></div>
-            {subset.map(group => <HistoryGroup key={group.id} group={group} now={now}
+            {subset.map(group => <HistoryGroup key={group.id} group={group}
               active={group.id === selectedKey ? active : undefined} working={working} open={open}
               searching={!!query.trim()} onAction={act}/>)}
           </div>
         })}
+        {showRecents && <section className="au-recents" aria-label="Recents">
+          <div className="au-history-label">Recents</div>
+          {recents.slice(0, recentLimit).map(thread =>
+            <HistoryRow key={thread.id} thread={thread} selected={active === thread.id}
+              working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
+              onOpen={open} onAction={act}/>)}
+          {recents.length > recentLimit && <button type="button" className="au-history-more"
+            onClick={() => setRecentLimit(limit => limit + 15)}>Show more</button>}
+          {recentLimit > 8 && <button type="button" className="au-history-more" onClick={() => setRecentLimit(8)}>Show less</button>}
+        </section>}
         {!groups.length && !pending && <p>{loading ? 'Loading history…' : query ? 'No matching chats.' : filter === 'recent'
           ? 'Start a chat to see it here.' : 'No ' + viewLabels[filter].toLowerCase() + ' chats.'}</p>}
       </div>

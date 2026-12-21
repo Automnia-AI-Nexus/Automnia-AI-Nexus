@@ -66,7 +66,7 @@ export function HistoryResize() {
     aria-valuenow={actual} aria-valuemin={minimum} aria-valuemax={maximum}
     aria-valuetext={actual + ' pixels'} data-dragging={dragging}
     title="Drag or use arrow keys to resize. Double-click to reset."
-    onDoubleClick={() => setWidth(null)}
+    onDoubleClick={() => { if (!start.current) setWidth(null) }}
     onPointerDown={event => {
       if (event.button !== 0 || !event.isPrimary || start.current) return
       const current = event.currentTarget.parentElement?.getBoundingClientRect().width
@@ -80,10 +80,11 @@ export function HistoryResize() {
       if (origin?.pointer === event.pointerId) setWidth(bound(origin.width + event.clientX - origin.x))
     }}
     onPointerUp={event => { if (start.current?.pointer === event.pointerId) finish(false) }}
-    onLostPointerCapture={() => finish(true)}
-    onPointerCancel={() => finish(true)}
+    onLostPointerCapture={event => { if (start.current?.pointer === event.pointerId) finish(true) }}
+    onPointerCancel={event => { if (start.current?.pointer === event.pointerId) finish(true) }}
     onKeyDown={event => {
       if (event.key === 'Escape' && dragging) finish(true)
+      else if (dragging) return
       else if (event.key === 'Home') setWidth(minimum)
       else if (event.key === 'End') setWidth(maximum)
       else if (event.key === 'Enter') setWidth(null)

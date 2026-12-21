@@ -5,7 +5,7 @@ import { readChatActivity, saveChatActivity, removeChatActivity } from '../src/s
 import { threadFor, type ChatThread } from '../src/store/chatThreads'
 import { buildWorkParts } from '../src/components/monitor/agentWorkTimeline'
 import {
-  updateDirectoryEntry, combineReplies, displayTitle, makeGroups, formatTranscript, threadStamp, transcriptFileName,
+  unread, unreadAgents, updateDirectoryEntry, combineReplies, displayTitle, makeGroups, formatTranscript, threadStamp, transcriptFileName,
 } from '../src/store/conversationDirectory'
 import {
   bucketRuns, intervalMs, makeRunSample, measuredRuntime, performanceReport, prettyRate, prettyTime, statusFor,
@@ -177,4 +177,19 @@ test('scope, period and source filters apply to both agent rows and totals', () 
   assert.equal(performanceReport({ ...args, source: 'team' }).summary.success, 100)
   assert.equal(performanceReport({ ...args, scope: 'attention' }).agents[0].name, 'Ana')
   assert.equal(performanceReport({ ...args, query: 'bo' }).rows.length, 1)
+})
+
+test('a completion away from chat is unread even if the stream started in view at the same timestamp', () => {
+  const input = { row, names: new Map(), additional: true, active: false }
+  const start = updateDirectoryEntry({ ...input, row: { ...row, streaming: true }, active: true })
+  assert.equal(unread(start), false)
+  const first = updateDirectoryEntry({ ...input, previous: { ...start, generatedTitle: 'Launch checklist' } })
+  assert.equal(unread(first), true)
+  const next = updateDirectoryEntry({ ...input, previous: first, row: { ...row, agentId: 'b', prompt: 'Change this now' } })
+  assert.equal(next.title, 'Launch checklist')
+  assert.deepEqual([...unreadAgents([next])], [row.agentId, 'b'])
+  assert.equal(unreadAgents([{ ...next, archived: true }]).size, 0)
+  const read = updateDirectoryEntry({ ...input, previous: next, active: true, additional: false })
+  assert.equal(unread(read), false)
+  assert.equal(unread(updateDirectoryEntry({ ...input, previous: read, additional: false })), false)
 })

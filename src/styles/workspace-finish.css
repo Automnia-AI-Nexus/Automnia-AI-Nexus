@@ -128,7 +128,6 @@
     & .au-history-item { border-radius: .66rem !important }
     & .au-history-item[data-selected=true]::before { border-radius: 1rem !important }
     & .au-history-subject { font-weight: 480 !important }
-    & .au-history-preview { font-weight: 400 !important }
     & .au-history-label { letter-spacing: .065em !important; text-transform: uppercase !important }
     & .au-history-notice { border-bottom: 1px solid var(--au-edge) !important; color: var(--text-secondary) !important }
   }
@@ -442,24 +441,19 @@
       & .dy-compact-recipient { text-align: left; padding: 0 .22rem !important }
       & .dy-compact-recipient strong { letter-spacing: -.02em !important; font-weight: 600 !important }
       & .dy-compact-recipient span { font-size: .75rem !important; color: var(--text-muted) !important }
-      & .dy-command-console__action-stack {
+      & .au-chat-inline-tools {
         max-height: 38dvh;
         overflow-y: auto;
         overscroll-behavior: contain;
         padding: .6rem .45rem .2rem;
         border-top: 1px solid var(--au-edge);
       }
-      & .dy-command-console__meta { row-gap: .45rem !important }
-      & .dy-command-console__meta :is(.dy-command-console__action,.dy-command-console__clear) {
-        min-width: 2.55rem !important;
-        min-height: 2.55rem !important;
-      }
       & .dy-command-messages { padding-top: .8rem !important; scroll-padding-bottom: 1rem }
       & .dy-chat-user-text { font-size: .95rem !important }
       & .dy-chat-user-avatar { width: 1.8rem !important; height: 1.8rem !important }
       & .dy-work-timeline__heading { min-height: 2.6rem !important }
       & .dy-command-composer { padding-bottom: max(.9rem, env(safe-area-inset-bottom)) !important }
-      & .dy-command-composer__row { border-radius: 1.6rem !important; padding-block: .38rem !important }
+      & .dy-command-composer__row { border-radius: 1.6rem !important; padding-block: .22rem !important }
       & .dy-command-textarea { font-size: 1rem !important }
       & .dy-command-textarea::placeholder { font-size: .88rem !important }
       & .dy-command-send, & .dy-compact-talk { min-height: 2.35rem !important; min-width: 2.35rem !important }

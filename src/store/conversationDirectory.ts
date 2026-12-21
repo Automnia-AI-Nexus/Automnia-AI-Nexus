@@ -3,11 +3,10 @@ import { chatTitle, rosterKey, threadFor, type ChatThread } from './chatThreads'
 import { foldedText } from './chatArchive'
 import { statusFor } from './runMetrics'
 import { workRollup } from './workArchive'
-import { applyDiagnosticRedactions } from '../utils/diagnosticRedaction'
 import type { TeamChoice } from './teamChat'
 
 export type HistoryFilter = 'recent' | 'pinned' | 'unread' | 'archived'
-export type ThreadPatch = Pick<ChatThread, 'pinned' | 'archived' | 'customTitle' | 'lastRead'>
+export type ThreadPatch = Pick<ChatThread, 'pinned' | 'archived' | 'customTitle' | 'lastRead' | 'unreadAgentIds'>
 export type ConversationGroup = {
   id: string
   ids: string[]
@@ -27,7 +26,19 @@ export function timestampOrder(a: string, b: string) {
 }
 
 export function unread(thread: ChatThread) {
+  if (thread.unreadAgentIds) return thread.unreadAgentIds.length > 0
+  if (thread.status === 'running' || thread.status === 'queued') return false
   return !!thread.lastRead && timestampOrder(thread.lastRead, thread.updated) < 0
+}
+
+export function unreadAgents(threads: ChatThread[]) {
+  const result = new Set<string>()
+  for (const thread of threads) {
+    if (!thread.archived && unread(thread)) {
+      for (const id of thread.unreadAgentIds ?? thread.ids) result.add(id)
+    }
+  }
+  return result
 }
 
 export function byRecency(a: ChatThread, b: ChatThread) {
@@ -115,11 +126,13 @@ export function updateDirectoryEntry(input: {
   const ids = [...new Set([...(pending?.ids ?? previous?.ids ?? mission?.selectedAgents ?? []), row.agentId])]
   const id = threadFor(row)
   const latest = !previous || timestampOrder(row.timestamp, previous.updated) >= 0
-  const title = latest ? chatTitle(mission?.title || row.job?.name || row.prompt, previous?.title) : previous.title
-  const preview = !row.streaming && latest
-    ? applyDiagnosticRedactions(row.response.slice(0, 320)).replace(/[\s#*`]+/g, ' ').trim().slice(0, 140)
-    : previous?.preview
+  const title = previous?.generatedTitle || (latest ? chatTitle(mission?.title || row.job?.name || row.prompt, previous?.title) : previous.title)
   const updated = latest ? row.timestamp : previous.updated
+  // A stream can start in the foreground and finish elsewhere with the same
+  // timestamp. Track the actual authors of unseen completions, including teams.
+  const unseen = new Set(previous && unread(previous) ? previous.unreadAgentIds ?? previous.ids : [])
+  if (input.active) unseen.clear()
+  else if (!row.streaming && input.additional && statusFor(row) !== 'cancelled' && row.response.trim()) unseen.add(row.agentId)
   const members = Object.fromEntries(ids.map(key => [key, input.names.get(key) || previous?.members?.[key] || key]))
   const steps = input.additional && !row.streaming ? workRollup(row.activity || []).steps : 0
   const replies = (previous?.replies ?? 0) + Number(!row.streaming && input.additional)
@@ -130,7 +143,8 @@ export function updateDirectoryEntry(input: {
     members,
     title,
     updated,
-    preview,
+    preview: undefined,
+    unreadAgentIds: [...unseen],
     replies,
     steps: (previous?.steps ?? 0) + steps,
     source: latest ? row.job?.source ?? previous?.source : previous.source,

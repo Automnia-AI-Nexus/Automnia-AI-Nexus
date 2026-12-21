@@ -355,19 +355,13 @@ export class LightweightGatewayClient implements GatewayClientLike {
     this.ws = ws
     this.lastSeq = null
     this.clearSocketTimers()
-    this.handshakeTimer = setTimeout(() => {
-      if (generation !== this.socketGeneration || this.ws !== ws) return
-      this.options.onConnectError?.(new Error('gateway websocket handshake timed out'))
-      this.reconnectSocket(ws)
-    }, this.options.preauthHandshakeTimeoutMs || this.options.requestTimeoutMs)
-    this.handshakeTimer.unref?.()
+    this.armHandshakeTimeout(ws)
     ws.addEventListener('open', () => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
       this.sendConnect()
     })
     ws.addEventListener('message', (event: { data?: unknown }) => {
       if (generation !== this.socketGeneration || this.ws !== ws) return
-      this.lastFrameAt = Date.now()
       this.handleFrameData(event.data, ws)
     })
     ws.addEventListener('error', (event: unknown) => {
@@ -402,6 +396,17 @@ export class LightweightGatewayClient implements GatewayClientLike {
         this.scheduleReconnect(retryAfterMs)
       }
     })
+  }
+
+  private armHandshakeTimeout(ws: LightweightWebSocket) {
+    if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+    const generation = this.socketGeneration
+    this.handshakeTimer = setTimeout(() => {
+      if (generation !== this.socketGeneration || this.ws !== ws) return
+      this.options.onConnectError?.(new Error('gateway websocket handshake timed out'))
+      this.reconnectSocket(ws)
+    }, this.options.preauthHandshakeTimeoutMs || this.options.requestTimeoutMs)
+    this.handshakeTimer.unref?.()
   }
 
   private clearSocketTimers() {
@@ -443,7 +448,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
     this.heartbeatTimer = setInterval(() => {
       if (this.ws && Date.now() - this.lastFrameAt > silenceMs) this.reconnectSocket(this.ws)
-    }, Math.min(tickIntervalMs, 30_000))
+    }, Math.max(1000, Math.min(tickIntervalMs, 30_000)))
     this.heartbeatTimer.unref?.()
   }
 
@@ -461,6 +466,9 @@ export class LightweightGatewayClient implements GatewayClientLike {
 
   stop(): void {
     this.closed = true
+    this.retryAfterOnCloseMs = 0
+    this.reconnectAttempt = 0
+    this.lastReconnectWakeAt = null
     this.clearSocketTimers()
     this.socketGeneration += 1
     this.clearConnectRetryTimer()
@@ -527,7 +535,7 @@ export class LightweightGatewayClient implements GatewayClientLike {
   }
 
   private sendConnect() {
-    if (this.closed) return
+    if (this.closed || !this.ws) return
     const ws = this.ws
     this.request('connect', {
       minProtocol: this.options.minProtocol,
@@ -559,8 +567,14 @@ export class LightweightGatewayClient implements GatewayClientLike {
       if ((error as Error & { retryable?: boolean }).retryable && retryAfterMs > 0) {
         if (isRetryableGatewayStartupUnavailableError(error)) this.options.onConnectError?.(error as Error)
         if (this.connectRetryTimer) clearTimeout(this.connectRetryTimer)
+        // We already received a valid reply. The first handshake deadline
+        // must not expire during an explicit Gateway startup backoff.
+        if (this.handshakeTimer) clearTimeout(this.handshakeTimer)
+        this.handshakeTimer = null
         this.retryAfterOnCloseMs = retryAfterMs
         this.connectRetryTimer = setTimeout(() => {
+          if (this.closed || this.ws !== ws) return
+          this.armHandshakeTimeout(ws)
           this.connectRetryTimer = null
           this.retryAfterOnCloseMs = 0
           this.sendConnect()
@@ -587,6 +601,8 @@ export class LightweightGatewayClient implements GatewayClientLike {
       this.retireMalformedFrame(ws, 'Gateway sent an invalid protocol frame')
       return
     }
+    // Empty frames must not keep a half-open stream alive.
+    this.lastFrameAt = Date.now()
     if (frame.type === 'event') {
       this.handleEventFrame(frame)
       return

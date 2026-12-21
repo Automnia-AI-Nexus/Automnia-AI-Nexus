@@ -289,6 +289,11 @@ function startStaticServer() {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
       if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
+        if (requestPath === '/api/openclaw/chat-title') {
+          const { subject } = JSON.parse(await readRequestBody(request))
+          ;(agentTurnStreamStats.titles ??= []).push(subject)
+          return sendJson(response, 200, { title: subject === 'Review the launch budget' ? 'Check the launch budget' : '' })
+        }
         if (requestPath === '/api/openclaw/agent-turn/sessions/clear') return sendJson(response, 200, { ok: true })
         if (requestPath === '/api/missions/start') {
           agentTurnStreamStats.scheduled = JSON.parse(await readRequestBody(request)).party
@@ -912,10 +917,9 @@ async function inspectLayoutOnly(window, viewport) {
     "  const chat = document.querySelector('#nexus-workspace-chat [data-chat-panel=true]')",
     "  const chatRect = chat?.getBoundingClientRect()",
     "  const composerRect = textarea?.getBoundingClientRect()",
-    "  const title = chat?.querySelector('.dy-command-console__title'), connection = chat?.querySelector('.dy-chat-connection')",
-    "  const titleRange = document.createRange(); if (title) titleRange.selectNodeContents(title)",
-    "  const titleRect = title && titleRange.getBoundingClientRect(), connectionRect = connection?.getBoundingClientRect()",
-    "  const titleClear = Boolean(titleRect && connectionRect && (titleRect.right <= connectionRect.left + 1 || connectionRect.top >= titleRect.bottom - 1))",
+    "  const name = profiles[1]?.querySelector('.dy-chat-profile__name')?.getBoundingClientRect()",
+    "  const role = profiles[1]?.querySelector('.dy-chat-profile__role')?.getBoundingClientRect()",
+    "  const titleClear = Boolean(name && role && name.bottom <= role.top + 1 && !chat.querySelector('.dy-command-console__title'))",
     "  profiles[1]?.click(); await wait(120)",
     "  const selected = profiles[1]?.getAttribute('aria-pressed') === 'true'",
     "  if (textarea) { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(textarea, ''); textarea.dispatchEvent(new Event('input', { bubbles: true })); await wait(150) }",
@@ -1112,7 +1116,7 @@ async function inspectAgentFinalOnStalledStream(window, viewport) {
     '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
     "  const button = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent.trim() === label)",
     "  const message = document.querySelector('.dy-command-message[data-message-state=complete]')",
-    "  const trigger = document.querySelector('.dy-command-console__quick-links-row button[aria-haspopup=dialog]')",
+    "  const trigger = document.querySelector('.au-chat-actions button[aria-label=Bookmarks]')",
     "  const details = message?.querySelector('.dy-chat-response-details'); if (!message || !details || !trigger) return { ok: false, reason: 'missing response or bookmark controls' }",
     "  const hasResponseBookmark = () => Boolean(message.querySelector('button[aria-label^=Bookmark], button[aria-label^=\"Remove bookmark for\"]'))",
     "  details.open = false; const noBookmarkWhenClosed = !hasResponseBookmark(); details.querySelector('summary')?.click(); await wait(50); const noBookmarkWhenOpen = details.open && !hasResponseBookmark()",
@@ -1821,9 +1825,9 @@ async function inspectWorkspaceNavigation(window) {
     "      partyRect: rect(party),",
     "      registryRect: rect(registry),",
     "      consoleRect: rect(consolePane),",
-    "      chatTitleRect: rect(consolePane?.querySelector('.dy-command-console__title')),",
-    "      chatConnectionRect: rect(consolePane?.querySelector('.dy-chat-connection')),",
-    "      chatActionsRect: rect(consolePane?.querySelector('.dy-command-console__meta')),",
+    "      chatTitleRect: rect(consolePane?.querySelector('.dy-chat-profile__name')),",
+    "      chatRoleRect: rect(consolePane?.querySelector('.dy-chat-profile__role')),",
+    "      chatActionsRect: rect(consolePane?.querySelector('.au-history-tools')),",
     "    }",
     "  }",
     "  const inspectMonitorTabs = async () => {",
@@ -2822,8 +2826,8 @@ async function inspectViewport(viewport) {
     "  const rect = panel.getBoundingClientRect(); const survivesResize = panel.isConnected && rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1",
     "  const workspace = Boolean(panel.querySelector('.dui-project-folder-control__path') && panel.querySelector('select'))",
     "  const transparent = element => { const style = getComputedStyle(element); return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none' }",
-    "  const controls = Array.from(document.querySelectorAll('[data-chat-fullscreen=\"true\"] :is(.dy-chat-agent-picker, .dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger)'))",
-    "  const transparentControls = controls.length >= 4 && controls.every(transparent)",
+    "  const controls = Array.from(document.querySelectorAll('[data-chat-fullscreen=\"true\"] :is(.dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger)'))",
+    "  const transparentControls = controls.length >= 3 && controls.every(transparent)",
     "  const fields = Array.from(panel.querySelectorAll('button, select')); const neutralSurface = getComputedStyle(panel).backgroundColor === 'rgb(51, 54, 55)' && fields.every(transparent)",
     "  const surfaces = fields.filter(element => !transparent(element)).map(element => ({ tag: element.tagName, label: element.textContent.trim().slice(0, 60), background: getComputedStyle(element).background, shadow: getComputedStyle(element).boxShadow }))",
     '  return { ok: available && survivesResize && workspace && transparentControls && neutralSurface, available, survivesResize, workspace, transparentControls, neutralSurface, surfaces }',
@@ -2951,19 +2955,19 @@ async function inspectViewport(viewport) {
   const agentsNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-agents')
   const agentLayout = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')?.agentLayout
   const chatTitleRect = agentLayout?.chatTitleRect
-  const chatConnectionRect = agentLayout?.chatConnectionRect
-  const chatHeaderLabelsDoNotOverlap = Boolean(chatTitleRect && chatConnectionRect && (
-    chatTitleRect.right <= chatConnectionRect.left + 1
-      || chatConnectionRect.right <= chatTitleRect.left + 1
-      || chatTitleRect.bottom <= chatConnectionRect.top + 1
-      || chatConnectionRect.bottom <= chatTitleRect.top + 1
+  const chatRoleRect = agentLayout?.chatRoleRect
+  const chatHeaderLabelsDoNotOverlap = Boolean(chatTitleRect && chatRoleRect && (
+    chatTitleRect.right <= chatRoleRect.left + 1
+      || chatRoleRect.right <= chatTitleRect.left + 1
+      || chatTitleRect.bottom <= chatRoleRect.top + 1
+      || chatRoleRect.bottom <= chatTitleRect.top + 1
   ))
   const chatNavItem = workspaceNavigation.find((workspaceNavItem) => workspaceNavItem.id === 'nexus-nav-chat')
   const agentLayoutOk = Boolean(agentsNavItem?.registryOnly && chatNavItem?.commandConsole?.present)
   const commandConsoleOk = Boolean(chatNavItem?.commandConsole?.present)
     && chatNavItem.commandConsole.hasTextarea
     && chatHeaderLabelsDoNotOverlap
-    && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.left >= agentLayout?.chatTitleRect?.right - 1)
+    && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.right <= agentLayout?.chatTitleRect?.left + 1)
     && chatNavItem.commandConsole.textareaAriaLabel === 'Command console message'
     && ((chatNavItem.commandConsole.sendButtonPresent && chatNavItem.commandConsole.sendDisabledWhenEmpty)
       || (viewport.label === 'mobile' && chatNavItem.commandConsole.voiceWhenEmpty))

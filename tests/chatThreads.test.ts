@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cleanChatTitle, titlePrompt } from '../server/services/agents/chatTitle'
 import { chatThreadId, chatTitle, rosterKey, savedReply, threadFor } from '../src/store/chatThreads'
 import { commandConsoleSessionKey } from '../src/store/commandConsoleState'
 import type { AgentResponse } from '../src/types/nexus'
@@ -38,4 +39,15 @@ test('saved replies contain transcript data without tool payloads or runnable st
   const stored = savedReply({ ...response, activity: [], streaming: false, queuePosition: 2, progressLines: ['private'], sessionKey: 'key' })
   assert.equal(stored.response, 'Done')
   for (const key of ['activity', 'queuePosition', 'streaming', 'progressLines', 'sessionKey']) assert.equal(key in stored, false)
+})
+
+test('model titles are short, single-line display text and include only a bounded subject', () => {
+  assert.equal(cleanChatTitle('Title: “Launch plan review”'), 'Launch plan review')
+  assert.equal(cleanChatTitle('反映新的项目计划'), '反映新的项目计划')
+  for (const text of ['Title\nSecond line', 'https://example.com', 'a'.repeat(61), '<b>html</b>', '']) {
+    assert.equal(cleanChatTitle(text), '')
+  }
+  const request = titlePrompt(chatTitle('Please fix api_key=private-test-value and ' + 'text '.repeat(500)))
+  assert.doesNotMatch(request, /private-test-value/)
+  assert.ok(request.length < 300)
 })

@@ -1,3 +1,5 @@
+import { LinkSimpleIcon } from '@phosphor-icons/react/dist/csr/LinkSimple'
+import { unreadAgents } from '../../store/conversationDirectory'
 import { ConversationDialog, type HistoryDialog, type RunHistoryCommand } from './ConversationActions'
 import { measuredRuntime } from '../../store/runMetrics'
 import { removeChatActivity } from '../../store/chatActivityHistory'
@@ -108,7 +110,7 @@ import {
 import { encodeSpeechWav, prepareAudioForSpeechRecognition } from '../../speech/audioProcessing'
 import { openMicrophoneSettings } from '../../speech/microphonePermissions'
 import { monitorVoiceActivity } from '../../speech/voiceActivity'
-import { Badge, Button, IconButton, StatusChip } from '../ui'
+import { Badge, Button, IconButton } from '../ui'
 import type { BadgeTone } from '../ui'
 import { ProjectFolderControl } from '../workspace/ProjectFolderControl'
 import { ChatModelMenu } from './ChatModelMenu'
@@ -1324,7 +1326,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const teamKey = JSON.stringify(armedTargets.map(a => a.id))
   const chatHistory = useChatHistory(
     account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '',
-    armedTargets.map(a => a.id), responses, !!isActive,
+    armedTargets.map(a => a.id), responses, !!isActive && followingLatest && !historySearchOpen,
   )
   const { active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, choice: savedChoice } = chatHistory
   const [historyDialog, setHistoryDialog] = useState<HistoryDialog>()
@@ -2052,8 +2054,16 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     const target = event.target
     if (!(target instanceof Element)) return
 
-    // The message history already handles its own wheel input.
-    if (target.closest('.dy-command-messages')) return
+    // Scrolling an independent panel must not move the transcript behind it.
+    if (target.closest('.dy-command-messages,.au-history') || !event.currentTarget.contains(target)) return
+    const rail = target.closest<HTMLElement>('.dy-chat-profiles')
+    if (rail) {
+      if (!event.ctrlKey && !event.shiftKey && !event.deltaX && rail.scrollWidth > rail.clientWidth) {
+        event.preventDefault()
+        rail.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+      }
+      return
+    }
 
     // A long composer or an open menu may have its own scroll range. Let it
     // consume wheel input while it can move in the requested direction.
@@ -2961,6 +2971,108 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     recording: 'Stop recording and transcribe',
     processing: 'Cancel transcription',
   }[voicePhase]
+  const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
+  const agentPicker = (
+    <select
+      id="agent-chat-target-picker"
+      className="dy-chat-agent-picker"
+      aria-label="Select an agent or party for this chat"
+      value={chatAgentSelectionValue}
+      onChange={(event) => {
+        closeHistorySearch()
+        if (event.currentTarget.value === '__party__') clearSelectedAgents()
+        else if (event.currentTarget.value !== '__multiple__') selectAgent(event.currentTarget.value)
+        if (compactChat) setCompactPanel(null)
+      }}
+    >
+      {selectedTargets.length > 1 && <option value="__multiple__" disabled>Multiple agents selected</option>}
+      <option value="__party__">Active party ({partyTargetIds.length})</option>
+      {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+    </select>
+  )
+  const chatActions = <>
+    <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
+      partySize={partyTargetIds.length} useParty={clearSelectedAgents}
+      viewTeam={(ids, missionId) => {
+        closeHistorySearch()
+        openThread(ids, 'mission:' + missionId)
+        ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+        setCompactPanel(null)
+      }}
+      change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
+    <IconButton
+      onClick={() => setChannelsOpen(true)}
+      className="dy-command-console__action"
+      aria-label="Open channel activity"
+      title="Channel activity · Telegram and other channels"
+      aria-haspopup="dialog"
+      variant="quiet"
+      size="compact"
+      icon={<PaperPlaneTiltIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+    <IconButton
+      onClick={() => { if (chatSettingsAgent) openAgentEditor(chatSettingsAgent.id) }}
+      data-agent-editor-trigger="true"
+      className="dy-command-console__action dy-command-console__agent-settings"
+      title={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
+      aria-label={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
+      disabled={!chatSettingsAgent}
+      variant="quiet"
+      size="compact"
+      icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+    <Bookmarks iconOnly />
+    <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
+      variant="quiet" size="compact" onClick={onToggleQuickLinks}
+      aria-haspopup="dialog" aria-expanded={quickLinksOpen}
+      aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
+      aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
+      icon={<LinkSimpleIcon aria-hidden="true" />} />
+    <IconButton
+      onClick={() => {
+        if (chatHistory.selected) handleHistoryCommand(chatHistory.selected, 'delete')
+      }}
+      disabled={!chatHistory.selected || threadResponses.some(row => row.streaming)}
+      className="dy-command-console__clear"
+      title={threadResponses.some(row => row.streaming) ? 'Stop this run before deleting the chat' : 'Delete this chat'}
+      aria-label="Delete this chat"
+      variant="quiet"
+      size="compact"
+      icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+    <IconButton
+      disabled={!threadResponses.length}
+      id="agent-chat-history-search-trigger"
+      onClick={toggleHistorySearch}
+      className="dy-command-console__action"
+      title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
+      aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+      aria-keyshortcuts="Control+F Meta+F"
+      aria-controls="agent-chat-history-search"
+      aria-expanded={historySearchOpen}
+      data-active={historySearchOpen ? 'true' : 'false'}
+      variant="quiet"
+      size="compact"
+      icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+    <IconButton
+      onClick={() => {
+        if (!isFullScreen) {
+          fullScreenReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        }
+        setCompactPanel(null)
+        setIsFullScreen((current) => !current)
+      }}
+      className="dy-command-console__action dy-command-console__fullscreen"
+      title={isFullScreen ? 'Exit full-screen chat (Escape)' : 'Open full-screen chat'}
+      aria-label={isFullScreen ? 'Exit full-screen chat' : 'Open full-screen chat'}
+      aria-pressed={isFullScreen}
+      variant="quiet"
+      size="compact"
+      icon={isFullScreen ? <CornersInIcon className="dy-phosphor" aria-hidden="true" /> : <CornersOutIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+  </>
+  const inlineTools = compactChat && compactPanel === 'tools'
   const consolePanel = (
     <section
       ref={consoleRootRef}
@@ -3005,12 +3117,11 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       }}
     >
       <div className="dy-command-console__fullscreen-main flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
-      <div className="dy-command-console__header relative shrink-0 overflow-hidden">
+      {compactChat && <div className="dy-command-console__header relative shrink-0 overflow-hidden">
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px" />
         <div className="dy-command-console__header-inner">
           <div className="dy-command-console__title-row min-w-0">
-            {compactChat && isFullScreen && <button type="button" aria-label="Exit full-screen chat" onClick={() => setIsFullScreen(false)}>
+            {isFullScreen && <button type="button" aria-label="Exit full-screen chat" onClick={() => setIsFullScreen(false)}>
               <CaretLeftIcon size={21} weight="bold" />
             </button>}
             {onOpenNavigation && !isFullScreen && <IconButton
@@ -3025,172 +3136,44 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               icon={<ListIcon size={22} aria-hidden="true" />}
             />}
             <GatewayStartupIndicator active={gatewayStarting} inline />
-            {compactChat && <>
-              <button type="button" className="dy-compact-recipient" aria-expanded={compactPanel === 'agents'}
-                aria-controls="chat-agent-profiles" onClick={event => toggleCompactPanel('agents', event.currentTarget)}>
-                <strong>{mobileTitle}</strong>
-                <span title={streamTitle}>
-                  <i data-state={clawTalkStreamHealth.state} />
-                  {clawTalkStreamHealth.state === 'live' && composerModelAgent ? activeModelLabel : streamLabel[clawTalkStreamHealth.state]}
-                </span>
-              </button>
-              <button type="button" className="au-history-phone" aria-label="Open chat history" aria-haspopup="dialog"
-                onClick={() => { setCompactPanel(null); window.dispatchEvent(new Event('automnia:open-chat-history')) }}>
-                <ClockCounterClockwiseIcon size={22} weight="bold"/>
-              </button>
-              <button type="button" aria-label="Compose message" title="Compose message" onClick={openComposer}><NotePencilIcon size={21} weight="bold" /></button>
-              <button type="button" aria-label="Chat options" title="Chat options" aria-controls="chat-tools" aria-expanded={compactPanel === 'tools'}
-                onClick={event => toggleCompactPanel('tools', event.currentTarget)}><DotsThreeIcon size={25} weight="bold" /></button>
-            </>}
-            <span className="dy-command-console__mark" aria-hidden="true">
-              <svg
-                className="dy-command-console__mark-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="3.5" y="4" width="17" height="16" rx="3" />
-                <path d="m7.5 9 3 3-3 3" />
-                <path d="M13.5 15h4" />
-              </svg>
-            </span>
-            <div className="dy-chat-title-line min-w-0">
-              <h2 className="dy-command-console__title">
-                Agent Chat
-              </h2>
-              <div className="dy-chat-connection">
-              <StatusChip
-                label="Live"
-                value={streamLabel[clawTalkStreamHealth.state]}
-                state={clawTalkStreamHealth.state}
-                tone={clawTalkStreamHealth.state === 'live' ? 'success' : clawTalkStreamHealth.state === 'offline' ? 'error' : 'warning'}
-                className="dy-command-console__live"
-                data-stream-state={clawTalkStreamHealth.state}
-                title={streamTitle}
-                live
-                showDot
-                aria-label={`ClawTalk console stream ${streamLabel[clawTalkStreamHealth.state].toLowerCase()}. ${clawTalkStreamHealth.detail}`}
-              />
-              </div>
-            </div>
+            <button type="button" className="dy-compact-recipient" aria-expanded={compactPanel === 'agents'}
+              aria-controls="chat-agent-profiles" onClick={event => toggleCompactPanel('agents', event.currentTarget)}>
+              <strong>{mobileTitle}</strong>
+              <span title={streamTitle}>
+                <i data-state={clawTalkStreamHealth.state} />
+                {clawTalkStreamHealth.state === 'live' && composerModelAgent ? activeModelLabel : streamLabel[clawTalkStreamHealth.state]}
+              </span>
+            </button>
+            <button type="button" className="au-history-phone" aria-label="Open chat history" aria-haspopup="dialog"
+              onClick={() => { setCompactPanel(null); window.dispatchEvent(new Event('automnia:open-chat-history')) }}>
+              <ClockCounterClockwiseIcon size={22} weight="bold"/>
+            </button>
+            <button type="button" aria-label="Compose message" title="Compose message" onClick={openComposer}><NotePencilIcon size={21} weight="bold" /></button>
+            <button type="button" aria-label="Chat options" title="Chat options" aria-controls="chat-tools" aria-expanded={compactPanel === 'tools'}
+              onClick={event => toggleCompactPanel('tools', event.currentTarget)}><DotsThreeIcon size={25} weight="bold" /></button>
           </div>
-          <div id="chat-tools" className="dy-command-console__action-stack">
-            <div className="dy-command-console__meta" role="group" aria-label="Conversation actions">
-              <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
-                partySize={partyTargetIds.length} useParty={clearSelectedAgents}
-                viewTeam={(ids, missionId) => {
-                  closeHistorySearch()
-                  openThread(ids, 'mission:' + missionId)
-                  ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
-                  setCompactPanel(null)
-                }}
-                change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
-              <select
-                id="agent-chat-target-picker"
-                className="dy-chat-agent-picker"
-                aria-label="Select an agent or party for this chat"
-                value={chatAgentSelectionValue}
-                onChange={(event) => {
-                  if (event.currentTarget.value === '__party__') clearSelectedAgents()
-                  else if (event.currentTarget.value !== '__multiple__') selectAgent(event.currentTarget.value)
-                  if (compactChat) setCompactPanel(null)
-                }}
-              >
-                {selectedTargets.length > 1 && <option value="__multiple__" disabled>Multiple agents selected</option>}
-                <option value="__party__">Active party ({partyTargetIds.length})</option>
-                {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-              </select>
-              <IconButton
-                onClick={() => setChannelsOpen(true)}
-                className="dy-command-console__action"
-                aria-label="Open channel activity"
-                title="Channel activity · Telegram and other channels"
-                aria-haspopup="dialog"
-                variant="quiet"
-                size="compact"
-                icon={<PaperPlaneTiltIcon className="dy-phosphor" aria-hidden="true" />}
-              />
-              <IconButton
-                onClick={() => { if (chatSettingsAgent) openAgentEditor(chatSettingsAgent.id) }}
-                data-agent-editor-trigger="true"
-                className="dy-command-console__action dy-command-console__agent-settings"
-                title={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
-                aria-label={chatSettingsAgent ? `Edit ${chatSettingsAgent.name} settings` : 'Select one agent to edit its settings'}
-                disabled={!chatSettingsAgent}
-                variant="quiet"
-                size="compact"
-                icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
-              />
-              <IconButton
-                onClick={() => {
-                  if (chatHistory.selected) handleHistoryCommand(chatHistory.selected, 'delete')
-                }}
-                disabled={!chatHistory.selected || threadResponses.some(row => row.streaming)}
-                className="dy-command-console__clear"
-                title={threadResponses.some(row => row.streaming) ? 'Stop this run before deleting the chat' : 'Delete this chat'}
-                aria-label="Delete this chat"
-                variant="quiet"
-                size="compact"
-                icon={<TrashIcon className="dy-phosphor" aria-hidden="true" />}
-              />
-              {threadResponses.length > 0 && (
-                <IconButton
-                  id="agent-chat-history-search-trigger"
-                  onClick={toggleHistorySearch}
-                  className="dy-command-console__action"
-                  title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
-                  aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
-                  aria-keyshortcuts="Control+F Meta+F"
-                  aria-controls="agent-chat-history-search"
-                  aria-expanded={historySearchOpen}
-                  data-active={historySearchOpen ? 'true' : 'false'}
-                  variant="quiet"
-                  size="compact"
-                  icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
-                />
-              )}
-              <IconButton
-                onClick={() => {
-                  if (!isFullScreen) {
-                    fullScreenReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-                  }
-                  setCompactPanel(null)
-                  setIsFullScreen((current) => !current)
-                }}
-                className="dy-command-console__action dy-command-console__fullscreen"
-                title={isFullScreen ? 'Exit full-screen chat (Escape)' : 'Open full-screen chat'}
-                aria-label={isFullScreen ? 'Exit full-screen chat' : 'Open full-screen chat'}
-                aria-pressed={isFullScreen}
-                variant="quiet"
-                size="compact"
-                icon={isFullScreen ? <CornersInIcon className="dy-phosphor" aria-hidden="true" /> : <CornersOutIcon className="dy-phosphor" aria-hidden="true" />}
-              />
-            </div>
-            <div className="dy-command-console__quick-links-row gap-2">
-              <Bookmarks className="dy-command-console__quick-links-button" />
-              <Button
-                id="agent-chat-quick-links-trigger"
-                data-quick-links-root
-                variant="quiet"
-                size="compact"
-                className="dy-command-console__quick-links-button"
-                onClick={onToggleQuickLinks}
-                aria-haspopup="dialog"
-                aria-expanded={quickLinksOpen}
-                aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
-                aria-keyshortcuts="Control+k Meta+k"
-                title="Quick Links (Ctrl/⌘ K)"
-              >
-                Quick Links
-              </Button>
-            </div>
-          </div>
+          {inlineTools && <div id="chat-tools" className="au-chat-inline-tools">
+            <div className="au-chat-actions">{chatActions}</div>
+            {agentPicker}
+          </div>}
         </div>
-      </div>
-
+      </div>}
+      <div className="au-chat-body">
+        <ChatSidebar agents={agents} history={chatHistory} visible={!!isActive}
+          actions={inlineTools ? null : chatActions} picker={inlineTools ? null : agentPicker}
+          onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
+          currentIds={armedTargets.map(a => a.id)} responses={responses}
+          onOpen={(ids, thread) => {
+            closeHistorySearch()
+            ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+            openThread(ids, thread?.id)
+            setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
+            setMessageActionError('')
+            setUploadError('')
+            setCompactPanel(null)
+            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
+          }} />
+        <div className="au-chat-page">
       <nav id="chat-agent-profiles" className="dy-chat-profiles" aria-label="Choose a conversation">
         <button
           type="button"
@@ -3204,15 +3187,18 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
           onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
           onDragStart={(event) => event.preventDefault()}
-          onClick={() => { clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
+          onClick={() => { closeHistorySearch(); clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
         >
           <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
             <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
             {profileVoiceTarget?.kind === 'party' && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
           </span>
           <span className="dy-chat-profile__name">Party</span>
+          <span className="dy-chat-profile__role">{partyTargetIds.length ? partyTargetIds.length + ' active' : 'No agents'}</span>
         </button>
         {agents.map((agent) => {
+          const hasUnread = unreadByAgent.has(agent.id)
+          const role = agent.role?.trim() || agent.className?.trim() || 'Agent'
           const selected = selectedTargets.length === 1 && selectedTargets[0].id === agent.id
           const busy = busyAgentIds.includes(agent.id) || activeResponseByAgent.has(agent.id)
           const portraitSrc = portraitSrcForAgent(agent)
@@ -3222,16 +3208,17 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               type="button"
               key={agent.id}
               className="dy-chat-profile"
+              data-unread={hasUnread}
               aria-pressed={selected}
-              aria-label={`Chat with ${agent.name}${busy ? ', working' : ''}. Press and hold to speak to this agent.`}
-              title={`${agent.name}${busy ? ' · Working' : ''} · Press and hold to speak`}
+              aria-label={`Chat with ${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ', working' : ''}. Press and hold to speak to this agent.`}
+              title={`${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ' · Working' : ''} · Press and hold to speak`}
               data-voice-phase={profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) ? voicePhase : 'idle'}
               onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'agent', agentIds: [agent.id] })}
               onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
               onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
               onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
               onDragStart={(event) => event.preventDefault()}
-              onClick={() => { selectAgent(agent.id); setCompactPanel(null) }}
+              onClick={() => { closeHistorySearch(); selectAgent(agent.id); setCompactPanel(null) }}
             >
               <span className="dy-chat-profile__avatar" aria-hidden="true">
                 {portraitSrc && !portraitFailed
@@ -3241,9 +3228,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
               </span>
               <span className="dy-chat-profile__name">{agent.name}</span>
+              <span className="dy-chat-profile__role">{role}</span>
             </button>
           )
         })}
+        {!compactChat && clawTalkStreamHealth.state !== 'live' &&
+          <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
       </nav>
 
       {/* Target bar */}
@@ -3515,22 +3505,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         </div>
       )}
 
-      {/* Messages area */}
-      <div className="au-chat-body">
-        <ChatSidebar agents={agents} history={chatHistory} visible={!!isActive}
-          onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
-          currentIds={armedTargets.map(a => a.id)} responses={responses}
-          onOpen={(ids, thread) => {
-            closeHistorySearch()
-            ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
-            openThread(ids, thread?.id)
-            setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
-            setMessageActionError('')
-            setUploadError('')
-            setCompactPanel(null)
-            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
-          }} />
-        <div className="au-chat-page">
+      <div className="au-chat-reading">
           {historyNotice && <div className="au-history-notice" role="status">
             <span>{historyNotice.text}</span>
             {historyNotice.undoId && <Button size="compact" variant="quiet" onClick={() => {
@@ -3864,6 +3839,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           </div>
         </div>
       </div>
+        </div>
         </div>
       </div>
       </div>

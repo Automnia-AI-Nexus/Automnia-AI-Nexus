@@ -46,6 +46,7 @@ import { ConsoleRunSnapshots } from './services/agents/consoleRunSnapshots'
 import { registerClawTalkConsoleRoutes } from './routes/clawTalkConsoleRoutes'
 import { registerChannelDeliveryRoutes } from './routes/channelDeliveryRoutes'
 import { registerDiagnosticsRoutes } from './routes/diagnosticsRoutes'
+import { createChatTitleService } from './services/agents/chatTitle'
 import { registerAgentTurnRoutes } from './routes/agentTurnRoutes'
 import { registerToolApprovalRoutes, ToolAccessPolicyConflictError, type ExecAccess } from './routes/toolApprovalRoutes'
 import { agentAutomation, agentBrowserProfile, ensureAutomationRuntime, type BrowserConfig } from './services/agents/agentAutomation'
@@ -6640,17 +6641,21 @@ async function streamOpenAiCompatibleCompletion(params: {
   messages: ProviderConversationMessage[]
   thinking: ThinkingLevel
   signal: AbortSignal
+  extraHeaders?: Record<string, string>
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   const body: Record<string, unknown> = {
     model: params.model,
     messages: toOpenAiCompatibleMessages(params.provider, params.messages),
     stream: true,
+    ...(params.maxTokens && { max_tokens: params.maxTokens }),
   }
   Object.assign(body, openAiCompatibleThinkingPatch(params.provider, params.model, params.thinking))
   const upstream = await fetch(params.endpoint, {
     method: 'POST',
     headers: {
+      ...params.extraHeaders,
       Authorization: `Bearer ${params.apiKey}`,
       'Content-Type': 'application/json',
     },
@@ -6671,6 +6676,7 @@ async function streamOpenAiResponsesCompletion(params: {
   messages: ProviderConversationMessage[]
   thinking: ThinkingLevel
   signal: AbortSignal
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   const body: Record<string, unknown> = {
@@ -6678,6 +6684,7 @@ async function streamOpenAiResponsesCompletion(params: {
     input: toOpenAiResponsesInput(params.messages),
     stream: true,
     store: false,
+    ...(params.maxTokens && { max_output_tokens: params.maxTokens }),
   }
   Object.assign(body, openAiResponsesReasoningPatch(params.model, params.thinking))
   const upstream = await fetch(params.endpoint, {
@@ -6819,6 +6826,7 @@ async function streamOpenAICodexResponsesCompletion(params: {
   thinking: ThinkingLevel
   sessionId: string
   signal: AbortSignal
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   const providerPath = openClawDistModulePathByPrefix('openai-chatgpt-responses-')
@@ -6839,6 +6847,7 @@ async function streamOpenAICodexResponsesCompletion(params: {
     reasoningEffort: openAICodexReasoningEffort(params.thinking),
     reasoningSummary: 'auto',
     textVerbosity: 'low',
+    ...(params.maxTokens && { maxTokens: params.maxTokens }),
   })
 
   let reply = ''
@@ -6870,11 +6879,12 @@ async function streamAnthropicMessage(params: {
   messages: ProviderConversationMessage[]
   thinking: ThinkingLevel
   signal: AbortSignal
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   const body = {
     model: params.model,
-    max_tokens: anthropicMaxTokens(params.thinking),
+    max_tokens: params.maxTokens ?? anthropicMaxTokens(params.thinking),
     messages: toAnthropicMessages(params.messages),
     stream: true,
     ...anthropicReasoningPatch(params.model, params.thinking),
@@ -6908,6 +6918,7 @@ async function streamGeminiContent(params: {
   messages: ProviderConversationMessage[]
   thinking: ThinkingLevel
   signal: AbortSignal
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   const modelPath = params.model.startsWith('models/') ? params.model : `models/${params.model}`
@@ -6915,9 +6926,10 @@ async function streamGeminiContent(params: {
   const body: Record<string, unknown> = {
     contents: toGeminiContents(params.messages),
   }
-  if (thinkingConfig) {
+  if (thinkingConfig || params.maxTokens) {
     body.generationConfig = {
       thinkingConfig,
+      ...(params.maxTokens && { maxOutputTokens: params.maxTokens }),
     }
   }
   const query = new URLSearchParams({ alt: 'sse' })
@@ -7138,6 +7150,7 @@ async function streamGoogleVertexContent(params: {
   messages: ProviderConversationMessage[]
   thinking: ThinkingLevel
   signal: AbortSignal
+  maxTokens?: number
   emit: StreamEmitter
 }) {
   if (params.auth.type !== 'oauth') throw new Error('Google Vertex streaming requires gcloud or a Google access token.')
@@ -7160,9 +7173,10 @@ async function streamGoogleVertexContent(params: {
   const body: Record<string, unknown> = {
     contents: toGeminiContents(params.messages),
   }
-  if (thinkingConfig) {
+  if (thinkingConfig || params.maxTokens) {
     body.generationConfig = {
       thinkingConfig,
+      ...(params.maxTokens && { maxOutputTokens: params.maxTokens }),
     }
   }
 
@@ -18813,7 +18827,8 @@ function normalizeRecruitAutoForgeFiles(parsed: Record<string, unknown>, expecte
   return expected.map((file) => fileMap.get(file.toLowerCase())!)
 }
 
-async function generateRecruitAutoForgeMarkdown(input: {
+async function generateProviderText(input: {
+  maxTokens?: number
   modelId: string
   prompt: string
   signal: AbortSignal
@@ -18861,7 +18876,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
 
   const messages: ProviderConversationMessage[] = [{ role: 'user', content: input.prompt }]
   const emit: StreamEmitter = () => undefined
-  const thinking: ThinkingLevel = 'minimal'
+  const thinking: ThinkingLevel = input.maxTokens ? 'off' : 'minimal'
   const effectiveKind: StreamingProviderKind = provider === 'openai' && requestAuth.type === 'oauth'
     ? 'openai-codex-responses'
     : providerConfig.kind
@@ -18875,6 +18890,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
       apiKey: requestAuth.value,
       messages,
       thinking,
+      maxTokens: input.maxTokens,
       signal: input.signal,
       emit,
     })
@@ -18889,6 +18905,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
       apiKey: requestAuth.value,
       messages,
       thinking,
+      maxTokens: input.maxTokens,
       signal: input.signal,
       emit,
     })
@@ -18902,6 +18919,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
       messages,
       thinking,
       sessionId: randomUUID(),
+      maxTokens: input.maxTokens,
       signal: input.signal,
       emit,
     })
@@ -18913,6 +18931,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
       auth: requestAuth,
       messages,
       thinking,
+      maxTokens: input.maxTokens,
       signal: input.signal,
       emit,
     })
@@ -18924,6 +18943,7 @@ async function generateRecruitAutoForgeMarkdown(input: {
       auth: requestAuth,
       messages,
       thinking,
+      maxTokens: input.maxTokens,
       signal: input.signal,
       emit,
     })
@@ -18934,24 +18954,15 @@ async function generateRecruitAutoForgeMarkdown(input: {
     auth: requestAuth,
     messages,
     thinking,
+    maxTokens: input.maxTokens,
     signal: input.signal,
     emit,
   })
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+function generateRecruitAutoForgeMarkdown(input: { modelId: string; prompt: string; signal: AbortSignal }) {
+  return generateProviderText(input)
+}
 
 export type PartyManagementRoutesContext = {
   CANONICAL_DOCTRINE_ONLY: typeof CANONICAL_DOCTRINE_ONLY
@@ -19546,6 +19557,28 @@ registerToolApprovalRoutes(app, {
 })
 
 registerAgentTurnRoutes(app, {
+  generateChatTitle: createChatTitleService({
+    primary: async id => {
+      // Read the active selection without invoking any agent repair or sync.
+      const config = await readOpenclawConfig()
+      const target = config.agents?.list?.find(entry => entry.id === id)
+      return target && (target.model?.primary || config.agents?.defaults?.model?.primary)
+    },
+    routingPending: () => !!billingRouteSyncLoop || billingRouteGatewayConfirmationPending,
+    blocked: model => !!modelSelectionBlocked(model),
+    hosted: isAutomniaOpenClawModel,
+    hostedOnly: () => effectiveHostedUsagePriority() === 'automnia_only',
+    credentials: () => licenseService.getActiveRelayCredentials(),
+    hasCredits: () => Number(licenseService.getStatus().creditBalance) > 0,
+    redact: redactHiddenReasoningAndSecrets,
+    providerText: generateProviderText,
+    hostedText: ({ modelId, prompt, signal, maxTokens }, hosted) => streamOpenAiCompatibleCompletion({
+      ...splitModelId(modelId), endpoint: configuredAutomniaCloudBaseUrl() + '/v1/chat/completions',
+      apiKey: hosted.licenseKey,
+      extraHeaders: { 'X-Automnia-Email': hosted.email, 'X-Automnia-License-Key': hosted.licenseKey },
+      messages: [{ role: 'user', content: prompt }], thinking: 'off', signal, maxTokens, emit: () => undefined,
+    }),
+  }),
   clearConsoleRecovery(agentId) {
     consoleRunSnapshots.clear(agentId)
     agentJobConsole.clear(agentId)

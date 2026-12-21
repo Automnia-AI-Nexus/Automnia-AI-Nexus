@@ -28,22 +28,9 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       & i[data-state="offline"] { background: #fa928b; }
     }
   }
-  &:not([data-compact-panel="tools"]) .dy-command-console__action-stack,
   &:not([data-compact-panel="agents"]) .dy-chat-profiles,
   &:not([data-compact-panel="agents"]) .dy-command-target-bar:not(:has(.dy-command-busy, .dy-command-target-queue, [data-lane-diagnostic])) {
     display: none !important;
-  }
-  & .dy-command-console__quick-links-row { grid-area: 3 / 1 !important; justify-self: start; }
-  & .dy-command-console__meta {
-    grid-area: 2 / 1 !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
-    height: auto !important;
-    gap: .3rem !important;
-  }
-  & .dy-command-console__meta #agent-chat-target-picker {
-    flex: 1 0 min(10rem, 100%) !important;
-    min-width: min(10rem, 100%) !important;
   }
   & .dy-command-messages { padding-block: .65rem !important; scrollbar-width: thin; }
   & .dy-command-composer { padding: .34rem 0 max(.6rem, env(safe-area-inset-bottom)) !important; }
