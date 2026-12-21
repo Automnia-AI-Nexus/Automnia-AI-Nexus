@@ -1,4 +1,7 @@
 /* Studio Edition */
+.scroll-reveal{opacity:0;transform:translate3d(0,14px,0);transition:opacity .55s ease var(--reveal-delay,0ms),transform .55s cubic-bezier(.2,.7,.2,1) var(--reveal-delay,0ms)}
+.scroll-reveal.is-revealed{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.scroll-reveal{opacity:1;transform:none;transition:none}}
 :root {--sea:#9debd6;--hair:#e2f9ff20;--paper:#c0cbcd;--edge:clamp(15px,1.5vw,23px)}
 body:has(.registry-view){background:#0d1012}
 body:has(.registry-view) .mast{background:#0a0e10dc;backdrop-filter:blur(24px);border-bottom:1px solid #dbfff317}
