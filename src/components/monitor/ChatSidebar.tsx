@@ -7,6 +7,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { agentPortraitSrc } from '../../utils/portrait'
+import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
 import { rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
 import { Popover } from '@base-ui/react/popover'
@@ -136,7 +137,12 @@ function HistoryGroup({ group, active, working, open, searching, now, onAction }
     return items
   }, [active, limit, rows])
   const live = rows.some(thread => working.has(thread.id))
-  const label = [...members.map(a => a.name), ...missing.map(id => id + ' (unavailable)')].join(', ')
+  const agent = ids.length === 1 ? members[0] : undefined
+  const modelId = agent?.effectiveModel?.primary || agent?.model?.primary
+  const model = modelId ? describeAgentModel(modelId).modelLabel : 'Default'
+  const title = agent?.role?.trim() || agent?.className?.trim()
+  const label = agent ? [name, title, modelId ? model : 'Default model'].filter(Boolean).join(' · ')
+    : [...members.map(a => a.name), ...missing.map(id => id + ' (unavailable)')].join(', ')
   return <section className="au-history-group">
     <div className="au-history-heading">
       <button type="button" aria-expanded={rows.length ? expanded : undefined}
@@ -145,7 +151,13 @@ function HistoryGroup({ group, active, working, open, searching, now, onAction }
           {members.slice(0, 2).map(agent => <Portrait key={agent.id} agent={agent}/>)}
           {!members.length && <span className="au-history-face" aria-hidden="true">{name[0]}</span>}
         </span>
-        <span className="au-history-text">{name}</span>
+        {agent ? <span className="au-history-text au-history-identity">
+          <span className="au-history-name-line">
+            <span>{name}</span>
+            <span className="au-history-model">{model}</span>
+          </span>
+          {title && <span className="au-history-role">{title}</span>}
+        </span> : <span className="au-history-text">{name}</span>}
         {live && !expanded && <span className="au-history-dot" role="img" aria-label="Working"/>}
         {!!rows.length && <CaretRightIcon size={12} className="au-history-caret" aria-hidden="true"/>}
       </button>
