@@ -128,7 +128,7 @@ const HELP_TOPICS: HelpTopic[] = [
   {
     icon: 'console',
     title: 'Run Automnia end to end',
-    question: 'Explain how to run Automnia from a fresh checkout and packaged desktop app. Map authoritative docs, Help indexing, exact UI navigation, safe local/OpenClaw/Google Cloud paths, troubleshooting, verification, and how a configured primary agent can lead later setup.',
+    question: 'Explain how to run Automnia from a fresh checkout and packaged desktop app. Map authoritative docs, Help indexing, exact UI navigation, safe local/Automnia/Google Cloud paths, troubleshooting, verification, and how a configured primary agent can lead later setup.',
   },
 ]
 

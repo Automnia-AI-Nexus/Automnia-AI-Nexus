@@ -280,7 +280,7 @@ export function NexusShell() {
     }
   }, [gatewayMigration])
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
-    || 'OpenClaw is applying startup migrations.'
+    || 'Automnia is applying startup migrations.'
   const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
   const gatewayStarting = !gatewayOnline && !gatewayRecovering && gateway?.state === 'starting'
   const showGatewayStartup = !runtimeError && !gatewayOnline && Boolean(gatewayStarting || gatewayRecovering || gatewayMigration)

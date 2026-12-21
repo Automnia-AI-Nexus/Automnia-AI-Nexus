@@ -86,7 +86,7 @@ export class MDSValidator {
           severity: 'warning',
           code: 'missing_filesystem',
           agentId: agent.id,
-          message: `${agent.name} has no explicit filesystem tool flag; OpenClaw runtime preflight will verify workspace access at turn time.`,
+          message: `${agent.name} has no explicit filesystem tool flag; Automnia runtime preflight will verify workspace access at turn time.`,
         })
       }
 

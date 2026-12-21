@@ -44,8 +44,8 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
     detail: 'The Control Center connection failed before it confirmed the result. Check the conversation and Agent Activity before retrying; the run may still be active.',
   },
   runtime_unavailable: {
-    label: 'Check OpenClaw runtime',
-    detail: 'OpenClaw is unavailable. Check its installation and Gateway status before starting another turn.',
+    label: 'Check Automnia runtime',
+    detail: 'Automnia is unavailable. Check its installation and Gateway status before starting another turn.',
   },
   plugin_loader_error: {
     label: 'Check provider plugin',
@@ -86,7 +86,7 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
   },
   stale_lock: {
     label: 'Check for an active run',
-    detail: 'A session lock may be stale. Confirm no run is active before using OpenClaw recovery tools.',
+    detail: 'A session lock may be stale. Confirm no run is active before using Automnia recovery tools.',
   },
   process_error: {
     label: 'Review runtime details',

@@ -287,7 +287,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 
 /* Secondary controls sit directly on the chat surface in every interaction state. */
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"]
-  :is(.dy-chat-agent-picker, .dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger, .dy-command-voice:not([data-phase="recording"])) {
+  :is(.dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger, .dy-command-voice:not([data-phase="recording"])) {
   border-color: transparent !important;
   background: transparent !important;
   background-image: none !important;
@@ -295,17 +295,12 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"]
-  :is(.dy-chat-agent-picker, .dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger, .dy-command-voice):focus-visible {
+  :is(.dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger, .dy-command-voice):focus-visible {
   outline: 2px solid var(--accent-primary) !important;
   outline-offset: 2px;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] select.dy-chat-agent-picker {
-  appearance: auto;
-  padding-right: .5rem !important;
-}
 
-html.dui-pro-overhaul .dy-chat-agent-picker option { background: var(--surface-overlay) !important; color: var(--text-primary) !important; }
 
 .dy-chat-composer-hint > span:first-child {
   overflow: hidden;
@@ -788,7 +783,6 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     min-height: 1.75rem !important; color: var(--text-secondary) !important;
     &:hover, &[aria-expanded="true"] { background: var(--surface-hover) !important; color: var(--text-primary) !important; }
   }
-  & .dy-chat-agent-picker { text-overflow: ellipsis; }
   & .au-team-button { flex: none !important; white-space: nowrap !important; font-size: .75rem !important; }
   & .dy-chat-profiles {
     display: flex !important; flex-flow: row nowrap !important; overflow-x: auto !important; overflow-y: hidden !important;
@@ -816,7 +810,6 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     & .dy-command-console__action-stack { display: contents !important; }
     & .dy-command-console__quick-links-row { grid-area: 1 / 2 !important; justify-self: end; }
     & .dy-command-console__meta { grid-area: 2 / 1 / 3 / -1 !important; width: 100% !important; align-items: center !important; }
-    & select.dy-chat-agent-picker { min-width: 0 !important; flex: 1 1 auto !important; width: 0 !important; max-width: none !important; }
   }
   @container agent-chat (max-width: 36rem) {
     & .dy-command-console__header { padding: .32rem .55rem !important; }
@@ -916,9 +909,26 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       border-radius: 50% !important;
     }
     & .dy-chat-profile[data-unread=true] .dy-chat-profile__avatar {
-      border-color: var(--accent-primary) !important;
-      box-shadow: 0 0 0 2px var(--surface-0), 0 0 0 3px var(--accent-primary),
-        0 -3px 15px color-mix(in srgb, var(--accent-primary) 48%, transparent) !important;
+      position: relative;
+      overflow: visible !important;
+      border-color: color-mix(in srgb, var(--accent-primary) 45%, transparent) !important;
+      box-shadow: none !important;
+      & > img { border-radius: inherit; }
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -7px;
+        border-radius: inherit;
+        pointer-events: none;
+        background: linear-gradient(140deg, var(--accent-primary), transparent 75%);
+        mask-image: radial-gradient(closest-side, transparent 72%, #000 79%, transparent 100%);
+        opacity: .5;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html:not([data-dui-motion="reduced"]) & .dy-chat-profile[data-unread=true] .dy-chat-profile__avatar::before {
+        animation: au-unread-breathe 4s ease-in-out infinite alternate;
+      }
     }
     & :is(.dy-chat-profile__name,.dy-chat-profile__role) {
       display: block !important;
@@ -940,3 +950,5 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     }
   }
 }
+
+@keyframes au-unread-breathe { from { opacity: .24 } to { opacity: .62 } }

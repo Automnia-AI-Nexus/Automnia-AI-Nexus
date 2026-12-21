@@ -35,7 +35,7 @@ export function backendMissionToRun(mission: BackendMission, fallback: MissionDr
     endedAt: mission.completedAt,
     status: backendMissionStatusToRunStatus(mission),
     heartbeatLifecycle: 'cron scheduler controlled',
-    schedulerLifecycle: `OpenClaw cron ${mission.scheduler?.policy || 'leader-first'}${mission.scheduler ? `, round ${mission.scheduler.round}` : ''}`,
+    schedulerLifecycle: `Automnia cron ${mission.scheduler?.policy || 'leader-first'}${mission.scheduler ? `, round ${mission.scheduler.round}` : ''}`,
     scheduler: mission.scheduler,
   }
 }

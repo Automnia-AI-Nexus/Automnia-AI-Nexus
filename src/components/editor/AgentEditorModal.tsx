@@ -1507,7 +1507,7 @@ export function AgentEditorModal() {
       if (revision !== skillContext.current) return
       if(!result.ok){setClawHubError(apiErrorMessage(result.error));return}
       const d = result.data
-      setClawHubStatus(d.alreadyInstalled?`${skill.displayName||skill.slug} is already installed.`:`Installed ${d.skill?.name||skill.displayName||skill.slug} to the shared OpenClaw skills folder.`)
+      setClawHubStatus(d.alreadyInstalled?`${skill.displayName||skill.slug} is already installed.`:`Installed ${d.skill?.name||skill.displayName||skill.slug} to the shared Automnia skills folder.`)
       if (d.quarantined?.length) setClawHubError('Integrity checks quarantined ' + d.quarantined.join(', ') + '. Review the skill library.')
       await LdSharedSkills(agent.id,true)
     } catch(e) {
@@ -2216,7 +2216,7 @@ export function AgentEditorModal() {
                         {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}{value === 'full' ? ' — tools on demand' : ''}</option>)}
                       </select>
                     </label>
-                    <p className="text-xs text-slate-400">Full access allows host commands without approval. The switches below control OpenClaw’s browser and desktop tools separately. Other tools such as shell commands can still interact with this computer.</p>
+                    <p className="text-xs text-slate-400">Full access allows host commands without approval. The switches below control Automnia’s browser and desktop tools separately. Other tools such as shell commands can still interact with this computer.</p>
                     <fieldset className="space-y-2" disabled={!automation || ps || Boolean(pendingToolAccessSave) || autosavePhase==='saving'}>
                       <legend className="text-sm font-bold">Automation</legend>
                       {(['browser','computer'] as const).map(name=><label key={name} className="flex items-start gap-3 rounded-lg bg-white/[0.03] p-3 text-xs">
@@ -2310,7 +2310,7 @@ export function AgentEditorModal() {
                       <div className="flex items-start justify-between gap-3">
                         <div>
                           <h3 className="text-[11px] font-extrabold text-emerald-100">ClawHub</h3>
-                          <p className="mt-0.5 text-[9px] font-medium text-slate-500">Installs save to the shared OpenClaw skills folder.</p>
+                          <p className="mt-0.5 text-[9px] font-medium text-slate-500">Installs save to the shared Automnia skills folder.</p>
                         </div>
                         <button type="button" onClick={()=>agent&&void LdSharedSkills(agent.id,true)} disabled={sharedSkillsLoading} className="shrink-0 whitespace-nowrap rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[8px] font-bold uppercase tracking-[0.10em] text-slate-400 hover:border-white/20 hover:text-slate-200 disabled:opacity-40">Refresh</button>
                       </div>
@@ -2441,7 +2441,7 @@ export function AgentEditorModal() {
           <div ref={retirePanelRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="retire-agent-title" className="dy-surface-enter w-full max-w-md rounded-lg border border-red-400/20 bg-[#111417] p-5 shadow-2xl shadow-black/50">
             <p id="retire-agent-title" className="text-[11px] font-bold uppercase tracking-[0.16em] text-red-300">Retire agent</p>
             <p className="mt-3 text-sm font-semibold text-slate-100">Are you sure you would like to retire this agent?</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">You will permanently delete {agent.name}, including its OpenClaw customizations, profile, sessions, and agent state. The workspace folder will not be deleted.</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">You will permanently delete {agent.name}, including its Automnia customizations, profile, sessions, and agent state. The workspace folder will not be deleted.</p>
             <p className="mt-2 text-[11px] font-semibold text-red-200">This cannot be undone.</p>
             <div className="mt-5 flex items-center justify-end gap-2">
               <button type="button" onClick={()=>setRetireConfirmOpen(false)} disabled={retiring} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 transition hover:border-white/20 hover:text-white disabled:opacity-40">Cancel</button>

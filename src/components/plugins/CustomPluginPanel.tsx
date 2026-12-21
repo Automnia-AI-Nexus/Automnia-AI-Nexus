@@ -37,7 +37,7 @@ export function CustomPluginPanel({ installed, busy, onBusy }: {
   }
   return <div className="au-connections">
     <div className="au-connect-intro"><PackageIcon size={23} weight="duotone"/>
-      <div><h3>Install your own plugin</h3><p>Use an OpenClaw plugin from your computer, npm or ClawHub.</p></div>
+      <div><h3>Install your own plugin</h3><p>Add a compatible plugin to Automnia from your computer, npm or ClawHub.</p></div>
     </div>
     <div className="au-connect-card au-connect-form">
       <div className="au-connect-segments" role="group" aria-label="Plugin source">

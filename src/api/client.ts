@@ -1,3 +1,4 @@
+import { runtimeDisplayText } from '../utils/runtimeDisplayText'
 import { apiUrl } from '../utils/apiUrl'
 import { redactDiagnosticText } from '../utils/diagnosticRedaction'
 import { readAuthToken } from './authTokenStore'
@@ -223,8 +224,8 @@ export function apiErrorMessage(error: ApiErrorEnvelope): string {
     return 'The local Control Center took too long to respond. Keep Automnia open and try again.'
   }
   const detail = error.detail?.trim()
-  if (!detail || detail === error.message || looksLikeApiEnvelope(detail)) return error.message
-  return `${error.message}: ${detail}`
+  if (!detail || detail === error.message || looksLikeApiEnvelope(detail)) return runtimeDisplayText(error.message)
+  return runtimeDisplayText(`${error.message}: ${detail}`)
 }
 
 function looksLikeApiEnvelope(value: string): boolean {

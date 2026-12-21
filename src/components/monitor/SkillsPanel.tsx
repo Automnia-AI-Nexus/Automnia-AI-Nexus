@@ -807,7 +807,7 @@ export function SkillsPanel() {
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-sky-200/80">ClawHub</p>
-                <p className="mt-0.5 text-[10px] text-slate-500">Installs are saved to the shared OpenClaw skills folder.</p>
+                <p className="mt-0.5 text-[10px] text-slate-500">Installs are saved to the shared Automnia skills folder.</p>
               </div>
               <button type="button" onClick={() => void searchClawHub()} disabled={loadingClawHubSearch || !clawHubQuery.trim()}
                 className="rounded-lg border border-sky-400/20 bg-sky-400/[0.05] px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-sky-200/90 transition hover:bg-sky-400/[0.10] disabled:opacity-40">

@@ -12,7 +12,7 @@ export function providerOAuthExpiryGuidance(expiresAt?: number, refreshAvailable
       tone: 'amber',
       label: 'Expiry unknown',
       message: refreshAvailable
-        ? 'OpenClaw has a refresh token, but no access-token expiry was reported. Reconnect if a provider call returns an authentication error.'
+        ? 'Automnia has a refresh token, but no access-token expiry was reported. Reconnect if a provider call returns an authentication error.'
         : 'No access-token expiry or refresh token was reported. Check this connection before relying on it for a model call.',
     }
   }
@@ -25,7 +25,7 @@ export function providerOAuthExpiryGuidance(expiresAt?: number, refreshAvailable
       tone: 'amber',
       label: refreshAvailable ? 'Expires soon · refresh available' : 'Expires soon · reconnect',
       message: refreshAvailable
-        ? 'The access token expires within an hour. A refresh token is available; reconnect if OpenClaw reports an authentication error.'
+        ? 'The access token expires within an hour. A refresh token is available; reconnect if Automnia reports an authentication error.'
         : 'The access token expires within an hour and no refresh token is available. Reconnect now to avoid a failed model call.',
     }
   }
@@ -34,7 +34,7 @@ export function providerOAuthExpiryGuidance(expiresAt?: number, refreshAvailable
       tone: 'amber',
       label: 'Expires within 24 hours',
       message: refreshAvailable
-        ? 'The access token expires within 24 hours. OpenClaw has a refresh token; watch for provider authentication errors.'
+        ? 'The access token expires within 24 hours. Automnia has a refresh token; watch for provider authentication errors.'
         : 'The access token expires within 24 hours and no refresh token is available. Reconnect before the next model call.',
     }
   }

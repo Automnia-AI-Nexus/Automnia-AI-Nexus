@@ -72,15 +72,14 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
-export async function loadDirectory(db: IDBDatabase, recent: string[]) {
-  const tx = db.transaction(['threads', 'removed', 'runs'])
-  const samples = tx.objectStore('runs')
-  // Check only ids present in the console. A restart can replay old terminal
-  // responses and must not increment reply or step counts a second time.
+export async function loadDirectory(db: IDBDatabase) {
+  const tx = db.transaction(['threads', 'removed', 'messages'])
+  // Gateway replay may arrive after the directory opens. Load only reply keys,
+  // never transcript bodies, so late replays cannot resurrect unread badges.
   const [threads, deleted, existing] = await Promise.all([
     requestResult<ChatThread[]>(tx.objectStore('threads').getAll()),
     requestResult<Deletion[]>(tx.objectStore('removed').getAll()),
-    Promise.all(recent.map(id => requestResult(samples.getKey(id)))),
+    requestResult(tx.objectStore('messages').getAllKeys()),
   ])
   const completed = new Set(existing.filter((id): id is string => typeof id === 'string'))
   return { threads, completed, removed: new Set(deleted.map(row => row.id)) }

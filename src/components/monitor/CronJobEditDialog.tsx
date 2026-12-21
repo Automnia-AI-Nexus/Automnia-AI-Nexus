@@ -99,7 +99,7 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   return (
     <Dialog open onClose={requestClose} preventClose={saving} className="gw-cron-editor"
       title={<span className="au-schedule-title"><CalendarDotsIcon size={20} aria-hidden="true" />Edit scheduled run</span>}
-      description={owner + ' · ' + (job.source === 'control-center' ? 'Automnia schedule' : 'OpenClaw schedule')}
+      description={owner + ' · ' + (job.source === 'control-center' ? 'Automnia schedule' : 'Automnia Gateway schedule')}
       footer={discarding ? <div className="gw-discard" role="alert">
         <strong>Discard changes?</strong>
         <Button variant="quiet" size="compact" autoFocus onClick={() => setDiscarding(false)}>Keep editing</Button>

@@ -542,7 +542,7 @@ function PluginRow({
                   variant="secondary"
                   size="compact"
                   className="h-8 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 text-[10px] font-semibold text-slate-300 transition hover:border-emerald-300/25 hover:text-emerald-100 disabled:cursor-wait disabled:opacity-50"
-                  title={`Run openclaw plugins update ${plugin.id}`}
+                  title={`Update plugin ${plugin.id}`}
                 >
                   {busyAction === 'update' ? 'Updating' : 'Update'}
                 </Button>
@@ -554,7 +554,7 @@ function PluginRow({
                   variant="secondary"
                   size="compact"
                   className="h-8 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 text-[10px] font-semibold text-slate-300 transition hover:border-cyan-300/25 hover:text-cyan-100 disabled:cursor-wait disabled:opacity-50"
-                  title={`Run openclaw plugins inspect ${plugin.id} --runtime --json`}
+                  title={`Inspect ${plugin.id} in Automnia`}
                 >
                   {busyAction === 'inspect' ? 'Checking' : 'Inspect'}
                 </Button>
@@ -566,7 +566,7 @@ function PluginRow({
                   variant="secondary"
                   size="compact"
                   className="h-8 rounded-md border border-white/[0.08] bg-white/[0.025] px-3 text-[10px] font-semibold text-slate-300 transition hover:border-amber-300/25 hover:text-amber-100 disabled:cursor-wait disabled:opacity-50"
-                  title="Restart embedded OpenClaw gateway"
+                  title="Restart embedded Automnia gateway"
                 >
                   {busyAction === 'restart' ? 'Restarting' : 'Restart'}
                 </Button>
@@ -578,7 +578,7 @@ function PluginRow({
                   variant="danger"
                   size="compact"
                   className="h-8 rounded-md border border-rose-300/20 bg-rose-400/[0.05] px-3 text-[10px] font-semibold text-rose-100 transition hover:bg-rose-400/[0.10] disabled:cursor-wait disabled:opacity-50"
-                  title={`Run openclaw plugins uninstall ${plugin.id}`}
+                  title={`Uninstall plugin ${plugin.id}`}
                 >
                   {busyAction === 'uninstall' ? 'Removing' : 'Uninstall'}
                 </Button>
@@ -589,7 +589,7 @@ function PluginRow({
           {plugin.installSpec && (
             <p className="mt-2 break-all font-mono text-[10px] text-slate-500">
               {plugin.installChoice ? `${plugin.installChoice}: ` : ''}{plugin.installSpec}
-              {plugin.minHostVersion ? ` · OpenClaw ${plugin.minHostVersion}` : ''}
+              {plugin.minHostVersion ? ` · Automnia runtime ${plugin.minHostVersion}` : ''}
             </p>
           )}
           {plugin.expectedIntegrity && <p className="mt-1 break-all font-mono text-[9px] text-slate-600">Catalog integrity: {plugin.expectedIntegrity}</p>}
@@ -756,7 +756,7 @@ function PluginSetupModal({
         {plugin.unsupportedConfigFields?.length ? (
           <div className="mt-3 rounded-md border border-amber-300/15 bg-amber-300/[0.05] px-3 py-2 text-[10px] leading-relaxed text-amber-100/85">
             <p>Automnia cannot safely edit these nested or unsupported fields: {plugin.unsupportedConfigFields.join(', ')}.</p>
-            <p className="mt-1">Configure them with <code>openclaw configure --section plugins</code>{configPath ? <> or edit <code>{configPath}</code></> : ''}, then refresh this registry.</p>
+            <p className="mt-1">Configure them in Automnia{configPath ? <> or edit <code>{configPath}</code></> : ''}, then refresh this registry.</p>
           </div>
         ) : null}
 
@@ -1424,7 +1424,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
               size="compact"
               loading={updatingAll}
               className="dy-plugins-update-all"
-              title={updateableCount ? `Update ${updateableCount} package-managed plugins through OpenClaw` : 'No installed package-managed plugins are available to update'}
+              title={updateableCount ? `Update ${updateableCount} package-managed plugins through Automnia` : 'No installed package-managed plugins are available to update'}
             >
               {updatingAll ? 'Updating' : 'Update all'}
             </Button>
@@ -1477,7 +1477,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             rounded="md"
             detailClassName="text-[10px] text-amber-100/65"
             message="Update all installed plugins?"
-            detail={`Updates ${updateableCount} package-managed plugin${updateableCount === 1 ? '' : 's'} through OpenClaw and restarts the embedded gateway. Finish active work before proceeding.`}
+            detail={`Updates ${updateableCount} package-managed plugin${updateableCount === 1 ? '' : 's'} through Automnia and restarts the embedded gateway. Finish active work before proceeding.`}
             confirmLabel="Update all"
             confirmBusyLabel="Updating all"
             confirmAriaLabel="Update all installed plugins"
@@ -1566,7 +1566,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
                   {plugins.length ? 'No plugins match these filters.' : 'No plugins loaded yet.'}
                 </strong>
                 <span className="mt-1 block">
-                  {plugins.length ? 'Broaden the search or switch back to all plugins.' : 'Refresh the registry or run an OpenClaw command to discover installed surfaces.'}
+                  {plugins.length ? 'Broaden the search or switch back to all plugins.' : 'Refresh the registry or run a plugin scan in Automnia to discover installed surfaces.'}
                 </span>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   {(query || filter !== 'all') && (

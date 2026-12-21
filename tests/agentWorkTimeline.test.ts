@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildWorkParts, currentWorkStatus, filterWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration, workEventOutcome } from '../src/components/monitor/agentWorkTimeline'
+import { runtimeDisplayText } from '../src/utils/runtimeDisplayText'
+import { withoutChatTelemetry, buildWorkParts, currentWorkStatus, filterWorkParts, statusUpdatesForWork, statusWithoutAgentName, workDuration, workEventOutcome } from '../src/components/monitor/agentWorkTimeline'
 import type { AgentActivityEvent } from '../src/types/nexus'
 
 function event(id: string, type: string, payload: Record<string, unknown> = {}, label = id): AgentActivityEvent {
@@ -271,4 +272,16 @@ test('alternate call identifiers and late inputs resolve a single step with a ta
   assert.equal(items.length,1)
   assert.equal(items[0].target,'README.md')
   assert.equal(items[0].output,'saved')
+})
+
+test('workspace setup stays out of chat while meaningful progress remains', () => {
+  const setup = 'Resolving agent workspace.'
+  assert.deepEqual(statusUpdatesForWork([], ['Reviewing files', setup, setup]), ['Reviewing files'])
+  assert.equal(withoutChatTelemetry('Elena is resolving agent workspace.\nDone','Elena'), 'Done')
+  assert.equal(withoutChatTelemetry('Resolving agent workspace failed.'), 'Resolving agent workspace failed.')
+})
+
+test('runtime errors use Automnia labels without rewriting identifiers', () => {
+  assert.equal(runtimeDisplayText('Restart OpenClaw. See .openclaw/openclaw.json'), 'Restart Automnia. See .openclaw/openclaw.json')
+  assert.match(runtimeDisplayText('Automation has no recorded inference account. Runtime openclaw would run a model.'), /^This automation needs a model account/)
 })

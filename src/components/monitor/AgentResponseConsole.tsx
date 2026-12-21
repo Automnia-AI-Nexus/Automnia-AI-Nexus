@@ -1,3 +1,4 @@
+import { runtimeDisplayText } from '../../utils/runtimeDisplayText'
 import { LinkSimpleIcon } from '@phosphor-icons/react/dist/csr/LinkSimple'
 import { unreadAgents } from '../../store/conversationDirectory'
 import { ConversationDialog, type HistoryDialog, type RunHistoryCommand } from './ConversationActions'
@@ -468,7 +469,7 @@ function isRuntimeNoticeTransport(value?: string) {
     clean === 'local'
 }
 
-const gatewayStartupNarrativePattern = /(?:\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b|\b(?:opening|dispatching|preparing|starting|setting up|creating|waiting for|connecting to|checking|initiali[sz]ing|retrying)\b.{0,100}\b(?:gateway|agent workspace|workspace|runtime session|provider route|agent session)\b|\b(?:gateway|runtime session)\b.{0,100}\b(?:runtime|initiali[sz]ation|startup|turn admission|admission|before connecting|setup)\b|\b(?:runtime ready|provider route confirmed|gateway route ready|preparing agent workspace|gateway admission)\b.{0,100}\b(?:dispatching|agent turn|provider|credits|workspace|session)?\b)/i
+const gatewayStartupNarrativePattern = /(?:\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b|\b(?:opening|dispatching|preparing|resolving|starting|setting up|creating|waiting for|connecting to|checking|initiali[sz]ing|retrying)\b.{0,100}\b(?:gateway|agent workspace|workspace|runtime session|provider route|agent session)\b|\b(?:gateway|runtime session)\b.{0,100}\b(?:runtime|initiali[sz]ation|startup|turn admission|admission|before connecting|setup)\b|\b(?:runtime ready|provider route confirmed|gateway route ready|preparing agent workspace|gateway admission)\b.{0,100}\b(?:dispatching|agent turn|provider|credits|workspace|session)?\b)/i
 
 function withoutGatewayStartupNarrative(text: string) {
   const lines = text.trim().split('\n')
@@ -574,7 +575,10 @@ const ResponseMessage = memo(function ResponseMessage({
     .map((event) => event.label), { recoverMissingPrefix: activity.length >= 80 }), [entry.response, activity])
   const statusText = runOutcomeLabel(entry)
   const stopped = statusText === 'Cancelled'
-  const filteredReply = useMemo(() => withoutChatTelemetry(stopped ? stoppedReplyText(replyText) : replyText, name), [replyText, name, stopped])
+  const filteredReply = useMemo(() => {
+    const text = withoutChatTelemetry(stopped ? stoppedReplyText(replyText) : replyText, name)
+    return !entry.ok && !entry.streaming && !stopped ? runtimeDisplayText(text) : text
+  }, [replyText, name, stopped, entry.ok, entry.streaming])
   const hasContent = !!filteredReply
   const billingRoute = billingRouteLabel(entry, hostedCreditsFirst)
   const firstTokenMs = timestampDeltaMs(entry.queuedAt || entry.startedAt || entry.timestamp, entry.firstTokenAt)
@@ -796,7 +800,7 @@ const ResponseMessage = memo(function ResponseMessage({
             <Button
               disabled={actionBusy}
               onClick={() => onRestartGateway(entry.id)}
-              title="Restart the OpenClaw gateway"
+              title="Restart the Automnia gateway"
               size="compact"
               variant="secondary"
               loading={actionBusy}
@@ -2968,24 +2972,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     processing: 'Cancel transcription',
   }[voicePhase]
   const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
-  const agentPicker = (
-    <select
-      id="agent-chat-target-picker"
-      className="dy-chat-agent-picker"
-      aria-label="Select an agent or party for this chat"
-      value={chatAgentSelectionValue}
-      onChange={(event) => {
-        closeHistorySearch()
-        if (event.currentTarget.value === '__party__') clearSelectedAgents()
-        else if (event.currentTarget.value !== '__multiple__') selectAgent(event.currentTarget.value)
-        if (compactChat) setCompactPanel(null)
-      }}
-    >
-      {selectedTargets.length > 1 && <option value="__multiple__" disabled>Multiple agents selected</option>}
-      <option value="__party__">Active party ({partyTargetIds.length})</option>
-      {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-    </select>
-  )
   const chatActions = <>
     <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
       partySize={partyTargetIds.length} useParty={clearSelectedAgents}
@@ -3134,14 +3120,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           </div>
           {inlineTools && <div id="chat-tools" className="au-chat-inline-tools">
             <div className="au-chat-actions">{chatActions}{fullscreenAction}</div>
-            {agentPicker}
           </div>}
         </div>
       </div>}
       <div className="au-chat-body">
         <ChatSidebar agents={agents} history={chatHistory} visible={!!isActive}
           actions={inlineTools ? null : chatActions} fullscreen={inlineTools ? null : fullscreenAction}
-          picker={inlineTools ? null : agentPicker}
           onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
           currentIds={armedTargets.map(a => a.id)} responses={responses}
           onOpen={(ids, thread) => {
@@ -3189,6 +3173,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               type="button"
               key={agent.id}
               className="dy-chat-profile"
+              data-agent-id={agent.id}
               data-unread={hasUnread}
               aria-pressed={selected}
               aria-label={`Chat with ${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ', working' : ''}. Press and hold to speak to this agent.`}
@@ -3387,7 +3372,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                         return (
                           <div key={run.id} className="dy-automnia-runtime-task" data-active-runtime-run-id={run.id}>
                             <div className="dy-automnia-runtime-task-copy">
-                              <strong>OpenClaw runtime task</strong>
+                              <strong>Automnia runtime task</strong>
                               <p title={run.command}>{runtimeRunCommandPreview(run.command)}</p>
                               <div className="dy-automnia-runtime-meta">
                                 <span>{formatShortElapsed(elapsedMs) || 'starting'} elapsed</span>
