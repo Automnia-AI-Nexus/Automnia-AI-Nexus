@@ -622,3 +622,20 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
     & .au-history-face + .au-history-face { margin-left: -.55rem; }
   }
 }
+
+.au-conversation-tools {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  margin-left: auto;
+}
+
+.au-history-tools.au-chat-actions,
+.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.au-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+}
+.au-history-filters .au-filter-summary { flex: 1; min-width: 0; }
+.au-history-filters input[type="search"] { flex: 1 0 100%; min-width: 0; }

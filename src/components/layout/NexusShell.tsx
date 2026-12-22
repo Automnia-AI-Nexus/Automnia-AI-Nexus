@@ -1,3 +1,4 @@
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { NuanceWorkspace } from '../nuance/NuanceWorkspace'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { BackgroundNotifications } from './BackgroundNotifications'
@@ -25,6 +26,8 @@ import { PartySelector } from '../party/PartySelector'
 import { useRegistryWork } from '../../hooks/useRegistryWork'
 import { applyStoredUiSettings } from '../settings/uiSettings'
 import { Button, StatusChip } from '../ui'
+
+const AgentCalendar = lazy(() => import('../monitor/AgentCalendar').then(module => ({ default: module.AgentCalendar })))
 
 const LAZY_IMPORT_RELOAD_WINDOW_MS = 30_000
 
@@ -102,6 +105,7 @@ function prefetchWorkspace(tab: AppTab) {
     chat: () => import('../monitor/AgentResponseConsole'),
     agents: () => Promise.resolve(),
     missions: () => import('../mission/MissionDeploymentPanel'),
+    calendar: () => import('../monitor/AgentCalendar'),
     monitor: () => import('../monitor/LiveOperationMonitor'),
     plugins: () => import('../plugins/PluginsPanel'),
     settings: () => import('../settings/SettingsPanel'),
@@ -149,6 +153,7 @@ const WORKSPACE_META: Record<AppTab, { label: string; iconSrc: string; tone: str
   chat: { label: 'Workspace', iconSrc: '/icons/nav-flat/nav-workspace.png', tone: 'chat' },
   agents: { label: 'Agents', iconSrc: '/icons/nav-flat/nav-agents.png', tone: 'agents' },
   missions: { label: 'Missions', iconSrc: '/icons/nav-flat/nav-missions.png', tone: 'missions' },
+  calendar: { label: 'Calendar', iconSrc: '', tone: 'monitor' },
   monitor: { label: 'Monitor', iconSrc: '/icons/nav-flat/nav-monitor.png', tone: 'monitor' },
   plugins: { label: 'Plugins', iconSrc: '/icons/nav-flat/nav-plugins.png', tone: 'plugins' },
   settings: { label: 'Settings', iconSrc: SETTINGS_ICON_SRC, tone: 'settings' },
@@ -157,6 +162,7 @@ const WORKSPACE_META: Record<AppTab, { label: string; iconSrc: string; tone: str
 const PRIMARY_WORKSPACES: { id: PrimaryWorkspace; label: string; iconSrc: string; tone: string }[] = [
   { id: 'chat', label: 'Workspace', iconSrc: '/icons/nav-flat/nav-workspace.png', tone: 'chat' },
   { id: 'agents', label: 'Agents', iconSrc: '/icons/nav-flat/nav-agents.png', tone: 'agents' },
+  { id: 'calendar', label: 'Calendar', iconSrc: '', tone: 'monitor' },
   { id: 'monitor', label: 'Monitor', iconSrc: '/icons/nav-flat/nav-monitor.png', tone: 'monitor' },
   { id: 'plugins', label: 'Plugins', iconSrc: '/icons/nav-flat/nav-plugins.png', tone: 'plugins' },
 ]
@@ -570,6 +576,7 @@ export function NexusShell() {
         '1': 'agents',
         '2': 'missions',
         '3': 'monitor',
+        '6': 'calendar',
         '4': 'plugins',
         '5': 'settings',
         n: 'recruit',
@@ -648,7 +655,7 @@ export function NexusShell() {
             <Button
               key={t.id}
               id={`nexus-nav-${t.id}`}
-              aria-keyshortcuts={t.id === 'chat' ? 'Alt+0' : t.id === 'agents' ? 'Alt+1' : t.id === 'monitor' ? 'Alt+3' : t.id === 'plugins' ? 'Alt+4' : undefined}
+              aria-keyshortcuts={t.id === 'chat' ? 'Alt+0' : t.id === 'agents' ? 'Alt+1' : t.id === 'monitor' ? 'Alt+3' : t.id === 'plugins' ? 'Alt+4' : t.id === 'calendar' ? 'Alt+6' : undefined}
               variant="quiet"
               onPointerEnter={() => prefetchWorkspace(t.id)}
               onFocus={() => prefetchWorkspace(t.id)}
@@ -659,7 +666,7 @@ export function NexusShell() {
               className={`flex items-center gap-3 text-left ${tab === t.id ? 'is-active' : ''}`}
               leadingIcon={(
                 <span className="dy-human-nav-icon">
-                  <img className="dy-human-nav-icon-img" src={t.iconSrc} alt="" />
+                  {t.id === 'calendar' ? <CalendarDotsIcon size={23} aria-hidden="true" /> : <img className="dy-human-nav-icon-img" src={t.iconSrc} alt="" />}
                 </span>
               )}
             >
@@ -935,6 +942,12 @@ export function NexusShell() {
                 <MissionDeploymentPanel />
               </Suspense>
             </div>
+          )}
+
+          {tab === 'calendar' && (
+            <Suspense key="calendar" fallback={<PanelLoader workspace="calendar" />}>
+              <AgentCalendar />
+            </Suspense>
           )}
 
           {tab === 'monitor' && (

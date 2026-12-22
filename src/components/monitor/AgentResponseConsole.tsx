@@ -1212,6 +1212,8 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const promptRef = useRef('')
+  const inputPreviewTimer = useRef<number | undefined>(undefined)
+  const inputResizeFrame = useRef<number | undefined>(undefined)
   const lastSendAttemptRef = useRef('')
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const mediaStreamRef = useRef<MediaStream | null>(null)
@@ -1447,7 +1449,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     }
   }, [draftStorageKey, flushDraftWrite])
   const setPrompt = useCallback((value: string) => {
+    window.clearTimeout(inputPreviewTimer.current)
     promptRef.current = value
+    if (textareaRef.current && textareaRef.current.value !== value) textareaRef.current.value = value
     setPromptDraft({ storageKey: draftStorageKey, value })
     if (pendingDraftWrite.current?.key !== draftStorageKey) flushDraftWrite()
     pendingDraftWrite.current = { key: draftStorageKey, value }
@@ -1499,13 +1503,24 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       window.clearTimeout(draftWriteTimer.current)
       draftWriteTimer.current = undefined
       pendingDraftWrite.current = null
+      window.clearTimeout(inputPreviewTimer.current)
       promptRef.current = ''
+      if (textareaRef.current) textareaRef.current.value = ''
       setPromptDraft({ storageKey: draftStorageKey, value: '' })
     }
     window.addEventListener('automnia:console-drafts-cleared', clear)
     return () => window.removeEventListener('automnia:console-drafts-cleared', clear)
   }, [draftStorageKey])
-  promptRef.current = prompt
+  useLayoutEffect(() => {
+    window.clearTimeout(inputPreviewTimer.current)
+    promptRef.current = prompt
+    // The draft is restored when the conversation changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftStorageKey])
+  useEffect(() => () => {
+    window.clearTimeout(inputPreviewTimer.current)
+    if (inputResizeFrame.current !== undefined) window.cancelAnimationFrame(inputResizeFrame.current)
+  }, [])
 
   const busyAgents = useMemo(
     () => [...new Set([
@@ -2606,7 +2621,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   }
 
   const handleSend = async () => {
-    const draftPrompt = prompt
+    const draftPrompt = promptRef.current
     if (!draftPrompt.trim() && !uploadedAttachments.length) return
     if (uploadController.current) return
     setUploadError('')
@@ -2974,30 +2989,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     processing: 'Cancel transcription',
   }[voicePhase]
   const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
-  const chatActions = <>
-    <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
-      variant="quiet" size="compact" onClick={onToggleQuickLinks}
-      aria-haspopup="dialog" aria-expanded={quickLinksOpen}
-      aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
-      aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
-      icon={<LinkSimpleIcon aria-hidden="true" />} />
-    <IconButton
-      disabled={!threadResponses.length}
-      id="agent-chat-history-search-trigger"
-      onClick={toggleHistorySearch}
-      className="dy-command-console__action"
-      title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
-      aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
-      aria-keyshortcuts="Control+F Meta+F"
-      aria-controls="agent-chat-history-search"
-      aria-expanded={historySearchOpen}
-      data-active={historySearchOpen ? 'true' : 'false'}
-      variant="quiet"
-      size="compact"
-      icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
-    />
-    <Bookmarks iconOnly />
-  </>
   const fullscreenAction = (
     <IconButton
       onClick={() => {
@@ -3031,6 +3022,30 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       />
     </div>
   )
+  const conversationTools = <>
+    <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
+      variant="quiet" size="compact" onClick={onToggleQuickLinks}
+      aria-haspopup="dialog" aria-expanded={quickLinksOpen}
+      aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
+      aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
+      icon={<LinkSimpleIcon aria-hidden="true" />} />
+    <IconButton
+      disabled={!threadResponses.length}
+      id="agent-chat-history-search-trigger"
+      onClick={toggleHistorySearch}
+      className="dy-command-console__action"
+      title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
+      aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+      aria-keyshortcuts="Control+F Meta+F"
+      aria-controls="agent-chat-history-search"
+      aria-expanded={historySearchOpen}
+      data-active={historySearchOpen ? 'true' : 'false'}
+      variant="quiet"
+      size="compact"
+      icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
+    />
+  </>
+  const chatActions = <><Bookmarks iconOnly />{modelActions}</>
   const inlineTools = compactChat && compactPanel === 'tools'
   const consolePanel = (
     <section
@@ -3319,6 +3334,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           </div>
           {!compactChat && clawTalkStreamHealth.state !== 'live' &&
             <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
+          <div className="au-conversation-tools">{conversationTools}
           <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
             partySize={partyTargetIds.length} useParty={clearSelectedAgents}
             viewTeam={(ids, missionId) => {
@@ -3328,6 +3344,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               setCompactPanel(null)
             }}
             change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
+          </div>
         </div>
 
       {(gatewayStartupNotice || standaloneRuntimeRuns.length > 0) && (
@@ -3666,14 +3683,30 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             <textarea
               ref={textareaRef}
               autoFocus={isFullScreen}
-              value={prompt}
+              key={draftStorageKey}
+              defaultValue={prompt}
               aria-label="Command console message"
               aria-describedby={composerHintId}
               aria-keyshortcuts="Enter ArrowUp ArrowDown"
               onChange={(e) => {
                 promptHistoryRef.current = null
                 pendingPromptCaret.current = null
-                setPrompt(e.target.value)
+                const value = e.currentTarget.value
+                const draftPresenceChanged = Boolean(promptRef.current.trim()) !== Boolean(value.trim())
+                promptRef.current = value
+                if (pendingDraftWrite.current?.key !== draftStorageKey) flushDraftWrite()
+                pendingDraftWrite.current = { key: draftStorageKey, value }
+                window.clearTimeout(draftWriteTimer.current)
+                draftWriteTimer.current = window.setTimeout(flushDraftWrite, 160)
+                window.clearTimeout(inputPreviewTimer.current)
+                if (draftPresenceChanged) setPromptDraft({ storageKey: draftStorageKey, value })
+                else inputPreviewTimer.current = window.setTimeout(() => {
+                  setPromptDraft({ storageKey: draftStorageKey, value: promptRef.current })
+                }, 250)
+                if (inputResizeFrame.current === undefined) inputResizeFrame.current = window.requestAnimationFrame(() => {
+                  inputResizeFrame.current = undefined
+                  resizeComposerTextarea()
+                })
               }}
               onKeyDown={(e) => {
                 // Enter can commit an input-method composition; it must not
@@ -3753,7 +3786,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   )}
                 </span>
               )}
-              {modelActions}
               <IconButton
                 aria-label={micLabel}
                 disabled={voicePhase === 'requesting' || (voicePhase === 'idle' && isUploading)}

@@ -61,3 +61,46 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-shell.
   background: var(--surface-1) !important;
   background-image: none !important;
 }
+
+/* Keep registry actions together and soften rarity accents. */
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-shell.agent-card-pro[data-agent-rarity] {
+  border-color: color-mix(in srgb, var(--agent-card-rarity, #aeb9c4) 26%, #383d3e) !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .14) !important;
+}
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-shell.agent-card-pro[data-agent-rarity]:hover {
+  border-color: color-mix(in srgb, var(--agent-card-rarity, #aeb9c4) 42%, #383d3e) !important;
+  box-shadow: 0 3px 14px rgba(0, 0, 0, .18) !important;
+}
+@media (min-width: 1000px) {
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-pro[data-agent-display-mode="list"] .agent-card-body {
+    grid-template-columns: minmax(160px, .9fr) minmax(260px, 1fr) auto !important;
+    grid-template-rows: auto !important;
+    align-items: center !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-pro[data-agent-display-mode="list"] .agent-card-heading {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-pro[data-agent-display-mode="list"] .agent-card-list-details {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-pro[data-agent-display-mode="list"] .agent-card-actions {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    grid-template-columns: repeat(3, auto) !important;
+    align-self: center !important;
+    width: auto !important;
+  }
+}
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .agent-card-pro[data-agent-display-mode="list"] .agent-card-actions button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  padding-inline: 10px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+}

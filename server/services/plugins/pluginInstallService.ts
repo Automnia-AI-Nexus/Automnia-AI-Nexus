@@ -632,9 +632,13 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const before = await options.listPluginControls().catch(() => null)
     const beforeIds = new Set((before?.plugins || []).map((plugin) => plugin.id))
     const buildInstallArgs = (forceRetry = false) => {
-      const args = ['plugins', 'install', spec, ...input.installArgs]
+      // OpenClaw records --pin for npm sources only. ClawHub resolves its
+      // own versions and local or Git sources cannot use npm pinning.
+      const npmSource = !installUsesLocalPath && /^npm:/i.test(spec)
+      const installArgs = input.installArgs.filter(arg => arg !== '--pin')
+      const args = ['plugins', 'install', spec, ...installArgs]
       if (params.custom) args.push('--no-enable')
-      if (!input.fromCommand && params.pin && !installUsesLocalPath) args.push('--pin')
+      if (npmSource && (input.fromCommand ? input.installArgs.includes('--pin') : params.pin)) args.push('--pin')
       const hasForce = args.includes('--force')
       if ((!input.fromCommand && params.force) || (forceRetry && !hasForce)) args.push('--force')
       return args

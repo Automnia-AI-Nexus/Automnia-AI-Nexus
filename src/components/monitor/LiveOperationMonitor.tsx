@@ -1,8 +1,8 @@
+import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { AgentPerformancePanel } from './AgentPerformancePanel'
 import { CronDeleteButton } from './CronDeleteButton'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { GraphIcon } from '@phosphor-icons/react/dist/csr/Graph'
-import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
@@ -20,7 +20,6 @@ import type { DoctorFinding, DoctorRun, GatewayLogEntry, RuntimeCronJob, Runtime
 import { agentPortraitSrc } from '../../utils/portrait'
 import { GatewayActivityCard } from './GatewayActivityCard'
 import { CronJobEditDialog } from './CronJobEditDialog'
-import { AgentCalendar } from './AgentCalendar'
 import { CronRunHistory } from './CronRunHistory'
 import type { CronEditPatch } from './cronEditState'
 import './gateway-workspace.css'
@@ -196,19 +195,17 @@ function LiveText({ text }: { text: string }) {
   )
 }
 
-type MonitorTab = 'gateway' | 'heartbeat' | 'performance' | 'logs'
+type MonitorTab = 'gateway' | 'performance' | 'logs'
 
-const monitorTabs: MonitorTab[] = ['gateway', 'heartbeat', 'performance', 'logs']
+const monitorTabs: MonitorTab[] = ['gateway', 'performance', 'logs']
 const MONITOR_TAB_TITLE: Record<MonitorTab, string> = {
   gateway: 'Runtime status, scheduled runs, and live message flow',
-  heartbeat: 'Schedule tasks on the agent calendar',
   performance: 'Measured run times, first output, throughput and outcomes',
   logs: 'Unified Gateway Activity for agent runs and Gateway events',
 }
 
 function MonitorTabIcon({ tab }: { tab: MonitorTab }) {
   if (tab === 'gateway') return <GraphIcon className="dy-phosphor" aria-hidden="true" />
-  if (tab === 'heartbeat') return <CalendarDotsIcon className="dy-phosphor" aria-hidden="true" />
   if (tab === 'performance') return <ChartBarIcon className="dy-phosphor" aria-hidden="true" />
   return <FileTextIcon className="dy-phosphor" aria-hidden="true" />
 }
@@ -1141,7 +1138,8 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
 }) {
   const agents = useNexusStore((state) => state.agents)
   const resetSimulation = useNexusStore((state) => state.resetSimulation)
-  const [tab, setTab] = useRememberedState<MonitorTab>('monitor-tab', 'gateway')
+  const [savedTab, setTab] = useRememberedState<MonitorTab>('monitor-tab', 'gateway')
+  const tab = monitorTabs.includes(savedTab) ? savedTab : 'gateway'
   const [doctorRun, setDoctorRun] = useState<DoctorRun | null>(null)
   const [doctorError, setDoctorError] = useState('')
   const [doctorBusy, setDoctorBusy] = useState(false)
@@ -1352,12 +1350,12 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
                 setTab(next)
                 document.getElementById('monitor-tab-' + next)?.focus()
               }}
-              onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} aria-label={item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)} title={MONITOR_TAB_TITLE[item]}
+              onClick={() => setTab(item)} data-active={tab === item ? 'true' : 'false'} aria-selected={tab === item} aria-controls={`monitor-panel-${item}`} aria-label={item[0].toUpperCase() + item.slice(1)} title={MONITOR_TAB_TITLE[item]}
               variant={tab === item ? 'primary' : 'quiet'}
               size="compact"
               leadingIcon={<MonitorTabIcon tab={item} />}
               className={`flex-1 rounded-none px-3 py-2 text-[12px] font-semibold uppercase tracking-[0.14em] transition-all ${tab === item ? 'bg-white/[0.065] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]' : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'}`}>
-              {item === 'heartbeat' ? 'Calendar' : item[0].toUpperCase() + item.slice(1)}
+              {item[0].toUpperCase() + item.slice(1)}
             </Button>
           ))}
           </div>
@@ -1410,7 +1408,6 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
         role="tabpanel"
         aria-labelledby={`monitor-tab-${tab}`}
       >
-        {tab === 'heartbeat' && <AgentCalendar />}
 
         {tab === 'performance' && <MonitorPerformancePanel />}
 

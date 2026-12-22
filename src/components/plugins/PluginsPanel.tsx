@@ -895,7 +895,6 @@ function PluginDiscoveryPanel({
   setNotice: (notice: string) => void
   setError: (error: string) => void
 }) {
-  const [pin, setPin] = useState(true)
   const [results, setResults] = useState<PluginSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const searchRequest = useRef<AbortController | null>(null)
@@ -959,7 +958,7 @@ function PluginDiscoveryPanel({
     setLocalError('')
     setError('')
     try {
-      const payload = await installOpenClawPlugin({ spec: installSpec, pluginId, pin, enable: true, restart: true })
+      const payload = await installOpenClawPlugin({ spec: installSpec, pluginId, pin: true, enable: true, restart: true })
       onInstalled(payload)
       setResults(rows => rows.map(row => row.installSpec === installSpec ? { ...row, installed: true } : row))
       setNotice(installNotice(payload, installSpec))
@@ -969,7 +968,7 @@ function PluginDiscoveryPanel({
       setInstalling('')
       onMutationBusyChange(false)
     }
-  }, [onInstalled, onMutationBusyChange, pin, setError, setNotice])
+  }, [onInstalled, onMutationBusyChange, setError, setNotice])
 
   return (
     <section className="dy-plugin-discovery">
@@ -1009,12 +1008,7 @@ function PluginDiscoveryPanel({
         )}
       </div>
 
-      {clawHubMode && <div className="dy-plugin-discovery-controls">
-        <label className="dy-plugin-pin-toggle" title="Keep the selected version when installing">
-          <input type="checkbox" checked={pin} onChange={(event) => setPin(event.target.checked)} className="dy-plugin-pin-checkbox" />
-          Pin version
-        </label>
-      </div>}
+      {clawHubMode && <p className="text-xs text-slate-400">ClawHub manages the installed version automatically.</p>}
 
       {localError && (
         <div className="mt-3 rounded-md border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[11px] text-rose-200">

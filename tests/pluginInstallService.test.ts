@@ -202,7 +202,7 @@ test('plugin install service installs, enables, refreshes controls, schedules re
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', 'clawhub:@openclaw/weather-plugin@1.2.3', '--pin'],
+    ['plugins', 'install', 'clawhub:@openclaw/weather-plugin@1.2.3'],
     ['plugins', 'enable', 'weather'],
   ])
   assert.equal(result.install.stdout.includes('sk-install-secret'), false)
@@ -438,8 +438,8 @@ test('plugin install service repairs Windows stage rename failure and retries wi
       restart: false,
     })
 
-    assert.deepEqual(state.runs[0]?.args, ['plugins', 'install', 'weather', '--pin'])
-    assert.deepEqual(state.runs[1]?.args, ['plugins', 'install', 'weather', '--pin', '--force'])
+    assert.deepEqual(state.runs[0]?.args, ['plugins', 'install', 'weather'])
+    assert.deepEqual(state.runs[1]?.args, ['plugins', 'install', 'weather', '--force'])
     assert.equal(result.repair?.applied, true)
     assert.equal(result.repair?.retryArgs?.includes('--force'), true)
     assert.deepEqual(state.offlineMutations, ['repair install for weather'])

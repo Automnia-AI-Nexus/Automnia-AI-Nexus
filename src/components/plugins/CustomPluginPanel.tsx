@@ -52,7 +52,7 @@ export function CustomPluginPanel({ installed, busy, onBusy }: {
       {local && window.automniaDesktop?.pickDirectory && <div><Button size="compact" variant="quiet" onClick={browse} disabled={busy}
         leadingIcon={<FolderOpenIcon size={16}/>}>Choose folder</Button></div>}
       {value && !valid && <p role="alert">{local ? 'Enter an absolute folder or archive path.' : 'Enter a single package name. Choose the matching registry above.'}</p>}
-      <p>Plugins can run code with your account permissions during installation. {local ? 'Review the files first.' : 'The resolved version will be pinned.'} New plugins are installed without requesting activation. Previously enabled plugins stay enabled.</p>
+      <p>Plugins can run code with your account permissions during installation. {local ? 'Review the files first.' : 'Version handling is automatic for the selected source.'} New plugins are installed without requesting activation. Previously enabled plugins stay enabled.</p>
       {valid && <code>{spec}</code>}
       <label className="au-connect-check"><input type="checkbox" checked={trusted} disabled={!valid || busy}
         onChange={event => setTrusted(event.target.checked)}/>I reviewed this source and trust its code.</label>

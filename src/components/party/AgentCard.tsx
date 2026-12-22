@@ -1,3 +1,7 @@
+import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
+import { PlusCircleIcon } from '@phosphor-icons/react/dist/csr/PlusCircle'
+import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
+import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { durationLabel } from '../settings/durationInput'
 import { NuanceSession } from '../nuance/session'
 import { useLiveProfile } from '../nuance/profile'
@@ -302,7 +306,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               title={missionRunning ? 'Party locked during active mission' : !inP && partyFull ? 'All six party slots are occupied' : inP ? 'Remove from active party' : 'Add to active party'}
               className="agent-card-action-primary inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
             >
-              <span aria-hidden="true" className="agent-card-action-icon">{inP ? '-' : '+'}</span>
+              <span aria-hidden="true" className="agent-card-action-icon">{listMode ? (inP ? <MinusCircleIcon size={16} /> : <PlusCircleIcon size={16} />) : inP ? '-' : '+'}</span>
               {inP ? 'Remove' : 'Deploy'}
             </button>
             <button
@@ -318,6 +322,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               }}
               className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
             >
+              {listMode && <ChatCircleIcon size={16} aria-hidden="true" />}
               {live.enabled ? 'Live' : 'Chat'}
             </button>
             {!listMode ? (
@@ -338,10 +343,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
                 className="agent-card-list-edit agent-card-action-secondary inline-flex items-center justify-center gap-1.5 border px-2.5 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
               >
-                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="size-3.5">
-                  <path d="m4 16.5-.8 3.3 3.3-.8L17.9 7.6a2.3 2.3 0 0 0-3.3-3.3L4 16.5Z" />
-                  <path d="m13.5 5.5 5 5" />
-                </svg>
+                <PencilSimpleIcon size={16} aria-hidden="true" />
                 <span>Edit</span>
               </button>
             )}
