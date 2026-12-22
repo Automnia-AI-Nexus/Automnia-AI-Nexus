@@ -152,17 +152,17 @@
 @layer agent-settings {
   html body [data-dui-modal="agent-editor"].agent-settings-refresh:has([data-editor-content]) {
     & [data-editor-autosave][data-phase="attention"] { color: #e5c896 !important; }
-    & [data-editor-section-heading] { margin-bottom: 18px !important; padding-bottom: 15px !important; }
+    & [data-editor-section-heading] { margin-bottom: 12px !important; padding-bottom: 10px !important; }
     & [data-editor-section-heading] h3 { font: 600 1.125rem/1.35 var(--font-body) !important; letter-spacing: -.02em !important; }
     & [data-editor-panel="model"] {
-      & .agent-model-settings { gap: 12px !important; }
+      & .agent-model-settings { gap: 8px !important; }
       & :is(.amp-primary, .amp-backups, .amp-effort, [data-model-advanced][open] > div) {
         background: var(--glass-field) !important;
         color: var(--glass-ink) !important;
         border: 1px solid var(--glass-divider) !important;
         box-shadow: inset 0 1px rgb(255 255 255 / .025) !important;
         border-radius: 14px !important;
-        padding: clamp(13px, 2vw, 18px) !important;
+        padding: 12px 14px !important;
       }
       & .amp-primary { background: linear-gradient(115deg, rgb(146 213 195 / .09), var(--glass-field)) !important; }
       & .amp-primary:has(> .amp-chooser) {
@@ -185,7 +185,7 @@
       & :is(.amp-result, [data-editor-preset]) { border-radius: 9px !important; background: transparent !important; border-color: transparent !important; }
       & .amp-effort .grid { display: flex !important; flex-wrap: wrap !important; gap: 4px !important; }
       & .amp-effort [data-editor-preset] {
-        flex: 1 0 68px !important; min-height: 34px !important; padding: 6px !important;
+        flex: 1 0 68px !important; min-height: 30px !important; padding: 4px !important;
         background: var(--glass-field) !important; box-shadow: none !important;
         font: 500 .76rem/1.35 var(--font-body) !important; text-transform: none !important;
       }

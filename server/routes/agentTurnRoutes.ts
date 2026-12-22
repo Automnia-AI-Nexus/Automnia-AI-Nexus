@@ -334,7 +334,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     const controller = new AbortController()
     const cancel = () => controller.abort()
     res.once('close', cancel)
-    const timer = setTimeout(cancel, 7500)
+    const timer = setTimeout(cancel, 19000)
     titleRequests++
     try {
       const title = await options.generateChatTitle(parsed.data.agent, parsed.data.subject, controller.signal)

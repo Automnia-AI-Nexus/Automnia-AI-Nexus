@@ -39,7 +39,7 @@ export function threadFor(entry: AgentResponse) {
     ? 'mission:' + entry.missionId : 'turn:' + (entry.userTurnId || entry.id))
 }
 
-export function chatTitle(prompt: string, previous?: string) {
+export function chatSubject(prompt: string) {
   const request = /^#*\s*my request:\s*/im.exec(prompt)
   const content = request ? prompt.slice(request.index + request[0].length) : prompt
   const text = applyDiagnosticRedactions(content.slice(0, 4000))
@@ -50,6 +50,11 @@ export function chatTitle(prompt: string, previous?: string) {
     .replace(/^[\s#>*_-]+|[*_`]{2,}/g, '')
     .replace(/^(?:(?:hey|hello|hi|please|pls|could you|can you|would you|help me|i (?:want|need) (?:you )?to|\/new)\b[,!\s]*)+/i, '')
     .replace(/\s+/g, ' ').trim().replace(/[.?!]+$/, '')
+  return text
+}
+
+export function chatTitle(prompt: string, previous?: string) {
+  const text = chatSubject(prompt)
   if (!text || /^(?:ok(?:ay)?|yes|sure|thanks?(?: you)?|thank you|continue|keep going|go ahead|do it|try again|hello|helo|hi|hey)$/i.test(text)) {
     return previous || 'Quick conversation'
   }

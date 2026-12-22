@@ -11,7 +11,16 @@ function validCatalog(groups: unknown): groups is Group[] {
       && typeof tool.label === 'string' && (tool.description == null || typeof tool.description === 'string')))
 }
 
-export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disabled = false, onChange }: {
+const deviceTools = [
+  { id: 'browser', label: 'Browser use', description: 'Use a dedicated browser with saved sign-ins.' },
+  { id: 'computer', label: 'Computer use', description: 'Control your desktop and signed-in apps. Screenshots go to the model.' },
+] as const
+type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean>
+
+export function AgentToolPicker({ automation, automationBusy, onAutomation, agentId, allow, deny, fullAccess = false, disabled = false, onChange }: {
+  automation?: DeviceAccess
+  automationBusy: boolean
+  onAutomation: (name: keyof DeviceAccess, enabled: boolean) => void
   agentId: string; allow: string; deny: string
   fullAccess?: boolean; disabled?: boolean
   onChange: (allow: string, deny: string) => void
@@ -54,7 +63,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
     let firstRequestSettled = false
     let loadCatalog: () => Promise<void> = async () => undefined
     const slowLoadTimer = window.setTimeout(() => {
-      if (!cancelled && !firstRequestSettled) setStatus('The Gateway is still loading tools…')
+      if (!cancelled && !firstRequestSettled) setStatus('Loading tools…')
     }, 4_000)
     const scheduleRetry = (message: string) => {
       if (retryCount >= retryDelays.length) {
@@ -62,7 +71,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
         return
       }
       const nextRetry = retryCount + 1
-      setStatus(`The Gateway is still loading tools… Checking again (${nextRetry}/${retryDelays.length})`)
+      setStatus(`Loading tools… Checking again (${nextRetry}/${retryDelays.length})`)
       retryTimer = window.setTimeout(() => {
         retryCount = nextRetry
         void loadCatalog()
@@ -82,7 +91,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
           setStatus('')
           return
         }
-        const message = result.ok ? 'The Gateway returned an incomplete tool catalog. Retry.' : `Could not load tools: ${apiErrorMessage(result.error)}`
+        const message = result.ok ? 'Some tools could not load. Retry.' : `Could not load tools: ${apiErrorMessage(result.error)}`
         if (result.ok || result.status === 0 || result.status === 503) scheduleRetry(message)
         else setStatus(message)
       } catch {
@@ -102,7 +111,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
   }, [agentId, retry])
   const split = (value: string) => value.split(',').map(s => s.trim()).filter(Boolean)
   const allowed = split(allow), denied = split(deny)
-  const toolsLoading = status.startsWith('Loading available tools') || status.startsWith('The Gateway is still loading tools')
+  const toolsLoading = status.startsWith('Loading available tools') || status.startsWith('Loading tools')
   const advanced = [...allowed, ...denied].some(id => id.includes(':') || (id.includes('*') && id !== '*'))
   const allowSet = new Set(allowed)
   const denySet = new Set(denied)
@@ -111,6 +120,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
     ...group, tools: group.tools.filter(tool => tool.id !== 'browser' && tool.id !== 'computer'),
   }))
   const term = query.trim().toLowerCase()
+  const devices = deviceTools.filter(tool => (tool.label + ' ' + tool.description).toLowerCase().includes(term))
   const filtered = term ? visibleGroups.map(group => ({
     ...group, tools: group.tools.filter(t => `${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),
   })) : visibleGroups
@@ -118,23 +128,33 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
   const tools = [...new Map(visibleGroups.flatMap(group => group.tools).map(tool => [tool.id, tool])).values()]
   const select = (ids: string[]) => onChange(ids.join(', '), ids.length ? '' : '*')
   return <section className="space-y-3" aria-label="Agent tools">
-    <h3 className="text-sm font-bold">Tools available to this agent</h3>
-    <p className="text-xs text-slate-400">{fullAccess ? 'Full access uses the available tool catalog. Plugins may still require setup.' : 'Tool changes save automatically and apply to the next message. Command approvals are separate. Plugins may still require setup.'}</p>
+    <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
+    {devices.length > 0 && <fieldset disabled={!automation || disabled || automationBusy} className="space-y-1">
+      <legend className="text-xs font-semibold">Device access</legend>
+      {devices.map(tool => <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
+        <input type="checkbox" checked={Boolean(automation?.[tool.id])} onChange={e => onAutomation(tool.id, e.target.checked)} />
+        <span><strong>{tool.label}</strong><span className="block">{tool.description}</span></span>
+      </label>)}
+      {automation?.browser && devices.some(tool => tool.id === 'browser') && <label className="flex gap-2 p-2 text-xs">
+        <input type="checkbox" checked={automation.showBrowser} onChange={e => onAutomation('showBrowser', e.target.checked)} />
+        Show browser for sign-in on next launch
+      </label>}
+    </fieldset>}
+    <h3 className="text-sm font-bold">Other tools</h3>
     {!fullAccess && <div className="flex flex-wrap items-center gap-2 text-xs">
-        <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => onChange('*', '')}>Enable all available tools</button>
-        <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => select([])}>Disable all tools</button>
+        <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => onChange('*', '')}>Enable all other tools</button>
+        <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => select([])}>Disable all other tools</button>
       <span role="status">{toolsLoading ? 'Loading tools…' : status ? 'Tool catalog unavailable' : tools.length ? advanced ? 'Advanced rules active' : `${tools.filter(t => selected(t.id)).length} / ${tools.length} selected` : 'No tools available'}</span>
     </div>}
     {!fullAccess && advanced && <p className="text-xs text-amber-300">Group or wildcard rules are configured below. Choose Enable all or Disable all to switch to individual selection.</p>}
     {fullAccess && !status && !tools.length && <p role="status" className="text-xs">No tools available</p>}
-    <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
-    {!status && term && !filtered.some(group => group.tools.length) && <p role="status">No matching tools.</p>}
+    {!status && term && !devices.length && !filtered.some(group => group.tools.length) && <p role="status">No matching tools.</p>}
     {status && <p role="status" className="flex items-center flex-wrap gap-2 text-xs">{status} {!toolsLoading && <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available tools…');setRetry(v => v + 1)}}>Retry</button>}</p>}
     {!status && !pluginGroups && <div className="text-xs">
       <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : 'Load plugin tools'}</button>
       {pluginError && <p role="status">{pluginError}</p>}
     </div>}
-    <div className="max-h-80 space-y-3 overflow-y-auto">
+    <div className="space-y-3">
       {filtered.map(group => {
         const visible = group.tools
         return visible.length ? <fieldset key={group.id} className="space-y-1">
@@ -146,7 +166,7 @@ export function AgentToolPicker({ agentId, allow, deny, fullAccess = false, disa
               if (e.target.checked) ids.add(tool.id); else ids.delete(tool.id)
               select([...ids])
             }} />}
-            <span><span className="font-semibold">{tool.label}</span> <code className="text-slate-500">{tool.id}</code><span className="block text-slate-400">{tool.description}</span></span>
+            <span title={tool.id}><span className="font-semibold">{tool.label}</span><span className="block text-slate-400">{tool.description}</span></span>
           </ToolRow>)}
         </fieldset> : null
       })}

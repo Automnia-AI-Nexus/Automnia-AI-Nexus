@@ -446,9 +446,9 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
   --editor-card: var(--glass-panel);
   --editor-line: var(--glass-divider);
   --editor-muted: var(--text-muted);
-  width: min(70rem, calc(100vw - 3rem)) !important;
+  width: min(62rem, calc(100vw - 3rem)) !important;
   max-width: 70rem !important;
-  height: min(49.375rem, calc(var(--window-content, 100dvh) - 3rem)) !important;
+  height: min(45rem, calc(var(--window-content, 100dvh) - 3rem)) !important;
   max-height: calc(var(--window-content, 100dvh) - 3rem) !important;
   border: 0.0625rem solid var(--glass-edge) !important;
   border-radius: 1rem !important;
@@ -459,7 +459,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-header] {
   position: relative !important;
   z-index: 2 !important;
-  padding: 1.125rem 1.5rem !important;
+  padding: .875rem 1.25rem !important;
   border-bottom: 0.0625rem solid var(--editor-line) !important;
   background: var(--glass-panel) !important;
 }
@@ -533,7 +533,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-la
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-navigation] {
   display: flex !important;
-  flex: 0 0 14rem !important;
+  flex: 0 0 12rem !important;
   flex-direction: column !important;
   min-height: 0 !important;
   padding: 1.375rem 0.75rem 1rem !important;
@@ -621,7 +621,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-na
 
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-body] {
   min-width: 0 !important;
-  padding: 1.875rem clamp(1.5rem, 4vw, 2.75rem) 2.625rem !important;
+  padding: 1.125rem clamp(1rem, 3vw, 1.75rem) 1.5rem !important;
   background: var(--editor-surface) !important;
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-content] {
@@ -636,7 +636,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-se
 }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-section-heading] h3 { margin-bottom: 0.3125rem !important; color: #f1f6f3 !important; font-size: 1.5rem !important; font-weight: 650 !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-section-heading] p { color: #aabbb3 !important; font-size: 0.8125rem !important; line-height: 1.6 !important; }
-html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > * + * { margin-top: 1rem !important; }
+html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > * + * { margin-top: .75rem !important; }
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > :is(.border, [data-editor-card]),
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > div:has(> h3),
 html body [data-dui-modal="agent-editor"].agent-settings-refresh [data-editor-panel] > .grid > label,
@@ -736,7 +736,7 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
     font-variant-numeric: tabular-nums;
   }
   & [data-editor-panel="policy"] > section {
-    padding: 1.125rem !important;
+    padding: .875rem !important;
     background: var(--editor-card) !important;
     border: 1px solid var(--editor-line) !important;
     border-radius: .75rem !important;
@@ -744,7 +744,33 @@ html body [data-dui-modal="agent-editor"].agent-settings-refresh {
   }
   & [data-editor-panel="policy"] > section > .flex { flex-wrap: wrap !important; align-items: center !important; gap: .5rem !important; }
   & [data-editor-panel="policy"] > section span[role="status"] { color: var(--editor-muted) !important; font-variant-numeric: tabular-nums; }
-  & [data-editor-panel="policy"] > section fieldset { min-width: 0; }
+  & [data-editor-panel="policy"] > section fieldset {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: .25rem;
+    & legend { padding-block: .375rem; color: var(--editor-muted) !important; }
+    & > :is(label, div) {
+      margin: 0 !important;
+      min-width: 0;
+      border-radius: .5rem;
+      background: transparent !important;
+    }
+    & > label:hover { background: var(--glass-hover) !important; }
+    & input[type="checkbox"] { flex: none; margin-top: .15rem; accent-color: var(--glass-accent); }
+  }
+  & [data-editor-panel="files"] button[data-file-initial] {
+    font-family: var(--font-body) !important;
+    color: var(--editor-muted) !important;
+    background: var(--glass-field) !important;
+    border: 1px solid transparent !important;
+    &::before {
+      width: 1.25rem; height: 1.25rem; background: var(--glass-hover);
+      border: 0; border-radius: .35rem; color: var(--glass-ink);
+    }
+    &:hover, &[aria-pressed="true"] { background: var(--glass-hover) !important; color: var(--glass-ink) !important; }
+    &[aria-pressed="true"]::before { background: var(--glass-accent); color: var(--editor-surface); }
+  }
   & [data-editor-panel="policy"] > section fieldset span.block {
     margin-top: .125rem; color: var(--editor-muted) !important; font-size: .75rem !important;
     line-height: 1.45 !important; font-weight: 400 !important;

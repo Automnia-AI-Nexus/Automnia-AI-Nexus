@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../../api/client'
 import type { AgentResponse } from '../../types/nexus'
 import type { TeamChoice } from '../../store/teamChat'
-import { chatThreadId, rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
+import { chatSubject, chatTitle, chatThreadId, rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
 import {
   clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveThread, searchTranscripts,
 } from '../../store/chatArchive'
@@ -12,7 +12,7 @@ import {
 import { useNexusStore } from '../../store/nexusStore'
 
 type Loaded = { id: string; replies: AgentResponse[] }
-type Pending = { ids: string[]; choice: TeamChoice | null }
+type Pending = { subject: string; ids: string[]; choice: TeamChoice | null }
 type Archive = { db?: IDBDatabase; account: string; generation: number }
 const archiveWarning = 'History could not be saved. Check available storage and retry.'
 const closed = 'This conversation has already been removed.'
@@ -132,12 +132,19 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     const controller = new AbortController()
     cache.titles.set(id, controller)
     try {
-      const result = await apiRequest<{ title?: string }>('/api/openclaw/chat-title', {
-        method: 'POST', body: { agent, subject }, signal: controller.signal, timeoutMs: 8500,
-      })
+      // One deferred retry covers cold providers and simultaneous team starts.
+      let title = ''
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) await new Promise(resolve => window.setTimeout(resolve, 2500))
+        const current = cache.index.get(id)
+        if (controller.signal.aborted || !current || current.customTitle || current.generatedTitle || cache.deleting.has(id)) return
+        const result = await apiRequest<{ title?: string }>('/api/openclaw/chat-title', {
+          method: 'POST', body: { agent, subject }, signal: controller.signal, timeoutMs: 21000,
+        })
+        if (result.ok && result.data.title) { title = result.data.title; break }
+      }
       const previous = cache.index.get(id)
-      if (!result.ok || !result.data?.title || !previous || previous.customTitle || controller.signal.aborted || cache.deleting.has(id)) return
-      const title = result.data.title
+      if (!title || !previous || previous.customTitle || controller.signal.aborted || cache.deleting.has(id)) return
       const thread = { ...previous, title, generatedTitle: title }
       cache.index.set(id, thread)
       refresh()
@@ -145,7 +152,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     } catch {
       // Keep the instant local title when the provider is unavailable.
     } finally {
-      cache.titles.delete(id)
+      if (cache.titles.get(id) === controller) cache.titles.delete(id)
     }
   }, [cache, db, refresh])
 
@@ -178,7 +185,9 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
         additional: !cache.completed.has(row.id),
       })
       cache.index.set(id, thread)
-      if (pending && !previous) void suggestTitle(id, pending.ids[0], thread.title)
+      if (pending && !thread.customTitle && !thread.generatedTitle && chatTitle(pending.subject) !== 'Quick conversation') {
+        void suggestTitle(id, pending.ids[0], pending.subject)
+      }
       cache.pending.delete(id)
       changed = true
       if (!row.streaming) {
@@ -308,8 +317,25 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
   }, [read])
 
   const find = useCallback((query: string, signal: AbortSignal) => {
-    return db ? searchTranscripts(db, query, signal) : Promise.resolve(new Set<string>())
-  }, [db])
+    if (!db || signal.aborted) return Promise.resolve(new Set<string>())
+    // Scan IndexedDB in a separate thread so large replies never cross into the UI.
+    return new Promise<Set<string>>((resolve, reject) => {
+      const worker = new Worker(new URL('./transcriptSearch.worker.ts', import.meta.url), { type: 'module' })
+      const stop = () => {
+        signal.removeEventListener('abort', cancel)
+        worker.terminate()
+      }
+      const cancel = () => { stop(); resolve(new Set()) }
+      signal.addEventListener('abort', cancel, { once: true })
+      worker.onmessage = event => {
+        stop()
+        if (event.data instanceof Set) resolve(event.data)
+        else reject(new Error('Transcript search unavailable'))
+      }
+      worker.onerror = () => { stop(); reject(new Error('Transcript search unavailable')) }
+      worker.postMessage({ account, query })
+    }).catch(() => signal.aborted ? new Set<string>() : searchTranscripts(db, query, signal))
+  }, [account, db])
 
   const view = useMemo(() => {
     const available = responses.filter(row => !cache.removed.has(row.id))
@@ -334,7 +360,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     const same = rosterKey(targets) === roster
     const id = same && active && !cache.index.get(active)?.archived && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) && !cache.deleting.has(active)
       ? active : crypto.randomUUID()
-    cache.pending.set(id, { ids: targets, choice: same ? choice : null })
+    cache.pending.set(id, { subject: chatSubject(prompt).slice(0, 160), ids: targets, choice: same ? choice : null })
     if (same) open(targets, id)
     return 'chat:' + id + ':' + crypto.randomUUID()
   }, [active, cache, open, roster])

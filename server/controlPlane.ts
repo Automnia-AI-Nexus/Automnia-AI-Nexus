@@ -6819,6 +6819,35 @@ function reasoningFromPiAiAssistantMessage(message?: PiAiAssistantMessage) {
     .join('\n\n')
 }
 
+type CodexStream = (
+  model: OpenAICodexModel,
+  context: ReturnType<typeof toOpenAICodexContext>,
+  options: Record<string, unknown>,
+) => AsyncIterable<PiAiAssistantMessageEvent>
+
+let codexStream: Promise<CodexStream> | undefined
+
+async function loadCodexStream(): Promise<CodexStream> {
+  // Resolve against the managed OpenClaw install, including its packaged form.
+  // The provider registry owns lazy imports of versioned transport chunks.
+  for (const dir of openClawDistDirCandidates()) {
+    if (!existsSync(dir)) continue
+    const runtimeRequire = createRequire(path.resolve(dir, 'index.js'))
+    let entry: string
+    try { entry = runtimeRequire.resolve('@openclaw/ai') } catch { continue }
+    const [ai, providers] = await Promise.all([
+      import(pathToFileURL(entry).href),
+      import(pathToFileURL(runtimeRequire.resolve('@openclaw/ai/providers')).href),
+    ])
+    const runtime = ai.createNodeLlmRuntime()
+    providers.registerBuiltInApiProviders(runtime.registry)
+    return runtime.stream.bind(runtime)
+  }
+  // Older installations bundled the adapter directly inside OpenClaw.
+  const legacy = openClawDistModulePathByPrefix('openai-chatgpt-responses-')
+  return (await import(pathToFileURL(legacy).href)).streamOpenAICodexResponses
+}
+
 async function streamOpenAICodexResponsesCompletion(params: {
   model: string
   accessToken: string
@@ -6829,17 +6858,13 @@ async function streamOpenAICodexResponsesCompletion(params: {
   maxTokens?: number
   emit: StreamEmitter
 }) {
-  const providerPath = openClawDistModulePathByPrefix('openai-chatgpt-responses-')
-  const providerModule = await import(pathToFileURL(providerPath).href) as {
-    streamOpenAICodexResponses: (
-      model: OpenAICodexModel,
-      context: ReturnType<typeof toOpenAICodexContext>,
-      options: Record<string, unknown>,
-    ) => AsyncIterable<PiAiAssistantMessageEvent>
-  }
+  const streamResponses = await (codexStream ??= loadCodexStream().catch(error => {
+    codexStream = undefined
+    throw error
+  }))
   const codexModel = await resolveOpenAICodexModel(params.model)
   const context = toOpenAICodexContext('openai', params.model, params.messages)
-  const stream = providerModule.streamOpenAICodexResponses(codexModel, context, {
+  const stream = streamResponses(codexModel, context, {
     apiKey: params.accessToken,
     signal: directProviderRequestSignal(params.signal),
     sessionId: params.sessionId,

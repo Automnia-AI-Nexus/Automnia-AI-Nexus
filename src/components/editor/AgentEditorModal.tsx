@@ -3,7 +3,6 @@ import { NuanceSettings } from '../nuance/NuanceSettings'
 import '../../styles/automnia-theme/137-agent-settings.css'
 import { AvatarFallback } from '../ui/AvatarFallback'
 import { AgentToolPicker } from './AgentToolPicker'
-import { AgentWebSearchStatus } from './AgentWebSearchStatus'
 import { createSerialSaveQueue } from '../monitor/serialSaveQueue'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,7 +14,7 @@ import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { PuzzlePieceIcon } from '@phosphor-icons/react/dist/csr/PuzzlePiece'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
 import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle'
-import { useDialogFocus } from '../ui/Dialog'
+import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { navigateTabList } from '../ui/tabNavigation'
 import { apiErrorMessage, apiRequest, type ApiResult } from '../../api/client'
 import { AGENT_TOOL_ACCESS_OPTIONS, saveAgentToolAccess } from '../../api/agentToolAccess'
@@ -411,8 +410,6 @@ export function AgentEditorModal() {
   const dialogPanelRef = useRef<HTMLDivElement>(null)
   const editorBodyRef = useRef<HTMLDivElement>(null)
   const editorTabsRef = useRef<HTMLDivElement>(null)
-  const retireRootRef = useRef<HTMLDivElement>(null)
-  const retirePanelRef = useRef<HTMLDivElement>(null)
   const { license } = useLicense()
   const entitlement = resolveLicenseEntitlement(license)
   const routePresentation = resolveAgentRoutePresentation(license)
@@ -492,7 +489,6 @@ export function AgentEditorModal() {
   const [tAllow,setTAllow] = useState(''); const [tDeny,setTDeny] = useState('')
   const [ps,setPs] = useState(false); const [psStatus,setPsStatus] = useState('')
   const [pendingToolAccessSave,setPendingToolAccessSave] = useState<string|null>(null)
-  const [toolAccessRevision,setToolAccessRevision] = useState(0)
   const toolAccessSaveRef = useRef<Promise<boolean>|null>(null)
   const policySaveTimerRef = useRef<number|null>(null)
   const policySaveQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -540,6 +536,7 @@ export function AgentEditorModal() {
   const resourceEditVersionRef = useRef(0)
   const [resourceConflict, setResourceConflict] = useState<AgentResourceContentPayload | null>(null)
   const [retireConfirmOpen,setRetireConfirmOpen] = useState(false)
+  const [retireError,setRetireError] = useState('')
   const [retiring,setRetiring] = useState(false)
 
   const agentId = agent?.id || ''
@@ -1083,7 +1080,6 @@ export function AgentEditorModal() {
           return false
         }
         setToolAccess(result.data.mode)
-        setToolAccessRevision(revision => revision + 1)
         setPsStatus('Permissions saved.')
         return true
       } catch (error) {
@@ -1696,6 +1692,7 @@ export function AgentEditorModal() {
     }
     configPatchRef.current=null
     configPatchAgentIdRef.current=''
+    setRetireError('')
     setRetiring(true)
     setRstatus('Retiring agent...')
     try{
@@ -1704,7 +1701,8 @@ export function AgentEditorModal() {
       skillsCache.delete(agent.id)
       setRetireConfirmOpen(false)
     }catch(e){
-      setRstatus(`Retire failed: ${errorMessage(e)}`)
+      setRstatus('')
+      setRetireError(errorMessage(e))
       setRetiring(false)
     }
   },[agent,retireAgent,retiring])
@@ -1839,7 +1837,6 @@ export function AgentEditorModal() {
   },[isOpen,tab,wideEditorTabs])
 
   useDialogFocus({ open: isOpen && Boolean(agent), rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose: () => { void closeWithHeartbeatFlush() } })
-  useDialogFocus({ open: retireConfirmOpen, rootRef: retireRootRef, panelRef: retirePanelRef, onClose: () => setRetireConfirmOpen(false), preventClose: retiring })
 
   if(!agent)return null
 
@@ -2216,24 +2213,7 @@ export function AgentEditorModal() {
                         {AGENT_TOOL_ACCESS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}{value === 'full' ? ' — tools on demand' : ''}</option>)}
                       </select>
                     </label>
-                    <p className="text-xs text-slate-400">Full access allows host commands without approval. The switches below control Automnia’s browser and desktop tools separately. Other tools such as shell commands can still interact with this computer.</p>
-                    <fieldset className="space-y-2" disabled={!automation || ps || Boolean(pendingToolAccessSave) || autosavePhase==='saving'}>
-                      <legend className="text-sm font-bold">Automation</legend>
-                      {(['browser','computer'] as const).map(name=><label key={name} className="flex items-start gap-3 rounded-lg bg-white/[0.03] p-3 text-xs">
-                        <input className="mt-0.5" type="checkbox" checked={Boolean(automation?.[name])} onChange={event=>void changeAutomation(name,event.target.checked)}/>
-                        <span><strong>{name==='browser'?'Browser use':'Computer use'}</strong>
-                          <span className="mt-1 block text-slate-400">{name==='browser'
-                            ? 'Use a dedicated browser with its own sign-ins across jobs. Runs in the background by default.'
-                            : 'See and control this computer, including open apps and signed-in accounts. Requires a vision model and an available desktop. Screenshots go to the model.'}</span>
-                        </span>
-                      </label>)}
-                      {automation?.browser && <label className="flex items-center gap-2 px-3 text-xs text-slate-300">
-                        <input type="checkbox" checked={automation.showBrowser} onChange={event=>void changeAutomation('showBrowser',event.target.checked)}/>
-                        Show browser window for sign-in (applies on next launch)
-                      </label>}
-                      <p className="text-xs text-slate-400">Applies to new turns and scheduled jobs. Computer use shares your desktop. Enable it only for trusted agents.</p>
-                    </fieldset>
-                    <AgentWebSearchStatus key={`web-search-${agent.id}`} agentId={agent.id} revision={toolAccessRevision} />
+                    {toolAccess === 'full' && <p className="text-xs text-slate-400">Host commands run without approval and can interact with this computer.</p>}
                     {pendingToolAccessSave && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-3">
                       <p className="flex-1 text-xs text-amber-100">The agent is still working. You can leave it running and save again later, or stop its active work to apply these permissions now.</p>
                       <button type="button" disabled={ps} onClick={() => saveToolAccess(pendingToolAccessSave,true)} className="rounded-md border border-amber-200/30 bg-amber-200/[0.1] px-3 py-2 text-xs font-semibold text-amber-50 disabled:opacity-50">Stop active work and save</button>
@@ -2242,8 +2222,11 @@ export function AgentEditorModal() {
                         setPsStatus('')
                       }} className="rounded-md border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 disabled:opacity-50">Keep current permissions</button>
                     </div>}
-                    <AgentToolPicker key={`tool-picker-${agent.id}`} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
+                    <AgentToolPicker automation={automation} onAutomation={changeAutomation}
+                      automationBusy={autosavePhase === 'saving'} key={`tool-picker-${agent.id}`} agentId={agent.id} fullAccess={toolAccess==='full'} disabled={ps || Boolean(pendingToolAccessSave)} allow={tAllow} deny={tDeny} onChange={(allow,deny)=>{setTAllow(allow);setTDeny(deny);schedulePolicyAutosave({allow,deny})}} />
                     {toolAccess !== 'full' &&
+                    <details>
+                      <summary className="cursor-pointer text-xs">Advanced allow and deny rules</summary>
                     <div data-editor-card="tool-rules" className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
                         <label htmlFor={`${dialogId}-allow`} className="block text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500">Allow</label>
@@ -2254,7 +2237,7 @@ export function AgentEditorModal() {
                         <input type="text" id={`${dialogId}-deny`} value={tDeny} disabled={ps || Boolean(pendingToolAccessSave)} onChange={(e)=>{const next=e.target.value;setTDeny(next);schedulePolicyAutosave({deny:next})}} placeholder="exec, process" className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/40"/>
                       </div>
                     </div>
-                    }
+                    </details>}
                     {psStatus && <div data-editor-autosave="section" data-phase={psStatus.toLowerCase().includes('fail')?'error':ps||pendingToolAccessSave?'saving':'saved'} role={psStatus.toLowerCase().includes('fail')?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{psStatus}</span></div>}
                   </div>
                 )}
@@ -2387,7 +2370,7 @@ export function AgentEditorModal() {
                       {rloading&&rfiles.length===0&&<span className="rounded-md border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">Loading files...</span>}
                       {!rloading&&rfiles.length===0&&<span className="rounded-md border border-white/[0.05] bg-white/[0.02] px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">No files loaded</span>}
                       {rfiles.map((f)=>(
-                        <button type="button" key={f} aria-pressed={f===rfile} onClick={()=>void SelectResourceFile(f)} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${f===rfile?'bg-cyan-400/[0.08] text-cyan-200 border border-cyan-400/20':'bg-white/[0.02] text-slate-500 hover:text-slate-300 border border-white/[0.05]'}`}>{f}</button>
+                        <button type="button" key={f} data-file-initial={Array.from(f.replace(/^.*[\\/]/, ''))[0]?.toUpperCase()} aria-pressed={f===rfile} onClick={()=>void SelectResourceFile(f)} className={`rounded-md px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.08em] transition ${f===rfile?'bg-cyan-400/[0.08] text-cyan-200 border border-cyan-400/20':'bg-white/[0.02] text-slate-500 hover:text-slate-300 border border-white/[0.05]'}`}>{f}</button>
                       ))}
                     </div>
                     {resourceConflict&&<section className="space-y-3 rounded-lg border border-amber-300/30 p-3" role="alert">
@@ -2402,7 +2385,7 @@ export function AgentEditorModal() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={()=>void (rfiles.length?LdFC(rfile):LdF())} disabled={rloading||rcontentLoading||rsaving||Boolean(resourceConflict)||rstatus==='Waiting to save…'} title={`Reload ${rfile || 'selected file'}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:border-white/20 disabled:opacity-40">{rcontentLoading?'Loading...':'Reload'}</button>
                       {(rstatus || rcontentLoading || rloading) && <div data-editor-autosave="section" data-phase={resourceError?'error':rsaving?'saving':'saved'} role={resourceError?'alert':'status'} aria-live="polite"><i aria-hidden="true" /><span>{rstatus || (rcontentLoading ? `Loading ${rfile}…` : 'Loading files…')}</span></div>}
-                      <button type="button" data-editor-action="retire" onClick={()=>setRetireConfirmOpen(true)} disabled={retiring||rsaving||Boolean(resourceConflict)} title={`Retire ${agent.name}`} className="ml-auto rounded-lg border border-red-400/40 bg-red-500/[0.10] px-4 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-red-200 transition hover:border-red-300/70 hover:bg-red-500/[0.18] disabled:opacity-40">{retiring?'Retiring...':'Retire'}</button>
+                      <button type="button" data-editor-action="retire" onClick={()=>{ setRetireError(''); setRetireConfirmOpen(true) }} disabled={agent.id==='main'||retiring||rsaving||Boolean(resourceConflict)} title={agent.id==='main'?'The main agent cannot be retired':`Retire ${agent.name}`} className="ml-auto rounded-lg border border-red-400/40 bg-red-500/[0.10] px-4 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-red-200 transition hover:border-red-300/70 hover:bg-red-500/[0.18] disabled:opacity-40">{retiring?'Retiring...':'Retire'}</button>
                     </div>
                   </div>
                 )}
@@ -2436,20 +2419,17 @@ export function AgentEditorModal() {
           onOAuthComplete={closeProviderAuthModal}
         />
       )}
-      {retireConfirmOpen&&(
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div ref={retirePanelRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby="retire-agent-title" className="dy-surface-enter w-full max-w-md rounded-lg border border-red-400/20 bg-[#111417] p-5 shadow-2xl shadow-black/50">
-            <p id="retire-agent-title" className="text-[11px] font-bold uppercase tracking-[0.16em] text-red-300">Retire agent</p>
-            <p className="mt-3 text-sm font-semibold text-slate-100">Are you sure you would like to retire this agent?</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">You will permanently delete {agent.name}, including its Automnia customizations, profile, sessions, and agent state. The workspace folder will not be deleted.</p>
-            <p className="mt-2 text-[11px] font-semibold text-red-200">This cannot be undone.</p>
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button type="button" onClick={()=>setRetireConfirmOpen(false)} disabled={retiring} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 transition hover:border-white/20 hover:text-white disabled:opacity-40">Cancel</button>
-              <button type="button" onClick={()=>void RetireAgent()} disabled={retiring} className="rounded-lg border border-red-300/50 bg-red-500/[0.16] px-4 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-red-100 transition hover:bg-red-500/[0.24] disabled:opacity-40">{retiring?'Retiring...':'Yes, retire'}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Dialog open={isOpen && retireConfirmOpen} role="alertdialog" title={`Retire ${agent.name}?`}
+        onClose={() => setRetireConfirmOpen(false)} preventClose={retiring}
+        description="This permanently deletes the agent’s profile, customizations, sessions and state. The workspace folder is kept."
+        footer={<>
+          <button type="button" disabled={retiring} onClick={() => setRetireConfirmOpen(false)}>Cancel</button>
+          <button type="button" className="rounded-lg bg-red-500/20 px-4 py-2 text-red-200" disabled={retiring}
+            onClick={() => void RetireAgent()}>{retiring ? 'Retiring…' : 'Yes, retire'}</button>
+        </>}>
+        <p>This cannot be undone.</p>
+        {retireError && <p role="alert" className="mt-2 text-red-200">{retireError}</p>}
+      </Dialog>
     </>,
     document.body,
   )

@@ -12,7 +12,8 @@ import { WrenchIcon } from '@phosphor-icons/react/dist/csr/Wrench'
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import type { AgentActivityEvent } from '../../types/nexus'
-import { buildWorkParts, currentWorkStatus, statusUpdatesForWork, workDuration, type WorkGroup, type WorkItem } from './agentWorkTimeline'
+import { useWorkParts } from './useWorkParts'
+import { currentWorkStatus, statusUpdatesForWork, workDuration, type WorkGroup, type WorkItem } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { ResponseCodeBlock } from './ResponseCodeBlock'
 import { usePacedWorkStatus } from './chatTextMotion'
@@ -102,7 +103,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   const onStepOpenChange = useCallback((id: string, next: boolean) => {
     setExpandedSteps((current) => (current[id] === true) === next ? current : { ...current, [id]: next })
   }, [])
-  const parts = useMemo(() => buildWorkParts(events, agentName), [events, agentName])
+  const parts = useWorkParts(events, agentName)
   const { count, active, failed, cancelled, latestCommentary } = useMemo(() => {
     let count = 0
     let active = 0
@@ -123,7 +124,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   }, [parts])
   const hiddenGroups = Math.max(0, parts.length - visibleGroups)
   const issues = [
-    failed && failed + ' failed',
+    failed && failed + (failed === 1 ? ' needs attention' : ' need attention'),
     cancelled && cancelled + ' stopped',
     !streaming && active && active + ' without a result',
   ].filter(Boolean).join(' · ')
@@ -134,7 +135,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     : { text: '', phase: 'finished', kind: 'finished', narrativeId: undefined },
     [parts, updates, writing, agentName, liveLabel, streaming])
   const finishedStatus = duration ? `Worked for ${duration}` : 'Activity'
-  const visibleStatus = streaming ? liveStatus.text : finishedStatus
+  const visibleStatus = streaming ? (liveStatus.text === 'Thinking' ? 'Thinking…' : liveStatus.text) : finishedStatus
   const animatedStatus = usePacedWorkStatus(visibleStatus, streaming, liveStatus.narrativeId)
   if (!streaming && !parts.length && !details) return duration ? <p className="dy-work-timeline__finished dy-work-timeline__static">{finishedStatus}</p> : null
   if (summaryOnly) return <div className="dy-conversation-work__status" role={streaming ? 'status' : undefined} aria-live={streaming ? 'polite' : undefined} aria-atomic="true">
@@ -152,7 +153,6 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       </span>
       {!!count && (!streaming || open) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
-        {!!failed && !streaming && <span className="au-work-attention" title={issues}>{failed} failed</span>}
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
       </span>}
       <span className="dy-work-timeline__chevron" aria-hidden="true" />

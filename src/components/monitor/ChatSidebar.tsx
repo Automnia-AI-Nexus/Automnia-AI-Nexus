@@ -5,7 +5,6 @@ import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagn
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
-import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
@@ -20,7 +19,6 @@ import {
   displayTitle, makeGroups, unread,
   type ConversationGroup, type HistoryFilter,
 } from '../../store/conversationDirectory'
-import { isFailure } from '../../store/runMetrics'
 import { ConversationActions, type RunHistoryCommand } from './ConversationActions'
 import type { useChatHistory } from './useChatHistory'
 import { HistoryResize } from './HistoryResize'
@@ -94,7 +92,6 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   onOpen: Props['onOpen']
   onAction: RunHistoryCommand
 }) {
-  const failed = thread.status && isFailure(thread.status)
   const label = displayTitle(thread)
   const title = [
     label,
@@ -113,8 +110,7 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
       <span className="au-history-text">
         <span key={label} className="au-history-subject">{label}</span>
       </span>
-      {working ? <span className="au-history-dot" role="img" aria-label="Working"/>
-        : failed && <WarningCircleIcon className="au-history-error" size={14} aria-label="Needs attention"/>}
+      {working && <span className="au-history-dot" role="img" aria-label="Working"/>}
     </button>
     <ConversationActions thread={thread} working={working} onAction={onAction}/>
   </div>
@@ -321,7 +317,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {['Agents', 'Teams'].map(label => {
           const subset = groups.filter(group => (group.ids.length === 1) === (label === 'Agents'))
           return subset.length > 0 && <div key={label}>
-            <div className="au-history-label">{label}<span>{subset.length}</span></div>
+            <div className="au-history-label">{label}</div>
             {subset.map(group => <HistoryGroup key={group.id} group={group}
               active={group.id === selectedKey ? active : undefined} working={working} open={open}
               onAction={act}/>)}

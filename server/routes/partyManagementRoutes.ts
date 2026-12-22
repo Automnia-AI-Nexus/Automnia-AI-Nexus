@@ -5,6 +5,7 @@ import type { Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import type { PartyManagementRoutesContext } from '../controlPlane'
+import { ConfigEditConflict } from '../services/filesystem/configMerge'
 import { mirrorAgentAvatar } from '../services/filesystem/agentAvatarMirror'
 import { assertContainedRegularFilePath } from '../services/filesystem/atomicControlFile'
 import {
@@ -191,7 +192,6 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
     seedAgentWorkspace,
     splitModelId,
     syncAgentDerivedFiles,
-    syncAgentProjectionToGlobal,
     terminateOpenClawRunsForSession,
     validateWorkspaceAccess,
     workspaceAccessFailurePayload,
@@ -1059,6 +1059,8 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
     }
   })
 
+  // Serialize workspace changes per agent while other agents remain independent.
+  const workspaceWrites = new Map<string, Promise<void>>()
   app.post('/api/party/workspace', async (req, res) => {
     const schema = z.object({
       agentId: z.string().trim().min(1).max(80),
@@ -1103,16 +1105,26 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
       return apiSuccess(res, await workspaceAccessFailurePayload(error, normalizedWorkspace))
     }
 
+    const agentId = resolvedTarget.id
+    const pending = workspaceWrites.get(agentId)
+    let release!: () => void
+    const turn = new Promise<void>(resolve => { release = resolve })
+    workspaceWrites.set(agentId, turn)
     try {
-      const agentId = resolvedTarget.id
-      const { config } = await syncAgentProjectionToGlobal(agentId)
-      const current = (config.agents?.list || []).find((entry) => entry.id === agentId)
-      const currentLocal = await ensureAgentLocalConfig({
+      await pending
+      const config = await readOpenclawConfig()
+      const current = config.agents?.list?.find(entry => entry.id === agentId)
+      if (!current || isRetiredAgentId?.(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent no longer available.')
+      const originalWorkspace = current.workspace
+      const originalAvatar = current.identity?.avatar
+      const local = await ensureAgentLocalConfig({
         agentId,
         entry: current,
         defaultsModel: config.agents?.defaults?.model || {},
+        defaultsWorkspace: config.agents?.defaults?.workspace,
+        defaultsSandbox: config.agents?.defaults?.sandbox,
       })
-      const previousWorkspace = currentLocal.routing.workspace?.trim() || defaultAgentWorkspace(agentId)
+      const previousWorkspace = local.routing.workspace?.trim() || defaultAgentWorkspace(agentId)
 
       // Prefer official CLI write path so any internal metadata stays consistent.
       if (!CANONICAL_DOCTRINE_ONLY) {
@@ -1133,27 +1145,36 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
         }
       }
 
-      // Ensure config file has the selected value even if CLI write path failed.
-      if (!config.agents) config.agents = {}
-      if (!config.agents.list) config.agents.list = []
-      const target = config.agents.list.find((entry) => entry.id === agentId)
-      if (!target) return apiFailure(res, 404, 'agent_not_found', `Agent not found: ${agentId}`)
-
-      const local = await ensureAgentLocalConfig({
-        agentId,
-        entry: target,
-        defaultsModel: config.agents?.defaults?.model || {},
-      })
       local.identity.avatar = await mirrorAgentAvatar(agentId, local.identity.avatar, previousWorkspace, normalizedWorkspace, path.dirname(agentLocalConfigPath(agentId)))
       applyExecutionWorkspaceToLocalConfig(local, normalizedWorkspace)
       await fs.mkdir(local.memory.journalDir, { recursive: true })
+
+      // A CLI write or background normalization may have advanced the revision.
+      // Only project the fields owned by a workspace move, never stale permissions.
+      for (let attempt = 0; ; attempt++) {
+        const latest = await readOpenclawConfig()
+        const entry = latest.agents?.list?.find(item => item.id === agentId)
+        if (!entry || isRetiredAgentId?.(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent no longer available.')
+        if (entry.workspace !== originalWorkspace && (!entry.workspace || !samePath(entry.workspace, normalizedWorkspace))) {
+          throw new ConfigEditConflict()
+        }
+        entry.workspace = local.routing.workspace
+        entry.sandbox = { ...entry.sandbox, workspaceRoot: local.sandbox.workspaceRoot }
+        if (entry.identity?.avatar === originalAvatar && (originalAvatar || local.identity.avatar)) {
+          entry.identity = { ...entry.identity, avatar: configSafeAgentAvatar(local.identity.avatar, normalizedWorkspace, agentId) }
+        }
+        try {
+          await writeOpenclawConfig(latest, { allowDuringAgentTurn: true })
+          break
+        } catch (error) {
+          if (!(error instanceof ConfigEditConflict) || attempt >= 2) throw error
+          await new Promise(resolve => setTimeout(resolve, 60 * (attempt + 1)))
+        }
+      }
       local.agent.updatedAt = new Date().toISOString()
       await writeTextFileWithLockRetry(agentLocalConfigPath(agentId), `${JSON.stringify(local, null, 2)}\n`)
       await rememberAgentLocalConfigCache(agentLocalConfigPath(agentId), local)
       await syncAgentDerivedFiles(agentId, local)
-
-      applyLocalConfigToGlobal(agentId, local, config)
-      await writeOpenclawConfig(config)
 
       // Preserve per-agent resources when moving to a new workspace.
       if (!samePath(previousWorkspace, normalizedWorkspace)) {
@@ -1179,7 +1200,8 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
         defaultsModel: verify.agents?.defaults?.model || {},
       })
       const persisted = persistedLocal.routing.workspace?.trim()
-      if (!persisted || !samePath(persisted, normalizedWorkspace)) {
+      const projected = verify.agents?.list?.find(entry => entry.id === agentId)?.workspace
+      if (!projected || !samePath(projected, normalizedWorkspace) || !persisted || !samePath(persisted, normalizedWorkspace)) {
         return apiFailure(res, 500, 'party_operation_failed', 'Workspace update did not persist to config.', {
           agentId,
           expected: normalizedWorkspace,
@@ -1201,7 +1223,13 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
         doctrineWorkspace: resolveDoctrineWorkspaceForRun(agentId, normalizedWorkspace, canonicalDoctrineRoot(agentId)),
       })
     } catch (error) {
+      if (error instanceof ConfigEditConflict) {
+        return apiFailure(res, 409, 'resource_conflict', 'The workspace changed in another window. Review the current folder and try again.')
+      }
       return apiFailure(res, 500, 'party_operation_failed', 'Failed to update workspace', redactedErrorDetail(error))
+    } finally {
+      release()
+      if (workspaceWrites.get(agentId) === turn) workspaceWrites.delete(agentId)
     }
   })
 

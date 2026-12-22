@@ -146,7 +146,7 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
       {choosing === 'primary' && chooser}
     </section>
     <details className="amp-backups" onToggle={event => { if (!event.currentTarget.open && choosing === 'backup') setChoosing(null) }}>
-      <summary><span><strong>Backup models</strong><small>{backups.length ? `${backups.length} configured · used if the active model fails` : 'Optional · used if the active model fails'}</small></span><span className="amp-chevron" aria-hidden="true">›</span></summary>
+      <summary><span><strong>Backup models</strong><small>{backups.length ? `${backups.length} configured` : 'Optional'}</small></span><span className="amp-chevron" aria-hidden="true">›</span></summary>
       <div className="amp-backup-body">
         <p>Backups are tried in the order below. Your active model is always used first.</p>
         {backups.length > 0 && <ol>{backups.map((model, index) => <li className="amp-row" key={model.id}><span className="amp-order">{index + 1}</span><ProviderLogo provider={provider(model)} label={modelProviderLabel(provider(model))} /><div className="amp-model-name"><strong>{title(model)}</strong><small>{modelProviderLabel(provider(model))}</small></div><button type="button" disabled={busy} aria-label={`Remove ${title(model)} backup`} onClick={() => onToggleFallback(model.id)}>Remove</button></li>)}</ol>}

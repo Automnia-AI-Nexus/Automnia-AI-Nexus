@@ -30,16 +30,20 @@ function isStatusEvent(type: string) {
 }
 
 function isSetupStatus(value: string) {
-  return isInternalWorkStatus(value) || /^(?:sending request to automnia control center|opening (?:openclaw|automnia) session|provider lane lacked tools; retrying through (?:openclaw|automnia) runtime|connecting gateway chat client|gateway accepted the live chat run|preparing gateway chat message|preparing the request|starting the request|agent session is preparing|agent started working|tool work started)\.?$/i.test(value)
-    || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?(?:gateway|automnia control center)\b/i.test(value)
+  return isInternalWorkStatus(value) || /^(?:is )?thinking[.…]*$/i.test(value) || /\bgateway\b/i.test(value) || /^(?:sending request to automnia control center|opening (?:openclaw|automnia) session|provider lane lacked tools; retrying through (?:openclaw|automnia) runtime|preparing the request|starting the request|agent session is preparing|agent started working|tool work started)\.?$/i.test(value)
+    || /\bdispatch(?:ing|ed)\b.{0,100}\b(?:directly )?through (?:the )?automnia control center\b/i.test(value)
     || /^(?:i(?:'ll| will) (?:get started|take a look|look into that|begin|start working)|let me (?:get started|take a look|look into that|begin|start))\.?$/i.test(value)
-    || /\b(?:connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat|gateway (?:turn )?admission|preparing (?:the )?(?:agent )?workspace|preparing (?:the )?gateway runtime|gateway.{0,80}(?:startup|turn admission|admission|initiali[sz](?:e|ing|ation)|preparing))\b/i.test(value)
+    || /\b(?:preparing (?:the )?(?:agent )?workspace)\b/i.test(value)
 }
 
 function isInternalWorkStatus(text: string) {
   return /\b(?:run_status|(?:is )?working in (?:usage|assistant|item|lifecycle|heartbeat))\b/i.test(text)
     || /^(?:.+? is |is )?working in (?:the |your )?workspace[.…]*$/i.test(text)
     || isWorkspaceNotice(text)
+}
+
+function isTransportNotice(text: string) {
+  return /^(?:preparing (?:the )?gateway (?:chat (?:context|message)|runtime (?:configuration|and message attachments))|checking gateway health|gateway runtime configuration is ready|connecting gateway chat client|gateway accepted the live chat run|sending a message through gateway chat)[.…]*$/i.test(text)
 }
 
 function isWorkspaceNotice(text: string) {
@@ -60,7 +64,7 @@ export function withoutChatTelemetry(text: string, agentName = '') {
     if (marker) { fence = marker; return true }
     if (/^(?: {4}|\t)/.test(line)) return true
     const message = agentName && value.toLowerCase().startsWith(prefix) ? value.slice(prefix.length) : value
-    return !isWorkspaceNotice(message) && !/^(?:working in (?:usage|assistant|item|lifecycle|heartbeat|run_status|(?:the |your )?workspace)|preparing (?:the |your )?(?:agent )?workspace|run_status)[.…]*$/i.test(message)
+    return !isTransportNotice(message) && !isWorkspaceNotice(message) && !/^(?:working in (?:usage|assistant|item|lifecycle|heartbeat|run_status|(?:the |your )?workspace)|preparing (?:the |your )?(?:agent )?workspace|run_status)[.…]*$/i.test(message)
   }).join('\n').trim()
 }
 

@@ -288,7 +288,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
 
     const isClawTalkRoute = /\bclawtalk\b/i.test(routeOptions.route)
     if (isClawTalkRoute) emitGatewayStage('Checking ClawTalk runtime requirements.', 'runtime-config')
-    else emitGatewayStage('Preparing Gateway runtime configuration.', 'runtime-config')
+    else emitGatewayStage('Thinking…', 'runtime-config')
     const defaultsStartedAt = options.now?.() ?? performance.now()
     const preparedConfig = await options.ensureOpenclawAgentRunConfigDefaults(agent)
     const defaultsElapsedMs = boundedElapsedMs((options.now?.() ?? performance.now()) - defaultsStartedAt)
@@ -300,7 +300,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     // so one config read/write pass covers both concerns.
     const sandboxPreparation = recordValue(await options.ensureAgentSandboxCompatibleWithHost(agent, preparedConfig))
     const sandboxTimings = recordValue(sandboxPreparation?.timings)
-    emitGatewayStage('Gateway runtime configuration is ready.', 'runtime-config', {
+    emitGatewayStage('Thinking…', 'runtime-config', {
       configTimingsMs: {
         defaults: defaultsElapsedMs,
         configRead: boundedElapsedMs(sandboxTimings?.configReadMs),
@@ -317,7 +317,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway health check')
     options.startGatewayHealthMonitor()
     if (isClawTalkRoute) {
-      emitGatewayStage('Checking Gateway health.', 'gateway-health')
+      emitGatewayStage('Thinking…', 'gateway-health')
       const gatewayReady = await options.ensureGatewayReady()
       if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
       if (!gatewayReady) throw new Error(`gateway not healthy on port ${options.gatewayHttpPort}`)
@@ -325,7 +325,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
 
     const intentText = intentMessage.trim() || rawMessage
-    emitGatewayStage('Preparing Gateway chat context.', 'turn-context')
+    emitGatewayStage('Thinking…', 'turn-context')
     const clawTalkSetupIntent = options.isClawTalkSetupIntentMessage(intentText)
     const clawTalkIntent = clawTalkSetupIntent || options.isClawTalkIntentMessage(intentText)
     let agentPrimaryModelId = options.readAgentPrimaryModelIdSync(agent)
@@ -333,7 +333,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       agentPrimaryModelId,
       clawTalkIntent ? 'off' : requestedThinking,
     )
-    emitGatewayStage('Resolving agent workspace.', 'workspace')
+    emitGatewayStage('Thinking…', 'workspace')
     const [effectiveFastMode, configuredTimeoutSeconds, context] = await Promise.all([
       options.resolveEffectiveAgentFastMode(agent, requestedFastMode),
       options.resolveEffectiveAgentWorkTimeoutSeconds(agent, requestedTimeoutSeconds),
@@ -359,7 +359,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     if (wantsFreshSession && previousSessionId) options.deleteProviderConversationHistory(previousSessionId)
     options.agentTurnSessions.set(sessionScope, sessionId)
 
-    emitGatewayStage('Preparing Gateway chat message.', 'message')
+    emitGatewayStage('Thinking…', 'message')
     const configuredAgentName = context.agentName?.trim()
       || (await options.getPartyMembers?.()
         .then((party) => party.find((member) => member.id === agent)?.name?.trim())
@@ -401,7 +401,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     }, signal)
 
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before Gateway dispatch')
-    emitGatewayStage('Preparing Gateway runtime and message attachments.', 'gateway-preparation', { sessionId })
+    emitGatewayStage('Thinking…', 'gateway-preparation', { sessionId })
     let result = await options.runGatewayChatTurn({
       agentId: agent,
       agentName,

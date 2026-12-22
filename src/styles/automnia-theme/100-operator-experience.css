@@ -2310,7 +2310,7 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-editor-panel="files"] > div:first-ch
 
 html.dui-pro-overhaul [data-editor-panel="files"] > div:first-child > button::before,
 html.dui-pro-overhaul.dui-cohesive-ui [data-editor-panel="files"] > div:first-child > button::before {
-  content: 'MD';
+  content: attr(data-file-initial);
   display: inline-grid;
   width: 19px;
   height: 17px;

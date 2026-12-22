@@ -331,7 +331,7 @@ function formatShortElapsed(ms: number) {
 
 function runtimeRunDisplayLabel(run: RuntimeRun) {
   if (run.agentId) return run.agentId
-  if (run.command.toLowerCase().includes('gateway chat')) return 'Gateway chat'
+  if (run.command.toLowerCase().includes('gateway chat')) return 'Thinking…'
   return 'Runtime task'
 }
 
@@ -592,7 +592,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const status = entry.streaming ? 'streaming' : stopped ? 'stopped' : entry.ok ? 'complete' : 'blocked'
   const replyTime = entry.completedAt || entry.timestamp
   const cta = stopped ? null : responseCta(entry, staleQueued ? queueAgeMs : null) || (!entry.ok && !entry.streaming
-    ? { label: 'Request failed', detail: 'Review the error before retrying.', action: undefined } : null)
+    ? { label: 'Recovery options', detail: 'Review the error before retrying.', action: undefined } : null)
   const [retried, setRetried] = useState(false)
   const hasActivity = activity.some((event) => event.type !== 'message.partial' && event.type !== 'message.final')
   const responseDetailsTitle = [
@@ -603,7 +603,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(filteredReply) : filteredReply
   const startupStatusOnly = !!replyText.trim() && !visibleReplyText
   const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
-  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming || stopped ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Request failed'
+  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming || stopped ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Couldn’t complete this request.'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
   const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : entry.ok ? 'empty' : 'blocked'
   // eslint-disable-next-line react-hooks/purity -- Limit entrance motion to newly arrived messages.
@@ -715,11 +715,6 @@ const ResponseMessage = memo(function ResponseMessage({
         <div className="dy-command-message-identity">
           <div className="dy-command-message-title-row">
             <span className="dy-command-agent-name" title={displayName}>{displayName}</span>
-            {!stopped && !entry.streaming && entry.failureKind && !entry.ok && (
-              <Badge className="dy-command-message-chip is-warning" title={entry.failureKind} tone="warning" size="micro">
-                {entry.failureKind.replace(/_/g, ' ')}
-              </Badge>
-            )}
             {entry.transport === 'command-console-queue' && !entry.streaming && (
               <span className="dy-command-agent-role">System queue notice</span>
             )}
@@ -765,7 +760,7 @@ const ResponseMessage = memo(function ResponseMessage({
       ) : !entry.streaming && !entry.ok && (
         <div className="flex items-center gap-2 text-[11px] text-slate-500 italic">
           <span className="h-1 w-1 rounded-full bg-slate-600" />
-          Request failed
+          Couldn’t complete this request.
         </div>
       )}
 
@@ -2980,6 +2975,12 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   }[voicePhase]
   const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
   const chatActions = <>
+    <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
+      variant="quiet" size="compact" onClick={onToggleQuickLinks}
+      aria-haspopup="dialog" aria-expanded={quickLinksOpen}
+      aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
+      aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
+      icon={<LinkSimpleIcon aria-hidden="true" />} />
     <IconButton
       disabled={!threadResponses.length}
       id="agent-chat-history-search-trigger"
@@ -2996,12 +2997,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
     />
     <Bookmarks iconOnly />
-    <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
-      variant="quiet" size="compact" onClick={onToggleQuickLinks}
-      aria-haspopup="dialog" aria-expanded={quickLinksOpen}
-      aria-controls={quickLinksOpen ? 'quick-links-menu' : undefined}
-      aria-keyshortcuts="Control+k Meta+k" aria-label="Quick links" title="Quick links (Ctrl/⌘ K)"
-      icon={<LinkSimpleIcon aria-hidden="true" />} />
   </>
   const fullscreenAction = (
     <IconButton
