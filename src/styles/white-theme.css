@@ -268,6 +268,83 @@
       }
       & :is(.au-connections > p[role=alert], .dy-chat-model-menu__error, .text-rose-200, .text-red-200) { color: var(--accent-red) !important; }
       & :is(.text-amber-200,.text-amber-400,.dui-settings-section [role=alert]) { color: var(--accent-yellow) !important; }
+
+      /* Agent replies include code and activity styles authored for the dark
+         workspace. Give those panels a deliberate light surface and readable ink. */
+      & .dy-command-message-body:not([data-body-state=blocked]) {
+        background: transparent !important;
+        border-color: var(--border-soft) !important;
+        color: var(--text-primary) !important;
+      }
+      & .dy-command-message :is(.dy-reply-code, .dy-reply-code__header, .dy-reply-code__text,
+        .dy-reply-diff, .dy-work-step__content pre) {
+        border-color: var(--border-default) !important;
+        background: var(--surface-code) !important;
+        color: var(--text-primary) !important;
+      }
+      & .dy-command-message .dy-reply-code { --reply-code-border: var(--border-default); }
+      & .dy-command-message .dy-reply-code__header {
+        border-bottom-color: var(--border-default) !important;
+        background: var(--surface-2) !important;
+        color: var(--text-secondary) !important;
+      }
+      & .dy-command-message :is(.dy-reply-code__label, .dy-reply-code__lines, .dy-reply-code__note) {
+        color: var(--text-muted) !important;
+      }
+      & .dy-command-message .dy-reply-inline-code {
+        border-color: var(--border-default) !important;
+        background: var(--surface-3) !important;
+        color: var(--text-primary) !important;
+      }
+      & .dy-command-message .dy-reply-code .hljs { color: var(--text-primary) !important; }
+      & .dy-command-message .dy-reply-code :is(.hljs-comment,.hljs-quote) { color: #59645e !important; }
+      & .dy-command-message .dy-reply-code :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal) { color: #70408e !important; }
+      & .dy-command-message .dy-reply-code :is(.hljs-string,.hljs-attr,.hljs-addition) { color: #226b37 !important; }
+      & .dy-command-message .dy-reply-code :is(.hljs-number,.hljs-symbol,.hljs-variable) { color: #80500d !important; }
+      & .dy-command-message .dy-reply-code :is(.hljs-title,.hljs-function,.hljs-built_in) { color: #155b82 !important; }
+      & .dy-command-message .dy-reply-code .hljs-deletion { color: #982f2b !important; }
+      & .dy-command-message .dy-reply-diff__row[data-kind=add] {
+        background: #e7f3e9 !important; color: #155c2b !important;
+      }
+      & .dy-command-message .dy-reply-diff__row[data-kind=remove] {
+        background: #fae9e8 !important; color: #8b2626 !important;
+      }
+      & .dy-command-message .dy-reply-diff__row[data-kind=hunk] {
+        background: var(--surface-2) !important; color: #315b74 !important;
+      }
+      & .dy-command-message .dy-reply-diff__row[data-kind=note] { color: var(--text-muted) !important; }
+      & .dy-command-message :is(.dy-reply-diff__line, .dy-reply-diff-counts [data-kind=add]) { color: var(--accent-green) !important; }
+      & .dy-command-message .dy-reply-diff-counts [data-kind=remove] { color: var(--accent-red) !important; }
+
+      & .dy-command-message :is(.dy-work-timeline, .dy-work-timeline__body) { color: var(--text-secondary) !important; }
+      & .dy-command-message .dy-work-timeline :is(.dy-work-timeline__status, .dy-work-timeline__heading,
+        .dy-work-timeline__agent, .dy-work-timeline__current, .dy-work-timeline__current-text,
+        .dy-work-timeline__finished, .dy-work-step > summary, .dy-work-step__label,
+        .dy-work-step__description, .dy-work-step__content p, .dy-work-step__time,
+        .dy-work-step__raw, .dy-work-duration, .dy-work-duration > summary, .dy-work-duration > span) {
+        color: var(--text-secondary) !important;
+      }
+      & .dy-command-message .dy-work-group__heading { color: var(--text-secondary) !important; }
+      & .dy-command-message .dy-work-group__count,
+      & .dy-command-message .dy-work-timeline__count { color: var(--text-muted) !important; }
+      & .dy-command-message .dy-work-group__list { border-left-color: var(--border-default) !important; }
+      & .dy-command-message .dy-work-step > summary:is(:hover,[open]),
+      & .dy-command-message .dy-work-step[open] > summary {
+        color: var(--text-primary) !important;
+        background: var(--surface-2) !important;
+      }
+      & .dy-command-message .dy-work-step__content h4 {
+        background: var(--surface-2) !important;
+        color: var(--text-secondary) !important;
+      }
+      & .dy-command-message .dy-work-step[data-status=running] .dy-work-step__status,
+      & .dy-command-message .dy-work-step[data-status=done] .dy-work-step__status { color: var(--accent-green) !important; }
+      & .dy-command-message .dy-work-step[data-status=pending] .dy-work-step__status { color: var(--accent-yellow) !important; }
+      & .dy-command-message .dy-work-step[data-status=failed] .dy-work-step__status { color: var(--accent-red) !important; }
+      & .dy-command-message .dy-work-step[data-status=stopped] .dy-work-step__status { color: var(--text-muted) !important; }
+      & .dy-command-message .dy-work-timeline__signal { color: var(--accent-primary) !important; }
+      & .dy-command-message .dy-work-timeline__heading:hover,
+      & .dy-command-message .dy-work-timeline--live > summary:hover { color: var(--text-primary) !important; }
     }
   }
 }
