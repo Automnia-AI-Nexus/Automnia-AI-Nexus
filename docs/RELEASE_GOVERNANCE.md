@@ -27,7 +27,7 @@ Manual `workflow_dispatch` runs produce unsigned candidates for CI installation 
 
 ## Release Signing
 
-The v1.0.35 installers permit the same version-scoped exception through `AUTOMNIA_ALLOW_UNSIGNED_V1_0_35=true`. The v1.0.34 installers also permit a version-scoped unsigned exception through `AUTOMNIA_ALLOW_UNSIGNED_V1_0_34=true`. The update-channel manifest remains signed. Version 1.0.36 and later tags require platform signing.
+The v1.0.35 installers permit the same version-scoped exception through `AUTOMNIA_ALLOW_UNSIGNED_V1_0_35=true`. The v1.0.34 installers also permit a version-scoped unsigned exception through `AUTOMNIA_ALLOW_UNSIGNED_V1_0_34=true`. The update-channel manifest remains signed. Version 1.0.36 and later tagged builds require platform signing. A manually dispatched all-platform candidate can produce an unsigned 1.0.37 installer set for the separately authorized installer publishing workflows. Disclose that Windows and macOS installers are unsigned on the public download page.
 
 Tagged releases set `AUTOMNIA_RELEASE_REQUIRE_SIGNING=1` so `distribution-signing.json` is required by release validation. The guarded v1.0.28, v1.0.29, v1.0.30, v1.0.31, and v1.0.32 exceptions set it to `0` only for their matching tags when `AUTOMNIA_ALLOW_UNSIGNED_V1_0_28`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_29`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_30`, `AUTOMNIA_ALLOW_UNSIGNED_V1_0_31`, or `AUTOMNIA_ALLOW_UNSIGNED_V1_0_32` is enabled. Use `npm run release:sign` with `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE` or `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_PEM` when checksum evidence signing is enabled. The separate update-channel signing key remains required for every published update channel.
 

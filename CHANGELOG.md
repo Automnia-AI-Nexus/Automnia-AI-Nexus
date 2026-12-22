@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.37
+
+- Update the desktop app to the latest GitHub mainline release.
+- Refine Agent Chat inference titles, settings permissions, workspace saves, and background activity processing.
+
+
 ## 1.0.36
 
 - Unifies graphite colors, glass panels, and soft shadows throughout the desktop app.
