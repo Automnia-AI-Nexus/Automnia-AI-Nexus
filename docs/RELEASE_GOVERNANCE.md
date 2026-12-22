@@ -55,4 +55,4 @@ Keep the public docs focused on these files:
 
 ## Visual baseline
 
-When visual review is needed, use the optional packaged screenshot capture for Agents, Missions, Monitor, Plugins, Settings, and Agent Editor as the baseline for the reviewed build. Run it explicitly with `npm run capture:packaged-beta-screenshots` after packaging.
+When visual review is needed, use the optional packaged screenshot capture for Agents, Calendar, Monitor, Plugins, Settings, and Agent Editor as the baseline for the reviewed build. Run it explicitly with `npm run capture:packaged-beta-screenshots` after packaging.

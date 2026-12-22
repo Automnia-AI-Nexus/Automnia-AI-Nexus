@@ -12,7 +12,7 @@ const releaseGovernance = read('docs/RELEASE_GOVERNANCE.md')
 
 const requiredSurfaces = [
   ['agents', 'Agents'],
-  ['missions', 'Missions'],
+  ['calendar', 'Calendar'],
   ['monitor', 'Monitor'],
   ['plugins', 'Plugins'],
   ['settings', 'Settings'],
@@ -46,7 +46,7 @@ assert.match(screenshotCapture, /createRuntimeLedgerStore/, 'packaged screenshot
 assert.match(screenshotCapture, /license:activation/, 'packaged screenshot capture must seed an active license state')
 
 assert.match(releaseGovernance, /Packaged screenshots are optional/, 'release governance must document the optional packaged screenshot baseline')
-assert.match(releaseGovernance, /Agents, Missions, Monitor, Plugins, Settings, and Agent Editor/, 'release governance must define the core packaged screenshot surface set')
+assert.match(releaseGovernance, /Agents, Calendar, Monitor, Plugins, Settings, and Agent Editor/, 'release governance must define the core packaged screenshot surface set')
 
 assert.equal(packageJson.scripts?.['smoke:packaged-beta-screenshots-contract'], 'tsx scripts/smoke-packaged-beta-screenshots-contract.ts')
 assert.ok(packageJson.scripts?.['test:ci']?.includes('npm run smoke:packaged-beta-screenshots-contract'), 'npm test must keep packaged screenshot coverage in the local gate')
