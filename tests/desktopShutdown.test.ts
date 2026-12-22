@@ -331,7 +331,7 @@ test('startup failures receive full quit cleanup; second instances do not touch 
       app: { on: (_event: string, handler: (event: unknown) => void) => handler({ preventDefault: () => { prevented = true } }), exit() {} },
     })
     vm.runInContext(section(main, 'function failPendingQuickAgentRequests(', 'let rendererWindowRecreationAttempted'), context)
-    vm.runInContext(section(main, "app.on('before-quit'", "app.on('window-all-closed'"), context)
+    vm.runInContext(section(main, "app.on('before-quit', (event) => {", "app.on('window-all-closed'"), context)
     assert.equal(prevented, hasLock)
     assert.equal(cleanups, hasLock ? 1 : 0)
     assert.equal(clipboardMonitorStops, 1)
