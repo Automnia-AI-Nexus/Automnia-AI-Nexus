@@ -11,13 +11,13 @@ html.dui-pro-overhaul.dui-cohesive-ui #automnia-main .dy-workspace-context[data-
 
 /* The app-main padding also sits between the workspace title and its panels;
    give that surrounding canvas the same base while Agents is active. */
-html.dui-pro-overhaul.dui-cohesive-ui #automnia-main:has(#nexus-workspace-agents) {
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main[data-workspace="agents"] {
   background: var(--surface-1) !important;
   background-image: none !important;
 }
 
 /* Keep the outer shell and its remaining page gutters on that same gray. */
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(#nexus-workspace-agents) {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="agents"] {
   background: var(--surface-1) !important;
   background-image: none !important;
 }
@@ -38,9 +38,9 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents [data-agent-status
    canvas shows through its gutters without tinting. */
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace::before,
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace::after,
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(#nexus-workspace-agents)::before,
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(#nexus-workspace-agents)::after,
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(#nexus-workspace-agents) .grid-overlay {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="agents"]::before,
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="agents"]::after,
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="agents"] .grid-overlay {
   display: none !important;
   content: none !important;
   background: none !important;

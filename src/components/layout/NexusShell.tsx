@@ -608,7 +608,7 @@ export function NexusShell() {
     return () => window.removeEventListener('automnia:console-ready', focusConsole)
   }, [focusCommandConsole, tab])
   return (
-    <div data-compact-chat={compactChatLayout ? 'true' : 'false'} data-compact-navigation={compactNavigationOpen ? 'open' : 'closed'} className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
+    <div data-active-workspace={tab} data-compact-chat={compactChatLayout ? 'true' : 'false'} data-compact-navigation={compactNavigationOpen ? 'open' : 'closed'} className={`app-bg relative min-h-screen text-[var(--text-1)] ${tab === 'monitor' ? 'dy-monitor-focus' : ''} ${isEditorOpen ? 'dy-editor-open' : ''}`}>
       <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute', overflow: 'hidden' }}>
         <defs><filter id="automnia-generated-icon-ink" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
           <feComponentTransfer result="shape"><feFuncA type="discrete" tableValues="0 0 0 0 0 0 0 0 1" /></feComponentTransfer>

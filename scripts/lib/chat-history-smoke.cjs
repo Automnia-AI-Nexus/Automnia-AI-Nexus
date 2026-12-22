@@ -65,20 +65,30 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       assert.deepEqual(toolbar.right.slice(0, 2), ['agent-chat-quick-links-trigger', 'agent-chat-history-search-trigger'])
       assert.equal(toolbar.right.length, 3)
       assert.ok(toolbar.visible, 'all six toolbar buttons should be visible')
-      // Remount immediately while a multi-character draft is still unsaved.
+      // Native editing changes textarea.value, not its child text node. Rewriting
+      // that node for every key used to invalidate styles across the whole shell.
+      const burst = 'Fast input across lines and repeated words. '.repeat(4)
       const draft = await js(`(async () => {
         const input = document.querySelector('.dy-command-textarea')
         const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
-        for (const char of 'Live draft') {
+        const observer = new MutationObserver(() => {})
+        observer.observe(input, { childList: true, subtree: true, characterData: true })
+        for (const char of ${JSON.stringify(burst)}) {
           set.call(input, input.value + char)
           input.dispatchEvent(new Event('input', { bubbles: true }))
         }
+        const rewrites = observer.takeRecords().length
+        observer.disconnect()
+        const live = input.value
         document.querySelector('[aria-label="Open full-screen chat"]').click()
         await new Promise(resolve => requestAnimationFrame(resolve))
-        return document.querySelector('[data-chat-fullscreen="true"] .dy-command-textarea')?.value
+        return { live, rewrites, restored: document.querySelector('[data-chat-fullscreen="true"] .dy-command-textarea')?.value }
       })()`)
-      assert.equal(draft, 'Live draft')
+      assert.equal(draft.live, burst)
+      assert.equal(draft.rewrites, 0, 'typing should leave the textarea child list untouched')
+      assert.equal(draft.restored, burst, 'full-screen should preserve the unsaved draft')
       await click('[aria-label="Exit full-screen chat"]')
+      assert.equal(await js("document.querySelector('.dy-command-textarea').value"), burst)
     }
     assert.ok(await js("document.querySelector('.dy-chat-profiles').hidden"))
     await click('.au-recipient-toggle')

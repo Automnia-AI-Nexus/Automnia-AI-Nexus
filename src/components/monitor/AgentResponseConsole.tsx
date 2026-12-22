@@ -3687,13 +3687,14 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             </div>
           ))}</div></section>}
 
-          {/* Text input */}
+          {/* Restore through the layout effect above. A nonempty React defaultValue
+              rewrites the textarea's text node on every input, invalidating styles
+              across the workspace even when the component didn't render. */}
           <div className="dy-command-composer__field relative flex-1">
             <textarea
               ref={textareaRef}
               autoFocus={isFullScreen}
               key={draftStorageKey}
-              defaultValue={prompt}
               aria-label="Command console message"
               aria-describedby={composerHintId}
               aria-keyshortcuts="Enter ArrowUp ArrowDown"

@@ -11,17 +11,17 @@
 .dui-settings-search-matches > button:hover { background: var(--surface-hover); color: var(--text-primary); }
 .dui-settings-search-matches > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"]),
-html.dui-pro-overhaul.dui-cohesive-ui .dy-app-main:has([data-dui-panel="settings"]),
-html.dui-pro-overhaul.dui-cohesive-ui .dy-tab-content:has([data-dui-panel="settings"]),
-html.dui-pro-overhaul.dui-cohesive-ui #automnia-main:has([data-dui-panel="settings"]) {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="settings"],
+html.dui-pro-overhaul.dui-cohesive-ui .dy-app-main[data-workspace="settings"],
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-settings,
+html.dui-pro-overhaul.dui-cohesive-ui #automnia-main[data-workspace="settings"] {
   background: var(--surface-1) !important;
   background-image: none !important;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"])::before,
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"])::after,
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has([data-dui-panel="settings"]) .grid-overlay {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="settings"]::before,
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="settings"]::after,
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="settings"] .grid-overlay {
   display: none !important;
   content: none !important;
   background: none !important;

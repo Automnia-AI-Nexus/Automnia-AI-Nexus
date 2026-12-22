@@ -65,7 +65,7 @@
 .dy-calendar-history .gw-run-history { border: 0; padding-top: 0; margin-top: 0; }
 .dy-calendar-history summary > svg:last-child, .dy-agent-calendar__model summary > svg:last-child { margin-left: auto; }
 .dy-agent-calendar__task { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg:has(#nexus-workspace-calendar) > .dy-app-main {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="calendar"] {
   display: flex !important;
   flex-direction: column !important;
   height: 100dvh !important;
