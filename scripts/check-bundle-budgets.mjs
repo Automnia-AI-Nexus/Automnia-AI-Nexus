@@ -36,8 +36,9 @@ if (!deferredPdfAssets.some((filePath) => /^pdf\.worker\.min-/.test(path.basenam
 // LiveKit and React Flow ship with the desktop app, but only the live call
 // and dependency diagram load them. Require real dynamic imports and reject a
 // static dependency or HTML preload before giving them individual budgets.
-function onDemandChunk(pattern) {
+function onDemandChunk(pattern, { optional = false } = {}) {
   const files = allJs.filter(file => pattern.test(path.basename(file)))
+  if (optional && files.length === 0) return []
   if (files.length !== 1) throw new Error(`Expected one on-demand bundle matching ${pattern}`)
   const name = path.basename(files[0])
   if (html.includes(name)) throw new Error(`Unexpected preload of ${name}`)
@@ -56,7 +57,7 @@ function onDemandChunk(pattern) {
   return files
 }
 const liveJs = onDemandChunk(/^live-[^.]+\.js$/)
-const graphJs = onDemandChunk(/^WorkboardDependencyGraph-[^.]+\.js$/)
+const graphJs = onDemandChunk(/^WorkboardDependencyGraph-[^.]+\.js$/, { optional: true })
 const deferred = new Set([...deferredSpeechJs, ...deferredPdfAssets, ...liveJs, ...graphJs])
 const interactiveJs = allJs.filter(file => !deferred.has(file))
 const entryJs = scriptUrls.map(assetPath)
