@@ -1,0 +1,60 @@
+name: Publish verified installer buckets
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Validate build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ && "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$RUN" | jq -e '.conclusion=="success" and .head_branch=="main" and .path==".github/workflows/public-release.yml"'
+          sha=$(gh api "repos/$REPO/actions/runs/$RUN" --jq .head_sha)
+          v=$(gh api "repos/$REPO/contents/package.json?ref=$sha" --jq .content | base64 -d | jq -r .version)
+          [[ "v$v" == "$VERSION" ]]
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: automnia-*-public-release
+          path: installers
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db
+      - name: Upload verified installers
+        env:
+          CLOUDSDK_AUTH_ACCESS_TOKEN: ${{ secrets.TEMP_INSTALLER_UPLOAD_TOKEN }}
+          PUBLIC: ${{ vars.AUTOMNIA_PUBLIC_DOWNLOAD_BUCKET }}
+          PRIVATE: ${{ vars.AUTOMNIA_INSTALLER_BUCKET }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDSDK_AUTH_ACCESS_TOKEN"
+          upload() {
+            local pattern="$1" public="$2" private="$3" file
+            file=$(find installers -type f -iname "$pattern" -print -quit)
+            test -n "$file"
+            gcloud storage cp --cache-control="no-store,max-age=0" "$file" "gs://$PUBLIC/releases/current/$public"
+            gcloud storage cp --cache-control="no-store,max-age=0" "$file" "gs://$PRIVATE/releases/current/$private"
+          }
+          upload '*Setup*.exe' Automnia-Setup-x64.exe windows/Automnia-Setup-x64.exe
+          upload '*-x64.dmg' Automnia-AI-Nexus-x64.dmg macos/Automnia-AI-Nexus-x64.dmg
+          upload '*-arm64.dmg' Automnia-AI-Nexus-arm64.dmg macos/Automnia-AI-Nexus-arm64.dmg
+          upload '*.AppImage' Automnia-AI-Nexus-x86_64.AppImage linux/Automnia-AI-Nexus-x86_64.AppImage
+          upload '*.deb' Automnia-AI-Nexus-x86_64.deb linux/Automnia-AI-Nexus-x86_64.deb
