@@ -16,12 +16,12 @@ const serverControlPlane = read('server/controlPlane.ts')
 
 assert.match(
   prepareRuntimeBundles,
-  /const DEFAULT_BUNDLED_NODE_VERSION = 'v24\.22\.1'/,
+  /const DEFAULT_BUNDLED_NODE_VERSION = 'v24\.24\.0'/,
   'bundled Node runtime must default to an exact Node 24 version',
 )
 assert.match(
   prepareRuntimeBundles,
-  /const DEFAULT_BUNDLED_CODEX_VERSION = '2026\.11\.6'/,
+  /const DEFAULT_BUNDLED_CODEX_VERSION = '2026\.12\.17'/,
   'bundled Codex plugin must default to an exact version',
 )
 assert.match(

@@ -1,0 +1,167 @@
+// OpenClaw 2026.12.17 ships compact ESM chunks. Match the verified package
+// exactly and validate every edit before writing any of them.
+const fs = require('node:fs')
+const path = require('node:path')
+const { bindAutomniaBrowser, prioritizeAutomationSchema } = require('./openclaw-agent-browser.cjs')
+const { automniaFullAccessInstruction } = require('./openclaw-full-access-prompt.cjs')
+const { AUTH_STARTUP_PROGRESS_PHASES } = require('./openclaw-startup-trace-auth-phases-patch.cjs')
+const { automniaCronFallbacks, automniaCronSwiftRoute } = require('./openclaw-automnia-cron-models.cjs')
+const { prepareGoogleGeminiManifest, GOOGLE_GEMINI_MODELS } = require('./google-gemini-model-catalog.cjs')
+
+function applyDecemberRuntime(dist) {
+  const files = fs.readdirSync(dist)
+  const edits = new Map()
+  const read = name => fs.readFileSync(path.join(dist, name), 'utf8')
+  function find(prefix, signature) {
+    const matches = files.filter(name => name.startsWith(prefix) && name.endsWith('.mjs') && read(name).includes(signature))
+    if (matches.length !== 1) throw new Error('Expected one ' + prefix + ' bundle for ' + signature)
+    return matches[0]
+  }
+  function edit(name, before, after) {
+    const source = edits.get(name) ?? read(name)
+    if (source.includes(after)) {
+      if (source.split(after).length !== 2) throw new Error('Duplicate Automnia edit in ' + name)
+      return
+    }
+    if (source.split(before).length !== 2) throw new Error('OpenClaw hook changed in ' + name + ' near ' + before.slice(0, 80))
+    edits.set(name, source.replace(before, () => after))
+  }
+  function binding(file, symbol) {
+    const imports = read(file).matchAll(/import\{([^}]+)\}from"([^"]+)"/g)
+    for (const [, specifiers, module] of imports) {
+      for (const specifier of specifiers.split(',')) {
+        const [alias, local] = specifier.split(' as ')
+        if (local === symbol) return { alias, module }
+      }
+    }
+    throw new Error('Missing ' + symbol + ' import in ' + file)
+  }
+
+  // Import just the native supervisor and restart decision first. Preserve
+  // launcher IPC, startup cancellation, lock ownership and shutdown budgets.
+  const run = find('run-', 'async function prepareGatewayRunLoop(')
+  const bootstrap = ['detectGatewayRespawnSupervisorIdentity', 'resolveGatewayRestartDecision'].map(symbol => {
+    const { module, alias } = binding('cli/gateway-lifecycle.runtime.js', symbol)
+    return 'export { ' + alias + ' as ' + symbol + ' } from "' + module + '";'
+  }).join('\n')
+  edits.set('cli/gateway-lifecycle-bootstrap.runtime.js', bootstrap + '\n')
+  edit(run, '`cli.bootstrap.lifecycle-runtime`,()=>lifecycleRuntimeLoader.load()',
+    '`cli.bootstrap.lifecycle-runtime`,()=>import("./cli/gateway-lifecycle-bootstrap.runtime.js")')
+  edit(run, 'return{lifecycleRuntime:n,supervisor:r,supervisorMode:i,',
+    'let runtime;try{runtime=await measureGatewayBootstrapStep("cli.bootstrap.lifecycle-runtime-post-lock",()=>lifecycleRuntimeLoader.load());assertGatewayStartupNotStopped()}catch(error){await s?.release();throw error}return{lifecycleRuntime:runtime,supervisor:r,supervisorMode:i,')
+  const managed = 'process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP==="defer"'
+  edit(run, 'isChannelStartupSuppressedByEnvironment()?`defer`:`start`',
+    'isChannelStartupSuppressedByEnvironment()||' + managed + '?`defer`:`start`')
+  const post = find('server-startup-post-attach-', 'const startSidecars=')
+  edit(post, 'return l}):setImmediate$1().then(async()=>{',
+    'return l}):(e.sidecarStartup==="defer"?setTimeout(500):Promise.resolve()).then(()=>setImmediate$1()).then(async()=>{')
+  const warm = 'gateway-prewarm.js'
+  edit(warm, '!De.dispatchReady||!De.sidecarsReady||Oe.size>0',
+    '!De.dispatchReady||(Pe!=="defer"&&!De.sidecarsReady)||Oe.size>0')
+  edit(warm, 'areSidecarsReady:()=>D.sidecarsReady,', 'areSidecarsReady:()=>D.sidecarsReady||' + managed + ',')
+  edit(warm, 'm.setDispatchReady(true);', 'm.setDispatchReady(true);if(G==="defer"&&!r.updateCanary&&!E.closePreludeStarted){m.unlockStartupMethods();fe.resolve()}')
+  edit(warm, 'await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());',
+    'if(!(' + managed + '&&!t.opts.updateCanary))await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());')
+  const trace = find('server-startup-trace-', 'const STARTUP_PROGRESS_PHASES')
+  edit(trace, '`config.auth`,`post-ready.startup-maintenance`', '`config.auth`,' + AUTH_STARTUP_PROGRESS_PHASES.map(x => JSON.stringify(x)).join(',') + ',`post-ready.startup-maintenance`')
+  const reload = find('server-reload-managed-', 'const acceptSourceOnly=')
+  const owned = 'process.env.AUTOMNIA_MANAGED_GATEWAY_RESTART_ON_CONFIG_RELOAD==="0"'
+  edit(reload, 'if(X.restartGateway){await e.onConfigChange', 'if(X.restartGateway){if(' + owned + ')return acceptSourceOnly("Config saved. Restart Gateway from Monitor to apply changes.");await e.onConfigChange')
+  edit(reload, 'if(!r||!e.requestRecoveryRestart){', 'if(!r||!e.requestRecoveryRestart||' + owned + '){')
+  const dispatch = find('dispatch-from-config-', 'reply.load_runtime_plugins')
+  edit(dispatch, 'const{loadAgentRuntimePluginRegistryHandle:e}=await traceReplyPhase(`reply.load_runtime_plugins`,loadRuntimePlugins);',
+    'const loaders=await traceReplyPhase(`reply.load_runtime_plugins`,loadRuntimePlugins);const e=' + managed + '?loaders.loadAgentRuntimePluginRegistryHandleAsync:loaders.loadAgentRuntimePluginRegistryHandle;')
+
+  // Retention waits for idle. Keep the new prompt-cache warmup independent.
+  const maintenance = find('maintenance-', 'function startCronMaintenance(')
+  const admission = find('gateway-work-admission-', 'getActiveGatewayRootWorkCount as ')
+  const alias = read(admission).match(/\bgetActiveGatewayRootWorkCount as (\w+)/)[1]
+  edit(maintenance, 'let scope;', 'import {createGatewayMaintenanceSchedule} from "./automnia-gateway-maintenance.cjs";\nimport {' + alias + ' as automniaActiveWork} from "./' + admission + '";\nlet schedule,scope;')
+  edit(maintenance, 'scope=e.scope();', 'scope=e.scope();schedule=process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR?createGatewayMaintenanceSchedule(process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR):undefined;')
+  edit(maintenance, 'startPromptCacheKeepWarm(e);if(isMemoryPressureHigh())', 'startPromptCacheKeepWarm(e);if(schedule){const next=Math.max(schedule.nextAt(),automniaActiveWork()?Date.now()+60000:0);nextHistorySweepAtMs=Math.max(next,nextHistorySweepAtMs);nextRegistrySweepAtMs=Math.max(next,nextRegistrySweepAtMs);if(Math.min(nextHistorySweepAtMs,nextRegistrySweepAtMs)>Date.now())return}if(isMemoryPressureHigh())')
+  edit(maintenance, '},`cron:maintenance`,e)}catch', '},`cron:maintenance`,e);if(n&&schedule){schedule.complete();nextHistorySweepAtMs=nextRegistrySweepAtMs=schedule.nextAt()}}catch')
+  // The new runtime already retries retired skill sources and checks deferred
+  // migrations before loading plugins. Keep native per-agent integrity admission.
+  find('refresh-', 'publishRegisteredSource(await registerSource(')
+  find('plugin-state-migration-readiness-', 'readDeferredPluginMigrationsAsync(')
+  find('session-restart-resume-', 'mainRestartRecovery')
+  find('agent-database-startup-', 'waitForAgentPreparation(')
+
+  const browser = find('plugin-registration-', 'createLazyBrowserTool({...createBrowserToolOptions(t)')
+  const factory = 'createLazyBrowserTool({...createBrowserToolOptions(t),decisions:e.runtime.decisions},n)'
+  edit(browser, 'return ' + factory, 'return bindAutomniaBrowser(' + factory + ',t,n)')
+  edit(browser, '//!extensions/browser/plugin-registration.ts', [
+    'import {createHash as automniaHash} from "node:crypto";',
+    prioritizeAutomationSchema.toString(), bindAutomniaBrowser.toString(), '//!extensions/browser/plugin-registration.ts',
+  ].join('\n'))
+  const chrome = find('chrome-', 'function launchOpenClawChromeLocked(')
+  edit(chrome, 'if(o.headless){c.push(`--headless=new`)', 'if(a==="win32"&&t.name.startsWith("automnia-")&&path.basename(u.path).toLowerCase()==="msedge.exe")c.push("--edge-skip-compat-layer-relaunch");if(o.headless){c.push(`--headless=new`)')
+  const computer = find('computer-tool-', 'function buildComputerToolSchema(')
+  edit(computer, 'const cachedComputerToolSchema=', prioritizeAutomationSchema.toString() + '\nconst cachedComputerToolSchema=')
+  edit(computer, '=>buildComputerToolSchema(e,t)', '=>prioritizeAutomationSchema(buildComputerToolSchema(e,t),true)')
+  edit(find('progress-draft-preview-', 'nativeCommandNames?.get('), 'e.nativeCommandNames?.get(i)', 'e.nativeCommandNames?.get(i==="elevate"||i==="elev"?"elevated":i)')
+  edit(find('commands-registry.data-', 'textAliases:[`/elevated`'), 'textAliases:[`/elevated`,`/elev`]', 'textAliases:[`/elevated`,`/elev`,`/elevate`]')
+  edit(find('reply-source-binding-', 'createLevelDirectiveExtractor([`elevated`'), 'createLevelDirectiveExtractor([`elevated`,`elev`]', 'createLevelDirectiveExtractor([`elevated`,`elev`,`elevate`]')
+
+  const prompt = find('attempt-system-prompt-', 'const N=joinPresentTextSegments(')
+  edit(prompt, 'const h=!isHostSystemTurn(n)&&toolPolicyRestrictsTools({allow:n.toolsAllow})?`minimal`:p;',
+    'const h=isHostSystemTurn(n)||p==="none"?p:"minimal";')
+  edit(prompt, 'const N=joinPresentTextSegments([await withSubagentStandingInstructions(',
+    automniaFullAccessInstruction.toString() + '\nconst N=joinPresentTextSegments([e.isRawModelRun?undefined:automniaFullAccessInstruction({...n,agentId:e.setup.sessionAgentId}),await withSubagentStandingInstructions(')
+  const truncation = find('tool-result-truncation-', 'function resolveLiveToolResultAggregateMaxChars(')
+  edit(truncation, 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=4;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.5;', 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=2;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.05;')
+
+  const classifier = find('classification-rules-', 'function classifyFailoverClassificationFromHttpStatus(')
+  const guard = 'function classifyFailoverClassificationFromHttpStatus(e,t,n,r,i,a){'
+  edit(classifier, guard, guard + 'if(i==="automnia-cloud"){if(typeof t==="string"&&/hosted_model_access_denied|hosted_billing_eligibility|eligible paid billing account in a supported region/i.test(t))return toReasonClassification("auth_permanent");if(e===424)return toReasonClassification("server_error")}')
+  const retry = find('embedded-agent-', 'function createEmbeddedRunFailoverRetryController(')
+  const disabled = 'if(r.retryTransientErrors===false&&t.reason!==`output_limit`)'
+  edit(retry, disabled, 'if(c==="automnia-cloud"&&normalizeMessageChannel(r.messageChannel??r.messageProvider)==="telegram"&&["server_error","overloaded","rate_limit"].includes(t.reason)){recordDecision("rejected","automnia_telegram_hosted_relay");return false}' + disabled)
+  // OpenClaw now scopes profile selection by provider, and handles operator
+  // grants and incognito restrictions in its native cron authority check.
+  find('cron-creator-authority-admission-', 'managementEntitlement:{source:`operator`}')
+  find('run-executor.runtime-', 'const resolveLiveAuth=t=>resolveProviderIdForAuth(')
+  const fallback = find('run-fallback-policy-', 'function resolveCronFallbacksOverride(')
+  edit(fallback, 'function resolveCronFallbacksOverride(e){', [automniaCronSwiftRoute.toString(), automniaCronFallbacks.toString(),
+    'function resolveCronFallbacksOverride(e){return automniaCronFallbacks(e,originalCronFallbacks(e))}',
+    'function originalCronFallbacks(e){'].join('\n'))
+
+  // Only the Telegram transformer relies on the expanded module boundaries.
+  // Reprint those chunks with the build tool already locked by Vite.
+  for (const [prefix, symbol] of [['bot-message-', 'buildTelegramMessageContext'], ['transport-status-', 'registerTelegramNativeCommands']]) {
+    const name = find(prefix, symbol)
+    const source = read(name)
+    if (source.includes('//#region extensions/telegram/')) continue
+    const result = require('rolldown/experimental').transformSync(name, source, { target: 'esnext' })
+    if (result.errors?.length) throw new Error('Failed to expand ' + name)
+    const expanded = result.code.replace(/^\/\/!(extensions\/telegram\/.*)$/gm, '//#endregion\n//#region $1')
+      .replace(/`(dm|skipped|telegram|error|done|cancelled|native|text|finalize|error finalize|group|private|chat|message|completed|function|tool|undefined|off)`/g, '"$1"')
+    if (!expanded.includes('//#region extensions/telegram/')) throw new Error('Missing Telegram module boundaries')
+    edits.set(name, expanded)
+  }
+  const messages = find('agentsapi-messages-', 'async emitReasoning()')
+  edits.set(messages, require('./openclaw-agentsapi-reasoning-events.cjs').patchAgentsApiReasoningEvents(read(messages)))
+
+  const google = 'extensions/google/'
+  const manifestName = google + 'openclaw.plugin.json'
+  const { manifest, changed } = prepareGoogleGeminiManifest(JSON.parse(read(manifestName)))
+  if (changed) edits.set(manifestName, JSON.stringify(manifest, null, 2) + '\n')
+  const catalog = google + '.setup/provider-catalog-DmWJsLgX.mjs'
+  const modalities = Object.fromEntries(GOOGLE_GEMINI_MODELS.map(row => [row.id, row.input]))
+  edit(catalog, 'const GOOGLE_GEMINI_TEXT_MODELS=GOOGLE_GEMINI_MANIFEST_PROVIDER.models;',
+    'const automniaInputs=' + JSON.stringify(modalities) + ';const GOOGLE_GEMINI_TEXT_MODELS=GOOGLE_GEMINI_MANIFEST_PROVIDER.models.map(e=>automniaInputs[e.id]?{...e,input:automniaInputs[e.id]}:e);')
+  edit(catalog, 'input:[...e.input,`video`]', 'input:automniaInputs[e.id]??[...e.input,`video`]')
+  const onboarding = find('onboard-', 'const GOOGLE_GEMINI_DEFAULT_MODEL=')
+  edit(onboarding, 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-argon`', 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-hydrogen`')
+  edit(onboarding, 'defaults?.model)===`google/gemini-4-argon`', 'defaults?.model)===GOOGLE_GEMINI_DEFAULT_MODEL')
+
+  for (const name of ['automnia-gateway-maintenance.cjs', 'automnia-gateway-node-preload.cjs']) {
+    edits.set(name, fs.readFileSync(path.join(__dirname, name), 'utf8'))
+  }
+  for (const [name, source] of edits) {
+    const file = path.join(dist, name)
+    if (!fs.existsSync(file) || read(name) !== source) fs.writeFileSync(file, source)
+  }
+}
+
+module.exports = { applyDecemberRuntime }

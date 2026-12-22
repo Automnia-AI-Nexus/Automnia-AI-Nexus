@@ -12,7 +12,7 @@ export function CreditUsage() {
   const total = known && baseline && Number.isFinite(baseline) && baseline >= balance ? baseline : null
   const fraction = total && known ? balance / total : 0
   const summary = known ? formatAutomniaCredits(balance) + ' left' : 'Balance unavailable'
-  const detail = total && known ? formatUsageRemaining(balance, total) + ' remaining · ' + formatAutomniaCredits(total - balance) + ' used'
+  const detail = total && known ? formatUsageRemaining(balance, total) + ' remaining · ' + formatAutomniaCredits(total - balance) + ' used of ' + formatAutomniaCredits(total) + ' granted'
     : balance === 0 ? '0% remaining' : 'Open account for details'
   return <Tooltip.Root>
     <Tooltip.Trigger className="au-credit-ring" delay={100} aria-label={`Automnia usage · ${summary} · ${detail}`}

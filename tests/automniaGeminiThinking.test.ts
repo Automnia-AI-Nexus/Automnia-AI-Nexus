@@ -32,7 +32,8 @@ test('hosted model requests retain tools while using complete relay responses', 
     messages: [{ role: 'user', content: 'Read the file.', timestamp: 1 }],
     tools: [{ name: 'read', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } }],
   }
-  const request = transport.c(model, context, {})
+  const build = Object.values(transport).find((fn: any) => fn.name === 'buildOpenAICompletionsParams') as typeof transport.c
+  const request = build(model, context, {})
   assert.equal(request.stream, false)
   assert.deepEqual(request.tools.map((tool: { function: { name: string } }) => tool.function.name), ['read'])
   assert.equal(model.params.thinking, 'high')

@@ -53,6 +53,7 @@ export type PluginPostInstallRepairSummary = {
 
 export type PluginInstallParams = {
   custom?: boolean
+  trusted?: boolean
   spec: string
   pluginId?: string
   pin: boolean
@@ -298,7 +299,7 @@ function isOpenClawCommandToken(token: string) {
 
 function validatePluginInstallCommandArgs(args: string[]) {
   const installArgs: string[] = []
-  const booleanFlags = new Set(['--pin', '--force', '--dangerously-force-unsafe-install', '--link', '--local', '-l'])
+  const booleanFlags = new Set(['--pin', '--force', '--link', '-l', '--no-enable', '--bundled'])
   const valueFlags = new Set(['--marketplace', '-m'])
   let spec = ''
   for (let index = 0; index < args.length; index += 1) {
@@ -334,6 +335,7 @@ function validatePluginInstallCommandArgs(args: string[]) {
 function validatePluginInstallSpec(spec: string) {
   const trimmed = spec.trim()
   if (!trimmed) throw new Error('Install spec is required.')
+  if (trimmed.startsWith('-')) throw new Error('Install spec must be a package name or path.')
   if (trimmed.length > 320) throw new Error('Install spec is too long.')
   if (Array.from(trimmed).some((char) => {
     const code = char.charCodeAt(0)
@@ -368,19 +370,16 @@ export function parsePluginInstallInput(input: string): ParsedPluginInstallInput
 
 function pluginInstallSpecIsLocalPath(spec: string) {
   const trimmed = spec.trim()
-  if (!trimmed) return false
+  if (!trimmed || /^(?:npm|clawhub|git):/i.test(trimmed)) return false
   if (/^(?:\.|~|\/|[A-Za-z]:[\\/])/.test(trimmed)) return true
   if (/\.(?:tgz|tar\.gz|tar|zip|mjs|cjs|js|ts)$/i.test(trimmed)) return true
   return existsSync(path.resolve(trimmed))
 }
 
-function isCodexPluginInstallRequest(params: { spec: string; pluginId?: string }, parsed: ParsedPluginInstallInput) {
-  const pluginId = params.pluginId?.trim().toLowerCase()
-  if (pluginId === 'codex') return true
+function isCodexPluginInstallRequest(parsed: ParsedPluginInstallInput) {
   const spec = parsed.spec.trim().toLowerCase()
-  if (spec === 'codex' || spec === '@openclaw/codex') return true
-  if (/^(?:npm|clawhub):@openclaw\/codex(?:@|$)/i.test(parsed.spec.trim())) return true
-  return pluginIdFromInstallSpec(parsed.spec) === 'codex'
+  return spec === 'codex' || packageNameFromInstallSpec(spec) === '@openclaw/codex'
+
 }
 
 function packageVersionFromPluginRoot(root: string) {
@@ -538,7 +537,6 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const version = params.version?.trim() || versionFromInstallSpec(params.spec)
     state.managed![id] = { enabled: params.enabled, updatedAt: now }
     state.installs![id] = {
-      ...(previous || {}),
       pluginId: id,
       spec: params.spec,
       source: pluginInstallSourceFromSpec(params.spec),
@@ -555,7 +553,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     await options.writePluginRuntimeState(state)
   }
 
-  async function touchPluginManagedRuntimeState(pluginId: string, enabled?: boolean) {
+  async function touchPluginManagedRuntimeState(pluginId: string, enabled?: boolean, version?: string) {
     const id = pluginId.trim().toLowerCase()
     if (!PLUGIN_ID_PATTERN.test(id)) throw new Error('Invalid plugin id.')
     const state = await options.readPluginRuntimeState()
@@ -565,6 +563,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const nextEnabled = typeof enabled === 'boolean' ? enabled : previousManaged?.enabled !== false
     state.managed![id] = { enabled: nextEnabled, updatedAt: now }
     if (isLooseRecord(state.installs?.[id])) {
+      if (version) state.installs![id].version = version
       state.installs![id].enabled = nextEnabled
       state.installs![id].updatedAt = now
     }
@@ -617,7 +616,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
 
   async function installOpenClawPlugin(params: PluginInstallParams): Promise<PluginInstallResult> {
     const requestedInput = parsePluginInstallInput(params.spec)
-    const bundledCodexSource = !params.custom && isCodexPluginInstallRequest(params, requestedInput)
+    const bundledCodexSource = !params.custom && isCodexPluginInstallRequest(requestedInput)
       ? options.resolveBundledCodexPluginRoot()
       : ''
     const input = bundledCodexSource
@@ -629,18 +628,25 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       : requestedInput
     const spec = input.spec
     const installUsesLocalPath = pluginInstallSpecIsLocalPath(spec)
+    const enable = params.enable && !input.installArgs.includes('--no-enable')
+    const npmSource = !installUsesLocalPath && /^npm:/i.test(spec) &&
+      !input.installArgs.some(arg => /^(-m|--marketplace|--bundled)(=|$)/.test(arg))
     const before = await options.listPluginControls().catch(() => null)
     const beforeIds = new Set((before?.plugins || []).map((plugin) => plugin.id))
     const buildInstallArgs = (forceRetry = false) => {
       // OpenClaw records --pin for npm sources only. ClawHub resolves its
       // own versions and local or Git sources cannot use npm pinning.
-      const npmSource = !installUsesLocalPath && /^npm:/i.test(spec)
       const installArgs = input.installArgs.filter(arg => arg !== '--pin')
       const args = ['plugins', 'install', spec, ...installArgs]
-      if (params.custom) args.push('--no-enable')
+      // Keep new installs disabled until required configuration has been checked.
+      if ((!enable || !isCodexPluginInstallRequest(requestedInput)) && !args.includes('--no-enable')) args.push('--no-enable')
       if (npmSource && (input.fromCommand ? input.installArgs.includes('--pin') : params.pin)) args.push('--pin')
       const hasForce = args.includes('--force')
-      if ((!input.fromCommand && params.force) || (forceRetry && !hasForce)) args.push('--force')
+      // This CLI requires --force to confirm non-ClawHub sources in a
+      // non-interactive shell. Only the verified bundle or an explicitly
+      // reviewed custom source may supply that confirmation automatically.
+      const confirmed = bundledCodexSource || (params.custom && params.trusted && (installUsesLocalPath || npmSource))
+      if (!hasForce && (confirmed || (!input.fromCommand && params.force) || forceRetry)) args.push('--force')
       return args
     }
     let args = buildInstallArgs(false)
@@ -690,15 +696,20 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     const inferredId = PLUGIN_ID_PATTERN.test(explicitId)
       ? explicitId
       : pluginIdFromInstallSpec(bundledCodexSource ? requestedInput.spec : spec)
-    const installedPlugin =
-      controls.plugins.find((plugin) => plugin.id === inferredId) ||
-      controls.plugins.find((plugin) => !beforeIds.has(plugin.id)) ||
-      null
-
+    const packageName = packageNameFromInstallSpec(requestedInput.spec).toLowerCase()
+    const installed = controls.plugins.filter(plugin => plugin.installed !== false && plugin.distribution !== 'catalog')
+    const byPackage = installed.filter(plugin => packageName && plugin.packageName?.toLowerCase() === packageName)
+    const added = installed.filter(plugin => before && !beforeIds.has(plugin.id))
+    const matching = installed.find(plugin => plugin.id === inferredId &&
+      (!plugin.packageName || !packageName || plugin.packageName.toLowerCase() === packageName || !packageName.includes('/')))
+    const installedPlugin = byPackage.length === 1 ? byPackage[0] : matching || (added.length === 1 ? added[0] : null)
+    if (!installedPlugin && enable) {
+      throw new Error('Installation completed, but the installed plugin could not be identified. Refresh Plugins before enabling it.')
+    }
     let restart: PluginGatewayRestartRequest = offlineRestart || skippedRestart()
-    const activationId = installedPlugin?.id || (PLUGIN_ID_PATTERN.test(inferredId) ? inferredId : '')
+    const activationId = installedPlugin?.id || ''
     let activation: PluginOpenClawResult | null = null
-    const missingRequiredFields = params.enable
+    const missingRequiredFields = enable
       ? missingRequiredPluginConfigFields(installedPlugin)
       : []
     const activationBlocked = missingRequiredFields.length
@@ -715,7 +726,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       installedPlugin?.installed === true && installedPlugin.configuredEnabled === true &&
       installedPlugin.status === 'loaded' && installedPlugin.runtimeLoaded !== false &&
       codexPluginAvailableForRuntime(installedPlugin)
-    if (params.enable && activationId && !activationBlocked && !codexAlreadyActive) {
+    if (enable && activationId && !activationBlocked && !codexAlreadyActive) {
       const activationArgs = ['plugins', 'enable', activationId]
       activation = await runOpenClawWithMaintenanceRetry(activationArgs, 120_000)
       if (isOfflinePluginMutationRefusal(activation)) {
@@ -748,9 +759,9 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     if (activationId === 'codex' && !activationBlocked) {
       const config = await options.readOpenclawConfig()
       const routesNeedCodex = options.openClawConfigNeedsCodexPlugin(config)
-      if (params.enable) {
+      if (enable) {
         postInstallRepair = await options.repairCodexPluginPostInstallState({
-          runCliEnable: !params.enable,
+          runCliEnable: !enable,
           verifyRoutes: routesNeedCodex,
           ...(bundledCodexSource ? { bundledSource: bundledCodexSource } : {}),
         })
@@ -768,13 +779,13 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     }
     if (activationId) {
       const activatedPlugin = controls.plugins.find((plugin) => plugin.id === activationId) || installedPlugin
-      const enabledAfterInstall = params.enable && !activationBlocked ? true : activatedPlugin?.enabled === true
+      const enabledAfterInstall = enable && !activationBlocked ? true : activatedPlugin?.enabled === true
       await recordPluginInstallRuntimeState({
         pluginId: activationId,
         spec: bundledCodexSource ? requestedInput.spec : spec,
         enabled: enabledAfterInstall,
         packageName: bundledCodexSource ? '@openclaw/codex' : packageNameFromInstallSpec(spec),
-        version: bundledCodexSource ? packageVersionFromPluginRoot(bundledCodexSource) : versionFromInstallSpec(spec),
+        version: bundledCodexSource ? packageVersionFromPluginRoot(bundledCodexSource) : activatedPlugin?.version || versionFromInstallSpec(spec),
       })
       if (enabledAfterInstall) {
         await options.persistTrustedPluginAllowlist(activationId)
@@ -823,7 +834,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
 
     const controls = await refreshPluginControlsAfterMutation()
     const plugin = controls.plugins.find((entry) => entry.id === id) || null
-    await touchPluginManagedRuntimeState(id, plugin?.enabled)
+    await touchPluginManagedRuntimeState(id, plugin?.enabled, plugin?.version)
     const restart = offline.restarted
       ? offlineMutationRestart(offline)
       : _restartRequested
@@ -848,9 +859,11 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
     if (command.code !== 0) throwPluginCommandError(args, command, options.redactSensitiveText)
 
     const controls = await refreshPluginControlsAfterMutation()
-    await Promise.all(controls.plugins
-      .filter((plugin) => plugin.capabilities?.update === true)
-      .map((plugin) => touchPluginManagedRuntimeState(plugin.id, plugin.enabled).catch(() => undefined)))
+    // Each update replaces the shared state document. Concurrent writes lose
+    // every change except the last one.
+    for (const plugin of controls.plugins) {
+      if (plugin.capabilities?.update) await touchPluginManagedRuntimeState(plugin.id, plugin.enabled, plugin.version)
+    }
     const restart = offline.restarted
       ? offlineMutationRestart(offline)
       : _restartRequested

@@ -6,11 +6,11 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const OPENCLAW_VERSION = '2026.11.6'
-export const OPENCLAW_INTEGRITY = 'sha512-4MGjAMv8QlVrul3ZbCu8KjM7GhXfLdLzf0IrsO5QZ8LC3oYkduqs2rZiZpPDmTRpT6kXYke/OVaWrB+YmhBHLw=='
-export const CODEX_PLUGIN_VERSION = '2026.11.6'
-export const CODEX_PLUGIN_INTEGRITY = 'sha512-c9CRbWNN4R6MBvJBlrgiYJsUM7DI5aVxbLyTgf5NRKfwm9pMPd1B49bv8ttXnmgaZd5uaGzjatC2oRUGmqL53g=='
-export const CODEX_HARNESS_VERSION = '0.169.0'
+export const OPENCLAW_VERSION = '2026.12.17'
+export const OPENCLAW_INTEGRITY = 'sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg=='
+export const CODEX_PLUGIN_VERSION = '2026.12.17'
+export const CODEX_PLUGIN_INTEGRITY = 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg=='
+export const CODEX_HARNESS_VERSION = '0.179.0'
 const SMOKE_BUDGET_MS = 180_000
 const PER_SMOKE_TIMEOUT_MS = 60_000
 

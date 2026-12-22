@@ -40,3 +40,22 @@ test('ignores an unversioned legacy raw-token allocation instead of using it as 
   assert.equal(service.getStatus().creditUsageBaseline, 193.521)
   assert.equal(formatUsageRemaining(service.getStatus().creditBalance, service.getStatus().creditUsageBaseline), '100%')
 })
+
+test('pooled grants survive activation changes, zero balance and refills without crossing accounts', () => {
+  const data = new Map<string, unknown>()
+  const restart = () => createLicenseService({
+    read: <T>(key: string) => (data.get(key) as T) ?? null,
+    write: (key, value) => { data.set(key, value); return true },
+    remove: key => data.delete(key),
+  })
+  const service = restart()
+  const account = { email: 'Customer@example.test', mode: 'hosted_credits', billingUnitVersion: 2 }
+  service.adoptRemoteAccount({ ...account, creditBalance: 600, creditUsageBaseline: 1000 }, 'starter')
+  assert.equal(service.recordHostedCreditBalance(0)?.creditUsageBaseline, 1000)
+  data.delete('license:activation')
+  const signedIn = restart().adoptRemoteAccount({ ...account, email: account.email.toLowerCase(), activatedAt: '2026-12-17', creditBalance: 250 }, 'new-key')
+  assert.equal(signedIn.creditUsageBaseline, 1250)
+  assert.equal(formatUsageRemaining(signedIn.creditBalance, signedIn.creditUsageBaseline), '20%')
+  assert.equal(restart().recordHostedCreditBalance(200)?.creditUsageBaseline, 1250)
+  assert.equal(restart().adoptRemoteAccount({ ...account, email: 'other@example.test', creditBalance: 20 }, 'other').creditUsageBaseline, 20)
+})

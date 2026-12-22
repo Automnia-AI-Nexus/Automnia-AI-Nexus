@@ -25,7 +25,7 @@ test('tool selections persist independently of sandbox, serialize, and flush bef
   assert.match(editor, /flushPolicySave\(\)\.then\(\(\) => setTab\(next\)\)/)
   // Empty allowlists mean unrestricted in OpenClaw: explicitly deny all instead.
   assert.match(picker, /onChange\(ids\.join\(', '\), ids\.length \? '' : '\*'\)/)
-  assert.match(picker, /onClick=\{\(\) => onChange\('\*', ''\)\}>Enable all available tools/)
+  assert.match(picker, /onClick=\{\(\) => onChange\('\*', ''\)\}>Enable all other tools/)
   assert.match(control, /tool_search, tool_describe, and dispatch_action/)
   assert.doesNotMatch(control, /tool_search, tool_describe, (?:and |then )tool_call/)
 })

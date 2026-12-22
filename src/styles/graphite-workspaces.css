@@ -189,7 +189,7 @@
       background: var(--surface-1) !important;
       box-shadow: var(--shadow-panel-soft) !important;
       &:hover { border-color: var(--border-default) !important; box-shadow: var(--shadow-panel) !important }
-      &[data-agent-selected=true] { border-color: var(--card-accent) !important }
+      &[data-agent-selected=true] { border-color: color-mix(in srgb, var(--card-accent) 52%, var(--glass-divider)) !important }
       & .agent-card-media > .avatar-fallback {
         background: radial-gradient(ellipse at 50% 42%, var(--surface-3), var(--surface-rail) 80%) !important;
         font-weight: 460 !important;

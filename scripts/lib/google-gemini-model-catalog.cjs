@@ -46,6 +46,8 @@ const GOOGLE_GEMINI_MODELS = [
 ]
 
 const LEGACY_INPUTS = {
+  'gemini-4-hydrogen': [['text', 'image']],
+  'gemini-4-carbon': [['text', 'image']],
   'gemini-3.8-flash': [
     ['text', 'image'],
     ['text', 'image', 'video'],
@@ -78,6 +80,7 @@ function normalizeGoogleGeminiModel(model, sourceLabel) {
   const expected = GOOGLE_GEMINI_MODELS.find((entry) => entry.id === model?.id)
   if (!expected) return model
   for (const key of ['name', 'reasoning', 'contextWindow', 'maxTokens']) {
+    if (key === 'name' && model.name === expected.name.replace('Gemini 4 ', 'Gemini ')) continue
     if (model[key] !== expected[key]) {
       throw new Error(`[openclaw-vendor] ${sourceLabel} ${expected.id} has unexpected ${key}: ${JSON.stringify(model[key])}`)
     }

@@ -250,7 +250,7 @@ test('plugin inventory falls back to bundled manifests and redacts CLI warnings'
     await mkdir(pluginRoot, { recursive: true })
     await writeFile(
       path.join(workspaceRoot, 'vendor', 'openclaw', 'package.json'),
-      `${JSON.stringify({ version: '2026.11.6' })}\n`,
+      `${JSON.stringify({ version: '2026.12.17' })}\n`,
       'utf-8',
     )
     await writeFile(
@@ -386,8 +386,8 @@ test('plugin inventory falls back to bundled manifests and redacts CLI warnings'
     assert.equal(brave?.status, 'available')
     assert.equal(brave?.installable, true)
     assert.equal(brave?.packageName, '@openclaw/brave-plugin')
-    assert.equal(brave?.installSpec, '@openclaw/brave-plugin')
-    assert.match(brave?.guidance.join(' ') || '', /Install official plugin @openclaw\/brave-plugin/)
+    assert.equal(brave?.installSpec, 'npm:@openclaw/brave-plugin')
+    assert.match(brave?.guidance.join(' ') || '', /Install official plugin npm:@openclaw\/brave-plugin/)
     assert.deepEqual(brave?.providers, ['brave'])
     assert.equal(brave?.configFields[0]?.label, 'Brave API key')
     assert.equal(zai?.providers.includes('zai'), true)

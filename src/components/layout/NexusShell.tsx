@@ -481,7 +481,7 @@ export function NexusShell() {
       selectTab('plugins')
       return
     }
-    if (target === 'agents' || target === 'missions' || target === 'monitor' || target === 'plugins' || target === 'settings') {
+    if (target === 'agents' || target === 'missions' || target === 'calendar' || target === 'monitor' || target === 'plugins' || target === 'settings') {
       selectTab(target)
     }
   }, [closeHelp, selectTab])
@@ -489,7 +489,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'missions' && target !== 'monitor') return
+      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'missions' && target !== 'calendar' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)

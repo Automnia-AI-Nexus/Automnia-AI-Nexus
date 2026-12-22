@@ -202,7 +202,7 @@ test('plugin install service installs, enables, refreshes controls, schedules re
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', 'clawhub:@openclaw/weather-plugin@1.2.3'],
+    ['plugins', 'install', 'clawhub:@openclaw/weather-plugin@1.2.3', '--no-enable'],
     ['plugins', 'enable', 'weather'],
   ])
   assert.equal(result.install.stdout.includes('sk-install-secret'), false)
@@ -264,12 +264,12 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
         stdout: '',
         stderr: 'OpenClaw state at /tmp/openclaw.sqlite is undergoing offline maintenance by sqlite-maintenance process 63767 (ownerKind=process); retry when it finishes.',
       },
-      { code: 0, stdout: 'installed codex 2026.11.6', stderr: '' },
+      { code: 0, stdout: 'installed codex 2026.12.17', stderr: '' },
     ],
   })
 
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.11.6',
+    spec: 'npm:@openclaw/codex@2026.12.17',
     pluginId: 'codex',
     pin: true,
     enable: false,
@@ -278,9 +278,9 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', '/tmp/codex'],
-    ['plugins', 'install', '/tmp/codex'],
-    ['plugins', 'install', '/tmp/codex'],
+    ['plugins', 'install', '/tmp/codex', '--no-enable', '--force'],
+    ['plugins', 'install', '/tmp/codex', '--no-enable', '--force'],
+    ['plugins', 'install', '/tmp/codex', '--no-enable', '--force'],
   ])
   assert.deepEqual(state.offlineMutations, ['install plugin codex'])
   assert.equal(result.install.code, 0)
@@ -289,7 +289,7 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
 })
 
 test('freshly loaded Codex needs no second enable or duplicate Gateway restart', async () => {
-  const loaded = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.11.6' }])
+  const loaded = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.17' }])
   loaded.cache.refreshedAt = Date.now() + 1000
   const restart = { scheduled: true, restarted: false, detail: 'waiting for active turns' }
   const { service, state } = createHarness({
@@ -297,9 +297,9 @@ test('freshly loaded Codex needs no second enable or duplicate Gateway restart',
     repairCodexPluginPostInstallState: async () => ({ applied: true, reason: 'verified', actions: [], restart }),
   })
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.11.6', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+    spec: 'npm:@openclaw/codex@2026.12.17', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
   })
-  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@openclaw/codex@2026.11.6', '--pin']])
+  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@openclaw/codex@2026.12.17', '--pin']])
   assert.equal(state.codexRepairCalls.length, 1)
   assert.equal(state.restartCount, 0)
   assert.deepEqual(result.restart, restart)
@@ -308,11 +308,11 @@ test('freshly loaded Codex needs no second enable or duplicate Gateway restart',
 })
 
 test('a stale Codex inventory cannot suppress activation', async () => {
-  const stale = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.11.6' }])
+  const stale = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.17' }])
   stale.cache.refreshedAt = 0
   const { service, state } = createHarness({ controls: [controlsPayload([]), stale] })
   await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.11.6', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+    spec: 'npm:@openclaw/codex@2026.12.17', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
   })
   assert.deepEqual(state.runs[1].args, ['plugins', 'enable', 'codex'])
   assert.equal(state.restartCount, 1)
@@ -341,7 +341,7 @@ test('plugin install retries activation offline after an ownership refusal and r
   })
 
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.11.6',
+    spec: 'npm:@openclaw/codex@2026.12.17',
     pluginId: 'codex',
     pin: true,
     enable: true,
@@ -350,7 +350,7 @@ test('plugin install retries activation offline after an ownership refusal and r
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', 'npm:@openclaw/codex@2026.11.6', '--pin'],
+    ['plugins', 'install', 'npm:@openclaw/codex@2026.12.17', '--pin'],
     ['plugins', 'enable', 'codex'],
     ['plugins', 'enable', 'codex'],
   ])
@@ -390,7 +390,7 @@ test('plugin install leaves a plugin disabled when required secret configuration
     restart: true,
   })
 
-  assert.deepEqual(state.runs.map((run) => run.args), [['plugins', 'install', 'weather']])
+  assert.deepEqual(state.runs.map((run) => run.args), [['plugins', 'install', 'weather', '--no-enable']])
   assert.equal(result.activation, undefined)
   assert.equal(result.activationBlocked?.code, 'plugin_configuration_required')
   assert.deepEqual(result.activationBlocked?.fields, [{ key: 'apiKey', label: 'Weather API key' }])
@@ -438,8 +438,8 @@ test('plugin install service repairs Windows stage rename failure and retries wi
       restart: false,
     })
 
-    assert.deepEqual(state.runs[0]?.args, ['plugins', 'install', 'weather'])
-    assert.deepEqual(state.runs[1]?.args, ['plugins', 'install', 'weather', '--force'])
+    assert.deepEqual(state.runs[0]?.args, ['plugins', 'install', 'weather', '--no-enable'])
+    assert.deepEqual(state.runs[1]?.args, ['plugins', 'install', 'weather', '--no-enable', '--force'])
     assert.equal(result.repair?.applied, true)
     assert.equal(result.repair?.retryArgs?.includes('--force'), true)
     assert.deepEqual(state.offlineMutations, ['repair install for weather'])
@@ -642,7 +642,7 @@ test('plugin install service uses bundled Codex source and records post-install 
     })
 
     assert.deepEqual(state.runs.map((run) => run.args), [
-      ['plugins', 'install', bundledRoot],
+      ['plugins', 'install', bundledRoot, '--force'],
       ['plugins', 'enable', 'codex'],
     ])
     assert.deepEqual(state.codexRepairCalls, [{
@@ -714,7 +714,7 @@ test('plugin install service returns disabled managed state when install is not 
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', '.\\plugins\\local-plugin', '--force'],
+    ['plugins', 'install', '.\\plugins\\local-plugin', '--no-enable', '--force'],
   ])
   assert.equal(result.restart.scheduled, false)
   assert.equal(state.runtimeState.managed?.['local-plugin']?.enabled, false)
@@ -773,4 +773,41 @@ test('plugin install service redacts install and activation failures', async () 
       return true
     },
   )
+})
+
+test('explicit npm resolves by package name, including .js names, without hijacking another scope', async () => {
+  const source = { ...pluginEntry('actual', false), packageName: '@example/codex', version: '1.2.3' }
+  const { service, state } = createHarness({
+    controls: [controlsPayload([]), controlsPayload([pluginEntry('unrelated'), source])],
+    resolveBundledCodexPluginRoot: () => '/tmp/codex',
+    runResults: [{ code: 0, stdout: 'installed', stderr: '' }],
+  })
+  await service.installOpenClawPlugin({ spec: 'openclaw plugins install npm:@example/codex --pin --no-enable', pin: true, enable: true, force: false, restart: false })
+  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@example/codex', '--no-enable', '--pin']])
+  assert.equal(state.runtimeState.installs?.actual?.version, '1.2.3')
+  assert.equal(state.runtimeState.installs?.actual?.enabled, false)
+  assert.deepEqual(state.persistedAllowlist, [])
+})
+
+test('only reviewed custom npm packages request version pinning and source confirmation', async () => {
+  for (const source of ['npm', 'clawhub']) {
+    const { service, state } = createHarness({
+      controls: [controlsPayload([]), controlsPayload([pluginEntry('weather', false)])],
+      runResults: [{ code: 0, stdout: 'installed', stderr: '' }],
+    })
+    const spec = source + ':weather.js'
+    await service.installOpenClawPlugin({ custom: true, trusted: true, spec, pin: true, enable: false, force: false, restart: false })
+    assert.deepEqual(state.runs[0].args, ['plugins', 'install', spec, '--no-enable', ...(source === 'npm' ? ['--pin', '--force'] : [])])
+  }
+})
+
+test('ambiguous plugin discovery never enables an unrelated plugin', async () => {
+  const { service, state } = createHarness({
+    controls: [controlsPayload([]), controlsPayload([pluginEntry('a'), pluginEntry('b')])],
+    runResults: [{ code: 0, stdout: 'installed', stderr: '' }],
+  })
+  await assert.rejects(service.installOpenClawPlugin({ spec: 'weather', pin: true, enable: true, force: false, restart: true }), /could not be identified/)
+  assert.equal(state.runs.length, 1)
+  assert.deepEqual(state.persistedAllowlist, [])
+  assert.throws(() => parsePluginInstallInput('--force'), /package name or path/)
 })

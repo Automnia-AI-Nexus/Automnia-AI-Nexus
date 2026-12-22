@@ -529,7 +529,10 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
       options.readRuntimeGatewayLedgerSnapshot(160, { sqlite: false }),
       options.readExternalGatewayLogEntries(160),
       options.readExternalChannelActivityEntries(160),
-      options.listPluginControls({ forceRefresh: forcePluginRefresh }).catch((error) => ({
+      // A cold CLI inventory may take longer than the whole Monitor budget.
+      // Let it finish populating its own cache without hiding logs and health.
+      withResponseDeadline(options.listPluginControls({ forceRefresh: forcePluginRefresh }),
+        'Plugin inventory', Math.max(1, Math.min(3000, options.statusResponseTimeoutMs / 2))).catch((error) => ({
         plugins: [],
         configPath: options.openClawConfigPath,
         cache: { source: 'unavailable', refreshedAt: 0, refreshing: false },
@@ -570,7 +573,10 @@ export function createRuntimeStatusService(options: RuntimeStatusServiceOptions)
     )
     const activity = options.summarizeGatewayActivity([...currentGatewayLogs, ...currentChannelActivityLogs])
     const sessionsStartedAt = nowMs()
-    const sessions = await options.openAgentSessionSnapshots(activity)
+    const sessions = await withOptionalDiagnosticsDeadline(
+      options.openAgentSessionSnapshots(activity), 'Session inspection', options.statusResponseTimeoutMs,
+      () => Array.isArray(runtimeStatusPayloadCache?.payload.sessions) ? runtimeStatusPayloadCache.payload.sessions : [],
+    )
     const sessionsMs = nowMs() - sessionsStartedAt
     const isPluginRuntimeLoaded = (plugin: RuntimeStatusPluginControlEntry) => {
       const status = plugin.status.trim().toLowerCase()

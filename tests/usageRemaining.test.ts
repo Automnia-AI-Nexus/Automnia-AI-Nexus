@@ -13,10 +13,10 @@ test('any starting balance represents 100%, with proportional depletion', () => 
   assert.equal(formatUsageRemaining(9_597_983, 10_000_000), '95.98%')
 })
 
-test('spending and refresh preserve baseline, refills reset it', () => {
+test('spending and refresh preserve baseline, refills preserve prior spend', () => {
   assert.equal(usageBaseline(800, 1000, 1000), 1000)
   assert.equal(usageBaseline(800, 800, 1000), 1000)
-  assert.equal(usageBaseline(900, 800, 1000), 900)
+  assert.equal(usageBaseline(900, 800, 1000), 1100)
   assert.equal(usageBaseline(0, 800, 1000), 1000)
   assert.equal(usageBaseline(null, 800, 1000), 1000)
 })

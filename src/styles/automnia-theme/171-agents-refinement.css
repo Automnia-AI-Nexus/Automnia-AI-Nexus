@@ -242,8 +242,8 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspa
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-selected="true"] {
-  border-color: color-mix(in srgb, var(--agent-card-rarity) 70%, var(--text-primary)) !important;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent-card-rarity) 25%, transparent) !important;
+  border-color: color-mix(in srgb, var(--agent-card-rarity) 52%, var(--glass-divider)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--agent-card-rarity) 10%, transparent) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: 3px !important; }
@@ -359,7 +359,17 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspa
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-body { display: grid !important; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) auto !important; grid-template-rows: auto !important; align-items: center !important; column-gap: 1.25rem !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-heading { grid-column: 1 !important; grid-row: 1 !important; margin: 0 !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-list-details { grid-column: 2 !important; grid-row: 1 !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; align-items: start !important; gap: .75rem !important; padding: 0 !important; margin: 0 !important; border: 0 !important; }
-html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-actions { display: flex !important; flex-wrap: wrap !important; justify-content: flex-end !important; grid-column: 3 !important; grid-row: 1 !important; max-width: 13rem !important; padding: 0 !important; margin: 0 !important; }
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-actions { display: flex !important; flex-wrap: nowrap !important; align-self: center !important; justify-content: flex-end !important; grid-column: 3 !important; grid-row: 1 !important; max-width: none !important; padding: 0 !important; margin: 0 !important; }
+html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-actions button {
+  flex: 0 0 2.25rem !important;
+  width: 2.25rem !important;
+  min-width: 0 !important;
+  height: 2.25rem !important;
+  padding: 0 !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
 
 @media (max-width: 70rem) {
   html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] .agent-card-shell[data-agent-display-mode="list"] .agent-card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) !important; row-gap: .65rem !important; }

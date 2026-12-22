@@ -1,5 +1,5 @@
 diff --git a/build/src/McpPage.js b/build/src/McpPage.js
-index 3be93a33ad4afb206223290c96fd8749cd49a131..f6887160eb88fb0d19792d20ca6466496ca48b9c 100644
+index 326ce51019807f60a9c5a7c6c348c2b9d994a0f5..4ada9990f6135e48fa0abd541b279040ddc95c61 100644
 --- a/build/src/McpPage.js
 +++ b/build/src/McpPage.js
 @@ -1,3 +1,4 @@
@@ -7,16 +7,16 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..f6887160eb88fb0d19792d20ca646649
  /**
   * @license
   * Copyright 2025 Google LLC
-@@ -105,7 +106,7 @@ import { DevToolsCommentBridge } from './devtools/DevToolsCommentBridge.js';
+@@ -59,7 +60,7 @@ import { DevToolsCommentBridge } from './devtools/DevToolsCommentBridge.js';
  import { createTargetUniverse, } from './devtools/DevtoolsUtils.js';
  import { ConsoleCollector, NetworkCollector, } from './collectors/PageCollector.js';
  import { TextSnapshot } from './TextSnapshot.js';
--import { PredefinedNetworkConditions, DevTools, } from './third_party/index.js';
-+import { PredefinedNetworkConditions, DevTools, CdpFrame, } from './third_party/index.js';
- const DEFAULT_TIMEOUT = 5_000;
- const NAVIGATION_TIMEOUT = 10_000;
+-import { PredefinedNetworkConditions, DevTools, lighthouseNavigation, lighthouseSnapshot, } from './third_party/index.js';
++import { PredefinedNetworkConditions, DevTools, CdpFrame, lighthouseNavigation, lighthouseSnapshot, } from './third_party/index.js';
  import { logger } from './utils/logger.js';
-@@ -549,7 +550,7 @@ export class McpPage {
+ import { getNetworkMultiplierFromString, WaitForHelper, } from './utils/WaitForHelper.js';
+ export function replaceHtmlElementsWithUids(schema) {
+@@ -788,7 +789,7 @@ export class McpPage {
                  logger?.(`No backendNodeId for stashed DOM element with index ${index}`);
                  return `stashed-${index}`;
              }
@@ -25,7 +25,7 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..f6887160eb88fb0d19792d20ca646649
              if (!cdpElementId) {
                  logger?.(`Could not get cdpElementId for backend node ${backendNodeId}`);
                  return `stashed-${index}`;
-@@ -639,44 +640,62 @@ export class McpPage {
+@@ -890,44 +891,62 @@ export class McpPage {
          }
      }
      async getMatchedStylesForUid(uid) {
@@ -124,20 +124,20 @@ index 3be93a33ad4afb206223290c96fd8749cd49a131..f6887160eb88fb0d19792d20ca646649
          try {
 diff --git a/build/src/OPENCLAW_PATCH_NOTICE.md b/build/src/OPENCLAW_PATCH_NOTICE.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..abdbc42e09793bf885493afc41be15a28d0fe432
+index 0000000000000000000000000000000000000000..380094ff30c2b6311e68d209f8fad889fde3babb
 --- /dev/null
 +++ b/build/src/OPENCLAW_PATCH_NOTICE.md
-@@ -0,0 +1,27 @@
-+# Temporary OpenClaw snapshot identity patch
+@@ -0,0 +1,40 @@
++# Temporary OpenClaw snapshot identity and byte upload patches
 +
-+This package remains `chrome-devtools-mcp@1.10.1`. OpenClaw modifies two
-+published runtime files to backport the snapshot identity repair proposed in
++This package remains `chrome-devtools-mcp@1.12.0`. OpenClaw modifies the
++snapshot runtime files to backport the snapshot identity repair proposed in
 +https://github.com/ChromeDevTools/chrome-devtools-mcp/pull/2788.
 +
 +The reviewed upstream source is commit
 +`06c8d4bc44f68bde8bd3fcd97dcc47375df81fe9`, forward-ported onto the
-+`chrome-devtools-mcp-v1.10.1` source tag at
-+`e52c6b59b476c5e04d8dd9fd4bd017ba3b3d65df`.
++`chrome-devtools-mcp-v1.12.0` source tag at
++`af2834411a564d366f9cab63efb046d9084f4dba`.
 +
 +- `TextSnapshot.js` carries the reviewed snapshot-owner implementation.
 +- `McpPage.js` supplies the known element frame for DOM-result reverse lookup
@@ -145,18 +145,31 @@ index 0000000000000000000000000000000000000000..abdbc42e09793bf885493afc41be15a2
 +  lookup stays within the captured renderer and fails closed when the embedded
 +  DevTools target cannot represent a cross-renderer frame.
 +
-+Version 1.10.1 already exports its bundled `CdpFrame` implementation, so this
-+patch does not modify third-party bundle code.
++Version 1.12.0 already exports its bundled `CdpFrame` implementation; the
++snapshot repair does not change third-party bundle code.
 +
-+The original package is the published npm 1.10.1 tarball with integrity
-+`sha512-Klw6HWDqHC/XS1JwZldd2r49aUhbUJN9m9Mvcx4SEueIPXtzuQX+QelxAViobv8YUkDZ7HWDrmViR6LeYK0wAw==`.
++The upload repair adds a separately validated `localFilePaths` input to
++`upload_file`, streamed from MCP-server-local files instead of browser-host paths.
++`tools/input.js` sends bounded chunks with WritableStream backpressure into
++Chrome's native stream-backed Blob storage, preserving metadata and input events.
++The browser callback uses native Uint8Array.fromBase64; the owning source declares
++the real esnext.typedarrays standard library for the locked TypeScript build.
++The existing `filePaths` branch is unchanged. The bundled Puppeteer 25.16.0
++`FileChooser.acceptWith` supplies its captured input to that same owner while
++sharing the chooser's handled-state checks with native accept(). The input tool and third-party
++bundle are regenerated from the same upstream MCP tag; the chooser source is
++compiled with Puppeteer's ES2022 settings. No file bytes enter MCP request logs.
++
++The original package is the published npm 1.12.0 tarball with integrity
++`sha512-lAGpH0zXT1ZdaPefP1KK/MvxwihOlu7VGQ7p4wbhD9OhN17vUC4KWk/ImUYR9DE4s+7r4r0ySV4xr2OkTa7ZMA==`.
 +The original `LICENSE` and `build/src/third_party/THIRD_PARTY_NOTICES` remain
 +unchanged.
 +
 +Remove this patch and notice after adopting a published upstream release that
-+contains the repair and passes the same snapshot/stdio regression proof.
++contains both repairs and passes the snapshot/stdio and byte-upload regression
++proof, including direct inputs and arbitrary chooser triggers.
 diff --git a/build/src/TextSnapshot.js b/build/src/TextSnapshot.js
-index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b9018ff66 100644
+index 26e64388bf5eb44d6a6699ace98c9bbe7aa25c67..2d505bbff196141bf042679087d16a184be83052 100644
 --- a/build/src/TextSnapshot.js
 +++ b/build/src/TextSnapshot.js
 @@ -1,3 +1,4 @@
@@ -164,12 +177,18 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
  /**
   * @license
   * Copyright 2025 Google LLC
-@@ -55,7 +56,17 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
+@@ -55,6 +56,7 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
      var e = new Error(message);
      return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
  });
 +import { CdpFrame } from './third_party/index.js';
  import { logger } from './utils/logger.js';
+ import { withTimeout } from './utils/timeout.js';
+ const ACCESSIBILITY_SNAPSHOT_TIMEOUT_MS = 10_000;
+@@ -66,6 +68,15 @@ const ACCESSIBILITY_SNAPSHOT_TIMEOUT_MS = 10_000;
+ function isLayoutOnlyNode(node) {
+     return node.role === 'InlineTextBox';
+ }
 +function stableNodeKey(node, sessionId) {
 +    if (!sessionId ||
 +        !node.loaderId ||
@@ -182,7 +201,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
  export class TextSnapshot {
      static nextSnapshotId = 1;
      static resetCounter() {
-@@ -67,6 +78,7 @@ export class TextSnapshot {
+@@ -77,6 +88,7 @@ export class TextSnapshot {
      selectedElementUid;
      hasSelectedElement;
      verbose;
@@ -190,7 +209,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
      constructor(data) {
          this.root = data.root;
          this.idToNode = data.idToNode;
-@@ -74,9 +86,31 @@ export class TextSnapshot {
+@@ -84,9 +96,31 @@ export class TextSnapshot {
          this.selectedElementUid = data.selectedElementUid;
          this.hasSelectedElement = data.hasSelectedElement;
          this.verbose = data.verbose;
@@ -219,14 +238,25 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
 +            }
 +            return state.client;
 +        };
-         const rootNode = await page.pptrPage.accessibility.snapshot({
+         const rootNode = await withTimeout(page.pptrPage.accessibility.snapshot({
              includeIframes: true,
              interestingOnly: !verbose,
-@@ -91,32 +125,90 @@ export class TextSnapshot {
+@@ -104,26 +138,62 @@ export class TextSnapshot {
          let idCounter = 0;
          const idToNode = new Map();
          const seenUniqueIds = new Set();
 -        const seenBackendNodeIds = new Set();
+-        const assignIds = (node) => {
+-            let id = '';
+-            // @ts-expect-error untyped backendNodeId.
+-            const backendNodeId = node.backendNodeId;
+-            if (backendNodeId !== undefined) {
+-                // @ts-expect-error untyped loaderId.
+-                const uniqueBackendId = `${node.loaderId}_${backendNodeId}`;
+-                const existingMcpId = uniqueBackendNodeIdToMcpId.get(uniqueBackendId);
+-                if (existingMcpId !== undefined) {
+-                    // Re-use MCP exposed ID if the uniqueId is the same.
+-                    id = existingMcpId;
 +        const nodeFrames = new Map();
 +        const documentIds = new Map();
 +        const nodesByFrame = new Map();
@@ -243,14 +273,20 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
 +                        throw new Error('Snapshot document disappeared. Take a new snapshot.');
 +                    }
 +                    frame = handle.frame;
-+                }
+                 }
+-                else {
+-                    // Only generate a new ID if we have not seen the node before.
+-                    id = `${snapshotId}_${idCounter++}`;
+-                    uniqueBackendNodeIdToMcpId.set(uniqueBackendId, id);
 +                catch (e_1) {
 +                    env_1.error = e_1;
 +                    env_1.hasError = true;
 +                }
 +                finally {
 +                    __disposeResources(env_1);
-+                }
+                 }
+-                seenUniqueIds.add(uniqueBackendId);
+-                seenBackendNodeIds.add(backendNodeId);
 +            }
 +            const key = stableNodeKey(node, currentClient(frame).id());
 +            if (key !== undefined) {
@@ -270,40 +306,25 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
 +                uniqueBackendNodeIdToMcpId.delete(key);
 +            }
 +        }
-         const assignIds = (node) => {
--            let id = '';
--            // @ts-expect-error untyped backendNodeId.
--            const backendNodeId = node.backendNodeId;
--            // @ts-expect-error untyped loaderId.
--            const uniqueBackendId = `${node.loaderId}_${backendNodeId}`;
--            const existingMcpId = uniqueBackendNodeIdToMcpId.get(uniqueBackendId);
--            if (existingMcpId !== undefined) {
--                // Re-use MCP exposed ID if the uniqueId is the same.
--                id = existingMcpId;
++        const assignIds = (node) => {
 +            const frame = nodeFrames.get(node);
 +            if (!frame) {
 +                throw new Error('Snapshot node has no frame');
-             }
--            else {
--                // Only generate a new ID if we have not seen the node before.
--                id = `${snapshotId}_${idCounter++}`;
--                uniqueBackendNodeIdToMcpId.set(uniqueBackendId, id);
++            }
 +            const key = stableNodeKey(node, currentClient(frame).id());
 +            const stableKey = key !== undefined && keyCounts.get(key) === 1 ? key : undefined;
-+            const id = (stableKey !== undefined
++            const id = node.backendNodeId === undefined ? '' : (stableKey !== undefined
 +                ? uniqueBackendNodeIdToMcpId.get(stableKey)
 +                : undefined) ?? `${snapshotId}_${idCounter++}`;
 +            if (stableKey !== undefined) {
 +                uniqueBackendNodeIdToMcpId.set(stableKey, id);
 +                seenUniqueIds.add(stableKey);
              }
--            seenUniqueIds.add(uniqueBackendId);
--            seenBackendNodeIds.add(backendNodeId);
              const nodeWithId = {
                  ...node,
-                 id,
-                 children: node.children
-                     ? node.children.map(child => assignIds(child))
+@@ -133,7 +203,27 @@ export class TextSnapshot {
+                         .filter(child => !isLayoutOnlyNode(child))
+                         .map(child => assignIds(child))
                      : [],
 +                elementHandle: async () => {
 +                    currentClient(frame);
@@ -329,12 +350,12 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
              // The AXNode for an option doesn't contain its `value`.
              // Therefore, set text content of the option as value.
              if (node.role === 'option') {
-@@ -129,13 +221,14 @@ export class TextSnapshot {
+@@ -148,13 +238,14 @@ export class TextSnapshot {
              return nodeWithId;
          };
          const rootNodeWithId = assignIds(rootNode);
--        await TextSnapshot.insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, rootNodeWithId, seenBackendNodeIds, options.extraHandles ?? []);
-+        await TextSnapshot.insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, nodesByFrame, documentIds, currentClient, options.extraHandles ?? []);
+-        await TextSnapshot.#insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, rootNodeWithId, seenBackendNodeIds, options.extraHandles ?? []);
++        await TextSnapshot.#insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, nodesByFrame, documentIds, currentClient, options.extraHandles ?? []);
          const snapshot = new TextSnapshot({
              root: rootNodeWithId,
              snapshotId: String(snapshotId),
@@ -345,7 +366,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
          });
          const data = options.devtoolsData ?? (await page.getDevToolsData());
          if (data?.cdpBackendNodeId) {
-@@ -150,65 +243,88 @@ export class TextSnapshot {
+@@ -169,66 +260,89 @@ export class TextSnapshot {
          }
          return snapshot;
      }
@@ -361,8 +382,8 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
 +        }
 +        let match;
          const queue = [this.root];
-         while (queue.length) {
-             const current = queue.pop();
+         let current = queue.pop();
+         while (current) {
              if (current.backendNodeId === cdpBackendNodeId) {
 -                return current.id;
 +                if (match !== undefined) {
@@ -373,6 +394,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
              for (const child of current.children) {
                  queue.push(child);
              }
+             current = queue.pop();
          }
 -        return;
 +        return match;
@@ -380,8 +402,8 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
      // ExtraHandles represent DOM nodes which might not be part of the accessibility tree, e.g. DOM nodes
      // returned by third-party developer tools. We insert them into the tree by finding the closest ancestor
      // in the tree and inserting the node as a child. The ancestor's child nodes are re-parented if necessary.
--    static async insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, rootNodeWithId, seenBackendNodeIds, extraHandles) {
-+    static async insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, nodesByFrame, documentIds, currentClient, extraHandles) {
+-    static async #insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, rootNodeWithId, seenBackendNodeIds, extraHandles) {
++    static async #insertExtraNodes(page, idToNode, seenUniqueIds, snapshotId, idCounter, nodesByFrame, documentIds, currentClient, extraHandles) {
          const { uniqueBackendNodeIdToMcpId } = page;
          const createExtraNode = async (handle) => {
 -            const backendNodeId = await handle.backendNodeId();
@@ -467,7 +489,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
                  while (ancestorHandle) {
                      stack.use(ancestorHandle);
                      const ancestorElement = ancestorHandle.asElement();
-@@ -217,9 +333,9 @@ export class TextSnapshot {
+@@ -237,9 +351,9 @@ export class TextSnapshot {
                      }
                      const ancestorBackendId = await ancestorElement.backendNodeId();
                      if (ancestorBackendId) {
@@ -480,7 +502,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
                          if (ancestorNode) {
                              return ancestorNode;
                          }
-@@ -229,40 +345,37 @@ export class TextSnapshot {
+@@ -249,40 +363,37 @@ export class TextSnapshot {
                  }
                  return null;
              }
@@ -542,7 +564,7 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
              }
              catch (e) {
                  logger?.(`Failed to collect descendants for backend node ${backendNodeId}`, e);
-@@ -302,8 +415,15 @@ export class TextSnapshot {
+@@ -322,8 +433,15 @@ export class TextSnapshot {
                  continue;
              }
              idToNode.set(extraNode.id, extraNode);
@@ -560,3 +582,208 @@ index fe2bae7bc287e43d8a7f41f5886496a4f82c0cd7..5b2671a4b416633710886c9089762e0b
              reorgInfo.push({ extraNode, attachTarget, descendantIds });
          }
          for (const { extraNode, attachTarget, descendantIds } of reorgInfo) {
+diff --git a/build/src/third_party/index.js b/build/src/third_party/index.js
+index cdb6730f38d6d089230ef87d5500c05916c77333..48ecd5d692ee480cf8bf11263638c4ec3f3cea04 100644
+--- a/build/src/third_party/index.js
++++ b/build/src/third_party/index.js
+@@ -54579,10 +54579,13 @@ class FileChooser {
+     isMultiple() {
+         return this.#multiple;
+     }
+-    async accept(paths) {
++    async acceptWith(accept) {
+         assert(!this.#handled, 'Cannot accept FileChooser which is already handled!');
+         this.#handled = true;
+-        await this.#element.uploadFile(...paths);
++        await accept(this.#element);
++    }
++    async accept(paths) {
++        await this.acceptWith(element => element.uploadFile(...paths));
+     }
+     async cancel() {
+         assert(!this.#handled, 'Cannot cancel FileChooser which is already handled!');
+diff --git a/build/src/tools/input.js b/build/src/tools/input.js
+index fbc6ffefacca9ad99027b525b70a453d857b9ba4..c8ee334be2933af528f06f5176533ae713b7cbba 100644
+--- a/build/src/tools/input.js
++++ b/build/src/tools/input.js
+@@ -55,7 +55,11 @@ var __disposeResources = (this && this.__disposeResources) || (function (Suppres
+     var e = new Error(message);
+     return e.name = "SuppressedError", e.error = error, e.suppressed = suppressed, e;
+ });
+-import { TimeoutError, zod, } from '../third_party/index.js';
++/// <reference lib="esnext.typedarrays" />
++import fs from 'node:fs/promises';
++import { constants } from 'node:fs';
++import path from 'node:path';
++import { AsyncDisposableStack, TimeoutError, zod, } from '../third_party/index.js';
+ import { invalidKeyMessage, isValidKey, parseKey } from '../utils/keyboard.js';
+ import { logger } from '../utils/logger.js';
+ import { ToolCategory } from './categories.js';
+@@ -569,7 +573,15 @@ export const uploadFile = definePageTool(() => ({
+         filePaths: zod
+             .array(zod.string())
+             .min(1)
+-            .describe('One or more files paths to upload. File paths have to be local to the browser instance (not the MCP).'),
++            .describe('One or more files paths to upload. File paths have to be local to the browser instance (not the MCP).')
++            .optional(),
++        localFilePaths: zod
++            .array(zod.string())
++            .min(1)
++            .optional()
++            .describe('MCP-server-local files to stream into the browser instead of browser-local filePaths.'),
++        mimeTypes: zod.array(zod.string()).optional(),
++        transferTimeoutMs: zod.number().int().positive().optional(),
+         includeSnapshot: includeSnapshotSchema,
+     },
+     blockedByDialog: true,
+@@ -581,12 +593,138 @@ export const uploadFile = definePageTool(() => ({
+             local: true,
+             remote: false,
+         },
++        localFilePaths: true,
+     },
+     handler: async (request, response) => {
+         const env_8 = { stack: [], error: void 0, hasError: false };
+         try {
+-            const { uid, filePaths } = request.params;
++            const { uid, filePaths, localFilePaths, mimeTypes, transferTimeoutMs } = request.params;
++            if (filePaths && localFilePaths) {
++                throw new Error('Specify either filePaths or localFilePaths.');
++            }
+             const handle = __addDisposableResource(env_8, (await request.page.getElementByUid(uid)), false);
++            if (localFilePaths) {
++                const env_9 = { stack: [], error: void 0, hasError: false };
++                try {
++                    if (mimeTypes?.length !== localFilePaths.length ||
++                        transferTimeoutMs === undefined) {
++                        throw new Error('Streamed files require a MIME type for each path and the request timeout.');
++                    }
++                    const deadline = Date.now() + transferTimeoutMs;
++                    const resources = __addDisposableResource(env_9, new AsyncDisposableStack(), true);
++                    const sources = [];
++                    for (const [index, filePath] of localFilePaths.entries()) {
++                        const file = resources.use(await fs.open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW));
++                        const stat = await file.stat();
++                        if (!stat.isFile()) {
++                            throw new Error('Uploads require regular files.');
++                        }
++                        sources.push({
++                            file,
++                            name: path.basename(filePath),
++                            type: mimeTypes[index],
++                            lastModified: Math.trunc(stat.mtimeMs),
++                        });
++                    }
++                    const upload = async (input) => {
++                        const env_10 = { stack: [], error: void 0, hasError: false };
++                        try {
++                            const transfer = __addDisposableResource(env_10, await input.evaluateHandle((element, count) => {
++                                if (!element.multiple && count > 1) {
++                                    throw new Error('Multiple file uploads only work with <input type=file multiple>');
++                                }
++                                return new DataTransfer();
++                            }, sources.length), true);
++                            for (const source of sources) {
++                                const env_11 = { stack: [], error: void 0, hasError: false };
++                                try {
++                                    const receiver = __addDisposableResource(env_11, await input.evaluateHandle((_element, timeout) => {
++                                        const stream = new TransformStream();
++                                        const writer = stream.writable.getWriter();
++                                        const timer = setTimeout(() => {
++                                            void writer.abort().catch(() => { });
++                                        }, timeout);
++                                        const blob = new Response(stream.readable)
++                                            .blob()
++                                            .finally(() => clearTimeout(timer));
++                                        void blob.catch(() => { });
++                                        return { writer, blob };
++                                    }, Math.max(1, deadline - Date.now())), true);
++                                    try {
++                                        for await (const chunk of source.file.createReadStream({
++                                            highWaterMark: 1024 * 1024,
++                                            autoClose: false,
++                                        })) {
++                                            await receiver.evaluate((state, encoded) => state.writer.write(Uint8Array.fromBase64(encoded)), chunk.toString('base64'));
++                                        }
++                                        await receiver.evaluate(async (state, files, name, type, lastModified) => {
++                                            await state.writer.close();
++                                            files.items.add(new File([await state.blob], name, { type, lastModified }));
++                                        }, transfer, source.name, source.type, source.lastModified);
++                                    }
++                                    finally {
++                                        await receiver
++                                            .evaluate(state => state.writer.abort())
++                                            .catch(() => { });
++                                    }
++                                }
++                                catch (e_10) {
++                                    env_11.error = e_10;
++                                    env_11.hasError = true;
++                                }
++                                finally {
++                                    const result_2 = __disposeResources(env_11);
++                                    if (result_2)
++                                        await result_2;
++                                }
++                            }
++                            await input.evaluate((element, files) => {
++                                element.files = files.files;
++                                element.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
++                                element.dispatchEvent(new Event('change', { bubbles: true }));
++                            }, transfer);
++                        }
++                        catch (e_11) {
++                            env_10.error = e_11;
++                            env_10.hasError = true;
++                        }
++                        finally {
++                            const result_3 = __disposeResources(env_10);
++                            if (result_3)
++                                await result_3;
++                        }
++                    };
++                    if (await handle.evaluate(element => element instanceof HTMLInputElement && element.type === 'file')) {
++                        await upload(handle);
++                    }
++                    else {
++                        const [chooser] = await Promise.all([
++                            request.page.pptrPage.waitForFileChooser({
++                                timeout: Math.max(1, deadline - Date.now()),
++                            }),
++                            handle.asLocator().click(),
++                        ]);
++                        await chooser.acceptWith(upload);
++                    }
++                    if (request.params.includeSnapshot) {
++                        response.includeSnapshot();
++                    }
++                    response.appendResponseLine(`File uploaded: ${sources.map(source => source.name).join(', ')}.`);
++                    return;
++                }
++                catch (e_8) {
++                    env_9.error = e_8;
++                    env_9.hasError = true;
++                }
++                finally {
++                    const result_1 = __disposeResources(env_9);
++                    if (result_1)
++                        await result_1;
++                }
++            }
++            if (!filePaths) {
++                throw new Error('Specify either filePaths or localFilePaths.');
++            }
+             try {
+                 await handle.uploadFile(...filePaths);
+             }
+@@ -615,8 +753,8 @@ export const uploadFile = definePageTool(() => ({
+             }
+             response.appendResponseLine(`File uploaded from ${filePaths.join(', ')}.`);
+         }
+-        catch (e_8) {
+-            env_8.error = e_8;
++        catch (e_9) {
++            env_8.error = e_9;
+             env_8.hasError = true;
+         }
+         finally {

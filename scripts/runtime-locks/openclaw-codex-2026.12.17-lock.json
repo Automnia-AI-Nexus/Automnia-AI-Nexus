@@ -5,13 +5,13 @@
   "packages": {
     "": {
       "dependencies": {
-        "@openclaw/codex": "2026.11.6"
+        "@openclaw/codex": "2026.12.17"
       }
     },
     "node_modules/@openai/codex": {
-      "version": "0.169.0",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0.tgz",
-      "integrity": "sha512-KhzYlkKPxoNssR8CEm45IjqnFWn7UtlF4CiD3tOJPea51xBs7MaHy0UQG9GSbCqk6Lrjn5QdJDV0QD1/FgWlGw==",
+      "version": "0.179.0",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0.tgz",
+      "integrity": "sha512-lLH1ba5CW1xIqlyMLUttVB/zL+TZ+z+2BpBIJ0aczOooIhiNA+XgDpPiG9PMh4XwKAxFBwl5bPeyoiICYVRtgA==",
       "license": "Apache-2.0",
       "bin": {
         "codex": "bin/codex.js"
@@ -20,19 +20,19 @@
         "node": ">=16"
       },
       "optionalDependencies": {
-        "@openai/codex-darwin-arm64": "npm:@openai/codex@0.169.0-darwin-arm64",
-        "@openai/codex-darwin-x64": "npm:@openai/codex@0.169.0-darwin-x64",
-        "@openai/codex-linux-arm64": "npm:@openai/codex@0.169.0-linux-arm64",
-        "@openai/codex-linux-x64": "npm:@openai/codex@0.169.0-linux-x64",
-        "@openai/codex-win32-arm64": "npm:@openai/codex@0.169.0-win32-arm64",
-        "@openai/codex-win32-x64": "npm:@openai/codex@0.169.0-win32-x64"
+        "@openai/codex-darwin-arm64": "npm:@openai/codex@0.179.0-darwin-arm64",
+        "@openai/codex-darwin-x64": "npm:@openai/codex@0.179.0-darwin-x64",
+        "@openai/codex-linux-arm64": "npm:@openai/codex@0.179.0-linux-arm64",
+        "@openai/codex-linux-x64": "npm:@openai/codex@0.179.0-linux-x64",
+        "@openai/codex-win32-arm64": "npm:@openai/codex@0.179.0-win32-arm64",
+        "@openai/codex-win32-x64": "npm:@openai/codex@0.179.0-win32-x64"
       }
     },
     "node_modules/@openai/codex-darwin-arm64": {
       "name": "@openai/codex",
-      "version": "0.169.0-darwin-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-darwin-arm64.tgz",
-      "integrity": "sha512-5WsWFBbVP78D+6FvNo1MMVxLPZdmcoQlqVJFrF4qx/TmvneLnMQKtLyXkUo54XOTDfoYKpNouTJ/F7gTVA8FnQ==",
+      "version": "0.179.0-darwin-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-darwin-arm64.tgz",
+      "integrity": "sha512-JOzMa/uSwC1HH4qnyNtWF9Mr5cwjF1ZEyC+JlahIja13aBw8K1rEKdSJhYSUddG2aprUwlaIPHAtjs8QSQjnMg==",
       "cpu": [
         "arm64"
       ],
@@ -47,9 +47,9 @@
     },
     "node_modules/@openai/codex-darwin-x64": {
       "name": "@openai/codex",
-      "version": "0.169.0-darwin-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-darwin-x64.tgz",
-      "integrity": "sha512-K1FKSsSLl9v3z5TeagBQXyQRDBIGB5Jncy5dxsRxwT3aaTqN3AI8VrCfoxBxKMOOU9O2QX1vg7WkBwNVth/s9A==",
+      "version": "0.179.0-darwin-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-darwin-x64.tgz",
+      "integrity": "sha512-k0UcN5+YNcOD7MsRSP8mhhKRid82/rRrsIRgEmxRv2rm6pek7rOQVFe7uwWyCLpQPQt+H2xpKC+u1oYSHaNSkQ==",
       "cpu": [
         "x64"
       ],
@@ -64,9 +64,9 @@
     },
     "node_modules/@openai/codex-linux-arm64": {
       "name": "@openai/codex",
-      "version": "0.169.0-linux-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-linux-arm64.tgz",
-      "integrity": "sha512-NZ/DaQUpcQmxmqee7Z9uC1rzw3GhSbooawcaTe1LN5Yk+WlinUKGdTXJgClRT/9ogQEEM9TWxYzvxPfj5G/xFg==",
+      "version": "0.179.0-linux-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-linux-arm64.tgz",
+      "integrity": "sha512-lC8ru79BqsM45MgS5GD7oRYKucRp7KrKrSPkk9WMecOZPJ2M9HQc/RAHn7kujvevS5UDQG1d+eBAExAvL9jTzg==",
       "cpu": [
         "arm64"
       ],
@@ -81,9 +81,9 @@
     },
     "node_modules/@openai/codex-linux-x64": {
       "name": "@openai/codex",
-      "version": "0.169.0-linux-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-linux-x64.tgz",
-      "integrity": "sha512-o05NyAOCDygSPRo1yinzxvkRSdmsZyBD9E7mbpmjRanSfM8lypqWtQgEo4XfNkwhuCR2aFu8mlGOsQGFXVbVww==",
+      "version": "0.179.0-linux-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-linux-x64.tgz",
+      "integrity": "sha512-4+3scHuHLyLkwveuIEifTvBeNJq+P66Y1S/e/b6DhJ07egobs0yjfLqDt4eLgrKHqGjjZOZGPC7D6ExlGWBMqA==",
       "cpu": [
         "x64"
       ],
@@ -98,9 +98,9 @@
     },
     "node_modules/@openai/codex-win32-arm64": {
       "name": "@openai/codex",
-      "version": "0.169.0-win32-arm64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-win32-arm64.tgz",
-      "integrity": "sha512-nTN9SpkacGohq60+I80R3t0R8Mhbnlt3OVYNahgAv1Gu77KFwhPc0vz9Ou/DAGDtYhKVWA/jiYXJXnlzkwb/JA==",
+      "version": "0.179.0-win32-arm64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-win32-arm64.tgz",
+      "integrity": "sha512-qD1noukqopmXQG7PXztLkEGFQGVZGck+AsR5wOgyzHL3nmSHzTkD58IEh1eFwHCOuj4fYcTdLDno6lqc1d51hQ==",
       "cpu": [
         "arm64"
       ],
@@ -115,9 +115,9 @@
     },
     "node_modules/@openai/codex-win32-x64": {
       "name": "@openai/codex",
-      "version": "0.169.0-win32-x64",
-      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.169.0-win32-x64.tgz",
-      "integrity": "sha512-nC+McFU8xRNL9tk3IhxcKdhcyOElwF/HhPO+gzSQCY7yjh3XdzSajX+MYWcHUVHWRHajfwn3/WgJYJK2wS+XWg==",
+      "version": "0.179.0-win32-x64",
+      "resolved": "https://registry.npmjs.org/@openai/codex/-/codex-0.179.0-win32-x64.tgz",
+      "integrity": "sha512-+5PWoSzczP4pq5IiBTSSyQme0kbpYBRYqKbpZ8lxkH3InEa93WlHhYEAJ/yWem1zE2/YboHeF4hgoSC8Aj+mdg==",
       "cpu": [
         "x64"
       ],
@@ -131,21 +131,24 @@
       }
     },
     "node_modules/@openclaw/codex": {
-      "version": "2026.11.6",
-      "resolved": "https://registry.npmjs.org/@openclaw/codex/-/codex-2026.11.6.tgz",
-      "integrity": "sha512-c9CRbWNN4R6MBvJBlrgiYJsUM7DI5aVxbLyTgf5NRKfwm9pMPd1B49bv8ttXnmgaZd5uaGzjatC2oRUGmqL53g==",
+      "version": "2026.12.17",
+      "resolved": "https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.17.tgz",
+      "integrity": "sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg==",
+      "bundleDependencies": [
+        "acorn"
+      ],
       "dependencies": {
-        "@openai/codex": "0.169.0",
-        "@openclaw/fs-safe": "0.26.13",
+        "@openai/codex": "0.179.0",
+        "@openclaw/fs-safe": "0.28.2",
         "acorn": "8.19.0",
-        "semver": "7.8.5",
+        "semver": "7.8.6",
         "smol-toml": "1.9.1",
-        "typebox": "1.4.2",
-        "ws": "8.22.0",
+        "typebox": "1.4.5",
+        "ws": "8.23.0",
         "zod": "4.6.7"
       },
       "peerDependencies": {
-        "openclaw": ">=2026.11.6"
+        "openclaw": ">=2026.12.17"
       },
       "peerDependenciesMeta": {
         "openclaw": {
@@ -153,32 +156,43 @@
         }
       }
     },
+    "node_modules/@openclaw/codex/node_modules/acorn": {
+      "version": "8.19.0",
+      "inBundle": true,
+      "license": "MIT",
+      "bin": {
+        "acorn": "bin/acorn"
+      },
+      "engines": {
+        "node": ">=0.4.0"
+      }
+    },
     "node_modules/@openclaw/fs-safe": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe/-/fs-safe-0.26.13.tgz",
-      "integrity": "sha512-wmHGL0pKcYN8oO+RlvisaZibXDUOQVj6mNQ2VVIoicsqTMvpgzZGX2U4zu8yZtb32MmvPLg1Y9bRQCcePMoEyw==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe/-/fs-safe-0.28.2.tgz",
+      "integrity": "sha512-E427wECKcxzy57PdDCaK4jAextCkmgq5RL8SF4osJZuSRSad/re2ES+t4toyWDpt652FsrGL/cGLmMOOmkPreg==",
       "license": "MIT",
       "engines": {
         "node": ">=22"
       },
       "optionalDependencies": {
-        "@openclaw/fs-safe-darwin-arm64": "0.26.13",
-        "@openclaw/fs-safe-darwin-x64": "0.26.13",
-        "@openclaw/fs-safe-freebsd-arm64": "0.26.13",
-        "@openclaw/fs-safe-freebsd-x64": "0.26.13",
-        "@openclaw/fs-safe-linux-arm64-gnu": "0.26.13",
-        "@openclaw/fs-safe-linux-arm64-musl": "0.26.13",
-        "@openclaw/fs-safe-linux-x64-gnu": "0.26.13",
-        "@openclaw/fs-safe-linux-x64-musl": "0.26.13",
-        "@openclaw/fs-safe-win32-arm64-msvc": "0.26.13",
-        "@openclaw/fs-safe-win32-x64-msvc": "0.26.13",
+        "@openclaw/fs-safe-darwin-arm64": "0.28.2",
+        "@openclaw/fs-safe-darwin-x64": "0.28.2",
+        "@openclaw/fs-safe-freebsd-arm64": "0.28.2",
+        "@openclaw/fs-safe-freebsd-x64": "0.28.2",
+        "@openclaw/fs-safe-linux-arm64-gnu": "0.28.2",
+        "@openclaw/fs-safe-linux-arm64-musl": "0.28.2",
+        "@openclaw/fs-safe-linux-x64-gnu": "0.28.2",
+        "@openclaw/fs-safe-linux-x64-musl": "0.28.2",
+        "@openclaw/fs-safe-win32-arm64-msvc": "0.28.2",
+        "@openclaw/fs-safe-win32-x64-msvc": "0.28.2",
         "jszip": "^3.10.2"
       }
     },
     "node_modules/@openclaw/fs-safe-darwin-arm64": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-darwin-arm64/-/fs-safe-darwin-arm64-0.26.13.tgz",
-      "integrity": "sha512-R3mXijsyLrFVRiLjNlpEcmN9SZWMVd7keZWtVngGp19C56lHm/ye5/UJV2rICe5xsuxXM6q0iGKXkcQdUc9uKA==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-darwin-arm64/-/fs-safe-darwin-arm64-0.28.2.tgz",
+      "integrity": "sha512-cixGTQu9nZkX1AdnII4MZzoywINyH7/BG9Pix0AJoE22U7lak3VVEeGKrJ7G9/8Os3SYSvtzk6eipVqNcX087Q==",
       "cpu": [
         "arm64"
       ],
@@ -192,9 +206,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-darwin-x64": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-darwin-x64/-/fs-safe-darwin-x64-0.26.13.tgz",
-      "integrity": "sha512-s0ZKDbVIQCjUpgwxA3RMmt7UTyGQcWmkicxC7DdOq/hqLwzCRx74nb0zDrbuBHZCW9y6lF6PeqPfppPtwXqjDg==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-darwin-x64/-/fs-safe-darwin-x64-0.28.2.tgz",
+      "integrity": "sha512-+eGmrPB0xysts7HrPDi62Fu6gi69uNLNhJLYOXl/iJQxE2U9ubZWixSaY5bjlXjVSTGQii3qUU7+iDaKPIARVw==",
       "cpu": [
         "x64"
       ],
@@ -208,9 +222,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-freebsd-arm64": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-freebsd-arm64/-/fs-safe-freebsd-arm64-0.26.13.tgz",
-      "integrity": "sha512-doLvVPENhF5tUCKSYRctHt5WN27YP/QwQoeCzI88Nfh27r91KrXIsyFWohffou1hHlYX3ucDgDqp129Xz/ccNg==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-freebsd-arm64/-/fs-safe-freebsd-arm64-0.28.2.tgz",
+      "integrity": "sha512-Vts3VaLyIUhq4YQ7VjeezDCzGeUfRbMU7l5o6uyztTsRbO4upRTF7QJQWguEJBr9eNK+azvaKtPEz3vYO20lJw==",
       "cpu": [
         "arm64"
       ],
@@ -224,9 +238,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-freebsd-x64": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-freebsd-x64/-/fs-safe-freebsd-x64-0.26.13.tgz",
-      "integrity": "sha512-rYYIKwy7sSQXSVgHUn8gzJrIQU4TFQ5Issjs5LvdhNmCPt9rAa9GYZWZ2HMH+sQCTeeTM4G9Jt39Q3cZkKI0gg==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-freebsd-x64/-/fs-safe-freebsd-x64-0.28.2.tgz",
+      "integrity": "sha512-Yqe+wPsb/SmWkV+ALg2hC8gcInkHOZKWuSnI4wjXmP6dzT0qoBIspbZMiw9lCw9NO1JKCk94P2ULd3VoErSltA==",
       "cpu": [
         "x64"
       ],
@@ -240,9 +254,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-linux-arm64-gnu": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-arm64-gnu/-/fs-safe-linux-arm64-gnu-0.26.13.tgz",
-      "integrity": "sha512-2rWPoeG5f+H7/CbVv+Q2SEW4xOGZfwtLzZ4kZA2xveOb4EhiU7jSZjfCwaf7/jVGIcwiC5SEvL1cHdTyORwULg==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-arm64-gnu/-/fs-safe-linux-arm64-gnu-0.28.2.tgz",
+      "integrity": "sha512-KFWJSV3uaDGzQEBAr0vIxlEn+V86CqgUkh0TQZV56m8WvIFJqWDqx8gY1RBnkr2aJCU+oIxRPn21ueq5Yr2NdA==",
       "cpu": [
         "arm64"
       ],
@@ -259,9 +273,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-linux-arm64-musl": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-arm64-musl/-/fs-safe-linux-arm64-musl-0.26.13.tgz",
-      "integrity": "sha512-K9bhtXJxH6syGcqJ5bh0+qKn1T1c8p1p+dEFjta3CMy9sHtqpbPjSOw3DfdjpVz5WUtahkQm1nlV623eSRSIOg==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-arm64-musl/-/fs-safe-linux-arm64-musl-0.28.2.tgz",
+      "integrity": "sha512-hF7PNHgmAfrcLAeeVp9OJrQ/llkc4FJl/JtmcepETEye8Hf31uVtAjI/NiYs1HnqEdPhrrI7DZYyremC9rFs7w==",
       "cpu": [
         "arm64"
       ],
@@ -278,9 +292,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-linux-x64-gnu": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-x64-gnu/-/fs-safe-linux-x64-gnu-0.26.13.tgz",
-      "integrity": "sha512-nzZMTHFPaHXHQH9HXX5YoN/OEivPpmBlcWrSErK8O3iB0E05uiOG8IYIHgsZZUzLwsVdYbvrIYc6uVwxRR/Qfw==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-x64-gnu/-/fs-safe-linux-x64-gnu-0.28.2.tgz",
+      "integrity": "sha512-Pm2++pjV82WeRtE32gbkwW2kJeyB3a60nkv4XziP5aOy0Hqfwvx+w+2AwsRjLAeSNb9ryRr+q5rc776AerJiEA==",
       "cpu": [
         "x64"
       ],
@@ -297,9 +311,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-linux-x64-musl": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-x64-musl/-/fs-safe-linux-x64-musl-0.26.13.tgz",
-      "integrity": "sha512-zoW3n+ovzWItj+KvM7UjN5XNRbNkTIIVVy+wJK1yRpRMd8n12qTTj03+a0hHpgzL47ZORfSO1cCbiPv5231Vgw==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-linux-x64-musl/-/fs-safe-linux-x64-musl-0.28.2.tgz",
+      "integrity": "sha512-1n/i5QVvSG3jTH25BFWDO3hpKIbky9tlK4LFbKa3V41ylMYN9CsJm1ZYOejMDjnxzBxHNjeuLls0JsqEcD+IAA==",
       "cpu": [
         "x64"
       ],
@@ -316,9 +330,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-win32-arm64-msvc": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-win32-arm64-msvc/-/fs-safe-win32-arm64-msvc-0.26.13.tgz",
-      "integrity": "sha512-aw9dhWaLuCiqykCONI7o5Suv3v61cuDQYSX/oe3UQlZHlnz4oq6j7JiHr48IdmgmgW5n9/k4wIBX5VYxeoG1PQ==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-win32-arm64-msvc/-/fs-safe-win32-arm64-msvc-0.28.2.tgz",
+      "integrity": "sha512-4CVsOI3/IuC+KTLD5hCvcvXxO/41CELyJAH4UE6NtPXpJnrED1yPLLd2UTBt93aU7oBi379y3KsbBtH5dSRKJA==",
       "cpu": [
         "arm64"
       ],
@@ -332,9 +346,9 @@
       }
     },
     "node_modules/@openclaw/fs-safe-win32-x64-msvc": {
-      "version": "0.26.13",
-      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-win32-x64-msvc/-/fs-safe-win32-x64-msvc-0.26.13.tgz",
-      "integrity": "sha512-JQtn+zWFC74cksnynI/IK4b4jEmk64P4qUrGSlVLrEb2jJOngopHiVGq9gNB1FmvpyG7SttBg6wjvUfXe2aHeQ==",
+      "version": "0.28.2",
+      "resolved": "https://registry.npmjs.org/@openclaw/fs-safe-win32-x64-msvc/-/fs-safe-win32-x64-msvc-0.28.2.tgz",
+      "integrity": "sha512-h8H9VVfgPptVBXS/xyyINtab8aDbT0eSQND5s8zJImve37IQsjVKhEnsK1Z69/UetsbtLjzUKLZghhQBW4ZP2Q==",
       "cpu": [
         "x64"
       ],
@@ -345,18 +359,6 @@
       ],
       "engines": {
         "node": ">=22"
-      }
-    },
-    "node_modules/acorn": {
-      "version": "8.19.0",
-      "resolved": "https://registry.npmjs.org/acorn/-/acorn-8.19.0.tgz",
-      "integrity": "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==",
-      "license": "MIT",
-      "bin": {
-        "acorn": "bin/acorn"
-      },
-      "engines": {
-        "node": ">=0.4.0"
       }
     },
     "node_modules/core-util-is": {
@@ -448,9 +450,9 @@
       "optional": true
     },
     "node_modules/semver": {
-      "version": "7.8.5",
-      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.5.tgz",
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+      "version": "7.8.6",
+      "resolved": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
       "license": "ISC",
       "bin": {
         "semver": "bin/semver.js"
@@ -489,9 +491,9 @@
       }
     },
     "node_modules/typebox": {
-      "version": "1.4.2",
-      "resolved": "https://registry.npmjs.org/typebox/-/typebox-1.4.2.tgz",
-      "integrity": "sha512-eSoZzgSIyOKDtTH9MI7XMAxMaiXq7UiSFWarysN1ka66baTLDxAVdQ6WkWn6qDqsJFVrcjzvuP+CqHo9yrlQpg==",
+      "version": "1.4.5",
+      "resolved": "https://registry.npmjs.org/typebox/-/typebox-1.4.5.tgz",
+      "integrity": "sha512-cRcb2hVtmv4XEQlXpKsEHYAjCHMKrhl1DFnCR50JiqUsd54OGkipWGgeedUVbAzBlbIFnQN9AULbcIe2mRuVnA==",
       "license": "MIT"
     },
     "node_modules/util-deprecate": {
@@ -502,9 +504,9 @@
       "optional": true
     },
     "node_modules/ws": {
-      "version": "8.22.0",
-      "resolved": "https://registry.npmjs.org/ws/-/ws-8.22.0.tgz",
-      "integrity": "sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==",
+      "version": "8.23.0",
+      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
+      "integrity": "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==",
       "license": "MIT",
       "engines": {
         "node": ">=10.0.0"

@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
-test('bundled runtime defers schemas, discovers and executes an authorized tool, rejects missing tools', async () => {
+async function toolRuntime() {
   const root = new URL('../vendor/openclaw/dist/', import.meta.url)
-  const name = readdirSync(root).find((entry) => /^tool-search-(?!index-).*\.mjs$/.test(entry))
-  assert.ok(name)
-  const module = await import(new URL(name, root).href)
-  const findFunctionExport = (functionName) => Object.values(module)
-    .find((value) => typeof value === 'function' && value.name === functionName)
+  const files = readdirSync(root).filter(name => /^tool-(?:search|contract-error)-.*\.mjs$/.test(name) &&
+    /(?:createToolSearchCatalogRef|applyToolSearchCatalog) as /.test(readFileSync(new URL(name, root), 'utf8')))
+  const exports = (await Promise.all(files.map(name => import(new URL(name, root).href)))).flatMap(Object.values)
+  return name => exports.find(fn => typeof fn === 'function' && fn.name === name)
+}
+
+test('bundled runtime defers schemas, discovers and executes an authorized tool, rejects missing tools', async () => {
+  const findFunctionExport = await toolRuntime()
   const compact = findFunctionExport('applyToolSearchCatalog')
   const controls = findFunctionExport('createToolSearchTools')
   const catalogRef = findFunctionExport('createToolSearchCatalogRef')
@@ -36,11 +39,7 @@ test('bundled runtime defers schemas, discovers and executes an authorized tool,
 })
 
 test('web tools stay directly callable while other authorized tools remain discoverable', async () => {
-  const root = new URL('../vendor/openclaw/dist/', import.meta.url)
-  const name = readdirSync(root).find((entry) => /^tool-search-(?!index-).*\.mjs$/.test(entry))
-  assert.ok(name)
-  const runtime = await import(new URL(name, root).href)
-  const find = (functionName) => Object.values(runtime).find((value) => typeof value === 'function' && value.name === functionName)
+  const find = await toolRuntime()
   const config = { tools: { toolSearch: { enabled: true, mode: 'tools', exclude: [
     { source: 'openclaw', name: 'web_search' }, { source: 'openclaw', name: 'web_fetch' },
   ] } } }

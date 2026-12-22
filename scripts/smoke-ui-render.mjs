@@ -292,7 +292,7 @@ function startStaticServer() {
         if (requestPath === '/api/openclaw/chat-title') {
           const { subject } = JSON.parse(await readRequestBody(request))
           ;(agentTurnStreamStats.titles ??= []).push(subject)
-          return sendJson(response, 200, { title: subject === 'Review the launch budget' ? 'Check the launch budget' : '' })
+          return sendJson(response, 200, { ok: true, data: { title: /^review the launch budget$/i.test(subject) ? 'Check the launch budget' : subject } })
         }
         if (requestPath === '/api/openclaw/agent-turn/sessions/clear') return sendJson(response, 200, { ok: true })
         if (requestPath === '/api/missions/start') {
@@ -1875,7 +1875,6 @@ async function inspectWorkspaceNavigation(window) {
     "        gatewayLiveDotAnimation: document.querySelector('.dy-gateway-panel .gw-live-state i') ? getComputedStyle(document.querySelector('.dy-gateway-panel .gw-live-state i')).animationName : '',",
       "      })",
     "    }",
-    "    const scheduleTab = monitorResults.find((tab) => tab.id === 'monitor-tab-heartbeat')",
     "    const performanceTab = monitorResults.find((tab) => tab.id === 'monitor-tab-performance')",
     "    document.querySelector('#monitor-tab-performance')?.click()",
     "    await wait(150)",
@@ -1885,14 +1884,9 @@ async function inspectWorkspaceNavigation(window) {
     "    reportsButton?.click()",
     "    const report = await waitFor(() => performancePanel?.querySelector('[data-dui-panel=\"mission-report\"]'), 2000)",
     "    if (performanceTab) { performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton); performanceTab.reportBrowserAvailable = Boolean(report?.querySelector('button[aria-haspopup=\"dialog\"]') && report.textContent.includes('No completed missions yet.')) }",
-    "    document.querySelector('#monitor-tab-heartbeat')?.click()",
-    "    await wait(150)",
-    "    const schedulePanel = document.getElementById('monitor-panel-heartbeat')",
-    "    const openAgentsButton = Array.from(schedulePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'Open Agents')",
-    "    if (scheduleTab) scheduleTab.emptyStateOpenAgentsPresent = Boolean(openAgentsButton)",
-    "    openAgentsButton?.click()",
+    "    performanceOpenAgentsButton?.click()",
     "    const agentsNavigationOk = Boolean(await waitFor(() => document.querySelector('#nexus-nav-agents')?.getAttribute('aria-current') === 'page', 3000))",
-    "    if (scheduleTab) scheduleTab.emptyStateOpenAgentsNavigates = agentsNavigationOk",
+    "    if (performanceTab) performanceTab.emptyStateOpenAgentsNavigates = agentsNavigationOk",
     "    return monitorResults",
     "  }",
     "  return (async () => {",
@@ -3004,7 +2998,9 @@ async function inspectViewport(viewport) {
     ? monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-gateway')
     : null
   const monitorTabsOk = Array.isArray(monitorNavItem?.monitorTabs)
-    && monitorNavItem.monitorTabs.length >= 4
+    && monitorNavItem.monitorTabs.length === 3
+    && monitorNavItem.monitorTabs.map(tab => tab.id).join(',') === 'monitor-tab-gateway,monitor-tab-performance,monitor-tab-logs'
+    && workspaceNavigation.some(item => item.id === 'nexus-nav-calendar')
     && monitorNavItem.monitorTabs.every((innerTab) => (
       innerTab.selected
         && (
@@ -3014,8 +3010,7 @@ async function inspectViewport(viewport) {
         && innerTab.panelRect?.width > 0
         && innerTab.panelRect?.height > 0
     ))
-  const monitorEmptyStateNavigationOk = monitorNavItem?.monitorTabs?.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsPresent === true
-    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-heartbeat')?.emptyStateOpenAgentsNavigates === true
+  const monitorEmptyStateNavigationOk = monitorNavItem?.monitorTabs?.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsNavigates === true
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsPresent === true
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.reportBrowserAvailable === true
   const gatewayRestartButtonOk = Boolean(gatewayMonitorTab?.gatewayRestartButtonPresent)

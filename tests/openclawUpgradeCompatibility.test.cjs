@@ -128,8 +128,8 @@ test('billing route deletes Telegram wildcard overrides and projects keyed agent
 })
 test('projection removes retired per-agent limits on repeated saves without losing supported limits', () => {
   const project = load('projectConfigForOpenClaw2026_11_6', {
-    RECOMMENDED_OPENCLAW_VERSION: '2026.11.6',
-    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.11.6' }),
+    RECOMMENDED_OPENCLAW_VERSION: '2026.12.17',
+    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.12.17' }),
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
   })
   const config = { agents: { entries: { existing: { contextLimits: { memoryGetDefaultLines: 20, toolResultMaxChars: 1000, memoryGetMaxChars: 500 } } }, list: [{ id: 'new', contextLimits: { toolResultMaxChars: 1000, postCompactionMaxChars: 800 } }] } }
@@ -146,8 +146,8 @@ test('projection removes retired per-agent limits on repeated saves without losi
 })
 test('canonical agents hydrate for billing sync and round-trip selected tiers and deletions', () => {
   const context = {
-    RECOMMENDED_OPENCLAW_VERSION: '2026.11.6',
-    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.11.6' }),
+    RECOMMENDED_OPENCLAW_VERSION: '2026.12.17',
+    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.12.17' }),
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
   }
   const hydrate = load('hydrateOpenClawAgentEntries', context)
@@ -166,8 +166,8 @@ test('canonical agents hydrate for billing sync and round-trip selected tiers an
 })
 test('2026.11 ownership projection preserves the selected agent and materializes channel fallbacks without retired markers', () => {
   const context = {
-    RECOMMENDED_OPENCLAW_VERSION: '2026.11.6',
-    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.11.6' }),
+    RECOMMENDED_OPENCLAW_VERSION: '2026.12.17',
+    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.12.17' }),
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
   }
   const hydrate = load('hydrateOpenClawAgentEntries', context)
@@ -301,8 +301,8 @@ test('OpenClaw exposes native thinking-level controls for Telegram sessions', ()
   const statusSource = fs.readFileSync(require('node:path').join(dist, statusCommands), 'utf8')
   const telegramDocs = fs.readFileSync(require('node:path').join(__dirname, '../vendor/openclaw/docs/channels/telegram/messaging.md'), 'utf8')
   const thinkingDocs = fs.readFileSync(require('node:path').join(__dirname, '../vendor/openclaw/docs/tools/thinking.md'), 'utf8')
-  assert.match(registrySource, /defineBuiltinCommand\("think",\s*"Set thinking level\."/u)
-  assert.match(statusSource, /"\/think <level\|default>"/u)
+  assert.match(registrySource, /defineBuiltinCommand\([`"]think[`"],\s*[`"]Set thinking level\.[`"]/u)
+  assert.match(statusSource, /[`"]\/think <level\|default>[`"]/u)
   assert.match(telegramDocs, /`commands\.native: "auto"` enables native commands for Telegram/u)
   assert.match(thinkingDocs, /\/think default/u)
 })

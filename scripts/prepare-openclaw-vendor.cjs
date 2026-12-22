@@ -40,9 +40,9 @@ function isJavaScriptBundle(name) {
   return name.endsWith('.js') || name.endsWith('.mjs')
 }
 
-const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.11.6'
-const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.11.6.tgz'
-const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-4MGjAMv8QlVrul3ZbCu8KjM7GhXfLdLzf0IrsO5QZ8LC3oYkduqs2rZiZpPDmTRpT6kXYke/OVaWrB+YmhBHLw=='
+const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.12.17'
+const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.12.17.tgz'
+const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg=='
 
 const installArgs = [
   'ci',
@@ -1097,6 +1097,12 @@ function ensureAutomniaSettledTurnFinalizationSupport() {
       const legacyGuardedReplacement = `if (${capabilityCondition} && !isSafeRejectedToolOnlyFinalization(result)) throw new Error("Settled-turn finalization attempt reported capability activity");`
       if (next.includes(legacyGuardedReplacement)) next = next.replace(legacyGuardedReplacement, `if ((${capabilityCondition}) && !isSafeRejectedToolOnlyFinalization(result)) throw new Error("Settled-turn finalization attempt reported capability activity");`)
       resultPatched = true
+    } else if (next.includes('function projectSettledTurnFinalizationAttemptResult(e){')) {
+      const guard = /if\((e\.toolMetas\.length>0[^;]+)\)throw new Error\(\x60Settled-turn finalization attempt reported capability activity\x60\);/u
+      if (!guard.test(next)) throw new Error('Review compact settled-turn capability guard')
+      next = safeRecoveryHelper + '\n' + next.replace(guard, (_, condition) =>
+        'if((' + condition + ')&&!isSafeRejectedToolOnlyFinalization(e))throw new Error("Settled-turn finalization attempt reported capability activity");')
+      resultPatched = true
     } else if (next.includes(strictGuard)) {
       next = next.replace(strictGuard, guardedReplacement)
       resultPatched = true
@@ -1125,6 +1131,7 @@ function ensureAutomniaSettledTurnFinalizationSupport() {
   const currentContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "The previous assistant turn completed its tool calls but did not produce a user-visible answer. Continue from the current transcript and produce the final user-visible answer now. Do not repeat completed tool calls or restart from scratch. Tools are unavailable in this step: it is a text-only pass, so reply with plain text and do not attempt any tool call.";'
   const latestContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "Your turn ended without a final reply. If the user still needs a reply, write it now. If your completed actions already answered the request, answer exactly NO_REPLY. Continue from the current transcript. Do not repeat completed tool calls or restart from scratch. Do not call tools in this step. Summarize the recorded results in plain text.";'
   const patchedContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "Your turn ended without a final reply. If the user still needs a reply, write it now. If your completed actions already answered the request, answer exactly NO_REPLY. Continue from the current transcript. Do not repeat completed tool calls or restart from scratch. This is a tool-disabled recovery pass: return plain user-visible text only; never emit tool calls, exec, tool_call, or any new action. Use only evidence already present in the transcript.";'
+  const compactInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION=`Your turn ended without a final reply. Give results, not progress. Note unfinished work. If already answered, answer exactly NO_REPLY. Do not repeat completed tool calls or restart from scratch. Do not call tools in this step.`;'
   let continuationPatched = false
   for (const name of fs.readdirSync(distRoot)) {
     if (!isJavaScriptBundle(name)) continue
@@ -1132,6 +1139,9 @@ function ensureAutomniaSettledTurnFinalizationSupport() {
     const source = fs.readFileSync(filePath, 'utf8')
     let next = source
     if (next.includes(patchedContinuationInstruction)) {
+      continuationPatched = true
+    } else if (next.includes(compactInstruction)) {
+      next = next.replace(compactInstruction, patchedContinuationInstruction)
       continuationPatched = true
     } else if (next.includes(continuationInstruction)) {
       next = next.replace(continuationInstruction, patchedContinuationInstruction)
@@ -1352,23 +1362,7 @@ function ensureGoogleGemini4Models() {
   }
 }
 
-async function main() {
-  if (!fs.existsSync(packageJsonPath)) {
-    throw new Error(`[openclaw-vendor] Missing vendored OpenClaw package at ${packageJsonPath}`)
-  }
-  if (!fs.existsSync(shrinkwrapPath)) {
-    throw new Error(`[openclaw-vendor] Missing vendored OpenClaw npm-shrinkwrap.json at ${shrinkwrapPath}`)
-  }
-
-  const packageJson = readJson(packageJsonPath)
-  const lock = readJson(shrinkwrapPath)
-  const shrinkwrapSha256 = sha256File(shrinkwrapPath)
-  validateVendorSource(lock)
-  const packageArtifacts = await hydratePublishedPackageArtifacts(packageJson)
-  // Restore upstream bundles from any previous generated fast-start variant,
-  // then apply the narrow nonblocking admission policy below. Per-agent
-  // integrity checks remain active for an actual database operation.
-  const distRoot = path.join(vendorRoot, 'dist')
+async function prepareLegacyRuntime(distRoot, packageJson) {
   const restoreMarkers = [
     'Automnia: skip background agent database startup preparation',
     'Automnia: bypass all agent database integrity scans',
@@ -1423,6 +1417,31 @@ async function main() {
   require('./lib/openclaw-automnia-cron.cjs').applyAutomniaCronManagement(distRoot)
   require('./lib/openclaw-automnia-cron-models.cjs').applyAutomniaCronModels(distRoot)
   ensureGoogleGemini4Models()
+}
+
+async function main() {
+  if (!fs.existsSync(packageJsonPath)) {
+    throw new Error(`[openclaw-vendor] Missing vendored OpenClaw package at ${packageJsonPath}`)
+  }
+  if (!fs.existsSync(shrinkwrapPath)) {
+    throw new Error(`[openclaw-vendor] Missing vendored OpenClaw npm-shrinkwrap.json at ${shrinkwrapPath}`)
+  }
+
+  const packageJson = readJson(packageJsonPath)
+  const lock = readJson(shrinkwrapPath)
+  const shrinkwrapSha256 = sha256File(shrinkwrapPath)
+  validateVendorSource(lock)
+  const packageArtifacts = await hydratePublishedPackageArtifacts(packageJson)
+  // Restore upstream bundles from any previous generated fast-start variant,
+  // then apply the narrow nonblocking admission policy below. Per-agent
+  // integrity checks remain active for an actual database operation.
+  const distRoot = path.join(vendorRoot, 'dist')
+  if (packageJson.version === '2026.12.17') {
+    require('./lib/openclaw-2026-12.cjs').applyDecemberRuntime(distRoot)
+    ensureAutomniaSettledTurnFinalizationSupport()
+  } else {
+    await prepareLegacyRuntime(distRoot, packageJson)
+  }
 
   // Keep package preparation incremental. At runtime, stale or missing
   // entries use the installed module directly, including after a local edit.
@@ -1448,13 +1467,13 @@ async function main() {
       console.log(`[openclaw-vendor] OpenClaw ${packageJson.version} production dependencies already prepared`)
       return
     }
-    if (missing.length === 0) {
+    if (missing.length === 0 && metadata?.openclaw?.version === packageJson.version && metadata.openclaw.shrinkwrapSha256 === shrinkwrapSha256) {
       if (packageJson.dependencies?.['@openclaw/ai']) ensureRelayAiTransportCompatibility(vendorRoot)
       writeMetadata(packageJson, shrinkwrapSha256, 'validated-existing-node-modules', packageArtifacts)
       console.log(`[openclaw-vendor] validated existing OpenClaw ${packageJson.version} production dependencies`)
       return
     }
-    console.log(`[openclaw-vendor] missing production dependencies: ${missing.join(', ')}`)
+    console.log(missing.length ? `[openclaw-vendor] missing production dependencies: ${missing.join(', ')}` : '[openclaw-vendor] production dependency lock changed')
   }
 
   console.log(`[openclaw-vendor] installing OpenClaw ${packageJson.version} production dependencies from npm-shrinkwrap.json`)

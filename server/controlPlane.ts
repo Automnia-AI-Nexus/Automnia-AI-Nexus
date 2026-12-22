@@ -391,7 +391,7 @@ const CODEX_LEGACY_AGENT_PROFILE_ROOT = path.join(HOME_DIR, '.codex', 'agent-pro
 const LOCAL_AUTH_PATH = path.join(OPENCLAW_STATE_ROOT, 'local-auth.json')
 const CONTROL_CENTER_LEDGER_PATHS = runtimeLedgerPathsForStateRoot(OPENCLAW_STATE_ROOT)
 const RUNTIME_MONITOR_CLEAR_MARKER_PATH = runtimeMonitorClearMarkerPath(CONTROL_CENTER_LEDGER_PATHS)
-const RECOMMENDED_OPENCLAW_VERSION = '2026.11.6'
+const RECOMMENDED_OPENCLAW_VERSION = '2026.12.17'
 const DEFAULT_OPENCLAW_FAST_MODE = 'auto'
 const DEFAULT_OPENCLAW_FAST_AUTO_ON_SECONDS = 60
 const FAST_MODE_MODEL_PARAM_PROVIDERS = new Set(['openai', 'openai-codex', 'anthropic', 'xai', 'minimax'])
@@ -1278,7 +1278,7 @@ function openClawRuntimeCwd() {
   return openclawBin && openclawBin !== 'openclaw' ? openClawPackageRootForBin(openclawBin) : WORKSPACE_ROOT
 }
 
-function openClawProcessEnv(overrides: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
+function openClawProcessEnv(overrides: Record<string, string | undefined> = {}, includeVertex = true): NodeJS.ProcessEnv {
   const env: Record<string, string | undefined> = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: '1',
@@ -1291,7 +1291,7 @@ function openClawProcessEnv(overrides: Record<string, string | undefined> = {}):
     OPENCLAW_PROFILE,
     OPENCLAW_WORKSPACE_ROOT: WORKSPACE_ROOT,
     CONTROL_CENTER_WORKSPACE_ROOT: WORKSPACE_ROOT,
-    ...getGoogleVertexProcessEnv(),
+    ...(includeVertex ? getGoogleVertexProcessEnv() : {}),
     ...getGatewayAuthEnv(),
     ...getLocalAuthEnv(),
     ...overrides,
@@ -5881,7 +5881,9 @@ async function runOpenClaw(
     }
     const runRecord = beginOpenClawRun(args, runCwd, timeoutMs)
     const startedAt = Date.now()
-    const spawnEnv = openClawProcessEnv(options?.envOverrides || {})
+    // Reading plugin metadata must not block the server on gcloud credential discovery.
+    const pluginInventory = args[0] === 'plugins' && (args[1] === 'list' || args[1] === 'inspect')
+    const spawnEnv = openClawProcessEnv(options?.envOverrides || {}, !pluginInventory)
     const spec = openClawSpawnSpec(args)
     const child = spawn(spec.command, spec.args, {
       cwd: runCwd,
@@ -10621,7 +10623,7 @@ pluginInventoryService = createPluginInventoryService({
   listCachePath: PLUGIN_LIST_CACHE_PATH,
   openclawBin,
   pluginListCacheStateKey: CONTROL_CENTER_STATE_KEYS.pluginListCache,
-  providerAuthStatus,
+  providerAuthStatus: (provider) => providerAuthStatus(provider, { probeGcloud: false }),
   readControlCenterStateRecord,
   readOpenclawConfig,
   readPluginRuntimeState,
@@ -11447,7 +11449,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const inboundParamsAlias = /^function resolveTelegramInboundBody\(([\w$]+)\)/u.exec(inboundBodySource)?.[1]
     if (textPartsMatch && configAlias && routeAgentAlias && inboundParamsAlias) {
       const intentLine = `const automniaAgentRouteIntent = ${inboundParamsAlias}.automniaRouteIntent ?? resolveTelegramAgentRouteIntent(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
-      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text)`, 'u')
+      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text|projectChannelCommandText\\()`, 'u')
       const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?resolveTelegramNativeCommandBody\(\{/u
       const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?([\w$]+\?\.commandSource\s*\?\?)/u
       const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \|\| )?([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
@@ -11579,7 +11581,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
       const currentSenderAlias = baseAlias('senderId')
       const currentMessageAlias = baseAlias('msg')
       const currentNativeAdmissionMatch = /(const\s+[\w$]+\s*=\s*)await resolveTelegramNativeCommandAdmission\(/u.exec(messageContext)
-      const currentApplyTargetSessionMatch = /([\w$]+)\s*=\s*applyTelegramTargetSession\(\{\s*cfg:\s*([\w$]+),\s*route:\s*([\w$]+),\s*chatId:\s*([\w$]+),\s*isGroup:\s*([\w$]+),\s*senderId:\s*([\w$]+),\s*dmThreadId:\s*([\w$]+),\s*botHasTopicsEnabled:/u.exec(messageContext)
+      const currentApplyTargetSessionMatch = /([\w$]+)\s*=\s*applyTelegramTargetSession\(\{\s*cfg:\s*([\w$]+),\s*route:\s*([\w$]+),\s*(?:bindingMode:\s*[\w$]+,\s*)?chatId:\s*([\w$]+),\s*isGroup:\s*([\w$]+),\s*senderId:\s*([\w$]+),\s*dmThreadId:\s*([\w$]+),\s*botHasTopicsEnabled:/u.exec(messageContext)
       const currentProcessorResult = /if \(!([\w$]+)\) return \{ kind: "skipped" \};(?=\n\t\tif \(isTelegramForumTopicTitleUpdate)/u.exec(next)
       if (inboundBodyMatch && currentRouteAlias && currentConfigAlias && currentAccountAlias
         && currentAllMediaAlias && currentBotAlias && currentRuntimeAlias && currentChatAlias && currentGroupAlias
@@ -18065,7 +18067,7 @@ function runtimeVersionCheckPayload() {
 }
 
 function authDoctorCheck(): DoctorCheck {
-  const providers = Object.keys(AUTH_PROVIDER_CATALOG).map((provider) => providerAuthStatus(provider))
+  const providers = Object.keys(AUTH_PROVIDER_CATALOG).map((provider) => providerAuthStatus(provider, { probeGcloud: false }))
   const configured = providers.filter((provider) => provider.configured)
   const oauthProviders = providers.filter((provider) => provider.oauth?.supported)
   const expired = oauthProviders.filter((provider) => {
@@ -19586,8 +19588,11 @@ registerAgentTurnRoutes(app, {
     primary: async id => {
       // Read the active selection without invoking any agent repair or sync.
       const config = await readOpenclawConfig()
-      const target = config.agents?.list?.find(entry => entry.id === id)
-      return target && (target.model?.primary || config.agents?.defaults?.model?.primary)
+      const target = agentEntriesFromLooseConfig(config).find(entry => entry.id === id)
+      if (!target) return undefined
+      const primary = (model: string | { primary?: string } | undefined) =>
+        (typeof model === 'string' ? model : model?.primary)?.trim()
+      return primary(target.model) || primary(config.agents?.defaults?.model)
     },
     routingPending: () => !!billingRouteSyncLoop || billingRouteGatewayConfirmationPending,
     blocked: model => !!modelSelectionBlocked(model),

@@ -1,8 +1,8 @@
-/** Preserve the starting balance while spending; start a new allowance on refill. */
+/** Add refills to the grant without erasing credits already spent. */
 export function usageBaseline(balance: number | null | undefined, previous: number | null | undefined, baseline: number | null | undefined): number | null {
   const valid = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
   if (!valid(balance)) return valid(baseline) ? baseline : null
-  if (valid(previous) && balance > previous) return balance
+  if (valid(previous) && balance > previous) return balance + Math.max(0, (valid(baseline) ? baseline : previous) - previous)
   return Math.max(balance, valid(baseline) ? baseline : valid(previous) ? previous : balance)
 }
 

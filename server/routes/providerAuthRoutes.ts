@@ -87,7 +87,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         return apiSuccess(res, { providers: [], persistencePath: options.localAuthPath })
       }
       const probeGcloud = req.query.refresh === '1' || req.query.probe === '1'
-      const statusOptions = probeGcloud ? { probeGcloud: true } : {}
+      const statusOptions = { probeGcloud }
       const providers = Object.keys(options.authProviderCatalog).map((provider) =>
         options.providerAuthStatus(provider, statusOptions))
       return apiSuccess(res, { providers, persistencePath: options.localAuthPath })

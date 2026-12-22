@@ -13,11 +13,11 @@ const downloadsRoot = path.join(bundleRoot, '.downloads')
 const installWorkRoot = path.join(bundleRoot, '.work')
 
 const RUNTIME_BUNDLE_METADATA_FILE = '.automnia-runtime-bundle.json'
-const DEFAULT_BUNDLED_NODE_VERSION = 'v24.22.1'
-const DEFAULT_BUNDLED_CODEX_VERSION = '2026.11.6'
+const DEFAULT_BUNDLED_NODE_VERSION = 'v24.24.0'
+const DEFAULT_BUNDLED_CODEX_VERSION = '2026.12.17'
 const DEFAULT_BUNDLED_CODEX_SPEC = `@openclaw/codex@${DEFAULT_BUNDLED_CODEX_VERSION}`
-const DEFAULT_BUNDLED_CODEX_INTEGRITY = 'sha512-c9CRbWNN4R6MBvJBlrgiYJsUM7DI5aVxbLyTgf5NRKfwm9pMPd1B49bv8ttXnmgaZd5uaGzjatC2oRUGmqL53g=='
-const DEFAULT_BUNDLED_CODEX_TARBALL = 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.11.6.tgz'
+const DEFAULT_BUNDLED_CODEX_INTEGRITY = 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg=='
+const DEFAULT_BUNDLED_CODEX_TARBALL = 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.17.tgz'
 const DEFAULT_BUNDLED_CODEX_LOCK = path.join(root, 'scripts', 'runtime-locks', `openclaw-codex-${DEFAULT_BUNDLED_CODEX_VERSION}-lock.json`)
 const targetArch = String(process.env.AUTOMNIA_TARGET_ARCH || process.arch).trim().toLowerCase()
 
@@ -28,7 +28,7 @@ if (!['x64', 'arm64'].includes(targetArch)) {
 function normalizeExactNodeVersion(value) {
   const raw = String(value || '').trim().replace(/^node-/, '')
   if (!/^v\d+\.\d+\.\d+$/.test(raw)) {
-    throw new Error(`AUTOMNIA_BUNDLED_NODE_VERSION must be an exact Node.js version like v24.22.1; received ${JSON.stringify(value)}`)
+    throw new Error(`AUTOMNIA_BUNDLED_NODE_VERSION must be an exact Node.js version like v24.24.0; received ${JSON.stringify(value)}`)
   }
   return raw
 }
@@ -413,8 +413,21 @@ async function prepareCodexBundle() {
   // prefix rather than creating a nested node_modules folder under the
   // published plugin. Support both layouts while preserving the exact lock
   // tree validated above.
-  const dependencyRoot = fs.existsSync(path.join(source, 'node_modules')) ? source : workDir
-  fs.cpSync(path.join(dependencyRoot, 'node_modules'), path.join(bundledCodexRoot, 'node_modules'), { recursive: true })
+  // npm can also split the tree (e.g. private acorn, hoisted harness).
+  // Keep the plugin's private versions and fill in missing hoisted modules.
+  const hoisted = path.join(workDir, 'node_modules')
+  const destination = path.join(bundledCodexRoot, 'node_modules')
+  fs.cpSync(hoisted, destination, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter(file) {
+      if (file === hoisted) return true
+      if (file === source || path.basename(file) === '.bin') return false
+      const relative = path.relative(hoisted, file)
+      if (/^@[^/\\]+$/.test(relative)) return true
+      return !fs.existsSync(path.join(source, 'node_modules', relative))
+    },
+  })
   removeNestedBundledPackage(bundledCodexRoot)
   fs.copyFileSync(sourceDependencyLock, path.join(bundledCodexRoot, '.automnia-runtime-package-lock.json'))
 

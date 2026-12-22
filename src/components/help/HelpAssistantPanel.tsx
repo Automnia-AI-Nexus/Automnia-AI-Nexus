@@ -11,6 +11,7 @@ export type HelpNavigationTarget =
   | 'agents'
   | 'command-console'
   | 'missions'
+  | 'calendar'
   | 'monitor'
   | 'plugins'
   | 'plugins-clawtalk'
@@ -181,6 +182,7 @@ const HELP_DESTINATION_MATCHES: HelpDestinationMatch[] = [
   { alias: 'Telegram', label: 'Telegram', target: 'plugins-telegram', title: 'Open Plugins and filter for Telegram.' },
   { alias: 'YouTube', label: 'YouTube', target: 'command-console', title: 'Open Agent Chat for research or drafting.' },
   { alias: 'Missions', label: 'Missions', target: 'missions', title: 'Open the Missions workspace.' },
+  { alias: 'Calendar', label: 'Calendar', target: 'calendar', title: 'Open the Calendar workspace.' },
   { alias: 'Monitor', label: 'Monitor', target: 'monitor', title: 'Open the Monitor workspace.' },
   { alias: 'Plugins', label: 'Plugins', target: 'plugins', title: 'Open the Plugins workspace.' },
   { alias: 'Settings', label: 'Settings', target: 'settings', title: 'Open the Settings workspace.' },

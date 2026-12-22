@@ -47,12 +47,12 @@ test('marks degraded Codex entries for automatic repair', () => {
 
 test('repairs a loaded Codex plugin when the installed release is older than the pin', () => {
   assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.11.4' })), true)
-  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.11.6' })), false)
-  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.11.7' })), false)
-  assert.equal(codexPluginVersionNeedsUpdate('unrecognized', '2026.11.6'), false)
-  assert.equal(codexProjectsNeedUpdate(['2026.11.4'], '2026.11.6'), true)
-  assert.equal(codexProjectsNeedUpdate(['2026.11.4', '2026.11.6'], '2026.11.6'), false)
-  assert.equal(codexProjectsNeedUpdate(['unrecognized'], '2026.11.6'), false)
+  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.17' })), false)
+  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.18' })), false)
+  assert.equal(codexPluginVersionNeedsUpdate('unrecognized', '2026.12.17'), false)
+  assert.equal(codexProjectsNeedUpdate(['2026.11.4'], '2026.12.17'), true)
+  assert.equal(codexProjectsNeedUpdate(['2026.11.4', '2026.12.17'], '2026.12.17'), false)
+  assert.equal(codexProjectsNeedUpdate(['unrecognized'], '2026.12.17'), false)
 })
 
 test('waits for Gateway startup before inspecting or repairing Codex', async () => {
@@ -79,10 +79,10 @@ test('does not wait when the Gateway is already healthy', async () => {
 })
 
 test('protects a newer or unrecognized installed version from automatic downgrade', () => {
-  assert.equal(newerInstalledCodexVersion(['2026.11.7'], '2026.11.6'), '2026.11.7')
-  assert.equal(newerInstalledCodexVersion(['2026.11.6', '2026.9.2'], '2026.11.6'), undefined)
-  assert.equal(newerInstalledCodexVersion(['2026.11.7-rc.1'], '2026.11.6'), '2026.11.7-rc.1')
-  assert.equal(newerInstalledCodexVersion(['2026.11.6'], ''), '2026.11.6')
+  assert.equal(newerInstalledCodexVersion(['2026.12.18'], '2026.12.17'), '2026.12.18')
+  assert.equal(newerInstalledCodexVersion(['2026.12.17', '2026.9.2'], '2026.12.17'), undefined)
+  assert.equal(newerInstalledCodexVersion(['2026.12.18-rc.1'], '2026.12.17'), '2026.12.18-rc.1')
+  assert.equal(newerInstalledCodexVersion(['2026.12.17'], ''), '2026.12.17')
 })
 
 test('does not treat a degraded installed entry as runtime-ready', () => {
@@ -92,7 +92,7 @@ test('does not treat a degraded installed entry as runtime-ready', () => {
 })
 
 test('reuses an installed Codex package only when its files and dependencies are complete', () => {
-  const target = '2026.11.6'
+  const target = '2026.12.17'
   const unloaded = plugin({ version: target, status: 'error', runtimeLoaded: false })
   assert.equal(codexPluginCanReuseInstalledPackage(unloaded, [target], target), true)
   assert.equal(codexPluginCanReuseInstalledPackage(plugin({ ...unloaded, missingDependencies: ['ws'] }), [target], target), false)
@@ -190,7 +190,7 @@ test('keeps Codex package maintenance out of agent turn preparation', () => {
   assert.match(controlPlaneSource, /if \(codexRuntimeRequired && !codexPluginEnabled\) \{[\s\S]*?severity: 'warning'/)
   assert.match(controlPlaneSource, /const routeCheck = evaluateCodexDoctorRouteCheck\(doctor\)/)
   assert.doesNotMatch(controlPlaneSource, /\b(?:ensureCodexPluginInstalledForOpenAiRuntime|pluginRuntimeCheck)\(/)
-  assert.match(pluginInstallSource, /if \(params.enable\) \{\s*postInstallRepair = await options\.repairCodexPluginPostInstallState\(/)
+  assert.match(pluginInstallSource, /if \(enable\) \{\s*postInstallRepair = await options\.repairCodexPluginPostInstallState\(/)
   // Browser setup is explicit. Sending a turn must never launch a probe or restart the gateway.
   assert.doesNotMatch(agentTurnRoutesSource, /(?:await\s+|\.)checkBrowserPreflight\(/)
   assert.match(agentTurnRoutesSource, /withManagedBrowserGuidance\(parsed\.data\.message\)/)

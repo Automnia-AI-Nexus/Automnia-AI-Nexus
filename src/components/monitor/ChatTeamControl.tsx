@@ -35,7 +35,7 @@ type Props = {
   agents: OpenClawAgent[]
   choice: TeamChoice | null
   change: (next: TeamChoice | null) => void
-  prompt: string
+  getPrompt: () => string
   files: boolean
   partySize: number
   useParty: () => void
@@ -142,7 +142,7 @@ export function ChatTeamControl(props: Props) {
   </Popover.Root>
 }
 
-function TeamMenu({ agents, choice, change, prompt, files, close, partySize, useParty, viewTeam }: Props & { close: () => void }) {
+function TeamMenu({ agents, choice, change, getPrompt, files, close, partySize, useParty, viewTeam }: Props & { close: () => void }) {
   useLayoutEffect(() => {
     const notify = () => document.dispatchEvent(new Event('automnia:dialog-popovers-changed'))
     notify()
@@ -175,7 +175,7 @@ function TeamMenu({ agents, choice, change, prompt, files, close, partySize, use
   const [cycles, setCycles] = useState(3)
   const [scheduled, setScheduled] = useState(false)
   const [launched, setLaunched] = useState(false)
-  const [objective, setObjective] = useState(prompt)
+  const [objective, setObjective] = useState(getPrompt)
   const active = useNexusStore(s => s.activeMission)
   const pending = useNexusStore(s => s.missionLaunchPending)
   const history = useNexusStore(s => s.missionHistory)

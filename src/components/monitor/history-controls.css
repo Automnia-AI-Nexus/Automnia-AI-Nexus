@@ -312,13 +312,13 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 
 .au-chat-actions {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .15rem;
   align-items: center;
   justify-items: center;
 }
 .au-chat-inline-tools { min-width: 0; grid-column: 1 / -1 }
-.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: .4rem }
+.au-chat-inline-tools .au-chat-actions { margin-bottom: .4rem }
 .au-stream-notice, .au-filter-summary, .au-history-footer {
   display: flex;
   align-items: center;
@@ -357,6 +357,7 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 @layer workspace-finish {
   html.dui-cohesive-ui .dy-command-console[data-chat-panel] .au-chat-body .au-history .au-chat-actions,
   .dy-command-console[data-chat-panel] .au-chat-inline-tools .au-chat-actions,
+  .dy-command-console[data-chat-panel] .au-conversation-tools,
   .dy-command-console[data-chat-panel] .au-model-actions {
     & button {
       display: grid !important;
@@ -624,18 +625,19 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
 }
 
 .au-conversation-tools {
-  display: flex;
+  --rail-touch: clamp(2rem, 3vw, 2.45rem);
+  display: grid;
+  grid-template-columns: repeat(3, var(--rail-touch));
+  flex: none;
   align-items: center;
-  gap: .25rem;
+  gap: .2rem;
   margin-left: auto;
 }
 
-.au-history-tools.au-chat-actions,
-.au-chat-inline-tools .au-chat-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
-.au-history-filters {
-  display: flex;
-  flex-wrap: wrap;
+@supports (field-sizing: content) {
+  .dy-command-console[data-chat-panel] textarea.dy-command-textarea {
+    field-sizing: content;
+    height: auto !important;
+    overflow-y: auto !important;
+  }
 }
-.au-history-filters .au-filter-summary { flex: 1; min-width: 0; }
-.au-history-filters input[type="search"] { flex: 1 0 100%; min-width: 0; }

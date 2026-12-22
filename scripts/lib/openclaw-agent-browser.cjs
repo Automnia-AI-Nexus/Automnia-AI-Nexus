@@ -97,4 +97,4 @@ function patchComputerSchema(dist) {
   const next = base.replace(marker, () => patch).replace(original, wrapped)
   if (source !== next) fs.writeFileSync(file, next)
 }
-module.exports = { patchAgentBrowser, patchComputerSchema, prioritizeAutomationSchema }
+module.exports = { bindAutomniaBrowser, patchAgentBrowser, patchComputerSchema, prioritizeAutomationSchema }

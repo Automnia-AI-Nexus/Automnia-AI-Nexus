@@ -46,6 +46,40 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
   window.webContents.setBackgroundThrottling(false)
   try {
     await click('#nexus-nav-chat')
+    if (viewport.width > 1050) {
+      await until("!!document.querySelector('.au-conversation-tools .au-team-button')")
+      const toolbar = await js(`(() => {
+        const actions = selector => [...document.querySelectorAll(selector + ' button')]
+        const left = actions('.au-history-tools')
+        const right = actions('.au-conversation-tools')
+        return {
+          left: left.map(button => button.getAttribute('aria-label')),
+          right: right.map(button => button.id || button.className),
+          visible: [...left, ...right].every(button => {
+            const rect = button.getBoundingClientRect()
+            return rect.width >= 24 && rect.left >= 0 && rect.right <= innerWidth
+          })
+        }
+      })()`)
+      assert.deepEqual(toolbar.left, ['Bookmarks', 'Find chats', 'Open full-screen chat'])
+      assert.deepEqual(toolbar.right.slice(0, 2), ['agent-chat-quick-links-trigger', 'agent-chat-history-search-trigger'])
+      assert.equal(toolbar.right.length, 3)
+      assert.ok(toolbar.visible, 'all six toolbar buttons should be visible')
+      // Remount immediately while a multi-character draft is still unsaved.
+      const draft = await js(`(async () => {
+        const input = document.querySelector('.dy-command-textarea')
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
+        for (const char of 'Live draft') {
+          set.call(input, input.value + char)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        document.querySelector('[aria-label="Open full-screen chat"]').click()
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        return document.querySelector('[data-chat-fullscreen="true"] .dy-command-textarea')?.value
+      })()`)
+      assert.equal(draft, 'Live draft')
+      await click('[aria-label="Exit full-screen chat"]')
+    }
     assert.ok(await js("document.querySelector('.dy-chat-profiles').hidden"))
     await click('.au-recipient-toggle')
     await js(`{
@@ -132,13 +166,13 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await until("document.querySelectorAll('.au-history-group').length === 2")
     assert.equal(await js("document.querySelectorAll('.au-recents .au-history-item').length"), 3)
     assert.equal(await js("document.querySelectorAll('.au-history-preview').length"), 0)
-    assert.equal(await js("document.querySelectorAll('.au-history-tools button').length"), 5)
+    assert.equal(await js("document.querySelectorAll('.au-history-tools button').length"), 3)
     assert.ok(await js("document.querySelector('.au-history-tools button:last-child').classList.contains('dy-command-console__fullscreen')"))
     assert.ok(await js("document.querySelector('.au-history-filters .au-history-view').innerText.trim() === 'Filter'"))
     assert.equal(await js("document.querySelectorAll('.dy-command-console__clear,.au-history-compose,.dy-chat-channels').length"), 0)
     assert.ok(await js("document.querySelector('.au-history-footer button').getBoundingClientRect().top > innerHeight - 80"))
     assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 1)
-    assert.ok(await js("document.querySelector('.au-history-tools button').id === 'agent-chat-history-search-trigger'"))
+    assert.ok(await js("document.querySelector('.au-conversation-tools button:nth-child(2)').id === 'agent-chat-history-search-trigger'"))
     assert.ok(await js("!!document.querySelector('.dy-command-target-bar .au-team-button')"))
     await click('.au-recipient-toggle')
     assert.equal((await stats()).titles.length, 3)

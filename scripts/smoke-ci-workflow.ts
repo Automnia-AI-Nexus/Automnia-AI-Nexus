@@ -149,7 +149,7 @@ assert.ok(macOSReleaseArchiveSmoke.includes('unzip -tq'), 'macOS updater ZIP smo
 assert.ok(macOSReleaseArchiveSmoke.includes('ditto -x -k'), 'macOS updater ZIP smoke must extract the app using the native archive utility')
 assert.ok(macOSReleaseArchiveSmoke.includes('lipo -archs'), 'macOS updater ZIP smoke must verify the executable architecture')
 assert.ok(macOSReleaseArchiveSmoke.includes('npm run smoke:packaged-electron-launch'), 'macOS updater ZIP smoke must launch the extracted packaged app')
-assert.equal(packageJson.build?.mac?.minimumSystemVersion, '13.5.0', 'macOS installer minimum must include the bundled Node 24.22.1 runtime floor')
+assert.equal(packageJson.build?.mac?.minimumSystemVersion, '13.5.0', 'macOS installer minimum must include the bundled Node 24.24.0 runtime floor')
 assert.ok(macOSReleaseArchiveSmoke.includes('"13.5.0"'), 'Mac ZIP smoke must require the declared Node runtime floor')
 assert.ok((publicRelease.match(/\[\[\s*"\$minimum_os"\s*==\s*"13\.5\.0"\s*\]\]/g) || []).length >= 2, 'Intel and Apple silicon DMG smokes must enforce the bundled Node runtime floor')
 assert.ok(packageJson.build?.toolsets?.appimage === '1.0.3', 'AppImage releases must use the static runtime without the deprecated FUSE2 dependency')

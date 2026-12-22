@@ -32,9 +32,9 @@ function withUsageBaseline(license: LicenseInfo): LicenseInfo {
   if (!license.active || !license.email) return license
   // v1 baselines were allowed to contain raw token counts. A new key forces
   // the first post-conversion read to establish a baseline in compact credits.
-  const key = `automnia.usage-baseline.v2:${license.email.toLowerCase()}:${license.activatedAt || ''}`
+  const key = `automnia.usage-baseline.v2:${license.email.trim().toLowerCase()}`
   let previous: { balance?: number; baseline?: number } = {}
-  try { previous = JSON.parse(localStorage.getItem(key) || '{}') || {} } catch { /* Storage may be unavailable. */ }
+  try { previous = JSON.parse(localStorage.getItem(key) || localStorage.getItem(`${key}:${license.activatedAt || ''}`) || '{}') || {} } catch { /* Storage may be unavailable. */ }
   const baseline = license.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION
     && typeof license.creditUsageBaseline === 'number' && Number.isFinite(license.creditUsageBaseline)
     ? license.creditUsageBaseline

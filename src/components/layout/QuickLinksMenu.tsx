@@ -16,6 +16,7 @@ const links: { label: string; keywords: string; target: HelpNavigationTarget }[]
   { label: 'Choose agent model', keywords: 'provider llm', target: 'agent-editor-model' },
   { label: 'Configure agent heartbeat', keywords: 'interval schedule', target: 'agent-editor-heartbeat' },
   { label: 'Open missions', keywords: 'launch objective team', target: 'missions' },
+  { label: 'Open calendar', keywords: 'schedules events agenda', target: 'calendar' },
   { label: 'Open monitor', keywords: 'logs runs reports activity', target: 'monitor' },
   { label: 'Manage plugins', keywords: 'extensions integrations', target: 'plugins' },
   { label: 'Configure Telegram', keywords: 'channel chat bot', target: 'plugins-telegram' },

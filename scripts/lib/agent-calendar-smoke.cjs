@@ -5,11 +5,13 @@ async function inspectAgentCalendar(window, { outputDir, viewport }) {
   const run = fn => window.webContents.executeJavaScript(`(${fn.toString()})()`)
   await run(async function () {
     await fetch('/api/ui-smoke/gateway-workspace-reset', { method: 'POST' })
-    document.querySelector('#nexus-nav-monitor')?.click()
-    for (let i = 0; i < 80 && !document.querySelector('#monitor-tab-heartbeat'); i++) await new Promise(resolve => setTimeout(resolve, 60))
-    document.querySelector('#monitor-tab-heartbeat')?.click()
-    for (let i = 0; i < 80 && !document.querySelector('.dy-agent-calendar__event'); i++) await new Promise(resolve => setTimeout(resolve, 60))
-    if (document.querySelector('#monitor-tab-heartbeat')?.getAttribute('aria-label') !== 'Calendar') throw new Error('Calendar tab is missing')
+    const buttons = [...document.querySelectorAll('button[id^="nexus-nav-"]')]
+    const calendar = document.querySelector('#nexus-nav-calendar')
+    if (!calendar || !calendar.querySelector('svg') || buttons[buttons.indexOf(calendar) + 1]?.id !== 'nexus-nav-monitor') {
+      throw new Error('Calendar should have its own icon immediately above Monitor')
+    }
+    calendar.click()
+    for (let i = 0; i < 120 && !document.querySelector('.dy-agent-calendar__event'); i++) await new Promise(resolve => setTimeout(resolve, 75))
     if (!document.querySelector('.dy-agent-calendar__event')) throw new Error('Calendar did not display existing jobs')
   })
   await new Promise(resolve => setTimeout(resolve, 300))

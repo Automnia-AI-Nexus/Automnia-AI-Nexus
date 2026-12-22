@@ -19,7 +19,7 @@ const rawBotMessageBundle = fs.readdirSync(distRoot)
   .map((entry) => fs.readFileSync(path.join(distRoot, entry), 'utf8'))
   .find((source) => source.includes('const buildTelegramMessageContext = async') && source.includes('function resolveTelegramInboundBody')) || ''
 const telegramCommandBundle = fs.readdirSync(distRoot)
-  .filter((entry) => entry.endsWith('.mjs'))
+  .filter((entry) => entry.startsWith('transport-status-') && entry.endsWith('.mjs'))
   .map((entry) => fs.readFileSync(path.join(distRoot, entry), 'utf8'))
   .find((source) => source.includes('const registerTelegramNativeCommands =') && source.includes('buildPluginTelegramMenuCommands')) || ''
 const telegramModelPickerBundle = fs.readdirSync(distRoot)
@@ -77,7 +77,7 @@ test('Telegram hosted model menus retire Argon and offer Neon only to eligible a
 test('Telegram model picker patch applies the routed agent model stack', () => {
   assert.ok(telegramModelPickerBundle, 'Telegram model picker bundle exists')
   const patched = patchBundleWithWarnings(telegramModelPickerBundle).source
-  assert.match(patched, /modelData: telegramBillingModelData\(G, await buildPreparedModelsProviderData\(G, e\.agentId, \{ sessionEntry: e\.sessionEntry \}\), e\.agentId\)/)
+  assert.match(patched, /modelData: telegramBillingModelData\(([\w$]+), await buildPreparedModelsProviderData\(\1, e\.agentId, \{ sessionEntry: e\.sessionEntry \}\), e\.agentId\)/)
   assert.equal(patchTelegramBundle(patched), patched)
 })
 
@@ -131,8 +131,8 @@ test('Telegram runtime repair recognizes the current minified native-command bun
 })
 
 test('the bundled OpenClaw shape exposes the routing and native-command insertion contracts', () => {
-  assert.ok(rawBotMessageBundle.length > 0, 'OpenClaw 2026.11.x should expose a Telegram message-context bundle')
-  assert.ok(telegramCommandBundle.length > 0, 'OpenClaw 2026.11.x should expose a Telegram native-command bundle')
+  assert.ok(rawBotMessageBundle.length > 0, 'OpenClaw 2026.12.x should expose a Telegram message-context bundle')
+  assert.ok(telegramCommandBundle.length > 0, 'OpenClaw 2026.12.x should expose a Telegram native-command bundle')
   assert.match(botMessageBundle, /const buildTelegramMessageContext = async/)
   assert.match(botMessageBundle, /function resolveTelegramInboundBody/)
   assert.match(botMessageBundle, /previewLifecycle\.finalDelivered/)
@@ -147,7 +147,7 @@ test('the bundled OpenClaw shape exposes the routing and native-command insertio
   assert.match(botMessageBundle, /telegramProgressStatus\?\.finalize\(telegramStatusOutcome/)
   assert.match(botMessageBundle, /resolveTelegramAgentRouteForMessage\(\{/)
   assert.match(botMessageBundle, /const automniaAgentRouteIntent = e\.automniaRouteIntent \?\? resolveTelegramAgentRouteIntent\(E\.text, t, p\);/)
-  assert.match(botMessageBundle, /const O = isTelegramExplicitAgentRoute\(automniaAgentRouteIntent\) \|\| hasControlCommand\(E\.text, t, \{ botUsername: w \}\);/)
+  assert.match(botMessageBundle, /const O = isTelegramExplicitAgentRoute\(automniaAgentRouteIntent\) \|\| hasControlCommand\(projectChannelCommandText\(D\), t, \{ botUsername: w \}\);/)
   assert.match(botMessageBundle, /const j = automniaAgentRouteCommand \? void 0 : resolveTelegramNativeCommandBody\(\{/)
   assert.match(botMessageBundle, /const M = automniaAgentRouteCommand \? void 0 : b\?\.commandSource \?\?/)
   assert.match(botMessageBundle, /const fe = automniaAgentRouteCommand \|\| b\?\.forceWasMentioned === true \|\|/)

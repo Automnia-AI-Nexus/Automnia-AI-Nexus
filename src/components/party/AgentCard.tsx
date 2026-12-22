@@ -306,8 +306,10 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               title={missionRunning ? 'Party locked during active mission' : !inP && partyFull ? 'All six party slots are occupied' : inP ? 'Remove from active party' : 'Add to active party'}
               className="agent-card-action-primary inline-flex items-center justify-center gap-1.5 border px-3 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-30"
             >
-              <span aria-hidden="true" className="agent-card-action-icon">{listMode ? (inP ? <MinusCircleIcon size={16} /> : <PlusCircleIcon size={16} />) : inP ? '-' : '+'}</span>
-              {inP ? 'Remove' : 'Deploy'}
+              {listMode ? (inP ? <MinusCircleIcon size={18} aria-hidden="true" /> : <PlusCircleIcon size={18} aria-hidden="true" />) : <>
+                <span aria-hidden="true" className="agent-card-action-icon">{inP ? '-' : '+'}</span>
+                {inP ? 'Remove' : 'Deploy'}
+              </>}
             </button>
             <button
               type="button"
@@ -322,8 +324,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               }}
               className={`agent-card-action-chat inline-flex items-center justify-center border transition-colors ${isSelected ? 'is-selected' : ''}`}
             >
-              {listMode && <ChatCircleIcon size={16} aria-hidden="true" />}
-              {live.enabled ? 'Live' : 'Chat'}
+              {listMode ? <ChatCircleIcon size={18} aria-hidden="true" /> : live.enabled ? 'Live' : 'Chat'}
             </button>
             {!listMode ? (
               <button
@@ -343,8 +344,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 onClick={(e) => { e.stopPropagation(); openEditor(agent.id) }}
                 className="agent-card-list-edit agent-card-action-secondary inline-flex items-center justify-center gap-1.5 border px-2.5 py-2 text-[9px] font-black uppercase leading-none transition-all duration-200"
               >
-                <PencilSimpleIcon size={16} aria-hidden="true" />
-                <span>Edit</span>
+                <PencilSimpleIcon size={18} aria-hidden="true" />
               </button>
             )}
           </div>

@@ -312,7 +312,7 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
       if (parsed.data.custom) {
         const source = customPluginSource(parsed.data.spec)
         if (!source || !parsed.data.trusted || parsed.data.enable || parsed.data.force || parsed.data.restart ||
-          parsed.data.pluginId || (source !== 'local' && !parsed.data.pin)) {
+          parsed.data.pluginId || (source === 'npm' && !parsed.data.pin)) {
           return apiFailure(res, 400, 'invalid_payload', 'Review a single trusted plugin package or absolute local path before installing.')
         }
       }

@@ -5,6 +5,12 @@ const marker = 'Automnia: replay opaque Gemini tool signatures'
 
 function patchRelayThoughtSignatureSource(source) {
   if (source.includes(marker)) return source
+  const field = 'const field = { thought_signature: signature };'
+  if (source.includes('function replayCompletionsToolCall(tool, model, google, sameRoute)') && source.includes(field)) {
+    return source.replace(field, `${field}
+    // ${marker} after native route and truncation checks.
+    if (model.provider === "automnia-cloud") return { ...call, function: { ...call.function, ...field } };`)
+  }
   const anchor = 'arguments: JSON.stringify(toolCall.arguments)'
   if (!source.includes(anchor)) throw new Error('OpenAI tool-call serializer changed; cannot apply signature replay patch')
   return source.replace(anchor, `${anchor},
@@ -55,7 +61,7 @@ function ensureRelayAiTransportCompatibility(vendorRoot) {
     if (patched !== source) fs.writeFileSync(file, patched)
   }
 
-  const sharedCandidates = fs.readdirSync(dist).filter((name) => /^openai-responses-shared-.*\.mjs$/.test(name))
+  const sharedCandidates = fs.readdirSync(dist).filter((name) => /^openai-responses-(?:shared|request-fetch)-.*\.mjs$/.test(name))
   if (!sharedCandidates.length) throw new Error('Missing OpenAI request header runtime for Relay idempotency patch')
   let retrySafetyPatched = false
   for (const name of sharedCandidates) {

@@ -79,10 +79,10 @@ writeFileSync(path.join(nodeRuntimeDir, '.automnia-runtime-bundle.json'), `${JSO
   schema: 1,
   generatedAt: '2026-06-24T00:00:00.000Z',
   node: {
-    version: 'v24.22.1',
-    archive: 'node-v24.22.1-win-x64.zip',
+    version: 'v24.24.0',
+    archive: 'node-v24.24.0-win-x64.zip',
     sha256: 'edaca9bd58ec8e92037dac4e877d52f6b8f430b81c18b57e264b4e2fb111cd56',
-    shasumsUrl: 'https://nodejs.org/dist/v24.22.1/SHASUMS256.txt',
+    shasumsUrl: 'https://nodejs.org/dist/v24.24.0/SHASUMS256.txt',
   },
 }, null, 2)}\n`)
 writeFileSync(path.join(codexRuntimeDir, '.automnia-runtime-bundle.json'), `${JSON.stringify({
@@ -90,14 +90,14 @@ writeFileSync(path.join(codexRuntimeDir, '.automnia-runtime-bundle.json'), `${JS
   generatedAt: '2026-06-24T00:00:00.000Z',
   codex: {
     package: '@openclaw/codex',
-    spec: '@openclaw/codex@2026.11.6',
-    version: '2026.11.6',
-    integrity: 'sha512-c9CRbWNN4R6MBvJBlrgiYJsUM7DI5aVxbLyTgf5NRKfwm9pMPd1B49bv8ttXnmgaZd5uaGzjatC2oRUGmqL53g==',
-    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.11.6.tgz',
+    spec: '@openclaw/codex@2026.12.17',
+    version: '2026.12.17',
+    integrity: 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg==',
+    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.17.tgz',
     lockfile: '.automnia-runtime-package-lock.json',
     dependencies: {
       '@openai/codex': {
-        version: '0.169.0',
+        version: '0.179.0',
         integrity: 'sha512-KhzYlkKPxoNssR8CEm45IjqnFWn7UtlF4CiD3tOJPea51xBs7MaHy0UQG9GSbCqk6Lrjn5QdJDV0QD1/FgWlGw==',
       },
     },

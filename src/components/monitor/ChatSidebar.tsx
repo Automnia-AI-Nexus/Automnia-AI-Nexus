@@ -255,6 +255,11 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     if (!visible) return
     const refresh = () => setTeams(readTeams())
     refresh()
+    const findChats = () => {
+      showDrawer(true)
+      showSearch(true)
+    }
+    window.addEventListener('automnia:find-chats', findChats)
     const shortcuts = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || !(event.ctrlKey || event.metaKey) || !event.shiftKey || event.key.toLowerCase() !== 'f') return
       const modal = document.querySelector('[aria-modal="true"]')
@@ -271,6 +276,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     window.addEventListener('keydown', shortcuts, true)
     const stop = watchTeams(refresh)
     return () => {
+      window.removeEventListener('automnia:find-chats', findChats)
       window.removeEventListener('keydown', shortcuts, true)
       stop()
     }
@@ -295,15 +301,15 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
           if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen, #agent-chat-history-search-trigger')) showDrawer(false)
         }} role="group" aria-label="Conversation actions">
         {actions}
-        {fullscreen}
-      </div>
-      <div className="au-history-filters">
-        <div className="au-filter-summary">
         <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={finding}
           onClick={() => { search(''); showSearch(!finding) }}>
           {finding ? <XIcon size={16}/> : <ListMagnifyingGlassIcon size={16}/>}
         </button>
+        {fullscreen}
+      </div>
+      <div className="au-history-filters">
+        <div className="au-filter-summary">
           <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
           {filter !== 'recent' && <button type="button" aria-label="Clear history filter" title="Clear history filter"
             onClick={() => setFilter('recent')}><XIcon size={13}/></button>}

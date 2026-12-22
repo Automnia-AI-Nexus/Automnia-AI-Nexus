@@ -71,7 +71,7 @@ test('turn preparation reuses the defaults config snapshot and reports redacted 
 
   assert.strictEqual(sandboxConfig, preparedConfig)
   assert.equal(configReads, 0, 'normal turns should not read OpenClaw config again after defaults preparation')
-  const completed = progress.find((entry) => entry.text === 'Gateway runtime configuration is ready.')
+  const completed = progress.find((entry) => entry.configTimingsMs !== undefined)
   assert.deepEqual(completed?.configTimingsMs, {
     defaults: 5,
     configRead: 0,

@@ -585,8 +585,10 @@ function pluginRawFromExternalCatalogEntry(entry: Record<string, unknown>, hostV
   const install = isLooseRecord(openclaw.install) ? openclaw.install : {}
   const contracts = isLooseRecord(openclaw.contracts) ? openclaw.contracts : null
   const packageName = stringField(entry, ['name'])
-  const npmSpec = stringField(install, ['npmSpec'])
-  const clawhubSpec = stringField(install, ['clawhubSpec'])
+  const npm = stringField(install, ['npmSpec'])
+  const hub = stringField(install, ['clawhubSpec'])
+  const npmSpec = npm && !/^npm:/i.test(npm) ? 'npm:' + npm : npm
+  const clawhubSpec = hub && !/^clawhub:/i.test(hub) ? 'clawhub:' + hub : hub
   const requestedChoice = stringField(install, ['defaultChoice']).toLowerCase()
   const installChoice: 'npm' | 'clawhub' = requestedChoice === 'clawhub'
     ? (clawhubSpec ? 'clawhub' : 'npm')

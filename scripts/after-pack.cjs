@@ -225,7 +225,7 @@ function copyBundledNodeToolchain(root, resourcesDir, layout) {
     throw new Error(`[afterPack] Missing bundled Node/npm toolchain at ${source}; run npm run prepare:runtime-bundles first.`)
   }
 
-  const version = (process.env.AUTOMNIA_BUNDLED_NODE_VERSION || 'v24.22.1').trim().replace(/^node-/, '')
+  const version = (process.env.AUTOMNIA_BUNDLED_NODE_VERSION || 'v24.24.0').trim().replace(/^node-/, '')
   if (!/^v\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid bundled Node version')
   const name = 'node-' + version + '-' + layout.nodeSuffix
   const dir = path.join(target, name)

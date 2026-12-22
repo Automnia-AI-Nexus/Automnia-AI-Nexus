@@ -65,7 +65,7 @@ export type OpenClawOptimizationScorecard = {
 }
 
 const OPENCLAW_OPTIMIZATION_GUIDE = 'docs/OPENCLAW_2026_11_6_ADOPTION.md'
-const OPENCLAW_TARGET_VERSION = '2026.11.6'
+const OPENCLAW_TARGET_VERSION = '2026.12.17'
 
 export const OPENCLAW_OPTIMIZATION_CATEGORIES: OpenClawOptimizationSourceCategory[] = [
   {
@@ -943,7 +943,7 @@ export function buildOpenClawOptimizationScorecard(): OpenClawOptimizationScorec
     source: {
       guide: OPENCLAW_OPTIMIZATION_GUIDE,
       targetOpenClawVersion: OPENCLAW_TARGET_VERSION,
-      note: 'OpenClaw 2026.11.6 release audit; the existing scorecard carries forward the previous adoption baseline.',
+      note: 'OpenClaw 2026.12.17 release audit; the existing scorecard carries forward the previous adoption baseline.',
     },
     itemCount: items.length,
     implemented,

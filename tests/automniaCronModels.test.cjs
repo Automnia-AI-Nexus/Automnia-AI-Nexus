@@ -70,7 +70,7 @@ test('pinned OpenClaw advances to configured Swift on billing, quota and authent
   const input = fixture(t)
   const file = path.join(dist, runner)
   const source = fs.readFileSync(file, 'utf8')
-  const [, alias, modulePath] = source.match(/(\w+) as FailoverError \} from "([^"]+)"/)
+  const [, alias, modulePath] = source.match(/(\w+) as FailoverError\b[^}]*\}\s*from\s*"([^"]+)"/)
   const { t: runWithModelFallback } = await import(pathToFileURL(file).href)
   const FailoverError = (await import(pathToFileURL(path.resolve(dist, modulePath)).href))[alias]
   for (const reason of ['billing', 'rate_limit', 'auth', 'auth_permanent', 'session_expired']) {

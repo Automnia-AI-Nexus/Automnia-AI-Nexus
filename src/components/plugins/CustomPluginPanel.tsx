@@ -31,7 +31,7 @@ export function CustomPluginPanel({ installed, busy, onBusy }: {
     setError('')
     onBusy(true)
     try {
-      installed(await installOpenClawPlugin({ custom: true, trusted, spec, pin: !local, enable: false, restart: false }))
+      installed(await installOpenClawPlugin({ custom: true, trusted, spec, pin: source === 'npm', enable: false, restart: false }))
     } catch (error) { setError(pluginRequestError(error)) }
     finally { onBusy(false) }
   }
@@ -55,7 +55,7 @@ export function CustomPluginPanel({ installed, busy, onBusy }: {
       <p>Plugins can run code with your account permissions during installation. {local ? 'Review the files first.' : 'Version handling is automatic for the selected source.'} New plugins are installed without requesting activation. Previously enabled plugins stay enabled.</p>
       {valid && <code>{spec}</code>}
       <label className="au-connect-check"><input type="checkbox" checked={trusted} disabled={!valid || busy}
-        onChange={event => setTrusted(event.target.checked)}/>I reviewed this source and trust its code.</label>
+        onChange={event => setTrusted(event.target.checked)}/>I reviewed this source and trust its code.{source !== 'clawhub' && ' Allow replacement of an existing copy.'}</label>
       {error && <p role="alert">{error}</p>}
       <div className="au-connect-actions"><Button size="compact" variant="primary" loading={busy}
         disabled={!trusted || !valid || busy} onClick={install}>{busy ? 'Installing…' : 'Install plugin'}</Button></div>

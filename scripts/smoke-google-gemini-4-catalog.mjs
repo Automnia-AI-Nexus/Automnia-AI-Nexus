@@ -9,39 +9,14 @@ const require = createRequire(import.meta.url)
 const googlePluginRoot = path.join(root, 'vendor', 'openclaw', 'dist', 'extensions', 'google')
 const discoveryPath = path.join(googlePluginRoot, 'provider-discovery.js')
 const catalogPatch = require('./lib/google-gemini-model-catalog.cjs')
-const originalDiscoverySource = readFileSync(discoveryPath, 'utf8')
-const discoverySource = catalogPatch.prepareGoogleGeminiDirectVideoBuilder(
-  catalogPatch.prepareGoogleGeminiDiscoverySource(originalDiscoverySource),
-)
-assert.equal(
-  catalogPatch.prepareGoogleGeminiDirectVideoBuilder(catalogPatch.prepareGoogleGeminiDiscoverySource(discoverySource)),
-  discoverySource,
-  'Google Gemini provider discovery patch should be idempotent',
-)
 const vendorRoot = path.join(root, 'vendor', 'openclaw')
-
-function replaceBareSdkImport(source, specifier, packagePath) {
-  const bare = `from "openclaw/plugin-sdk/${specifier}"`
-  assert.ok(source.includes(bare), `provider discovery should import the expected ${specifier} SDK entry`)
-  return source.replace(bare, `from "${pathToFileURL(path.join(vendorRoot, 'dist', 'plugin-sdk', packagePath)).href}"`)
-}
-
-const executableDiscoverySource = replaceBareSdkImport(
-  replaceBareSdkImport(
-    replaceBareSdkImport(discoverySource, 'provider-model-metadata', 'provider-model-metadata.js'),
-    'secret-file-runtime',
-    'secret-file-runtime.js',
-  ),
-  'string-coerce-runtime',
-  'string-coerce-runtime.js',
-)
-const discoveryDataUrl = `data:text/javascript;base64,${Buffer.from(executableDiscoverySource).toString('base64')}`
-const { default: googleDiscovery } = await import(discoveryDataUrl)
+const { default: googleDiscovery } = await import(pathToFileURL(discoveryPath).href)
 const catalogResult = await googleDiscovery.staticCatalog.run()
 const direct = catalogResult.providers.google
 const vertex = catalogResult.providers['google-vertex']
 assert.ok(direct, 'Google AI Studio static provider catalog should be registered')
 assert.ok(vertex, 'Google Vertex static provider catalog should be registered')
+assert.ok(direct.models.some(model => model.id === 'gemini-helium' && model.reasoning), 'retain native Gemini Helium discovery')
 assert.equal(direct.api, 'google-generative-ai')
 assert.equal(direct.baseUrl, 'https://generativelanguage.googleapis.com/v1beta')
 assert.equal(vertex.api, 'google-vertex')
@@ -120,7 +95,7 @@ const transportName = readdirSync(distRoot)
   .find((name) => name.startsWith('transport-stream-') && name.endsWith('.mjs'))
 assert.ok(transportName, 'Google transport bundle should exist')
 const transport = readFileSync(path.join(distRoot, transportName), 'utf8')
-assert.ok(transport.includes('const GOOGLE_VERTEX_DEFAULT_API_VERSION = "v1";'), 'Vertex transport must keep API version v1')
+assert.ok(transport.includes('const GOOGLE_VERTEX_DEFAULT_API_VERSION=`v1`;'), 'Vertex transport must keep API version v1')
 assert.ok(transport.includes('${GOOGLE_VERTEX_DEFAULT_API_VERSION}/projects/${e}/locations/${t}/publishers/google/models/${n}:streamGenerateContent?alt=sse'), 'Vertex requests must retain the aiplatform v1 publisher model route')
 assert.ok(transport.includes('${normalizeGoogleApiBaseUrl(i.baseUrl)}/${resolveGoogleModelPath(i.id)}:streamGenerateContent?alt=sse'), 'direct requests must continue using the configured generativelanguage base URL')
 

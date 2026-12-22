@@ -137,7 +137,7 @@ test('server replaces Telegram allowFrom when access policy changes and removes 
 test('switching away from public Telegram DMs closes access in the pinned OpenClaw authorization helper', async () => {
   const open = buildTelegramSettingsConfigPayload({ dmPolicy: 'open', allowFrom: '123456789' }, ['dmPolicy'])
   const pairing = buildTelegramSettingsConfigPayload({ dmPolicy: 'pairing', allowFrom: '*, 123456789' }, ['dmPolicy', 'allowFrom'])
-  const openClawAllowFrom = await import('../vendor/openclaw/dist/allow-from-BGE4RL6B.mjs') as {
+  const openClawAllowFrom = await import('../vendor/openclaw/dist/allow-from-CXvR6qeQ.mjs') as {
     i: (input: { dmPolicy: string; allowFrom: string[]; storeAllowFrom: string[] }) => string[]
     r: (state: { entries: string[]; hasWildcard: boolean; hasEntries: boolean }, senderId: string | null, fallback: boolean) => boolean
   }

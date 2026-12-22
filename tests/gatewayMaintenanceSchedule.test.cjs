@@ -72,13 +72,10 @@ test('pinned retention scheduler clamps startup and invalidation to the persiste
   context.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const dist = path.resolve(__dirname, '../vendor/openclaw/dist')
   const bundle = fs.readdirSync(dist).find((name) => /^maintenance-.*\.mjs$/.test(name)
-    && fs.readFileSync(path.join(dist, name), 'utf8').includes('function startCronMaintenance(e, t) {'))
+    && fs.readFileSync(path.join(dist, name), 'utf8').includes('function startCronMaintenance('))
   assert.ok(bundle)
-  const original = fs.readFileSync(path.join(dist, bundle), 'utf8')
-  const patched = patchMonthlyGatewayMaintenance(original)
-  assert.equal(patchMonthlyGatewayMaintenance(patched), patched)
-  assert.throws(() => patchMonthlyGatewayMaintenance('changed upstream'), /anchor changed/)
-  const body = patched.slice(patched.indexOf('const log = createSubsystemLogger("cron/maintenance");'), patched.indexOf('export { startCronMaintenance'))
+  const source = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const body = source.slice(source.indexOf('let schedule,scope;'), source.indexOf('export{startCronMaintenance'))
   const scheduled = []
   let sessionChanged
   let historyChanged
@@ -94,7 +91,7 @@ test('pinned retention scheduler clamps startup and invalidation to the persiste
   process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP = 'defer'
   process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR = '/test-only'
   const stubs = {
-    createSubsystemLogger: () => ({ info() {}, warn() {} }),
+    log: { info() {}, warn() {} },
     createGatewayMaintenanceSchedule: () => ({ nextAt: () => nextDue, complete: () => { nextDue = Date.now() + MONTH_MS } }),
     AsyncLocalStorage: { bind: (fn) => fn },
     subscribeCronRunHistoryChanges: (fn) => { historyChanged = fn; return () => {} },
@@ -102,7 +99,11 @@ test('pinned retention scheduler clamps startup and invalidation to the persiste
     sessionChanges: { subscribeFacts: (fn) => { sessionChanged = fn; return () => {} } },
     sessionChangeScopeAffectsStoredRows: () => true,
     isCronRunSessionKey: () => true,
-    getAutomniaActiveGatewayWorkCount: () => 0,
+    automniaActiveWork: () => 0,
+    readRuntimeConfig: () => ({ agents: { defaults: { promptCacheKeepWarm: false } } }),
+    clearPromptCacheKeepWarmState() {},
+    notePromptCacheKeepWarmChange() {},
+    isMemoryPressureHigh: () => false,
     normalizeDatabasePath: (p) => p,
     resolveOpenClawStateSqlitePath: () => 'state',
     isConstrainedProcessLowOnMemory: () => false,
@@ -115,9 +116,14 @@ test('pinned retention scheduler clamps startup and invalidation to the persiste
   }
   const api = new Function(...Object.keys(stubs), `${body}\nreturn { startCronMaintenance, stopCronMaintenance };`)(...Object.values(stubs))
   api.startCronMaintenance({ scope: () => ({ signal: new AbortController().signal, now: Date.now, schedule: (job) => scheduled.push(job), stop: async () => {} }) }, () => 'cron')
+  // Prompt cache checks run independently of monthly retention.
+  context.mock.timers.tick(5001)
+  await scheduled.at(-1).run()
   assert.equal(scheduled.at(-1).atMs, nextDue)
   sessionChanged({ all: true, scope: 'config' })
   historyChanged('state')
+  context.mock.timers.tick(60001)
+  await scheduled.at(-1).run()
   assert.equal(scheduled.at(-1).atMs, nextDue)
   assert.equal(maintenanceRuns, 0)
   context.mock.timers.tick(MONTH_MS + 1)

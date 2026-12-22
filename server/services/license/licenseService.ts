@@ -366,11 +366,18 @@ export function createLicenseService(options: LicenseServiceOptions) {
   const apiBaseUrl = licenseApiBaseUrl(options.apiUrl)
   const request = options.fetch || globalThis.fetch
   const now = () => (options.now ? options.now() : new Date()).toISOString()
+  const allocationKey = 'license:usage-allocation'
+  const account = (email: unknown) => typeof email === 'string' ? email.trim().toLowerCase() : ''
+  const savedAllocation = (email: unknown) => {
+    const saved = options.read<{ email: string; baseline: number; balance?: number; billingUnitVersion?: number }>(allocationKey)
+    return saved?.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && account(email) &&
+      account(saved.email) === account(email) && validCreditBalance(saved.baseline) ? saved : null
+  }
   const current = () => {
     const record = storedLicense(options.read<StoredLicense>(stateKey))
-    const allocation = options.read<{ email: string; activatedAt: string | null; baseline: number; billingUnitVersion?: number }>('license:usage-allocation')
-    if (record && allocation && allocation.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && allocation.email === record.email && allocation.activatedAt === record.activatedAt && validCreditBalance(allocation.baseline)) {
-      record.creditUsageBaseline = allocation.baseline
+    const saved = savedAllocation(record?.email)
+    if (record?.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && saved) {
+      record.creditUsageBaseline = Math.max(record.creditUsageBaseline ?? 0, usageBaseline(record.creditBalance, saved.balance, saved.baseline) ?? 0)
     }
     return record
   }
@@ -379,10 +386,17 @@ export function createLicenseService(options: LicenseServiceOptions) {
     if (!options.write(stateKey, record)) {
       throw new LicenseServiceError('license_service_unavailable', errorMessage)
     }
+    if (record.email && record.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && validCreditBalance(record.creditUsageBaseline)) {
+      options.write(allocationKey, { email: account(record.email), billingUnitVersion: record.billingUnitVersion,
+        balance: record.creditBalance, baseline: record.creditUsageBaseline })
+    }
     return publicStatus(record)
   }
 
   const activeRecordFromPayload = (payload: Record<string, unknown>, fallback: StoredLicense): StoredLicense => {
+    const saved = savedAllocation(payload.email ?? fallback.email)
+    const previous = fallback.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && account(payload.email ?? fallback.email) === account(fallback.email)
+      ? fallback : null
     const reportedCreditBalance = validCreditBalance(payload.creditBalance) ? payload.creditBalance : fallback.creditBalance
     const billingUnitVersion = Number(payload.billingUnitVersion) === AUTOMNIA_BILLING_UNIT_VERSION
       ? AUTOMNIA_BILLING_UNIT_VERSION
@@ -432,7 +446,9 @@ export function createLicenseService(options: LicenseServiceOptions) {
       preferredProviderModel: preferredProviderModel(fallback.preferredProviderModel) || preferredProviderModel(payload.preferredProviderModel),
       creditBalance: reportedCreditBalance,
       creditUsageBaseline: billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION
-        ? usageBaseline(reportedCreditBalance, fallback.creditBalance, fallback.creditUsageBaseline)
+        ? Number(payload.billingUnitVersion) === AUTOMNIA_BILLING_UNIT_VERSION && validCreditBalance(payload.creditUsageBaseline)
+          ? Math.max(reportedCreditBalance ?? 0, payload.creditUsageBaseline)
+          : usageBaseline(reportedCreditBalance, previous?.creditBalance ?? saved?.balance, previous?.creditUsageBaseline ?? saved?.baseline)
         : null,
       ...(billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION
         ? { billingUnitVersion, tokensPerCredit: AUTOMNIA_TOKENS_PER_CREDIT }
@@ -575,7 +591,8 @@ export function createLicenseService(options: LicenseServiceOptions) {
     // Cloud Run account authentication returns the license key only to this
     // loopback service. It is never included in the renderer-facing status.
     adoptRemoteAccount: (payload: Record<string, unknown>, licenseKey: string): LicenseStatus => {
-      const existing = current()
+      const prior = current()
+      const existing = account(payload.email) && account(payload.email) !== account(prior?.email) ? null : prior
       // Account authentication returns the canonical key as a separate
       // loopback-only value. Feed it through the same reconciliation path as
       // /api/license/activate so Google sign-in cannot leave a replaced local
@@ -595,7 +612,9 @@ export function createLicenseService(options: LicenseServiceOptions) {
           permanentAccess: existing?.permanentAccess || false,
           subscriptionStatus: existing?.subscriptionStatus || null,
           usagePriority: existing?.usagePriority || null,
-          creditBalance: existing?.creditBalance || null,
+          creditBalance: existing?.creditBalance ?? null,
+          creditUsageBaseline: existing?.creditUsageBaseline,
+          billingUnitVersion: existing?.billingUnitVersion,
           creditBalanceUpdatedAt: existing?.creditBalanceUpdatedAt || null,
           activatedAt: existing?.activatedAt || null,
           verifiedAt: existing?.verifiedAt || null,
@@ -614,7 +633,8 @@ export function createLicenseService(options: LicenseServiceOptions) {
         creditBalance,
         billingUnitVersion: AUTOMNIA_BILLING_UNIT_VERSION,
         tokensPerCredit: AUTOMNIA_TOKENS_PER_CREDIT,
-        creditUsageBaseline: usageBaseline(creditBalance, record.creditBalance, record.creditUsageBaseline),
+        creditUsageBaseline: record.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION
+          ? usageBaseline(creditBalance, record.creditBalance, record.creditUsageBaseline) : creditBalance,
         creditBalanceUpdatedAt: now(),
         verifiedAt: now(),
       }, 'The provider charged this request, but the local credit balance could not be saved. Refresh Account & License to reconcile it.')

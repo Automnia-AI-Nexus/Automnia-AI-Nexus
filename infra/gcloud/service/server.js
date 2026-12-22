@@ -178,10 +178,47 @@ function tokenBalanceForSource(source) {
   return safeNonNegativeInteger(source?.creditBalance);
 }
 
+function allocationTokens(source) {
+  return Math.max(tokenBalanceForSource(source), safeNonNegativeInteger(source?.allocationTokens), safeNonNegativeInteger(source?.initialTokens));
+}
+
+// Reconstruct older allocations once, outside the relay path. Never write
+// balances here. A simultaneous grant or debit will retry the transaction.
+async function reconcileAllocations(record) {
+  if (useInMemoryStorage) return;
+  await Promise.all(creditSourcesFor(record).map(async source => {
+    if (source.allocationReconciled || !source.orderId) return;
+    const ref = source._ref || licenses.doc(source.orderId);
+    try {
+      source.allocationTokens = await firestore.runTransaction(async tx => {
+        const snapshot = await tx.get(ref);
+        if (!snapshot.exists) return allocationTokens(source);
+        const current = snapshot.data();
+        if (current.allocationReconciled) return allocationTokens(current);
+        const grants = new Map();
+        for (const collection of [shopifyWebhookEvents, creditTopups]) {
+          const events = await tx.get(collection.where('licenseOrderId', '==', source.orderId).select('orderId', 'tokensGranted'));
+          for (const doc of events.docs) {
+            const grant = doc.data();
+            if (grant.tokensGranted != null) grants.set(grant.orderId || doc.id, safeNonNegativeInteger(grant.tokensGranted));
+          }
+        }
+        const total = Math.max(allocationTokens(current), [...grants.values()].reduce((sum, n) => sum + n, 0));
+        tx.update(ref, { allocationTokens: total, allocationReconciled: true });
+        return total;
+      });
+    } catch {
+      console.warn('Credit allocation history unavailable, retrying on next verification');
+    }
+  }));
+}
+
 function materializeTokenBalance(source, tokenBalance) {
   const safeTokens = safeNonNegativeInteger(tokenBalance);
   return {
     tokenBalance: safeTokens,
+    allocationTokens: allocationTokens(source) + Math.max(0, safeTokens - tokenBalanceForSource(source)),
+    ...(!source ? { allocationReconciled: true } : {}),
     // Keep this field as a readable Firestore projection for older operators
     // and migration tools. Customer/API responses use publicLicense().
     creditBalance: tokensToCredits(safeTokens),
@@ -886,6 +923,7 @@ function publicLicense(record) {
     accessType: recordHasPermanentAccess(record) ? 'permanent' : 'subscription',
     usagePriority: effectiveUsagePriority(record),
     creditBalance: pooledCreditBalance(record),
+    creditUsageBaseline: tokensToCredits(creditSourcesFor(record).reduce((sum, source) => sum + allocationTokens(source), 0)),
     billingUnitVersion: 2,
     tokensPerCredit: TOKENS_PER_CREDIT,
     status: record.status,
@@ -2249,6 +2287,7 @@ app.post('/api/activate', requireWritesEnabled, async (req, res) => {
     const activated = await activateLicense(record, deviceId, licenseKey);
     if (!activated) return res.status(404).json({ ok: false, error: 'No active paid license found matching this email and key.' });
     console.log(JSON.stringify({ event: 'license_activated', orderId: activated.orderId, tier: activated.tier, mode: activated.mode, activatedAt: activated.activatedAt }));
+    await reconcileAllocations(activated);
     // The local control plane may have presented a legacy key. Return the
     // account's canonical key so the desktop replaces that old local pointer
     // after the highest-tier entitlement is resolved.
@@ -2412,6 +2451,7 @@ async function verifyLicenseRequest(emailValue, licenseKeyValue, res) {
   try {
     const record = await findLicense(email, licenseKey);
     if (!record) return res.status(404).json({ ok: false, active: false, error: 'License record not found.' });
+    await reconcileAllocations(record);
     return res.status(200).json({ ok: true, active: true, ...publicLicense(record) });
   } catch (error) {
     console.error('License verification storage error:', error);

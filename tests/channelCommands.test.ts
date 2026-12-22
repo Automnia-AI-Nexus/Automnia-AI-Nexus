@@ -1,35 +1,26 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { buildOpenClawPreferencesPatch, readOpenClawPreferences } from '../server/services/agents/openClawPreferences'
 
-const { ensureElevateAlias } = createRequire(import.meta.url)('../scripts/lib/openclaw-elevate-alias.cjs')
 const dist = resolve('vendor/openclaw/dist')
 const bundle = (prefix: string) => readdirSync(dist).find(name => name.startsWith(prefix) && name.endsWith('.mjs'))!
-test('the packaged command registry and directive parser both support /elevate', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'automnia-alias-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const name of readdirSync(dist)) {
-    if (/^(commands-registry\.data-|get-reply-|progress-draft-preview-).*\.mjs$/.test(name)) copyFileSync(join(dist, name), join(dir, name))
-  }
-  ensureElevateAlias(dir)
-  ensureElevateAlias(dir)
-  const sources = readdirSync(dir).map(name => readFileSync(join(dir, name), 'utf8')).join('\n')
-  assert.equal(sources.split('textAliases: ["/elevated", "/elev", "/elevate"]').length, 2)
-  const native = sources.match(/function resolveTelegramNativeCommandBody[\s\S]*?\n\}/)?.[0]
+test('the packaged command registry and directive parser both support /elevate', () => {
+  const sources = ['commands-registry.data-', 'progress-draft-preview-', 'reply-source-binding-']
+    .map(prefix => readFileSync(join(dist, bundle(prefix)), 'utf8')).join('\n')
+  assert.equal(sources.split('textAliases:[`/elevated`,`/elev`,`/elevate`]').length, 2)
+  const native = sources.match(/function resolveTelegramNativeCommandBody[\s\S]*?\}(?=function |const |\/\/!|\n)/)?.[0]
   assert.ok(native)
   const telegramBody = new Function(native + '\nreturn resolveTelegramNativeCommandBody;')()
-  const msg = { text: '/elevate@AutomniaBot ask', entities: [{ type: 'bot_command', offset: 0, length: '/elevate@AutomniaBot'.length }] }
+  const msg = { chat: { type: 'private' }, text: '/elevate@AutomniaBot ask', entities: [{ type: 'bot_command', offset: 0, length: '/elevate@AutomniaBot'.length }] }
   const nativeCommandNames = new Map([['elevated', 'elevated']])
   assert.equal(telegramBody({ msg, botUsername: 'AutomniaBot', nativeCommandNames }), '/elevated ask')
   assert.equal(telegramBody({ msg, botUsername: 'OtherBot', nativeCommandNames }), undefined)
   assert.equal(telegramBody({ msg, botUsername: 'AutomniaBot' }), undefined)
-  const parser = sources.match(/function createLevelDirectiveExtractor[\s\S]*?\n\}/)?.[0]
-  const assignment = sources.match(/const extractElevatedDirective = [^;]+;/)?.[0]
+  const parser = sources.match(/function createLevelDirectiveExtractor[\s\S]*?\}(?=const extractThinkDirective)/)?.[0]
+  const assignment = sources.match(/const extractElevatedDirective=[^;]+;/)?.[0]
   assert.ok(parser && assignment)
   const extract = new Function('escapeRegExp', 'normalizeElevatedLevel', 'skipDirectiveArgPrefix', 'removeDirectiveSpan',
     parser + '\n' + assignment + '\nreturn extractElevatedDirective;')(

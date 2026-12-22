@@ -27,6 +27,10 @@ const END_REPLACEMENT = [
 ].join('\n')
 
 function patchAgentsApiReasoningEvents(source) {
+  if (source.includes('this.reasoningOpen=true;await this.params.onReasoningStream?.({')) {
+    source = source.replace('this.reasoningOpen=true;await this.params.onReasoningStream?.({', START)
+      .replace('await this.params.onReasoningEnd?.();', END)
+  }
   const normalized = source.replaceAll('\r\n', '\n')
   if (normalized.includes(MARKER)) {
     if (!normalized.includes(START_REPLACEMENT) || !normalized.includes(END_REPLACEMENT)) throw new Error('Native reasoning summary patch changed')

@@ -18,7 +18,7 @@ test('native Agents API summary patch is idempotent and refuses unknown source',
 
 test('native projection emits only provider summary text, preserving callbacks, chronology and visibility', async () => {
   const patched = patchAgentsApiReasoningEvents(source)
-  const methods = patched.slice(patched.indexOf('\tasync emitReasoning() {'), patched.indexOf('\trecordTurnUsage('))
+  const methods = patched.slice(patched.indexOf('async emitReasoning(){'), patched.indexOf('recordTurnUsage(e){'))
   const Projection = vm.runInNewContext(`(class { ${methods} })`, { joinTextParts: parts => [...parts.values()].join('') })
   const projection = new Projection()
   const frames = []
