@@ -125,3 +125,38 @@ test('queued editor supports keyboard saving and keeps a copyable draft after di
   fireEvent.click(view.getByRole('button', { name: 'Copy draft' }))
   await waitFor(() => assert.deepEqual(copied, ['Keep after dispatch']))
 })
+
+test('preference pages preserve drafts and expose all fields during search', async context => {
+  context.after(cleanup)
+  const { PreferencePage, PreferencePages } = await import('../src/components/settings/PreferencePages')
+  const pages = (searching: boolean, disabled = false) => React.createElement(PreferencePages, {
+    label: 'Channels', searching, disabled,
+    actions: React.createElement('button', null, 'Apply'),
+    children: [
+      React.createElement(PreferencePage, {
+        key: 'status', label: 'Status', group: 'Connections', independent: true,
+        children: React.createElement('button', null, 'Check connection'),
+      }),
+      React.createElement(PreferencePage, {
+        key: 'groups', label: 'Groups', group: 'Permissions',
+        children: React.createElement('input', { 'aria-label': 'Group IDs' }),
+      }),
+    ],
+  })
+  const view = render(pages(false))
+  const select = view.getByRole('combobox', { name: 'Channels settings' })
+  assert.equal(view.queryByRole('textbox'), null)
+  assert.equal(view.queryByRole('button', { name: 'Apply' }), null)
+  fireEvent.change(select, { target: { value: '1' } })
+  assert.equal(view.queryByRole('button', { name: 'Check connection' }), null)
+  assert.ok(view.getByRole('button', { name: 'Apply' }))
+  fireEvent.change(view.getByRole('textbox'), { target: { value: '123' } })
+  fireEvent.change(select, { target: { value: '0' } })
+  view.rerender(pages(true, true))
+  assert.ok(view.getByRole('button', { name: 'Check connection' }).matches(':enabled'))
+  assert.ok(view.getByRole('textbox').matches(':disabled'))
+  assert.equal(view.queryByRole('combobox'), null)
+  view.rerender(pages(false))
+  fireEvent.change(view.getByRole('combobox'), { target: { value: '1' } })
+  assert.equal((view.getByRole('textbox') as HTMLInputElement).value, '123')
+})

@@ -91,7 +91,7 @@ export function ActivePartyStrip({ toolbar }: ActivePartyStripProps) {
       <p className="sr-only" role="status" aria-live="polite">{partyAnnouncement}</p>
       <div className="active-party-head flex flex-wrap items-center justify-between gap-3 bg-white/[0.02] px-4 py-3">
         <div>
-          <h3 className="text-[13px] font-bold tracking-[-0.01em] text-slate-100">Active Party <span className="active-party-count">{activePartyIds.length} / {PARTY_SLOT_COUNT}</span></h3>
+          <h3 className="text-[13px] font-bold tracking-[-0.01em] text-slate-100">Active Party</h3>
           <p className="mt-0.5 text-[10px] font-medium text-slate-500/80">
             Drag agents to arrange your team
           </p>

@@ -20,7 +20,7 @@ export function WorkspaceProfiles({ onApply }: { onApply: () => void }) {
     setProfiles(next)
     setNotice(result.ok ? message : result.message)
   }
-  return <section className="workspace-profiles" aria-labelledby={titleId}>
+  return <section className="workspace-profiles" data-setting-label="Workspace profiles" data-setting-hint="Save or apply a layout" aria-labelledby={titleId}>
     <h4 id={titleId} className="workspace-profiles__title">Workspace profiles</h4>
     <p className="workspace-profiles__description">Save your appearance, agent list, and chat layout for different kinds of work.</p>
     <form className="workspace-profiles__form" onSubmit={(event) => {

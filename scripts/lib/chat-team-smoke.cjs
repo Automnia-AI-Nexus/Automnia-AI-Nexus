@@ -68,6 +68,8 @@ exports.inspectTeamChat = async ({ run, capture, viewport, wait }) => {
     await wait(650)
     await run(() => document.querySelector('[data-settings-section="agents"]').click())
     await wait(350)
+    await run(() => document.querySelector('#settings-section-agents .pref-pages-nav button:nth-child(2)').click())
+    await wait(200)
     await run(() => {
       const panel = document.querySelector('#settings-section-agents')
       const input = panel.querySelector('input[inputmode="decimal"]')

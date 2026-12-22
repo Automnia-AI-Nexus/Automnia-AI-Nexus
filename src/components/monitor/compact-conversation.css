@@ -28,10 +28,6 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       & i[data-state="offline"] { background: #fa928b; }
     }
   }
-  &:not([data-compact-panel="agents"]) .dy-chat-profiles,
-  &:not([data-compact-panel="agents"]) .dy-command-target-bar:not(:has(.dy-command-busy, .dy-command-target-queue, [data-lane-diagnostic])) {
-    display: none !important;
-  }
   & .dy-command-messages { padding-block: .65rem !important; scrollbar-width: thin; }
   & .dy-command-composer { padding: .34rem 0 max(.6rem, env(safe-area-inset-bottom)) !important; }
   & .dy-command-composer__row { width: min(calc(100% - 2.5rem), 37rem) !important; }
@@ -51,7 +47,7 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     touch-action: none; user-select: none; cursor: pointer; border: none !important;
   }
   &:not([data-compact-panel="tools"]) .dy-command-composer__row {
-    display: grid !important; grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem 2.25rem !important;
+    display: grid !important; grid-template-columns: 2.25rem minmax(0, 1fr) 1.95rem 2.25rem 2.25rem !important;
     grid-template-rows: auto auto !important;
     align-items: center !important; gap: 0 .18rem !important;
     padding: .32rem .38rem !important; border-radius: 1.55rem !important;
@@ -61,18 +57,14 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     & .dy-attachment-tray { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
     & .dy-command-composer__field { grid-area: 2 / 2; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; }
     & .dy-command-composer__tools > button:first-child { grid-area: 2 / 1; }
-    & .dy-command-voice { grid-area: 2 / 3; }
+    & .au-model-actions { grid-area: 2 / 3; }
+    & .dy-command-voice { grid-area: 2 / 4; }
     & :is(.dy-command-voice, .dy-command-composer__tools > button:first-child) {
       height: 2.25rem !important; width: 2.25rem !important; padding: 0 !important;
       & svg { color: var(--text-primary) !important; width: 1.24rem !important; height: 1.24rem !important; }
     }
-    & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 4; }
-    &:has(.dy-command-voice-status) {
-      grid-template-columns: 2.25rem minmax(0, 1fr) auto 2.25rem 2.25rem !important;
-      & .dy-command-voice-status { grid-area: 2 / 3; max-width: 30cqi; }
-      & .dy-command-voice { grid-area: 2 / 4; }
-      & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 5; }
-    }
+    & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 5; }
+    & .dy-command-voice-status { grid-area: 3 / 1 / 4 / -1; justify-self: center; max-width: 100%; }
     & .dy-command-composer__actions > button:not(.dy-command-send, .dy-command-voice, .dy-compact-talk, .dy-chat-composer-hint) {
       grid-column: 1 / -1; justify-self: center; max-width: 100%;
     }

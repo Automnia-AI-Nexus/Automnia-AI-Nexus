@@ -20,11 +20,18 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await wait(250)
   }
   const capture = async name => {
-    await wait(450)
-    await window.webContents.capturePage()
-    window.webContents.invalidate()
-    await wait(450)
-    fs.writeFileSync(path.join(outputDir, 'history-' + name + '.png'), (await window.webContents.capturePage()).toPNG())
+    // Offscreen Chromium can invalidate its current frame during a resize.
+    for (let attempt = 0; ; attempt++) {
+      window.webContents.invalidate()
+      await wait(450)
+      try {
+        const frame = await window.webContents.capturePage()
+        fs.writeFileSync(path.join(outputDir, 'history-' + name + '.png'), frame.toPNG())
+        return
+      } catch (error) {
+        if (attempt >= 2 || !String(error).includes('UnknownVizError')) throw error
+      }
+    }
   }
   const send = async text => {
     await js(`{
@@ -39,11 +46,20 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
   window.webContents.setBackgroundThrottling(false)
   try {
     await click('#nexus-nav-chat')
+    assert.ok(await js("document.querySelector('.dy-chat-profiles').hidden"))
+    await click('.au-recipient-toggle')
+    await js(`{
+      const ids = [...document.querySelectorAll('.dy-chat-profile[data-agent-id]')].slice(0, 3).map(el => el.dataset.agentId)
+      localStorage.setItem('automnia:team-presets:v1', JSON.stringify([{ id: 'review', name: 'Review team', agentIds: ids }]))
+      window.dispatchEvent(new Event('automnia:teams-changed'))
+    }`)
+    await until("!!document.querySelector('.au-history-faces .au-history-face:nth-child(3)')")
+    await js("localStorage.removeItem('automnia:team-presets:v1'); window.dispatchEvent(new Event('automnia:teams-changed'))")
     await click('.dy-chat-profile:not(.dy-chat-profile--party)')
     await js("document.hasFocus = () => false; window.dispatchEvent(new Event('blur'))")
     await send('Please review the launch budget')
     await until("!!document.querySelector('.au-history-group .au-history-unread') && !!document.querySelector('.dy-chat-profile[data-unread=true]')")
-    const modelControlsFit = () => js("(() => { const buttons = [...document.querySelectorAll('.au-model-actions button,.dy-command-composer__actions .dy-command-voice')].map(el => el.getBoundingClientRect()); return buttons.length === 3 && buttons.every((b,i) => b.width > 0 && (!i || b.left >= buttons[i-1].right || b.top >= buttons[i-1].bottom)) })()")
+    const modelControlsFit = () => js("(() => { const buttons = [...document.querySelectorAll('.au-model-actions button,.dy-command-composer__actions .dy-command-voice')].map(el => el.getBoundingClientRect()); return buttons.length === 2 && buttons.every((b,i) => b.width > 0 && (!i || b.left >= buttons[i-1].right || b.top >= buttons[i-1].bottom)) })()")
     assert.ok(await modelControlsFit(), 'model tools and microphone have separate targets')
     assert.equal(await js("getComputedStyle(document.querySelector('.dy-chat-profile[data-unread=true] .dy-chat-profile__avatar'),'::before').animationName"), 'au-unread-breathe')
     await capture('unread')
@@ -121,7 +137,10 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(await js("document.querySelector('.au-history-filters .au-history-view').innerText.trim() === 'Filter'"))
     assert.equal(await js("document.querySelectorAll('.dy-command-console__clear,.au-history-compose,.dy-chat-channels').length"), 0)
     assert.ok(await js("document.querySelector('.au-history-footer button').getBoundingClientRect().top > innerHeight - 80"))
-    assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 2)
+    assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 1)
+    assert.ok(await js("document.querySelector('.au-history-tools button').id === 'agent-chat-history-search-trigger'"))
+    assert.ok(await js("!!document.querySelector('.dy-command-target-bar .au-team-button')"))
+    await click('.au-recipient-toggle')
     assert.equal((await stats()).titles.length, 3)
     const layout = await js(`['.au-history-filters','.au-history-tools','.au-history-tools svg','.dy-chat-profile__avatar','.dy-chat-profiles','.au-history aside'].map(name => {
       const el = document.querySelector(name)
@@ -129,8 +148,8 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       return [name,el.clientWidth,el.clientHeight,css.maxWidth,css.backgroundImage.slice(0,40)]
     })`)
     fs.writeFileSync(path.join(outputDir, 'chat-layout.json'), JSON.stringify(layout))
-    assert.ok(layout[3][1] >= 45 && layout[3][1] <= 48, '48px portraits including borders')
-    assert.ok(layout[4][2] < 72, 'compact rail')
+    assert.ok(layout[3][1] >= 28 && layout[3][1] <= 48, 'compact picker portraits')
+    assert.ok(layout[4][2] > 0 && layout[4][2] <= viewport.height * .75, 'picker opens within the window')
     assert.ok(layout[1][2] < 40, 'one toolbar row')
     assert.ok(layout[2][1] >= 16, 'toolbar icons are legible')
     assert.ok(Math.abs(layout[0][1] - layout[1][1]) < 4, 'filter area aligns with toolbar')
@@ -144,6 +163,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await wait(1000)
     assert.ok(await js(bars + ".every(el => !el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor === 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)')"))
     assert.deepEqual(await js(bars + '.map(el => [el.clientWidth, el.clientHeight])'), sizes)
+    await click('.au-recipient-toggle')
     await capture('library')
     const reload = async () => {
       await window.loadURL(window.webContents.getURL())

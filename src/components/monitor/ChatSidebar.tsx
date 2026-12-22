@@ -137,8 +137,9 @@ function HistoryGroup({ group, active, working, open, onAction }: {
   return <section className="au-history-group">
     <div className="au-history-heading">
       <button type="button" disabled={!!missing.length} onClick={() => open(ids, rows[0])} title={label}>
-        <span className="au-history-faces">
-          {members.slice(0, 2).map(agent => <Portrait key={agent.id} agent={agent}/>)}
+        <span className="au-history-faces" data-stacked={members.length > 3}>
+          {members.slice(0, 6).map(agent => <Portrait key={agent.id} agent={agent}/>)}
+          {members.length > 6 && <span className="au-history-face">+{members.length - 6}</span>}
           {!members.length && <span className="au-history-face" aria-hidden="true">{name[0]}</span>}
         </span>
         <span className="au-history-text">{name}</span>
@@ -295,7 +296,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
       aria-modal={drawer || undefined} tabIndex={-1}>
       <div className="au-history-tools au-chat-actions"
         onClick={event => {
-          if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen')) showDrawer(false)
+          if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen, #agent-chat-history-search-trigger')) showDrawer(false)
         }} role="group" aria-label="Conversation actions">
         {actions}
         <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"

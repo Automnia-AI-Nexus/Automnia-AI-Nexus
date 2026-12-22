@@ -16,6 +16,7 @@ import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { NotificationSettings } from './NotificationSettings'
 import { WorkspaceProfiles } from './WorkspaceProfilesPanel'
+import { PreferencePages, PreferencePage } from './PreferencePages'
 import { SettingsSearchMatches } from './SettingsSearchMatches'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -274,7 +275,7 @@ function SectionHeader({ section }: { section: SettingsSectionId }) {
 
 function SettingsCard({ title, description, className, children }: { title: string; description?: string; className?: string; children: ReactNode }) {
   return (
-    <section className={`dui-settings-card${className ? ` ${className}` : ''}`}>
+    <section data-setting-label={title} data-setting-hint={description} className={`dui-settings-card${className ? ` ${className}` : ''}`}>
       <div className="dui-settings-card__head">
         <div>
           <strong>{title}</strong>
@@ -816,88 +817,109 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderAppearance = () => (
     <div className="dui-settings-section" id="settings-section-appearance">
       <SectionHeader section="appearance" />
-      <SettingsCard title="Colors and layout" description="Choose how Automnia looks.">
-        <Field label="Accent color" hint="Used for selected items, highlights, and status indicators.">
-          <select value={uiSettings.accentMode} onChange={(event) => updateUiSetting('accentMode', event.target.value as UiAccentMode, 'Accent color')}>
-            <option value="reference">Cyan</option><option value="no-blue">Graphite</option><option value="ember">Amber</option><option value="green">Green</option>
-          </select>
-        </Field>
-        <Field label="Input style" hint="Changes the appearance of text fields, search boxes, and menus.">
-          <select value={uiSettings.formChrome} onChange={(event) => updateUiSetting('formChrome', event.target.value as UiFormChrome, 'Input style')}>
-            <option value="graphite">Graphite</option><option value="obsidian">Obsidian</option><option value="warm">Warm black</option>
-          </select>
-        </Field>
-        <SettingGroup label="Spacing" hint="Choose how much room appears between items.">
-          <div data-dui-setting="density">
-            <SegmentedControl value={uiSettings.density} label="Interface spacing" options={[{ id: 'compact', label: 'Compact' }, { id: 'comfortable', label: 'Comfortable' }, { id: 'spacious', label: 'Spacious' }]} onChange={(value: UiDensity) => updateUiSetting('density', value, 'Spacing')} />
-          </div>
-        </SettingGroup>
-      </SettingsCard>
-      <SettingsCard title="Accessibility" description="Make Automnia calmer and easier to read.">
-        <SettingGroup label="Text size" hint="Enlarges labels and copy across every workspace.">
-          <div data-dui-setting="text-size">
-            <SegmentedControl value={uiSettings.textSize} label="Text size" options={[{ id: 'standard', label: 'Standard' }, { id: 'large', label: 'Large' }, { id: 'extra-large', label: 'Extra large' }]} onChange={(value: UiTextSize) => updateUiSetting('textSize', value, 'Text size')} />
-          </div>
-        </SettingGroup>
-        <SettingGroup label="Animation" hint="Choose Reduced to limit movement and transitions.">
-          <div data-dui-setting="motion">
-            <SegmentedControl value={uiSettings.motion} label="Animation preference" options={[{ id: 'standard', label: 'Standard' }, { id: 'reduced', label: 'Reduced' }]} onChange={(value: UiMotion) => updateUiSetting('motion', value, 'Animation preference')} />
-          </div>
-        </SettingGroup>
-        <ToggleField label="High contrast" hint="Makes text, borders, and selected items easier to see." checked={uiSettings.highContrast} onChange={(value) => updateUiSetting('highContrast', value, 'High contrast')} />
-        <ToggleField label="Reduced glow" hint="Limits decorative lighting effects." checked={uiSettings.reducedGlow} onChange={(value) => updateUiSetting('reducedGlow', value, 'Reduced glow')} />
-        <ToggleField label="Selection glow" hint="Adds a subtle highlight to selected controls." checked={uiSettings.controlGlow} disabled={uiSettings.reducedGlow} onChange={(value) => updateUiSetting('controlGlow', value, 'Selection glow')} />
-        <ToggleField label="Neutral scrollbars" hint="Uses neutral gray instead of your accent color." checked={uiSettings.neutralScrollbars} onChange={(value) => updateUiSetting('neutralScrollbars', value, 'Scrollbar style')} />
-        <div className="dui-settings-actions"><button type="button" onClick={resetAppearance}>Restore appearance defaults</button></div>
-      </SettingsCard>
+      <PreferencePages label="Appearance" searching={!!normalizedSearch} actions={
+        <div className="dui-settings-actions">
+          <button type="button" onClick={resetAppearance}>Restore appearance defaults</button>
+        </div>
+      }>
+        <PreferencePage label="Colors & layout">
+          <SettingsCard title="Colors and layout" description="Choose how Automnia looks.">
+            <Field label="Accent color" hint="Used for selected items, highlights, and status indicators.">
+              <select value={uiSettings.accentMode} onChange={(event) => updateUiSetting('accentMode', event.target.value as UiAccentMode, 'Accent color')}>
+                <option value="reference">Cyan</option><option value="no-blue">Graphite</option><option value="ember">Amber</option><option value="green">Green</option>
+              </select>
+            </Field>
+            <Field label="Input style" hint="Changes the appearance of text fields, search boxes, and menus.">
+              <select value={uiSettings.formChrome} onChange={(event) => updateUiSetting('formChrome', event.target.value as UiFormChrome, 'Input style')}>
+                <option value="graphite">Graphite</option><option value="obsidian">Obsidian</option><option value="warm">Warm black</option>
+              </select>
+            </Field>
+            <SettingGroup label="Spacing" hint="Choose how much room appears between items.">
+              <div data-dui-setting="density">
+                <SegmentedControl value={uiSettings.density} label="Interface spacing" options={[{ id: 'compact', label: 'Compact' }, { id: 'comfortable', label: 'Comfortable' }, { id: 'spacious', label: 'Spacious' }]} onChange={(value: UiDensity) => updateUiSetting('density', value, 'Spacing')} />
+              </div>
+            </SettingGroup>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Accessibility">
+          <SettingsCard title="Accessibility" description="Make Automnia calmer and easier to read.">
+            <SettingGroup label="Text size" hint="Enlarges labels and copy across every workspace.">
+              <div data-dui-setting="text-size">
+                <SegmentedControl value={uiSettings.textSize} label="Text size" options={[{ id: 'standard', label: 'Standard' }, { id: 'large', label: 'Large' }, { id: 'extra-large', label: 'Extra large' }]} onChange={(value: UiTextSize) => updateUiSetting('textSize', value, 'Text size')} />
+              </div>
+            </SettingGroup>
+            <SettingGroup label="Animation" hint="Choose Reduced to limit movement and transitions.">
+              <div data-dui-setting="motion">
+                <SegmentedControl value={uiSettings.motion} label="Animation preference" options={[{ id: 'standard', label: 'Standard' }, { id: 'reduced', label: 'Reduced' }]} onChange={(value: UiMotion) => updateUiSetting('motion', value, 'Animation preference')} />
+              </div>
+            </SettingGroup>
+            <ToggleField label="High contrast" hint="Makes text, borders, and selected items easier to see." checked={uiSettings.highContrast} onChange={(value) => updateUiSetting('highContrast', value, 'High contrast')} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Effects">
+          <SettingsCard title="Visual effects">
+            <ToggleField label="Reduced glow" hint="Limits decorative lighting effects." checked={uiSettings.reducedGlow} onChange={(value) => updateUiSetting('reducedGlow', value, 'Reduced glow')} />
+            <ToggleField label="Selection glow" hint="Adds a subtle highlight to selected controls." checked={uiSettings.controlGlow} disabled={uiSettings.reducedGlow} onChange={(value) => updateUiSetting('controlGlow', value, 'Selection glow')} />
+            <ToggleField label="Neutral scrollbars" hint="Uses neutral gray instead of your accent color." checked={uiSettings.neutralScrollbars} onChange={(value) => updateUiSetting('neutralScrollbars', value, 'Scrollbar style')} />
+          </SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
     </div>
   )
 
   const renderWorkspace = () => (
     <div className="dui-settings-section" id="settings-section-workspace">
       <SectionHeader section="workspace" />
-      <WorkspaceProfiles onApply={() => { setUiSettings(readUiSettings()); setRegistryPreferences(readRegistryPreferences()); setConsolePreferences(readConsolePreferences()) }} />
-      <SettingsCard title="Notifications" description="Choose when Automnia should alert you."><NotificationSettings /></SettingsCard>
-      <SettingsCard title="Agent list" description="Choose how your agents are displayed.">
-        <Field label="Default view" hint="Choose a card or list layout. The number visible adjusts to your window.">
-          <select value={registryPreferences.displayMode} onChange={(event) => updateRegistryPreferences({ displayMode: event.target.value as AgentDisplayMode }, 'Agent view')}>
-            {REGISTRY_DISPLAY_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.hint}</option>)}
-          </select>
-        </Field>
-        <ToggleField
-          label="Use rarity colors"
-          hint="Shows each agent's rarity on its border and badge."
-          checked={registryPreferences.rarityColorsEnabled}
-          onChange={(value) => updateRegistryPreferences({
-            rarityColorsEnabled: value,
-            ...(value || registryPreferences.overlayPreset !== 'rarity' ? {} : { overlayPreset: 'original' as AgentOverlayPreset }),
-          }, value ? 'Agent card rarity colors' : 'Shared agent card theme')}
-        />
-        {!registryPreferences.rarityColorsEnabled && (
-          <Field label="Card background" hint="Choose one background style for every agent.">
-            <select
-              value={registryPreferences.overlayPreset}
-              onChange={(event) => updateRegistryPreferences({ overlayPreset: event.target.value as AgentOverlayPreset }, 'Agent card background')}
-            >
-              {REGISTRY_OVERLAY_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label} — {option.hint}</option>)}
-            </select>
-          </Field>
-        )}
-        <Field label="Agent order" hint="Choose which agents appear first.">
-          <select value={registryPreferences.sortKey} onChange={(event) => updateRegistryPreferences({ sortKey: event.target.value as RegistrySortKey }, 'Agent order')}>
-            <option value="party">Team first</option><option value="level">Highest level</option><option value="name">Name A–Z</option><option value="rarity">Rarity</option>
-          </select>
-        </Field>
-        <Field label="Rarity filter" hint="Show every agent or only one rarity.">
-          <select value={registryPreferences.rarityFilter} onChange={(event) => updateRegistryPreferences({ rarityFilter: event.target.value as RegistryPreferences['rarityFilter'] }, 'Rarity filter')}>
-            <option value="all">All</option><option value="legendary">Legendary</option><option value="epic">Epic</option><option value="rare">Rare</option><option value="common">Common</option>
-          </select>
-        </Field>
-      </SettingsCard>
-      <SettingsCard title="Agent Chat" description="Your conversations have their own workspace.">
-        <ToggleField label="Remember unfinished messages" hint="Keeps unsent text when you leave or reopen the app." checked={consolePreferences.rememberDrafts} onChange={(value) => updateConsolePreferences({ rememberDrafts: value }, 'Unfinished messages')} />
-        <div className="dui-settings-actions"><button type="button" onClick={resetWorkspace}>Restore workspace defaults</button><button type="button" onClick={() => setTab('chat')}>Open Agent Chat</button></div>
-      </SettingsCard>
+      <PreferencePages label="Workspace" searching={!!normalizedSearch}>
+        <PreferencePage label="Profiles">
+          <WorkspaceProfiles onApply={() => { setUiSettings(readUiSettings()); setRegistryPreferences(readRegistryPreferences()); setConsolePreferences(readConsolePreferences()) }} />
+        </PreferencePage>
+        <PreferencePage label="Agent list">
+          <SettingsCard title="Agent list" description="Choose how your agents are displayed.">
+            <Field label="Default view" hint="Choose a card or list layout. The number visible adjusts to your window.">
+              <select value={registryPreferences.displayMode} onChange={(event) => updateRegistryPreferences({ displayMode: event.target.value as AgentDisplayMode }, 'Agent view')}>
+                {REGISTRY_DISPLAY_OPTIONS.map((option) => <option key={option.id} value={option.id} title={option.hint}>{option.label}</option>)}
+              </select>
+            </Field>
+            <ToggleField
+              label="Use rarity colors"
+              hint="Shows each agent's rarity on its border and badge."
+              checked={registryPreferences.rarityColorsEnabled}
+              onChange={(value) => updateRegistryPreferences({
+                rarityColorsEnabled: value,
+                ...(value || registryPreferences.overlayPreset !== 'rarity' ? {} : { overlayPreset: 'original' as AgentOverlayPreset }),
+              }, value ? 'Agent card rarity colors' : 'Shared agent card theme')}
+            />
+            {!registryPreferences.rarityColorsEnabled && (
+              <Field label="Card background" hint="Choose one background style for every agent.">
+                <select
+                  value={registryPreferences.overlayPreset}
+                  onChange={(event) => updateRegistryPreferences({ overlayPreset: event.target.value as AgentOverlayPreset }, 'Agent card background')}
+                >
+                  {REGISTRY_OVERLAY_OPTIONS.map((option) => <option key={option.id} value={option.id} title={option.hint}>{option.label}</option>)}
+                </select>
+              </Field>
+            )}
+            <Field label="Agent order" hint="Choose which agents appear first.">
+              <select value={registryPreferences.sortKey} onChange={(event) => updateRegistryPreferences({ sortKey: event.target.value as RegistrySortKey }, 'Agent order')}>
+                <option value="party">Team first</option><option value="level">Highest level</option><option value="name">Name A–Z</option><option value="rarity">Rarity</option>
+              </select>
+            </Field>
+            <Field label="Rarity filter" hint="Show every agent or only one rarity.">
+              <select value={registryPreferences.rarityFilter} onChange={(event) => updateRegistryPreferences({ rarityFilter: event.target.value as RegistryPreferences['rarityFilter'] }, 'Rarity filter')}>
+                <option value="all">All</option><option value="legendary">Legendary</option><option value="epic">Epic</option><option value="rare">Rare</option><option value="common">Common</option>
+              </select>
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Chat & alerts">
+          <SettingsCard title="Agent Chat" description="Your conversations have their own workspace.">
+            <ToggleField label="Remember unfinished messages" hint="Keeps unsent text when you leave or reopen the app." checked={consolePreferences.rememberDrafts} onChange={(value) => updateConsolePreferences({ rememberDrafts: value }, 'Unfinished messages')} />
+            <div className="dui-settings-actions"><button type="button" onClick={resetWorkspace}>Restore workspace defaults</button><button type="button" onClick={() => setTab('chat')}>Open Agent Chat</button></div>
+          </SettingsCard>
+          <SettingsCard title="Notifications" description="Choose when Automnia should alert you."><NotificationSettings /></SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
     </div>
   )
 
@@ -951,54 +973,69 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderVoice = () => (
     <div className="dui-settings-section" id="settings-section-voice">
       <SectionHeader section="voice" />
-      <SettingsCard title="Dictation service" description="Choose private on-device dictation or Google Cloud dictation through Automnia Cloud.">
-        <SettingGroup label="Dictation mode" hint="Your choice is used the next time you select the microphone.">
-          <div className="dui-settings-voice-mode" role="group" aria-label="Voice transcription provider" data-mode={speechSettings.mode}>
-            {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'Automnia Cloud · Google Speech-to-Text' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
-              <button key={option.id} type="button" aria-pressed={speechSettings.mode === option.id} onClick={() => updateSpeechSettings({ mode: option.id }, 'Voice provider')}>
-                <span><strong>{option.label}</strong><small>{option.detail}</small></span>
-              </button>
-            ))}
-          </div>
-        </SettingGroup>
-      </SettingsCard>
-      {speechSettings.mode === 'online' && <SettingsCard title="Google Cloud transcription" description="Uses Google Speech-to-Text Chirp 3 through Automnia Cloud. Audio is sent to Automnia Cloud; usage is billed to its configured Google Cloud project.">
-        <Field label="Processing region" hint="Choose where Google processes your voice recording.">
-          <select value={speechSettings.googleLocation || 'us'} onChange={(event) => updateSpeechSettings({ googleLocation: event.target.value === 'eu' ? 'eu' : 'us' }, 'Speech processing region')}><option value="us">United States</option><option value="eu">European Union</option></select>
-        </Field>
-      </SettingsCard>}
-      <SettingsCard title="Language and vocabulary" description="Help Automnia understand your speech more accurately.">
-        <Field label="Spoken language" hint="Choose a language, or let cloud dictation detect it automatically.">
-          <select value={speechSettings.language || ''} onChange={(event) => updateSpeechSettings({ language: event.target.value }, 'Spoken language')}>
-            <option value="">Default · English locally, automatic in cloud</option>
-            {Object.entries({ en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', it: 'Italian', ht: 'Haitian Creole', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', ar: 'Arabic', hi: 'Hindi', ru: 'Russian', uk: 'Ukrainian' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select>
-        </Field>
-        <Field label="Names and special terms" hint="Add names, products, or uncommon words separated by commas. This is used for cloud dictation.">
-          <textarea rows={3} maxLength={1000} value={speechSettings.vocabulary || ''} onChange={(event) => updateSpeechSettings({ vocabulary: event.target.value }, 'Dictation vocabulary')} placeholder="Automnia, Jean" />
-        </Field>
-      </SettingsCard>
-      <SettingsCard title="Recording" description="Choose when dictation stops and how long it can record.">
-        <ToggleField label="Stop after a pause" hint="Automatically transcribes when speech ends; turn off for manual stop only." checked={speechSettings.autoStop} onChange={(value) => updateSpeechSettings({ autoStop: value }, 'Automatic pause detection')} />
-        <Field label={`Pause sensitivity · ${durationClock(speechSettings.pauseDurationMs)}`} hint="Longer values are better when you pause while thinking.">
-          <input type="range" min={600} max={3000} step={50} value={speechSettings.pauseDurationMs} disabled={!speechSettings.autoStop} onChange={(event) => updateSpeechSettings({ pauseDurationMs: Number(event.target.value) }, 'Pause sensitivity')} />
-        </Field>
-        <Field label="Maximum recording" hint="Recording stops automatically after this amount of time.">
-          <select value={speechSettings.maxRecordingSeconds} onChange={(event) => updateSpeechSettings({ maxRecordingSeconds: Number(event.target.value) }, 'Maximum recording length')}>
-            <option value={30}>½ minute</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
-          </select>
-        </Field>
-      </SettingsCard>
-      <SettingsCard title="Microphone access" description="Control Automnia's microphone use and test your input. Operating-system access is managed in system settings.">
-        <ToggleField label="Allow microphone use in Automnia" hint="When off, active recordings stop and are discarded. New dictation and microphone tests are blocked." checked={speechSettings.microphoneEnabled !== false} onChange={(value) => updateSpeechSettings({ microphoneEnabled: value }, 'Microphone access')} />
-        <MicrophoneSettings settings={speechSettings} onChange={(microphoneDeviceId) => updateSpeechSettings({ microphoneDeviceId }, 'Microphone selection')} />
-      </SettingsCard>
-      <SettingsCard title="Sound quality" description="Improve voice clarity before your speech is transcribed.">
-        <ToggleField label="Noise suppression" hint="Reduces fans, room noise and steady background sound." checked={speechSettings.noiseSuppression} onChange={(value) => updateSpeechSettings({ noiseSuppression: value }, 'Noise suppression')} />
-        <ToggleField label="Echo cancellation" hint="Reduces speaker audio feeding back into the microphone." checked={speechSettings.echoCancellation} onChange={(value) => updateSpeechSettings({ echoCancellation: value }, 'Echo cancellation')} />
-        <ToggleField label="Automatic gain" hint="Raises quiet speech and evens out microphone volume." checked={speechSettings.autoGainControl} onChange={(value) => updateSpeechSettings({ autoGainControl: value }, 'Automatic microphone gain')} />
-        <div className="dui-settings-actions"><button type="button" onClick={resetVoice}>Restore voice defaults</button></div>
-      </SettingsCard>
+      <PreferencePages label="Voice" searching={!!normalizedSearch} actions={
+        <div className="dui-settings-actions">
+          <button type="button" onClick={resetVoice}>Restore voice defaults</button>
+        </div>
+      }>
+        <PreferencePage label="Service">
+          <SettingsCard title="Dictation service" description="Choose private on-device dictation or Google Cloud dictation through Automnia Cloud.">
+            <SettingGroup label="Dictation mode" hint="Your choice is used the next time you select the microphone.">
+              <div className="dui-settings-voice-mode" role="group" aria-label="Voice transcription provider" data-mode={speechSettings.mode}>
+                {([{ id: 'local', label: 'Local', detail: 'On-device · offline after setup' }, { id: 'online', label: 'Cloud', detail: 'Automnia Cloud · Google Speech-to-Text' }] as Array<{ id: SpeechTranscriptionMode; label: string; detail: string }>).map((option) => (
+                  <button key={option.id} type="button" aria-pressed={speechSettings.mode === option.id} onClick={() => updateSpeechSettings({ mode: option.id }, 'Voice provider')}>
+                    <span><strong>{option.label}</strong><small>{option.detail}</small></span>
+                  </button>
+                ))}
+              </div>
+            </SettingGroup>
+          </SettingsCard>
+          {speechSettings.mode === 'online' && <SettingsCard title="Google Cloud transcription" description="Uses Google Speech-to-Text Chirp 3 through Automnia Cloud. Audio is sent to Automnia Cloud; usage is billed to its configured Google Cloud project.">
+            <Field label="Processing region" hint="Choose where Google processes your voice recording.">
+              <select value={speechSettings.googleLocation || 'us'} onChange={(event) => updateSpeechSettings({ googleLocation: event.target.value === 'eu' ? 'eu' : 'us' }, 'Speech processing region')}><option value="us">United States</option><option value="eu">European Union</option></select>
+            </Field>
+          </SettingsCard>}
+        </PreferencePage>
+        <PreferencePage label="Language">
+          <SettingsCard title="Language and vocabulary" description="Help Automnia understand your speech more accurately.">
+            <Field label="Spoken language" hint="Choose a language, or let cloud dictation detect it automatically.">
+              <select value={speechSettings.language || ''} onChange={(event) => updateSpeechSettings({ language: event.target.value }, 'Spoken language')}>
+                <option value="">Default · English locally, automatic in cloud</option>
+                {Object.entries({ en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'Portuguese', it: 'Italian', ht: 'Haitian Creole', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', ar: 'Arabic', hi: 'Hindi', ru: 'Russian', uk: 'Ukrainian' }).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+              </select>
+            </Field>
+            <Field label="Names and special terms" hint="Add names, products, or uncommon words separated by commas. This is used for cloud dictation.">
+              <textarea rows={3} maxLength={1000} value={speechSettings.vocabulary || ''} onChange={(event) => updateSpeechSettings({ vocabulary: event.target.value }, 'Dictation vocabulary')} placeholder="Automnia, Jean" />
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Recording">
+          <SettingsCard title="Recording" description="Choose when dictation stops and how long it can record.">
+            <ToggleField label="Stop after a pause" hint="Automatically transcribes when speech ends; turn off for manual stop only." checked={speechSettings.autoStop} onChange={(value) => updateSpeechSettings({ autoStop: value }, 'Automatic pause detection')} />
+            <Field label={`Pause sensitivity · ${durationClock(speechSettings.pauseDurationMs)}`} hint="Longer values are better when you pause while thinking.">
+              <input type="range" min={600} max={3000} step={50} value={speechSettings.pauseDurationMs} disabled={!speechSettings.autoStop} onChange={(event) => updateSpeechSettings({ pauseDurationMs: Number(event.target.value) }, 'Pause sensitivity')} />
+            </Field>
+            <Field label="Maximum recording" hint="Recording stops automatically after this amount of time.">
+              <select value={speechSettings.maxRecordingSeconds} onChange={(event) => updateSpeechSettings({ maxRecordingSeconds: Number(event.target.value) }, 'Maximum recording length')}>
+                <option value={30}>½ minute</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
+              </select>
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Microphone">
+          <SettingsCard title="Microphone access" description="Control Automnia's microphone use and test your input. Operating-system access is managed in system settings.">
+            <ToggleField label="Allow microphone use in Automnia" hint="When off, active recordings stop and are discarded. New dictation and microphone tests are blocked." checked={speechSettings.microphoneEnabled !== false} onChange={(value) => updateSpeechSettings({ microphoneEnabled: value }, 'Microphone access')} />
+            <MicrophoneSettings settings={speechSettings} onChange={(microphoneDeviceId) => updateSpeechSettings({ microphoneDeviceId }, 'Microphone selection')} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Sound">
+          <SettingsCard title="Sound quality" description="Improve voice clarity before your speech is transcribed.">
+            <ToggleField label="Noise suppression" hint="Reduces fans, room noise and steady background sound." checked={speechSettings.noiseSuppression} onChange={(value) => updateSpeechSettings({ noiseSuppression: value }, 'Noise suppression')} />
+            <ToggleField label="Echo cancellation" hint="Reduces speaker audio feeding back into the microphone." checked={speechSettings.echoCancellation} onChange={(value) => updateSpeechSettings({ echoCancellation: value }, 'Echo cancellation')} />
+            <ToggleField label="Automatic gain" hint="Raises quiet speech and evens out microphone volume." checked={speechSettings.autoGainControl} onChange={(value) => updateSpeechSettings({ autoGainControl: value }, 'Automatic microphone gain')} />
+          </SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
     </div>
   )
 
@@ -1007,24 +1044,38 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     return (
       <div className="dui-settings-section" id="settings-section-missions">
         <SectionHeader section="missions" />
-        <SettingsCard title="Mission defaults" description="Set the starting choices for new missions.">
-          <Field label="Mission title"><input value={missionDraft.title} onChange={(event) => updateMissionDraft({ title: event.target.value })} /></Field>
-          <Field label="Default objective" hint="Use a concrete instruction that can be verified."><textarea rows={4} value={missionDraft.description} onChange={(event) => updateMissionDraft({ description: event.target.value })} /></Field>
-          <Field label="Mission type"><select value={missionDraft.missionType} onChange={(event) => updateMissionDraft({ missionType: event.target.value as CapabilityKey })}>{MISSION_TYPES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
-          <Field label="Collaboration"><select value={missionDraft.collaborationMode} onChange={(event) => updateMissionDraft({ collaborationMode: event.target.value as CollaborationMode })}>{COLLABORATION_MODES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
-          <Field label="Duration mode"><select value={missionDraft.durationMode} onChange={(event) => updateMissionDraft({ durationMode: event.target.value as DurationMode })}><option value="instant">Instant</option><option value="timed">Timed</option><option value="continuous">Continuous</option><option value="indefinite">Indefinite</option></select></Field>
-          <Field label="Duration amount" hint="Used for timed missions."><div className="dui-settings-inline"><input type="number" min={1} disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationValue} onChange={(event) => updateMissionDraft({ durationValue: Number(event.target.value) })} /><select disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationUnit} onChange={(event) => updateMissionDraft({ durationUnit: event.target.value as DurationUnit })}><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option></select></div></Field>
-          <Field label={`Complexity · ${missionDraft.complexity}%`}><input type="range" min={1} max={100} value={missionDraft.complexity} onChange={(event) => updateMissionDraft({ complexity: Number(event.target.value) })} /></Field>
-          <Field label={`Risk tolerance · ${missionDraft.riskTolerance}%`}><input type="range" min={1} max={100} value={missionDraft.riskTolerance} onChange={(event) => updateMissionDraft({ riskTolerance: Number(event.target.value) })} /></Field>
-        </SettingsCard>
-        <SettingsCard title="Completion checks" description="Choose what must be confirmed before a mission is complete.">
-          <div className="dui-settings-checklist">
-            {requirements.map((requirement) => (
-              <ToggleField key={requirement.kind} label={requirement.label} checked={requirement.required} onChange={(required) => updateMissionDraft({ requiredEvidence: requirements.map((entry) => entry.kind === requirement.kind ? { ...entry, required } : entry) })} />
-            ))}
-          </div>
-          <div className="dui-settings-actions"><button type="button" onClick={resetMission}>Restore mission defaults</button><button type="button" onClick={() => setTab('missions')}>Open Missions</button></div>
-        </SettingsCard>
+        <PreferencePages label="Mission" searching={!!normalizedSearch} actions={
+        <div className="dui-settings-actions">
+          <button type="button" onClick={resetMission}>Restore mission defaults</button>
+          <button type="button" onClick={() => setTab('missions')}>Open Missions</button>
+        </div>
+      }>
+          <PreferencePage label="Brief">
+            <SettingsCard title="Mission defaults" description="Set the starting choices for new missions.">
+              <Field label="Mission title"><input value={missionDraft.title} onChange={(event) => updateMissionDraft({ title: event.target.value })} /></Field>
+              <Field label="Default objective" hint="Use a concrete instruction that can be verified."><textarea rows={4} value={missionDraft.description} onChange={(event) => updateMissionDraft({ description: event.target.value })} /></Field>
+              <Field label="Mission type"><select value={missionDraft.missionType} onChange={(event) => updateMissionDraft({ missionType: event.target.value as CapabilityKey })}>{MISSION_TYPES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
+              <Field label="Collaboration"><select value={missionDraft.collaborationMode} onChange={(event) => updateMissionDraft({ collaborationMode: event.target.value as CollaborationMode })}>{COLLABORATION_MODES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Timing & risk">
+            <SettingsCard title="Timing and risk">
+              <Field label="Duration mode"><select value={missionDraft.durationMode} onChange={(event) => updateMissionDraft({ durationMode: event.target.value as DurationMode })}><option value="instant">Instant</option><option value="timed">Timed</option><option value="continuous">Continuous</option><option value="indefinite">Indefinite</option></select></Field>
+              <Field label="Duration amount" hint="Used for timed missions."><div className="dui-settings-inline"><input type="number" min={1} disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationValue} onChange={(event) => updateMissionDraft({ durationValue: Number(event.target.value) })} /><select disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationUnit} onChange={(event) => updateMissionDraft({ durationUnit: event.target.value as DurationUnit })}><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option></select></div></Field>
+              <Field label={`Complexity · ${missionDraft.complexity}%`}><input type="range" min={1} max={100} value={missionDraft.complexity} onChange={(event) => updateMissionDraft({ complexity: Number(event.target.value) })} /></Field>
+              <Field label={`Risk tolerance · ${missionDraft.riskTolerance}%`}><input type="range" min={1} max={100} value={missionDraft.riskTolerance} onChange={(event) => updateMissionDraft({ riskTolerance: Number(event.target.value) })} /></Field>
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Checks">
+            <SettingsCard title="Completion checks" description="Choose what must be confirmed before a mission is complete.">
+              <div className="dui-settings-checklist">
+                {requirements.map((requirement) => (
+                  <ToggleField key={requirement.kind} label={requirement.label} checked={requirement.required} onChange={(required) => updateMissionDraft({ requiredEvidence: requirements.map((entry) => entry.kind === requirement.kind ? { ...entry, required } : entry) })} />
+                ))}
+              </div>
+            </SettingsCard>
+          </PreferencePage>
+        </PreferencePages>
       </div>
     )
   }
@@ -1032,310 +1083,383 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderAgents = () => (
     <div className="dui-settings-section" id="settings-section-agents">
       <SectionHeader section="agents" />
-      <SettingsCard title="Agent teamwork" description="Choose whether different agents can work at the same time.">
-        <ToggleField label="Work on separate requests at the same time" hint="When off, agents begin one after another. Follow-up messages still wait for the same agent to finish." checked={consolePreferences.parallelAgentChat} onChange={(value) => updateConsolePreferences({ parallelAgentChat: value }, 'Agent teamwork')} />
-      </SettingsCard>
-      <SettingsCard title="Choose agents" description="Select the agents whose preferences you want to change.">
-        <div className="dui-settings-targeting" data-target-scope={targetScope}>
-          <div className="dui-settings-targeting__head">
-            <div><span>Apply to</span><strong>{targetIds.length ? `${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}` : 'No target selected'}</strong></div>
-            <SegmentedControl value={targetScope} label="Agent selection source" options={[{ id: 'party', label: `Team ${partyTargetIds.length}` }, { id: 'selection', label: `Selected ${selectedTargetIds.length}` }]} onChange={setTargetScope} />
-          </div>
-          <div className="dui-settings-agent-targets" aria-label="Choose agents">
-            {agents.map((agent) => {
-              const selected = selectedTargetIds.includes(agent.id)
-              const targeted = targetIds.includes(agent.id)
-              return <button key={agent.id} type="button" aria-pressed={selected} data-target={targeted} onClick={() => toggleRuntimeTarget(agent.id)}><span>{agent.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('')}</span><strong>{agent.name}</strong><small>{targeted ? 'Included' : selected ? 'Selected' : 'Add'}</small></button>
-            })}
-          </div>
-          {selectedTargetIds.length > 0 && <button type="button" className="dui-settings-clear-targets" onClick={clearSelectedAgents}>Clear selection</button>}
+      <PreferencePages label="Agent behavior" searching={!!normalizedSearch} actions={
+        <div className="dui-settings-actions">
+          <span>{targetScope === 'party' ? 'Active party' : 'Selected agents'}</span>
+          <button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving preferences…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button>
+          <button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => { setRuntimeDraft({ targetKey: runtimeTargetKey, values: DEFAULT_RUNTIME_SETTINGS, changedKeys: Object.keys(DEFAULT_RUNTIME_SETTINGS) as Array<keyof RuntimeDefaultsDraft> }); setPendingConfirmation('reset-runtime') }}>Restore agent defaults</button>
         </div>
-      </SettingsCard>
-      <SettingsCard title="Availability and recovery" description="Choose how long agents stay ready and whether they retry after an interruption.">
-        <Field label="Check-in interval · minutes" hint={runtimeHint('heartbeatSeconds', 'How often to check for work. Enter 5 for five minutes or 0:30 for half a minute.')}>
-          <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.heartbeatSeconds} min={0.25} mixed={runtimeFieldMixed('heartbeatSeconds')} onChange={heartbeatSeconds => updateRuntimeDraft({ heartbeatSeconds })} />
-        </Field>
-        <Field label="Stop after inactivity · minutes" hint={runtimeHint('idleTimeoutSeconds', 'How long to wait before stopping. Use minutes or m:ss, up to 30 minutes.')}>
-          <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.idleTimeoutSeconds} min={1} mixed={runtimeFieldMixed('idleTimeoutSeconds')} onChange={idleTimeoutSeconds => updateRuntimeDraft({ idleTimeoutSeconds })} />
-        </Field>
-        <ToggleField label="Stay ready between tasks" hint={runtimeHint('continuous', 'Keeps the agent available for ongoing work.')} mixed={runtimeFieldMixed('continuous')} checked={activeRuntimeDraft.continuous} onChange={(continuous) => updateRuntimeDraft({ continuous })} />
-        <ToggleField label="Automatic recovery" hint={runtimeHint('recoveryMode', 'Tries again after a temporary interruption.')} mixed={runtimeFieldMixed('recoveryMode')} checked={activeRuntimeDraft.recoveryMode} onChange={(recoveryMode) => updateRuntimeDraft({ recoveryMode })} />
-      </SettingsCard>
-      <SettingsCard title="Work preferences" description="Set the starting preferences for future requests.">
-        <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') || !Number.isFinite(activeRuntimeDraft.timeoutMinutes) ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: event.target.valueAsNumber })} /></Field>
-        <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
-        <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
-        <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
-        <div className="dui-settings-actions"><button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving preferences…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button><button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => { setRuntimeDraft({ targetKey: runtimeTargetKey, values: DEFAULT_RUNTIME_SETTINGS, changedKeys: Object.keys(DEFAULT_RUNTIME_SETTINGS) as Array<keyof RuntimeDefaultsDraft> }); setPendingConfirmation('reset-runtime') }}>Restore agent defaults</button></div>
-      </SettingsCard>
-      <SettingsCard title="Automnia defaults" description="Applies across the Gateway. Clear a number or choose Default to restore the runtime setting. Saving may reload the Gateway.">
-        <OpenClawPreferences />
-      </SettingsCard>
+      }>
+        <PreferencePage label="Agents">
+          <SettingsCard title="Choose agents" description="Select the agents whose preferences you want to change.">
+            <div className="dui-settings-targeting" data-target-scope={targetScope}>
+              <div className="dui-settings-targeting__head">
+                <div><span>Apply to</span><strong>{targetIds.length ? `${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}` : 'No target selected'}</strong></div>
+                <SegmentedControl value={targetScope} label="Agent selection source" options={[{ id: 'party', label: `Team ${partyTargetIds.length}` }, { id: 'selection', label: `Selected ${selectedTargetIds.length}` }]} onChange={setTargetScope} />
+              </div>
+              <div className="dui-settings-agent-targets" aria-label="Choose agents">
+                {agents.map((agent) => {
+                  const selected = selectedTargetIds.includes(agent.id)
+                  const targeted = targetIds.includes(agent.id)
+                  return <button key={agent.id} type="button" aria-pressed={targeted} data-target={targeted} onClick={() => toggleRuntimeTarget(agent.id)}><span>{agent.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('')}</span><strong>{agent.name}</strong><small>{targeted ? 'Included' : selected ? 'Selected' : 'Add'}</small></button>
+                })}
+              </div>
+              {selectedTargetIds.length > 0 && <button type="button" className="dui-settings-clear-targets" onClick={clearSelectedAgents}>Clear selection</button>}
+            </div>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Availability">
+          <SettingsCard title="Availability and recovery" description="Choose how long agents stay ready and whether they retry after an interruption.">
+            <Field label="Check-in interval · minutes" hint={runtimeHint('heartbeatSeconds', 'How often to check for work. Enter 5 for five minutes or 0:30 for half a minute.')}>
+              <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.heartbeatSeconds} min={0.25} mixed={runtimeFieldMixed('heartbeatSeconds')} onChange={heartbeatSeconds => updateRuntimeDraft({ heartbeatSeconds })} />
+            </Field>
+            <Field label="Stop after inactivity · minutes" hint={runtimeHint('idleTimeoutSeconds', 'How long to wait before stopping. Use minutes or m:ss, up to 30 minutes.')}>
+              <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.idleTimeoutSeconds} min={1} mixed={runtimeFieldMixed('idleTimeoutSeconds')} onChange={idleTimeoutSeconds => updateRuntimeDraft({ idleTimeoutSeconds })} />
+            </Field>
+            <ToggleField label="Stay ready between tasks" hint={runtimeHint('continuous', 'Keeps the agent available for ongoing work.')} mixed={runtimeFieldMixed('continuous')} checked={activeRuntimeDraft.continuous} onChange={(continuous) => updateRuntimeDraft({ continuous })} />
+            <ToggleField label="Automatic recovery" hint={runtimeHint('recoveryMode', 'Tries again after a temporary interruption.')} mixed={runtimeFieldMixed('recoveryMode')} checked={activeRuntimeDraft.recoveryMode} onChange={(recoveryMode) => updateRuntimeDraft({ recoveryMode })} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Work style">
+          <SettingsCard title="Work preferences" description="Set the starting preferences for future requests.">
+            <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') || !Number.isFinite(activeRuntimeDraft.timeoutMinutes) ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: event.target.valueAsNumber })} /></Field>
+            <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
+            <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
+            <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Teamwork" independent>
+          <SettingsCard title="Agent teamwork" description="Choose whether different agents can work at the same time.">
+            <ToggleField label="Work on separate requests at the same time" hint="When off, agents begin one after another. Follow-up messages still wait for the same agent to finish." checked={consolePreferences.parallelAgentChat} onChange={(value) => updateConsolePreferences({ parallelAgentChat: value }, 'Agent teamwork')} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Defaults" independent>
+          <SettingsCard title="Automnia defaults" description="Applies across the Gateway. Clear a number or choose Default to restore the runtime setting. Saving may reload the Gateway.">
+            <OpenClawPreferences />
+          </SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
     </div>
   )
 
   const renderTelegram = () => (
     <div className="dui-settings-section" id="settings-section-telegram">
       <SectionHeader section="telegram" />
-      <SettingsCard title="Commands and conversations" description="Manage slash commands, elevated access, reply queues and session history across channels.">
-        <OpenClawPreferences channels />
-      </SettingsCard>
-      <fieldset disabled={telegramLoading || telegramSaving} style={{ display: 'contents' }}>
-      <SettingsCard title="Channel reliability" description="Live Automnia probes cover every configured messaging channel. Connection, recovery, activity, and delivery evidence are shown separately so a successful send is never mistaken for a receipt.">
-        <div className="dui-settings-metrics">
-          <div><span>Live probe</span><strong>{channelDeliveryStatus ? channelDeliveryStatus.probe.state.replace(/-/g, ' ') : 'Not checked'}</strong></div>
-          <div><span>Connected accounts</span><strong>{channelDeliveryStatus ? `${channelDeliveryStatus.totals.connectedAccounts}/${channelDeliveryStatus.totals.configuredAccounts}` : 'Not checked'}</strong></div>
-          <div><span>Channels needing attention</span><strong>{channelDeliveryStatus ? String(channelDeliveryStatus.totals.attentionChannels + channelDeliveryStatus.totals.blockedChannels) : 'Not checked'}</strong></div>
-          <div><span>Active channel runs</span><strong>{channelDeliveryStatus ? String(channelDeliveryStatus.totals.activeRuns) : 'Not checked'}</strong></div>
-          <div><span>Observed inbound / outbound</span><strong>{channelDeliveryStatus ? `${channelDeliveryStatus.totals.observedInbound} / ${channelDeliveryStatus.totals.observedOutbound}` : 'Not checked'}</strong></div>
-          <div><span>Observed delivery failures</span><strong>{channelDeliveryStatus ? String(channelDeliveryStatus.totals.observedFailures) : 'Not checked'}</strong></div>
-          <div><span>Telegram connection</span><strong>{channelDeliveryStatus?.telegram.status || 'Not checked'}</strong></div>
-          <div><span>Telegram accounts</span><strong>{channelDeliveryStatus ? `${channelDeliveryStatus.telegram.connectedAccounts}/${channelDeliveryStatus.telegram.configuredAccounts} connected` : 'Not checked'}</strong></div>
-          <div><span>Telegram pairing policy</span><strong>{{ pairing: 'Approve new users', allowlist: 'Approved users only', open: 'Anyone', disabled: 'Disabled' }[telegramSettings.dmPolicy]}</strong></div>
-          <div><span>Pending pairing requests</span><strong>{channelDeliveryStatus?.telegram.pairing.pendingCount ?? 'Not checked'}</strong></div>
-          <div><span>ClawTalk bot</span><strong>{channelDeliveryStatus?.clawTalk.botConnected || 'Not checked'}</strong></div>
-          <div><span>ClawTalk WebSocket</span><strong>{channelDeliveryStatus?.clawTalk.websocketServer || 'Not checked'}</strong></div>
-          <div><span>Last inbound observed</span><strong>{channelDeliveryStatus?.activity.lastInboundObservedAt ? new Date(channelDeliveryStatus.activity.lastInboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
-          <div><span>Last outbound observed</span><strong>{channelDeliveryStatus?.activity.lastOutboundObservedAt ? new Date(channelDeliveryStatus.activity.lastOutboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
-          <div><span>Delivery receipts</span><strong>{channelDeliveryStatus ? 'Shown only when confirmed' : 'Not checked'}</strong></div>
-        </div>
-        {channelDeliveryStatus && <div className="dui-settings-metrics" aria-label="Configured channel reliability details" style={{ marginTop: '0.85rem' }}>
-          {channelDeliveryStatus.channels.length > 0
-            ? channelDeliveryStatus.channels.map((channel) => <div key={channel.id} data-channel-status={channel.status}>
-              <span>{channel.label}</span>
-              <strong>{channel.status.replace(/-/g, ' ')} · {channel.connectedAccounts}/{channel.configuredAccounts} connected</strong>
-              <small>{[
-                channel.sendLimitedUntil ? `Telegram limited replies on at least one bot until ${new Date(channel.sendLimitedUntil).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
-                channel.recoveringAccounts ? `${channel.recoveringAccounts} recovering` : '',
-                channel.blockedAccounts ? `${channel.blockedAccounts} blocked` : '',
-                channel.activeRuns ? `${channel.activeRuns} active run${channel.activeRuns === 1 ? '' : 's'}` : '',
-                channel.issueCount ? `${channel.issueCount} reported issue${channel.issueCount === 1 ? '' : 's'}` : '',
-                `delivery: ${channel.deliveryEvidence.replace(/-/g, ' ')}`,
-                channel.lastProbeAt ? `checked ${new Date(channel.lastProbeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
-              ].filter(Boolean).join(' · ')}</small>
-            </div>)
-            : <div><span>Configured channels</span><strong>None found</strong><small>Connect a channel in Plugins, then check again.</small></div>}
-        </div>}
-        <p className="text-sm text-slate-400">Pending pairing requests are not listed because Automnia’s list command can prune expired requests. Account names, targets, message bodies, secrets, and diagnostic text never appear here. Activity is local observation; only an explicit provider confirmation is labeled as a receipt.</p>
-        <div className="dui-settings-actions">
-          <button type="button" className="is-primary" onClick={() => void refreshChannelDeliveryStatus()} disabled={channelDeliveryLoading}>{channelDeliveryLoading ? 'Checking channels…' : 'Check channel status'}</button>
-          {channelDeliveryStatus?.checkedAt && <span className="text-xs text-slate-400">Checked {new Date(channelDeliveryStatus.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
-        </div>
-        {channelDeliveryError && <p role="alert" style={{ color: '#fbbf24', margin: '0.7rem 0 0', fontSize: '0.82rem' }}>{channelDeliveryError}</p>}
-      </SettingsCard>
-      <SettingsCard title="Access and commands" description="Choose who can contact your bot and which commands are available.">
-        <Field label="Command menu" hint="Show Automnia commands such as /agents in Telegram.">
-          <select value={telegramSettings.nativeCommands} onChange={(event) => updateTelegramDraft('nativeCommands', event.target.value as TelegramSettings['nativeCommands'])}>
-            <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <Field label="Native skill commands" hint="Choose whether Installed skills can register their Telegram commands alongside Automnia’s built-ins.">
-          <select value={telegramSettings.nativeSkills} onChange={(event) => updateTelegramDraft('nativeSkills', event.target.value as TelegramSettings['nativeSkills'])}>
-            <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <Field label="Custom command menu entries" hint="One menu entry per line: command description. These entries add menu text; they do not create new command behavior.">
-          <textarea rows={4} maxLength={8_000} value={telegramSettings.customCommands} onChange={(event) => updateTelegramDraft('customCommands', event.target.value)} placeholder={'backup Create a backup\ngenerate Create an image'} />
-        </Field>
-        <Field label="Direct-message access" hint="Pairing requires each new user to be approved.">
-          <select value={telegramSettings.dmPolicy} onChange={(event) => updateTelegramDraft('dmPolicy', event.target.value as TelegramSettings['dmPolicy'])}>
-            <option value="pairing">Approve new users</option><option value="allowlist">Approved users only</option><option value="open">Anyone</option><option value="disabled">Disabled</option>
-          </select>
-        </Field>
-        <Field label="Trusted Telegram user IDs" hint={telegramSettings.allowFrom.split(/[\s,;]+/u).some((entry) => /^@[a-z0-9_]{5,32}$/iu.test(entry))
-          ? 'Automnia ignores legacy @username entries. Replace them with numeric Telegram user IDs before changing this access policy.'
-          : telegramSettings.dmPolicy !== 'open' && telegramSettings.allowFrom.split(/[\s,;]+/u).includes('*')
-            ? 'Automnia still has a wildcard with a restricted policy. Saving removes the wildcard; allowlist mode needs at least one numeric ID.'
-            : telegramSettings.dmPolicy === 'open'
-              ? 'Anyone can message this bot while access is open. Keep numeric IDs here so you can restore a restricted policy later.'
-              : 'IDs listed here are trusted directly. Unlisted users still need pairing approval; allowlist mode requires at least one numeric ID.'}>
-          <input
-            value={telegramExplicitAllowFromText(telegramSettings.allowFrom)}
-            maxLength={2_000}
-            onChange={(event) => updateTelegramDraft('allowFrom', event.target.value)}
-            placeholder="123456789, 987654321"
-          />
-        </Field>
-        <Field label="Group participant access" hint="Choose which participants may trigger the bot inside enabled group chats. The group chat list is configured separately below.">
-          <select value={telegramSettings.groupPolicy} onChange={(event) => updateTelegramDraft('groupPolicy', event.target.value as TelegramSettings['groupPolicy'])}>
-            <option value="allowlist">Approved participants only</option><option value="open">Any participant</option><option value="disabled">Disabled</option>
-          </select>
-        </Field>
-        <Field label="Allowed group chat IDs" hint="Negative Telegram group or supergroup chat IDs. Use * to allow every group; leave blank to allow none when participant access is restricted.">
-          <input value={telegramSettings.groupChatIds} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupChatIds', event.target.value)} placeholder="-1001234567890, -123456789" />
-        </Field>
-        <ToggleField label="Require a bot mention in groups" hint="Keep this on for quieter rooms. Replies to the bot and explicit @bot mentions still start a turn." checked={telegramSettings.groupRequireMention} onChange={(value) => updateTelegramDraft('groupRequireMention', value)} />
-        <Field label="Allowed group participants" hint="Use positive numeric Telegram user IDs, tg: IDs, or * for any sender. When group access is restricted, leaving this empty blocks group senders.">
-          <input value={telegramSettings.groupAllowFrom} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupAllowFrom', event.target.value)} placeholder="123456789, 987654321" />
-        </Field>
-        <ToggleField label="Allow settings changes from Telegram" hint="Lets approved Telegram commands update bot settings." checked={telegramSettings.configWrites} onChange={(value) => updateTelegramDraft('configWrites', value)} />
-      </SettingsCard>
-
-      <SettingsCard title="Replies and formatting" description="Choose how replies appear while Automnia is working.">
-        <Field label="Response updates" hint="Progress shows work updates; Partial previews answer text; Block previews larger answer chunks; Off sends only the final answer.">
-          <select value={telegramSettings.streamingMode} onChange={(event) => updateTelegramDraft('streamingMode', event.target.value as TelegramSettings['streamingMode'])}>
-            {TELEGRAM_STREAMING_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-        </Field>
-        <ToggleField label="Show work updates" hint="Show tool activity in Progress drafts and answer previews. Off keeps only the final answer visible." checked={telegramSettings.toolProgress} onChange={(value) => updateTelegramDraft('toolProgress', value)} />
-        <ToggleField label="Link previews" hint="Show a preview when a reply includes a link." checked={telegramSettings.linkPreview} onChange={(value) => updateTelegramDraft('linkPreview', value)} />
-        <Field label="Quoted replies" hint="Choose when responses should quote the original message.">
-          <select value={telegramSettings.replyToMode} onChange={(event) => updateTelegramDraft('replyToMode', event.target.value as TelegramSettings['replyToMode'])}>
-            <option value="off">Off</option><option value="first">Reply to first message</option><option value="all">Reply to every message</option>
-          </select>
-        </Field>
-        <Field label="Interactive buttons" hint="Choose where Automnia can show action buttons.">
-          <select value={telegramSettings.inlineButtons} onChange={(event) => updateTelegramDraft('inlineButtons', event.target.value as TelegramSettings['inlineButtons'])}>
-            <option value="allowlist">Approved chats</option><option value="dm">Direct messages</option><option value="group">Groups</option><option value="all">Every chat</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <ToggleField label="Rich formatting beta" hint="Enable Telegram Bot API 10.3 rich content such as tables, details, and rich media. Older clients may not render it." checked={telegramSettings.richMessages} onChange={(value) => updateTelegramDraft('richMessages', value)} />
-        <ToggleField label="Message widgets beta" hint="Enable Telegram Bot API 10.4 interactive widgets in private chats. Older clients may not render them." checked={telegramSettings.widgets} onChange={(value) => updateTelegramDraft('widgets', value)} />
-        <Field label="Streaming chunking" hint="Choose whether long live updates split by length or at line boundaries.">
-          <select value={telegramSettings.streamChunkMode} onChange={(event) => updateTelegramDraft('streamChunkMode', event.target.value as TelegramSettings['streamChunkMode'])}>
-            <option value="length">By length</option><option value="newline">At line breaks</option>
-          </select>
-        </Field>
-        <Field label="Command detail in work updates" hint="Status hides command text and arguments. Raw includes them in the Telegram progress or preview message.">
-          <select value={telegramSettings.streamCommandText} onChange={(event) => updateTelegramDraft('streamCommandText', event.target.value as TelegramSettings['streamCommandText'])}>
-            <option value="status">Status only</option><option value="raw">Full command text</option>
-          </select>
-        </Field>
-        <ToggleField label="Show agent commentary in progress" hint="Add commentary as its own progress row instead of using it as the status headline." checked={telegramSettings.progressCommentary} onChange={(value) => updateTelegramDraft('progressCommentary', value)} />
-        <Field label="Markdown tables" hint="Choose a compact table representation that works well in Telegram.">
-          <select value={telegramSettings.markdownTableMode} onChange={(event) => updateTelegramDraft('markdownTableMode', event.target.value as TelegramSettings['markdownTableMode'])}>
-            <option value="off">Plain text</option><option value="bullets">Bullets</option><option value="code">Code block</option><option value="block">Table block</option>
-          </select>
-        </Field>
-        <Field label="Response prefix" hint="Optional short label added before each Automnia response. Control characters are removed."><input maxLength={200} value={telegramSettings.responsePrefix} onChange={(event) => updateTelegramDraft('responsePrefix', event.target.value)} placeholder="Optional" /></Field>
-      </SettingsCard>
-
-      <SettingsCard title="Chat history and media" description="Choose how much chat history and media Automnia can use.">
-        <Field label="Group history" hint="Number of recent group messages to remember. Enter 0 for none."><input type="number" min={0} max={200} value={telegramSettings.historyLimit} onChange={(event) => updateTelegramDraft('historyLimit', Number(event.target.value))} /></Field>
-        <Field label="Direct-message history" hint="Number of recent private messages to remember. Enter 0 for none."><input type="number" min={0} max={200} value={telegramSettings.dmHistoryLimit} onChange={(event) => updateTelegramDraft('dmHistoryLimit', Number(event.target.value))} /></Field>
-        <Field label="Maximum reply length" hint="Lower this if Telegram has trouble displaying long replies."><input type="number" min={100} max={4096} value={telegramSettings.textChunkLimit} onChange={(event) => updateTelegramDraft('textChunkLimit', Number(event.target.value))} /></Field>
-        <Field label="Maximum media size (MB)" hint="Applies to media received and sent in Telegram."><input type="number" min={1} max={2000} value={telegramSettings.mediaMaxMb} onChange={(event) => updateTelegramDraft('mediaMaxMb', Number(event.target.value))} /></Field>
-        <Field label="Problem notifications" hint="Choose when a chat should be told that a reply could not be delivered.">
-          <select value={telegramSettings.errorPolicy} onChange={(event) => updateTelegramDraft('errorPolicy', event.target.value as TelegramSettings['errorPolicy'])}>
-            <option value="always">Every time</option><option value="once">Once, then pause</option><option value="silent">Do not send</option>
-          </select>
-        </Field>
-        <ToggleField label="Silent problem notifications" hint="Send Telegram’s error replies without a notification sound." checked={telegramSettings.silentErrorReplies} onChange={(value) => updateTelegramDraft('silentErrorReplies', value)} />
-      </SettingsCard>
-
-      <SettingsCard title="Network resilience" description="Tune safe Telegram network behavior without weakening private-network protections.">
-        <Field label="Address-family selection" hint="Let Node automatically select the best address family, or turn it off for a known network issue.">
-          <select value={telegramSettings.networkAutoSelectFamily} onChange={(event) => updateTelegramDraft('networkAutoSelectFamily', event.target.value as TelegramSettings['networkAutoSelectFamily'])}>
-            <option value="on">Automatic selection on</option><option value="off">Automatic selection off</option>
-          </select>
-        </Field>
-        <Field label="DNS address order" hint="IPv4-first avoids common IPv6 Telegram connectivity failures; verbatim preserves the resolver’s order.">
-          <select value={telegramSettings.networkDnsResultOrder} onChange={(event) => updateTelegramDraft('networkDnsResultOrder', event.target.value as TelegramSettings['networkDnsResultOrder'])}>
-            <option value="ipv4first">IPv4 first</option><option value="verbatim">Resolver order</option>
-          </select>
-        </Field>
-        <ToggleField label="Allow private-network Telegram media" hint="Dangerous opt-in for trusted fake-IP or transparent-proxy setups that route Telegram media addresses to private/internal IPs." checked={telegramSettings.networkDangerouslyAllowPrivateNetwork} onChange={(value) => updateTelegramDraft('networkDangerouslyAllowPrivateNetwork', value)} />
-      </SettingsCard>
-
-      <SettingsCard title="Telegram execution approvals" description="Control where Telegram approval requests appear and which Telegram users may approve them.">
-        <Field label="Approval delivery" hint="Auto enables approvals when an approver can be resolved from this list or the configured command owner.">
-          <select value={telegramSettings.execApprovalsEnabled} onChange={(event) => updateTelegramDraft('execApprovalsEnabled', event.target.value as TelegramSettings['execApprovalsEnabled'])}>
-            <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <Field label="Approver Telegram user IDs" hint="Approvers must be numeric Telegram user IDs. Separate IDs with commas; leave blank to use the configured command owner.">
-          <input value={telegramSettings.execApprovalApprovers} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalApprovers', event.target.value)} placeholder="123456789" />
-        </Field>
-        <Field label="Approval prompt location" hint="Channel or both can expose command text in the originating chat. Use only in trusted chats.">
-          <select value={telegramSettings.execApprovalTarget} onChange={(event) => updateTelegramDraft('execApprovalTarget', event.target.value as TelegramSettings['execApprovalTarget'])}>
-            <option value="dm">Approver direct messages</option><option value="channel">Requesting chat</option><option value="both">Both locations</option>
-          </select>
-        </Field>
-        <Field label="Allowed agent IDs" hint="Optional comma-separated agent IDs that can request Telegram approvals.">
-          <input value={telegramSettings.execApprovalAgentFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalAgentFilter', event.target.value)} placeholder="Leave blank for all agents" />
-        </Field>
-        <Field label="Allowed session patterns" hint="Optional comma-separated session patterns, for example agent:main:telegram:*.">
-          <input value={telegramSettings.execApprovalSessionFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalSessionFilter', event.target.value)} placeholder="Leave blank for all sessions" />
-        </Field>
-      </SettingsCard>
-
-      <SettingsCard title="Actions and reactions" description="Choose what Automnia can do in your Telegram chats.">
-        <ToggleField label="Send separate messages" hint="Allow Automnia to start a new Telegram message." checked={telegramSettings.sendMessage} onChange={(value) => updateTelegramDraft('sendMessage', value)} />
-        <ToggleField label="Edit Automnia messages" hint="Allow Automnia to update a message it previously sent." checked={telegramSettings.editMessage} onChange={(value) => updateTelegramDraft('editMessage', value)} />
-        <ToggleField label="Delete messages" hint="Allow Automnia to remove Telegram messages." checked={telegramSettings.deleteMessage} onChange={(value) => updateTelegramDraft('deleteMessage', value)} />
-        <ToggleField label="Add or remove reactions" hint="Allow Automnia to manage emoji reactions." checked={telegramSettings.reactions} onChange={(value) => updateTelegramDraft('reactions', value)} />
-        <ToggleField label="Send stickers" hint="Allow Automnia to find and send stickers." checked={telegramSettings.sticker} onChange={(value) => updateTelegramDraft('sticker', value)} />
-        <ToggleField label="Create polls" hint="Sending messages must also be enabled." checked={telegramSettings.poll} onChange={(value) => updateTelegramDraft('poll', value)} />
-        <ToggleField label="Create forum topics" hint="Allow Automnia to create a topic in Telegram forum groups." checked={telegramSettings.createForumTopic} onChange={(value) => updateTelegramDraft('createForumTopic', value)} />
-        <ToggleField label="Edit forum topics" hint="Allow Automnia to rename a forum topic or change its icon." checked={telegramSettings.editForumTopic} onChange={(value) => updateTelegramDraft('editForumTopic', value)} />
-        <Field label="Reaction notifications" hint="Choose which reactions Automnia should notice.">
-          <select value={telegramSettings.reactionNotifications} onChange={(event) => updateTelegramDraft('reactionNotifications', event.target.value as TelegramSettings['reactionNotifications'])}>
-            <option value="own">Own messages</option><option value="all">All messages</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <Field label="Reaction notification detail" hint="Choose how much information to include with reaction updates.">
-          <select value={telegramSettings.reactionLevel} onChange={(event) => updateTelegramDraft('reactionLevel', event.target.value as TelegramSettings['reactionLevel'])}>
-            <option value="minimal">Minimal</option><option value="ack">Acknowledgement only</option><option value="extensive">Extensive</option><option value="off">Off</option>
-          </select>
-        </Field>
-        <Field label="Automatic acknowledgement reactions" hint="Choose where Automnia can react to show that a message was received.">
-          <select value={telegramSettings.ackReactionScope} onChange={(event) => updateTelegramDraft('ackReactionScope', event.target.value as TelegramSettings['ackReactionScope'])}>
-            <option value="group-mentions">Group mentions</option><option value="direct">Direct messages</option><option value="group-all">All group messages</option><option value="all">All chats</option><option value="off">Off</option>
-          </select>
-        </Field>
-      </SettingsCard>
-
-      <SettingsCard title="Groups and forum topics" description="Control how Automnia behaves when it joins a group or receives a direct-message topic.">
-        <ToggleField label="Introduce Automnia on group join" hint="Post a brief room-specific introduction when the bot joins a Telegram group." checked={telegramSettings.joinIntro} onChange={(value) => updateTelegramDraft('joinIntro', value)} />
-        <ToggleField label="Automatic DM topic labels" hint="Let Automnia give a direct-message forum topic a useful name after its first message." checked={telegramSettings.autoTopicLabel} onChange={(value) => updateTelegramDraft('autoTopicLabel', value)} />
-      </SettingsCard>
-      </fieldset>
-
-      <SettingsCard title="Save Telegram settings" description="Automnia hot-reloads changes, restarting only the Telegram channel when needed. The Gateway restarts only when required.">
+      <PreferencePages label="Telegram" disabled={telegramLoading || telegramSaving} searching={!!normalizedSearch} actions={
         <div className="dui-settings-actions">
           <button type="button" onClick={() => void loadTelegramFromGateway()} disabled={telegramLoading || telegramSaving}>{telegramLoading ? 'Refreshing…' : 'Refresh settings'}</button>
           <button type="button" onClick={() => { const next = normalizeTelegramSettings(DEFAULT_TELEGRAM_SETTINGS); setTelegramSettings(next); saveTelegramSettings(next); void applyTelegramSettings(next) }} disabled={telegramLoading || telegramSaving}>{telegramSaving ? 'Applying…' : 'Restore safe defaults'}</button>
           <button type="button" className="is-primary" onClick={() => void applyTelegramSettings()} disabled={telegramLoading || telegramSaving}>{telegramSaving ? 'Saving and applying…' : 'Save Telegram settings'}</button>
         </div>
-        {telegramLoadError && <p role="alert" style={{ color: '#fbbf24', margin: '0.7rem 0 0', fontSize: '0.82rem' }}>{telegramLoadError}</p>}
-      </SettingsCard>
+      }>
+        <PreferencePage group="Connections" label="Reliability" independent>
+          <SettingsCard title="Channel reliability" description="Check connections and delivery activity without displaying message content.">
+            <div className="dui-settings-actions">
+              <button type="button" className="is-primary" onClick={() => void refreshChannelDeliveryStatus()} disabled={channelDeliveryLoading || telegramLoading || telegramSaving}>{channelDeliveryLoading ? 'Checking channels…' : 'Check channel status'}</button>
+              {channelDeliveryStatus?.checkedAt && <span className="text-xs text-slate-400">Checked {new Date(channelDeliveryStatus.checkedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+            </div>
+            {channelDeliveryError && <p role="alert" style={{ color: '#fbbf24', margin: '0.7rem 0 0', fontSize: '0.82rem' }}>{channelDeliveryError}</p>}
+            {channelDeliveryStatus ? (
+              <>
+                <div className="channel-health">
+                  <div><span>Live probe</span><strong>{channelDeliveryStatus.probe.state.replace(/-/g, ' ')}</strong></div>
+                  <div><span>Connected accounts</span><strong>{`${channelDeliveryStatus.totals.connectedAccounts}/${channelDeliveryStatus.totals.configuredAccounts}`}</strong></div>
+                  <div><span>Needs attention</span><strong>{String(channelDeliveryStatus.totals.attentionChannels + channelDeliveryStatus.totals.blockedChannels)}</strong></div>
+                  <div><span>Active channel runs</span><strong>{String(channelDeliveryStatus.totals.activeRuns)}</strong></div>
+                  <div><span>Inbound / outbound</span><strong>{`${channelDeliveryStatus.totals.observedInbound} / ${channelDeliveryStatus.totals.observedOutbound}`}</strong></div>
+                  <div><span>Delivery failures</span><strong>{String(channelDeliveryStatus.totals.observedFailures)}</strong></div>
+                </div>
+                <div className="channel-health-list" aria-label="Configured channel reliability details">
+                  {channelDeliveryStatus.channels.length > 0
+                    ? channelDeliveryStatus.channels.map((channel) => <div key={channel.id} data-channel-status={channel.status}>
+                      <span>{channel.label}</span>
+                      <strong>{channel.status.replace(/-/g, ' ')} · {channel.connectedAccounts}/{channel.configuredAccounts} connected</strong>
+                      <small>{[
+                        channel.sendLimitedUntil ? `Telegram limited replies on at least one bot until ${new Date(channel.sendLimitedUntil).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
+                        channel.recoveringAccounts ? `${channel.recoveringAccounts} recovering` : '',
+                        channel.blockedAccounts ? `${channel.blockedAccounts} blocked` : '',
+                        channel.activeRuns ? `${channel.activeRuns} active run${channel.activeRuns === 1 ? '' : 's'}` : '',
+                        channel.issueCount ? `${channel.issueCount} reported issue${channel.issueCount === 1 ? '' : 's'}` : '',
+                        `delivery: ${channel.deliveryEvidence.replace(/-/g, ' ')}`,
+                        channel.lastProbeAt ? `checked ${new Date(channel.lastProbeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : '',
+                      ].filter(Boolean).join(' · ')}</small>
+                    </div>)
+                    : <div><span>Configured channels</span><strong>None found</strong><small>Connect a channel in Plugins, then check again.</small></div>}
+                </div>
+                <details className="channel-health-details">
+                  <summary>Pairing, connections and delivery details</summary>
+                  <div className="channel-health-rows">
+                    <div><span>Telegram connection</span><strong>{channelDeliveryStatus.telegram.status}</strong></div>
+                    <div><span>Telegram accounts</span><strong>{`${channelDeliveryStatus.telegram.connectedAccounts}/${channelDeliveryStatus.telegram.configuredAccounts} connected`}</strong></div>
+                    <div><span>Telegram pairing policy</span><strong>{{ pairing: 'Approve new users', allowlist: 'Approved users only', open: 'Anyone', disabled: 'Disabled' }[telegramSettings.dmPolicy]}</strong></div>
+                    <div><span>Pending pairing requests</span><strong>{channelDeliveryStatus.telegram.pairing.pendingCount ?? 'Not checked'}</strong></div>
+                    <div><span>ClawTalk bot</span><strong>{channelDeliveryStatus.clawTalk.botConnected || 'Not checked'}</strong></div>
+                    <div><span>ClawTalk WebSocket</span><strong>{channelDeliveryStatus.clawTalk.websocketServer || 'Not checked'}</strong></div>
+                    <div><span>Last inbound observed</span><strong>{channelDeliveryStatus.activity.lastInboundObservedAt ? new Date(channelDeliveryStatus.activity.lastInboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
+                    <div><span>Last outbound observed</span><strong>{channelDeliveryStatus.activity.lastOutboundObservedAt ? new Date(channelDeliveryStatus.activity.lastOutboundObservedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'None observed'}</strong></div>
+                    <div><span>Delivery receipts</span><strong>Shown only when confirmed</strong></div>
+                  </div>
+                  <p>Activity reflects local observations. Only the provider can confirm delivery. Pending requests are omitted because listing them can remove expired requests.</p>
+                </details>
+              </>
+            ) : (
+              <div className="channel-health-rows">
+                <div><span>Telegram pairing policy</span><strong>{{ pairing: 'Approve new users', allowlist: 'Approved users only', open: 'Anyone', disabled: 'Disabled' }[telegramSettings.dmPolicy]}</strong></div>
+                <div><span>Last check</span><strong role="status">{channelDeliveryLoading ? 'Checking…' : 'No results yet'}</strong></div>
+              </div>
+            )}
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Bot behavior" label="Commands">
+          <SettingsCard title="Command menu">
+            <Field label="Command menu" hint="Show Automnia commands such as /agents in Telegram.">
+              <select value={telegramSettings.nativeCommands} onChange={(event) => updateTelegramDraft('nativeCommands', event.target.value as TelegramSettings['nativeCommands'])}>
+                <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
+              </select>
+            </Field>
+            <Field label="Native skill commands" hint="Choose whether Installed skills can register their Telegram commands alongside Automnia’s built-ins.">
+              <select value={telegramSettings.nativeSkills} onChange={(event) => updateTelegramDraft('nativeSkills', event.target.value as TelegramSettings['nativeSkills'])}>
+                <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
+              </select>
+            </Field>
+            <Field label="Custom command menu entries" hint="One menu entry per line: command description. These entries add menu text; they do not create new command behavior.">
+              <textarea rows={4} maxLength={8_000} value={telegramSettings.customCommands} onChange={(event) => updateTelegramDraft('customCommands', event.target.value)} placeholder={'backup Create a backup\ngenerate Create an image'} />
+            </Field>
+            <ToggleField label="Allow settings changes from Telegram" hint="Lets approved Telegram commands update bot settings." checked={telegramSettings.configWrites} onChange={(value) => updateTelegramDraft('configWrites', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Permissions" label="Direct messages">
+          <SettingsCard title="Direct messages">
+            <Field label="Direct-message access" hint="Pairing requires each new user to be approved.">
+              <select value={telegramSettings.dmPolicy} onChange={(event) => updateTelegramDraft('dmPolicy', event.target.value as TelegramSettings['dmPolicy'])}>
+                <option value="pairing">Approve new users</option><option value="allowlist">Approved users only</option><option value="open">Anyone</option><option value="disabled">Disabled</option>
+              </select>
+            </Field>
+            <Field label="Trusted Telegram user IDs" hint={telegramSettings.allowFrom.split(/[\s,;]+/u).some((entry) => /^@[a-z0-9_]{5,32}$/iu.test(entry))
+              ? 'Automnia ignores legacy @username entries. Replace them with numeric Telegram user IDs before changing this access policy.'
+              : telegramSettings.dmPolicy !== 'open' && telegramSettings.allowFrom.split(/[\s,;]+/u).includes('*')
+                ? 'Automnia still has a wildcard with a restricted policy. Saving removes the wildcard; allowlist mode needs at least one numeric ID.'
+                : telegramSettings.dmPolicy === 'open'
+                  ? 'Anyone can message this bot while access is open. Keep numeric IDs here so you can restore a restricted policy later.'
+                  : 'IDs listed here are trusted directly. Unlisted users still need pairing approval; allowlist mode requires at least one numeric ID.'}>
+              <input
+                value={telegramExplicitAllowFromText(telegramSettings.allowFrom)}
+                maxLength={2_000}
+                onChange={(event) => updateTelegramDraft('allowFrom', event.target.value)}
+                placeholder="123456789, 987654321"
+              />
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Permissions" label="Groups">
+          <SettingsCard title="Group access">
+            <Field label="Group participant access" hint="Choose which participants may trigger the bot inside enabled group chats. The group chat list is configured separately below.">
+              <select value={telegramSettings.groupPolicy} onChange={(event) => updateTelegramDraft('groupPolicy', event.target.value as TelegramSettings['groupPolicy'])}>
+                <option value="allowlist">Approved participants only</option><option value="open">Any participant</option><option value="disabled">Disabled</option>
+              </select>
+            </Field>
+            <Field label="Allowed group chat IDs" hint="Negative Telegram group or supergroup chat IDs. Use * to allow every group; leave blank to allow none when participant access is restricted.">
+              <input value={telegramSettings.groupChatIds} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupChatIds', event.target.value)} placeholder="-1001234567890, -123456789" />
+            </Field>
+            <ToggleField label="Require a bot mention in groups" hint="Keep this on for quieter rooms. Replies to the bot and explicit @bot mentions still start a turn." checked={telegramSettings.groupRequireMention} onChange={(value) => updateTelegramDraft('groupRequireMention', value)} />
+            <Field label="Allowed group participants" hint="Use positive numeric Telegram user IDs, tg: IDs, or * for any sender. When group access is restricted, leaving this empty blocks group senders.">
+              <input value={telegramSettings.groupAllowFrom} maxLength={2_000} onChange={(event) => updateTelegramDraft('groupAllowFrom', event.target.value)} placeholder="123456789, 987654321" />
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Conversations" label="Replies">
+          <SettingsCard title="Replies">
+            <Field label="Response updates" hint="Progress shows work updates; Partial previews answer text; Block previews larger answer chunks; Off sends only the final answer.">
+              <select value={telegramSettings.streamingMode} onChange={(event) => updateTelegramDraft('streamingMode', event.target.value as TelegramSettings['streamingMode'])}>
+                {TELEGRAM_STREAMING_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </Field>
+            <ToggleField label="Show work updates" hint="Show tool activity in Progress drafts and answer previews. Off keeps only the final answer visible." checked={telegramSettings.toolProgress} onChange={(value) => updateTelegramDraft('toolProgress', value)} />
+            <ToggleField label="Link previews" hint="Show a preview when a reply includes a link." checked={telegramSettings.linkPreview} onChange={(value) => updateTelegramDraft('linkPreview', value)} />
+            <Field label="Quoted replies" hint="Choose when responses should quote the original message.">
+              <select value={telegramSettings.replyToMode} onChange={(event) => updateTelegramDraft('replyToMode', event.target.value as TelegramSettings['replyToMode'])}>
+                <option value="off">Off</option><option value="first">Reply to first message</option><option value="all">Reply to every message</option>
+              </select>
+            </Field>
+            <Field label="Interactive buttons" hint="Choose where Automnia can show action buttons.">
+              <select value={telegramSettings.inlineButtons} onChange={(event) => updateTelegramDraft('inlineButtons', event.target.value as TelegramSettings['inlineButtons'])}>
+                <option value="allowlist">Approved chats</option><option value="dm">Direct messages</option><option value="group">Groups</option><option value="all">Every chat</option><option value="off">Off</option>
+              </select>
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Conversations" label="Formatting">
+          <SettingsCard title="Message formatting">
+            <ToggleField label="Rich formatting beta" hint="Enable Telegram Bot API 10.3 rich content such as tables, details, and rich media. Older clients may not render it." checked={telegramSettings.richMessages} onChange={(value) => updateTelegramDraft('richMessages', value)} />
+            <ToggleField label="Message widgets beta" hint="Enable Telegram Bot API 10.4 interactive widgets in private chats. Older clients may not render them." checked={telegramSettings.widgets} onChange={(value) => updateTelegramDraft('widgets', value)} />
+            <Field label="Markdown tables" hint="Choose a compact table representation that works well in Telegram.">
+              <select value={telegramSettings.markdownTableMode} onChange={(event) => updateTelegramDraft('markdownTableMode', event.target.value as TelegramSettings['markdownTableMode'])}>
+                <option value="off">Plain text</option><option value="bullets">Bullets</option><option value="code">Code block</option><option value="block">Table block</option>
+              </select>
+            </Field>
+            <Field label="Response prefix" hint="Optional short label added before each Automnia response. Control characters are removed."><input maxLength={200} value={telegramSettings.responsePrefix} onChange={(event) => updateTelegramDraft('responsePrefix', event.target.value)} placeholder="Optional" /></Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Conversations" label="Progress and alerts">
+          <SettingsCard title="Progress and alerts">
+            <Field label="Streaming chunking" hint="Choose whether long live updates split by length or at line boundaries.">
+              <select value={telegramSettings.streamChunkMode} onChange={(event) => updateTelegramDraft('streamChunkMode', event.target.value as TelegramSettings['streamChunkMode'])}>
+                <option value="length">By length</option><option value="newline">At line breaks</option>
+              </select>
+            </Field>
+            <Field label="Command detail in work updates" hint="Status hides command text and arguments. Raw includes them in the Telegram progress or preview message.">
+              <select value={telegramSettings.streamCommandText} onChange={(event) => updateTelegramDraft('streamCommandText', event.target.value as TelegramSettings['streamCommandText'])}>
+                <option value="status">Status only</option><option value="raw">Full command text</option>
+              </select>
+            </Field>
+            <ToggleField label="Show agent commentary in progress" hint="Add commentary as its own progress row instead of using it as the status headline." checked={telegramSettings.progressCommentary} onChange={(value) => updateTelegramDraft('progressCommentary', value)} />
+            <Field label="Problem notifications" hint="Choose when a chat should be told that a reply could not be delivered.">
+              <select value={telegramSettings.errorPolicy} onChange={(event) => updateTelegramDraft('errorPolicy', event.target.value as TelegramSettings['errorPolicy'])}>
+                <option value="always">Every time</option><option value="once">Once, then pause</option><option value="silent">Do not send</option>
+              </select>
+            </Field>
+            <ToggleField label="Silent problem notifications" hint="Send Telegram’s error replies without a notification sound." checked={telegramSettings.silentErrorReplies} onChange={(value) => updateTelegramDraft('silentErrorReplies', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Conversations" label="History">
+          <SettingsCard title="Chat history and media" description="Choose how much chat history and media Automnia can use.">
+            <Field label="Group history" hint="Number of recent group messages to remember. Enter 0 for none."><input type="number" min={0} max={200} value={telegramSettings.historyLimit} onChange={(event) => updateTelegramDraft('historyLimit', Number(event.target.value))} /></Field>
+            <Field label="Direct-message history" hint="Number of recent private messages to remember. Enter 0 for none."><input type="number" min={0} max={200} value={telegramSettings.dmHistoryLimit} onChange={(event) => updateTelegramDraft('dmHistoryLimit', Number(event.target.value))} /></Field>
+            <Field label="Maximum reply length" hint="Lower this if Telegram has trouble displaying long replies."><input type="number" min={100} max={4096} value={telegramSettings.textChunkLimit} onChange={(event) => updateTelegramDraft('textChunkLimit', Number(event.target.value))} /></Field>
+            <Field label="Maximum media size (MB)" hint="Applies to media received and sent in Telegram."><input type="number" min={1} max={2000} value={telegramSettings.mediaMaxMb} onChange={(event) => updateTelegramDraft('mediaMaxMb', Number(event.target.value))} /></Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Connections" label="Network">
+          <SettingsCard title="Network resilience" description="Tune safe Telegram network behavior without weakening private-network protections.">
+            <Field label="Address-family selection" hint="Let Node automatically select the best address family, or turn it off for a known network issue.">
+              <select value={telegramSettings.networkAutoSelectFamily} onChange={(event) => updateTelegramDraft('networkAutoSelectFamily', event.target.value as TelegramSettings['networkAutoSelectFamily'])}>
+                <option value="on">Automatic selection on</option><option value="off">Automatic selection off</option>
+              </select>
+            </Field>
+            <Field label="DNS address order" hint="IPv4-first avoids common IPv6 Telegram connectivity failures; verbatim preserves the resolver’s order.">
+              <select value={telegramSettings.networkDnsResultOrder} onChange={(event) => updateTelegramDraft('networkDnsResultOrder', event.target.value as TelegramSettings['networkDnsResultOrder'])}>
+                <option value="ipv4first">IPv4 first</option><option value="verbatim">Resolver order</option>
+              </select>
+            </Field>
+            <ToggleField label="Allow private-network Telegram media" hint="Dangerous opt-in for trusted fake-IP or transparent-proxy setups that route Telegram media addresses to private/internal IPs." checked={telegramSettings.networkDangerouslyAllowPrivateNetwork} onChange={(value) => updateTelegramDraft('networkDangerouslyAllowPrivateNetwork', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Permissions" label="Approvals">
+          <SettingsCard title="Telegram execution approvals" description="Control where Telegram approval requests appear and which Telegram users may approve them.">
+            <Field label="Approval delivery" hint="Auto enables approvals when an approver can be resolved from this list or the configured command owner.">
+              <select value={telegramSettings.execApprovalsEnabled} onChange={(event) => updateTelegramDraft('execApprovalsEnabled', event.target.value as TelegramSettings['execApprovalsEnabled'])}>
+                <option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option>
+              </select>
+            </Field>
+            <Field label="Approver Telegram user IDs" hint="Approvers must be numeric Telegram user IDs. Separate IDs with commas; leave blank to use the configured command owner.">
+              <input value={telegramSettings.execApprovalApprovers} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalApprovers', event.target.value)} placeholder="123456789" />
+            </Field>
+            <Field label="Approval prompt location" hint="Channel or both can expose command text in the originating chat. Use only in trusted chats.">
+              <select value={telegramSettings.execApprovalTarget} onChange={(event) => updateTelegramDraft('execApprovalTarget', event.target.value as TelegramSettings['execApprovalTarget'])}>
+                <option value="dm">Approver direct messages</option><option value="channel">Requesting chat</option><option value="both">Both locations</option>
+              </select>
+            </Field>
+            <Field label="Allowed agent IDs" hint="Optional comma-separated agent IDs that can request Telegram approvals.">
+              <input value={telegramSettings.execApprovalAgentFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalAgentFilter', event.target.value)} placeholder="Leave blank for all agents" />
+            </Field>
+            <Field label="Allowed session patterns" hint="Optional comma-separated session patterns, for example agent:main:telegram:*.">
+              <input value={telegramSettings.execApprovalSessionFilter} maxLength={2_000} onChange={(event) => updateTelegramDraft('execApprovalSessionFilter', event.target.value)} placeholder="Leave blank for all sessions" />
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Bot behavior" label="Actions">
+          <SettingsCard title="Message actions">
+            <ToggleField label="Send separate messages" hint="Allow Automnia to start a new Telegram message." checked={telegramSettings.sendMessage} onChange={(value) => updateTelegramDraft('sendMessage', value)} />
+            <ToggleField label="Edit Automnia messages" hint="Allow Automnia to update a message it previously sent." checked={telegramSettings.editMessage} onChange={(value) => updateTelegramDraft('editMessage', value)} />
+            <ToggleField label="Delete messages" hint="Allow Automnia to remove Telegram messages." checked={telegramSettings.deleteMessage} onChange={(value) => updateTelegramDraft('deleteMessage', value)} />
+            <ToggleField label="Add or remove reactions" hint="Allow Automnia to manage emoji reactions." checked={telegramSettings.reactions} onChange={(value) => updateTelegramDraft('reactions', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Bot behavior" label="Media and topics">
+          <SettingsCard title="Media and topics">
+            <ToggleField label="Send stickers" hint="Allow Automnia to find and send stickers." checked={telegramSettings.sticker} onChange={(value) => updateTelegramDraft('sticker', value)} />
+            <ToggleField label="Create polls" hint="Sending messages must also be enabled." checked={telegramSettings.poll} onChange={(value) => updateTelegramDraft('poll', value)} />
+            <ToggleField label="Create forum topics" hint="Allow Automnia to create a topic in Telegram forum groups." checked={telegramSettings.createForumTopic} onChange={(value) => updateTelegramDraft('createForumTopic', value)} />
+            <ToggleField label="Edit forum topics" hint="Allow Automnia to rename a forum topic or change its icon." checked={telegramSettings.editForumTopic} onChange={(value) => updateTelegramDraft('editForumTopic', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Bot behavior" label="Reactions">
+          <SettingsCard title="Reactions">
+            <Field label="Reaction notifications" hint="Choose which reactions Automnia should notice.">
+              <select value={telegramSettings.reactionNotifications} onChange={(event) => updateTelegramDraft('reactionNotifications', event.target.value as TelegramSettings['reactionNotifications'])}>
+                <option value="own">Own messages</option><option value="all">All messages</option><option value="off">Off</option>
+              </select>
+            </Field>
+            <Field label="Reaction notification detail" hint="Choose how much information to include with reaction updates.">
+              <select value={telegramSettings.reactionLevel} onChange={(event) => updateTelegramDraft('reactionLevel', event.target.value as TelegramSettings['reactionLevel'])}>
+                <option value="minimal">Minimal</option><option value="ack">Acknowledgement only</option><option value="extensive">Extensive</option><option value="off">Off</option>
+              </select>
+            </Field>
+            <Field label="Automatic acknowledgement reactions" hint="Choose where Automnia can react to show that a message was received.">
+              <select value={telegramSettings.ackReactionScope} onChange={(event) => updateTelegramDraft('ackReactionScope', event.target.value as TelegramSettings['ackReactionScope'])}>
+                <option value="group-mentions">Group mentions</option><option value="direct">Direct messages</option><option value="group-all">All group messages</option><option value="all">All chats</option><option value="off">Off</option>
+              </select>
+            </Field>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Bot behavior" label="Introductions and labels">
+          <SettingsCard title="Groups and forum topics" description="Control how Automnia behaves when it joins a group or receives a direct-message topic.">
+            <ToggleField label="Introduce Automnia on group join" hint="Post a brief room-specific introduction when the bot joins a Telegram group." checked={telegramSettings.joinIntro} onChange={(value) => updateTelegramDraft('joinIntro', value)} />
+            <ToggleField label="Automatic DM topic labels" hint="Let Automnia give a direct-message forum topic a useful name after its first message." checked={telegramSettings.autoTopicLabel} onChange={(value) => updateTelegramDraft('autoTopicLabel', value)} />
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage group="Connections" label="Gateway defaults" independent>
+          <SettingsCard title="Commands and conversations" description="Manage slash commands, elevated access, reply queues and session history across channels.">
+            <OpenClawPreferences channels />
+          </SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
+      {telegramLoadError && <p role="alert" style={{ color: '#fbbf24', margin: '0.7rem 0 0', fontSize: '0.82rem' }}>{telegramLoadError}</p>}
     </div>
   )
 
   const renderData = () => (
     <div className="dui-settings-section" id="settings-section-data">
       <SectionHeader section="data" />
-      <SettingsCard title="Runtime backup" description="Protects Automnia's local agents, sessions, configuration, and runtime history. It is separate from the preferences-only backup below.">
-        <p className="text-sm text-slate-300">Automatic backups run weekly when no agent is active. Automnia keeps the two newest verified snapshots; backups run in the background and wait rather than slow active work. Runtime snapshots can contain local credentials, so keep the backup folder private; copies are not separately encrypted.</p>
-        <div className="dui-settings-metrics">
-          <div><span>Backup status</span><strong>{runtimeBackupStatus?.state === 'running' ? 'In progress' : runtimeBackupStatus?.state === 'failed' ? 'Needs attention' : runtimeBackupStatus?.state === 'deferred' ? 'Waiting for idle' : 'Ready'}</strong></div>
-          <div><span>Last verified backup</span><strong>{runtimeBackupStatus?.lastBackupAt ? new Date(runtimeBackupStatus.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not created yet'}</strong></div>
-          <div><span>Automatic retention</span><strong>{runtimeBackupStatus?.automatic.retention || 2} copies</strong></div>
-        </div>
-        {runtimeBackupStatus?.message && <p role="status" className="text-sm text-slate-300">{runtimeBackupStatus.message}{runtimeBackupStatus.state === 'running' && runtimeBackupStatus.progress?.total ? ` (${runtimeBackupStatus.progress.completed}/${runtimeBackupStatus.progress.total} files)` : ''}</p>}
-        {runtimeBackupStatus?.lastBackupPath && <p className="break-all text-xs text-slate-400">Backup folder: {runtimeBackupStatus.lastBackupPath}</p>}
-        <div className="dui-settings-actions">
-          <button type="button" className="is-primary" disabled={runtimeBackupBusy || runtimeBackupStatus?.state === 'running'} onClick={() => void createRuntimeBackup()}>{runtimeBackupBusy ? 'Starting backup…' : runtimeBackupStatus?.state === 'running' ? 'Backup in progress…' : 'Back up runtime now'}</button>
-          <button type="button" onClick={() => void refreshRuntimeBackupStatus()}>Refresh backup status</button>
-          {runtimeBackupStatus?.lastBackupPath && <button type="button" onClick={() => { void navigator.clipboard.writeText(runtimeBackupStatus.lastBackupPath || '').then(() => setNotice({ tone: 'success', text: 'Backup folder path copied.' }), () => setNotice({ tone: 'warning', text: 'Clipboard is unavailable. Select and copy the backup folder path above.' })) }}>Copy backup location</button>}
-        </div>
-      </SettingsCard>
-      <SettingsCard title="Settings backup" description="Only preferences and your current mission draft are included. Agents, saved responses, workspace files, runtime history, and sign-ins are excluded.">
-        <div className="dui-settings-metrics"><div><span>Agents</span><strong>{agents.length}</strong></div><div><span>Active team</span><strong>{activePartyIds.length}</strong></div><div><span>Saved responses</span><strong>{responseCount}</strong></div></div>
-        <div className="dui-settings-actions"><button type="button" onClick={downloadSettingsBackup}>Download backup</button><button type="button" onClick={() => void copySettingsBackup()}>Copy settings backup</button><button type="button" disabled={backupReading} onClick={() => backupInputRef.current?.click()}>{backupReading ? 'Reading backup…' : 'Import backup'}</button><input ref={backupInputRef} type="file" accept=".json,application/json" hidden onChange={(event) => { void previewSettingsBackup(event.target.files?.[0]); event.target.value = '' }} /></div>
-        {backupPreview && <div className="mt-4 space-y-3 rounded-lg border border-white/15 p-3">
-          <p className="text-sm text-slate-200">Choose what to restore. Your current choices in those groups will be replaced.</p>
-          {(Object.keys(backupPreview) as PreferenceGroup[]).map((group) => <div key={group} className="rounded border border-white/10 p-3"><label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" checked={backupGroups.includes(group)} onChange={(event) => setBackupGroups((current) => event.target.checked ? [...current, group] : current.filter((value) => value !== group))} />{PREFERENCE_GROUP_LABELS[group]}</label><details className="mt-2 text-xs text-slate-400"><summary>Preview contents</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(backupPreview[group], null, 2)}</pre></details></div>)}
-          <div className="dui-settings-actions"><button type="button" disabled={!backupGroups.length} onClick={applySettingsBackup}>Restore selected preferences</button><button type="button" onClick={() => setBackupPreview(null)}>Cancel import</button></div>
-        </div>}
-      </SettingsCard>
-      <SettingsCard title="Cleanup" description="Remove drafts and saved activity without changing your agents or sign-ins.">
-        <div className="dui-settings-actions dui-settings-actions--stack"><button type="button" onClick={() => { const count = clearAllCommandConsoleDrafts(); setNotice({ tone: 'success', text: `Cleared ${count} unfinished message${count === 1 ? '' : 's'}.` }) }}>Clear unfinished messages</button><button type="button" onClick={async () => { setNotice({ tone: 'neutral', text: 'Clearing saved responses…' }); const result = await clearAgentResponses(); setNotice({ tone: result.ok ? 'success' : 'error', text: result.message }) }}>Clear saved responses</button><button type="button" onClick={() => { resetSimulation(); setNotice({ tone: 'success', text: 'Agent activity status reset.' }) }}>Reset agent activity</button></div>
-      </SettingsCard>
-      <SettingsCard title="Reset" description="Restore default preferences while keeping your important data.">
-        <div className="dui-settings-recovery"><strong>Reset all preferences</strong><p>Restores appearance, workspace, voice, and mission choices. Your agents, sign-ins, plugins, workspaces, and files stay in place.</p><button type="button" onClick={() => setPendingConfirmation('reset-all')}>Reset all preferences</button></div>
-        <div className="dui-settings-recovery is-danger"><strong>Clear the active workspace</strong><p>Removes the current team and saved responses. Your agents remain available.</p><button type="button" onClick={() => setPendingConfirmation('clear-workspace')}>Clear team and responses</button></div>
-      </SettingsCard>
+      <PreferencePages label="Data" searching={!!normalizedSearch}>
+        <PreferencePage label="Runtime backup">
+          <SettingsCard title="Runtime backup" description="Protects Automnia's local agents, sessions, configuration, and runtime history. It is separate from the preferences-only backup below.">
+            <p className="text-sm text-slate-300">Automatic backups run weekly when no agent is active. Automnia keeps the two newest verified snapshots; backups run in the background and wait rather than slow active work. Runtime snapshots can contain local credentials, so keep the backup folder private; copies are not separately encrypted.</p>
+            <div className="dui-settings-metrics">
+              <div><span>Backup status</span><strong>{runtimeBackupStatus?.state === 'running' ? 'In progress' : runtimeBackupStatus?.state === 'failed' ? 'Needs attention' : runtimeBackupStatus?.state === 'deferred' ? 'Waiting for idle' : 'Ready'}</strong></div>
+              <div><span>Last verified backup</span><strong>{runtimeBackupStatus?.lastBackupAt ? new Date(runtimeBackupStatus.lastBackupAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not created yet'}</strong></div>
+              <div><span>Automatic retention</span><strong>{runtimeBackupStatus?.automatic.retention || 2} copies</strong></div>
+            </div>
+            {runtimeBackupStatus?.message && <p role="status" className="text-sm text-slate-300">{runtimeBackupStatus.message}{runtimeBackupStatus.state === 'running' && runtimeBackupStatus.progress?.total ? ` (${runtimeBackupStatus.progress.completed}/${runtimeBackupStatus.progress.total} files)` : ''}</p>}
+            {runtimeBackupStatus?.lastBackupPath && <p className="break-all text-xs text-slate-400">Backup folder: {runtimeBackupStatus.lastBackupPath}</p>}
+            <div className="dui-settings-actions">
+              <button type="button" className="is-primary" disabled={runtimeBackupBusy || runtimeBackupStatus?.state === 'running'} onClick={() => void createRuntimeBackup()}>{runtimeBackupBusy ? 'Starting backup…' : runtimeBackupStatus?.state === 'running' ? 'Backup in progress…' : 'Back up runtime now'}</button>
+              <button type="button" onClick={() => void refreshRuntimeBackupStatus()}>Refresh backup status</button>
+              {runtimeBackupStatus?.lastBackupPath && <button type="button" onClick={() => { void navigator.clipboard.writeText(runtimeBackupStatus.lastBackupPath || '').then(() => setNotice({ tone: 'success', text: 'Backup folder path copied.' }), () => setNotice({ tone: 'warning', text: 'Clipboard is unavailable. Select and copy the backup folder path above.' })) }}>Copy backup location</button>}
+            </div>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Settings backup">
+          <SettingsCard title="Settings backup" description="Only preferences and your current mission draft are included. Agents, saved responses, workspace files, runtime history, and sign-ins are excluded.">
+            <div className="dui-settings-metrics"><div><span>Agents</span><strong>{agents.length}</strong></div><div><span>Active team</span><strong>{activePartyIds.length}</strong></div><div><span>Saved responses</span><strong>{responseCount}</strong></div></div>
+            <div className="dui-settings-actions"><button type="button" onClick={downloadSettingsBackup}>Download backup</button><button type="button" onClick={() => void copySettingsBackup()}>Copy settings backup</button><button type="button" disabled={backupReading} onClick={() => backupInputRef.current?.click()}>{backupReading ? 'Reading backup…' : 'Import backup'}</button><input ref={backupInputRef} type="file" accept=".json,application/json" hidden onChange={(event) => { void previewSettingsBackup(event.target.files?.[0]); event.target.value = '' }} /></div>
+            {backupPreview && <div className="mt-4 space-y-3 rounded-lg border border-white/15 p-3">
+              <p className="text-sm text-slate-200">Choose what to restore. Your current choices in those groups will be replaced.</p>
+              {(Object.keys(backupPreview) as PreferenceGroup[]).map((group) => <div key={group} className="rounded border border-white/10 p-3"><label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" checked={backupGroups.includes(group)} onChange={(event) => setBackupGroups((current) => event.target.checked ? [...current, group] : current.filter((value) => value !== group))} />{PREFERENCE_GROUP_LABELS[group]}</label><details className="mt-2 text-xs text-slate-400"><summary>Preview contents</summary><pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(backupPreview[group], null, 2)}</pre></details></div>)}
+              <div className="dui-settings-actions"><button type="button" disabled={!backupGroups.length} onClick={applySettingsBackup}>Restore selected preferences</button><button type="button" onClick={() => setBackupPreview(null)}>Cancel import</button></div>
+            </div>}
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Cleanup & reset">
+          <SettingsCard title="Cleanup" description="Remove drafts and saved activity without changing your agents or sign-ins.">
+            <div className="dui-settings-actions dui-settings-actions--stack"><button type="button" onClick={() => { const count = clearAllCommandConsoleDrafts(); setNotice({ tone: 'success', text: `Cleared ${count} unfinished message${count === 1 ? '' : 's'}.` }) }}>Clear unfinished messages</button><button type="button" onClick={async () => { setNotice({ tone: 'neutral', text: 'Clearing saved responses…' }); const result = await clearAgentResponses(); setNotice({ tone: result.ok ? 'success' : 'error', text: result.message }) }}>Clear saved responses</button><button type="button" onClick={() => { resetSimulation(); setNotice({ tone: 'success', text: 'Agent activity status reset.' }) }}>Reset agent activity</button></div>
+          </SettingsCard>
+          <SettingsCard title="Reset" description="Restore default preferences while keeping your important data.">
+            <div className="dui-settings-recovery"><strong>Reset all preferences</strong><p>Restores appearance, workspace, voice, and mission choices. Your agents, sign-ins, plugins, workspaces, and files stay in place.</p><button type="button" onClick={() => setPendingConfirmation('reset-all')}>Reset all preferences</button></div>
+            <div className="dui-settings-recovery is-danger"><strong>Clear the active workspace</strong><p>Removes the current team and saved responses. Your agents remain available.</p><button type="button" onClick={() => setPendingConfirmation('clear-workspace')}>Clear team and responses</button></div>
+          </SettingsCard>
+        </PreferencePage>
+      </PreferencePages>
     </div>
   )
 
@@ -1482,208 +1606,214 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     return (
       <div className="dui-settings-section dui-settings-account-section" id="settings-section-account">
         <SectionHeader section="account" />
-        <div className="dui-settings-account-hero">
-          <div>
-            <span>Signed in as</span>
-            <strong>{license?.email || 'Account email unavailable'}</strong>
-            <small>{account?.googleLinked ? 'Google sign-in linked' : account?.hasPassword ? 'Automnia password enabled' : account ? 'Google connection required for password setup' : 'Checking sign-in…'}</small>
-          </div>
-          <div data-tone={license?.active ? 'active' : 'inactive'}>
-            <span>Account access</span>
-            <strong>{license?.active ? `Active · ${entitlement.tierLabel}` : 'Not active'}</strong>
-            {!license?.active && <small>Choose a plan to get started</small>}
-          </div>
-        </div>
-        <div className="dui-settings-account-overview">
-          <SettingsCard className="dui-settings-account-card dui-settings-account-profile" title="Profile & sign-in">
-            <UserProfilePictureSettings
-              identity={resolveUserProfileIdentity(account, license?.email)}
-              name={account?.email || license?.email}
-            />
-            <Field label="Account email">
-              <input type="text" readOnly value={license?.email || 'Not reported'} style={{ fontWeight: 'bold', backgroundColor: 'rgba(255, 255, 255, 0.05)', cursor: 'not-allowed' }} />
-            </Field>
-            <div className="dui-settings-account-password" aria-labelledby="account-password-title">
-              <div className="dui-settings-account-password__intro">
-                <span>Account security</span>
-                <h4 id="account-password-title">
-                  {!account ? 'Account password' : account.hasPassword ? 'Change account password' : account.googleLinked ? 'Create an account password' : 'Connect Google to create a password'}
-                </h4>
-                <p>
-                  {checking || !account
-                    ? 'Checking password…'
-                    : account.hasPassword
-                      ? account.googleLinked
-                        ? 'You can sign in with Google or your Automnia password. Enter your current password below only if you want to change it.'
-                        : 'Enter your current password below to choose a new one.'
-                      : account.googleLinked
-                        ? 'Create a password to add email and password sign-in alongside Google.'
-                        : 'Connect Google to confirm your account before creating a password.'}
-                </p>
+        <PreferencePages label="Account" searching={!!normalizedSearch}>
+          <PreferencePage label="Profile">
+            <div className="dui-settings-account-hero">
+              <div>
+                <span>Signed in as</span>
+                <strong>{license?.email || 'Account email unavailable'}</strong>
+                <small>{account?.googleLinked ? 'Google sign-in linked' : account?.hasPassword ? 'Automnia password enabled' : account ? 'Google connection required for password setup' : 'Checking sign-in…'}</small>
               </div>
-              {!checking && account && !account.googleLinked && !account.hasPassword && (
-                <button className="dui-settings-account-password__connect" type="button" onClick={() => void reconnectGoogleForPassword()} disabled={googleReconnectBusy}>
-                  {googleReconnectBusy ? 'Connecting Google…' : 'Connect Google securely'}
-                </button>
-              )}
-              {!checking && account && (account.hasPassword || account.googleLinked) && <>
-                <div className="dui-settings-account-password__form">
-                  {account.hasPassword && <label className="dui-settings-account-password__field dui-settings-account-password__field--current">
-                    <span>Current password</span>
-                    <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" autoComplete="current-password" maxLength={128} />
-                  </label>}
-                  <label className="dui-settings-account-password__field">
-                    <span>{account.hasPassword ? 'New password — 12 to 128 characters' : 'Create password — 12 to 128 characters'}</span>
-                    <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Enter a new password" autoComplete="new-password" minLength={12} maxLength={128} />
-                  </label>
-                  <label className="dui-settings-account-password__field">
-                    <span>Confirm password</span>
-                    <input type="password" value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} placeholder="Re-enter your new password" autoComplete="new-password" minLength={12} maxLength={128} />
-                  </label>
-                  <button className="dui-settings-account-password__submit" type="button" onClick={() => void savePassword()} disabled={passwordChangeBusy || newPassword.length < 12 || newPassword.length > 128 || confirmNewPassword.length < 12 || confirmNewPassword.length > 128 || Boolean(account.hasPassword && currentPassword.length < 1)}>
-                    {passwordChangeBusy ? 'Saving password…' : account.hasPassword ? 'Change password' : 'Create password'}
+              <div data-tone={license?.active ? 'active' : 'inactive'}>
+                <span>Account access</span>
+                <strong>{license?.active ? `Active · ${entitlement.tierLabel}` : 'Not active'}</strong>
+                {!license?.active && <small>Choose a plan to get started</small>}
+              </div>
+            </div>
+            <SettingsCard className="dui-settings-account-card dui-settings-account-profile" title="Profile">
+              <UserProfilePictureSettings
+                identity={resolveUserProfileIdentity(account, license?.email)}
+                name={account?.email || license?.email}
+              />
+              <Field label="Account email">
+                <input type="text" readOnly value={license?.email || 'Not reported'} />
+              </Field>
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Security">
+            <SettingsCard title="Account security">
+              <div className="dui-settings-account-password" aria-labelledby="account-password-title">
+                <div className="dui-settings-account-password__intro">
+                  <h4 id="account-password-title">
+                    {!account ? 'Account password' : account.hasPassword ? 'Change account password' : account.googleLinked ? 'Create an account password' : 'Connect Google to create a password'}
+                  </h4>
+                  <p>
+                    {checking || !account
+                      ? 'Checking password…'
+                      : account.hasPassword
+                        ? account.googleLinked
+                          ? 'You can sign in with Google or your Automnia password. Enter your current password below only if you want to change it.'
+                          : 'Enter your current password below to choose a new one.'
+                        : account.googleLinked
+                          ? 'Create a password to add email and password sign-in alongside Google.'
+                          : 'Connect Google to confirm your account before creating a password.'}
+                  </p>
+                </div>
+                {!checking && account && !account.googleLinked && !account.hasPassword && (
+                  <button className="dui-settings-account-password__connect" type="button" onClick={() => void reconnectGoogleForPassword()} disabled={googleReconnectBusy}>
+                    {googleReconnectBusy ? 'Connecting Google…' : 'Connect Google securely'}
+                  </button>
+                )}
+                {!checking && account && (account.hasPassword || account.googleLinked) && <>
+                  <div className="dui-settings-account-password__form">
+                    {account.hasPassword && <label className="dui-settings-account-password__field dui-settings-account-password__field--current">
+                      <span>Current password</span>
+                      <input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" autoComplete="current-password" maxLength={128} />
+                    </label>}
+                    <label className="dui-settings-account-password__field">
+                      <span>{account.hasPassword ? 'New password — 12 to 128 characters' : 'Create password — 12 to 128 characters'}</span>
+                      <input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="Enter a new password" autoComplete="new-password" minLength={12} maxLength={128} />
+                    </label>
+                    <label className="dui-settings-account-password__field">
+                      <span>Confirm password</span>
+                      <input type="password" value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} placeholder="Re-enter your new password" autoComplete="new-password" minLength={12} maxLength={128} />
+                    </label>
+                    <button className="dui-settings-account-password__submit" type="button" onClick={() => void savePassword()} disabled={passwordChangeBusy || newPassword.length < 12 || newPassword.length > 128 || confirmNewPassword.length < 12 || confirmNewPassword.length > 128 || Boolean(account.hasPassword && currentPassword.length < 1)}>
+                      {passwordChangeBusy ? 'Saving password…' : account.hasPassword ? 'Change password' : 'Create password'}
+                    </button>
+                  </div>
+                </>}
+                {passwordChangeError && <p className="dui-settings-account-password__error" role="alert">{passwordChangeError}</p>}
+              </div>
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Plans">
+            <SettingsCard className="dui-settings-account-card dui-settings-account-plans" title="Starter and Pro">
+              <section className="dui-plan-catalog" aria-label="Starter and Pro comparison">
+                <article className={`dui-plan-card${isCurrentStarterPlan ? ' is-current' : ''}`}>
+                  <div className="dui-plan-card__head">
+                    <h4>Starter</h4>
+                  </div>
+                  <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, '')} <small>credits</small></strong>
+                  <ul>
+                    <li>Automnia Swift included</li>
+                    <li>Essential agents and workflows</li>
+                    <li>Secure processing</li>
+                    <li>Credits vary by model and usage</li>
+                  </ul>
+                  <button type="button" onClick={() => { if (!isCurrentStarterPlan) void openCheckout() }} disabled={isCurrentStarterPlan || checkoutBusy}>{isCurrentStarterPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Choose Starter'}</button>
+                </article>
+                <article className={`dui-plan-card is-pro${isCurrentProPlan ? ' is-current' : ''}`}>
+                  <div className="dui-plan-card__head">
+                    <h4>Pro</h4>
+                  </div>
+                  <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_PRO_TOKENS, '')} <small>credits</small></strong>
+                  <ul>
+                    <li>Everything in Starter</li>
+                    <li>Swift, Balanced, Pro and Frontier</li>
+                    <li>Use your own AI provider</li>
+                    <li>Credits vary by model and usage</li>
+                    <li>Choose service priority</li>
+                  </ul>
+                  <button type="button" onClick={() => { if (!isCurrentProPlan) void openCheckout() }} disabled={isCurrentProPlan || checkoutBusy}>{isCurrentProPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Upgrade to Pro'}</button>
+                </article>
+              </section>
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Credits">
+            <SettingsCard className="dui-settings-account-billing" title="Usage & credits">
+              <div className="dui-settings-account-fields">
+                <Field label="AI service" hint={usagePriorityLocked ? 'Starter uses Automnia credits.' : hostedCredits || isByok ? 'Choose Automnia credits, or add your connected provider.' : 'Choose a plan to start using Automnia.'}>
+                  <select
+                    value={usagePriorityManaged ? (usagePriority === 'automnia_only' ? 'automnia_only' : 'provider_plus_automnia') : 'automnia_only'}
+                    disabled={!usagePriorityManaged || usagePriorityBusy || usagePriorityLocked}
+                    onChange={(event) => void saveUsagePriority(event.target.value === 'automnia_only' ? 'automnia_only' : 'provider_first')}
+                  >
+                    <option value="automnia_only">Automnia credits</option>
+                    <option value="provider_plus_automnia" disabled={!byokAllowed}>My provider + Automnia credits{byokAllowed ? '' : ' — available with Pro'}</option>
+                  </select>
+                  {usagePriority !== 'automnia_only' && <div style={{ marginTop: '0.6rem' }}>
+                    <label style={{ display: 'block', fontSize: '0.78rem', color: '#cbd5e1' }}>
+                      Use first
+                      <select
+                        value={usagePriority}
+                        disabled={usagePriorityBusy}
+                        onChange={(event) => void saveUsagePriority(event.target.value as 'provider_first' | 'automnia_first_with_provider_fallback')}
+                        style={{ display: 'block', width: '100%', marginTop: '0.3rem' }}
+                      >
+                        <option value="provider_first">My provider, then Automnia credits</option>
+                        <option value="automnia_first_with_provider_fallback">Automnia credits, then my provider</option>
+                      </select>
+                    </label>
+                    <small style={{ display: 'block', marginTop: '0.7rem', color: '#94a3b8' }}>
+                      Choose the provider model, Automnia model, and exact fallback order in each agent’s Model selection. This setting only chooses which billing route runs first.
+                    </small>
+                  </div>}
+                </Field>
+              </div>
+              <section className="dui-settings-billing-summary" data-billing-mode={hostedCredits ? 'hosted' : isByok ? 'byok' : 'inactive'} aria-label="Automnia credit balance">
+                <div className="dui-settings-billing-summary__head">
+                  <div>
+                    <span>Automnia credits</span>
+                    <strong>{hostedCredits || isByok ? balance : 'Not available'}</strong>
+                    <small>{hostedCredits || isByok ? `Updated ${formatAccountTimestamp(license?.creditBalanceUpdatedAt)}` : 'Choose a plan to receive credits.'}</small>
+                  </div>
+                  <b>{hostedCredits || isByok ? license?.creditBalance === 0 ? 'Empty' : 'Available' : 'Inactive'}</b>
+                </div>
+              </section>
+              {(hostedCredits || isByok) && usagePriority === 'automnia_only' && license?.creditBalance === 0 && <p role="alert" style={{ margin: '0.8rem 0 0', color: '#fda4af' }}>
+                Your Automnia credits are empty. Add credits, or choose your connected provider if your plan includes provider access.
+              </p>}
+              {isByok && <p style={{ color: '#93c5fd', margin: '0.75rem 0 0', fontSize: '0.84rem' }}>Your connected provider and any Automnia credits from Starter remain available. Choose which service you want Automnia to use first.</p>}
+              {usagePriorityError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{usagePriorityError}</p>}
+            </SettingsCard>
+          </PreferencePage>
+          <PreferencePage label="Manage">
+            <SettingsCard title="Billing and account">
+              <section className="dui-settings-account-actions" aria-label="Account options">
+                <div className="dui-settings-account-actions__grid">
+                  <button
+                    type="button"
+                    className="dui-settings-account-action is-primary"
+                    onClick={() => void openCheckout()}
+                    disabled={checkoutBusy}
+                  >
+                    <span>
+                      <small>Plan and credits</small>
+                      <strong>{checkoutBusy ? 'Opening secure checkout…' : hostedCredits ? 'Manage credits or upgrade' : isByok ? 'Upgrade your Automnia access' : 'Choose an Automnia plan'}</strong>
+                      <em>{hostedCredits ? 'Add credits or compare available plans.' : 'View available Automnia plans.'}</em>
+                    </span>
+                    <b aria-hidden="true">›</b>
+                  </button>
+                  <button
+                    type="button"
+                    className="dui-settings-account-action"
+                    onClick={() => void refreshAccount()}
+                    disabled={accountRefreshBusy || !license?.active}
+                  >
+                    <span>
+                      <small>Account status</small>
+                      <strong>{accountRefreshBusy ? 'Refreshing account…' : hostedCredits ? 'Refresh balance and access' : 'Refresh account access'}</strong>
+                      <em>Get the latest plan and credit information.</em>
+                    </span>
+                    <b aria-hidden="true">›</b>
+                  </button>
+                  <button
+                    type="button"
+                    className="dui-settings-account-action is-compact"
+                    onClick={requestLicenseActivation}
+                    disabled={!license?.active}
+                  >
+                    <span>
+                      <small>License</small>
+                      <strong>{isByok ? 'Link another purchase' : 'Link an existing license'}</strong>
+                    </span>
+                    <b aria-hidden="true">›</b>
+                  </button>
+                  <button type="button" className="dui-settings-account-action is-compact is-danger" onClick={logout}>
+                    <span>
+                      <small>Session</small>
+                      <strong>Log out of Automnia</strong>
+                    </span>
+                    <b aria-hidden="true">›</b>
                   </button>
                 </div>
-              </>}
-              {passwordChangeError && <p className="dui-settings-account-password__error" role="alert">{passwordChangeError}</p>}
-            </div>
-          </SettingsCard>
-          <SettingsCard className="dui-settings-account-card dui-settings-account-plans" title="Starter and Pro">
-            <section className="dui-plan-catalog" aria-label="Starter and Pro comparison">
-              <article className={`dui-plan-card${isCurrentStarterPlan ? ' is-current' : ''}`}>
-                <div className="dui-plan-card__head">
-                  <h4>Starter</h4>
-                </div>
-                <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_STARTER_TOKENS, '')} <small>credits</small></strong>
-                <ul>
-                  <li>Automnia Swift included</li>
-                  <li>Essential agents and workflows</li>
-                  <li>Secure processing</li>
-                  <li>Credits vary by model and usage</li>
-                </ul>
-                <button type="button" onClick={() => { if (!isCurrentStarterPlan) void openCheckout() }} disabled={isCurrentStarterPlan || checkoutBusy}>{isCurrentStarterPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Choose Starter'}</button>
-              </article>
-              <article className={`dui-plan-card is-pro${isCurrentProPlan ? ' is-current' : ''}`}>
-                <div className="dui-plan-card__head">
-                  <h4>Pro</h4>
-                </div>
-                <strong className="dui-plan-card__credits">{formatAutomniaCreditsFromTokens(AUTOMNIA_PRO_TOKENS, '')} <small>credits</small></strong>
-                <ul>
-                  <li>Everything in Starter</li>
-                  <li>Swift, Balanced, Pro and Frontier</li>
-                  <li>Use your own AI provider</li>
-                  <li>Credits vary by model and usage</li>
-                  <li>Choose service priority</li>
-                </ul>
-                <button type="button" onClick={() => { if (!isCurrentProPlan) void openCheckout() }} disabled={isCurrentProPlan || checkoutBusy}>{isCurrentProPlan ? 'Current' : checkoutBusy ? 'Opening checkout…' : 'Upgrade to Pro'}</button>
-              </article>
-            </section>
-          </SettingsCard>
-        </div>
-        <SettingsCard className="dui-settings-account-billing" title="Usage & credits">
-          <div className="dui-settings-account-fields">
-            <Field label="AI service" hint={usagePriorityLocked ? 'Starter uses Automnia credits.' : hostedCredits || isByok ? 'Choose Automnia credits, or add your connected provider.' : 'Choose a plan to start using Automnia.'}>
-              <select
-                value={usagePriorityManaged ? (usagePriority === 'automnia_only' ? 'automnia_only' : 'provider_plus_automnia') : 'automnia_only'}
-                disabled={!usagePriorityManaged || usagePriorityBusy || usagePriorityLocked}
-                onChange={(event) => void saveUsagePriority(event.target.value === 'automnia_only' ? 'automnia_only' : 'provider_first')}
-              >
-                <option value="automnia_only">Automnia credits</option>
-                <option value="provider_plus_automnia" disabled={!byokAllowed}>My provider + Automnia credits{byokAllowed ? '' : ' — available with Pro'}</option>
-              </select>
-              {usagePriority !== 'automnia_only' && <div style={{ marginTop: '0.6rem' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', color: '#cbd5e1' }}>
-                  Use first
-                  <select
-                    value={usagePriority}
-                    disabled={usagePriorityBusy}
-                    onChange={(event) => void saveUsagePriority(event.target.value as 'provider_first' | 'automnia_first_with_provider_fallback')}
-                    style={{ display: 'block', width: '100%', marginTop: '0.3rem' }}
-                  >
-                    <option value="provider_first">My provider, then Automnia credits</option>
-                    <option value="automnia_first_with_provider_fallback">Automnia credits, then my provider</option>
-                  </select>
-                </label>
-                <small style={{ display: 'block', marginTop: '0.7rem', color: '#94a3b8' }}>
-                  Choose the provider model, Automnia model, and exact fallback order in each agent’s Model selection. This setting only chooses which billing route runs first.
-                </small>
-              </div>}
-            </Field>
-          </div>
-          <section className="dui-settings-billing-summary" data-billing-mode={hostedCredits ? 'hosted' : isByok ? 'byok' : 'inactive'} aria-label="Automnia credit balance">
-            <div className="dui-settings-billing-summary__head">
-              <div>
-                <span>Automnia credits</span>
-                <strong>{hostedCredits || isByok ? balance : 'Not available'}</strong>
-                <small>{hostedCredits || isByok ? `Updated ${formatAccountTimestamp(license?.creditBalanceUpdatedAt)}` : 'Choose a plan to receive credits.'}</small>
-              </div>
-              <b>{hostedCredits || isByok ? license?.creditBalance === 0 ? 'Empty' : 'Available' : 'Inactive'}</b>
-            </div>
-          </section>
-          {(hostedCredits || isByok) && usagePriority === 'automnia_only' && license?.creditBalance === 0 && <p role="alert" style={{ margin: '0.8rem 0 0', color: '#fda4af' }}>
-            Your Automnia credits are empty. Add credits, or choose your connected provider if your plan includes provider access.
-          </p>}
-          <section className="dui-settings-account-actions" aria-labelledby="settings-account-actions-title">
-            <div className="dui-settings-account-actions__head">
-              <div>
-                <span>Account options</span>
-                <strong id="settings-account-actions-title">Billing and account</strong>
-              </div>
-              <small>Account settings</small>
-            </div>
-            <div className="dui-settings-account-actions__grid">
-              <button
-                type="button"
-                className="dui-settings-account-action is-primary"
-                onClick={() => void openCheckout()}
-                disabled={checkoutBusy}
-              >
-                <span>
-                  <small>Plan and credits</small>
-                  <strong>{checkoutBusy ? 'Opening secure checkout…' : hostedCredits ? 'Manage credits or upgrade' : isByok ? 'Upgrade your Automnia access' : 'Choose an Automnia plan'}</strong>
-                  <em>{hostedCredits ? 'Add credits or compare available plans.' : 'View available Automnia plans.'}</em>
-                </span>
-                <b aria-hidden="true">›</b>
-              </button>
-              <button
-                type="button"
-                className="dui-settings-account-action"
-                onClick={() => void refreshAccount()}
-                disabled={accountRefreshBusy || !license?.active}
-              >
-                <span>
-                  <small>Account status</small>
-                  <strong>{accountRefreshBusy ? 'Refreshing account…' : hostedCredits ? 'Refresh balance and access' : 'Refresh account access'}</strong>
-                  <em>Get the latest plan and credit information.</em>
-                </span>
-                <b aria-hidden="true">›</b>
-              </button>
-              <button
-                type="button"
-                className="dui-settings-account-action is-compact"
-                onClick={requestLicenseActivation}
-                disabled={!license?.active}
-              >
-                <span>
-                  <small>License</small>
-                  <strong>{isByok ? 'Link another purchase' : 'Link an existing license'}</strong>
-                </span>
-                <b aria-hidden="true">›</b>
-              </button>
-              <button type="button" className="dui-settings-account-action is-compact is-danger" onClick={logout}>
-                <span>
-                  <small>Session</small>
-                  <strong>Log out of Automnia</strong>
-                </span>
-                <b aria-hidden="true">›</b>
-              </button>
-            </div>
-          </section>
-          {isByok && <p style={{ color: '#93c5fd', margin: '0.75rem 0 0', fontSize: '0.84rem' }}>Your connected provider and any Automnia credits from Starter remain available. Choose which service you want Automnia to use first.</p>}
-          {accountRefreshError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{accountRefreshError}</p>}
-          {checkoutError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{checkoutError}</p>}
-          {usagePriorityError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{usagePriorityError}</p>}
-        </SettingsCard>
+              </section>
+            </SettingsCard>
+          </PreferencePage>
+        </PreferencePages>
+        {accountRefreshError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{accountRefreshError}</p>}
+        {checkoutError && <p role="alert" style={{ color: '#fb7185', margin: '0.75rem 0 0' }}>{checkoutError}</p>}
       </div>
     )
   }

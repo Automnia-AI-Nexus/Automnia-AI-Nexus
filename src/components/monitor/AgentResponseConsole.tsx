@@ -1,3 +1,4 @@
+import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { runtimeDisplayText } from '../../utils/runtimeDisplayText'
 import { LinkSimpleIcon } from '@phosphor-icons/react/dist/csr/LinkSimple'
 import { unreadAgents } from '../../store/conversationDirectory'
@@ -1704,29 +1705,20 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
       followToLatest()
     }, 900)
   }, [followToLatest])
-  const chatAgentSelectionValue = selectedTargets.length === 1
-    ? selectedTargets[0].id
-    : selectedTargets.length > 1 ? '__multiple__' : '__party__'
-
-  // Reveal the chosen recipient without scrolling the conversation or moving keyboard focus.
-  useLayoutEffect(() => {
-    if (!isActive) return
-    const profiles = consoleRootRef.current?.querySelector<HTMLElement>('.dy-chat-profiles')
-    const selected = profiles?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (!profiles || !selected) return
-    const reveal = () => {
-      const rail = profiles.getBoundingClientRect()
-      const button = selected.getBoundingClientRect()
-      // Return to the leading edge if both Party and the recipient fit.
-      if (button.right - rail.left + profiles.scrollLeft <= profiles.clientWidth) profiles.scrollLeft = 0
-      else if (button.left < rail.left) profiles.scrollLeft += button.left - rail.left - 4
-      else if (button.right > rail.right) profiles.scrollLeft += button.right - rail.right + 4
+  // Keep the recipient list available for switching conversations and hold-to-talk.
+  useEffect(() => {
+    if (compactPanel !== 'agents') return
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('#chat-agent-profiles, [aria-controls="chat-agent-profiles"]')) return
+      setCompactPanel(null)
     }
-    reveal()
-    const observer = new ResizeObserver(reveal)
-    observer.observe(profiles)
-    return () => observer.disconnect()
-  }, [isActive, isFullScreen, chatAgentSelectionValue, agents.length, compactPanel])
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [compactPanel])
 
   const chatSettingsAgent = selectedTargets.length === 1
     ? selectedTargets[0]
@@ -2068,9 +2060,10 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     const target = event.target
     if (!(target instanceof Element)) return
 
+    if (target.closest('.dy-chat-profiles')) return
     // Scrolling an independent panel must not move the transcript behind it.
     if (target.closest('.dy-command-messages,.au-history') || !event.currentTarget.contains(target)) return
-    const rail = target.closest<HTMLElement>('.dy-chat-profiles')
+    const rail = target.closest<HTMLElement>('.dy-command-targets')
     if (rail) {
       if (!event.ctrlKey && !event.shiftKey && !event.deltaX && rail.scrollWidth > rail.clientWidth) {
         event.preventDefault()
@@ -2987,15 +2980,21 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   }[voicePhase]
   const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
   const chatActions = <>
-    <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
-      partySize={partyTargetIds.length} useParty={clearSelectedAgents}
-      viewTeam={(ids, missionId) => {
-        closeHistorySearch()
-        openThread(ids, 'mission:' + missionId)
-        ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
-        setCompactPanel(null)
-      }}
-      change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
+    <IconButton
+      disabled={!threadResponses.length}
+      id="agent-chat-history-search-trigger"
+      onClick={toggleHistorySearch}
+      className="dy-command-console__action"
+      title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
+      aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
+      aria-keyshortcuts="Control+F Meta+F"
+      aria-controls="agent-chat-history-search"
+      aria-expanded={historySearchOpen}
+      data-active={historySearchOpen ? 'true' : 'false'}
+      variant="quiet"
+      size="compact"
+      icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
+    />
     <Bookmarks iconOnly />
     <IconButton id="agent-chat-quick-links-trigger" data-quick-links-root
       variant="quiet" size="compact" onClick={onToggleQuickLinks}
@@ -3034,21 +3033,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
         variant="quiet"
         size="compact"
         icon={<GearSixIcon className="dy-phosphor" aria-hidden="true" />}
-      />
-      <IconButton
-        disabled={!threadResponses.length}
-        id="agent-chat-history-search-trigger"
-        onClick={toggleHistorySearch}
-        className="dy-command-console__action"
-        title={historySearchOpen ? 'Close conversation search' : 'Search conversation (Ctrl+F or ⌘F)'}
-        aria-label={historySearchOpen ? 'Close conversation search' : 'Search conversation'}
-        aria-keyshortcuts="Control+F Meta+F"
-        aria-controls="agent-chat-history-search"
-        aria-expanded={historySearchOpen}
-        data-active={historySearchOpen ? 'true' : 'false'}
-        variant="quiet"
-        size="compact"
-        icon={<MagnifyingGlassIcon className="dy-phosphor" aria-hidden="true" />}
       />
     </div>
   )
@@ -3154,74 +3138,75 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
             requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
           }} />
         <div className="au-chat-page">
-      <nav id="chat-agent-profiles" className="dy-chat-profiles" aria-label="Choose a conversation">
-        <button
-          type="button"
-          className="dy-chat-profile dy-chat-profile--party"
-          aria-pressed={selectedTargets.length === 0}
-          aria-label={`Chat with active party, ${partyTargetIds.length} agents. Press and hold to speak to the party.`}
-          title="Party · press and hold to speak to the active party"
-          data-voice-phase={profileVoiceTarget?.kind === 'party' ? voicePhase : 'idle'}
-          onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'party', agentIds: [...partyTargetIds] })}
-          onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
-          onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
-          onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
-          onDragStart={(event) => event.preventDefault()}
-          onClick={() => { closeHistorySearch(); clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
-        >
-          <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
-            <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
-            {profileVoiceTarget?.kind === 'party' && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
-          </span>
-          <span className="dy-chat-profile__name">Party</span>
-          <span className="dy-chat-profile__role">{partyTargetIds.length ? partyTargetIds.length + ' active' : 'No agents'}</span>
-        </button>
-        {agents.map((agent) => {
-          const hasUnread = unreadByAgent.has(agent.id)
-          const role = agent.role?.trim() || agent.className?.trim() || 'Agent'
-          const selected = selectedTargets.length === 1 && selectedTargets[0].id === agent.id
-          const busy = busyAgentIds.includes(agent.id) || activeResponseByAgent.has(agent.id)
-          const portraitSrc = portraitSrcForAgent(agent)
-          const portraitFailed = portraitSrc ? failedPortraitKeys.has(portraitFailureKey(agent.id, portraitSrc)) : false
-          return (
+        <div className={`dy-command-target-bar shrink-0 ${selectedTargets.length ? 'is-selected-mode' : 'is-party-mode'}`}>
+          <button type="button" className="au-recipient-toggle" aria-controls="chat-agent-profiles"
+            aria-expanded={compactPanel === 'agents'} title="Choose recipients" aria-label="Choose recipients"
+            onClick={event => toggleCompactPanel('agents', event.currentTarget)}>
+            To <CaretDownIcon size={12} aria-hidden="true" />
+          </button>
+          <nav id="chat-agent-profiles" className="dy-chat-profiles" hidden={compactPanel !== 'agents'} aria-label="Choose a conversation">
             <button
               type="button"
-              key={agent.id}
-              className="dy-chat-profile"
-              data-agent-id={agent.id}
-              data-unread={hasUnread}
-              aria-pressed={selected}
-              aria-label={`Chat with ${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ', working' : ''}. Press and hold to speak to this agent.`}
-              title={`${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ' · Working' : ''} · Press and hold to speak`}
-              data-voice-phase={profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) ? voicePhase : 'idle'}
-              onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'agent', agentIds: [agent.id] })}
+              className="dy-chat-profile dy-chat-profile--party"
+              aria-pressed={selectedTargets.length === 0}
+              aria-label={`Chat with active party, ${partyTargetIds.length} agents. Press and hold to speak to the party.`}
+              title="Party · press and hold to speak to the active party"
+              data-voice-phase={profileVoiceTarget?.kind === 'party' ? voicePhase : 'idle'}
+              onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'party', agentIds: [...partyTargetIds] })}
               onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
               onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
               onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
               onDragStart={(event) => event.preventDefault()}
-              onClick={() => { closeHistorySearch(); selectAgent(agent.id); setCompactPanel(null) }}
+              onClick={() => { closeHistorySearch(); clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
             >
-              <span className="dy-chat-profile__avatar" aria-hidden="true">
-                {portraitSrc && !portraitFailed
-                  ? <img src={portraitSrc} alt="" draggable={false} onError={() => markPortraitFailed(agent.id, portraitSrc)} />
-                  : <AvatarFallback name={agent.name} />}
-                {busy && <i className="dy-chat-profile__busy" />}
-                {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
+              <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
+                <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
+                {profileVoiceTarget?.kind === 'party' && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
               </span>
-              <span className="dy-chat-profile__name">{agent.name}</span>
-              <span className="dy-chat-profile__role">{role}</span>
+              <span className="dy-chat-profile__name">Active party</span>
+              <span className="dy-chat-profile__role">{partyTargetIds.length ? 'Message everyone' : 'No active recipients'}</span>
             </button>
-          )
-        })}
-        {!compactChat && clawTalkStreamHealth.state !== 'live' &&
-          <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
-      </nav>
-
-      {/* Target bar */}
-      {(selectedTargets.length > 0 || partyTargetIds.length > 0 || chatBusyAgents.length > 0) && (
-        <div className={`dy-command-target-bar shrink-0 ${selectedTargets.length ? 'is-selected-mode' : 'is-party-mode'}`}>
-          <span className="dy-chat-recipient-label">To</span>
+            {agents.map((agent) => {
+              const hasUnread = unreadByAgent.has(agent.id)
+              const role = agent.role?.trim() || agent.className?.trim() || 'Agent'
+              const selected = selectedTargets.length === 1 && selectedTargets[0].id === agent.id
+              const busy = busyAgentIds.includes(agent.id) || activeResponseByAgent.has(agent.id)
+              const portraitSrc = portraitSrcForAgent(agent)
+              const portraitFailed = portraitSrc ? failedPortraitKeys.has(portraitFailureKey(agent.id, portraitSrc)) : false
+              return (
+                <button
+                  type="button"
+                  key={agent.id}
+                  className="dy-chat-profile"
+                  data-agent-id={agent.id}
+                  data-unread={hasUnread}
+                  aria-pressed={selected}
+                  aria-label={`Chat with ${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ', working' : ''}. Press and hold to speak to this agent.`}
+                  title={`${agent.name} · ${role}${hasUnread ? ' · Unread reply' : ''}${busy ? ' · Working' : ''} · Press and hold to speak`}
+                  data-voice-phase={profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) ? voicePhase : 'idle'}
+                  onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'agent', agentIds: [agent.id] })}
+                  onPointerUp={(event) => endProfileVoiceHold(event.pointerId)}
+                  onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
+                  onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
+                  onDragStart={(event) => event.preventDefault()}
+                  onClick={() => { closeHistorySearch(); selectAgent(agent.id); setCompactPanel(null) }}
+                >
+                  <span className="dy-chat-profile__avatar" aria-hidden="true">
+                    {portraitSrc && !portraitFailed
+                      ? <img src={portraitSrc} alt="" draggable={false} onError={() => markPortraitFailed(agent.id, portraitSrc)} />
+                      : <AvatarFallback name={agent.name} />}
+                    {busy && <i className="dy-chat-profile__busy" />}
+                    {profileVoiceTarget?.kind === 'agent' && profileVoiceTarget.agentIds.includes(agent.id) && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
+                  </span>
+                  <span className="dy-chat-profile__name">{agent.name}</span>
+                  <span className="dy-chat-profile__role">{role}</span>
+                </button>
+              )
+            })}
+          </nav>
           <div className="dy-command-targets">
+            {!armedTargets.length && <button type="button" className="au-recipient-empty" aria-controls="chat-agent-profiles"
+              aria-expanded={compactPanel === 'agents'} onClick={event => toggleCompactPanel('agents', event.currentTarget)}>Choose an agent</button>}
             {armedTargets.map((agent) => {
               const inParty = activePartyIds.includes(agent.id)
               const rarity = agent.rarity ?? 'common'
@@ -3337,8 +3322,18 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
               </span>
             )}
           </div>
+          {!compactChat && clawTalkStreamHealth.state !== 'live' &&
+            <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
+          <ChatTeamControl agents={armedTargets} choice={teamChoice} prompt={prompt} files={!!uploadedAttachments.length}
+            partySize={partyTargetIds.length} useParty={clearSelectedAgents}
+            viewTeam={(ids, missionId) => {
+              closeHistorySearch()
+              openThread(ids, 'mission:' + missionId)
+              ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+              setCompactPanel(null)
+            }}
+            change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
         </div>
-      )}
 
       {(gatewayStartupNotice || standaloneRuntimeRuns.length > 0) && (
         <div
@@ -3568,13 +3563,13 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 ? `How can ${armedTargets[0].name} help?`
                 : targetCount > 1 ? 'How can the team help?' : 'What can I help with?'}
             </p>
-            {targetCount === 0 && <Button variant="quiet" size="compact" onClick={() => {
+            {targetCount === 0 && <Button variant="quiet" size="compact" onClick={event => {
               const firstProfile = consoleRootRef.current?.querySelector<HTMLButtonElement>('.dy-chat-profile:not(.dy-chat-profile--party)')
-              if (firstProfile && compactChat) {
+              if (firstProfile) {
+                compactToggleRef.current = event.currentTarget
                 setCompactPanel('agents')
                 window.requestAnimationFrame(() => firstProfile.focus({ preventScroll: true }))
-              } else if (firstProfile) firstProfile.focus({ preventScroll: true })
-              else useNexusStore.getState().setTab('agents')
+              } else useNexusStore.getState().setTab('agents')
             }}>Choose an agent</Button>}
           </div>
         )}
@@ -3746,7 +3741,6 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                 <span className="dy-chat-composer-hint__thinking">{CONSOLE_THINKING_LABELS[activeThinkingLevel]}</span>
                 <CaretRightIcon aria-hidden="true" />
               </button>}
-              {modelActions}
               {isUploading && <Button size="compact" variant="quiet" onClick={() => uploadController.current?.abort()}>Cancel upload</Button>}
               {voiceStatus && (voiceBusy || (!voiceError && !voiceRetry)) && (
                 <span className="dy-command-voice-status" data-phase={voicePhase} title={loadingModel ? 'Loading the on-device speech model' : voiceStatus}>
@@ -3764,6 +3758,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
                   )}
                 </span>
               )}
+              {modelActions}
               <IconButton
                 aria-label={micLabel}
                 disabled={voicePhase === 'requesting' || (voicePhase === 'idle' && isUploading)}

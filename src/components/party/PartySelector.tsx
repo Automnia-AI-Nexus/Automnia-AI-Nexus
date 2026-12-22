@@ -268,9 +268,6 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
     () => filtered.slice(safePage * pageSize, (safePage + 1) * pageSize),
     [filtered, pageSize, safePage],
   )
-  const agentCountLabel = filtered.length === agents.length
-    ? `${filtered.length} agent${filtered.length === 1 ? '' : 's'}`
-    : `${filtered.length} of ${agents.length} agents`
 
   useEffect(() => {
     saveRegistryPreferences({ displayMode, overlayPreset, rarityColorsEnabled, rarityFilter, sortKey, pinnedAgentIds })
@@ -379,9 +376,9 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
       <Panel
         title="Agent Registry"
         className="flex min-h-0 flex-col"
-        action={
+        action={totalPages > 1 &&
           <div className="agent-registry-pager flex items-center gap-1.5">
-            {totalPages > 1 && <button
+            <button
               type="button"
               aria-label="Previous page"
               disabled={safePage <= 0}
@@ -389,12 +386,9 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
               className="agent-registry-pager-btn inline-flex size-7 items-center justify-center rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] text-xs text-cyan-200 transition hover:border-[#4cb5d1]/55 hover:bg-[#08090c] disabled:cursor-not-allowed disabled:opacity-25"
             >
               ◂
-            </button>}
-            <span className="agent-registry-pager-count rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-cyan-100 tabular-nums">
-              {agentCountLabel}
-              {totalPages > 1 && <span className="agent-registry-page-position"> · {safePage + 1} / {totalPages}</span>}
-            </span>
-            {totalPages > 1 && <button
+            </button>
+            <span className="agent-registry-page-position">{safePage + 1} / {totalPages}</span>
+            <button
               type="button"
               aria-label="Next page"
               disabled={safePage >= totalPages - 1}
@@ -402,7 +396,7 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
               className="agent-registry-pager-btn inline-flex size-7 items-center justify-center rounded-lg border border-[#4cb5d1]/28 bg-[#08090c] text-xs text-cyan-200 transition hover:border-[#4cb5d1]/55 hover:bg-[#08090c] disabled:cursor-not-allowed disabled:opacity-25"
             >
               ▸
-            </button>}
+            </button>
           </div>
         }
       >
