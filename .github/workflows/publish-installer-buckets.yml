@@ -48,7 +48,7 @@ jobs:
           test -n "$CLOUDSDK_AUTH_ACCESS_TOKEN"
           upload() {
             local pattern="$1" public="$2" private="$3" file
-            file=$(find installers -type f -iname "$pattern" -print -quit)
+            file=$(find installers -type f ! -path "*/win-unpacked/*" ! -path "*/mac*/Automnia AI Nexus.app/*" -size +100M -iname "$pattern" -print -quit)
             test -n "$file"
             gcloud storage cp --cache-control="no-store,max-age=0" "$file" "gs://$PUBLIC/releases/current/$public"
             gcloud storage cp --cache-control="no-store,max-age=0" "$file" "gs://$PRIVATE/releases/current/$private"
