@@ -1602,6 +1602,7 @@ type OpenClawConfigFile = {
     entries?: Record<string, AgentConfigEntry>
     defaults?: {
       workspace?: string
+      systemAgent?: { agentId?: string }
       timeoutSeconds?: number
       fastModeDefault?: OpenClawFastModeDefault
       // Shared agent-wide prompt budget. OpenClaw clamps this to the active
@@ -4099,9 +4100,9 @@ function projectConfigForBundledOpenClaw(config: OpenClawConfigFile) {
     const systemAgent = isLooseRecord(defaults.systemAgent) ? defaults.systemAgent as Record<string, unknown> : {}
     const configuredSystemAgentId = typeof systemAgent.agentId === 'string' ? systemAgent.agentId.trim() : ''
     const markedDefaultId = roster.find(([, entry]) => isLooseRecord(entry) && entry.default === true)?.[0]
-    const ownerId = configuredSystemAgentId && entries[configuredSystemAgentId] !== undefined
+    const ownerId = markedDefaultId || (configuredSystemAgentId && Object.hasOwn(entries, configuredSystemAgentId)
       ? configuredSystemAgentId
-      : markedDefaultId
+      : roster.length === 1 ? roster[0][0] : undefined)
 
     // OpenClaw 2026.11 retired agents.entries.*.default. Automnia keeps this
     // marker only in its in-memory editor model; project the chosen owner into
@@ -4110,7 +4111,7 @@ function projectConfigForBundledOpenClaw(config: OpenClawConfigFile) {
       agents.defaults = defaults
       if (!isLooseRecord(defaults.systemAgent)) {
         defaults.systemAgent = { agentId: ownerId }
-      } else if (typeof systemAgent.agentId !== 'string' || !systemAgent.agentId.trim()) {
+      } else if (configuredSystemAgentId !== ownerId) {
         systemAgent.agentId = ownerId
       }
       if (!isLooseRecord(defaults.authInheritance)) {
@@ -12757,7 +12758,8 @@ function setNestedConfigValue(target: Record<string, unknown>, key: string, valu
   let cursor = target
   for (const segment of segments.slice(0, -1)) {
     const existing = cursor[segment]
-    if (!isLooseRecord(existing)) cursor[segment] = {}
+    if (existing !== undefined && !isLooseRecord(existing)) throw new Error('Setting changed. Refresh the plugin before saving.')
+    if (existing === undefined) cursor[segment] = {}
     cursor = cursor[segment] as Record<string, unknown>
   }
   cursor[segments[segments.length - 1]] = value
@@ -17167,7 +17169,10 @@ function listActiveCronJobsFromStateDb(limit?: number, systemCronJobs = systemCr
         return (Number.isFinite(leftTime) ? leftTime : Number.MAX_SAFE_INTEGER)
           - (Number.isFinite(rightTime) ? rightTime : Number.MAX_SAFE_INTEGER)
       })
-      .filter((job) => job.systemOwned !== true)
+      // Keep managed maintenance out of ordinary schedules. Settings needs
+      // the failed Dreaming row to offer account adoption on legacy installs.
+      .filter(job => !job.systemOwned || (includeDisabled && /memory dreaming promotion/i.test(job.name)
+        && /no recorded inference account/i.test(job.lastError || '')))
       .filter(job => job.status !== 'completed' || !(Date.parse(job.endsAt || '') <= now - completedShiftVisibilityMs))
     return {
       active: normalizedLimit ? active.slice(0, normalizedLimit) : active,

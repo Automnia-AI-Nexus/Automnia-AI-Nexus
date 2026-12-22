@@ -12,7 +12,7 @@ import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { memo, useCallback, useId, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentActivityEvent, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
 import { clearRuntimeMonitor, restartGatewayRuntime, runRuntimeDoctor, runRuntimeDoctorRepair, stopCronShift, runCronShift, updateCronShift, useRuntimeCronJobs } from '../../hooks/useRuntimeStatus'
@@ -1208,6 +1208,12 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
     }
   }
 
+  useEffect(() => {
+    if (!cleanSlateResult) return
+    const timer = window.setTimeout(() => setCleanSlateResult(null), 3200)
+    return () => window.clearTimeout(timer)
+  }, [cleanSlateResult])
+
   const cleanSlate = async () => {
     setCleanSlateBusy(true)
     setCleanSlateError('')
@@ -1265,60 +1271,9 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
           </div>
         </div>
       )}
-      {cleanSlateResult && !cleanSlateError && (
-        <div className="border-b border-white/[0.04] bg-black/20 px-5 py-3">
-          <div
-            className="dy-clean-slate-notice"
-            role="status"
-            aria-live="polite"
-          >
-            <div className="dy-clean-slate-heading">
-              <span className="dy-clean-slate-check" aria-hidden="true">✓</span>
-              <div>
-                <p className="dy-clean-slate-eyebrow">Monitor maintenance</p>
-                <strong className="dy-clean-slate-title">Clean Slate complete.</strong>
-                <p className="dy-clean-slate-subtitle">The local runtime view is fresh and active work was left untouched.</p>
-              </div>
-            </div>
-
-            <div className="dy-clean-slate-metrics" aria-hidden="true">
-              <div className="dy-clean-slate-metric">
-                <strong>{cleanSlateResult.cleared.gatewayLogs}</strong>
-                <span>gateway logs</span>
-              </div>
-              <div className="dy-clean-slate-metric">
-                <strong>{cleanSlateResult.cleared.gatewayLogTailSnapshots}</strong>
-                <span>log snapshots</span>
-              </div>
-              <div className="dy-clean-slate-metric">
-                <strong>{cleanSlateResult.cleared.recentRuns}</strong>
-                <span>runtime calls</span>
-              </div>
-              <div className="dy-clean-slate-metric dy-clean-slate-metric--quiet">
-                <strong>{cleanSlateResult.activeRuns}</strong>
-                <span>active runs left running</span>
-              </div>
-            </div>
-
-            {cleanSlateResult.sessionLockCleanup && (
-              <p className="dy-clean-slate-locks" aria-hidden="true">
-                <span>Session lock sweep</span>
-                <span>{cleanSlateResult.sessionLockCleanup.scanned} scanned</span>
-                <span>{cleanSlateResult.sessionLockCleanup.removed} stale removed</span>
-                {cleanSlateResult.sessionLockCleanup.errors > 0 && <span>{cleanSlateResult.sessionLockCleanup.errors} errors</span>}
-              </p>
-            )}
-
-            <p className="dy-clean-slate-preserved">
-              <span>Preserved</span>
-              <span>Durable Automnia transcripts</span>
-              <span>Active Gateway work</span>
-            </p>
-
-            <span className="sr-only">{cleanSlateSummary(cleanSlateResult)} Monitor cache was cleared; durable Automnia transcripts and active Gateway work were preserved.</span>
-          </div>
-        </div>
-      )}
+      <span role="status" aria-live="polite" className="sr-only">
+        {cleanSlateResult && !cleanSlateError && <>Clean Slate complete. {cleanSlateSummary(cleanSlateResult)} Monitor cache was cleared. Durable Automnia transcripts and active Gateway work were preserved.</>}
+      </span>
       {cleanSlateError && (
         <div className="border-b border-white/[0.04] bg-black/20 px-5 py-3">
           <div
@@ -1388,6 +1343,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               {gatewayRestartBusy ? 'Restarting' : 'Restart Gateway'}
             </Button>
             <Button
+              aria-label="Clean Slate"
               disabled={cleanSlateBusy}
               onClick={() => void cleanSlate()}
               size="compact"
@@ -1396,7 +1352,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               className="dy-monitor-tool-button dy-monitor-clean-slate-button"
               title="Clear local monitor cache, log tail snapshots, recent runtime calls, and stale session locks without stopping active Gateway runs."
             >
-              {cleanSlateBusy ? 'Cleaning' : 'Clean Slate'}
+              {cleanSlateBusy ? 'Cleaning' : cleanSlateResult ? 'Cleared' : 'Clean Slate'}
             </Button>
           </div>
         </div>

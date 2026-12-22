@@ -274,3 +274,81 @@ html.dui-pro-overhaul:not([data-dui-control-glow="true"]) {
   --dui-shadow: 0 14px 36px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.035);
   --dui-shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.030);
 }
+
+/* White keeps the same role aliases as the dark palette, including portal content. */
+@media (forced-colors: none) {
+  html.dui-pro-overhaul.dui-cohesive-ui[data-dui-theme="white"] {
+    color-scheme: light;
+    --surface-0: #fff;
+    --surface-1: #fafafa;
+    --surface-2: #f3f4f4;
+    --surface-3: #e7e9e9;
+    --surface-overlay: #fff;
+    --surface-rail: #f1f1f1;
+    --surface-field: #fff;
+    --surface-code: #f6f7f7;
+    --surface-hover: #191d2110;
+    --surface-selected: #e5e6e6;
+    --text-primary: #1a1c1f;
+    --text-secondary: #454649;
+    --text-muted: #646668;
+    --text-subtle: #686a6d;
+    --text-disabled: #85878a;
+    --accent-primary: #126449;
+    --accent-primary-hover: #0c4934;
+    --accent-primary-ink: #fff;
+    --accent-primary-rgb: 18, 100, 73;
+    --accent-blue: #215da5;
+    --accent-purple: #764099;
+    --accent-green: #176934;
+    --accent-yellow: #894507;
+    --attention-text: #884706;
+    --accent-red: #b5252c;
+    --accent-info: #126278;
+    --border-soft: #e6e7e7;
+    --border-default: #d9dbdc;
+    --border-strong: #999da0;
+    --focus-ring: var(--accent-primary);
+    --focus-ring-shadow: rgba(var(--accent-primary-rgb), .16);
+    --focus-ring-fill: rgba(var(--accent-primary-rgb), .07);
+    --shadow-panel: 0 6px 22px #131a2112, 0 1px 4px #131a2108;
+    --shadow-panel-soft: 0 1px 3px #131a2109;
+    --shadow-glow: none;
+    --dui-shadow: var(--shadow-panel);
+    --dui-shadow-soft: var(--shadow-panel-soft);
+    --glass-panel: var(--surface-0);
+    --glass-solid: var(--surface-0);
+    --glass-surface: var(--surface-0);
+    --glass-field: var(--surface-2);
+    --glass-edge: var(--border-default);
+    --glass-divider: var(--border-soft);
+    --glass-muted: var(--text-muted);
+    --glass-shadow: 0 10px 36px #11182017, 0 2px 8px #11182009;
+    --glass-blur: none;
+    --message-fill: #def3e5;
+    --message-ink: #16381f;
+    &[data-dui-accent-mode="no-blue"] {
+      --accent-primary: #33373a; --accent-primary-hover: #17191c; --accent-primary-rgb: 51, 55, 58;
+    }
+    &[data-dui-accent-mode="ember"] {
+      --accent-primary: #954706; --accent-primary-hover: #6b3405; --accent-primary-rgb: 149, 71, 6;
+    }
+    &[data-dui-accent-mode="green"] {
+      --accent-primary: #256729; --accent-primary-hover: #18471e; --accent-primary-rgb: 37, 103, 41;
+    }
+    &[data-dui-form-chrome="obsidian"] { --surface-field: #f1f3f6; }
+    &[data-dui-form-chrome="warm"] { --surface-field: #fffbf3; }
+    &[data-dui-high-contrast="true"] {
+      --text-primary: #000;
+      --text-secondary: #222;
+      --text-muted: #373737;
+      --text-subtle: #414141;
+      --text-disabled: #595959;
+      --border-soft: #929598;
+      --border-default: #686b6e;
+      --border-strong: #333;
+      --focus-ring: #111;
+      --surface-selected: #d2d6d6;
+    }
+  }
+}

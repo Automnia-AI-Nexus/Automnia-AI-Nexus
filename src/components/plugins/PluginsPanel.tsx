@@ -1,3 +1,4 @@
+import { Dialog } from '../ui/Dialog'
 import '../../styles/automnia-theme/166-plugin-professional-layout.css'
 import './plugins-compact.css'
 import './plugin-connections.css'
@@ -409,6 +410,7 @@ function PluginRow({
   const runtimeLabel = plugin.runtimeLoaded ? 'Loaded' : plugin.enabled ? 'Awaiting sync' : 'Standby'
   const signalTone = plugin.needsSetup ? 'attention' : plugin.enabled ? 'healthy' : 'idle'
   const canConfigureTelegram = plugin.id === 'telegram'
+  const setupLabel = canConfigureTelegram || !plugin.needsSetup ? 'Configure' : 'Set up'
   const showSetupAction = !installable && (canConfigure || canConfigureTelegram)
   return (
     <article
@@ -460,6 +462,18 @@ function PluginRow({
             {busyAction === (installable ? 'install' : 'toggle') ? toggleBusyLabel : toggleLabel}
           </Button>
         )}
+        {showSetupAction && (
+          <Button
+            onClick={() => onSetup(plugin)}
+            disabled={busy}
+            variant="secondary"
+            size="compact"
+            className="dy-plugin-row-action dy-plugin-row-setup"
+            title={`${setupLabel} ${plugin.name}`}
+          >
+            {setupLabel}
+          </Button>
+        )}
         <Button
           onClick={() => onManage(plugin)}
           disabled={busy}
@@ -499,18 +513,6 @@ function PluginRow({
         </div>
           </div>
           <div className="dy-plugin-card-detail-actions">
-        {showSetupAction && (
-          <Button
-            onClick={() => onSetup(plugin)}
-            disabled={busy}
-            variant="secondary"
-            size="compact"
-            className="dy-plugin-row-action dy-plugin-row-setup"
-            title={`${canConfigureTelegram || !plugin.needsSetup ? 'Configure' : 'Set up'} ${plugin.name}`}
-          >
-            {canConfigureTelegram ? 'Configure' : 'Setup'}
-          </Button>
-        )}
         <Button
           onClick={() => onRefresh(plugin)}
           disabled={busy}
@@ -618,6 +620,8 @@ function PluginSetupModal({
   setError: (error: string) => void
 }) {
   const fields = useMemo(() => setupFieldsForPlugin(plugin), [plugin])
+  const [filter, setFilter] = useState('')
+  const visible = fields.filter(field => [field.label, field.key, field.help].join(' ').toLowerCase().includes(filter.trim().toLowerCase()))
   const [values, setValues] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [localError, setLocalError] = useState('')
@@ -647,8 +651,14 @@ function PluginSetupModal({
         return
       }
     }
+    const missing = fields.filter(field => field.required && !field.present && !values[field.key]?.trim())
+    if (missing.length) {
+      setFilter('')
+      setLocalError('Enter ' + missing.map(field => field.label).join(', ') + ' to finish setup.')
+      return
+    }
     const clawTalkApiKey = typeof configValues.apiKey === 'string' ? configValues.apiKey : ''
-    if (isClawTalk && !clawTalkApiKey) {
+    if (isClawTalk && !clawTalkApiKey && !fields.some(field => field.key === 'apiKey' && field.present)) {
       setLocalError('Paste the ClawTalk API key to connect.')
       return
     }
@@ -661,11 +671,12 @@ function PluginSetupModal({
     setLocalError('')
     setError('')
     try {
-      const payload = isClawTalk
+      const connectClawTalk = isClawTalk && clawTalkApiKey && Object.keys(configValues).length === 1 && !Object.keys(providerAuth).length
+      const payload = connectClawTalk
         ? await setupClawTalkPlugin(clawTalkApiKey)
         : await savePluginSetup(plugin.id, configValues, providerAuth)
       onSaved(payload)
-      setNotice(isClawTalk
+      setNotice(connectClawTalk
         ? `${plugin.name} connected; bot and WebSocket verified.`
         : `${plugin.name} setup saved; ${restartNotice(payload.restart)}.`)
       onClose()
@@ -679,27 +690,15 @@ function PluginSetupModal({
   }, [fields, onClose, onSaved, plugin.id, plugin.name, setError, setNotice, values])
 
   const missingDependencyText = plugin.missingDependencies.slice(0, 4).join(', ')
-  const primaryGuidance = plugin.guidance[0] || 'Save the required fields, then refresh.'
+  const primaryGuidance = plugin.guidance[0] || (fields.length ? 'Only the fields you change will be saved.' : 'Review the setup requirements for this plugin.')
 
   return (
-    <div className="au-glass-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
-      <section className="au-glass-menu max-h-[90dvh] w-full max-w-md overflow-y-auto p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-bold text-slate-100">{plugin.name}</p>
-            <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">{primaryGuidance}</p>
-          </div>
-          <IconButton
-            onClick={onClose}
-            className="h-8 w-8 shrink-0 rounded-md border border-white/[0.07] bg-white/[0.025] text-[14px] font-semibold text-slate-400 transition hover:border-white/[0.13] hover:text-slate-100"
-            title="Close setup"
-            aria-label="Close setup"
-            variant="quiet"
-            size="compact"
-            icon={<XIcon weight="bold" aria-hidden="true" />}
-          />
-        </div>
-
+    <Dialog open title={`Configure ${plugin.name}`} description={primaryGuidance} onClose={onClose} preventClose={saving}
+      className="plugin-setup-dialog">
+        {plugin.id === 'telegram' && <button type="button" className="dy-plugin-row-action" onClick={() => {
+          onClose()
+          window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'settings-telegram' }))
+        }}>Open Telegram permissions and pairing</button>}
         {missingDependencyText && (
           <div className="mt-3 rounded-md border border-amber-300/15 bg-amber-300/[0.05] px-3 py-2 text-[11px] text-amber-100">
             Missing: {missingDependencyText}
@@ -708,10 +707,13 @@ function PluginSetupModal({
 
         {fields.length > 0 ? (
           <div className="mt-3 grid gap-2">
-            {fields.map((field) => (
+            {fields.length > 6 && <input className="dui-input" type="search" aria-label="Find plugin settings"
+              value={filter} onChange={e => setFilter(e.target.value)} placeholder="Find settings or permissions…" />}
+            {!visible.length && <p>No matching settings.</p>}
+            {visible.map((field) => (
               <label key={field.key} className="grid gap-1">
                 <span className="flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-400">
-                  <span className="truncate">{field.label}</span>
+                  <span>{field.label}{field.required && !field.present && ' · Required'}</span>
                   {field.present && <span className="shrink-0 text-[9px] text-emerald-300/80">saved</span>}
                 </span>
                 {field.valueType === 'enum' ? (
@@ -737,9 +739,10 @@ function PluginSetupModal({
                   <input
                     value={values[field.key] || ''}
                     onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                    autoComplete={field.secret ? 'new-password' : 'off'} spellCheck={false}
                     type={field.valueType === 'number' ? 'number' : field.secret ? 'password' : 'text'}
                     step={field.valueType === 'number' ? (field.integer ? '1' : 'any') : undefined}
-                    placeholder={field.envVar || (field.present ? 'Leave blank to keep current value' : 'Required')}
+                    placeholder={field.envVar || (field.present ? 'Leave blank to keep current value' : field.required ? 'Required' : 'Optional')}
                     className="h-9 min-w-0 rounded-md border border-white/[0.07] bg-black/25 px-3 text-[12px] text-slate-200 outline-none transition placeholder:text-slate-600 focus:border-amber-300/30"
                   />
                 )}
@@ -756,7 +759,7 @@ function PluginSetupModal({
         {plugin.unsupportedConfigFields?.length ? (
           <div className="mt-3 rounded-md border border-amber-300/15 bg-amber-300/[0.05] px-3 py-2 text-[10px] leading-relaxed text-amber-100/85">
             <p>Automnia cannot safely edit these nested or unsupported fields: {plugin.unsupportedConfigFields.join(', ')}.</p>
-            <p className="mt-1">Configure them in Automnia{configPath ? <> or edit <code>{configPath}</code></> : ''}, then refresh this registry.</p>
+            <p className="mt-1">Use the OpenClaw plugin configuration tool{configPath ? <> or edit <code>{configPath}</code></> : ''}, then refresh this registry.</p>
           </div>
         ) : null}
 
@@ -777,7 +780,7 @@ function PluginSetupModal({
           </Button>
           <Button
             onClick={() => void saveSetup()}
-            disabled={saving || !fields.length}
+            disabled={saving || !fields.length || !Object.values(values).some(value => value.trim())}
             variant="primary"
             size="compact"
             loading={saving}
@@ -786,8 +789,7 @@ function PluginSetupModal({
             {saving ? 'Saving' : 'Save Setup'}
           </Button>
         </div>
-      </section>
-    </div>
+    </Dialog>
   )
 }
 
@@ -1508,6 +1510,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
           <div className="dy-plugins-card-grid">
             {setupPlugin && (
               <PluginSetupModal
+                key={setupPlugin.id}
                 plugin={setupPlugin}
                 configPath={pluginsPanelCache?.configPath}
                 onClose={() => setSetupPlugin(null)}

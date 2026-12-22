@@ -306,6 +306,7 @@ function applyContext(context) {
   if (!context?.appearanceOnly && Number.isFinite(context?.captureRevision) && context.captureRevision < lastCaptureRevision) return
   if (context?.agentRarity) root.setAttribute('data-rarity', context.agentRarity)
   if (context?.appearance) {
+    root.setAttribute('data-theme', context.appearance.whiteTheme === true ? 'white' : 'dark')
     root.setAttribute('data-motion', context.appearance.motion === 'reduced' ? 'reduced' : 'standard')
     root.setAttribute('data-high-contrast', String(context.appearance.highContrast === true))
   }

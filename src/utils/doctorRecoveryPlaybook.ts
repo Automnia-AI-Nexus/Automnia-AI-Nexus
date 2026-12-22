@@ -1,7 +1,7 @@
 import type { DoctorFinding, DoctorGuidedActionKind, DoctorRepairRun } from '../hooks/useRuntimeStatus'
 
 export type DoctorRecoveryTarget =
-  | { kind: 'workspace'; target: 'plugins' | 'missions' | 'settings-account'; label: string }
+  | { kind: 'workspace'; target: 'plugins' | 'calendar' | 'settings-account'; label: string }
   | { kind: 'monitor'; target: 'gateway' | 'logs'; label: string }
 
 const DOCTOR_REPAIR_KINDS = new Set<DoctorGuidedActionKind>([
@@ -22,7 +22,7 @@ export function doctorRecoveryTarget(finding: DoctorFinding): DoctorRecoveryTarg
     case 'model_status':
       return { kind: 'workspace', target: 'settings-account', label: 'Open account settings' }
     case 'cron_diagnostics':
-      return { kind: 'workspace', target: 'missions', label: 'Open Missions' }
+      return { kind: 'workspace', target: 'calendar', label: 'Open Calendar' }
     case 'gateway_status':
     case 'session_cleanup_preview':
       return { kind: 'monitor', target: 'gateway', label: 'View Gateway monitor' }

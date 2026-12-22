@@ -23,6 +23,15 @@ contextBridge.exposeInMainWorld('automniaDesktop', {
   } : {}),
   ...(supportsMainIpcV2 ? { copyText: (text) => ipcRenderer.invoke('automnia:copy-text', text) } : {}),
   ...(supportsMainIpcV2 ? { copyImageAt: (x, y) => ipcRenderer.invoke('automnia:copy-image-at', x, y) } : {}),
+  terminal: {
+    open: (agent, cols, rows) => ipcRenderer.invoke('automnia:terminal-open', agent, cols, rows),
+    control: (id, kind, value, rows) => ipcRenderer.send('automnia:terminal-control', id, kind, value, rows),
+    listen: listener => {
+      const receive = (_event, packet) => listener(packet)
+      ipcRenderer.on('automnia:terminal-output', receive)
+      return () => ipcRenderer.removeListener('automnia:terminal-output', receive)
+    },
+  },
   nuance: {
     profile: id => ipcRenderer.invoke('nuance:profile', id),
     save: (id, options) => ipcRenderer.invoke('nuance:save', id, options),

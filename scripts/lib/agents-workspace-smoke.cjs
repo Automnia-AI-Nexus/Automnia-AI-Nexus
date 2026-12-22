@@ -45,9 +45,11 @@ function inspectAgentFrame() {
     const css = getComputedStyle(slot)
     const gaps = { left: portrait.left - card.left - parseFloat(css.borderLeftWidth), top: portrait.top - card.top - parseFloat(css.borderTopWidth), bottom: card.bottom - portrait.bottom - parseFloat(css.borderBottomWidth) }
     const sharpCover = !image || (getComputedStyle(image).objectFit === 'cover' && getComputedStyle(image).filter === 'none' && image.naturalWidth > 0 && !slot.querySelector('.party-portrait-backdrop'))
-    return { gaps, flush: Object.values(gaps).every(gap => Math.abs(gap) < 1), sharpCover, width: portrait.width, height: portrait.height }
+    const centered = Math.abs(gaps.top - gaps.bottom) < 1 && Math.abs(portrait.width - portrait.height) < 1
+    const fits = gaps.left >= 0 && gaps.top >= 0 && gaps.bottom >= 0 && portrait.right < card.right && portrait.width > 0
+    return { gaps, aligned: (fits && centered) || Object.values(gaps).every(gap => Math.abs(gap) < 1), sharpCover, width: portrait.width, height: portrait.height }
   })
-  const partyPortraitsFlush = partyPortraits.length > 0 && partyPortraits.every(portrait => portrait.flush && portrait.sharpCover)
+  const partyPortraitsAligned = partyPortraits.length > 0 && partyPortraits.every(portrait => portrait.aligned && portrait.sharpCover)
   const headerActionsFit = [...root.querySelectorAll('.active-party-actions button')].every(button => button.scrollWidth <= button.clientWidth + 1)
   const presentation = ['.agent-card-name', '.agent-card-heading', '.agent-card-simple-meta', '.agent-registry-pager-count', '[data-agent-view-choice]', '.active-party-actions button'].map(selector => {
     const node = root.querySelector(selector)
@@ -65,7 +67,7 @@ function inspectAgentFrame() {
   const portraitLed = mode === 'list' || bounds.every(card => Math.abs(card.mediaRatio - .9) < .02)
   const flatStatus = statuses.length >= 6 && statuses.every(chip => chip.border === '0px' && chip.background === 'rgba(0, 0, 0, 0)')
   const shellFits = document.documentElement.scrollWidth <= innerWidth + 1
-  return { ok: valid && portraitLed && flatStatus && shellFits && headerActionsFit && partyPortraitsFlush && slots.every(slot => slot.overflow <= 1), mode, alignedRows, shellFits, flatStatus, portraitLed, headerActionsFit, partyPortraitsFlush, partyPortraits, bounds, slots, statuses, presentation }
+  return { ok: valid && portraitLed && flatStatus && shellFits && headerActionsFit && partyPortraitsAligned && slots.every(slot => slot.overflow <= 1), mode, alignedRows, shellFits, flatStatus, portraitLed, headerActionsFit, partyPortraitsAligned, partyPortraits, bounds, slots, statuses, presentation }
 }
 
 async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
@@ -152,6 +154,27 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     })
     await wait(300)
     modes.push(await run(inspectAgentFrame))
+    await run(async () => {
+      const card = document.querySelector('[data-agent-card]')
+      const before = card.getBoundingClientRect()
+      const right = () => card.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true, cancelable: true }))
+      right()
+      await new Promise(resolve => setTimeout(resolve, 430))
+      if (!document.querySelector('.registry-menu')) throw Error('Single right-click menu missing')
+      document.querySelector('.registry-menu-layer').click()
+      right()
+      right()
+      for (let i = 0; i < 40 && !card.querySelector('.agent-tty textarea'); i++) await new Promise(resolve => setTimeout(resolve, 70))
+      await new Promise(resolve => setTimeout(resolve, 300))
+      const tty = card.querySelector('.agent-tty')
+      const box = tty?.getBoundingClientRect()
+      if (!box || ['left','top','width','height'].some(key => Math.abs(box[key] - before[key]) > 2)
+        || tty.scrollWidth > tty.clientWidth + 1 || tty.scrollHeight > tty.clientHeight + 1) throw Error('Terminal changed card geometry')
+      tty.querySelector('[aria-label="Flip back"]').click()
+      for (let i = 0; i < 40 && card.querySelector('.agent-tty'); i++) await new Promise(resolve => setTimeout(resolve, 70))
+      if (card.querySelector('.agent-tty')) throw Error('Could not return to card')
+      await new Promise(resolve => setTimeout(resolve, 250))
+    })
     screenshots.push(await capture(label.toLowerCase()))
     await run(async () => {
       const pause = () => new Promise(resolve => setTimeout(resolve, 100))
@@ -218,9 +241,9 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     const rosterCount = document.querySelectorAll('[data-agent-card]').length
     const targetId = card.dataset.agentId
     card.querySelector('.agent-card-action-primary').click(); await pause(200)
-    const removed = document.querySelector(`[data-agent-id="${targetId}"]`).dataset.agentInParty === 'false'
-    document.querySelector(`[data-agent-id="${targetId}"] .agent-card-action-primary`).click(); await pause(200)
-    const deployed = document.querySelector(`[data-agent-id="${targetId}"]`).dataset.agentInParty === 'true'
+    const removed = document.querySelector(`[data-agent-card][data-agent-id="${targetId}"]`).dataset.agentInParty === 'false'
+    document.querySelector(`[data-agent-card][data-agent-id="${targetId}"] .agent-card-action-primary`).click(); await pause(200)
+    const deployed = document.querySelector(`[data-agent-card][data-agent-id="${targetId}"]`).dataset.agentInParty === 'true'
     document.querySelector('[data-agent-filter-pinned]').click(); await pause(200)
     const pinnedFiltered = document.querySelectorAll('[data-agent-card]').length === rosterCount
     for (let i = 0; i < rosterCount; i++) {
@@ -271,13 +294,18 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
     return name
   })
   await wait(1000)
-  const chat = await run(() => {
+  const chat = await run(async () => {
+    const composer = document.querySelector('.dy-command-textarea')
+    const hadFocus = document.activeElement === composer
+    const toggle = document.querySelector('.au-recipient-toggle')
+    toggle.click()
+    await new Promise(resolve => setTimeout(resolve, 300))
     const profiles = [...document.querySelectorAll('.dy-chat-profile')]
     const heights = profiles.map(profile => profile.getBoundingClientRect().height)
-    const composer = document.querySelector('.dy-command-textarea')
+    toggle.click()
     const selectedAgent = document.querySelector('.dy-chat-profile[aria-pressed="true"] .dy-chat-profile__name')?.textContent
     if (!document.querySelector('.dy-chat-workspace')?.textContent.includes('Direct registry turn')) throw new Error('Missing quick message in Agent Chat')
-    const typing = Boolean(composer && document.activeElement === composer && profiles.every(profile => profile.dataset.voicePhase === 'idle'))
+    const typing = Boolean(composer && hadFocus && profiles.every(profile => profile.dataset.voicePhase === 'idle'))
     return { ok: profiles.length > 1 && heights.every(height => height > 0) && Math.max(...heights) - Math.min(...heights) < 1 && typing, selectedAgent, typing, heights, count: profiles.length }
   })
   screenshots.push(await capture('chat'))
@@ -307,10 +335,10 @@ async function inspectAgentsWorkspace(window, { outputDir, viewport }) {
   await run(async () => {
     if (!(await fetch('/api/ui-smoke/activity-finish', { method: 'POST' })).ok) throw new Error('Chat turn did not finish')
     for (let i = 0; i < 40; i++) {
-      if (!document.querySelector('[data-agent-activity="reply"]')) return
+      if (!document.querySelector('[data-agent-activity="reply"]') && document.querySelector('[data-agent-card] .registry-reply')) return
       await new Promise(resolve => setTimeout(resolve, 100))
     }
-    throw new Error('Reply status remained after final answer')
+    throw new Error('Missing registry notification after final answer')
   })
   window.destroy()
   return { label: viewport.label, ok: modes.every(mode => mode.ok) && largeText.ok && Object.values(interactions).every(Boolean) && chat.ok && chat.selectedAgent === requestedAgent && chat.count === totalAgents + 1, modes, largeText, interactions, chat, screenshots }

@@ -1,6 +1,6 @@
 import type { OpenClawAgent } from '../types/nexus'
 
-export type AppTab = 'chat' | 'agents' | 'missions' | 'calendar' | 'monitor' | 'plugins' | 'settings'
+export type AppTab = 'chat' | 'agents' | 'calendar' | 'monitor' | 'plugins' | 'settings'
 
 export type AgentEditorTab = 'profile' | 'model' | 'heartbeat' | 'policy' | 'workspace' | 'skills' | 'files'
 

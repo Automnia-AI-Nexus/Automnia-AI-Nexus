@@ -77,7 +77,6 @@ const StableActivePartyStrip = memo(ActivePartyStrip)
 const StablePartySelector = memo(PartySelector)
 
 // Keep secondary workspaces lazy while chat is the default landing workspace.
-const MissionDeploymentPanel = memo(lazy(() => recoverableLazyImport('mission-deployment-panel', () => import('../mission/MissionDeploymentPanel').then((module) => ({ default: module.MissionDeploymentPanel })))))
 const AgentResponseConsole = memo(lazy(() => recoverableLazyImport('agent-response-console', () => import('../monitor/AgentResponseConsole').then((module) => ({ default: module.AgentResponseConsole })))))
 const LiveOperationMonitor = memo(lazy(() => recoverableLazyImport('live-operation-monitor', () => import('../monitor/LiveOperationMonitor').then((module) => ({ default: module.LiveOperationMonitor })))))
 const PluginsPanel = memo(lazy(() => recoverableLazyImport('plugins-panel', () => import('../plugins/PluginsPanel').then((module) => ({ default: module.PluginsPanel })))))
@@ -104,7 +103,6 @@ function prefetchWorkspace(tab: AppTab) {
   const load = {
     chat: () => import('../monitor/AgentResponseConsole'),
     agents: () => Promise.resolve(),
-    missions: () => import('../mission/MissionDeploymentPanel'),
     calendar: () => import('../monitor/AgentCalendar'),
     monitor: () => import('../monitor/LiveOperationMonitor'),
     plugins: () => import('../plugins/PluginsPanel'),
@@ -152,7 +150,6 @@ function resolveCronCountBand(count: number): CronCountBand {
 const WORKSPACE_META: Record<AppTab, { label: string; iconSrc: string; tone: string }> = {
   chat: { label: 'Workspace', iconSrc: '/icons/nav-flat/nav-workspace.png', tone: 'chat' },
   agents: { label: 'Agents', iconSrc: '/icons/nav-flat/nav-agents.png', tone: 'agents' },
-  missions: { label: 'Missions', iconSrc: '/icons/nav-flat/nav-missions.png', tone: 'missions' },
   calendar: { label: 'Calendar', iconSrc: '', tone: 'monitor' },
   monitor: { label: 'Monitor', iconSrc: '/icons/nav-flat/nav-monitor.png', tone: 'monitor' },
   plugins: { label: 'Plugins', iconSrc: '/icons/nav-flat/nav-plugins.png', tone: 'plugins' },
@@ -184,7 +181,7 @@ function PanelLoader({ workspace = 'console' }: { workspace?: AppTab | 'console'
       <div aria-hidden="true" className="space-y-4">
         <div data-skeleton className="h-5 w-40 rounded bg-white/10" />
         <div data-skeleton className="h-10 rounded-lg bg-white/5" />
-        <div className={`grid gap-3 ${workspace === 'plugins' || workspace === 'missions' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>
+        <div className={`grid gap-3 ${workspace === 'plugins' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''}`}>
           {Array.from({ length: workspace === 'console' ? 2 : 3 }, (_, index) => <div key={index} className="space-y-3 rounded-lg border border-white/5 p-4">
             <div data-skeleton className="h-3 w-2/3 rounded bg-white/10" /><div data-skeleton className="h-3 w-full rounded bg-white/5" /><div data-skeleton className="h-3 w-4/5 rounded bg-white/5" />
           </div>)}
@@ -266,6 +263,7 @@ export function NexusShell() {
   // lower-powered PCs; polling also pauses when the window is not focused.
   const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
+  const [unreadActions, setUnreadActions] = useState<ReadonlyMap<string, () => void>>(() => new Map())
   const registryWork = useRegistryWork(tab === 'agents', runtimeError ? null : runtimeStatus)
   const busyAgentCount = tab === 'agents'
     ? agents.filter(agent => busyAgentIds.includes(agent.id) || registryWork.has(agent.id)).length
@@ -349,28 +347,14 @@ export function NexusShell() {
         : runtimeStatus
           ? 'Runtime offline'
           : 'Connecting to runtime'
-      : tab === 'missions'
-        ? missionRunning
-          ? 'Mission in progress'
-          : gatewayOnline
-            ? 'Ready to deploy'
-            : runtimeStatus
-              ? 'Runtime offline'
-              : 'Connecting to runtime'
-        : tab === 'monitor'
-          ? gatewayOnline ? null : runtimeStatus ? 'Runtime offline' : 'Connecting to runtime'
-          : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
+      : tab === 'monitor'
+        ? gatewayOnline ? null : runtimeStatus ? 'Runtime offline' : 'Connecting to runtime'
+        : gatewayOnline ? null : runtimeStatus ? 'Gateway offline' : 'Checking gateway'
   const workspaceStateTone = gatewayMigration || gatewayWaiting
     ? 'active'
     : tab === 'agents' || tab === 'chat'
       ? gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
-      : tab === 'missions'
-        ? missionRunning ? 'active' : gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
-        : gatewayOnline
-            ? 'healthy'
-            : runtimeStatus
-              ? 'offline'
-              : 'loading'
+      : gatewayOnline ? 'healthy' : runtimeStatus ? 'offline' : 'loading'
   const cronJobSummary = useMemo(() => cronJobs.slice(0, 4).map((job) => `${job.name} (${job.agent})`).join(', '), [cronJobs])
   const cronChipTitle = runtimeStatus
     ? cronStatusUnavailable
@@ -481,7 +465,7 @@ export function NexusShell() {
       selectTab('plugins')
       return
     }
-    if (target === 'agents' || target === 'missions' || target === 'calendar' || target === 'monitor' || target === 'plugins' || target === 'settings') {
+    if (target === 'agents' || target === 'calendar' || target === 'monitor' || target === 'plugins' || target === 'settings') {
       selectTab(target)
     }
   }, [closeHelp, selectTab])
@@ -489,7 +473,7 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       const target = event.detail
-      if (target !== 'command-console' && target !== 'settings-account' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'missions' && target !== 'calendar' && target !== 'monitor') return
+      if (target !== 'command-console' && target !== 'settings-account' && target !== 'settings-telegram' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'calendar' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
         setRecruitOpen(false)
@@ -574,7 +558,6 @@ export function NexusShell() {
       const shortcuts: Record<string, AppTab | 'recruit'> = {
         '0': 'chat',
         '1': 'agents',
-        '2': 'missions',
         '3': 'monitor',
         '6': 'calendar',
         '4': 'plugins',
@@ -666,7 +649,7 @@ export function NexusShell() {
               className={`flex items-center gap-3 text-left ${tab === t.id ? 'is-active' : ''}`}
               leadingIcon={(
                 <span className="dy-human-nav-icon">
-                  {t.id === 'calendar' ? <CalendarDotsIcon size={23} aria-hidden="true" /> : <img className="dy-human-nav-icon-img" src={t.iconSrc} alt="" />}
+                  {t.id === 'calendar' ? <CalendarDotsIcon size={20} weight="bold" aria-hidden="true" /> : <img className="dy-human-nav-icon-img" src={t.iconSrc} alt="" />}
                 </span>
               )}
             >
@@ -917,6 +900,7 @@ export function NexusShell() {
           <div className="dy-chat-workspace" hidden={tab !== 'chat'}>
             <Suspense fallback={<PanelLoader workspace="chat" />}>
               <AgentResponseConsole
+                onUnreadChange={setUnreadActions}
                 helperDraft={helperDraft}
                 onDraftConsumed={setHelperDraft}
                 quickLinksOpen={isQuickLinksOpen}
@@ -932,15 +916,7 @@ export function NexusShell() {
           {tab === 'agents' && (
             <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
               <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
-              <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} /></div>
-            </div>
-          )}
-
-          {tab === 'missions' && (
-            <div key="missions" className="dy-mission-tab-frame grid gap-5">
-              <Suspense key="missions" fallback={<PanelLoader workspace="missions" />}>
-                <MissionDeploymentPanel />
-              </Suspense>
+              <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} unreadActions={unreadActions} /></div>
             </div>
           )}
 

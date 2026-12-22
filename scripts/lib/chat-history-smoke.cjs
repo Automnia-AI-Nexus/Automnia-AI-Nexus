@@ -178,7 +178,8 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.equal(await js("document.querySelectorAll('.au-history-preview').length"), 0)
     assert.equal(await js("document.querySelectorAll('.au-history-tools button').length"), 3)
     assert.ok(await js("document.querySelector('.au-history-tools button:last-child').classList.contains('dy-command-console__fullscreen')"))
-    assert.ok(await js("document.querySelector('.au-history-filters .au-history-view').innerText.trim() === 'Filter'"))
+    assert.equal(await js("document.querySelector('.au-history-view')"), null)
+    await until("document.querySelector('.au-history-tools .au-history-brand')?.naturalWidth > 0")
     assert.equal(await js("document.querySelectorAll('.dy-command-console__clear,.au-history-compose,.dy-chat-channels').length"), 0)
     assert.ok(await js("document.querySelector('.au-history-footer button').getBoundingClientRect().top > innerHeight - 80"))
     assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 1)
@@ -186,7 +187,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(await js("!!document.querySelector('.dy-command-target-bar .au-team-button')"))
     await click('.au-recipient-toggle')
     assert.equal((await stats()).titles.length, 3)
-    const layout = await js(`['.au-history-filters','.au-history-tools','.au-history-tools svg','.dy-chat-profile__avatar','.dy-chat-profiles','.au-history aside'].map(name => {
+    const layout = await js(`['.au-history-brand','.au-history-tools','.au-history-tools svg','.dy-chat-profile__avatar','.dy-chat-profiles','.au-history aside'].map(name => {
       const el = document.querySelector(name)
       const css = getComputedStyle(el)
       return [name,el.clientWidth,el.clientHeight,css.maxWidth,css.backgroundImage.slice(0,40)]
@@ -196,7 +197,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(layout[4][2] > 0 && layout[4][2] <= viewport.height * .75, 'picker opens within the window')
     assert.ok(layout[1][2] < 40, 'one toolbar row')
     assert.ok(layout[2][1] >= 16, 'toolbar icons are legible')
-    assert.ok(Math.abs(layout[0][1] - layout[1][1]) < 4, 'filter area aligns with toolbar')
+    assert.ok(layout[0][1] > 40 && layout[0][1] + 72 <= layout[1][1], 'wordmark fits beside the three controls')
     assert.equal(await js("document.querySelector('.au-history select, .au-history-heading [aria-expanded], .au-history-rows .au-history-more')"), null)
     const bars = `[...document.querySelectorAll('.au-history-list, .dy-chat-profiles, .dy-command-messages')]`
     const sizes = await js(bars + '.map(el => [el.clientWidth, el.clientHeight])')
@@ -377,8 +378,9 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await click('.au-history-phone')
     await menu('Delete chat')
     await press('.au-conversation-dialog button', 'Cancel')
-    assert.equal(await js("document.querySelectorAll('.au-history aside .au-history-clear-all').length"), 0)
-    await click('.au-history-view')
+    assert.equal(await js("document.querySelectorAll('.au-history-tools .au-history-clear-all').length"), 0)
+    if (!await js("document.querySelector('.au-history-scopes') !== null")) await click('.au-history-find')
+    assert.equal(await js("document.querySelectorAll('.au-history-scopes button').length"), 4)
     await capture('history-menu')
     await click('.au-history-clear-all')
     await js("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Clear all conversations').click()")

@@ -5,8 +5,6 @@ import { Panel } from '../common/Panel'
 import { useNexusStore } from '../../store/nexusStore'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import type { MissionReport, MissionRun } from '../../types/nexus'
-import { missionDraftFromRecord } from '../../store/missionTemplateState'
-import { sanitizePartyIds } from '../../store/agentConfigState'
 import { copyText } from '../../utils/copyText'
 
 const COLLABORATION_LABELS: Record<string, string> = { hierarchical: 'Command', parallel: 'Parallel', specialist: 'Specialist', sequential: 'Relay', swarm: 'Swarm' }
@@ -42,7 +40,6 @@ export function MissionReportPanel() {
   const missionReports = useNexusStore((state) => state.missionReports)
   const missionHistory = useNexusStore((state) => state.missionHistory)
   const activeMission = useNexusStore((state) => state.activeMission)
-  const missionLaunchPending = useNexusStore((state) => state.missionLaunchPending)
   const agents = useNexusStore((state) => state.agents)
   const [selectedMissionId, setSelectedMissionId] = useRememberedState('report-mission', '')
   const [fetchedReports, setFetchedReports] = useState<Record<string, MissionReport>>({})
@@ -112,13 +109,8 @@ export function MissionReportPanel() {
           <p className="mt-1 text-xs text-slate-400">Generated {timestamp(report.generatedAt)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={!mission || missionLaunchPending || activeMission?.status === 'running'} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100 disabled:opacity-40" onClick={() => {
-            const current = useNexusStore.getState()
-            const draft = missionDraftFromRecord(mission)
-            if (!draft || !mission || current.activeMission?.status === 'running' || current.missionLaunchPending) return
-            const party = sanitizePartyIds(mission.selectedAgents, current.agents)
-            useNexusStore.setState({ missionDraft: draft, activePartyIds: party, confirmedPartyIds: [], selectedAgentId: null, selectedAgentIds: [], tab: 'missions' })
-          }}>Use as a new mission</button>
+          {mission && <button type="button" className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100"
+            onClick={() => void copy(mission.description || mission.title)}>Copy objective</button>}
           <button type="button" className="rounded-lg border border-white/15 px-3 py-2 text-sm text-slate-100" onClick={downloadReport}>Download report</button>
           <BookmarkButton kind="mission" sourceId={report.missionId} title={mission?.title || 'Mission report'} text={JSON.stringify({ mission: mission || null, report }, null, 2)} />
         </div>

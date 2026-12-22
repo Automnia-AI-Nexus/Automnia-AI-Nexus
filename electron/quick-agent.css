@@ -173,3 +173,24 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 #live-reviews button:focus-visible, #live button:focus-visible, #team:focus-visible { outline: 2px solid var(--rarity); outline-offset: 2px; }
 #live-mic[aria-pressed="true"] { border-color: var(--rarity); }
 #live-caption, #live-reviews { overscroll-behavior: contain; scrollbar-width: thin; }
+
+.quick-agent[data-theme="white"] {
+  color-scheme: light;
+  --surface-0: #fff;
+  --surface-1: #f1f1f1;
+  --surface-field: #f7f8f8;
+  --surface-hover: #e5e6e6;
+  --text-primary: #1a1c1f;
+  --text-secondary: #454649;
+  --text-muted: #646668;
+  --accent: #166044;
+  --accent-hover: #10492f;
+  --accent-ink: #fff;
+  --line: #dadcdd;
+  color: var(--text-primary);
+}
+.quick-agent[data-theme="white"][data-high-contrast="true"] { --text-muted: #343637; --line: #717476; }
+.quick-agent[data-theme="white"] .quick-agent__bubble { background: var(--surface-0); box-shadow: 0 4px 18px #15191b18; }
+.quick-agent[data-theme="white"] :is(.quick-agent__drop,.quick-agent__context-image,.quick-agent__file-preview) { background: var(--surface-1); }
+.quick-agent[data-theme="white"] .quick-agent__status[data-tone="error"] { color: #ab2527; }
+.quick-agent[data-theme="white"] #composer-meter[data-over-limit="true"] { color: #8c4806; }

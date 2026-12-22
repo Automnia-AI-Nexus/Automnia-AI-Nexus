@@ -15,7 +15,6 @@ const links: { label: string; keywords: string; target: HelpNavigationTarget }[]
   { label: 'Edit selected agent', keywords: 'profile identity', target: 'agent-editor' },
   { label: 'Choose agent model', keywords: 'provider llm', target: 'agent-editor-model' },
   { label: 'Configure agent heartbeat', keywords: 'interval schedule', target: 'agent-editor-heartbeat' },
-  { label: 'Open missions', keywords: 'launch objective team', target: 'missions' },
   { label: 'Open calendar', keywords: 'schedules events agenda', target: 'calendar' },
   { label: 'Open monitor', keywords: 'logs runs reports activity', target: 'monitor' },
   { label: 'Manage plugins', keywords: 'extensions integrations', target: 'plugins' },
@@ -24,7 +23,6 @@ const links: { label: string; keywords: string; target: HelpNavigationTarget }[]
   { label: 'Appearance settings', keywords: 'theme contrast text size', target: 'settings-appearance' },
   { label: 'Workspace settings', keywords: 'layout console', target: 'settings-workspace' },
   { label: 'Voice settings', keywords: 'microphone speech recording', target: 'settings-voice' },
-  { label: 'Mission settings', keywords: 'defaults schedule', target: 'settings-missions' },
   { label: 'Agent settings', keywords: 'runtime policies', target: 'settings-agents' },
   { label: 'Data settings', keywords: 'backup import export preferences', target: 'settings-data' },
 ]

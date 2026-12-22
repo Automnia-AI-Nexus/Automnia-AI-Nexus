@@ -712,6 +712,7 @@ function readNestedRecordValue(root: unknown, dottedPath: string): unknown {
   let current: unknown = root
   for (const segment of dottedPath.split('.').filter(Boolean)) {
     if (!isLooseRecord(current)) return undefined
+    if (!Object.hasOwn(current, segment)) return undefined
     current = current[segment]
   }
   return current
@@ -806,71 +807,81 @@ function schemaConfigFieldsFromRaw(
   entryConfig: PluginInventoryOpenClawPluginEntry | undefined,
 ): PluginConfigField[] {
   const schema = isLooseRecord(raw.configSchema) ? raw.configSchema : null
-  const properties = isLooseRecord(schema?.properties) ? schema.properties : {}
-  const required = new Set(pluginStringArray(schema?.required))
+  if (!schema) return []
   const uiHints = isLooseRecord(raw.uiHints) ? raw.uiHints : {}
   const fields: PluginConfigField[] = []
 
-  for (const [key, property] of Object.entries(properties)) {
-    if (!PLUGIN_ID_PATTERN.test(key.replace(/\./g, '-'))) continue
-    const hint = isLooseRecord(uiHints[key]) ? uiHints[key] : {}
-    if (hint.hidden === true) continue
-    const lowerKey = key.toLowerCase()
-    const sensitive =
-      hint.sensitive === true ||
-      /(?:api[-_]?key|token|secret|password|credential)/i.test(lowerKey)
-    const requiredField = required.has(key)
-    const propRecord = isLooseRecord(property) ? property : {}
-    const rawType = typeof propRecord.type === 'string' ? propRecord.type : ''
-    const enumValues = Array.isArray(propRecord.enum)
-      ? propRecord.enum.filter((value): value is string => typeof value === 'string' && value.length <= 512).slice(0, 100)
-      : []
-    const valueType: PluginConfigField['valueType'] = sensitive
-      ? 'string'
-      : enumValues.length
-        ? 'enum'
-        : rawType === 'number' || rawType === 'integer'
-          ? 'number'
-          : rawType === 'boolean'
-            ? 'boolean'
-            : rawType === 'string' || !rawType
-              ? 'string'
-              : undefined
-    const hasComposedSchema = ['anyOf', 'oneOf', 'allOf'].some((key) => Object.hasOwn(propRecord, key))
-    const directSupported = Boolean(valueType) && (rawType !== 'object' && rawType !== 'array') &&
-      !hasComposedSchema && !isLooseRecord(propRecord.properties) && !Object.hasOwn(propRecord, 'items') &&
-      (!Array.isArray(propRecord.enum) || (enumValues.length > 0 && enumValues.length === propRecord.enum.length))
-    if (!directSupported && !requiredField && !sensitive && !hint.showInAutomnia) continue
-    const label = typeof hint.label === 'string' && hint.label.trim()
-      ? hint.label.trim()
-      : key
-          .replace(/([a-z])([A-Z])/g, '$1 $2')
-          .replace(/[-_.]+/g, ' ')
-          .replace(/\b\w/g, (match) => match.toUpperCase())
-    const help =
-      typeof hint.help === 'string' && hint.help.trim()
-        ? hint.help.trim()
-        : typeof propRecord.description === 'string' && propRecord.description.trim()
-          ? propRecord.description.trim()
-          : undefined
-    const currentValue = readNestedRecordValue(entryConfig?.config, key)
-    fields.push(configFieldFromPluginConfig({
-      key,
-      label,
-      path: `plugins.entries.${String(raw.id)}.config.${key}`,
-      value: currentValue,
-      secret: sensitive,
-      required: requiredField || sensitive,
-      valueType,
-      integer: rawType === 'integer',
-      options: enumValues,
-      supportedByAutomnia: directSupported,
-      help: directSupported
-        ? help
-        : `${help ? `${help} ` : ''}This nested or unsupported schema type must be configured in OpenClaw using \`openclaw configure --section plugins\`.`,
-    }))
+  // Match the writer's path limits. Plugin IDs are lowercase, but field
+  // names and permission flags are case sensitive (e.g. apiKey, allowWrite).
+  function visit(parent: Record<string, unknown>, prefix = '', depth = 1, requiredParent = true) {
+    const properties = isLooseRecord(parent.properties) ? parent.properties : {}
+    const required = new Set(pluginStringArray(parent.required))
+    for (const [part, property] of Object.entries(properties)) {
+      if (fields.length >= 160) break
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(part) || ['__proto__','constructor','prototype'].includes(part)) continue
+      const key = prefix + part
+      const hint = Object.hasOwn(uiHints, key) && isLooseRecord(uiHints[key]) ? uiHints[key] : {}
+      if (hint.hidden === true || !isLooseRecord(property) || property.readOnly === true) continue
+      const requiredField = requiredParent && required.has(part)
+      const propRecord = property
+      const sensitive = hint.sensitive === true || propRecord.writeOnly === true ||
+        /(?:api[-_]?key|token|secret|password|credential|private[-_]?key)/i.test(part)
+      const currentValue = readNestedRecordValue(entryConfig?.config, key)
+      const rawType = typeof propRecord.type === 'string' ? propRecord.type : ''
+      const enumValues = Array.isArray(propRecord.enum)
+        ? propRecord.enum.filter((value): value is string => typeof value === 'string' && value.length <= 512).slice(0, 100)
+        : []
+      const valueType: PluginConfigField['valueType'] = sensitive
+        ? 'string'
+        : enumValues.length
+          ? 'enum'
+          : rawType === 'number' || rawType === 'integer'
+            ? 'number'
+            : rawType === 'boolean'
+              ? 'boolean'
+              : rawType === 'string' || !rawType
+                ? 'string'
+                : undefined
+      const hasComposedSchema = ['anyOf', 'oneOf', 'allOf'].some((key) => Object.hasOwn(propRecord, key))
+      const directSupported = Boolean(valueType) && !Array.isArray(propRecord.type) && (rawType !== 'object' && rawType !== 'array') &&
+        !hasComposedSchema && !isLooseRecord(propRecord.properties) && !Object.hasOwn(propRecord, 'items') &&
+        (!Array.isArray(propRecord.enum) || (enumValues.length > 0 && enumValues.length === propRecord.enum.length))
+      if (depth < 5 && !hasComposedSchema && !sensitive && (rawType === 'object' || !rawType)
+        && isLooseRecord(propRecord.properties) && Object.keys(propRecord.properties).length
+        && (currentValue === undefined || isLooseRecord(currentValue))) {
+        visit(propRecord, key + '.', depth + 1, requiredField || currentValue !== undefined)
+        continue
+      }
+      const label = typeof hint.label === 'string' && hint.label.trim()
+        ? hint.label.trim()
+        : key
+            .replace(/([a-z])([A-Z])/g, '$1 $2')
+            .replace(/[-_.]+/g, ' ')
+            .replace(/\b\w/g, (match) => match.toUpperCase())
+      const help =
+        typeof hint.help === 'string' && hint.help.trim()
+          ? hint.help.trim()
+          : typeof propRecord.description === 'string' && propRecord.description.trim()
+            ? propRecord.description.trim()
+            : undefined
+      fields.push(configFieldFromPluginConfig({
+        key,
+        label,
+        path: `plugins.entries.${String(raw.id)}.config.${key}`,
+        value: currentValue,
+        secret: sensitive,
+        required: requiredField,
+        valueType,
+        integer: rawType === 'integer',
+        options: enumValues,
+        supportedByAutomnia: directSupported,
+        help: directSupported
+          ? help
+          : `${help ? `${help} ` : ''}This nested or unsupported schema type must be configured in OpenClaw using \`openclaw configure --section plugins\`.`,
+      }))
+    }
   }
-
+  visit(schema)
   return fields
 }
 
@@ -882,7 +893,7 @@ function knownPluginConfigFields(
   providerAuthStatus: (providerId: string) => { configured?: boolean },
 ): PluginConfigField[] {
   const entryConfig = config.plugins?.entries?.[id]
-  const fields = [...schemaConfigFieldsFromRaw(raw, entryConfig), ...providerConfigFieldsFromSetup(raw, providerAuthStatus)]
+  const fields = [...providerConfigFieldsFromSetup(raw, providerAuthStatus), ...schemaConfigFieldsFromRaw(raw, entryConfig)]
 
   if (id === 'telegram') {
     const channelConfig = isLooseRecord(config.channels) ? config.channels.telegram : undefined
@@ -934,30 +945,6 @@ function knownPluginConfigFields(
     seen.add(key)
     return true
   })
-}
-
-function unsupportedPluginConfigFieldLabels(raw: Record<string, unknown>): string[] {
-  const schema = isLooseRecord(raw.configSchema) ? raw.configSchema : null
-  const properties = isLooseRecord(schema?.properties) ? schema.properties : {}
-  const required = new Set(pluginStringArray(schema?.required))
-  const uiHints = isLooseRecord(raw.uiHints) ? raw.uiHints : {}
-  return Object.entries(properties)
-    .filter(([key, property]) => {
-      const record = isLooseRecord(property) ? property : {}
-      const type = typeof record.type === 'string' ? record.type : ''
-      const values = Array.isArray(record.enum) ? record.enum : []
-      const composed = ['anyOf', 'oneOf', 'allOf'].some((key) => Object.hasOwn(record, key))
-      const primitive = !composed && !isLooseRecord(record.properties) && !Object.hasOwn(record, 'items') &&
-        (type === 'string' || type === 'number' || type === 'integer' || type === 'boolean' || !type)
-      const supported = primitive && (!Array.isArray(record.enum) || (values.length > 0 && values.every((value) => typeof value === 'string')))
-      const hint = isLooseRecord(uiHints[key]) ? uiHints[key] : {}
-      return !supported && (hint.hidden !== true || required.has(key))
-    })
-    .slice(0, 24)
-    .map(([key]) => {
-      const hint = isLooseRecord(uiHints[key]) ? uiHints[key] : {}
-      return typeof hint.label === 'string' && hint.label.trim() ? hint.label.trim() : key
-    })
 }
 
 function pluginGuidance(
@@ -1119,7 +1106,6 @@ function buildPluginControlEntry(
   const configFields = knownPluginConfigFields(id, raw, config, pluginState, providerAuthStatus)
   const unsupportedConfigFields = uniqueStrings(
     configFields.filter((field) => field.supportedByAutomnia === false).map((field) => field.label),
-    unsupportedPluginConfigFieldLabels(raw),
   ).slice(0, 24)
   const externalPackageManager = distribution === 'installed' && (
     Boolean(runtimeInstall) ||

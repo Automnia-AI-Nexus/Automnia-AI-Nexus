@@ -7,5 +7,7 @@ test('Telegram remains configurable after an older credential is already saved',
 
   assert.match(source, /canConfigureTelegram = plugin\.id === 'telegram'/)
   assert.match(source, /showSetupAction = !installable && \(canConfigure \|\| canConfigureTelegram\)/)
-  assert.match(source, /\{canConfigureTelegram \? 'Configure' : 'Setup'\}/)
+  assert.match(source, /setupLabel = canConfigureTelegram \|\| !plugin\.needsSetup \? 'Configure' : 'Set up'/)
+  assert.match(source, /\{setupLabel\}/)
+  assert.match(source, /settings-telegram/)
 })

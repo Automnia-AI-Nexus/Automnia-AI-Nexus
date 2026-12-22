@@ -230,7 +230,7 @@ if (!hasSingleInstanceLock) {
 
 let mainWindow = null
 let quickAgentWindow = null
-let quickAgentSettings = { enabled: false, nuanceMode: 'chat', orchestrate: false, agentId: '', agentName: '', agentRarity: 'common', includeClipboard: true, appearance: { motion: 'standard', highContrast: false } }
+let quickAgentSettings = { enabled: false, nuanceMode: 'chat', orchestrate: false, agentId: '', agentName: '', agentRarity: 'common', includeClipboard: true, appearance: { whiteTheme: false, motion: 'standard', highContrast: false } }
 let quickAgentHook = null
 let quickAgentHookListenersBound = false
 let quickAgentHookStarted = false
@@ -423,7 +423,7 @@ function normalizeQuickAgentSettings(input = {}) {
     agentName: typeof input?.agentName === 'string' ? input.agentName.trim().slice(0, 100) : '',
     agentPortrait: typeof input.agentPortrait === 'string' && input.agentPortrait.length < 65536 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(input.agentPortrait) ? input.agentPortrait : '',
     agentRarity: ['common', 'rare', 'epic', 'legendary'].includes(input?.agentRarity) ? input.agentRarity : 'common',
-    appearance: { motion: input?.appearance?.motion === 'reduced' ? 'reduced' : 'standard', highContrast: input?.appearance?.highContrast === true },
+    appearance: { whiteTheme: input?.appearance?.whiteTheme === true, motion: input?.appearance?.motion === 'reduced' ? 'reduced' : 'standard', highContrast: input?.appearance?.highContrast === true },
     includeClipboard: input?.includeClipboard !== false,
   }
 }
@@ -1383,6 +1383,8 @@ ipcMain.handle('automnia:open-artifact', async (event, input = {}) => {
   return openArtifact(input, shell)
 })
 
+const closeAgentTerminal = require('./agent-terminal.cjs').registerAgentTerminal(ipcMain, isTrustedRendererSender, resolveOpenClawHomeDir)
+app.on('before-quit', closeAgentTerminal)
 const nuanceCalls = require('./nuance-live.cjs').registerNuanceLive(isTrustedRendererSender, cameraPermissions)
 
 ipcMain.handle('automnia:camera-settings', async event => {
@@ -4093,7 +4095,7 @@ async function runElectronE2eScreenshotCapture(win) {
   ]
   const workspaces = [
     { id: 'agents', label: 'Agents', mode: 'workspace' },
-    { id: 'missions', label: 'Missions', mode: 'workspace' },
+    { id: 'calendar', label: 'Calendar', mode: 'workspace' },
     { id: 'monitor', label: 'Monitor', mode: 'workspace' },
     { id: 'plugins', label: 'Plugins', mode: 'workspace' },
     { id: 'settings', label: 'Settings', mode: 'workspace' },
@@ -4415,21 +4417,21 @@ async function runElectronE2eRendererJourney(win) {
         );
         visited.push(label);
       }
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', altKey: true, bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '6', altKey: true, bubbles: true }));
       await waitFor(
-        () => document.querySelector('#automnia-workspace-title')?.textContent?.trim() === 'Missions',
-        'Missions keyboard shortcut',
+        () => document.querySelector('#automnia-workspace-title')?.textContent?.trim() === 'Calendar',
+        'Calendar keyboard shortcut',
       );
       await waitFor(
-        () => document.querySelector('[role="region"][aria-label="Missions workspace"]'),
-        'Missions workspace region',
+        () => document.querySelector('[role="region"][aria-label="Calendar workspace"]'),
+        'Calendar workspace region',
       );
-      visited.push('Missions');
+      visited.push('Calendar');
       return { ok: true, visited };
     })()
   `, true)
   assertElectronE2e(Boolean(result?.ok), 'renderer journey must finish successfully')
-  assertElectronE2e(Array.isArray(result?.visited) && result.visited.join(',') === 'Agents,Monitor,Plugins,Missions', 'renderer journey must visit every primary workspace and the keyboard-accessible Missions workspace')
+  assertElectronE2e(Array.isArray(result?.visited) && result.visited.join(',') === 'Agents,Monitor,Plugins,Calendar', 'renderer journey must visit every primary workspace and the Calendar workspace')
   return true
 }
 

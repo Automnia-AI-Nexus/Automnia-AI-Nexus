@@ -41,12 +41,13 @@ function resolveColor(name: string, seen = new Set<string>()): string | undefine
   const alias = value?.match(/^var\(--([a-z0-9-]+)\)$/)
   return alias ? resolveColor(alias[1], seen) : value
 }
-for (const match of missionCss.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+for (const match of missionCss.matchAll(/--([a-z0-9-]+):\s*([^;{}]+)\s*;/g)) {
   if (!variables.has(match[1])) variables.set(match[1], match[2])
 }
 
 function hexToRgb(hex: string): Rgb {
-  const value = hex.slice(1)
+  assert.match(hex, /^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  const value = hex.length === 4 ? hex.slice(1).split('').map(c => c + c).join('') : hex.slice(1)
   return {
     r: Number.parseInt(value.slice(0, 2), 16),
     g: Number.parseInt(value.slice(2, 4), 16),
@@ -93,14 +94,22 @@ const requiredPairs: [string, string, number][] = [
 ]
 
 const failures: string[] = []
-for (const [foregroundToken, backgroundToken, minimum] of requiredPairs) {
-  const foreground = resolveColor(foregroundToken)
-  const background = resolveColor(backgroundToken)
-  assert.ok(foreground, `missing --${foregroundToken}`)
-  assert.ok(background, `missing --${backgroundToken}`)
-  const ratio = contrast(foreground, background)
-  if (ratio < minimum) {
-    failures.push(`--${foregroundToken} on --${backgroundToken}: ${ratio.toFixed(2)} < ${minimum}`)
+const white = tokens.split('html.dui-pro-overhaul.dui-cohesive-ui[data-dui-theme="white"] {')[1]?.split('&[')[0]
+assert.ok(white, 'white theme palette')
+for (const theme of ['dark', 'white']) {
+  if (theme === 'white') {
+    for (const [, name, value] of white.matchAll(/--([a-z0-9-]+):\s*([^;{}]+)\s*;/g)) variables.set(name, value)
+    requiredPairs.push(['message-ink', 'message-fill', 4.5], ['text-muted', 'surface-rail', 4.5])
+  }
+  for (const [foregroundToken, backgroundToken, minimum] of requiredPairs) {
+    const foreground = resolveColor(foregroundToken)
+    const background = resolveColor(backgroundToken)
+    assert.ok(foreground, `missing --${foregroundToken}`)
+    assert.ok(background, `missing --${backgroundToken}`)
+    const ratio = contrast(foreground, background)
+    if (ratio < minimum) {
+      failures.push(`${theme} --${foregroundToken} on --${backgroundToken}: ${ratio.toFixed(2)} < ${minimum}`)
+    }
   }
 }
 

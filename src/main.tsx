@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './styles/white-theme.css'
 import './index.css'
 import './automnia-app-theme.css'
 import './styles/workspace-finish.css'

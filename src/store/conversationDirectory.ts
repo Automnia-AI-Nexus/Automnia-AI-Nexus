@@ -31,14 +31,21 @@ export function unread(thread: ChatThread) {
   return !!thread.lastRead && timestampOrder(thread.lastRead, thread.updated) < 0
 }
 
-export function unreadAgents(threads: ChatThread[]) {
-  const result = new Set<string>()
+export function latestUnreadByAgent(threads: ChatThread[]) {
+  const result = new Map<string, ChatThread>()
   for (const thread of threads) {
     if (!thread.archived && unread(thread)) {
-      for (const id of thread.unreadAgentIds ?? thread.ids) result.add(id)
+      for (const id of thread.unreadAgentIds ?? thread.ids) {
+        const current = result.get(id)
+        if (!current || byRecency(thread, current) < 0) result.set(id, thread)
+      }
     }
   }
   return result
+}
+
+export function unreadAgents(threads: ChatThread[]) {
+  return new Set(latestUnreadByAgent(threads).keys())
 }
 
 export function byRecency(a: ChatThread, b: ChatThread) {

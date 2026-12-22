@@ -136,7 +136,7 @@ export function CursorAgentRuntime() {
         enabled: settings.enabled && Boolean(selectedAgent),
         agentName: selectedAgent?.name || '',
         agentRarity: selectedAgent?.rarity || 'common',
-        appearance: { motion: appearance.motion, highContrast: appearance.highContrast },
+        appearance: { whiteTheme: appearance.whiteTheme, motion: appearance.motion, highContrast: appearance.highContrast },
       }
       // Requested and effective enabled states differ when a saved agent is
       // unavailable; include both so the status still explains that condition.

@@ -5,7 +5,7 @@ This product includes third-party software. The applicable license files
 shipped with those packages remain controlling. This inventory is generated
 from package-lock.json and is intended to make review easier.
 
-Generated package count: 840
+Generated package count: 842
 
 @electron/get@3.1.0
   License: MIT
@@ -646,6 +646,10 @@ node_modules/@uppy/thumbnail-generator@6.0.2
 node_modules/@vitejs/plugin-react@5.2.0
   License: MIT
 node_modules/@xmldom/xmldom@0.8.15
+  License: MIT
+node_modules/@xterm/addon-fit@0.11.0
+  License: MIT
+node_modules/@xterm/xterm@6.0.0
   License: MIT
 node_modules/@xyflow/react@13.0.3
   License: MIT

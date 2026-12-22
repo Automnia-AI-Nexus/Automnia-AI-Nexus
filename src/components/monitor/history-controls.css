@@ -135,7 +135,6 @@
     }
     & input:focus-visible { outline: 2px solid var(--focus-ring) !important }
     & button:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -2px }
-    & button.au-history-view { font-size: .8rem !important; color: var(--text-secondary) !important }
     & .au-history-more { color: var(--text-muted) !important; opacity: 1 }
   }
 
@@ -336,7 +335,6 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   font-variant-numeric: tabular-nums;
 }
 .au-history-footer svg { width: 1.08rem; height: 1.08rem }
-.au-history-view[aria-expanded=true] svg { transform: rotate(180deg) }
 .au-recents { margin-top: 1rem; border-top: 1px solid var(--history-divider) }
 .au-history-unread { background: var(--accent-primary) }
 .au-recent-icon { display: none }
@@ -640,4 +638,36 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
     height: auto !important;
     overflow-y: auto !important;
   }
+}
+
+.au-history .au-history-tools {
+  grid-template-columns: minmax(0, 1fr) repeat(3, var(--rail-touch));
+  gap: .125rem;
+}
+.au-history-brand {
+  justify-self: start;
+  margin-inline-start: .35rem;
+  width: min(6.65rem, calc(100% - .65rem));
+  height: auto;
+}
+.au-history-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .125rem;
+}
+@layer workspace-finish {
+  .au-history .au-history-scopes button {
+    padding: .3rem .4rem !important;
+    font-size: .74rem !important;
+    background: transparent !important;
+    color: var(--text-secondary) !important;
+    border: 0 !important;
+    border-radius: .45rem !important;
+    box-shadow: none !important;
+  }
+  .au-history .au-history-scopes button:is(:hover,[aria-pressed=true]) {
+    background: var(--surface-selected) !important;
+    color: var(--accent-primary) !important;
+  }
+  .au-history .au-history-footer button.au-history-clear-all { margin-inline-start: auto; color: var(--accent-red) !important; }
 }

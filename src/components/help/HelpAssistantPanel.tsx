@@ -10,19 +10,18 @@ export type HelpNavigationTarget =
   | 'recruit'
   | 'agents'
   | 'command-console'
-  | 'missions'
   | 'calendar'
   | 'monitor'
   | 'plugins'
   | 'plugins-clawtalk'
   | 'plugins-codex'
   | 'plugins-telegram'
+  | 'settings-telegram'
   | 'settings'
   | 'settings-account'
   | 'settings-appearance'
   | 'settings-workspace'
   | 'settings-voice'
-  | 'settings-missions'
   | 'settings-agents'
   | 'settings-data'
   | 'agent-editor'
@@ -94,7 +93,7 @@ const HELP_TOPICS: HelpTopic[] = [
   {
     icon: 'calendar',
     title: 'Automate a recurring task',
-    question: 'How do I turn a successful Automnia agent workflow into a safe recurring task? Compare Missions, Mission Cron, Heartbeat scheduler, and Monitor cron controls; include an agent-first design prompt, exact controls, cadence, approval gates, testing, stopping, and recovery.',
+    question: 'How do I turn a successful Automnia agent workflow into a safe recurring task? Compare Agent Chat teamwork, Calendar, Heartbeat scheduler, and Monitor cron controls; include an agent-first design prompt, exact controls, cadence, approval gates, testing, stopping, and recovery.',
   },
   {
     icon: 'team',
@@ -172,8 +171,6 @@ const HELP_DESTINATION_MATCHES: HelpDestinationMatch[] = [
   { alias: 'Registry settings', label: 'Registry settings', target: 'settings-workspace', title: 'Open Settings at Workspace.' },
   { alias: 'Voice', label: 'Voice', target: 'settings-voice', title: 'Open Settings at Voice.' },
   { alias: 'Voice settings', label: 'Voice settings', target: 'settings-voice', title: 'Open Settings at Voice.' },
-  { alias: 'Mission defaults', label: 'Mission defaults', target: 'settings-missions', title: 'Open Settings at Missions.' },
-  { alias: 'Missions settings', label: 'Missions settings', target: 'settings-missions', title: 'Open Settings at Missions.' },
   { alias: 'Agent Behavior', label: 'Agent Behavior', target: 'settings-agents', title: 'Open Settings at Agent Behavior.' },
   { alias: 'Agent runtime', label: 'Agent Behavior', target: 'settings-agents', title: 'Open Settings at Agent Behavior.' },
   { alias: 'Runtime settings', label: 'Agent Behavior', target: 'settings-agents', title: 'Open Settings at Agent Behavior.' },
@@ -181,7 +178,6 @@ const HELP_DESTINATION_MATCHES: HelpDestinationMatch[] = [
   { alias: 'ClawTalk', label: 'ClawTalk', target: 'plugins-clawtalk', title: 'Open Plugins and filter for ClawTalk.' },
   { alias: 'Telegram', label: 'Telegram', target: 'plugins-telegram', title: 'Open Plugins and filter for Telegram.' },
   { alias: 'YouTube', label: 'YouTube', target: 'command-console', title: 'Open Agent Chat for research or drafting.' },
-  { alias: 'Missions', label: 'Missions', target: 'missions', title: 'Open the Missions workspace.' },
   { alias: 'Calendar', label: 'Calendar', target: 'calendar', title: 'Open the Calendar workspace.' },
   { alias: 'Monitor', label: 'Monitor', target: 'monitor', title: 'Open the Monitor workspace.' },
   { alias: 'Plugins', label: 'Plugins', target: 'plugins', title: 'Open the Plugins workspace.' },

@@ -242,9 +242,12 @@ test('clipboard refresh failures release the busy state and retain the draft', a
 test('rarity and accessibility updates do not discard captured content', async () => {
   const ui = composer()
   ui.callbacks.open({ text: 'Keep this context' })
-  ui.callbacks.context({ appearanceOnly: true, agentRarity: 'legendary', appearance: { motion: 'reduced', highContrast: true } })
+  ui.callbacks.context({ appearanceOnly: true, agentRarity: 'legendary', appearance: { whiteTheme: true, motion: 'reduced', highContrast: true } })
+  assert.equal(ui.ids['quick-agent'].getAttribute('data-theme'), 'white')
   assert.equal(ui.ids['quick-agent'].getAttribute('data-rarity'), 'legendary')
   assert.equal(ui.ids['quick-agent'].getAttribute('data-motion'), 'reduced')
+  ui.callbacks.context({ appearanceOnly: true, appearance: { whiteTheme: false } })
+  assert.equal(ui.ids['quick-agent'].getAttribute('data-theme'), 'dark')
   await submit(ui)
   assert.equal(ui.getPayload().clipboardText, 'Keep this context')
 })

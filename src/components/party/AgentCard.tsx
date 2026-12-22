@@ -7,13 +7,15 @@ import { NuanceSession } from '../nuance/session'
 import { useLiveProfile } from '../nuance/profile'
 import { cardWork, type AgentCardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
 import { AgentCardWork, AgentQuickMessage, type QuickMessageProps } from './AgentCardWork'
-import { AvatarFallback } from '../ui/AvatarFallback'
-import { memo, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { lazy, Suspense, memo, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { OpenClawAgent } from '../../types/nexus'
 import { useNexusStore } from '../../store/nexusStore'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentCardTheme } from '../settings/workspaceSettings'
+
+const AgentTerminal = lazy(() => import('./AgentTerminal'))
 
 function portraitSrcForAgent(agent: OpenClawAgent) {
   return agentPortraitSrc(agent.id, agent.portrait)
@@ -21,6 +23,7 @@ function portraitSrcForAgent(agent: OpenClawAgent) {
 
 interface AgentCardProps extends QuickMessageProps {
   agent: OpenClawAgent
+  onOpenUnread?: () => void
   isSelected: boolean
   slotNumber?: number | null
   partyIndex?: number | null
@@ -68,7 +71,7 @@ function useCardTilt(enabled: boolean) {
   return { move, reset }
 }
 
-export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, externalWork, quickOpen, onQuickChange, drafts, isPinned = false, onTogglePinned }: AgentCardProps) {
+export const AgentCard = memo(function AgentCard({ agent, onOpenUnread, isSelected, slotNumber, partyIndex, inParty, isBusy = false, missionRunning, cardTheme, displayMode = 'grid8', activityStatus, externalWork, quickOpen, onQuickChange, drafts, isPinned = false, onTogglePinned }: AgentCardProps) {
   const selectAgent = useNexusStore((s) => s.selectAgent)
   const togglePartyMember = useNexusStore((s) => s.togglePartyMember)
   const partyFull = useNexusStore((s) => s.activePartyIds.length >= 6)
@@ -81,6 +84,14 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
   const otherCall = live.enabled && !!active && !showCall
   const listMode = displayMode === 'list'
   const work = cardWork(activityStatus, isBusy, externalWork)
+  const openReply = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    onOpenUnread?.()
+    window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
+  }
+  const activity = onOpenUnread && !isBusy && !activityStatus ? <button type="button" className="registry-reply" aria-label={`Open unread reply from ${agent.name}`}
+      onClick={openReply} disabled={otherCall} title={work ? work.source + ' · ' + work.action : undefined}>New reply</button>
+    : work && <AgentCardWork key={work.source} name={agent.name} work={work} />
   const inP = Boolean(inParty)
   const displaySlot = slotNumber ?? (partyIndex != null ? partyIndex + 1 : 0)
   const portraitSrc = portraitSrcForAgent(agent)
@@ -103,14 +114,52 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
 
   const openQuickMessage = () => {
     selectAgent(agent.id)
-    if (live.enabled) {
-      if (!otherCall) { onQuickChange(null); openSession(agent.id) }
-    } else onQuickChange(agent.id)
+    if (!showCall) onQuickChange(agent.id)
   }
 
-  const handleContextMenu = (e: React.MouseEvent) => {
+  const [terminal, setTerminal] = useState(false)
+  const flipping = useRef(false)
+  const [menu, setMenu] = useState<{ x: number; y: number }>()
+  const pending = useRef<{ timer: number; x: number; y: number } | null>(null)
+  const face = useRef<HTMLDivElement>(null)
+  const flip = () => {
+    setMenu(undefined)
+    const card = face.current
+    if (!card || showCall || flipping.current) return
+    const turn = () => {
+      if (!card.isConnected) return
+      flushSync(() => setTerminal(!terminal))
+      if (terminal) card.focus({ preventScroll: true })
+    }
+    if (document.documentElement.dataset.duiMotion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches) return turn()
+    flipping.current = true
+    // Swap faces edge-on. The front remains in flow to preserve grid and list geometry.
+    const edge = terminal ? -90 : 90
+    const rotate = (from: number, to: number, easing: string) => card.animate(
+      [{ rotate: 'y ' + from + 'deg' }, { rotate: 'y ' + to + 'deg' }], { duration: 165, easing },
+    ).finished
+    void rotate(0, edge, 'ease-in').then(() => {
+      if (!card.isConnected) return
+      flipping.current = false
+      turn()
+      return rotate(-edge, 0, 'ease-out')
+    }).catch(() => { flipping.current = false })
+  }
+  useEffect(() => () => window.clearTimeout(pending.current?.timer), [])
+  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!terminal && (e.target as HTMLElement).closest('form, input, textarea')) return
     e.preventDefault()
-    openEditor(agent.id)
+    const { clientX: x, clientY: y } = e
+    const last = pending.current
+    if (last) {
+      window.clearTimeout(last.timer)
+      pending.current = null
+      if (Math.hypot(last.x - x, last.y - y) < 12) return flip()
+    }
+    pending.current = { x, y, timer: window.setTimeout(() => {
+      pending.current = null
+      if (!terminal && face.current?.isConnected) setMenu({ x, y })
+    }, 350) }
   }
 
   const simpleMode = displayMode === 'grid8'
@@ -145,9 +194,9 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
     { label: 'Fallbacks', value: String(agent.model?.fallbacks?.length || 0) },
   ] : []
 
-  const tilt = useCardTilt(!listMode)
-  return (
-    <div
+  const tilt = useCardTilt(!listMode && !terminal)
+  return (<>
+    <div ref={face}
       onPointerMove={tilt.move}
       onPointerLeave={event => tilt.reset(event.currentTarget)}
       onPointerCancel={event => tilt.reset(event.currentTarget)}
@@ -166,17 +215,25 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
       data-agent-configured-model-label={configuredModelDisplay.cardLabel}
       data-agent-model-provider={modelDisplay.providerLabel}
       role="group"
-      tabIndex={0}
+      data-terminal-open={terminal}
+      tabIndex={terminal ? -1 : 0}
       aria-label={`${agent.name}, ${agent.role}. ${modelDisplay.cardLabel}${routeDiffersFromConfigured ? ` active route; configured model is ${configuredModelDisplay.cardLabel}` : ''}. ${isPinned ? 'Pinned favorite.' : ''} ${inP ? `In party slot ${displaySlot}.` : 'Not in party.'} ${isSelected ? 'Selected for Agent Chat.' : 'Not selected for Agent Chat.'}`}
-      aria-description="Double-click or press Shift+Enter to send a quick message."
-      aria-keyshortcuts="Shift+Enter"
-      draggable={!missionRunning && !quickOpen && !showCall}
+      aria-description="Double-click for a quick message. Right-click for options or double right-click for the terminal."
+      aria-keyshortcuts="Shift+Enter Shift+F10"
+      draggable={!terminal && !missionRunning && !quickOpen && !showCall}
       onDragStart={handleDragStart}
-      onClick={handleCardClick}
+      onClick={terminal ? undefined : handleCardClick}
       onDoubleClick={event => {
-        if (!(event.target as Element).closest('button, form')) openQuickMessage()
+        if (!terminal && event.button === 0 && !(event.target as Element).closest('button, form')) openQuickMessage()
       }}
       onKeyDown={(event) => {
+        if (terminal) return
+        if (event.target === event.currentTarget && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+          event.preventDefault()
+          const { left, top } = event.currentTarget.getBoundingClientRect()
+          setMenu({ x: left + 16, y: top + 16 })
+          return
+        }
         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
         event.preventDefault()
         if (event.key === 'Enter' && event.shiftKey) return openQuickMessage()
@@ -191,11 +248,11 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
         isSelected ? 'ring-2 ring-amber-300/55 !border-amber-200/60 z-10' : '',
       ].join(' ')}
     >
-      <div className={listMode ? 'agent-card-media-wrap relative z-10 w-[136px] shrink-0 p-3 pr-0' : denseMode ? 'agent-card-media-wrap relative z-10 px-3 pt-3' : compactMode ? 'agent-card-media-wrap relative z-10 px-3.5 pt-3.5' : 'agent-card-media-wrap relative z-10 px-4 pt-4'}>
+      <div inert={terminal} className={listMode ? 'agent-card-media-wrap relative z-10 w-[136px] shrink-0 p-3 pr-0' : denseMode ? 'agent-card-media-wrap relative z-10 px-3 pt-3' : compactMode ? 'agent-card-media-wrap relative z-10 px-3.5 pt-3.5' : 'agent-card-media-wrap relative z-10 px-4 pt-4'}>
         <div className={[
           'agent-card-media relative w-full overflow-hidden border border-white/[0.08]',
           listMode ? 'h-full min-h-[124px]' : denseMode ? 'aspect-[16/11]' : compactMode ? 'aspect-[16/11]' : 'aspect-[16/10]',
-          'portrait-stage',
+          'portrait-stage', showPortrait ? '' : 'agent-card-media--empty',
         ].join(' ')}>
           {showPortrait ? (
             <div className="relative h-full w-full bg-slate-950">
@@ -209,7 +266,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               />
             </div>
           ) : (
-            <AvatarFallback name={agent.name} large />
+            <img className="agent-card-emblem" src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" draggable={false} />
           )}
 
           {live.enabled && !showCall && <span className="nuance-badge">Automnia Nuance</span>}
@@ -230,14 +287,14 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
                 </svg>
               </button>
             )}
-            {!listMode && !showCall && work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
+            {!listMode && !showCall && activity}
           </div>
         </div>
       </div>
 
       {showCall && <div className="nuance-anchor" ref={anchor} />}
       {/* Keep the grid's natural size during a call, without exposing the covered controls. */}
-      {(!showCall || !listMode) && <div inert={showCall} className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
+      {(!showCall || !listMode) && <div inert={showCall || terminal} className={listMode ? 'agent-card-body relative z-10 flex min-w-0 flex-1 flex-col p-3' : denseMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3 pt-2.5' : compactMode ? 'agent-card-body relative z-10 flex flex-1 flex-col p-3.5 pt-3' : 'agent-card-body relative z-10 flex flex-1 flex-col p-4 pt-3.5'}>
         <div className="agent-card-heading mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <h3 title={agent.name} className={`agent-card-name mt-1.5 ${listMode ? 'truncate' : 'line-clamp-2'} text-[18px] font-black leading-tight text-slate-50`}>
@@ -293,7 +350,7 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </div>
         )}
 
-        {listMode && work && <AgentCardWork key={work.source} name={agent.name} work={work} />}
+        {listMode && activity}
         {quickOpen && !showCall ? (
           <AgentQuickMessage id={agent.id} name={agent.name} drafts={drafts} onQuickChange={onQuickChange} />
         ) : (
@@ -318,7 +375,8 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
               title={otherCall ? 'End the current call first' : live.enabled ? 'Open Nuance Live' : 'Open Command Console'}
               onClick={(event) => {
                 event.stopPropagation()
-                if (live.enabled) return openQuickMessage()
+                if (live.enabled) { selectAgent(agent.id); onQuickChange(null); return openSession(agent.id) }
+                if (onOpenUnread) return openReply(event)
                 selectAgent(agent.id)
                 window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'command-console' }))
               }}
@@ -350,6 +408,28 @@ export const AgentCard = memo(function AgentCard({ agent, isSelected, slotNumber
           </div>
         )}
       </div>}
+      {terminal && <Suspense fallback={<div className="agent-tty">Loading terminal…</div>}>
+        <AgentTerminal agent={agent} close={flip} settings={() => openEditor(agent.id)} />
+      </Suspense>}
     </div>
+    {menu && createPortal(<div className="registry-menu-layer" onClick={() => setMenu(undefined)}
+      onContextMenu={e => { e.preventDefault(); setMenu(undefined) }} onKeyDown={e => {
+        if (e.key === 'Escape') { e.stopPropagation(); setMenu(undefined); face.current?.focus() }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          const items = Array.from(e.currentTarget.querySelectorAll('button:enabled'))
+          const index = items.indexOf(e.target as Element)
+          ;(items[(index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length] as HTMLButtonElement)?.focus()
+        }
+      }}>
+      <div className="registry-menu" role="menu" aria-label={agent.name} style={{ left: Math.max(8, Math.min(menu.x, innerWidth - 210)), top: Math.max(8, Math.min(menu.y, innerHeight - 150)) }}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(undefined) }}>
+        <button type="button" role="menuitem" autoFocus onClick={flip} disabled={showCall}>Flip to terminal</button>
+        <button type="button" role="menuitem" onClick={openQuickMessage} disabled={showCall}>Quick message</button>
+        <button type="button" role="menuitem" onClick={() => openEditor(agent.id)}>Edit settings</button>
+      </div>
+    </div>, document.body)}
+
+  </>
   )
 })

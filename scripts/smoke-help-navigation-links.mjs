@@ -28,7 +28,6 @@ const requiredAliases = [
   'Agent files',
   'Files',
   'Command Console',
-  'Missions',
   'Monitor',
   'Plugins',
   'ClawTalk',
@@ -52,7 +51,6 @@ for (const target of [
   'recruit',
   'agents',
   'command-console',
-  'missions',
   'monitor',
   'plugins',
   'plugins-clawtalk',
@@ -68,7 +66,6 @@ for (const target of [
   'settings-account',
   'settings-workspace',
   'settings-voice',
-  'settings-missions',
   'settings-agents',
   'settings-data',
 ]) {

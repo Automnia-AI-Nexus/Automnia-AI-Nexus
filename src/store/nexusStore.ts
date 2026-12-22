@@ -1,6 +1,6 @@
 import { chatThreadId } from './chatThreads'
 import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAgent, buildParallelLanePrompt, shouldUseAdHocCoordinationForPrompt } from './teamCoordinationPrompts'
-import { commandResult, commandStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
+import { commandResult, teamStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
 import { selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
@@ -2287,8 +2287,8 @@ export const useNexusStore = create<NexusState>()(
           // the agent conversation instead of being replaced with the
           // generic "Try request again." placeholder.
           const output = extractOutput(payload) || (responseOk ? 'No response.' : 'Try request again.')
-          const commandIssue = responseOk && options.commandPhase && commandStepIssue(options.commandPhase, output)
-          const visibleOutput = options.commandPhase ? commandResult(output) || output : output
+          const commandIssue = responseOk && options.teamStep && teamStepIssue(options.teamStep.phase, output, options.teamStep.requireReady)
+          const visibleOutput = options.teamStep ? commandResult(output) || output : output
           const ok = responseOk && !commandIssue
           const reportedFailure = commandIssue ? 'team_blocked' : payload.failureKind
           if (turn.streamed || liveResponseCreated) {
@@ -3360,7 +3360,7 @@ export const useNexusStore = create<NexusState>()(
               const result = await runAgentPrompt(agent.id, message, {
                 userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true, includeRecentContext: false, contextAgentIds: team.ids,
-                commandPhase: choice.mode === 'hierarchical' ? phase : undefined,
+                teamStep: { phase, requireReady: choice.mode === 'hierarchical' && members.length > 1 },
                 freshSession: phase !== 'review' && !(choice.mode === 'hierarchical' && phase === 'work' && agent.id === members[0].id)
                   && /^\s*\/new\b/i.test(prompt),
               })

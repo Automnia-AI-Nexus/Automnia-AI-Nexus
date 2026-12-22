@@ -6,6 +6,7 @@ export type UiTextSize = 'standard' | 'large' | 'extra-large'
 export type UiMotion = 'standard' | 'reduced'
 
 export type AutomniaUiSettings = {
+  whiteTheme: boolean
   accentMode: UiAccentMode
   formChrome: UiFormChrome
   density: UiDensity
@@ -21,6 +22,7 @@ export const UI_SETTINGS_STORAGE_KEY = 'automnia-ui-settings-v1'
 export const UI_SETTINGS_APPLIED_EVENT = 'automnia:ui-settings-applied'
 
 export const DEFAULT_UI_SETTINGS: AutomniaUiSettings = {
+  whiteTheme: false,
   accentMode: 'reference',
   formChrome: 'graphite',
   density: 'comfortable',
@@ -51,6 +53,7 @@ export function readUiSettings(): AutomniaUiSettings {
     const controlGlow = isBoolean(parsed.controlGlow) ? parsed.controlGlow : DEFAULT_UI_SETTINGS.controlGlow
     return {
       ...DEFAULT_UI_SETTINGS,
+      whiteTheme: parsed.whiteTheme === true,
       accentMode: parsed.accentMode && ACCENT_MODES.has(parsed.accentMode) ? parsed.accentMode : DEFAULT_UI_SETTINGS.accentMode,
       formChrome: parsed.formChrome && FORM_CHROMES.has(parsed.formChrome) ? parsed.formChrome : DEFAULT_UI_SETTINGS.formChrome,
       density: parsed.density && DENSITIES.has(parsed.density) ? parsed.density : DEFAULT_UI_SETTINGS.density,
@@ -74,6 +77,7 @@ export function saveUiSettings(settings: AutomniaUiSettings): void {
 export function applyUiSettings(settings: AutomniaUiSettings): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
+  root.dataset.duiTheme = settings.whiteTheme ? 'white' : 'dark'
   root.dataset.duiAccentMode = settings.accentMode
   root.dataset.duiFormChrome = settings.formChrome
   root.dataset.duiDensity = settings.density

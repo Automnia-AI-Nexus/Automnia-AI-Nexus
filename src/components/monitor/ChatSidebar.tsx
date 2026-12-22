@@ -9,9 +9,6 @@ import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
 import { rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
-import { Popover } from '@base-ui/react/popover'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import { useDialogFocus } from '../ui/Dialog'
 import { readTeams, watchTeams } from '../../store/savedTeams'
@@ -43,36 +40,6 @@ const viewLabels: Record<HistoryFilter, string> = {
   pinned: 'Pinned',
   unread: 'Unread',
   archived: 'Archived',
-}
-
-function HistoryMenu({ filter, change, clear, disabled }: {
-  filter: HistoryFilter
-  change: (filter: HistoryFilter) => void
-  clear: () => void
-  disabled: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  return <Popover.Root open={open} onOpenChange={setOpen}>
-    <Popover.Trigger type="button" data-dialog-popover-trigger aria-label={'Filter chats · ' + viewLabels[filter]}
-      className="au-history-view" title={'Filter chats · ' + viewLabels[filter]} data-active={filter !== 'recent'}>
-      Filter{filter !== 'recent' && ' · ' + viewLabels[filter]} <CaretDownIcon size={13} aria-hidden="true"/>
-    </Popover.Trigger>
-    <Popover.Portal>
-      <Popover.Positioner align="start" sideOffset={6} collisionPadding={12} style={{ zIndex: 10004 }}>
-        <Popover.Popup className="au-glass-menu au-history-menu">
-          <Popover.Title className="au-history-caption">Show conversations</Popover.Title>
-          {Object.entries(viewLabels).map(([key, label]) => <button type="button"
-            key={key} aria-pressed={filter === key} onClick={() => { change(key as HistoryFilter); setOpen(false) }}>
-            {label}{filter === key && <CheckIcon size={15} weight="bold"/>}
-          </button>)}
-          <button className="au-history-clear-all" type="button" data-danger disabled={disabled}
-            onClick={() => { setOpen(false); clear() }}>
-            <TrashIcon size={16}/>Clear all conversations…
-          </button>
-        </Popover.Popup>
-      </Popover.Positioner>
-    </Popover.Portal>
-  </Popover.Root>
 }
 
 const Portrait = memo(function Portrait({ agent }: { agent: OpenClawAgent }) {
@@ -286,7 +253,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
       if (!event.currentTarget.contains(event.target as Node)) return
-      if (finding) { search(''); showSearch(false); event.currentTarget.querySelector<HTMLButtonElement>('.au-history-find')?.focus() }
+      if (finding) { search(''); setFilter('recent'); showSearch(false); event.currentTarget.querySelector<HTMLButtonElement>('.au-history-find')?.focus() }
       else if (drawer) toggle()
       else return
       event.stopPropagation()
@@ -300,23 +267,24 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         onClick={event => {
           if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen, #agent-chat-history-search-trigger')) showDrawer(false)
         }} role="group" aria-label="Conversation actions">
+        <img className="au-history-brand" src="/brand/automnia-ai-nexus-logo-transparent-cropped.png"
+          width="110" height="24" alt="Automnia" draggable={false} />
         {actions}
         <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={finding}
-          onClick={() => { search(''); showSearch(!finding) }}>
+          onClick={() => { search(''); setFilter('recent'); showSearch(!finding) }}>
           {finding ? <XIcon size={16}/> : <ListMagnifyingGlassIcon size={16}/>}
         </button>
         {fullscreen}
       </div>
-      <div className="au-history-filters">
-        <div className="au-filter-summary">
-          <HistoryMenu filter={filter} change={setFilter} clear={onClearAll} disabled={!threads.length}/>
-          {filter !== 'recent' && <button type="button" aria-label="Clear history filter" title="Clear history filter"
-            onClick={() => setFilter('recent')}><XIcon size={13}/></button>}
+      {finding && <div className="au-history-filters">
+        <input data-dialog-escape-handler ref={searchRef} autoFocus type="search" value={query} aria-label="Search titles, agents, teams and messages"
+          placeholder="Search all messages…" onChange={event => search(event.target.value)}/>
+        <div className="au-history-scopes" role="group" aria-label="Search conversations">
+          {Object.entries(viewLabels).map(([key, label]) => <button type="button" key={key}
+            aria-pressed={filter === key} onClick={() => setFilter(key as HistoryFilter)}>{label}</button>)}
         </div>
-        {finding && <input data-dialog-escape-handler ref={searchRef} autoFocus type="search" value={query} aria-label="Search titles, agents, teams and messages"
-          placeholder="Search all messages…" onChange={event => search(event.target.value)}/>}
-      </div>
+      </div>}
       <div className="au-history-list">
         {warning && <p role="alert">{warning} <button type="button" onClick={retry}>Retry</button></p>}
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
@@ -344,6 +312,8 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
       </div>
       <div className="au-history-footer">
         <span role="status">{pending ? 'Searching…' : count + (count === 1 ? ' chat' : ' chats')}</span>
+        {finding && <button type="button" className="au-history-clear-all" disabled={!threads.length}
+          title="Clear all conversations…" aria-label="Clear all conversations…" onClick={onClearAll}><TrashIcon size={16}/></button>}
         <button ref={closeRef} type="button" aria-label="Collapse chat history" title="Collapse chat history" onClick={toggle}>
           {drawer ? <XIcon size={18}/> : <SidebarSimpleIcon size={18}/>}
         </button>

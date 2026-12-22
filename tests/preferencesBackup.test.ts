@@ -7,7 +7,7 @@ import { DEFAULT_CONSOLE_PREFERENCES, DEFAULT_REGISTRY_PREFERENCES } from '../sr
 
 test('preference backups round trip recognized groups and reject corrupt or future data', () => {
   const values = {
-    appearance: DEFAULT_UI_SETTINGS,
+    appearance: { ...DEFAULT_UI_SETTINGS, whiteTheme: true },
     voice: { ...DEFAULT_SPEECH_SETTINGS, microphoneDeviceId: 'external-mic' },
     registry: { ...DEFAULT_REGISTRY_PREFERENCES, pinnedAgentIds: ['researcher', 'architect'] },
     console: DEFAULT_CONSOLE_PREFERENCES,
@@ -20,7 +20,8 @@ test('preference backups round trip recognized groups and reject corrupt or futu
 })
 
 test('legacy clipboard backups migrate only explicit preferences and strip unknown fields', () => {
-  assert.deepEqual(parsePreferencesBackup(JSON.stringify({ version: 1, [UI_SETTINGS_STORAGE_KEY]: { ...DEFAULT_UI_SETTINGS, apiKey: 'excluded' }, unexpected: 'excluded' })), { appearance: DEFAULT_UI_SETTINGS })
+  const appearance = { ...DEFAULT_UI_SETTINGS, whiteTheme: undefined, apiKey: 'excluded' }
+  assert.deepEqual(parsePreferencesBackup(JSON.stringify({ version: 1, [UI_SETTINGS_STORAGE_KEY]: appearance, unexpected: 'excluded' })), { appearance: DEFAULT_UI_SETTINGS })
   assert.throws(() => parsePreferencesBackup('{"version":1,"credentials":{"key":"excluded"}}'), /No recognized/)
 })
 

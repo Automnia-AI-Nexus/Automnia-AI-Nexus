@@ -1311,7 +1311,7 @@ async function inspectThemeConsistency(window, viewport) {
       "  const [quiet, icon, primary, field] = host.children; const styles = [...host.children].map(element => { const style=getComputedStyle(element); return { background:style.backgroundColor, image:style.backgroundImage, color:style.color } })",
       "  const transparent = [quiet,icon].every(element => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(element).backgroundImage === 'none')",
       "  const mintPrimary = getComputedStyle(primary).backgroundColor === 'rgb(164, 212, 197)' && getComputedStyle(primary).color === 'rgb(21, 50, 42)'",
-      "  const neutralField = getComputedStyle(field).backgroundColor === 'rgb(37, 43, 45)' && getComputedStyle(field).backgroundImage === 'none'",
+      "  const neutralField = getComputedStyle(field).backgroundColor === 'rgb(35, 39, 41)' && getComputedStyle(field).backgroundImage === 'none'",
       "  const tokens = getComputedStyle(document.documentElement); const singlePalette = tokens.getPropertyValue('--horizon-text').trim() === tokens.getPropertyValue('--text-primary').trim() && tokens.getPropertyValue('--dui-bg').trim() === tokens.getPropertyValue('--surface-0').trim()",
       '  host.remove(); return { page, ok:transparent && mintPrimary && neutralField && singlePalette, transparent, mintPrimary, neutralField, singlePalette, styles }',
       '})()',
@@ -1327,12 +1327,22 @@ async function inspectThemeConsistency(window, viewport) {
     "  const primary = document.createElement('button'); primary.className='dui-button dui-button--variant-primary'; primary.style.setProperty('transition','none','important'); document.body.append(primary)",
     "  for (const [mode, color] of [['reference','rgb(164, 212, 197)'], ['no-blue','rgb(194, 204, 199)'], ['ember','rgb(224, 191, 136)'], ['green','rgb(161, 212, 179)']]) { root.dataset.duiAccentMode=mode; checks.push({mode, ok:getComputedStyle(primary).backgroundColor===color}) }",
     "  primary.remove(); const field=document.createElement('input'); field.className='dui-input'; field.style.setProperty('transition','none','important'); document.body.append(field)",
-    "  for (const [mode,color] of [['graphite','rgb(37, 43, 45)'], ['obsidian','rgb(22, 26, 28)'], ['warm','rgb(48, 43, 38)']]) { root.dataset.duiFormChrome=mode; checks.push({mode,ok:getComputedStyle(field).backgroundColor===color}) }",
+    "  for (const [mode,color] of [['graphite','rgb(35, 39, 41)'], ['obsidian','rgb(22, 26, 28)'], ['warm','rgb(48, 43, 38)']]) { root.dataset.duiFormChrome=mode; checks.push({mode,ok:getComputedStyle(field).backgroundColor===color}) }",
     "  root.dataset.duiHighContrast='true'; checks.push({mode:'high-contrast',ok:getComputedStyle(root).getPropertyValue('--surface-1').trim()==='#171b1d'})",
     '  field.remove(); for (const key of Object.keys(root.dataset)) if (!(key in previous)) delete root.dataset[key]; Object.assign(root.dataset,previous)',
     '  return checks',
     '})()',
   ].join('\n'))
+  preferences.push(await window.webContents.executeJavaScript([
+    '(async () => {',
+    '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
+    '  const click = async selector => { for(let i=0;i<40;i++){const el=document.querySelector(selector); if(el){el.click();await wait(180);return}await wait(50)} throw Error(selector) }',
+    "  await click('#nexus-nav-settings'); await click('[data-settings-section=appearance]')",
+    "  const toggle='[data-setting-label^=White] input'; await click(toggle)",
+    "  const active=document.documentElement.dataset.duiTheme==='white' && getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)' && JSON.parse(localStorage.getItem('automnia-ui-settings-v1')).whiteTheme",
+    "  await click(toggle); return {mode:'white-theme', ok:active && document.documentElement.dataset.duiTheme==='dark'}",
+    '})()',
+  ].join('\n')))
   window.destroy()
   return { label:viewport.label, ok:results.every(result => result.ok) && preferences.every(result => result.ok), theme:results, preferences }
 }
@@ -2268,7 +2278,7 @@ async function cleanSlateMonitor(window, mode = 'success') {
     "    monitorNavItem.click()",
     "    await wait(700)",
     "    const monitorPanel = document.querySelector('[data-dui-panel=\"monitor\"]')",
-    "    const cleanButton = Array.from(document.querySelectorAll('button.dy-monitor-tool-button')).find((button) => /Clean Slate|Cleaning/i.test(button.textContent || ''))",
+    "    const cleanButton = Array.from(document.querySelectorAll('button.dy-monitor-tool-button')).find((button) => /Clean Slate|Cleaning|Cleared/i.test(button.textContent || ''))",
     "    const beforeStats = await readStats().catch(() => ({ calls: 0 }))",
     "    if (!monitorPanel || !cleanButton) {",
     "      return { attempted: false, reason: 'clean-slate-button-missing', beforeStats }",
@@ -3136,7 +3146,7 @@ async function inspectViewport(viewport) {
     && /Cleared 3 gateway log entries, 2 log tail snapshots, and 4 completed runtime calls\./.test(monitorCleanSlate.statusText)
     && /1 active run was left running\./.test(monitorCleanSlate.statusText)
     && /Session lock sweep scanned 5 locks and removed 1 stale lock\./.test(monitorCleanSlate.statusText)
-    && /durable OpenClaw transcripts and active Gateway work were preserved\./.test(monitorCleanSlate.statusText)
+    && /Durable Automnia transcripts and active Gateway work were preserved\./.test(monitorCleanSlate.statusText)
     && /without stopping active Gateway runs/.test(monitorCleanSlate.buttonTitle)
     && monitorCleanSlate.successTextStillPresent
     && monitorCleanSlateFailure.attempted

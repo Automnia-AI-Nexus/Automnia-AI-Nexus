@@ -612,7 +612,7 @@ test('plugin inventory derives schema fields, categories, allow/global disabled 
   const schemed = byId.get('schemed')
   assert.equal(schemed?.enabled, false)
   assert.equal(schemed?.status, 'disabled')
-  assert.equal(schemed?.configFields.length, 1)
+  assert.deepEqual(schemed?.configFields.map(field => field.key), ['api_key', 'optionalMode'])
   assert.equal(schemed?.configFields[0]?.label, 'Schemed token')
   assert.equal(schemed?.configFields[0]?.present, true)
   assert.equal(schemed?.needsSetup, false)
@@ -691,4 +691,27 @@ test('plugin inventory treats the live Telegram channel credential as configured
 
   assert.equal(plugin?.configFields.find((field) => field.key === 'botToken')?.present, true)
   assert.equal(plugin?.needsSetup, false)
+})
+
+test('plugin setup exposes nested permissions, hides secrets and excludes unsafe paths', async () => {
+  const plugin = {
+    id: 'example', name: 'Example', enabled: true,
+    configSchema: { type: 'object', properties: {
+      service: { type: 'object', required: ['apiKey'], properties: {
+        apiKey: { type: 'string' }, allowWrite: { type: 'boolean' }, scopes: { type: 'array' },
+        constructor: { type: 'string' }, 'invalid.key': { type: 'string' }, internal: { type: 'string', readOnly: true },
+      } },
+    } },
+  }
+  const { service } = createHarness({
+    config: { plugins: { entries: { example: { enabled: true, config: { service: { apiKey: 'private-key-value' } } } } } },
+    runResult: { code: 0, stdout: JSON.stringify({ plugins: [plugin] }), stderr: '' },
+  })
+  await service.refreshPluginListCache()
+  const fields = (await service.listPluginControls()).plugins.find(row => row.id === plugin.id)?.configFields || []
+  assert.deepEqual(fields.map(field => field.key), ['service.apiKey', 'service.allowWrite', 'service.scopes'])
+  assert.ok(fields[0].secret && fields[0].present && fields[0].required)
+  assert.equal(fields[1].valueType, 'boolean')
+  assert.equal(fields[2].acceptsDirectSave, false)
+  assert.doesNotMatch(JSON.stringify(fields), /private-key-value/)
 })

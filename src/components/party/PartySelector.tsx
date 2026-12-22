@@ -151,7 +151,10 @@ function scoreAgentForSearch(agent: OpenClawAgent, tokens: string[], expanded: s
   return score
 }
 
-export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<string, CardWork> }) {
+export function PartySelector({ externalWork, unreadActions }: {
+  externalWork: ReadonlyMap<string, CardWork>
+  unreadActions: ReadonlyMap<string, () => void>
+}) {
   const agents = useNexusStore((s) => s.agents)
   const selectedAgentIds = useNexusStore((s) => s.selectedAgentIds)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
@@ -560,6 +563,7 @@ export function PartySelector({ externalWork }: { externalWork: ReadonlyMap<stri
                       quickOpen={quickAgentId === agent.id}
                       onQuickChange={setQuickAgentId}
                       drafts={drafts}
+                      onOpenUnread={unreadActions.get(agent.id)}
                       externalWork={externalWork.get(agent.id)}
                       activityStatus={activityStatusByAgent.get(agent.id)}
                       missionRunning={missionRunning}

@@ -21,6 +21,7 @@ async function withRouteServer<T>(app: Express, run: (baseUrl: string) => Promis
 test('default agent route writes a global default and replaces only Telegram catch-all routing', async () => {
   const config = {
     agents: {
+      defaults: { systemAgent: { agentId: 'sarah' } },
       list: [
         { id: 'sarah', default: true, model: { primary: 'google-vertex/gemini-3.5-flash' } },
         { id: 'elena', model: { primary: 'google-vertex/gemini-3.5-flash' } },
@@ -72,6 +73,7 @@ test('default agent route writes a global default and replaces only Telegram cat
     assert.equal(payload.data.gatewayRestart, null)
   })
 
+  assert.equal(config.agents.defaults.systemAgent.agentId, 'elena')
   assert.equal(calls.writes, 1)
   assert.deepEqual(calls.sessionReset, ['elena'])
   assert.equal(calls.restarts, 0)
@@ -82,4 +84,31 @@ test('default agent route writes a global default and replaces only Telegram cat
     { agentId: 'sarah', match: { channel: 'discord', accountId: '*' } },
     { agentId: 'elena', match: { channel: 'telegram', accountId: '*' } },
   ])
+})
+
+test('changing the system agent preserves channel bindings and live sessions', async () => {
+  const bindings = [{ agentId: 'sarah', match: { channel: 'telegram', accountId: '*' } }]
+  const config = {
+    agents: { defaults: { systemAgent: { agentId: 'sarah' } }, list: [{ id: 'sarah', default: true }, { id: 'elena' }] },
+    bindings,
+  }
+  const app = express()
+  app.use(express.json())
+  let writes = 0
+  registerPartyManagementRoutes(app, {
+    readOpenclawConfig: async () => config,
+    writeOpenclawConfig: async () => { writes++ },
+    clearAgentTurnSessions: () => assert.fail('unexpected session reset'),
+    clearDisallowedAutoModelOverridesForAgent: () => assert.fail('unexpected model change'),
+  } as unknown as PartyManagementRoutesContext)
+  await withRouteServer(app, async base => {
+    const set = (agentId: string) => fetch(base + '/api/party/default-agent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, backgroundOnly: true }),
+    })
+    assert.equal((await set('unknown')).status, 404)
+    assert.equal((await set('elena')).status, 200)
+  })
+  assert.equal(writes, 1)
+  assert.equal(config.agents.defaults.systemAgent.agentId, 'elena')
+  assert.equal(config.bindings, bindings)
 })

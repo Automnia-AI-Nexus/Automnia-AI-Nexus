@@ -7,7 +7,6 @@ import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { CursorClickIcon } from '@phosphor-icons/react/dist/csr/CursorClick'
 import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
-import { TargetIcon } from '@phosphor-icons/react/dist/csr/Target'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt'
@@ -23,7 +22,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLicense } from '../../context/useLicense'
 import { useAuth } from '../../context/useAuth'
-import { DEFAULT_MISSION_DRAFT } from '../../data/seeds'
 import {
   DEFAULT_SPEECH_SETTINGS,
   readSpeechSettings,
@@ -53,10 +51,6 @@ import { patchTelegramSettings, runOpenClawPluginCommand } from '../../api/plugi
 import { apiRequest } from '../../api/client'
 import { OpenClawPreferences } from './OpenClawPreferences'
 import type {
-  CapabilityKey,
-  CollaborationMode,
-  DurationMode,
-  DurationUnit,
   FastModeDefault,
   OpenClawAgent,
   ThinkingLevel,
@@ -118,7 +112,7 @@ import {
 } from './telegramSettings'
 
 type NoticeTone = 'neutral' | 'success' | 'warning' | 'error'
-export type SettingsSectionId = 'account' | 'appearance' | 'workspace' | 'cursorAgent' | 'voice' | 'missions' | 'agents' | 'jobs' | 'telegram' | 'updates' | 'logs' | 'data'
+export type SettingsSectionId = 'account' | 'appearance' | 'workspace' | 'cursorAgent' | 'voice' | 'agents' | 'jobs' | 'telegram' | 'updates' | 'logs' | 'data'
 type RuntimeTargetScope = 'party' | 'selection'
 type PendingConfirmation = 'reset-all' | 'reset-runtime' | 'clear-workspace' | null
 type ChannelDeliveryStatus = {
@@ -179,13 +173,12 @@ const SETTINGS_SECTIONS: Array<{
   keywords: string
 }> = [
   { id: 'account', label: 'Account', description: 'Profile, security and billing', keywords: 'account plan license credits key email tier balance provider oauth usage priority automnia fallback' },
-  { id: 'appearance', label: 'Appearance', description: 'Text size, colors and motion', keywords: 'theme color accent contrast glow motion forms scrollbar interface display font text size readability' },
+  { id: 'appearance', label: 'Appearance', description: 'Text size, colors and motion', keywords: 'white light dark theme color accent contrast glow motion forms scrollbar interface display font text size readability' },
   { id: 'workspace', label: 'Workspace', description: 'Layout and notifications', keywords: 'agents registry cards grid list sort filter console width drafts layout' },
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
-  { id: 'missions', label: 'Missions', description: 'Defaults and collaboration', keywords: 'mission objective duration risk complexity collaboration evidence build test' },
   { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
-  { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'automated jobs cron scheduled schedule scheduler openclaw active running next run' },
+  { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'memory dreaming promotion account automated jobs cron scheduled schedule scheduler openclaw active running next run' },
   { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'elevate elevated shell bash owner trusted slash sender queue reply reset conversation telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
   { id: 'logs', label: 'Activity', description: 'Runs and events', keywords: 'logs activity agent runs gateway events tail automnia runtime response history channel telegram sms incoming sent retain trim memory' },
@@ -202,22 +195,6 @@ const DEFAULT_RUNTIME_SETTINGS: RuntimeDefaultsDraft = {
   fastModeDefault: 'auto',
   parallelPreferred: false,
 }
-
-const MISSION_TYPES: Array<{ id: CapabilityKey; label: string }> = [
-  { id: 'codeGeneration', label: 'Build' },
-  { id: 'planning', label: 'Plan' },
-  { id: 'research', label: 'Research' },
-  { id: 'orchestration', label: 'Command' },
-  { id: 'memoryManagement', label: 'Memory' },
-]
-
-const COLLABORATION_MODES: Array<{ id: CollaborationMode; label: string }> = [
-  { id: 'hierarchical', label: 'Command' },
-  { id: 'parallel', label: 'Parallel' },
-  { id: 'specialist', label: 'Specialist' },
-  { id: 'sequential', label: 'Relay' },
-  { id: 'swarm', label: 'Swarm' },
-]
 
 function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimePolicy'>): RuntimeDefaultsDraft {
   if (!agent) return DEFAULT_RUNTIME_SETTINGS
@@ -249,7 +226,6 @@ function SettingsGlyph({ name }: { name: SettingsSectionId }) {
     workspace: <SquaresFourIcon className="dy-settings-glyph" aria-hidden="true" />,
     cursorAgent: <CursorClickIcon className="dy-settings-glyph" aria-hidden="true" />,
     voice: <MicrophoneIcon className="dy-settings-glyph" aria-hidden="true" />,
-    missions: <TargetIcon className="dy-settings-glyph" aria-hidden="true" />,
     agents: <UsersThreeIcon className="dy-settings-glyph" aria-hidden="true" />,
     jobs: <ClockIcon className="dy-settings-glyph" aria-hidden="true" />,
     telegram: <PaperPlaneTiltIcon className="dy-settings-glyph" aria-hidden="true" />,
@@ -664,6 +640,22 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       : { tone: 'success', text: `${reset ? 'Default behavior restored for' : 'Preferences saved for'} ${targets.length} agent${targets.length === 1 ? '' : 's'}.` })
   }
 
+  const [savingOwner, setSavingOwner] = useState(false)
+  const changeBackgroundAgent = async (agentId: string) => {
+    if (!agentId || savingOwner) return
+    setSavingOwner(true)
+    try {
+      const result = await apiRequest('/api/party/default-agent', {
+        method: 'POST', body: { agentId, backgroundOnly: true },
+      })
+      if (!result.ok) throw new Error(result.error.message)
+      await useNexusStore.getState().syncPartyOverview()
+      setNotice({ tone: 'success', text: 'Background agent saved. Existing channel bindings are unchanged.' })
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof Error ? error.message : 'Could not update the background agent.' })
+    } finally { setSavingOwner(false) }
+  }
+
   const toggleRuntimeTarget = (agentId: string) => {
     selectAgent(agentId, { toggle: true })
     setTargetScope('selection')
@@ -824,14 +816,16 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       }>
         <PreferencePage label="Colors & layout">
           <SettingsCard title="Colors and layout" description="Choose how Automnia looks.">
+            <ToggleField label="White theme" hint="Use white workspaces, light gray sidebars, and pale green messages."
+              checked={uiSettings.whiteTheme} onChange={(value) => updateUiSetting('whiteTheme', value, 'White theme')} />
             <Field label="Accent color" hint="Used for selected items, highlights, and status indicators.">
               <select value={uiSettings.accentMode} onChange={(event) => updateUiSetting('accentMode', event.target.value as UiAccentMode, 'Accent color')}>
-                <option value="reference">Cyan</option><option value="no-blue">Graphite</option><option value="ember">Amber</option><option value="green">Green</option>
+                <option value="reference">{uiSettings.whiteTheme ? 'Jade' : 'Cyan'}</option><option value="no-blue">Graphite</option><option value="ember">Amber</option><option value="green">Green</option>
               </select>
             </Field>
             <Field label="Input style" hint="Changes the appearance of text fields, search boxes, and menus.">
               <select value={uiSettings.formChrome} onChange={(event) => updateUiSetting('formChrome', event.target.value as UiFormChrome, 'Input style')}>
-                <option value="graphite">Graphite</option><option value="obsidian">Obsidian</option><option value="warm">Warm black</option>
+                <option value="graphite">{uiSettings.whiteTheme ? 'White' : 'Graphite'}</option><option value="obsidian">{uiSettings.whiteTheme ? 'Cool gray' : 'Obsidian'}</option><option value="warm">{uiSettings.whiteTheme ? 'Ivory' : 'Warm black'}</option>
               </select>
             </Field>
             <SettingGroup label="Spacing" hint="Choose how much room appears between items.">
@@ -1038,47 +1032,6 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       </PreferencePages>
     </div>
   )
-
-  const renderMissions = () => {
-    const requirements = missionDraft.requiredEvidence || DEFAULT_MISSION_DRAFT.requiredEvidence || []
-    return (
-      <div className="dui-settings-section" id="settings-section-missions">
-        <SectionHeader section="missions" />
-        <PreferencePages label="Mission" searching={!!normalizedSearch} actions={
-        <div className="dui-settings-actions">
-          <button type="button" onClick={resetMission}>Restore mission defaults</button>
-          <button type="button" onClick={() => setTab('missions')}>Open Missions</button>
-        </div>
-      }>
-          <PreferencePage label="Brief">
-            <SettingsCard title="Mission defaults" description="Set the starting choices for new missions.">
-              <Field label="Mission title"><input value={missionDraft.title} onChange={(event) => updateMissionDraft({ title: event.target.value })} /></Field>
-              <Field label="Default objective" hint="Use a concrete instruction that can be verified."><textarea rows={4} value={missionDraft.description} onChange={(event) => updateMissionDraft({ description: event.target.value })} /></Field>
-              <Field label="Mission type"><select value={missionDraft.missionType} onChange={(event) => updateMissionDraft({ missionType: event.target.value as CapabilityKey })}>{MISSION_TYPES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
-              <Field label="Collaboration"><select value={missionDraft.collaborationMode} onChange={(event) => updateMissionDraft({ collaborationMode: event.target.value as CollaborationMode })}>{COLLABORATION_MODES.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></Field>
-            </SettingsCard>
-          </PreferencePage>
-          <PreferencePage label="Timing & risk">
-            <SettingsCard title="Timing and risk">
-              <Field label="Duration mode"><select value={missionDraft.durationMode} onChange={(event) => updateMissionDraft({ durationMode: event.target.value as DurationMode })}><option value="instant">Instant</option><option value="timed">Timed</option><option value="continuous">Continuous</option><option value="indefinite">Indefinite</option></select></Field>
-              <Field label="Duration amount" hint="Used for timed missions."><div className="dui-settings-inline"><input type="number" min={1} disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationValue} onChange={(event) => updateMissionDraft({ durationValue: Number(event.target.value) })} /><select disabled={missionDraft.durationMode !== 'timed'} value={missionDraft.durationUnit} onChange={(event) => updateMissionDraft({ durationUnit: event.target.value as DurationUnit })}><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option></select></div></Field>
-              <Field label={`Complexity · ${missionDraft.complexity}%`}><input type="range" min={1} max={100} value={missionDraft.complexity} onChange={(event) => updateMissionDraft({ complexity: Number(event.target.value) })} /></Field>
-              <Field label={`Risk tolerance · ${missionDraft.riskTolerance}%`}><input type="range" min={1} max={100} value={missionDraft.riskTolerance} onChange={(event) => updateMissionDraft({ riskTolerance: Number(event.target.value) })} /></Field>
-            </SettingsCard>
-          </PreferencePage>
-          <PreferencePage label="Checks">
-            <SettingsCard title="Completion checks" description="Choose what must be confirmed before a mission is complete.">
-              <div className="dui-settings-checklist">
-                {requirements.map((requirement) => (
-                  <ToggleField key={requirement.kind} label={requirement.label} checked={requirement.required} onChange={(required) => updateMissionDraft({ requiredEvidence: requirements.map((entry) => entry.kind === requirement.kind ? { ...entry, required } : entry) })} />
-                ))}
-              </div>
-            </SettingsCard>
-          </PreferencePage>
-        </PreferencePages>
-      </div>
-    )
-  }
 
   const renderAgents = () => (
     <div className="dui-settings-section" id="settings-section-agents">
@@ -1824,11 +1777,19 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     if (section === 'workspace') return renderWorkspace()
     if (section === 'cursorAgent') return renderCursorAgent()
     if (section === 'voice') return renderVoice()
-    if (section === 'missions') return renderMissions()
     if (section === 'agents') return renderAgents()
     if (section === 'jobs') return (
       <div className="dui-settings-section" id="settings-section-jobs" role="tabpanel">
         <SectionHeader section="jobs" />
+        <SettingsCard title="Memory Dreaming" description="Dreaming and other unassigned jobs use the system agent’s model and inference account unless a job has its own settings.">
+          <Field label="System agent" hint="Also sets the default agent for unbound messages. Existing Telegram routes stay in place.">
+            <select value={agents.find(a => a.isDefault)?.id || ''} disabled={savingOwner || !agents.length}
+              onChange={event => void changeBackgroundAgent(event.target.value)}>
+              <option disabled value="">Choose an agent</option>
+              {agents.map(a => <option key={a.id} value={a.id}>{a.name} · {a.effectiveModel?.primary || a.model?.primary || 'Default model'}</option>)}
+            </select>
+          </Field>
+        </SettingsCard>
         <SettingsCard title="Active and paused cron jobs" description="Edit or delete Automnia schedules, including jobs created outside Automnia. Editing a paused job keeps it paused.">
           <SettingsAutomatedJobs />
         </SettingsCard>

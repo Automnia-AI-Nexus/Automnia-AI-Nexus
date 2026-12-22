@@ -61,7 +61,8 @@ export function AgentQuickMessage({ id, name, drafts, onQuickChange }: QuickMess
         setSending(true)
         setFailed(false)
         // Admission includes a queued follow-up. The turn itself lives in Agent Chat.
-        void send(id, message, undefined, crypto.randomUUID(), message, () => {
+        const turnId = 'chat:' + crypto.randomUUID() + ':' + crypto.randomUUID()
+        void send(id, message, undefined, turnId, message, () => {
           pending.current = null
           drafts.current.delete(id)
           close()

@@ -298,6 +298,7 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
   app.post('/api/party/default-agent', async (req, res) => {
     const schema = z.object({
       agentId: z.string().trim().min(1).max(80),
+      backgroundOnly: z.boolean().optional(),
       channels: z.array(z.string().trim().min(1).max(80)).max(20).default(['telegram']),
     })
     const parsed = schema.safeParse(req.body ?? {})
@@ -325,6 +326,17 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
       for (const entry of list) {
         if (entry.id === target.id) entry.default = true
         else delete entry.default
+      }
+
+      // OpenClaw stores the default as systemAgent. Keep scheduled work
+      // independent of inbound bindings, live chats and their model overrides.
+      if (config.agents) {
+        const defaults = config.agents.defaults ??= {}
+        defaults.systemAgent = { ...defaults.systemAgent, agentId: target.id }
+      }
+      if (parsed.data.backgroundOnly) {
+        await writeOpenclawConfig(config)
+        return apiSuccess(res, { ok: true, agentId: target.id, channels: [], gatewayRestart: null })
       }
 
       const existingBindings = Array.isArray(config.bindings) ? config.bindings : []

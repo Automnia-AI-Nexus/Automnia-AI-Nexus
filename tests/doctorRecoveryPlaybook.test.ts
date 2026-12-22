@@ -39,8 +39,8 @@ test('Doctor playbook links findings to supported Automnia surfaces only', () =>
     guidedAction: { kind: 'cron_diagnostics', label: 'Inspect jobs', detail: 'Review jobs', surface: 'missions' },
   })), {
     kind: 'workspace',
-    target: 'missions',
-    label: 'Open Missions',
+    target: 'calendar',
+    label: 'Open Calendar',
   })
   assert.equal(doctorRecoveryTarget(finding({
     category: 'secret',

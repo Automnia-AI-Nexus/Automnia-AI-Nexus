@@ -3,7 +3,7 @@ import type { CommandConsoleQueuedFollowup } from './commandConsoleState'
 import type { TeamPhase } from './teamChat'
 
 export type PromptRunOptions = {
-  commandPhase?: TeamPhase
+  teamStep?: { phase: TeamPhase; requireReady: boolean }
   retryableText?: boolean
   displayPrompt?: string
   userTurnId?: string

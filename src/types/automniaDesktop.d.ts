@@ -1,7 +1,7 @@
 import type { DesktopUpdateState } from './desktopUpdate'
 
 type UpdatePreferences = { autoDownload: boolean }
-type CursorAgentDesktopSettings = { nuanceMode?: 'chat' | 'voice' | 'video'; orchestrate?: boolean; enabled: boolean; agentId: string; agentName?: string; agentPortrait?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { motion: 'standard' | 'reduced'; highContrast: boolean } }
+type CursorAgentDesktopSettings = { nuanceMode?: 'chat' | 'voice' | 'video'; orchestrate?: boolean; enabled: boolean; agentId: string; agentName?: string; agentPortrait?: string; agentRarity?: 'common' | 'rare' | 'epic' | 'legendary'; includeClipboard: boolean; appearance?: { whiteTheme?: boolean; motion: 'standard' | 'reduced'; highContrast: boolean } }
 type CursorAgentDesktopStatus = { ok: boolean; supported: boolean; enabled: boolean; message?: string }
 type QuickAgentAttachmentPayload = { sourcePath?: string; name: string; mimeType: string; size: number; data: ArrayBuffer }
 type QuickAgentClipboardContext = {
@@ -30,6 +30,11 @@ declare global {
     automniaDesktop?: {
       openWindowMenu?: (index: number, left: number, bottom: number) => Promise<void>
       onOpenHelp?: (listener: () => void) => () => void
+      terminal?: {
+        open(agent: string, cols: number, rows: number): Promise<{ id: string; cwd: string }>
+        control(id: string, kind: 'input' | 'resize' | 'ack' | 'close', value?: string | number, rows?: number): void
+        listen(listener: (packet: { id: string; data?: string; exitCode?: number }) => void): () => void
+      }
       nuance?: import('../components/nuance/profile').NuanceDesktop
       copyText?: (text: string) => Promise<void>
       copyImageAt?: (x: number, y: number) => Promise<boolean>

@@ -2,7 +2,8 @@ import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagn
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { runtimeDisplayText } from '../../utils/runtimeDisplayText'
 import { LinkSimpleIcon } from '@phosphor-icons/react/dist/csr/LinkSimple'
-import { unreadAgents } from '../../store/conversationDirectory'
+import type { ChatThread } from '../../store/chatThreads'
+import { latestUnreadByAgent } from '../../store/conversationDirectory'
 import { ConversationDialog, type HistoryDialog, type RunHistoryCommand } from './ConversationActions'
 import { measuredRuntime } from '../../store/runMetrics'
 import { removeChatActivity } from '../../store/chatActivityHistory'
@@ -1032,6 +1033,7 @@ const ResponseMessages = memo(function ResponseMessages({
 })
 
 interface AgentResponseConsoleProps {
+  onUnreadChange?: (actions: ReadonlyMap<string, () => void>) => void
   helperDraft?: string
   onDraftConsumed?: (value: string) => void
   onOpenNavigation?: () => void
@@ -1103,7 +1105,7 @@ function updateHistoryEdges(list: HTMLElement) {
   list.toggleAttribute('data-fade-end', remaining > 1)
 }
 
-export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
+export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsumed, quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
   const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
   const [responseQuery, setResponseQuery] = useState('')
@@ -1122,6 +1124,9 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
   const modelSelectorAnchorRef = useRef<HTMLButtonElement | null>(null)
   const modelSelectorId = useId()
   const closeModelSelector = useCallback(() => setModelSelectorAgentId(''), [])
+  useEffect(() => {
+    if (!isActive) closeModelSelector()
+  }, [isActive, closeModelSelector])
   const [responseLimit, setResponseLimit] = useState(MESSAGE_RENDER_LIMIT)
   const [followingLatest, setFollowingLatest] = useState(true)
   const historySearchInputRef = useRef<HTMLInputElement | null>(null)
@@ -2859,13 +2864,13 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     hidePartyTargetFromChat(agentId)
   }
 
-  const closeHistorySearch = (restoreFocus = false) => {
+  const closeHistorySearch = useCallback((restoreFocus = false) => {
     setHistorySearchOpen(false)
     setHistoryFilter('all')
     setResponseQuery('')
     setResponseLimit(MESSAGE_RENDER_LIMIT)
     if (restoreFocus) window.requestAnimationFrame(() => document.getElementById('agent-chat-history-search-trigger')?.focus())
-  }
+  }, [])
 
   const toggleHistorySearch = () => {
     if (historySearchOpen) {
@@ -2989,7 +2994,27 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
     recording: 'Stop recording and transcribe',
     processing: 'Cancel transcription',
   }[voicePhase]
-  const unreadByAgent = useMemo(() => unreadAgents(chatHistory.threads), [chatHistory.threads])
+  const openConversation = useCallback((ids: string[], thread?: ChatThread) => {
+    closeHistorySearch()
+    ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+    openThread(ids, thread?.id)
+    setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
+    setMessageActionError('')
+    setUploadError('')
+    setCompactPanel(null)
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
+  }, [closeHistorySearch, openThread, selectAgent])
+  const unreadByAgent = useMemo(() => latestUnreadByAgent(chatHistory.threads), [chatHistory.threads])
+  useEffect(() => {
+    if (!onUnreadChange) return
+    const actions = new Map<string, () => void>()
+    for (const [id, thread] of unreadByAgent) {
+      if (thread.ids.every(member => agentById.has(member))) {
+        actions.set(id, () => openConversation(thread.ids, thread))
+      }
+    }
+    onUnreadChange(actions)
+  }, [agentById, onUnreadChange, openConversation, unreadByAgent])
   const fullscreenAction = (
     <IconButton
       onClick={() => {
@@ -3146,16 +3171,7 @@ export function AgentResponseConsole({ helperDraft, onDraftConsumed, quickLinksO
           actions={inlineTools ? null : chatActions} fullscreen={inlineTools ? null : fullscreenAction}
           onAction={handleHistoryCommand} onClearAll={() => setConfirmReset(true)}
           currentIds={armedTargets.map(a => a.id)} responses={responses}
-          onOpen={(ids, thread) => {
-            closeHistorySearch()
-            ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
-            openThread(ids, thread?.id)
-            setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
-            setMessageActionError('')
-            setUploadError('')
-            setCompactPanel(null)
-            requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
-          }} />
+          onOpen={openConversation} />
         <div className="au-chat-page">
         <div className={`dy-command-target-bar shrink-0 ${selectedTargets.length ? 'is-selected-mode' : 'is-party-mode'}`}>
           <button type="button" className="au-recipient-toggle" aria-controls="chat-agent-profiles"

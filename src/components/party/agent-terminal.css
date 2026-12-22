@@ -1,0 +1,55 @@
+@layer workspace-finish {
+  .agent-card-shell[data-terminal-open=true] {
+    cursor: default !important;
+    & > :is(.agent-card-media-wrap,.agent-card-body) { visibility: hidden !important; }
+  }
+  .agent-card-shell .agent-tty {
+    position: absolute; inset: 0; z-index: 35; border-radius: inherit !important;
+    container-type: size; overflow: hidden; display: flex; flex-direction: column;
+    user-select: text; color-scheme: dark; background: #000 !important; color: #eee !important;
+    &, & :is(button,p,span,strong,textarea,summary,details) {
+      font: 12px/1.45 Menlo, Consolas, monospace !important; color: #eee !important;
+      letter-spacing: normal !important; text-transform: none !important;
+    }
+    & :is(header,form) { display: flex; align-items: center; gap: 3px; padding: 5px 7px; background: #101010 !important; }
+    & header { border-bottom: 1px solid #292929; }
+    & header strong { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    & button {
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      background: transparent !important; border: 1px solid transparent !important; box-shadow: none !important;
+      padding: 2px 4px !important; min-height: 24px !important; min-width: 0 !important; border-radius: 5px !important;
+    }
+    & button:is(:hover,[aria-pressed=true]) { color: #000 !important; background: #eee !important; }
+    & button:focus-visible { outline: 2px solid #fff !important; }
+    & form { border-top: 1px solid #292929; }
+    & textarea {
+      flex: 1; min-width: 0; resize: none !important; min-height: 20px !important; padding: 2px !important;
+      field-sizing: content; max-height: min(5rem, 25cqh); background: transparent !important;
+      border: 0 !important; box-shadow: none !important; caret-color: white;
+    }
+    & article { padding-bottom: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    & article strong { color: #aaa !important; }
+    & p { margin: .25rem 0; }
+    & summary { cursor: pointer; }
+    & [role=alert] { max-height: 30%; overflow: auto; padding: 4px; overflow-wrap: anywhere; }
+  }
+  .agent-tty-pane:not([hidden]) { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+  .agent-tty-status {
+    flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px 8px;
+    font: 11px/1.4 Menlo, Consolas, monospace; color: #aaa;
+  }
+  .agent-tty-screen, .agent-tty-history { min-height: 0; min-width: 0; margin: 2px 7px 5px; flex: 1; user-select: text; }
+  .agent-tty-history { overflow: auto; overscroll-behavior: contain; }
+  .agent-tty-event { padding-left: .35rem; border-left: 1px solid #555; }
+  .agent-card-shell:not([data-agent-display-mode=list]) {
+    .agent-tty header { flex-wrap: wrap; }
+    .agent-tty header strong { flex: 1 0 100%; padding-inline: 3px; }
+    .agent-tty header button:nth-last-child(2) { margin-inline-start: auto; }
+    & .agent-tty header button { font-size: 11px !important; padding-inline: 2px !important; }
+  }
+  @container (height < 200px) {
+    .agent-tty .agent-tty-status:not(:has(button)) { display: none; }
+    .agent-card-shell .agent-tty :is(header,form) { padding-block: 2px; }
+    .agent-card-shell .agent-tty textarea { max-height: 26px; }
+  }
+}

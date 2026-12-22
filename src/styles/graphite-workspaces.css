@@ -195,12 +195,12 @@
         font-weight: 460 !important;
       }
       & .dy-agent-star {
-        background: rgb(18 20 21 / .74) !important;
-        border: 1px solid var(--glass-edge) !important;
+        background: transparent !important;
+        border: 0 !important;
         border-radius: 50% !important;
         color: var(--text-secondary) !important;
         &[aria-pressed=true] { color: var(--accent-yellow) !important }
-        &:hover { background: var(--surface-2) !important; color: var(--text-primary) !important }
+        &:hover { color: var(--text-primary) !important }
       }
       & .agent-card-actions button {
         border-radius: .55rem !important;

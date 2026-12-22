@@ -6,8 +6,17 @@
     <link rel="icon" type="image/png" href="/brand/automnia-ai-nexus-app-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Automnia AI Nexus</title>
+    <script src="/appearance-init.js"></script>
   </head>
   <body>
+    <!-- Keep the original mint atom. Only the lettering needs dark ink on white. -->
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <filter id="automnia-light-ink" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feOffset in="SourceGraphic" x="0" width="22%" result="atom" />
+        <feColorMatrix in="SourceGraphic" x="22%" width="78%" values="0 0 0 0 .11  0 0 0 0 .12  0 0 0 0 .13  0 0 0 1 0" result="ink" />
+        <feMerge><feMergeNode in="atom" /><feMergeNode in="ink" /></feMerge>
+      </filter>
+    </svg>
     <div id="root">
       <div class="automnia-boot-splash" role="status" aria-live="polite">
         <img class="automnia-boot-splash__logo" src="/brand/automnia-ai-nexus-logo-transparent-cropped.png" alt="Automnia AI Nexus" />
@@ -36,6 +45,9 @@
       }
       .automnia-boot-splash__status { margin: 0; }
       .automnia-boot-splash__status { color: #a49c8f; font-size: 12px; }
+      html[data-dui-theme="white"], html[data-dui-theme="white"] body,
+      html[data-dui-theme="white"] .automnia-boot-splash { background: #fff; color: #1a1c1f; }
+      html[data-dui-theme="white"] .automnia-boot-splash__status { color: #6a6b6d; }
     </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,6 +1,6 @@
 import { CronDeleteButton } from '../monitor/CronDeleteButton'
 import { useMemo, useState } from 'react'
-import { updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
+import { runRuntimeDoctorRepair, updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { editableCronValue } from '../monitor/cronEditState'
 import { durationLabel } from './durationInput'
 import { CronJobEditDialog } from '../monitor/CronJobEditDialog'
@@ -47,9 +47,31 @@ export function SettingsAutomatedJobs() {
   const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents])
   const [editing, setEditing] = useState<RuntimeCronJob | null>(null)
   const [saving, setSaving] = useState(false)
+  const [repairing, setRepairing] = useState(false)
+  const [repairNotice, setRepairNotice] = useState('')
+  const missingAccount = jobs.some(job => job.systemOwned && /memory dreaming promotion/i.test(job.name)
+    && /no recorded inference account/i.test(job.lastError || ''))
+  async function repairOwnership() {
+    if (!window.confirm('Run OpenClaw Doctor to repair legacy job ownership? This uses the configured account and may also fix other runtime settings.')) return
+    setRepairing(true)
+    try {
+      const result = await runRuntimeDoctorRepair()
+      setRepairNotice(result.ok ? 'Repair finished. Check the next scheduled run.' : 'Repair needs attention. Review the Doctor report in Monitor.')
+      await refresh()
+    } catch (error) {
+      setRepairNotice(error instanceof Error ? error.message : 'Could not run OpenClaw Doctor.')
+    } finally { setRepairing(false) }
+  }
 
   return (
     <div className="dui-settings-jobs" data-settings-automated-jobs="true">
+      {missingAccount && <div className="dui-settings-jobs__toolbar">
+        <span>Memory Dreaming has no recorded inference account. Check the system agent above, then repair the legacy job.</span>
+        <button type="button" className="dui-settings-jobs__refresh" disabled={repairing} onClick={() => void repairOwnership()}>
+          {repairing ? 'Repairing…' : 'Run Doctor repair'}
+        </button>
+      </div>}
+      {repairNotice && <p role="status">{repairNotice}</p>}
       <div className="dui-settings-jobs__toolbar">
         <div>
           <strong>{error ? (jobs.length ? 'Last known scheduler snapshot' : 'Scheduler unavailable') : `${jobs.length} scheduled job${jobs.length === 1 ? '' : 's'}`}</strong>

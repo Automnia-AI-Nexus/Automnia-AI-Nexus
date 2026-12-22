@@ -1,0 +1,273 @@
+/* This layer precedes the older workspace layers so that their dark-only
+   important rules can be replaced without changing geometry or specificity. */
+@layer automnia-white {
+  @media (forced-colors: none) {
+    html[data-dui-theme="white"] {
+      &, & body, & #root {
+        color-scheme: light !important;
+        color: var(--text-primary) !important;
+        background: var(--surface-0) !important;
+      }
+      & :is(input, textarea, select, option, [role="dialog"], [popover], .au-glass-menu, .account-entry) {
+        color-scheme: light !important;
+        accent-color: var(--accent-primary);
+      }
+      & .agent-tty[role=region], & .agent-tty textarea { color-scheme: dark !important; }
+      & .agent-tty textarea::placeholder { color: #aaa !important; }
+      & .agent-tty button:focus-visible { outline-color: white !important; }
+      & ::selection { background: #cce9d6; color: #142e21; }
+      & :is(input,textarea)::placeholder { color: var(--text-subtle) !important; opacity: 1 !important; }
+      & :is(select, option, .dui-input, .dui-textarea, .dui-select) {
+        background-color: var(--surface-field) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-default) !important;
+      }
+      & :is(input,textarea,select):focus-visible { border-color: var(--focus-ring) !important; }
+      & :is(a,button,summary,[role="button"]):focus-visible {
+        outline-color: var(--focus-ring) !important;
+      }
+      & :is(.app-bg, .dy-app-main, .dy-tab-content, .dy-command-console, .dy-command-messages,
+        .dy-command-composer, .dy-chat-workspace, .dy-chat-transcript, .dy-command-target-bar,
+        .dy-workspace-context, .dy-error-boundary, .account-entry) {
+        background: var(--surface-0) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-soft) !important;
+        box-shadow: none !important;
+      }
+      & .app-bg::before, & .app-bg::after, & .grid-overlay { background: none !important; }
+      & :is(.dy-human-rail, .au-history, .au-history aside, .automnia-titlebar) {
+        background: var(--surface-rail) !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-soft) !important;
+        box-shadow: none !important;
+      }
+      & #nexus-nav-calendar .dy-human-nav-icon svg { color: #535659 !important; opacity: 1 !important; }
+      & .plugin-setup-dialog :is(input,select) {
+        color: var(--text-primary) !important; background: var(--surface-field) !important;
+        border-color: var(--border-default) !important;
+      }
+      & .plugin-setup-dialog [class*="text-amber-"] { color: var(--accent-yellow) !important; }
+      & .plugin-setup-dialog [class*="text-emerald-"] { color: var(--accent-green) !important; }
+      & .dy-human-nav-icon-img { filter: brightness(0) opacity(.68) !important; }
+      & #nexus-navigation button[aria-current=page], & .au-history-item[data-selected=true] {
+        background: var(--surface-selected) !important;
+        color: var(--text-primary) !important;
+        box-shadow: none !important;
+      }
+      & .dy-chat-user-bubble:not([data-editing=true]) {
+        background: var(--message-fill) !important;
+        color: var(--message-ink) !important;
+        border: none !important;
+        border-radius: 1.25rem !important;
+      }
+      & .dy-chat-user-text { color: var(--message-ink) !important; }
+      & .dy-command-composer__row {
+        background: var(--surface-field) !important;
+        border: 1px solid var(--border-soft) !important;
+        border-radius: 1.4rem !important;
+        box-shadow: var(--shadow-panel) !important;
+      }
+      & .dy-command-composer__row:focus-within { border-color: var(--border-strong) !important; }
+      & textarea.dy-command-textarea { background: transparent !important; color: var(--text-primary) !important; }
+      & :is(.dy-command-send, .dui-button--variant-primary, .dui-icon-button--variant-primary):enabled {
+        background: var(--accent-primary) !important;
+        color: var(--accent-primary-ink) !important;
+        border-color: transparent !important;
+      }
+      & :is(.dy-command-send, .dui-button--variant-primary, .dui-icon-button--variant-primary):enabled:hover {
+        background: var(--accent-primary-hover) !important;
+      }
+      & .dy-command-send:disabled { background: var(--surface-3) !important; color: var(--text-muted) !important; }
+      & :is(.dui-dialog-backdrop, .dui-modal-backdrop, .dui-recruit-backdrop, .pa-overlay,
+        .dui-help-overlay, .au-glass-backdrop, [data-dui-overlay="agent-editor"], [data-editor-loading]) {
+        background: rgb(23 28 32 / 26%) !important;
+      }
+      & :is(.dui-settings-card,.dy-plugin-row,.gw-surface,.dy-agent-calendar,.dy-monitor-log-box) {
+        background: var(--surface-0) !important;
+        border-color: var(--border-soft) !important;
+        box-shadow: var(--shadow-panel-soft) !important;
+      }
+      & .dui-settings-toggle i {
+        background: #b4b9bc !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+      & .dui-settings-toggle input:checked + i { background: var(--accent-primary) !important; }
+      & .dui-settings-toggle i::after { background: #fff !important; }
+      & .dui-settings-toggle input:focus-visible + i { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+      & .dui-settings-segmented { background: var(--surface-2) !important; border-color: var(--border-soft) !important; }
+      & .dui-settings-segmented button[aria-pressed="true"] {
+        color: var(--text-primary) !important;
+        background: var(--surface-0) !important;
+        box-shadow: 0 1px 4px #18242e20 !important;
+      }
+
+      /* Shared legacy controls, including menus rendered outside the shell. */
+      & .dy-skip-link:not(:focus-visible) { box-shadow: none !important; }
+      & :is(.dy-human-nav-icon svg, .dui-button__label, .dui-button__icon svg, .dui-badge__label,
+        .dui-settings-nav button strong, .dy-command-composer__toolbar button svg, .dy-monitor-tab-list button svg,
+        .agent-card-action-icon, .dy-command-send svg, .au-history button svg) { color: inherit !important; }
+      & :where(.dy-status-value, .dy-status-chip .dui-status-chip__value, .dy-plugins-title-row h2,
+        .text-slate-100, .text-slate-200, .dy-command-agent-name, .dy-command-target-identity strong) {
+        color: var(--text-primary) !important;
+      }
+      & :is(.text-slate-300, .dui-settings-nav > button, .dui-settings-segmented button,
+        .dy-work-timeline__current-text, .dy-chat-composer-hint, .gw-job__status,
+        .dy-agent-calendar button:where(:not(.dui-button)), .gw-page-button, .gw-icon-button, .gw-text-button, .dy-monitor-logs-workspace,
+        .dy-command-composer__tools button, .dy-command-composer__actions button:not(.dy-command-send)) {
+        color: var(--text-secondary) !important;
+      }
+      & :is(.text-slate-400, .text-slate-500, .dy-command-target-identity small, .au-performance-header label,
+        .dy-agent-calendar__identity :is(p,small,span), .dy-agent-calendar__cell[data-outside=true] .dy-agent-calendar__slot) {
+        color: var(--text-muted) !important;
+      }
+      & :is(.dy-chat-composer-hint__thinking, .gw-live-state, .dui-settings-nav > button[data-active=true],
+        .dy-agent-calendar .dy-agent-calendar__more, .dy-agent-calendar .dy-agent-calendar__event) {
+        color: var(--accent-primary) !important;
+      }
+      & :is(.dui-settings-segmented button[aria-pressed=false], .au-credit-ring, [data-quick-links-menu] [role=option]) {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+      & :is(.au-recipient-toggle, .gw-page-button, .gw-icon-button, .gw-text-button, .dy-agent-calendar__controls > button:not(.dui-button),
+        .au-connect-segments, .dy-monitor-logs-workspace, [data-quick-links-menu] input) {
+        background: var(--surface-2) !important;
+        border-color: var(--border-soft) !important;
+        box-shadow: none !important;
+      }
+      & :is(.au-recipient-toggle, .gw-page-button, .gw-icon-button, .gw-text-button, .dui-settings-segmented button[aria-pressed=false],
+        .dy-agent-calendar__controls > button:not(.dui-button), .au-credit-ring):enabled:hover,
+      & [data-quick-links-menu] [role=option][aria-selected=true] {
+        background: var(--surface-selected) !important;
+        color: var(--text-primary) !important;
+        filter: none !important;
+      }
+      & .dui-settings-polished {
+        --polish-bg: var(--surface-0) !important;
+        --polish-card: var(--surface-0) !important;
+        --polish-input: var(--surface-field) !important;
+        --polish-line: var(--border-soft) !important;
+        --polish-muted: var(--text-muted) !important;
+        --polish-text: var(--text-primary) !important;
+        --polish-accent: var(--accent-primary) !important;
+        --polish-active-bg: var(--au-wash) !important;
+        --polish-active-line: var(--au-highlight) !important;
+        --polish-active-ink: var(--accent-primary) !important;
+      }
+      & :is(.dui-settings-toggle,.dui-settings-field) { border-color: var(--border-soft) !important; }
+      & .dui-settings-status {
+        background: var(--surface-2) !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-soft) !important;
+      }
+      & .dui-settings-status[data-tone=success] { background: var(--message-fill) !important; color: var(--message-ink) !important; }
+      & .dui-settings-status[data-tone=error] { color: var(--accent-red) !important; }
+      & .dui-settings-status :is(i,span) { color: inherit !important; }
+      & .dui-settings-status i { background: currentColor !important; }
+
+      & .agent-card-shell:not([data-agent-display-mode=list]) .agent-card-body {
+        background: linear-gradient(transparent, var(--registry-fill) 1.65rem) !important;
+      }
+      & .agent-card-body, & .agent-card-body :is(button,h3,p,span,strong) { text-shadow: none !important; }
+      & .agent-card-name { color: var(--text-primary) !important; }
+      & .agent-card-action-primary { color: color-mix(in srgb, var(--agent-card-rarity) 39%, var(--text-primary)) !important; }
+      & .dy-agent-calendar { --cal-accent: var(--accent-primary) !important; }
+      & .dy-agent-calendar__cell[data-outside=true] { background: var(--surface-2) !important; }
+      & .dy-agent-calendar__grid[data-view=month] [data-current=true] .dy-agent-calendar__slot > span:first-child {
+        color: var(--accent-primary-ink) !important;
+      }
+      & .dy-agent-calendar button:hover { filter: none !important; }
+
+      & .dy-agent-calendar__event time, & .dy-monitor-logs-workspace p { color: var(--text-secondary) !important; }
+      & .dy-agent-calendar__slot:disabled { opacity: .8 !important; }
+      & img[src$="automnia-ai-nexus-logo-transparent-cropped.png"] { filter: url(#automnia-light-ink) !important; }
+      & .dy-monitor-log-surface { background: var(--surface-0) !important; box-shadow: none !important; }
+      & :is(.dui-badge, .dy-plugin-card-signal) { color: var(--text-secondary) !important; }
+      & :is(.dui-badge--success, .dy-plugin-card-signal[data-tone=success], .text-emerald-300, .text-green-300) {
+        color: var(--accent-green) !important;
+      }
+      & :is(.dui-badge--danger, .dy-plugin-card-signal[data-tone=error], .text-red-300, .text-rose-300) { color: var(--accent-red) !important; }
+      & :is(.dui-badge--warning, .dy-plugin-card-signal[data-tone=warning], .text-amber-300, .text-yellow-300) { color: var(--accent-yellow) !important; }
+      & :is(.dui-badge--info, .text-cyan-300, .text-blue-300) { color: var(--accent-info) !important; }
+
+      & .agent-settings-refresh {
+        & :is(h2,h3,h4,label,strong,[data-editor-field-title]) { color: var(--text-primary) !important; }
+        & :is(p,small,[data-editor-autosave] span,[data-editor-tab] svg) { color: var(--text-muted) !important; }
+        & :is([data-editor-tab][aria-selected=true] strong,[data-editor-tab][aria-selected=true] svg) { color: var(--accent-primary) !important; }
+        & :is([data-editor-card] button:not([data-editor-portrait]),[data-editor-body] input:not([type=checkbox])) {
+          border-color: var(--border-default) !important;
+          color: var(--text-secondary) !important;
+        }
+        & [data-editor-range-scale] span, & [data-editor-panel] span.tabular-nums { color: var(--text-secondary) !important; }
+      }
+      & :is(.dui-settings-account-hero > div > span, .dui-recruit-template-group-head small) { color: var(--text-muted) !important; }
+      & :is(.dui-user-profile-picture__content strong, .dui-recruit-template-group-head strong) { color: var(--text-primary) !important; }
+      & .dui-recruit-step-intro > span { color: var(--accent-primary) !important; }
+      & .account-entry {
+        --mint: var(--accent-primary);
+        --quiet: var(--text-muted);
+        & section { background: var(--surface-0) !important; box-shadow: var(--shadow-panel) !important; }
+        & :is(section,input,button,footer) { border-color: var(--border-default) !important; }
+        & :is(a, input) { color: var(--text-primary) !important; }
+        & input { background: var(--surface-field) !important; }
+        & button[type=submit] { background: var(--text-primary) !important; color: var(--surface-0) !important; }
+        & [role=alert] { color: var(--accent-red) !important; }
+        & .account-divider::before, & .account-divider::after { background: var(--border-default) !important; }
+      }
+
+      & .agent-card-shell {
+        --registry-fill: #f3f4f4;
+        background: var(--registry-fill) !important;
+        border-color: color-mix(in srgb, var(--agent-card-rarity) 19%, #afb5b9) !important;
+        box-shadow: var(--shadow-panel-soft) !important;
+        &[data-agent-selected=true] {
+          border-color: color-mix(in srgb, var(--agent-card-rarity) 56%, #52595c) !important;
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-card-rarity) 23%, transparent) !important;
+        }
+        & .agent-card-actions button:not(.agent-card-action-primary) {
+          border-color: var(--border-default) !important;
+          background: var(--surface-0) !important;
+        }
+        & .agent-card-actions button:enabled:hover { background: var(--surface-selected) !important; }
+        & .agent-card-emblem { filter: none !important; opacity: 1 !important; }
+        & .registry-work { --signal: var(--accent-primary); background: rgb(255 255 255 / 95%) !important; }
+        & .registry-work-action { color: var(--text-secondary) !important; }
+        & .dy-agent-star:not([aria-pressed=true]) { color: #fff !important; }
+      }
+      & .dy-monitor-tab-list button.dui-button[data-active=true] {
+        color: var(--text-primary) !important;
+        background: var(--surface-0) !important;
+        border-color: var(--border-default) !important;
+        box-shadow: 0 1px 4px #18242e1c !important;
+      }
+      & :is(.dy-monitor-tab-list button[data-active=true] svg,.gw-section-icon svg) { color: var(--accent-primary) !important; }
+      & :is(.dui-button--variant-primary,.dui-icon-button--variant-primary):disabled {
+        background: var(--surface-3) !important;
+        color: var(--text-secondary) !important;
+      }
+      & :is(.dy-chat-model-menu__thinking label, .dy-chat-model-menu__switch small, .dui-field__label,
+        .au-connect-form label, .au-schedule-form label, .au-field-title, .pref-pages-picker,
+        .dui-channel-activity-preferences :is(span,small,p), .automnia-update-settings :is(span,p,small),
+        .automnia-update-policy-copy, .dui-settings-voice-mode button small) { color: var(--text-muted) !important; }
+      & :is(.dui-channel-activity-preferences strong,.automnia-update-settings strong,
+        .dui-settings-voice-mode button strong, .dui-settings-agent-targets button,
+        .agent-settings-refresh [data-editor-body] button:not([data-editor-portrait]),
+        .agent-settings-refresh [data-editor-body] output) { color: var(--text-primary) !important; }
+      & :is(.dy-chat-model-menu__thinking output, .dui-settings-agent-targets button[aria-pressed=true]) { color: var(--accent-primary) !important; }
+      & :is(.dui-settings-clear-targets,.dui-settings-voice-mode button) {
+        background: var(--surface-2) !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-default) !important;
+      }
+      & .dui-settings-voice-mode button[aria-pressed=true] {
+        background: var(--au-wash) !important;
+        border-color: var(--accent-primary) !important;
+      }
+      & .dui-settings-actions button.is-primary, & [role=dialog].agent-settings-refresh button.text-slate-400[data-editor-action=done] {
+        background: var(--text-primary) !important; color: var(--surface-0) !important;
+      }
+      & :is(.au-connections > p[role=alert], .dy-chat-model-menu__error, .text-rose-200, .text-red-200) { color: var(--accent-red) !important; }
+      & :is(.text-amber-200,.text-amber-400,.dui-settings-section [role=alert]) { color: var(--accent-yellow) !important; }
+    }
+  }
+}

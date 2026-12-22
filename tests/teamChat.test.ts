@@ -53,7 +53,7 @@ test('Command waits for the lead to execute and stops before a blocked handoff',
 })
 
 test('cancellation, failed dependencies and missing output prevent further stages', async () => {
-  for (const result of [{ ok: true, output: ' ' }, { ok: false, output: 'failed' }, { ok: true, output: 'done', cancelled: true }]) {
+  for (const result of [{ ok: true, output: ' ' }, { ok: true, output: 'No response.' }, { ok: true, output: 'Partial work.\nHANDOFF: BLOCKED' }, { ok: true, output: 'Status: Failed' }, { ok: false, output: 'failed' }, { ok: true, output: 'done', cancelled: true }]) {
     let calls = 0
     await assert.rejects(runTeamChat(team, { mode: 'sequential', capability: 'planning' }, 'Work', async () => {
       calls++
@@ -98,4 +98,13 @@ test('real workspace routing messages are omitted while failures remain visible'
   const lines = ['Agent is using the current workspace context.', 'Agent is checking the current workspace context.',
     'Agent is using workspace tools for this request.', 'Working in workspace failed. Request access.']
   assert.equal(withoutChatTelemetry(lines.join('\n')), lines[3])
+})
+
+test('relay preserves handoff checks at the end of long responses and removes secrets', async () => {
+  await runTeamChat(team.slice(0, 2), { mode: 'sequential', capability: 'planning' }, 'Work', async (a, prompt) => {
+    if (a.id === 'writer') return { ok: true, output: 'draft ' + 'x'.repeat(6000) + '\nverified notes.md api_key=hidden-secret-test' }
+    assert.match(prompt, /verified notes.md/)
+    assert.doesNotMatch(prompt, /hidden-secret-test/)
+    return { ok: true, output: 'Reviewed.' }
+  }, () => false)
 })
