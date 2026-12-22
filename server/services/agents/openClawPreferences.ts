@@ -153,11 +153,6 @@ const preferences: Preference[] = [
   ]),
   ...group('Summaries', 'agents.defaults.compaction', [
     ['enabled', 'Compact long conversations'],
-    ['maxSummaryChars', 'Maximum summary characters', 1000, 200000],
-    ['recentTurnsPreserve', 'Recent turns to preserve', 0, 12],
-    ['qualityGuard.enabled', 'Check summary quality'],
-    ['qualityGuard.maxRetries', 'Summary retries', 0, 5],
-    ['midTurnPrecheck.enabled', 'Check context during each turn'],
     ['memoryFlush.softThresholdTokens', 'Memory save threshold (tokens)', 0, 500000],
   ]),
   ...group('Tool discovery', 'tools', [

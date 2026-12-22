@@ -6,6 +6,7 @@ const ts = require('typescript')
 const { DatabaseSync } = require('node:sqlite')
 const source = fs.readFileSync(require('node:path').join(__dirname, '../server/controlPlane.ts'), 'utf8')
 function load(name, context = {}) {
+  if (name === 'projectConfigForBundledOpenClaw') context.stripRetiredCompactionSettings = load('stripRetiredCompactionSettings', context)
   const start = source.indexOf(`function ${name}(`)
   const closing = /\r?\n}\r?\n/.exec(source.slice(start))
   if (start < 0 || !closing) throw new Error(`Unable to extract ${name} from controlPlane.ts`)
@@ -126,8 +127,27 @@ test('billing route deletes Telegram wildcard overrides and projects keyed agent
   })
   assert.equal(patch.channels.modelByChannel.telegram['*'], null)
 })
+test('startup removes retired compaction knobs once while keeping valid memory limits', () => {
+  const migrate = load('stripRetiredCompactionSettings', {
+    RECOMMENDED_OPENCLAW_VERSION: '2026.12.17',
+    resolvedOpenClawRuntimeInfo: () => ({ version: '2026.12.17' }),
+    isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
+  })
+  const config = { agents: {
+    defaults: { compaction: { midTurnPrecheck: { enabled: true }, qualityGuard: {}, keepRecentTokens: 20000 },
+      contextLimits: { postCompactionMaxChars: 1200, memoryGetMaxChars: 4000 } },
+    entries: { existing: { contextLimits: { postCompactionMaxChars: 800 }, compaction: {} } },
+    list: [{ id: 'legacy', contextLimits: { postCompactionMaxChars: 800 } }],
+  } }
+  assert.equal(migrate(config), true)
+  assert.equal(migrate(config), false)
+  assert.deepEqual(config.agents.defaults.compaction, { keepRecentTokens: 20000 })
+  assert.deepEqual(config.agents.defaults.contextLimits, { memoryGetMaxChars: 4000 })
+  assert.deepEqual(config.agents.entries.existing, { contextLimits: {} })
+  assert.deepEqual(config.agents.list[0], { id: 'legacy', contextLimits: {} })
+})
 test('projection removes retired per-agent limits on repeated saves without losing supported limits', () => {
-  const project = load('projectConfigForOpenClaw2026_11_6', {
+  const project = load('projectConfigForBundledOpenClaw', {
     RECOMMENDED_OPENCLAW_VERSION: '2026.12.17',
     resolvedOpenClawRuntimeInfo: () => ({ version: '2026.12.17' }),
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
@@ -140,7 +160,7 @@ test('projection removes retired per-agent limits on repeated saves without losi
   assert.equal(config.agents.entries.new.default, undefined)
   assert.equal(config.agents.defaults.systemAgent.agentId, 'new')
   assert.equal(config.agents.entries.existing.contextLimits.memoryGetMaxChars, 500)
-  assert.equal(config.agents.entries.new.contextLimits.postCompactionMaxChars, 800)
+  assert.equal(config.agents.entries.new.contextLimits.postCompactionMaxChars, undefined)
   assert.equal(config.agents.entries.existing.contextLimits.memoryGetDefaultLines, undefined)
   assert.equal(config.agents.entries.new.contextLimits.toolResultMaxChars, undefined)
 })
@@ -151,7 +171,7 @@ test('canonical agents hydrate for billing sync and round-trip selected tiers an
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
   }
   const hydrate = load('hydrateOpenClawAgentEntries', context)
-  const project = load('projectConfigForOpenClaw2026_11_6', context)
+  const project = load('projectConfigForBundledOpenClaw', context)
   const config = { agents: { entries: { architect: { model: { primary: 'automnia-cloud/gemini-3.8-flash' } }, removed: {} } } }
   hydrate(config)
   assert.equal(config.agents.list[0].id, 'architect')
@@ -171,7 +191,7 @@ test('2026.11 ownership projection preserves the selected agent and materializes
     isLooseRecord: x => x !== null && typeof x === 'object' && !Array.isArray(x),
   }
   const hydrate = load('hydrateOpenClawAgentEntries', context)
-  const project = load('projectConfigForOpenClaw2026_11_6', context)
+  const project = load('projectConfigForBundledOpenClaw', context)
   const config = {
     agents: {
       defaults: {},

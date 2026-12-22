@@ -183,10 +183,17 @@ assert.match(
   /prepare:openclaw-vendor/,
   'fresh-source dev server startup must prepare the vendored OpenClaw runtime first',
 )
+for (const script of ['desktop', 'dev:desktop']) {
+  assert.match(
+    packageJson.scripts?.[script] || '',
+    /prepare:openclaw-vendor.*prepare:runtime-bundles -- --desktop.*electron \./,
+    `${script} must prepare OpenClaw, Node and Codex before Electron starts`,
+  )
+}
 assert.match(
-  packageJson.scripts?.desktop || '',
-  /prepare:openclaw-vendor/,
-  'fresh-source desktop startup must prepare the vendored OpenClaw runtime first',
+  electronMain,
+  /BUNDLED_NPM_TOOLCHAIN_ROOT = path\.join\(\s*isDev \? path\.join\(appRoot\(\), '\.cache', 'runtime-bundles'\)/,
+  'source desktop runs must use the project toolchain instead of an unrelated Node on PATH',
 )
 assert.match(
   packageJson.scripts?.start || '',

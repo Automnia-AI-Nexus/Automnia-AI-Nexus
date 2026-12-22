@@ -83,7 +83,12 @@ const CONTROL_CENTER_TOKEN_FILE = path.resolve(
 )
 const CONTROL_CENTER_TOKEN_HELP_FILE = path.join(path.dirname(CONTROL_CENTER_TOKEN_FILE), 'README.txt')
 const NPM_TOOLCHAIN_ROOT = path.join(AUTOMNIA_USER_DATA_DIR, 'toolchains', 'node')
-const BUNDLED_NPM_TOOLCHAIN_ROOT = path.join(process.resourcesPath || '', 'toolchains', 'node')
+// Development Electron resources do not contain our verified Node toolchain.
+// Falling back to PATH can select a signed host that rejects OpenClaw's native helpers.
+const BUNDLED_NPM_TOOLCHAIN_ROOT = path.join(
+  isDev ? path.join(appRoot(), '.cache', 'runtime-bundles') : process.resourcesPath || '',
+  'toolchains', 'node',
+)
 const MANAGED_NODE_VERSION = 'v24.24.0'
 const WINDOWS_RENDERER_STABILITY = process.platform === 'win32' && process.env.AUTOMNIA_WINDOWS_RENDERER_STABILITY !== '0'
 function readWindowsGpuRecoveryState() {

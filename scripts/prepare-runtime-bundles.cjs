@@ -459,10 +459,27 @@ async function prepareCodexBundle() {
   console.log(`[runtime-bundles] prepared Codex plugin ${version} -> ${bundledCodexRoot}`)
 }
 
+// Match the packaged extension layout when Electron runs directly from the checkout.
+function stageDesktopCodex() {
+  const target = path.join(root, 'vendor', 'openclaw', 'dist', 'extensions', 'codex')
+  if (!refresh && validateCodexBundle(target) && hasExpectedCodexMetadata(target)) return
+  const stage = fs.mkdtempSync(path.join(bundleRoot, '.desktop-codex-'))
+  try {
+    fs.cpSync(bundledCodexRoot, stage, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE })
+    if (!validateCodexBundle(stage) || !hasExpectedCodexMetadata(stage)) throw new Error('Incomplete desktop Codex bundle')
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.rmSync(target, { recursive: true, force: true })
+    fs.renameSync(stage, target)
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true })
+  }
+}
+
 async function main() {
   fs.mkdirSync(bundleRoot, { recursive: true })
   await prepareNodeBundle()
   await prepareCodexBundle()
+  if (process.argv.includes('--desktop')) stageDesktopCodex()
 }
 
 main().catch((error) => {

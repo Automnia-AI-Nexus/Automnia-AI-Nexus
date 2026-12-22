@@ -3999,14 +3999,42 @@ function isOpenClawNodeRuntimeUnavailableText(value: string) {
     || /\bENOENT\b[\s\S]{0,160}\bnode(?:\.exe)?\b/i.test(value)
 }
 
+// The 2026.12 gateway uses the session model for a single checkpoint.
+// Clean both the editor roster and keyed entries before validating or saving.
+function stripRetiredCompactionSettings(config: OpenClawConfigFile) {
+  if (resolvedOpenClawRuntimeInfo().version !== RECOMMENDED_OPENCLAW_VERSION) return false
+  let changed = false
+  function remove(value: unknown, key: string) {
+    if (!isLooseRecord(value) || !Object.hasOwn(value, key)) return
+    delete value[key]
+    changed = true
+  }
+  const agents = config.agents
+  const defaults = agents?.defaults
+  for (const key of ['mode', 'provider', 'model', 'thinkingLevel', 'identifierPolicy', 'recentTurnsPreserve',
+    'qualityGuard', 'maxSummaryChars', 'postCompactionSections', 'midTurnPrecheck']) {
+    remove(defaults?.compaction, key)
+  }
+  remove(defaults?.contextLimits, 'postCompactionMaxChars')
+  const entries = (agents as Record<string, unknown> | undefined)?.entries
+  const roster = Array.isArray(agents?.list) ? agents.list : []
+  for (const agent of [...roster, ...Object.values(isLooseRecord(entries) ? entries : {})]) {
+    if (!isLooseRecord(agent)) continue
+    remove(agent, 'compaction')
+    remove(agent.contextLimits, 'postCompactionMaxChars')
+  }
+  return changed
+}
+
 /**
  * Keep Automnia's richer runtime policy in memory while projecting only the
  * fields understood by the bundled OpenClaw schema to disk. OpenClaw 2026.10
  * retired several older tuning knobs and renamed agents.list to entries;
  * persisting those knobs makes every later Gateway restart fail validation.
  */
-function projectConfigForOpenClaw2026_11_6(config: OpenClawConfigFile) {
+function projectConfigForBundledOpenClaw(config: OpenClawConfigFile) {
   if (resolvedOpenClawRuntimeInfo().version !== RECOMMENDED_OPENCLAW_VERSION) return
+  stripRetiredCompactionSettings(config)
   const gateway = config.gateway as Record<string, unknown> | undefined
   if (gateway) {
     for (const key of ['handshakeTimeoutMs', 'channelHealthCheckMinutes', 'channelStaleEventThresholdMinutes', 'channelMaxRestartsPerHour']) delete gateway[key]
@@ -8981,7 +9009,7 @@ async function readTextFileWithLockRetry(filePath: string) {
 }
 
 async function writeTextFileWithLockRetry(filePath: string, content: string) {
-  return retryTransientFileLock(() => fs.writeFile(filePath, content, 'utf-8'), `write ${filePath}`)
+  return retryTransientFileLock(() => fs.writeFile(filePath, content, { encoding: 'utf-8', mode: 0o600 }), `write ${filePath}`)
 }
 
 async function renameWithLockRetry(fromPath: string, toPath: string) {
@@ -9926,7 +9954,7 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
             }
           : parsed.agents,
       }
-      projectConfigForOpenClaw2026_11_6(next as unknown as OpenClawConfigFile)
+      projectConfigForBundledOpenClaw(next as unknown as OpenClawConfigFile)
       // Create a version of the config for comparison that excludes dynamic metadata fields
       // (like lastTouchedAt, lastTouchedVersion, updatedAt) using a true deep clone to prevent unnecessary restarts.
       const stripDynamicConfigFieldsForComparison = (cfg: unknown) => {
@@ -10507,7 +10535,8 @@ async function ensureGatewayStartupPluginDefaults(repairSummary: GatewayStartupP
     await ensureEnabledManagedPluginLoadPaths(config)
     await ensureWebSearchProviderSelectionFromRuntimeState(config)
     const after = JSON.stringify({ gateway: config.gateway, plugins: config.plugins, tools: config.tools, browser: config.browser, agents: config.agents?.list?.map(agent => agent.tools) })
-    if (after === before) break
+    const migratedCompaction = stripRetiredCompactionSettings(config)
+    if (after === before && !migratedCompaction) break
 
     try {
       await writeOpenclawConfig(config)
