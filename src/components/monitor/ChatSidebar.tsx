@@ -5,6 +5,7 @@ import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagn
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
+import wordmark from '../../../build/icon-wordmark.svg'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { describeAgentModel } from '../../utils/agentModelDisplay'
 import type { AgentResponse, OpenClawAgent } from '../../types/nexus'
@@ -267,8 +268,10 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         onClick={event => {
           if (drawer && event.target instanceof Element && event.target.closest('.dy-command-console__fullscreen, #agent-chat-history-search-trigger')) showDrawer(false)
         }} role="group" aria-label="Conversation actions">
-        <img className="au-history-brand" src="/brand/automnia-ai-nexus-logo-transparent-cropped.png"
-          width="110" height="24" alt="Automnia" draggable={false} />
+        <span className="au-history-logo">
+          <img src="/brand/automnia-ai-nexus-emblem-v2.png" width="23" height="23" alt="" draggable={false} />
+          <img className="au-history-brand" src={wordmark} width="82" height="14" alt="Automnia" draggable={false} />
+        </span>
         {actions}
         <button type="button" className="au-history-find" title="Find chats (Ctrl+Shift+F)" aria-label="Find chats"
           aria-keyshortcuts="Control+Shift+F Meta+Shift+F" aria-expanded={finding}

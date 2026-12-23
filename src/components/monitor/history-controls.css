@@ -644,10 +644,19 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   grid-template-columns: minmax(0, 1fr) repeat(3, var(--rail-touch));
   gap: .125rem;
 }
-.au-history-brand {
+.au-history-logo {
+  /* Preserve the source artwork ratio. Rem units keep the 5px gap at normal text size. */
+  --brand-gap: .3125rem;
+  display: grid;
+  grid-template-columns: minmax(0, 9fr) minmax(0, 32fr);
+  align-items: center;
+  column-gap: var(--brand-gap);
   justify-self: start;
   margin-inline-start: .35rem;
-  width: min(6.65rem, calc(100% - .65rem));
+  width: min(calc(6.55rem + var(--brand-gap)), calc(100% - .65rem));
+}
+.au-history-logo img {
+  width: 100%;
   height: auto;
 }
 .au-history-scopes {

@@ -48,7 +48,11 @@
       }
       & .plugin-setup-dialog [class*="text-amber-"] { color: var(--accent-yellow) !important; }
       & .plugin-setup-dialog [class*="text-emerald-"] { color: var(--accent-green) !important; }
-      & .dy-human-nav-icon-img { filter: brightness(0) opacity(.68) !important; }
+      & .dy-human-nav-icon-img {
+        /* Several rail sprites contain a stray pixel row or column at the edge. */
+        clip-path: inset(4%);
+        filter: brightness(0) opacity(.68) !important;
+      }
       & #nexus-navigation button[aria-current=page], & .au-history-item[data-selected=true] {
         background: var(--surface-selected) !important;
         color: var(--text-primary) !important;
@@ -181,6 +185,7 @@
       & .dy-agent-calendar__event time, & .dy-monitor-logs-workspace p { color: var(--text-secondary) !important; }
       & .dy-agent-calendar__slot:disabled { opacity: .8 !important; }
       & img[src$="automnia-ai-nexus-logo-transparent-cropped.png"] { filter: url(#automnia-light-ink) !important; }
+      & .au-history-brand { filter: brightness(0) opacity(.89) !important; }
       & .dy-monitor-log-surface { background: var(--surface-0) !important; box-shadow: none !important; }
       & :is(.dui-badge, .dy-plugin-card-signal) { color: var(--text-secondary) !important; }
       & :is(.dui-badge--success, .dy-plugin-card-signal[data-tone=success], .text-emerald-300, .text-green-300) {
@@ -269,54 +274,168 @@
       & :is(.au-connections > p[role=alert], .dy-chat-model-menu__error, .text-rose-200, .text-red-200) { color: var(--accent-red) !important; }
       & :is(.text-amber-200,.text-amber-400,.dui-settings-section [role=alert]) { color: var(--accent-yellow) !important; }
 
-      /* Agent replies include code and activity styles authored for the dark
-         workspace. Give those panels a deliberate light surface and readable ink. */
+      /* Chat header and both search surfaces. */
+      & :is(.au-history-tools, .au-conversation-tools, .au-chat-inline-tools .au-chat-actions) button:enabled {
+        color: #000 !important;
+        &:is(:hover, :focus-visible, [aria-expanded=true], [data-selected=true], [data-active=true]) {
+          color: var(--accent-primary) !important;
+          background: var(--surface-hover) !important;
+        }
+      }
+      & :is(.au-history-tools, .au-conversation-tools, .au-chat-inline-tools, .au-recipient-toggle,
+        .dy-command-target-remove, .dy-chat-history-tools, .au-team-menu, .dy-reply-code__header,
+        .dy-work-timeline__signal, .dy-work-group__heading, .dy-reply-file > summary, .dy-reply-file__summary) svg {
+        color: inherit !important;
+      }
+      & :is(.dy-command-target-remove, .au-history-add) {
+        opacity: 1 !important;
+        color: var(--text-muted) !important;
+        &:hover { color: var(--text-primary) !important; }
+      }
+      & .dy-command-idle-hint__title { color: var(--text-secondary) !important; }
+      & :is(.dy-command-agent-context, .dy-command-agent-role) { color: var(--text-muted) !important; opacity: 1 !important; }
+      & :is(.dy-chat-history-tools, .au-history-filters) input {
+        background: var(--surface-field) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-default) !important;
+        &:focus { border-color: var(--focus-ring) !important; }
+      }
+      & :is(.dy-chat-history-tools, .dy-history-empty) button {
+        color: var(--text-secondary) !important;
+        background: transparent !important;
+        &:enabled:hover { background: var(--surface-hover) !important; color: var(--text-primary) !important; }
+      }
+
+      /* Teamwork renders in a portal outside the chat panel. */
+      & .au-team-menu {
+        color: var(--text-primary) !important;
+        & .au-team-heading { background: var(--surface-1) !important; }
+        & .au-team-footer { border-color: var(--border-soft) !important; }
+        & :is(.au-team-heading span, p, small) { color: var(--text-muted) !important; }
+        & :is(label, summary, .au-team-live__name, .au-team-order li) { color: var(--text-secondary) !important; }
+        & button:not(.dui-button--variant-primary) {
+          color: var(--text-primary) !important;
+          background: transparent !important;
+          &:enabled:is(:hover, :focus-visible) { background: var(--surface-hover) !important; }
+          &[aria-pressed=true] {
+            background: var(--au-wash) !important;
+            color: var(--accent-primary) !important;
+            & small { color: var(--text-secondary) !important; }
+          }
+        }
+        & :is(.au-team-modes, .au-team-footer) button > svg:first-child { color: var(--accent-primary) !important; }
+        & :is(.au-team-live [data-tone=error], p[role=alert], button.au-team-stop) { color: var(--accent-red) !important; }
+      }
+
+      /* Files can appear as plain links, inline code, or changed-file buttons. */
+      & :is(.dy-artifact-link, .dy-code-changes__toggle, .dy-reply-markdown a) {
+        color: var(--accent-blue) !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        text-decoration: underline !important;
+        text-decoration-color: color-mix(in srgb, currentColor 55%, transparent) !important;
+        text-underline-offset: .16em;
+        &:is(:hover, :focus-visible) { text-decoration-color: currentColor !important; }
+      }
+      & button.dy-artifact-link {
+        display: inline !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+        max-width: 100%;
+        white-space: normal !important;
+        text-align: start !important;
+      }
+      & .dy-artifact-link code {
+        background: transparent !important;
+        border: 0 !important;
+        color: inherit !important;
+        padding: 0 !important;
+      }
+      & .dy-artifact-preview__error, & .dy-artifact-editor-action [role=alert] { color: var(--accent-red) !important; }
+
+      /* Code panels, file previews and workspace diffs. */
       & .dy-command-message-body:not([data-body-state=blocked]) {
         background: transparent !important;
         border-color: var(--border-soft) !important;
         color: var(--text-primary) !important;
       }
-      & .dy-command-message :is(.dy-reply-code, .dy-reply-code__header, .dy-reply-code__text,
-        .dy-reply-diff, .dy-work-step__content pre) {
+      & :is(.dy-reply-code, .dy-reply-code__text, .dy-artifact-preview__text, .dy-reply-diff, .dy-work-step__content pre) {
         border-color: var(--border-default) !important;
         background: var(--surface-code) !important;
         color: var(--text-primary) !important;
       }
-      & .dy-command-message .dy-reply-code { --reply-code-border: var(--border-default); }
-      & .dy-command-message .dy-reply-code__header {
-        border-bottom-color: var(--border-default) !important;
+      & :is(.dy-reply-code, .dy-code-changes) {
+        --reply-code-border: var(--border-default) !important;
+        --reply-added: var(--accent-green) !important;
+        --reply-removed: var(--accent-red) !important;
+      }
+      & .dy-reply-code__header {
         background: var(--surface-2) !important;
         color: var(--text-secondary) !important;
+        & button {
+          background: transparent !important;
+          color: inherit !important;
+          border-radius: 5px !important;
+          &:is(:hover, :focus-visible) { background: var(--surface-hover) !important; color: var(--text-primary) !important; }
+          &[aria-pressed=true] { background: var(--surface-selected) !important; color: var(--text-primary) !important; }
+          &[data-feedback=copied] { color: var(--accent-green) !important; }
+          &[data-feedback=error] { color: var(--accent-red) !important; }
+          & span { color: inherit !important; }
+        }
       }
-      & .dy-command-message :is(.dy-reply-code__label, .dy-reply-code__lines, .dy-reply-code__note) {
+      & :is(.dy-reply-code__lines, .dy-reply-code__note, .dy-reply-diff__line, .dy-code-changes__action) {
         color: var(--text-muted) !important;
       }
-      & .dy-command-message .dy-reply-inline-code {
-        border-color: var(--border-default) !important;
-        background: var(--surface-3) !important;
+      & :is(.dy-code-changes__summary, .dy-reply-code__label, .dy-reply-file > summary, .dy-reply-file__summary) {
+        color: var(--text-secondary) !important;
+      }
+      & :is(.dy-reply-file > summary, .dy-reply-file__summary) {
+        border-color: transparent !important;
+        border-radius: .45rem !important;
+        & > code { color: var(--text-primary) !important; }
+        &:is(:hover, :focus-visible) { background: var(--surface-hover) !important; }
+      }
+      & .dy-code-changes__action[data-change=added] { color: var(--accent-green) !important; }
+      & .dy-code-changes__action:is([data-change=removed], [data-change=failed]) { color: var(--accent-red) !important; }
+      & .dy-code-changes__action[data-change=active] { color: var(--accent-yellow) !important; }
+      & .dy-reply-inline-code {
+        border: 0 !important;
+        border-radius: .32em !important;
+        padding: .08em .32em !important;
+        background: var(--surface-2) !important;
         color: var(--text-primary) !important;
+        box-decoration-break: clone;
       }
-      & .dy-command-message .dy-reply-code .hljs { color: var(--text-primary) !important; }
-      & .dy-command-message .dy-reply-code :is(.hljs-comment,.hljs-quote) { color: #59645e !important; }
-      & .dy-command-message .dy-reply-code :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal) { color: #70408e !important; }
-      & .dy-command-message .dy-reply-code :is(.hljs-string,.hljs-attr,.hljs-addition) { color: #226b37 !important; }
-      & .dy-command-message .dy-reply-code :is(.hljs-number,.hljs-symbol,.hljs-variable) { color: #80500d !important; }
-      & .dy-command-message .dy-reply-code :is(.hljs-title,.hljs-function,.hljs-built_in) { color: #155b82 !important; }
-      & .dy-command-message .dy-reply-code .hljs-deletion { color: #982f2b !important; }
-      & .dy-command-message .dy-reply-diff__row[data-kind=add] {
-        background: #e7f3e9 !important; color: #155c2b !important;
+      & :is(.dy-reply-code, .dy-artifact-preview__text) {
+        & code { color: inherit !important; background: transparent !important; }
+        & :is(.hljs-comment,.hljs-quote) { color: var(--text-muted) !important; }
+        & :is(.hljs-keyword,.hljs-selector-tag,.hljs-literal) { color: var(--accent-purple) !important; }
+        & :is(.hljs-string,.hljs-attr,.hljs-addition) { color: var(--accent-green) !important; }
+        & :is(.hljs-number,.hljs-symbol,.hljs-variable) { color: var(--accent-yellow) !important; }
+        & :is(.hljs-title,.hljs-function,.hljs-built_in) { color: var(--accent-blue) !important; }
+        & .hljs-deletion { color: var(--accent-red) !important; }
       }
-      & .dy-command-message .dy-reply-diff__row[data-kind=remove] {
-        background: #fae9e8 !important; color: #8b2626 !important;
+      & .dy-reply-diff__row {
+        color: var(--text-secondary) !important;
+        &[data-kind=add] { background: #e7f3e9 !important; color: var(--reply-added) !important; }
+        &[data-kind=remove] { background: #fae9e8 !important; color: var(--reply-removed) !important; }
+        &[data-kind=hunk] { background: var(--surface-2) !important; color: var(--accent-info) !important; }
+        &[data-kind=note] { color: var(--text-muted) !important; }
       }
-      & .dy-command-message .dy-reply-diff__row[data-kind=hunk] {
-        background: var(--surface-2) !important; color: #315b74 !important;
-      }
-      & .dy-command-message .dy-reply-diff__row[data-kind=note] { color: var(--text-muted) !important; }
-      & .dy-command-message :is(.dy-reply-diff__line, .dy-reply-diff-counts [data-kind=add]) { color: var(--accent-green) !important; }
-      & .dy-command-message .dy-reply-diff-counts [data-kind=remove] { color: var(--accent-red) !important; }
 
-      & .dy-command-message :is(.dy-work-timeline, .dy-work-timeline__body) { color: var(--text-secondary) !important; }
+      /* Activity history and expanded command output. */
+      & :is(.dy-work-timeline, .dy-work-timeline__body, .dy-work-timeline__commentary,
+        .dy-work-timeline__finished, .dy-work-timeline__empty, .dy-work-step__command,
+        .dy-work-timeline__chevron, .dy-work-step__raw summary) { color: var(--text-secondary) !important; }
+      & .dy-work-transcript {
+        background: var(--surface-code) !important;
+        border-color: var(--border-default) !important;
+        border-radius: .6rem !important;
+        & .dy-reply-code { border-radius: 0 !important; }
+      }
+      & .dy-work-step > summary { border-radius: .4rem !important; }
+      & .dy-work-step > summary:hover:not(:focus-visible) { outline: none; }
       & .dy-command-message .dy-work-timeline :is(.dy-work-timeline__status, .dy-work-timeline__heading,
         .dy-work-timeline__agent, .dy-work-timeline__current, .dy-work-timeline__current-text,
         .dy-work-timeline__finished, .dy-work-step > summary, .dy-work-step__label,
@@ -328,7 +447,7 @@
       & .dy-command-message .dy-work-group__count,
       & .dy-command-message .dy-work-timeline__count { color: var(--text-muted) !important; }
       & .dy-command-message .dy-work-group__list { border-left-color: var(--border-default) !important; }
-      & .dy-command-message .dy-work-step > summary:is(:hover,[open]),
+      & .dy-command-message .dy-work-step > summary:hover,
       & .dy-command-message .dy-work-step[open] > summary {
         color: var(--text-primary) !important;
         background: var(--surface-2) !important;
@@ -337,12 +456,16 @@
         background: var(--surface-2) !important;
         color: var(--text-secondary) !important;
       }
-      & .dy-command-message .dy-work-step[data-status=running] .dy-work-step__status,
-      & .dy-command-message .dy-work-step[data-status=done] .dy-work-step__status { color: var(--accent-green) !important; }
-      & .dy-command-message .dy-work-step[data-status=pending] .dy-work-step__status { color: var(--accent-yellow) !important; }
-      & .dy-command-message .dy-work-step[data-status=failed] .dy-work-step__status { color: var(--accent-red) !important; }
-      & .dy-command-message .dy-work-step[data-status=stopped] .dy-work-step__status { color: var(--text-muted) !important; }
-      & .dy-command-message .dy-work-timeline__signal { color: var(--accent-primary) !important; }
+      & .dy-work-step {
+        --step-color: var(--text-muted);
+        &:is([data-status=running], [data-status=done]) { --step-color: var(--accent-green); }
+        &:is([data-status=pending], [data-status=unresolved]) { --step-color: var(--accent-yellow); }
+        &[data-status=failed] { --step-color: var(--accent-red); }
+        & :is(.dy-work-step__status, .dy-work-step__icon) { color: var(--step-color) !important; }
+      }
+      & .dy-work-timeline__signal { color: var(--text-secondary) !important; }
+      & .dy-work-timeline--live .dy-work-timeline__signal::after { background: var(--accent-primary) !important; }
+      & .dy-work-timeline--live[data-phase=approvals] .dy-work-timeline__signal::after { background: var(--accent-yellow) !important; }
       & .dy-command-message .dy-work-timeline__heading:hover,
       & .dy-command-message .dy-work-timeline--live > summary:hover { color: var(--text-primary) !important; }
     }
