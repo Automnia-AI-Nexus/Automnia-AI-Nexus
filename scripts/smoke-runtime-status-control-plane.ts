@@ -177,7 +177,7 @@ assert(liveMonitor.includes('RuntimeGatewayPanel status={runtimeStatus}'), 'Moni
 assert(liveMonitor.includes('GatewayActivityCard activity={activity}'), 'Monitor should render Gateway channel activity evidence')
 assert(liveMonitor.includes('const GatewayActivityWorkspace = memo(function GatewayActivityWorkspace'), 'Monitor should render the unified Gateway activity workspace')
 assert(liveMonitor.includes('<GatewayActivityPanel agentById={agentById} gatewayLogs={projectedGatewayLogs} />'), 'Unified Gateway activity should receive Gateway log-tail evidence')
-assert(liveMonitor.includes('id="gateway-schedules-title">Schedules</h3>'), 'Monitor should render the schedule list')
+assert(liveMonitor.includes('<h3 id="gateway-schedules-title" aria-label="Schedules"><ScheduleTitle title="Schedules" /></h3>'), 'Monitor should render the accessible schedule list heading')
 assert(runtimeHook.includes('export function useRuntimeCronJobs'), 'Runtime hook should expose a dedicated live cron-job reader')
 assert(liveMonitor.includes('useRuntimeCronJobs(8_000, true)'), 'Monitor should refresh active and paused schedules')
 assert(settingsPanel.includes("id: 'jobs', label: 'Automated jobs'"), 'Settings should expose an Automated jobs section')
