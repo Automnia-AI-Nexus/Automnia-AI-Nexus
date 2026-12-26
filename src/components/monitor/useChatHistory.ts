@@ -375,7 +375,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       // After a renderer or runtime restart the Gateway may have no session
       // left. Recover the last completed turn of this thread first.
       if (cache.index.has(id) && !cache.started.has(id)) candidates.unshift(id)
-      prepareRecall(db, turn, targets, candidates.slice(0, 4))
+      prepareRecall(db, turn, targets, candidates.slice(0, 4), prompt)
     }
     cache.started.delete(id)
     cache.started.add(id)

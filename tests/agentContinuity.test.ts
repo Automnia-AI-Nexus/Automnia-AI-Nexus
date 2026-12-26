@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { configuredChannels, readAgentContinuity } from '../server/services/agents/agentContinuity'
+import { appendJournalEntry, configuredChannels, readAgentContinuity } from '../server/services/agents/agentContinuity'
 import { composeAgentRequest, turnIdentity } from '../server/services/agents/promptEfficiencyPolicy'
 import { SessionCache } from '../server/services/agents/sessionCache'
 import { recallCandidates, recallSnippet } from '../src/store/chatRecall'
@@ -71,4 +71,18 @@ test('leaderboard filters individual runs by model, fallback, route and outcome'
   assert.deepEqual(performanceReport({ ...input, query: 'EXAM' }).rows, [sample])
   assert.deepEqual(performanceReport({ ...input, model: 'Example', route: 'gateway', outcome: 'fallback' }).rows, [sample])
   assert.equal(performanceReport({ ...input, outcome: 'failed' }).agents.length, 0)
+})
+
+test('concurrent journal writes persist with the agent and do not follow symlinks', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-journal-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const now = new Date('2026-01-23T01:02:03Z')
+  await Promise.all(['first', 'second', 'third'].map(item => appendJournalEntry(root, item, now)))
+  const profile = await readAgentContinuity(root, text => text)
+  const note = profile['memory/2026-01-23.md']
+  for (const item of ['first', 'second', 'third']) assert.ok(note.includes(item))
+  if (process.platform !== 'win32') {
+    await symlink(path.join(root, 'memory/2026-01-23.md'), path.join(root, 'memory/2026-01-24.md'))
+    await assert.rejects(appendJournalEntry(root, 'rejected', new Date('2026-01-24T01:02:03Z')))
+  }
 })

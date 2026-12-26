@@ -43,7 +43,7 @@ const COMMAND_CONSOLE_UPLOAD_EXTENSIONS = new Set([
   '.mp4', '.m4v', '.mov', '.webm', '.mpeg', '.mpg', '.mpegps', '.avi', '.mkv', '.3gp', '.wmv', '.flv',
 ])
 
-const COMMAND_CONSOLE_IMAGE_ATTACHMENT_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/heic', 'image/heif'])
+const COMMAND_CONSOLE_IMAGE_ATTACHMENT_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif', 'image/bmp'])
 
 const COMMAND_CONSOLE_SIGNATURE_EXTENSIONS: Record<string, string> = {
   '.bmp': 'image/bmp',
@@ -608,10 +608,21 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
     } catch { throw new Error('An attachment record is unavailable. Remove it and upload the file again.') }
   }
 
-  async function resolveUploadedArtifact(id: string) {
+  async function resolveUploadedArtifact(id: string, verifyForDesktop = false) {
     const record = await readUploadRecord(id)
     const file = await resolveAttachmentReadPath(record.attachment)
     if (!file || record.attachment.size > uploadLimitBytes) throw new Error('Attachment unavailable')
+    // Previews verify the bytes while reading. The desktop bridge receives
+    // only a path, so check the registered content here before handing it off.
+    if (verifyForDesktop) {
+      const handle = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
+      try {
+        const stat = await handle.stat()
+        if (!stat.isFile() || stat.size !== record.attachment.size) throw new Error('Attachment changed')
+        const bytes = await readBounded(handle, stat.size)
+        if (createHash('sha256').update(bytes).digest('hex') !== record.sha256) throw new Error('Attachment changed')
+      } finally { await handle.close() }
+    }
     return { file, digest: record.sha256 }
   }
 

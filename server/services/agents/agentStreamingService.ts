@@ -485,8 +485,13 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       if (wantsFreshSession && previousSessionId) options.deleteProviderConversationHistory(previousSessionId)
       options.agentTurnSessions.set(sessionScope, sessionId)
       const agentName = context.agentName || (await options.getPartyMembers().catch(() => [])).find(member => member.id === input.agent)?.name
-      const enforcedMessage = composeAgentRequest(input.agent, await turnIdentity(context, agentName, wantsFreshSession || !previousSessionId || !options.providerConversationMessageCount(sessionId), input.priorWork), effectiveMessage)
-      const composedPrompt = options.composeDirectProviderPrompt(input.agent, enforcedMessage, context.executionWorkspace)
+      const fresh = wantsFreshSession || !previousSessionId || !options.providerConversationMessageCount(sessionId)
+      const promptForSession = async (loadProfile: boolean) => {
+        const identity = await turnIdentity(context, agentName, loadProfile, input.priorWork)
+        const message = composeAgentRequest(input.agent, identity, effectiveMessage)
+        return options.composeDirectProviderPrompt(input.agent, message, context.executionWorkspace)
+      }
+      const composedPrompt = await promptForSession(fresh)
       let requestMessages = options.providerConversationMessagesForRequest(sessionId, provider, modelId, composedPrompt)
       if (requestMessages.some((message) => message.content.includes(CONVERSATION_TRUNCATION_MARKER))) {
         emit('status', { mode: 'progress', label: 'Context shortened', message: 'Long conversation content was shortened to fit. The beginning and end were retained.' })
@@ -544,7 +549,7 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
           options.deleteProviderConversationHistory(sessionId)
           sessionId = retrySessionId
           options.agentTurnSessions.set(sessionScope, sessionId)
-          const recoveryPrompt = buildContextOverflowContinuationPrompt(composedPrompt, effectiveMessage)
+          const recoveryPrompt = buildContextOverflowContinuationPrompt(fresh ? composedPrompt : await promptForSession(true), effectiveMessage)
           requestMessages = options.providerConversationMessagesForRequest(sessionId, provider, modelId, recoveryPrompt)
           emit('status', {
             mode: 'progress',

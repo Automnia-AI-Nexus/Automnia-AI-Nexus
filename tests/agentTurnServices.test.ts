@@ -68,6 +68,9 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
     resolveEffectiveAgentFastMode: async (_agentId, requested) => requested === 'on' ? 'on' : 'auto',
     resolveEffectiveAgentWorkTimeoutSeconds: async () => 15,
     resolveAgentRunContext: async () => ({
+      channels: ['telegram'],
+      enabledSkills: ['review'],
+      loadProfile: async () => ({ 'AGENTS.md': 'project brief' }),
       executionWorkspace: 'C:/workspace',
       doctrineWorkspace: 'C:/workspace/.openclaw/agents/agent-alpha',
     }),
@@ -95,6 +98,7 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   const result = await service.runGatewayAgentTurnForStream({
     agent: 'agent-alpha',
     message: 'inspect logs',
+    priorWork: 'prior release',
     thinking: 'low',
     fastMode: 'on',
     sessionKey: 'console',
@@ -124,6 +128,8 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   assert.deepEqual(capturedGatewayTurn?.attachments, [{ id: 'upload-1' }])
   assert.match(String(capturedGatewayTurn?.message), /You are Ada \(agent-alpha\)\./)
   assert.match(String(capturedGatewayTurn?.message), /inspect logs resolved/)
+  assert.match(String(capturedGatewayTurn?.message), /prior release/)
+  assert.match(String(capturedGatewayTurn?.message), /project brief/)
   assert.equal(events.some((entry) => entry.event === 'progress' && entry.data.phase === 'gateway-preparation'), true)
 
   const initialSessionId = sessions.get('agent-alpha:console')
@@ -136,9 +142,13 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   assert.equal(capturedGatewayTurn?.freshSession, false)
   assert.equal(capturedGatewayTurn?.fastMode, 'auto')
   assert.deepEqual(continuationFlags, [false, true])
+  assert.doesNotMatch(String(capturedGatewayTurn?.message), /project brief|prior release/)
+  assert.match(String(capturedGatewayTurn?.message), /telegram/)
+  assert.match(String(capturedGatewayTurn?.message), /review/)
   assert.deepEqual(deletedSessionIds, [])
 
   await runFollowup('different chat', 'other-console')
+  assert.match(String(capturedGatewayTurn?.message), /project brief/)
   assert.notEqual(sessions.get('agent-alpha:other-console'), initialSessionId)
   assert.equal(capturedGatewayTurn?.freshSession, true)
 

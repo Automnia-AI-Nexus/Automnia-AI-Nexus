@@ -15,7 +15,7 @@ type SampleState = {
   loading?: boolean
 }
 
-function useSavedRuns(account: string, generation: number) {
+function useSavedRuns(account: string, generation: number, days: number) {
   const [saved, setSaved] = useState<SampleState>({ account: '', rows: [] })
   useEffect(() => {
     if (!account) return
@@ -34,7 +34,7 @@ function useSavedRuns(account: string, generation: number) {
           }
           db = connection
         }
-        const rows = await readRunSamples(db, Date.now() - 30 * day)
+        const rows = await readRunSamples(db, Date.now() - days * day)
         if (!disposed && revision === sequence) setSaved({ account, rows })
       } catch {
         if (!disposed && revision === sequence) setSaved({ account, rows: [], error: true })
@@ -53,7 +53,7 @@ function useSavedRuns(account: string, generation: number) {
       window.clearTimeout(timer)
       db?.close()
     }
-  }, [account, generation])
+  }, [account, generation, days])
   return saved.account === account ? saved : { account, rows: [], loading: !!account }
 }
 
@@ -107,7 +107,7 @@ export function usePerformanceData(days: number) {
   const [now, setNow] = useState(() => Date.now())
   const cutoff = useRuntimeMonitorClearCutoffMs()
   const key = account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || ''
-  const saved = useSavedRuns(key, generation)
+  const saved = useSavedRuns(key, generation, days)
   const live = useLiveSamples()
   useEffect(() => {
     const update = () => {

@@ -10,7 +10,7 @@ type CommandConsoleFileRoutesOptions = {
   persistCommandConsoleUpload: (bytes: Buffer, sourceName: string | undefined, rawMimeType: string | undefined) => Promise<unknown>
   cleanupExpiredUploads?: () => Promise<unknown>
   uploadLimitBytes: number
-  resolveUploadedArtifact?: (id: string) => Promise<{ file: string; digest: string }>
+  resolveUploadedArtifact?: (id: string, verifyForDesktop: boolean) => Promise<{ file: string; digest: string }>
   resolveAgentArtifactWorkspace?: (agentId: string) => Promise<string | undefined>
 }
 
@@ -75,7 +75,7 @@ export function registerCommandConsoleFileRoutes(app: Express, options: CommandC
       let file: string
       let digest: string | undefined
       if ('uploadId' in parsed.data) {
-        const upload = await options.resolveUploadedArtifact?.(parsed.data.uploadId)
+        const upload = await options.resolveUploadedArtifact?.(parsed.data.uploadId, req.params.operation === 'resolve')
         if (!upload) throw new Error('Upload unavailable')
         file = upload.file
         digest = upload.digest

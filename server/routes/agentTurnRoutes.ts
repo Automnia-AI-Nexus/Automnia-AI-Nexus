@@ -1032,20 +1032,19 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     if (explicitFreshSession && previousSessionId) providerConversationHistories.delete(previousSessionId)
     agentTurnSessions.set(sessionScope, sessionId)
     const agentName = context.agentName || (await getPartyMembers().catch(() => [])).find(member => member.id === agent)?.name
-    const enforcedMessage = composeAgentRequest(agent, await turnIdentity(context, agentName, isFreshSession, parsed.data.priorWork), effectiveMessage)
-    let fullComposedPrompt: string | undefined
-    const getFullComposedPrompt = () => fullComposedPrompt ||= composeAgentDoctrinePrompt(
-      agent,
-      enforcedMessage,
-      context.executionWorkspace,
-      context.doctrineWorkspace,
-      false,
+    const requestForSession = async (fresh: boolean) => composeAgentRequest(
+      agent, await turnIdentity(context, agentName, fresh, parsed.data.priorWork), effectiveMessage,
     )
+    // A continuation can become a fresh session during recovery. Load the
+    // current profile once on that path, just as on a new chat.
+    let fullPrompt: Promise<string> | undefined
+    const getFullComposedPrompt = () => fullPrompt ??= requestForSession(true).then(message =>
+      composeAgentDoctrinePrompt(agent, message, context.executionWorkspace, context.doctrineWorkspace, false))
     const composedPrompt = isFreshSession
-      ? getFullComposedPrompt()
+      ? await getFullComposedPrompt()
       : composeAgentDoctrinePrompt(
           agent,
-          enforcedMessage,
+          await requestForSession(false),
           context.executionWorkspace,
           context.doctrineWorkspace,
           true,
@@ -1187,7 +1186,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     // The recovery builder drops oversized doctrine/history so the retry can
     // actually fit instead of reproducing the provider rejection.
     if (isContextOverflowResult(result, reply) && !requestAbortController.signal.aborted) {
-      const recoveryPrompt = buildContextOverflowContinuationPrompt(getFullComposedPrompt(), effectiveMessage)
+      const recoveryPrompt = buildContextOverflowContinuationPrompt(await getFullComposedPrompt(), effectiveMessage)
       providerConversationHistories.delete(sessionId)
       const retrySessionId = randomUUID()
       agentTurnSessions.set(sessionScope, retrySessionId)

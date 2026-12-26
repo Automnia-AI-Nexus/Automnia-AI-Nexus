@@ -368,8 +368,6 @@ function pendingAttachmentKind(file: File): PendingAttachmentKind {
   if (mime.startsWith('image/')) return 'image'
   if (mime.startsWith('audio/')) return 'audio'
   if (mime.startsWith('video/')) return 'video'
-  if (['heic', 'heif'].includes(ext)) return 'image'
-  if (['mp4', 'm4v', 'mov', 'webm', 'mpeg', 'mpg', 'mpegps', 'avi', 'mkv', '3gp', 'wmv', 'flv'].includes(ext)) return 'video'
   if (['pdf', 'doc', 'docx', 'rtf'].includes(ext)) return 'document'
   if (['xls', 'xlsx', 'csv', 'tsv'].includes(ext)) return 'spreadsheet'
   if (['ppt', 'pptx'].includes(ext)) return 'presentation'
@@ -2385,9 +2383,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     setInterim(undefined)
     // Overlap model initialization with OS permission and device setup.
     const preparation = new AbortController()
+    let modelReady = false
     if (speechMode === 'local') {
       localSpeechPreparationRef.current = preparation
-      void prepareLocalSpeechModel(localSpeechProgress, { signal: preparation.signal }).catch(() => {
+      void prepareLocalSpeechModel(localSpeechProgress, { signal: preparation.signal }).then(() => {
+        modelReady = true
+      }).catch(() => {
         // The final transcription has its own loading and retry path.
       }).finally(() => {
         if (localSpeechPreparationRef.current === preparation) localSpeechPreparationRef.current = null
@@ -2479,7 +2480,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       recorder.start(250)
       if (recordingMode === 'local' && target.kind === 'draft') {
         const route = target.route || activeDraftRoute.current
-        stopPreview.current = startDictationPreview(stream, recordingSettings.language, text => setInterim({ route, text }))
+        stopPreview.current = startDictationPreview(stream, recordingSettings.language, () => modelReady, text => setInterim({ route, text }))
       }
       recordingStartedAtRef.current = Date.now()
       setRecordingSeconds(0)

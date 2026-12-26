@@ -4,7 +4,7 @@ import { LOCAL_TRANSCRIPTION_SAMPLE_RATE } from './audioProcessing'
 
 // Preview only. The completed recording still goes through the ordinary
 // transcription path exactly once, including vocabulary and retry handling.
-export function startDictationPreview(stream: MediaStream, language: string | undefined, show: (text: string) => void) {
+export function startDictationPreview(stream: MediaStream, language: string | undefined, ready: () => boolean, show: (text: string) => void) {
   let closed = false
   let busy = false
   let blocks = 0
@@ -30,7 +30,7 @@ export function startDictationPreview(stream: MediaStream, language: string | un
       pcm.set(data, pcm.length - data.length)
       blocks++
       // Only one inference at a time. Skip intermediate windows on slower CPUs.
-      if (busy || blocks < 3 || blocks % 3) return
+      if (busy || blocks < 3 || blocks % 3 || !ready()) return
       busy = true
       const samples = pcm.slice(-Math.min(pcm.length, blocks * data.length))
       void transcribeAudioLocally(samples, undefined, { language }).then(({ text }) => {

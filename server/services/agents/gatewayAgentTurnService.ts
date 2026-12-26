@@ -365,20 +365,19 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         .then((party) => party.find((member) => member.id === agent)?.name?.trim())
         .catch(() => undefined))
     const agentName = configuredAgentName || agent
-    const enforcedMessage = composeAgentRequest(agent, await turnIdentity(context, agentName, isFreshSession, body.priorWork), effectiveMessage, true)
-    let fullGatewayMessage: string | undefined
-    const getFullGatewayMessage = () => fullGatewayMessage ||= options.composeAgentDoctrinePrompt(
-      agent,
-      enforcedMessage,
-      context.executionWorkspace,
-      context.doctrineWorkspace,
-      false,
+    const requestForSession = async (fresh: boolean) => composeAgentRequest(
+      agent, await turnIdentity(context, agentName, fresh, body.priorWork), effectiveMessage, true,
     )
+    // A continuation can become a fresh session during recovery. Load the
+    // current profile once on that path, just as on a new chat.
+    let fullPrompt: Promise<string> | undefined
+    const getFullGatewayMessage = () => fullPrompt ??= requestForSession(true).then(message =>
+      options.composeAgentDoctrinePrompt(agent, message, context.executionWorkspace, context.doctrineWorkspace, false))
     const gatewayMessage = isFreshSession
-      ? getFullGatewayMessage()
+      ? await getFullGatewayMessage()
       : options.composeAgentDoctrinePrompt(
           agent,
-          enforcedMessage,
+          await requestForSession(false),
           context.executionWorkspace,
           context.doctrineWorkspace,
           true,
@@ -440,7 +439,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         cwd: runCwd,
         requestMessage: rawMessage,
         intentMessage,
-        finalMessage: getFullGatewayMessage(),
+        finalMessage: await getFullGatewayMessage(),
         note: `${routeOptions.note}; no visible Gateway reply retry using a fresh session`,
       }, signal)
       if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before no-reply recovery')
@@ -449,7 +448,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       result = await options.runGatewayChatTurn({
         agentId: agent,
         agentName,
-        message: getFullGatewayMessage(),
+        message: await getFullGatewayMessage(),
         attachments: requestedAttachments,
         sessionId,
         requestedSessionKey,
@@ -507,7 +506,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
           cwd: runCwd,
           requestMessage: rawMessage,
           intentMessage,
-          finalMessage: getFullGatewayMessage(),
+          finalMessage: await getFullGatewayMessage(),
           note: `${routeOptions.note}; billing/auth recovery retry using a fresh Gateway session`,
         }, signal)
         if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before billing recovery')
@@ -516,7 +515,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         result = await options.runGatewayChatTurn({
           agentId: agent,
           agentName,
-          message: getFullGatewayMessage(),
+          message: await getFullGatewayMessage(),
           attachments: requestedAttachments,
           sessionId,
           requestedSessionKey,
@@ -554,7 +553,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         cwd: runCwd,
         requestMessage: rawMessage,
         intentMessage,
-        finalMessage: getFullGatewayMessage(),
+        finalMessage: await getFullGatewayMessage(),
         note: `${routeOptions.note}; stale Codex session retry using a fresh Gateway session`,
       }, signal)
       if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted before stale-session recovery')
@@ -563,7 +562,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
       result = await options.runGatewayChatTurn({
         agentId: agent,
         agentName,
-        message: getFullGatewayMessage(),
+        message: await getFullGatewayMessage(),
         attachments: requestedAttachments,
         sessionId,
         requestedSessionKey,
@@ -580,7 +579,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during recovery')
     let reply = options.extractAgentReply(result.stdout, result.stderr)
     if (isContextOverflowResult(result, reply) && !signal.aborted) {
-      const recoveryMessage = buildContextOverflowContinuationPrompt(getFullGatewayMessage(), effectiveMessage)
+      const recoveryMessage = buildContextOverflowContinuationPrompt(await getFullGatewayMessage(), effectiveMessage)
       let compactedInPlace = false
 
       // Prefer OpenClaw's native compactor so the model keeps its durable

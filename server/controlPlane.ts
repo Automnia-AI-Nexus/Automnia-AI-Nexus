@@ -238,7 +238,7 @@ import { createGatewayAgentTurnService } from './services/agents/gatewayAgentTur
 import { createAgentRuntimeService } from './services/agents/agentRuntimeService'
 import { createAgentStreamingService } from './services/agents/agentStreamingService'
 import { SessionCache } from './services/agents/sessionCache'
-import { configuredChannels, readAgentContinuity } from './services/agents/agentContinuity'
+import { appendJournalEntry, configuredChannels, readAgentContinuity } from './services/agents/agentContinuity'
 import type { AgentPromptIdentity } from './services/agents/promptEfficiencyPolicy'
 import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY, composeAutomniaRuntimePrompt, composeAutomniaTextPrompt } from './services/agents/promptEfficiencyPolicy'
 import {
@@ -9851,15 +9851,8 @@ async function resolveHeartbeatRuntimeDefaultsForAgent(agentId?: string): Promis
 }
 
 async function appendAgentDailyMemory(agentId: string, entry: string) {
-  const workspace = (await resolveAgentWorkspace(agentId)) || defaultAgentWorkspace(agentId)
-  const memoryDir = path.join(workspace, 'memory')
-  await fs.mkdir(memoryDir, { recursive: true })
-  const today = new Date().toISOString().slice(0, 10)
-  const memoryPath = path.join(memoryDir, `${today}.md`)
-  if (!(await fileExists(memoryPath))) {
-    await fs.writeFile(memoryPath, `# ${today}\n\n`, 'utf-8')
-  }
-  await fs.appendFile(memoryPath, `- ${new Date().toISOString()} | ${entry.trim()}\n`, 'utf-8')
+  if (!isValidAgentId(agentId)) throw new Error('Invalid agent for daily memory')
+  await appendJournalEntry(canonicalDoctrineRoot(agentId), redactHiddenReasoningAndSecrets(entry))
 }
 
 let openclawConfigWriteChain: Promise<void> = Promise.resolve()
@@ -14211,8 +14204,11 @@ async function copyFileOverwrite(fromPath: string, toPath: string) {
 }
 
 async function mirrorDirectoryMissingFiles(fromDir: string, toDir: string) {
-  if (!(await fileExists(fromDir))) return 0
+  if (samePath(fromDir, toDir) || !(await fileExists(fromDir))) return 0
+  // Two directory reads replace two filesystem checks per existing journal
+  // entry, even after an agent has accumulated years of notes.
   const entries = await fs.readdir(fromDir, { withFileTypes: true })
+  const present = new Set(await fs.readdir(toDir).catch(() => [] as string[]))
   let copied = 0
   for (const entry of entries) {
     const src = path.join(fromDir, entry.name)
@@ -14221,6 +14217,7 @@ async function mirrorDirectoryMissingFiles(fromDir: string, toDir: string) {
       copied += await mirrorDirectoryMissingFiles(src, dst)
       continue
     }
+    if (!entry.isFile() || present.has(entry.name)) continue
     const didCopy = await copyFileIfMissing(src, dst)
     if (didCopy) copied += 1
   }
@@ -16138,10 +16135,10 @@ async function resolveAgentRunContextUnshared(agentId: string): Promise<Resolved
     behaviorProfile: local?.profile?.behaviorProfile,
     enabledSkills: local?.profile?.skills ?? entry?.skills,
     channels: configuredChannels(agentId, config.bindings),
-    toolPolicy: tools && {
-      profile: tools.profile, allow: tools.allow, alsoAllow: tools.alsoAllow,
-      deny: tools.deny, selected: local?.profile.tools,
-    },
+    toolPolicy: tools || local?.profile?.tools?.length ? {
+      profile: tools?.profile, allow: tools?.allow, alsoAllow: tools?.alsoAllow,
+      deny: tools?.deny, selected: local?.profile?.tools,
+    } : undefined,
     loadProfile: () => readAgentContinuity(canonicalDoctrine, redactHiddenReasoningAndSecrets),
   }
 }

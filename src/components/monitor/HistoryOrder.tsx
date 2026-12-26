@@ -71,7 +71,7 @@ export function HistoryOrder<T extends { id: string }>({ account, scope, items, 
       }}>
       {children(row)}
       {movable && <Popover.Root open={menu === row.id} onOpenChange={open => show(open ? row.id : '')}>
-        <Popover.Trigger type="button" className="au-sort-grip" aria-label={'Reorder ' + label(row)}
+        <Popover.Trigger type="button" data-dialog-popover-trigger className="au-sort-grip" aria-label={'Reorder ' + label(row)}
           title="Drag, click to move, or use Alt + ↑ / ↓" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
           onKeyDown={event => {
             if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return

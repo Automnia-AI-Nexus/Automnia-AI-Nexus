@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import express from 'express'
 import AdmZip from 'adm-zip'
 import { resolveAgentArtifact, readAgentArtifact } from '../server/services/filesystem/agentArtifact'
+import { createCommandConsoleUploadService } from '../server/services/filesystem/commandConsoleUploadService'
 import { registerCommandConsoleFileRoutes } from '../server/routes/commandConsoleFileRoutes'
 import { artifactReference, looksLikeFilePath } from '../src/components/monitor/artifactReference'
 
@@ -64,11 +65,14 @@ test('artifact previews are bounded, type-checked, and scoped to the agent works
 test('artifact API resolves real files and serves previews without trusting client workspace paths', async () => {
   const workspace = await mkdtemp(path.join(os.tmpdir(), 'automnia-artifact-route-'))
   await writeFile(path.join(workspace, 'image.png'), png)
+  const uploads = createCommandConsoleUploadService({ uploadsDir: path.join(workspace, 'uploads') })
+  const clip = await uploads.persistUpload(Buffer.from('0000ftypisom'), 'sample.mp4', 'video/mp4')
   const app = express()
   app.use(express.json())
   registerCommandConsoleFileRoutes(app, {
     controlFiles: { files: [], isAllowedFile: () => false } as never,
     uploadLimitBytes: 1024, persistCommandConsoleUpload: async () => null,
+    resolveUploadedArtifact: uploads.resolveUploadedArtifact,
     resolveAgentArtifactWorkspace: async agentId => agentId === 'agent' ? workspace : undefined,
   })
   const server = app.listen(0, '127.0.0.1')
@@ -82,6 +86,15 @@ test('artifact API resolves real files and serves previews without trusting clie
     assert.equal(preview.headers.get('content-type'), 'image/png')
     assert.equal(preview.headers.get('x-content-type-options'), 'nosniff')
     assert.deepEqual(Buffer.from(await preview.arrayBuffer()), png)
+    const video = await request('preview', { uploadId: clip.id })
+    assert.equal(video.headers.get('content-type'), 'video/mp4')
+    assert.equal(await video.text(), '0000ftypisom')
+    assert.equal((await request('resolve', { uploadId: clip.id })).status, 200)
+    await writeFile(clip.path, '0000ftypmp42')
+    for (const operation of ['resolve', 'preview']) {
+      assert.equal((await request(operation, { uploadId: clip.id })).status, 404)
+      assert.equal((await request(operation, { uploadId: '../invalid' })).status, 400)
+    }
     const resolved = await request('resolve', { agentId: 'agent', path: 'image.png' })
     const payload = await resolved.json() as { data: { path: string } }
     assert.equal(payload.data.path, await resolveAgentArtifact('image.png', workspace))

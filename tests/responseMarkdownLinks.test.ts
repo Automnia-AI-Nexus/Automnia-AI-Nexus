@@ -58,3 +58,14 @@ test('plain paths, Markdown and encoded home aliases link the full artifact', ()
   assert.match(html, /href="https:\/\/example.com\/docs_\(example\)"/)
   assert.equal(html.match(/class="dy-artifact-link"/g)?.length, 4)
 })
+
+test('bare media names, linked videos, and remote images offer safe preview actions', () => {
+  const html = renderToStaticMarkup(React.createElement(ResponseMarkdown, {
+    agentId: 'anne', text: 'movie.MP4 track.m4a [clip](media/sample.webm) https://example.com/pic.JPG?size=1 https://example.com/a.mp3',
+  }))
+  assert.match(html, /class="dy-artifact-link[^"]*"[^>]*>movie.MP4/)
+  assert.match(html, /track.m4a/)
+  assert.match(html, /Preview image/)
+  assert.match(html, /Expand audio/)
+  assert.doesNotMatch(html, /<img [^>]*example.com/)
+})
