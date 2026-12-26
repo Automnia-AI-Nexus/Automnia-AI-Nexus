@@ -414,9 +414,28 @@ test('resolves and refreshes Anthropic OAuth for API-compatible provider request
   }
 })
 
+test('an incomplete bundle stops before browser consent and never imports nonexistent files', async () => {
+  const imported: string[] = []
+  const harness = await createHarness({
+    existsSync: (file) => file.endsWith('openai-chatgpt-oauth-authorization.runtime.js'),
+    importModule: async (url) => {
+      imported.push(url)
+      return { createOpenAIAuthorizationFlow: () => assert.fail('consent must not start') }
+    },
+  })
+  try {
+    await assert.rejects(harness.service.createOpenAICodexAuthorizationFlow(), /could not load a provider component/)
+    assert.equal(imported.length, 1)
+    assert.match(imported[0], /oauth-authorization\.runtime\.js$/)
+  } finally {
+    await harness.cleanup()
+  }
+})
+
 test('loads OpenAI Codex OAuth runtime helpers from explicit and minified exports', async () => {
   const moduleUrls: string[] = []
   const harness = await createHarness({
+    existsSync: () => true,
     importModule: async (moduleUrl) => {
       moduleUrls.push(moduleUrl)
       if (moduleUrl.endsWith('/openai-chatgpt-oauth-authorization.runtime.js')) {
@@ -474,9 +493,32 @@ test('loads OpenAI Codex OAuth runtime helpers from explicit and minified export
   }
 })
 
+test('December top-level OpenAI shims do not mistake error and host helpers for exchange and refresh', async () => {
+  const harness = await createHarness({
+    existsSync: (file) => !file.includes('extensions'),
+    importModule: async (url) => url.includes('oauth-token')
+      ? {
+          t: () => assert.fail('wrong token helper'),
+          n: async function exchangeOpenAIAuthorizationCode() { return { type: 'success', access: 'exchanged' } },
+        }
+      : {
+          t: () => assert.fail('unexpected browser login'),
+          r: () => assert.fail('wrong refresh helper'),
+          n: async function refreshOpenAICodexToken() { return { access: 'refreshed' } },
+        },
+  })
+  try {
+    assert.deepEqual(await harness.service.exchangeOpenAICodexAuthorizationCode('code', 'verifier'), { type: 'success', access: 'exchanged' })
+    assert.equal((await harness.service.refreshOpenAICodexToken('refresh')).access, 'refreshed')
+  } finally {
+    await harness.cleanup()
+  }
+})
+
 test('loads Anthropic OAuth login and refresh from the bundled OpenClaw provider registry', async () => {
   const moduleUrls: string[] = []
   const harness = await createHarness({
+    existsSync: () => true,
     importModule: async (moduleUrl) => {
       moduleUrls.push(moduleUrl)
       return {

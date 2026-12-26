@@ -486,6 +486,14 @@ test('packaged runtime handles clean install, warm reuse, damaged cache and app-
     rmSync(cached)
     await stage(entry)
     assert.equal(readFileSync(cached,'utf8'),'first')
+    // Same app and upstream package versions, but newly prepared OAuth helpers.
+    for (const relative of ['oauth-automnia-registry.js', 'extensions/openai/openai-chatgpt-oauth-authorization.runtime.js']) {
+      const helper = path.join(bundled, 'dist', relative)
+      mkdirSync(path.dirname(helper), { recursive: true })
+      writeFileSync(helper, 'oauth helper')
+      await stage(entry)
+      assert.equal(readFileSync(path.join(path.dirname(installed), 'dist', relative), 'utf8'), 'oauth helper')
+    }
     writeFileSync(bundleFile,'upgraded')
     version='1.1'
     const refreshed = await stage(entry)
