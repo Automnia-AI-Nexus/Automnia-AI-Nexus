@@ -28,6 +28,7 @@ type QuickAgentSubmitRequest = {
 declare global {
   interface Window {
     automniaDesktop?: {
+      setTitleBarTheme?: (white: boolean) => void
       openWindowMenu?: (index: number, left: number, bottom: number) => Promise<void>
       onOpenHelp?: (listener: () => void) => () => void
       terminal?: {

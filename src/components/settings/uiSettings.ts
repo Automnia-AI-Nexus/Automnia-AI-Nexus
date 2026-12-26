@@ -78,6 +78,7 @@ export function applyUiSettings(settings: AutomniaUiSettings): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   root.dataset.duiTheme = settings.whiteTheme ? 'white' : 'dark'
+  window.automniaDesktop?.setTitleBarTheme?.(settings.whiteTheme)
   root.dataset.duiAccentMode = settings.accentMode
   root.dataset.duiFormChrome = settings.formChrome
   root.dataset.duiDensity = settings.density
