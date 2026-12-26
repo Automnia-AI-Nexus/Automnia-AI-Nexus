@@ -836,7 +836,7 @@ export function NexusShell() {
               >
                 Quick Links
               </Button>
-              {isQuickLinksOpen && <Suspense fallback={null}><QuickLinksMenu onClose={closeQuickLinks} onNavigate={navigateFromHelp} /></Suspense>}
+              {isQuickLinksOpen && <Suspense fallback={null}><QuickLinksMenu placement="anchored" anchorId="nexus-quick-links-trigger" onClose={closeQuickLinks} onNavigate={navigateFromHelp} /></Suspense>}
             </div>
             {workspaceState && (
               <div className="dy-workspace-context__state" data-state={workspaceStateTone} role="status" aria-live="polite">

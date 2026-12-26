@@ -220,7 +220,5 @@ export function QuickLinksMenu({ onClose, onNavigate, placement = 'anchored', an
       {!filtered.length && <p className="px-4 py-4 text-[13px] text-slate-400">No quick links match that search. Clear the search to see all links.</p>}
     </animated.div>
   )
-  const fullscreenPanel = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('[data-chat-fullscreen="true"]')
-  const anchor = typeof document === 'undefined' ? null : document.getElementById(anchorId)
-  return fullscreenPanel && anchor && fullscreenPanel.contains(anchor) ? createPortal(content, document.body) : content
+  return typeof document === 'undefined' ? content : createPortal(content, document.body)
 }
