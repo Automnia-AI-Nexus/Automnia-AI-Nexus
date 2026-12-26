@@ -3470,6 +3470,12 @@ function createMainWindow() {
   })
   bindWindowFocus(win)
   mainWindow = win
+  if (process.platform === 'win32') {
+    win.webContents.ipc.on('automnia:titlebar-theme', (event, white) => {
+      if (win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return
+      win.setTitleBarOverlay({ symbolColor: white === true ? '#1a1c1f' : '#e4e7e6' })
+    })
+  }
   if (process.platform === 'win32') installWindowsMenu(win)
   let saveTimer = null
   let writeQueue = Promise.resolve()

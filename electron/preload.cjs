@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 const supportsMainIpcV2 = process.argv.includes('--automnia-main-ipc-v2')
 
+if (process.argv.includes('--automnia-titlebar')) {
+  window.addEventListener('DOMContentLoaded', () => {
+    const root = document.documentElement
+    const syncTitleBar = () => ipcRenderer.send('automnia:titlebar-theme', root.dataset.duiTheme === 'white')
+    new MutationObserver(syncTitleBar).observe(root, { attributes: true, attributeFilter: ['data-dui-theme'] })
+    syncTitleBar()
+  }, { once: true })
+}
+
 if (process.env.AUTOMNIA_ELECTRON_E2E_SCREENSHOT_DIR && process.env.CONTROL_CENTER_TOKEN) {
   try {
     localStorage.setItem('control-center-token', process.env.CONTROL_CENTER_TOKEN)

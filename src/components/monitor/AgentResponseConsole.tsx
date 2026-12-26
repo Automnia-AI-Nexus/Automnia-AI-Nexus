@@ -26,7 +26,6 @@ import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
 import { MicrophoneIcon } from '@phosphor-icons/react/dist/csr/Microphone'
-import { PaperPlaneRightIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneRight'
 import { FileIcon } from '@phosphor-icons/react/dist/csr/File'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
@@ -35,7 +34,6 @@ import { useCompactChatLayout } from '../../hooks/useCompactChatLayout'
 import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
-import { WaveformIcon } from '@phosphor-icons/react/dist/csr/Waveform'
 import { ArrowUpIcon } from '@phosphor-icons/react/dist/csr/ArrowUp'
 import { GatewayStartupIndicator } from '../layout/GatewayStartupIndicator'
 import { AvatarFallback } from '../ui/AvatarFallback'
@@ -609,10 +607,10 @@ const ResponseMessage = memo(function ResponseMessage({
   const renderNow = Date.now()
   const cascadeIndex = Math.min(index, 5)
 
-  const responseDetails = entry.streaming ? null : <details className="dy-chat-response-details" aria-label="Response details">
-    <summary>Response details <span aria-hidden="true">›</span></summary>
+  const responseDetails = entry.streaming ? null : (
+    <div className="dy-chat-response-details" role="group" aria-label="Response details">
       {meta?.model && <AgentResponseModelDetails model={meta.model} />}
-      <div className="dy-command-message-meta" aria-label="Response details">
+      <div className="dy-command-message-meta">
         {firstTokenLabel && (
           <div className="dy-command-message-meta-group dy-command-message-meta-group--performance" aria-label="Response timing">
             <Badge className="dy-command-message-chip dy-command-message-chip--metric is-info" title="Time to first visible output" tone="info" size="micro">
@@ -681,7 +679,8 @@ const ResponseMessage = memo(function ResponseMessage({
           </div>
         )}
       </div>
-  </details>
+    </div>
+  )
 
   return (
     <div
@@ -1745,7 +1744,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     ? 'Steer ' + chatBusyAgents.map(agent => agent.name).join(', ') + '…'
     : ''
   const voiceBusy = voicePhase !== 'idle'
-  const canSend = Boolean(prompt.trim() || uploadedAttachments.length) && !isUploading && !voiceBusy && !hardBlockedSendReason
+  const hasDraft = Boolean(prompt.trim() || uploadedAttachments.length)
+  const canSend = hasDraft && !isUploading && !voiceBusy && !hardBlockedSendReason
   const composerPlaceholder = hardBlockedSendReason || steeringHint || 'Message your agent…'
   const composerModelAgent = armedTargets.length === 1 ? armedTargets[0] : null
   const modelSelectorOpen = Boolean(composerModelAgent && modelSelectorAgentId === composerModelAgent.id)
@@ -2985,7 +2985,31 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     compactToggleRef.current = trigger
     setCompactPanel(current => current === panel ? null : panel)
   }
-  const showVoiceShortcut = compactChat && !prompt.trim() && !uploadedAttachments.length && !isUploading && targetCount > 0 && selectedTargets.length <= 1
+  const stopInComposer = runningSurfaceCount > 0 && !hasDraft && !isUploading
+  const stopControl = runningSurfaceCount > 0 && (
+    <span className="dy-command-busy ml-auto inline-flex items-center gap-1.5">
+      <span
+        className="dy-command-busy-status sr-only"
+        role="status"
+        aria-live="polite"
+        aria-label={`${runningSurfaceCount} Command Console run${runningSurfaceCount === 1 ? '' : 's'} running`}
+      >
+        {runningSurfaceCount} active {runningSurfaceCount === 1 ? 'run' : 'runs'}
+      </span>
+      <Button
+        className="dy-command-stop-run"
+        onClick={handleStopRunning}
+        aria-label={activeRunActionId === '__all__' ? 'Stopping runs' : stopRunAriaLabel}
+        title={activeRunActionId === '__all__' ? 'Stopping…' : runningSurfaceCount === 1 ? 'Stop run' : 'Stop runs'}
+        variant="quiet"
+        size="compact"
+        loading={activeRunActionId === '__all__'}
+        disabled={Boolean(activeRunActionId)}
+      >
+        {activeRunActionId === '__all__' ? 'Stopping' : 'Stop'}
+      </Button>
+    </span>
+  )
   const voiceRetry = voicePhase === 'idle' ? retryRecording : null
   const loadingModel = voicePhase === 'processing' && retryRecording?.mode === 'local' && speechProgress !== undefined
   const modelProgress = loadingModel && typeof speechProgress === 'number' ? speechProgress : undefined
@@ -3333,30 +3357,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 </span>
               )
             })}
-            {(chatBusyAgents.length > 0 || chatActiveRuntimeRuns.length > 0) && (
-              <span className="dy-command-busy ml-auto inline-flex items-center gap-1.5">
-                <span
-                  className="dy-command-busy-status sr-only"
-                  role="status"
-                  aria-live="polite"
-                  aria-label={`${runningSurfaceCount} Command Console run${runningSurfaceCount === 1 ? '' : 's'} running`}
-                >
-                  {runningSurfaceCount} active {runningSurfaceCount === 1 ? 'run' : 'runs'}
-                </span>
-                <Button
-                  className="dy-command-stop-run"
-                  onClick={handleStopRunning}
-                  aria-label={activeRunActionId === '__all__' ? 'Stopping runs' : stopRunAriaLabel}
-                  title={activeRunActionId === '__all__' ? 'Stopping…' : runningSurfaceCount === 1 ? 'Stop run' : 'Stop runs'}
-                  variant="quiet"
-                  size="compact"
-                  loading={activeRunActionId === '__all__'}
-                  disabled={Boolean(activeRunActionId)}
-                >
-                  {activeRunActionId === '__all__' ? 'Stopping' : 'Stop'}
-                </Button>
-              </span>
-            )}
+            {!stopInComposer && stopControl}
           </div>
           {!compactChat && clawTalkStreamHealth.state !== 'live' &&
             <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
@@ -3840,29 +3841,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 )}
               />
 
-              {showVoiceShortcut ? (
-                <button type="button" className="dy-compact-talk" aria-label={`Hold to speak to ${mobileTitle}. Release to send.`}
-                  title="Hold to speak · release to send"
-                  onPointerDown={event => beginProfileVoiceHold(event, { kind: selectedTargets.length ? 'agent' : 'party', agentIds: armedTargets.map(agent => agent.id) })}
-                  onPointerUp={event => endProfileVoiceHold(event.pointerId)}
-                  onPointerCancel={event => cancelProfileVoiceHold(event.pointerId)}
-                  onLostPointerCapture={event => cancelProfileVoiceHold(event.pointerId)}
-                  onClick={() => { if (!voiceBusy) settleVoiceStatus('Hold to speak') }}>
-                  <WaveformIcon size={21} weight="bold" aria-hidden="true" />
-                </button>
-              ) : <IconButton
+              {stopInComposer ? stopControl : <IconButton
                 aria-label={steeringHint ? 'Steer active conversation' : 'Send message'}
                 disabled={!canSend}
                 onClick={() => void handleSend()}
                 className="dy-command-send flex h-10 w-10 shrink-0 items-center justify-center"
                 title={voiceBusy ? 'Finish voice input before sending' : isUploading ? 'Uploading attachment' : hardBlockedSendReason || steeringHint || 'Send (Enter)'}
-                icon={isUploading ? (
-                  <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4 31.4" strokeLinecap="round" />
-                  </svg>
-                ) : (
-                  compactChat ? <ArrowUpIcon size={19} weight="bold" aria-hidden="true" /> : <PaperPlaneRightIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />
-                )}
+                icon={<ArrowUpIcon size={19} weight="bold" aria-hidden="true" />}
               />}
               {modelActions}
             </div>

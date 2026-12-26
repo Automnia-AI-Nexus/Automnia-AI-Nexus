@@ -63,10 +63,6 @@
   }
   .dy-artifact-editor-action { flex-wrap: wrap; max-width: 100%; overflow-wrap: anywhere; }
   .dy-work-timeline--polished .dy-chat-response-details {
-    margin-block: 8px !important;
-    & > summary { color: var(--glass-muted) !important; font: 500 .75rem/1.5 var(--font-body) !important; cursor: pointer; }
-    & > summary span { display: inline-block; margin-left: 3px; }
-    &[open] > summary span { transform: rotate(90deg); }
     & .dy-command-message-meta { flex-wrap: wrap !important; gap: 6px 12px !important; }
     & .dy-command-message-chip :is(span,strong) { font: 450 .72rem/1.45 var(--font-body) !important; color: var(--glass-muted) !important; }
   }

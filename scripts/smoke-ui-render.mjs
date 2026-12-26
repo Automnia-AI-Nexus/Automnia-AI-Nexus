@@ -1102,6 +1102,7 @@ async function inspectAgentFinalOnStalledStream(window, viewport) {
     '(async () => {',
     '  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))',
     "  document.querySelector('#nexus-nav-chat')?.click(); await wait(500)",
+    "  document.querySelector('.au-recipient-toggle')?.click(); await wait(150)",
     "  document.querySelectorAll('.dy-chat-profile')[1]?.click(); await wait(300)",
     "  const textarea = document.querySelector('textarea[aria-label=\"Command console message\"]')",
     "  const send = document.querySelector('button[aria-label=\"Send message\"]')",
@@ -1122,10 +1123,13 @@ async function inspectAgentFinalOnStalledStream(window, viewport) {
     "  const button = (root, label) => [...root.querySelectorAll('button')].find(node => node.textContent.trim() === label)",
     "  const message = document.querySelector('.dy-command-message[data-message-state=complete]')",
     "  const trigger = document.querySelector('.au-chat-actions button[aria-label=Bookmarks]')",
-    "  const details = message?.querySelector('.dy-chat-response-details'); if (!message || !details || !trigger) return { ok: false, reason: 'missing response or bookmark controls' }",
-    "  const hasResponseBookmark = () => Boolean(message.querySelector('button[aria-label^=Bookmark], button[aria-label^=\"Remove bookmark for\"]'))",
-    "  details.open = false; const noBookmarkWhenClosed = !hasResponseBookmark(); details.querySelector('summary')?.click(); await wait(50); const noBookmarkWhenOpen = details.open && !hasResponseBookmark()",
-    "  details.querySelector('summary')?.click(); await wait(50)",
+    "  const work = message?.querySelector('.dy-work-timeline'); if (!work || !trigger) return { ok: false, reason: 'missing activity or bookmark controls' }",
+    "  const heading = work.querySelector('.dy-work-timeline__heading')",
+    "  const noBookmarkWhenClosed = !work.open && !work.querySelector('.dy-response-bookmark')",
+    "  heading.click(); await wait(100)",
+    "  const details = work.querySelector('.dy-work-timeline__body > .dy-chat-response-details:last-child')",
+    "  const bookmarkWhenOpen = Boolean(details && !details.querySelector('summary') && details.querySelector('.dy-response-bookmark button')?.getClientRects().length)",
+    "  heading.click(); await wait(50)",
     "  const previousBookmarks = localStorage.getItem('automnia-bookmarks-v1')",
     "  localStorage.setItem('automnia-bookmarks-v1', JSON.stringify([{ id: 'response:ui-smoke', kind: 'response', sourceId: 'ui-smoke', title: 'Previously saved response', text: 'Complete answer from final.', savedAt: new Date().toISOString() }])); window.dispatchEvent(new Event('automnia:bookmarks-changed')); await wait(75)",
     '  trigger.focus(); trigger.click(); await wait(100)',
@@ -1144,7 +1148,7 @@ async function inspectAgentFinalOnStalledStream(window, viewport) {
     "  button(dialog, 'Undo removal')?.click(); await wait(75); const restored = Boolean(dialog.querySelector('.bookmark-card')) && JSON.parse(localStorage.getItem('automnia-bookmarks-v1') || '[]').some(entry => entry.note === 'Follow up tomorrow')",
     "  dialog.querySelector('[aria-label=\"Close dialog\"]')?.click(); await wait(75); const triggerFocused = document.activeElement === trigger",
     "  if (previousBookmarks === null) localStorage.removeItem('automnia-bookmarks-v1'); else localStorage.setItem('automnia-bookmarks-v1', previousBookmarks); window.dispatchEvent(new Event('automnia:bookmarks-changed'))",
-    '  return { ok: noBookmarkWhenClosed && noBookmarkWhenOpen && searchFocused && filtered && cleared && detailFocused && noteSaved && rowFocused && removed && restored && triggerFocused, noBookmarkWhenClosed, noBookmarkWhenOpen, searchFocused, filtered, cleared, detailFocused, noteSaved, rowFocused, removed, restored, triggerFocused }',
+    '  return { ok: noBookmarkWhenClosed && bookmarkWhenOpen && searchFocused && filtered && cleared && detailFocused && noteSaved && rowFocused && removed && restored && triggerFocused, noBookmarkWhenClosed, bookmarkWhenOpen, searchFocused, filtered, cleared, detailFocused, noteSaved, rowFocused, removed, restored, triggerFocused }',
     '})()',
   ].join('\n'))
   const chatRefinements = await window.webContents.executeJavaScript([
@@ -1784,8 +1788,7 @@ async function inspectWorkspaceNavigation(window) {
     "      textareaAriaLabel: textarea ? textarea.getAttribute('aria-label') || '' : '',",
     "      textareaPlaceholder: textarea ? textarea.getAttribute('placeholder') || '' : '',",
     "      sendButtonPresent: Boolean(sendButton),",
-    "      voiceWhenEmpty: Boolean(commandConsole?.querySelector('.dy-compact-talk')?.offsetWidth && !textarea?.value && !sendButton),",
-    "      sendDisabledWhenEmpty: sendButton ? Boolean(sendButton.disabled) : false,",
+    "      stopInComposer: Boolean(stopButton?.closest('.dy-command-composer__actions') && !textarea?.value),",
     "      attachButtonPresent: Boolean(attachButton),",
     "      conversationSearchButtonPresent: Boolean(conversationSearchButton),",
     "      conversationSearchExpanded: conversationSearchButton ? conversationSearchButton.getAttribute('aria-expanded') || '' : '',",
@@ -2054,20 +2057,26 @@ async function seedRunningCommandConsole(window) {
     "  }",
     "  return (async () => {",
     "    const commandConsole = document.querySelector('[data-dui-panel=\"command-console\"]')",
-    "    const textarea = commandConsole ? commandConsole.querySelector('textarea[aria-label=\"Command console message\"]') : null",
     "    commandConsole?.querySelector('.dy-chat-profile[data-agent-id]')?.click()",
     "    await wait(120)",
+    "    const textarea = commandConsole?.querySelector('textarea[aria-label=\"Command console message\"]')",
     "    if (!commandConsole || !textarea) {",
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
     "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set",
-    "    if (setter) setter.call(textarea, 'UI smoke: keep a Command Console run active.')",
-    "    else textarea.value = 'UI smoke: keep a Command Console run active.'",
-    "    textarea.dispatchEvent(new Event('input', { bubbles: true }))",
+    "    const setDraft = value => { setter.call(textarea, value); textarea.dispatchEvent(new Event('input', { bubbles: true })) }",
+    "    const idleArrow = commandConsole.querySelector('.dy-command-send:disabled svg path')?.getAttribute('d')",
+    "    setDraft('UI smoke: keep a Command Console run active.')",
     "    const sendButton = await waitFor(() => commandConsole.querySelector('button[aria-label=\"Send message\"]:enabled'), 3000)",
     "    if (!sendButton) return { attempted: false, reason: 'send-button-stayed-disabled' }",
     "    sendButton.click()",
-    "    const stopButton = await waitFor(() => commandConsole.querySelector('button.dy-command-stop-run'), 5000)",
+    "    const composerStop = () => commandConsole.querySelector('.dy-command-composer__actions .dy-command-stop-run')",
+    "    if (!await waitFor(composerStop)) throw new Error('Expected Stop in the empty composer')",
+    "    setDraft('Steer the active reply')",
+    "    const steer = await waitFor(() => commandConsole.querySelector('.dy-command-send:enabled'))",
+    "    if (!idleArrow || steer?.querySelector('svg path')?.getAttribute('d') !== idleArrow || !commandConsole.querySelector('.dy-command-target-bar .dy-command-stop-run') || composerStop()) throw new Error('Expected the same Send arrow and Stop at the top while drafting')",
+    "    setDraft('')",
+    "    const stopButton = await waitFor(composerStop)",
     "    const busyIndicator = commandConsole.querySelector('.dy-command-busy')",
     "    const busyStatus = commandConsole.querySelector('.dy-command-busy-status')",
     "    const rect = stopButton ? stopButton.getBoundingClientRect() : null",
@@ -2952,8 +2961,7 @@ async function inspectViewport(viewport) {
     && chatHeaderLabelsDoNotOverlap
     && (agentLayout?.chatActionsRect?.top >= agentLayout?.chatTitleRect?.bottom - 1 || agentLayout?.chatActionsRect?.right <= agentLayout?.chatTitleRect?.left + 1)
     && chatNavItem.commandConsole.textareaAriaLabel === 'Command console message'
-    && ((chatNavItem.commandConsole.sendButtonPresent && chatNavItem.commandConsole.sendDisabledWhenEmpty)
-      || (viewport.label === 'mobile' && chatNavItem.commandConsole.voiceWhenEmpty))
+    && !chatNavItem.commandConsole.sendButtonPresent && chatNavItem.commandConsole.stopInComposer
     && chatNavItem.commandConsole.attachButtonPresent
     && chatNavItem.commandConsole.conversationSearchButtonPresent
     && chatNavItem.commandConsole.conversationSearchExpanded === 'false'
