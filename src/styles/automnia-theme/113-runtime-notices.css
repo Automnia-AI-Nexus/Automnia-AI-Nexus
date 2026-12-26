@@ -52,8 +52,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-automnia-runtime-avatar img {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  object-fit: cover;
-  object-position: left center;
+  object-fit: contain;
+  object-position: center;
 }
 
 html.dui-pro-overhaul .dy-automnia-runtime-avatar > span,

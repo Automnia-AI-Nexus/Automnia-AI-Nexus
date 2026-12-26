@@ -643,6 +643,7 @@ export async function runCronShift(shiftId: string) {
 }
 
 export async function updateCronShift(payload: {
+  resume?: true
   shiftId: string
   model?: string | null
   name?: string

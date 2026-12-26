@@ -141,7 +141,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"] :is(
   .dy-plugin-row-power.is-stop,
   .dy-plugin-row-manage.is-open,
   .dy-plugin-search-button,
-  .dy-plugins-update-all,
   .dy-plugin-card-detail-actions button
 ) {
   border-color: rgb(226 232 236 / 14%) !important;
@@ -153,7 +152,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"] :is(
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"] :is(
   .dy-plugin-row-action:hover:not(:disabled),
   .dy-plugin-search-button:hover:not(:disabled),
-  .dy-plugins-update-all:hover:not(:disabled),
   .dy-plugin-card-detail-actions button:hover:not(:disabled)
 ) {
   border-color: rgb(226 232 236 / 24%) !important;
@@ -321,8 +319,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
   .dy-plugin-summary-chip,
   .dy-plugin-state-badge,
   .dy-plugin-filter-button,
-  .dy-plugin-search-button,
-  .dy-plugins-update-all
+  .dy-plugin-search-button
 ) {
   border-color: var(--border-default) !important;
   border-radius: 0 !important;
@@ -382,7 +379,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
   .dy-plugin-discovery > [role="group"] button,
   .dy-plugin-search-button,
   .dy-plugin-filter-button,
-  .dy-plugins-update-all,
   .dy-plugin-card-detail-actions button
 ) {
   border-color: var(--border-default) !important;
@@ -398,7 +394,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
   .dy-plugin-discovery > [role="group"] button:hover:not(:disabled),
   .dy-plugin-search-button:hover:not(:disabled),
   .dy-plugin-filter-button:hover:not(:disabled),
-  .dy-plugins-update-all:hover:not(:disabled),
   .dy-plugin-card-detail-actions button:hover:not(:disabled)
 ) {
   border-color: var(--border-strong) !important;
@@ -641,16 +636,4 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
 
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-overview-cell[data-tone="attention"] > strong {
   color: #f0d58b !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-update-all {
-  border-color: rgb(98 217 208 / 38%) !important;
-  background: rgb(98 217 208 / 8%) !important;
-  color: var(--accent-primary-hover) !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel .dy-plugins-update-all:is(:hover, :focus-visible):not(:disabled) {
-  border-color: rgb(98 217 208 / 68%) !important;
-  background: rgb(98 217 208 / 17%) !important;
-  color: #e1fffa !important;
 }

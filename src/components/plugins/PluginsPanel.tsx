@@ -19,7 +19,6 @@ import {
   setPluginEnabled,
   setupClawTalkPlugin,
   uninstallOpenClawPlugin,
-  updateAllOpenClawPlugins,
   updateOpenClawPlugin,
   type PluginApiPayload,
   type PluginEntry,
@@ -1082,7 +1081,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   const [loading, setLoading] = useState(() => !pluginsPanelCache)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(() => (pluginsPanelCache ? responseNotice(pluginsPanelCache) : ''))
-  const [updatingAll, setUpdatingAll] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
   const [refreshingId, setRefreshingId] = useState<string | null>(null)
   const [setupPlugin, setSetupPlugin] = useState<PluginEntry | null>(null)
@@ -1090,10 +1088,9 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   const [busyPluginAction, setBusyPluginAction] = useState<{ id: string; action: PluginBusyAction } | null>(null)
   const [inspectState, setInspectState] = useState<PluginInspectState | null>(null)
   const [uninstallConfirmPlugin, setUninstallConfirmPlugin] = useState<PluginEntry | null>(null)
-  const [updateAllConfirm, setUpdateAllConfirm] = useState(false)
   const [discoveryInstallBusy, setDiscoveryInstallBusy] = useState(false)
   const packageMutationBusy = discoveryInstallBusy || ['install', 'update', 'uninstall'].includes(busyPluginAction?.action || '')
-  const packageMutationsLocked = updatingAll || packageMutationBusy || updateAllConfirm || Boolean(uninstallConfirmPlugin)
+  const packageMutationsLocked = packageMutationBusy || Boolean(uninstallConfirmPlugin)
 
   const updateFilter = useCallback((nextFilter: PluginFilter) => {
     setFilter(nextFilter)
@@ -1255,43 +1252,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
     }
   }, [applyPayload])
 
-  const updateAllPlugins = useCallback(async () => {
-    if (updatingAll || packageMutationBusy || uninstallConfirmPlugin) return
-    setUpdateAllConfirm(false)
-    setUpdatingAll(true)
-    setError('')
-    setNotice('')
-    try {
-      const payload = await updateAllOpenClawPlugins()
-      applyPayload(payload)
-      setNotice(commandNotice(payload, `Plugin update-all finished; ${restartNotice(payload.restart)}`))
-    } catch (err) {
-      setError(pluginRequestError(err))
-    } finally {
-      setUpdatingAll(false)
-    }
-  }, [applyPayload, packageMutationBusy, uninstallConfirmPlugin, updatingAll])
-
-  const requestUpdateAllPlugins = useCallback(() => {
-    if (packageMutationBusy || uninstallConfirmPlugin) {
-      setNotice('Finish the current plugin package action before starting Update all.')
-      return
-    }
-    const updateable = plugins.filter((plugin) => pluginCapabilities(plugin).update).length
-    if (!updateable) {
-      setNotice('No package-managed installed plugins are available to update.')
-      return
-    }
-    setError('')
-    setNotice(`Review before updating ${updateable} package-managed plugin${updateable === 1 ? '' : 's'}.`)
-    setUpdateAllConfirm(true)
-  }, [packageMutationBusy, plugins, setError, setNotice, uninstallConfirmPlugin])
-
-  const keepCurrentPluginVersions = useCallback(() => {
-    setUpdateAllConfirm(false)
-    setNotice('Plugin updates cancelled.')
-  }, [])
-
   const inspectPlugin = useCallback(async (plugin: PluginEntry) => {
     setBusyPluginAction({ id: plugin.id, action: 'inspect' })
     setError('')
@@ -1379,7 +1339,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
   }, [filter, plugins, query])
 
   const stateSummary = summarizePluginPageStates(plugins)
-  const updateableCount = plugins.filter((plugin) => pluginCapabilities(plugin).update).length
   const actionFailureCount = error && stateSummary.failed === 0 ? 1 : 0
   const pluginAttentionCount = plugins.filter((plugin) => {
     const state = pluginPageState(plugin)
@@ -1396,6 +1355,12 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
         : error
           ? 'REGISTRY UNAVAILABLE'
           : 'BUNDLED REGISTRY'
+  useEffect(() => {
+    if (!notice || packageMutationsLocked || loading) return
+    const timer = window.setTimeout(() => setNotice(''), 6500)
+    return () => window.clearTimeout(timer)
+  }, [notice, packageMutationsLocked, loading])
+
   const statusMessage = compactPluginNoticeText(error || notice)
 
   return (
@@ -1412,19 +1377,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
               <span title={cacheLabel}>{initialLoading ? 'Loading…' : `${stateSummary.installed} installed · ${stateSummary.enabled} enabled${attentionCount ? ` · ${attentionCount} need attention` : ''}`}</span>
             </div>
           </div>
-          {section === 'Library' && <div className="dy-plugins-header-actions">
-            <Button
-              onClick={requestUpdateAllPlugins}
-              disabled={updatingAll || loading || packageMutationBusy || updateAllConfirm || Boolean(uninstallConfirmPlugin) || updateableCount === 0}
-              variant="quiet"
-              size="compact"
-              loading={updatingAll}
-              className="dy-plugins-update-all"
-              title={updateableCount ? `Update ${updateableCount} package-managed plugins through Automnia` : 'No installed package-managed plugins are available to update'}
-            >
-              {updatingAll ? 'Updating' : 'Update all'}
-            </Button>
-          </div>}
         </div>
 
         <div className="au-connect-segments au-connect-nav" role="group" aria-label="Plugin sections">
@@ -1464,23 +1416,6 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             busy={busyPluginAction?.id === uninstallConfirmPlugin.id}
             onConfirm={() => void uninstallPlugin(uninstallConfirmPlugin)}
             onCancel={keepPluginInstalled}
-          />
-        )}
-
-        {updateAllConfirm && (
-          <ActionStatusBanner
-            className="mt-3 text-[11px]"
-            rounded="md"
-            detailClassName="text-[10px] text-amber-100/65"
-            message="Update all installed plugins?"
-            detail={`Updates ${updateableCount} package-managed plugin${updateableCount === 1 ? '' : 's'} through Automnia and restarts the embedded gateway. Finish active work before proceeding.`}
-            confirmLabel="Update all"
-            confirmBusyLabel="Updating all"
-            confirmAriaLabel="Update all installed plugins"
-            cancelAriaLabel="Keep current plugin versions"
-            busy={updatingAll}
-            onConfirm={() => void updateAllPlugins()}
-            onCancel={keepCurrentPluginVersions}
           />
         )}
 

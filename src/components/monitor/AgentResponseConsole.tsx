@@ -53,6 +53,7 @@ import { withoutPublicProgress } from '../../utils/publicAgentProgress'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
+import { cancelRecoverableAgentTurn } from '../../api/agentTurns'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { isUploadResponse } from '../../api/responseValidation'
 import { compressAttachmentImage } from './attachmentImage'
@@ -311,10 +312,6 @@ function paintProfileVoiceWaveforms(level: number) {
   for (const waveform of document.querySelectorAll<HTMLSpanElement>('.dy-chat-profile__voice-waveform')) {
     paintVoiceWaveform(waveform, level)
   }
-}
-
-function agentBusyMessage(agent: Pick<OpenClawAgent, 'name'>) {
-  return `${agent.name} is working. Queue a follow-up…`
 }
 
 function formatMs(value?: number) {
@@ -732,6 +729,9 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       </div>
 
+      {entry.steers?.map((text, i) => (
+        <div className="dy-chat-steer" key={i}><strong>Direction sent</strong> {text}</div>
+      ))}
       <AgentConversationWork
         details={responseDetails}
         responseId={entry.id}
@@ -1536,9 +1536,11 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     ])].map((id) => agentById.get(id)).filter((a): a is OpenClawAgent => Boolean(a)),
     [agentById, busyAgentIds, responses, runtimeSummaryStatus],
   )
+  const liveChatRows = useMemo(() => threadResponses.filter(row => row.streaming && !row.job
+    && row.transport !== 'command-console-queue' && conversationTargetIds.has(row.agentId)), [threadResponses, conversationTargetIds])
   const chatBusyAgents = useMemo(
-    () => busyAgents.filter((agent) => conversationTargetIds.has(agent.id)),
-    [busyAgents, conversationTargetIds],
+    () => armedTargets.filter(agent => liveChatRows.some(row => row.agentId === agent.id)),
+    [armedTargets, liveChatRows],
   )
   const activeRuntimeRuns = useMemo(
     () => (runtimeSummaryStatus?.activeRuns || [])
@@ -1547,15 +1549,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     [runtimeSummaryStatus],
   )
   const chatActiveRuntimeRuns = useMemo(
-    () => selectTargetAgentRuns(activeRuntimeRuns, conversationTargetIds),
-    [activeRuntimeRuns, conversationTargetIds],
-  )
-  const busyTargetIds = useMemo(
-    () => new Set([
-      ...busyAgentIds,
-      ...activeRuntimeRuns.map((run) => run.agentId).filter((id): id is string => Boolean(id)),
-    ]),
-    [activeRuntimeRuns, busyAgentIds],
+    () => selectTargetAgentRuns(activeRuntimeRuns, conversationTargetIds)
+      .filter(run => liveChatRows.some(row => row.gatewayRunId === run.id)),
+    [activeRuntimeRuns, conversationTargetIds, liveChatRows],
   )
   const gatewayStartupRun = useMemo(
     () => activeRuntimeRuns.find(isInternalGatewayStartupRun),
@@ -1565,7 +1561,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     () => activeRuntimeRuns.filter((run) => !run.agentId && !isInternalGatewayStartupRun(run)),
     [activeRuntimeRuns],
   )
-  const { queuedResponsesByAgent, queuedResponseCount, activeResponseByAgent } = useMemo(() => indexResponseActivity(responses), [responses])
+  const { queuedResponsesByAgent, queuedResponseCount, activeResponseByAgent } = useMemo(() => indexResponseActivity(threadResponses), [threadResponses])
   const laneDiagnosticsByAgent = useMemo(() => {
     const diagnostics = new Map<string, {
       severity: 'quiet' | 'stalled'
@@ -1740,24 +1736,17 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     ? selectedTargets[0]
     : armedTargets.length === 1 ? armedTargets[0] : null
   const targetCount = armedTargets.length
-  const runnableArmedTargets = useMemo(
-    () => armedTargets.filter((agent) => !busyTargetIds.has(agent.id)),
-    [armedTargets, busyTargetIds],
-  )
-  const allTargetsBusy = armedTargets.length > 0 && runnableArmedTargets.length === 0
   const hardBlockedSendReason = useMemo(() => {
     return targetCount === 0
       ? 'Choose an agent to start chatting.'
       : ''
   }, [targetCount])
-  const queuedSendReason = useMemo(() => {
-    if (hardBlockedSendReason || !allTargetsBusy) return ''
-    if (armedTargets.length === 1) return agentBusyMessage(armedTargets[0])
-    return 'All selected agents are busy. Send to queue a follow-up.'
-  }, [allTargetsBusy, armedTargets, hardBlockedSendReason])
+  const steeringHint = chatBusyAgents.length
+    ? 'Steer ' + chatBusyAgents.map(agent => agent.name).join(', ') + '…'
+    : ''
   const voiceBusy = voicePhase !== 'idle'
   const canSend = Boolean(prompt.trim() || uploadedAttachments.length) && !isUploading && !voiceBusy && !hardBlockedSendReason
-  const composerPlaceholder = hardBlockedSendReason || queuedSendReason || 'Message your agent…'
+  const composerPlaceholder = hardBlockedSendReason || steeringHint || 'Message your agent…'
   const composerModelAgent = armedTargets.length === 1 ? armedTargets[0] : null
   const modelSelectorOpen = Boolean(composerModelAgent && modelSelectorAgentId === composerModelAgent.id)
   const activeModelId = composerModelAgent?.effectiveModel?.primary || composerModelAgent?.model?.primary
@@ -2222,7 +2211,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     if (!recipientIds.length) {
       throw new Error('This agent is no longer available. Your recording is saved for retry.')
     }
-    // The send action owns execution and queuing; recording can end immediately.
     const userTurnId = beginChatTurn(recipientIds, teamChoice, text)
     const reportSendError = (error: unknown) => {
       if (voiceMountedRef.current) setVoiceError(`Could not send voice message: ${error instanceof Error ? error.message : String(error)}`)
@@ -2641,8 +2629,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       return
     }
 
-    if (teamChoice) {
-      const issue = teamReadiness(armedTargets, teamChoice, useNexusStore.getState().busyAgentIds)
+    const steering = liveChatRows.length > 0 && !/^\s*\/new\b/i.test(draftPrompt)
+    if (teamChoice && !steering) {
+      const issue = teamReadiness(armedTargets, teamChoice, [])
       if (issue) { setMessageActionError(issue); return }
     }
     const attachmentFingerprint = uploadedAttachments.map((entry) => entry.id).join(',')
@@ -2677,6 +2666,15 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       if (promptRef.current !== draftPrompt) {
         setUploadError('Your message changed during upload. Review it and send when ready.')
         if (lastSendAttemptRef.current === sendFingerprint) lastSendAttemptRef.current = ''
+        return
+      }
+      if (steering) {
+        await useNexusStore.getState().steerChat(liveChatRows, buildMessage(draftPrompt, attachments), attachments, draftPrompt.trim())
+        if (activeDraftRoute.current === draftRouteKey && promptRef.current === draftPrompt) {
+          rememberPrompt(draftPrompt)
+          clearInput()
+          stickToBottomRef.current = true
+        }
         return
       }
     } catch (error) {
@@ -2828,7 +2826,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
 
   const handleStopRunning = useCallback(() => {
     setMessageActionError('')
-    const localStopped = stopActiveAgentRuns(chatBusyAgents.map((agent) => agent.id))
+    const localStopped = activeThread ? stopActiveAgentRuns(chatBusyAgents.map((agent) => agent.id), activeThread) : 0
     const remoteRunIds = [...new Set(chatActiveRuntimeRuns.map((run) => run.id))]
     if (remoteRunIds.length) {
       setActiveRunActionId('__all__')
@@ -2845,9 +2843,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         .finally(() => setActiveRunActionId((current) => current === '__all__' ? '' : current))
     }
     if (localStopped === 0 && remoteRunIds.length === 0) {
-      setMessageActionError('No active runtime run is available to stop.')
+      void Promise.all(liveChatRows.map(row => cancelRecoverableAgentTurn(row.id))).then(results => {
+        if (results.some(result => !result.ok || !result.data.stopped)) setMessageActionError('Some runs were already finished or unavailable to stop.')
+        refreshRuntimeSummary()
+      })
     }
-  }, [chatActiveRuntimeRuns, chatBusyAgents, refreshRuntimeSummary, stopActiveAgentRuns])
+  }, [activeThread, chatActiveRuntimeRuns, chatBusyAgents, liveChatRows, refreshRuntimeSummary, stopActiveAgentRuns])
 
   const hidePartyTargetFromChat = (agentId: string) => {
     setChatRemovedPartyIds((current) => {
@@ -3340,7 +3341,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                   aria-live="polite"
                   aria-label={`${runningSurfaceCount} Command Console run${runningSurfaceCount === 1 ? '' : 's'} running`}
                 >
-                  {runningSurfaceCount} run{runningSurfaceCount === 1 ? '' : 's'} running
+                  {runningSurfaceCount} active {runningSurfaceCount === 1 ? 'run' : 'runs'}
                 </span>
                 <Button
                   className="dy-command-stop-run"
@@ -3359,7 +3360,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           </div>
           {!compactChat && clawTalkStreamHealth.state !== 'live' &&
             <span className="au-stream-notice" role="status" title={streamTitle}>{streamLabel[clawTalkStreamHealth.state]}</span>}
-          <div className="au-conversation-tools">{conversationTools}
+          <div className="au-conversation-tools">
           <ChatTeamControl agents={armedTargets} choice={teamChoice} getPrompt={() => promptRef.current} files={!!uploadedAttachments.length}
             partySize={partyTargetIds.length} useParty={clearSelectedAgents}
             viewTeam={(ids, missionId) => {
@@ -3369,6 +3370,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
               setCompactPanel(null)
             }}
             change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
+          {conversationTools}
           </div>
         </div>
 
@@ -3394,7 +3396,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             {gatewayStartupNotice && (
               <div className="dy-automnia-runtime-notice" data-gateway-startup-phase={gatewayStartupNotice.phase} data-runtime-notification-id="gateway-startup">
                 <div className="dy-automnia-runtime-avatar" aria-hidden="true">
-                  <img src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" draggable={false} />
+                  <img src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" draggable={false} />
                   <span />
                 </div>
                 <div className="dy-automnia-runtime-copy">
@@ -3483,7 +3485,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
               return (
                 <div key={run.id} className="dy-automnia-runtime-notice" data-active-runtime-run-id={run.id} data-runtime-notification-id={run.id}>
                   <div className="dy-automnia-runtime-avatar" aria-hidden="true">
-                    <img src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" draggable={false} />
+                    <img src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" draggable={false} />
                     <span />
                   </div>
                   <div className="dy-automnia-runtime-copy">
@@ -3551,7 +3553,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             onChange={event => setHistoryFilter(event.target.value as HistoryFilter)}>
             <option value="all">All messages</option>
             <option value="active">Running</option>
-            <option value="queued">Queued</option>
             <option value="failed">Stopped or failed</option>
             <option value="complete">Completed</option>
           </select>
@@ -3664,7 +3665,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                     alt={`Preview of ${uploadedAttachment.file.name}`}
                     loading="lazy"
                     decoding="async"
-                    className="h-24 max-h-[14dvh] max-w-[200px] rounded-xl border border-white/[0.08] object-cover shadow-lg"
+                    className="max-h-[14dvh] max-w-[min(200px,100%)] rounded-xl border border-white/[0.08] object-contain shadow-lg"
                   />
                 ) : (
                   <div
@@ -3754,9 +3755,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 }
               }}
               onFocus={() => setCompactPanel(null)}
-              placeholder={compactChat && chatSettingsAgent && !queuedSendReason ? `Message ${chatSettingsAgent.name}…` : composerPlaceholder}
+              placeholder={compactChat && chatSettingsAgent && !steeringHint ? `Message ${chatSettingsAgent.name}…` : composerPlaceholder}
               rows={1}
-              data-run-status={hardBlockedSendReason ? 'blocked' : queuedSendReason ? 'queued' : chatBusyAgents.length ? 'active' : 'idle'}
+              data-run-status={hardBlockedSendReason ? 'blocked' : steeringHint ? 'steering' : 'idle'}
               className="dy-command-textarea w-full resize-none outline-none"
             />
           </div>
@@ -3764,7 +3765,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           <div className="dy-command-composer__toolbar">
             <div className="dy-command-composer__tools">
               <IconButton aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={16} weight="bold" />} />
-              <ProjectFolderControl compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
+              <ProjectFolderControl key={JSON.stringify(selectedAgentIds.length ? selectedAgentIds : [partyTargetIds])} compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
               <input
                 ref={fileInputRef}
                 type="file"
@@ -3810,7 +3811,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                   )}
                 </span>
               )}
-              {modelActions}
               <IconButton
                 aria-label={micLabel}
                 disabled={voicePhase === 'requesting' || (voicePhase === 'idle' && isUploading)}
@@ -3851,11 +3851,11 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                   <WaveformIcon size={21} weight="bold" aria-hidden="true" />
                 </button>
               ) : <IconButton
-                aria-label="Send message"
+                aria-label={steeringHint ? 'Steer active conversation' : 'Send message'}
                 disabled={!canSend}
                 onClick={() => void handleSend()}
                 className="dy-command-send flex h-10 w-10 shrink-0 items-center justify-center"
-                title={voiceBusy ? 'Finish voice input before sending' : isUploading ? 'Uploading attachment' : hardBlockedSendReason || queuedSendReason || 'Send (Enter)'}
+                title={voiceBusy ? 'Finish voice input before sending' : isUploading ? 'Uploading attachment' : hardBlockedSendReason || steeringHint || 'Send (Enter)'}
                 icon={isUploading ? (
                   <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
                     <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeDasharray="31.4 31.4" strokeLinecap="round" />
@@ -3864,6 +3864,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                   compactChat ? <ArrowUpIcon size={19} weight="bold" aria-hidden="true" /> : <PaperPlaneRightIcon className="dy-phosphor h-4 w-4" weight="bold" aria-hidden="true" />
                 )}
               />}
+              {modelActions}
             </div>
           </div>
         </div>
@@ -3885,7 +3886,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         <Button variant="quiet" disabled={resetting} onClick={() => setConfirmReset(false)}>Cancel</Button>
         <Button variant="danger" loading={resetting} onClick={() => void clearConversation()}>{resetting ? 'Clearing…' : 'Clear all conversations'}</Button>
       </>}>
-      <p>Running tasks will stop. Queued follow-ups and recent prompts will be removed.</p>
+      <p>Running tasks will stop and recent prompts will be removed.</p>
     </Dialog>}
     {modelSelectorOpen && composerModelAgent && modelSelectorAnchorRef.current && <ChatModelMenu
       id={modelSelectorId}

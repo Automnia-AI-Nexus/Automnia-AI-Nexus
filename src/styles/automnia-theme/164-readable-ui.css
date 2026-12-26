@@ -104,7 +104,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
   line-height: 1.4;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(.dy-plugin-row-action, .dy-plugin-card-detail-actions button, .dy-plugin-search-button, .dy-plugin-filter-button, .dy-plugin-pin-toggle, .dy-plugins-update-all) {
+html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(.dy-plugin-row-action, .dy-plugin-card-detail-actions button, .dy-plugin-search-button, .dy-plugin-filter-button, .dy-plugin-pin-toggle) {
   min-height: 30px;
   padding-inline: 9px;
   font-size: var(--dui-readable-control) !important;
@@ -303,4 +303,3 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg .dy-command-message-meta .dy-comma
   font-size: 10px !important;
   line-height: 1.1 !important;
 }
-

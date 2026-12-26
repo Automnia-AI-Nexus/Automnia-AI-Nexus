@@ -2,7 +2,7 @@ import { chatThreadId } from './chatThreads'
 import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAgent, buildParallelLanePrompt, shouldUseAdHocCoordinationForPrompt } from './teamCoordinationPrompts'
 import { commandResult, teamStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
-import { selectAgentForPrompt } from './agentChatAdmission'
+import { createTurnRegistry, selectAgentForPrompt } from './agentChatAdmission'
 import { readConsolePreferences } from '../components/settings/workspaceSettings'
 import { createTextEventBatcher } from './textEventBatcher'
 import { completedStreamText, invalidStreamFinal, isValidStreamFinal, streamFailureText } from './agentStreamText'
@@ -25,6 +25,7 @@ import {
 } from './agentTurnProjection'
 import {
   cancelRecoverableAgentTurn,
+  steerAgentTurn,
   clearAgentTurnSessions,
   preflightAgentRuntime as requestAgentRuntimePreflight,
   prewarmAgentTurn,
@@ -164,7 +165,6 @@ const FAST_TIMEOUT_SECONDS = 2 * 60 * 60
 const MISSION_DEFAULT_TIMEOUT_SECONDS = 2 * 60 * 60
 const WORKING_STATUS_INTERVAL_MS = 60 * 1000
 const locallyObservedResponseIds = new Set<string>()
-const localResponseAgents = new Map<string, string>()
 const seenClawTalkConsoleEventIds = new Set<string>()
 const TEAMMATE_MEMORY_REPLY_LIMIT = 10
 const TEAMMATE_MEMORY_LINE_MAX = 180
@@ -615,7 +615,8 @@ interface NexusState extends NexusAgentConfigState, NexusMissionState, NexusUiSt
   sendPromptToAgent: (agentId: string, prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string, onAdmitted?: () => void, admissionSignal?: AbortSignal) => Promise<void>
   sendPromptToSelectedAgents: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, displayPrompt?: string) => Promise<void>
   sendPromptToActiveParty: (prompt: string, attachments?: AgentTurnAttachment[], userTurnId?: string, targetAgentIds?: string[], displayPrompt?: string) => Promise<void>
-  stopActiveAgentRuns: (agentIds?: string[]) => number
+  steerChat: (rows: AgentResponse[], message: string, attachments?: AgentTurnAttachment[], display?: string) => Promise<void>
+  stopActiveAgentRuns: (agentIds?: string[], threadId?: string) => number
   cancelQueuedCommandConsoleFollowup: (responseId: string) => boolean
   editQueuedCommandConsoleFollowup: (responseId: string, prompt: string) => boolean
   queuedCommandConsolePrompt: (responseId: string) => string | null
@@ -948,8 +949,7 @@ let coordinationBus: CoordinationBus | null = null
 const continuousTimers = new Map<string, ReturnType<typeof setInterval>>()
 const agentWorkingTimers = new Map<string, ReturnType<typeof setInterval>>()
 const lastAgentTurnStartedAt = new Map<string, number>()
-const activeAgentTurnControllers = new Map<string, Set<AbortController>>()
-const operatorCancelledAgentTurns = new Set<string>()
+const turns = createTurnRegistry(cancelRecoverableAgentTurn)
 let commandConsoleSessionGeneration = 0
 let cycleToCommanderFn: (() => void) | null = null
 let dispatchNextWorkerCycleFn: (() => void) | null = null
@@ -968,45 +968,6 @@ function clearMissionBackendPollTimer() {
   missionProjectionFence.invalidate()
   if (missionBackendPollTimer) clearInterval(missionBackendPollTimer)
   missionBackendPollTimer = null
-}
-
-function trackActiveAgentTurnController(agentId: string, controller: AbortController): () => void {
-  const normalized = agentId.trim()
-  if (!normalized) return () => {}
-  let controllers = activeAgentTurnControllers.get(normalized)
-  if (!controllers) {
-    controllers = new Set()
-    activeAgentTurnControllers.set(normalized, controllers)
-  }
-  controllers.add(controller)
-  const cleanup = () => {
-    const active = activeAgentTurnControllers.get(normalized)
-    active?.delete(controller)
-    if (active && active.size === 0) activeAgentTurnControllers.delete(normalized)
-  }
-  controller.signal.addEventListener('abort', cleanup, { once: true })
-  return () => {
-    controller.signal.removeEventListener('abort', cleanup)
-    cleanup()
-  }
-}
-
-function abortActiveAgentTurns(agentIds: string[]): number {
-  let stopped = 0
-  for (const agentId of [...new Set(agentIds.map((id) => id.trim()).filter(Boolean))]) {
-    const controllers = activeAgentTurnControllers.get(agentId)
-    if (!controllers?.size) continue
-    operatorCancelledAgentTurns.add(agentId)
-    for (const [responseId, owner] of localResponseAgents) {
-      if (owner === agentId) void cancelRecoverableAgentTurn(responseId)
-    }
-    for (const controller of [...controllers]) {
-      if (controller.signal.aborted) continue
-      controller.abort()
-      stopped += 1
-    }
-  }
-  return stopped
 }
 
 function makeInitialState() {
@@ -1596,12 +1557,23 @@ export const useNexusStore = create<NexusState>()(
       }
 
       /* ---- agent prompt runner ---- */
-      const runningTeams = new Set<{ ids: string[]; stopped: boolean }>()
+      const runningTeams = new Set<{ ids: string[]; stopped: boolean; threadId?: string }>()
+      const activePrompts = new Map<string, { agentId: string; threadId?: string }>()
+      const activeReplies = (turn: string | undefined, targets: string[]) => {
+        const thread = chatThreadId(turn)
+        return thread ? get().agentResponses.filter(row => row.streaming && !row.job
+          && row.transport !== 'command-console-queue' && chatThreadId(row.userTurnId) === thread && targets.includes(row.agentId)) : []
+      }
       const runAgentPrompt = async (aid: string, prompt: string, options: PromptRunOptions = {}) => {
         const trimmed = prompt.trim(); if (!trimmed) return
         const runSessionGeneration = commandConsoleSessionGeneration
-        if (get().busyAgentIds.includes(aid)) return
+        const threadId = chatThreadId(options.userTurnId)
+        if (!threadId && get().busyAgentIds.includes(aid)) return
+        if (threadId && [...activePrompts.values()].some(run => run.agentId === aid && run.threadId === threadId)) {
+          throw new Error('This conversation is starting. Try steering again in a moment.')
+        }
         const liveResponseId = options.responseId || crypto.randomUUID()
+        activePrompts.set(liveResponseId, { agentId: aid, threadId })
         // Buffered responses and setup failures must replace the same queued
         // row as streaming responses, including its Nuance/Cursor correlation.
         const turnIdentity = { id: liveResponseId, retryableText: options.retryableText, userTurnId: options.userTurnId, sessionKey: options.sessionKey }
@@ -1649,8 +1621,6 @@ export const useNexusStore = create<NexusState>()(
           const gatewayChatMessage = options.freshSession ? `/new ${normalized.replace(/^\s*\/new\b\s*/i, '')}` : normalized
           prepared = { normalized, visiblePrompt, runPolicy, agent, trackedCoordination, composed, gatewayChatMessage }
         } catch {
-          stopWorkingStatus(aid)
-          setAgentBusy(aid, false)
           const output = 'Agent turn could not start because local runtime setup failed. Review runtime status, then retry.'
           recordResponse(turnIdentity, aid, trimmed, output, false, Date.now() - start, get().agents.find((entry) => entry.id === aid)?.model?.primary, {
             failureKind: 'unknown',
@@ -1663,6 +1633,7 @@ export const useNexusStore = create<NexusState>()(
         }
         const { normalized, visiblePrompt, runPolicy, agent, trackedCoordination, composed, gatewayChatMessage } = prepared
 
+        let gatewayRunId: string | undefined
         let liveResponseCreated = false
         let liveResponseModelId = agent?.model?.primary?.trim() || ''
         let liveSessionKey = options.sessionKey?.trim() || ''
@@ -1745,6 +1716,7 @@ export const useNexusStore = create<NexusState>()(
             )
             const next: AgentResponse = {
               ...turnIdentity,
+              gatewayRunId, steers: existing?.steers,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -1854,6 +1826,7 @@ export const useNexusStore = create<NexusState>()(
             const finalFailureKind = existing?.failureKind || failureKind
             const next: AgentResponse = {
               ...turnIdentity,
+              gatewayRunId, steers: existing?.steers,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -1948,6 +1921,7 @@ export const useNexusStore = create<NexusState>()(
               return
             }
             if (event === 'start') {
+              if (data.transport === 'gateway-chat' && typeof data.runId === 'string') gatewayRunId = data.runId
               captureStreamMeta(data)
               ensureLiveStarted('')
               const startMessage = liveTransport === 'gateway-chat' ? 'Agent session is preparing.' : 'Agent started working.'
@@ -2113,7 +2087,7 @@ export const useNexusStore = create<NexusState>()(
         }
         const postJson = async (msg: string, forceOpenClawRuntime = false): Promise<{ payload: AT; responseOk: boolean; streamed: boolean }> => {
           const controller = new AbortController()
-          const releaseController = trackActiveAgentTurnController(aid, controller)
+          const releaseController = turns.track(aid, controller, liveResponseId)
           const requestTimeoutMs = 25 * 60 * 60 * 1000
           const intentMessage = options.displayPrompt || normalized
           const sessionKey = options.sessionKey?.trim()
@@ -2162,13 +2136,12 @@ export const useNexusStore = create<NexusState>()(
           const intentMessage = options.displayPrompt || normalized
           const sessionKey = options.sessionKey?.trim()
           const controller = new AbortController()
-          const releaseController = trackActiveAgentTurnController(aid, controller)
+          const releaseController = turns.track(aid, controller, liveResponseId, true)
           const requestTimeoutMs = 25 * 60 * 60 * 1000
           const timer = window.setTimeout(() => controller.abort(), requestTimeoutMs)
           let streamProjector: ReturnType<typeof createControlStreamProjector> | null = null
           try {
             locallyObservedResponseIds.add(liveResponseId)
-            localResponseAgents.set(liveResponseId, aid)
             const projector = createControlStreamProjector()
             streamProjector = projector
             return await sendStreamingAgentTurn(
@@ -2217,7 +2190,6 @@ export const useNexusStore = create<NexusState>()(
           } finally {
             streamProjector?.dispose()
             locallyObservedResponseIds.delete(liveResponseId)
-            localResponseAgents.delete(liveResponseId)
             releaseController()
             window.clearTimeout(timer)
           }
@@ -2353,7 +2325,7 @@ export const useNexusStore = create<NexusState>()(
         } catch (e) {
           if (runSessionGeneration !== commandConsoleSessionGeneration) return { ok: false, output: 'Session closed.' }
           const message = String(e)
-          const cancelledByOperator = operatorCancelledAgentTurns.has(aid)
+          const cancelledByOperator = turns.cancelled.has(liveResponseId)
           const timedOut = !cancelledByOperator && /aborterror|operation was aborted|signal is aborted/i.test(message)
           const offline = /failed to fetch|fetch failed|network\s*error|networkerror|load failed|econnrefused|econnreset|etimedout|socket hang up|err_connection/i.test(message)
             const output = cancelledByOperator
@@ -2448,8 +2420,9 @@ export const useNexusStore = create<NexusState>()(
           console.error('Agent turn setup failed', error)
           return { ok: false, output: 'Agent turn could not start because local setup failed.' }
         } finally {
-          if (runSessionGeneration === commandConsoleSessionGeneration) {
-            operatorCancelledAgentTurns.delete(aid)
+          turns.cancelled.delete(liveResponseId)
+          activePrompts.delete(liveResponseId)
+          if (runSessionGeneration === commandConsoleSessionGeneration && ![...activePrompts.values()].some(run => run.agentId === aid)) {
             stopWorkingStatus(aid)
             setAgentBusy(aid, false)
           }
@@ -2636,10 +2609,10 @@ export const useNexusStore = create<NexusState>()(
 
       const resetCommandConsoleRuntimeState = () => {
         const busyAgents = [...get().busyAgentIds]
-        if (busyAgents.length) abortActiveAgentTurns(busyAgents)
+        if (busyAgents.length) turns.abort(busyAgents)
         for (const agentId of busyAgents) stopWorkingStatus(agentId)
-        activeAgentTurnControllers.clear()
-        operatorCancelledAgentTurns.clear()
+        turns.clear()
+        activePrompts.clear()
       }
 
       const publishClawTalkConsoleEvent = (frame: ClawTalkConsoleEvent) => {
@@ -3331,6 +3304,19 @@ export const useNexusStore = create<NexusState>()(
           }))
         },
 
+        steerChat: async (rows, message, attachments, display) => {
+          const outcomes = await Promise.allSettled(rows.map(async row => {
+            const result = await steerAgentTurn(row.id, message, attachments)
+            if (!result.ok) throw new Error(apiErrorMessage(result.error))
+            if (!result.data.accepted) throw new Error('Steering not confirmed.')
+            set(state => ({ agentResponses: state.agentResponses.map(entry => entry.id !== row.id ? entry : {
+              ...entry, steers: [...(entry.steers || []), promptWithAttachmentNames(display || message, attachments)],
+            }) }))
+          }))
+          const errors = outcomes.flatMap((outcome, i) => outcome.status === 'rejected'
+            ? [(get().agents.find(a => a.id === rows[i].agentId)?.name || rows[i].agentId) + ': ' + outcome.reason.message] : [])
+          if (errors.length) throw new Error(errors.join(' '))
+        },
         sendTeamChat: async (ids, choice, prompt, attachments, userTurnId, displayPrompt, onStart) => {
           if (consoleClearPromise) await consoleClearPromise
           const state = get()
@@ -3341,10 +3327,13 @@ export const useNexusStore = create<NexusState>()(
           if (state.missionLaunchPending || (scheduled?.status === 'running' && members.some(a => scheduled.selectedAgents.includes(a.id)))) {
             throw new Error('These agents have a scheduled run. Stop it or choose another team.')
           }
-          const issue = teamReadiness(members, choice, state.busyAgentIds)
+          const threadId = chatThreadId(userTurnId)
+          const active = activeReplies(userTurnId, ids)
+          if (active.length) return get().steerChat(active, prompt, attachments, displayPrompt)
+          const issue = teamReadiness(members, choice, threadId ? [] : state.busyAgentIds)
           if (issue) throw new Error(issue)
-          const team = { ids: members.map(a => a.id), stopped: false }
-          if ([...runningTeams].some(other => other.ids.some(id => team.ids.includes(id)))) throw new Error('A team run is still using these agents.')
+          const team = { ids: members.map(a => a.id), stopped: false, threadId }
+          if ([...runningTeams].some(other => other.threadId === threadId && other.ids.some(id => team.ids.includes(id)))) throw new Error('A team run is still using these agents.')
           const generation = commandConsoleSessionGeneration
           runningTeams.add(team)
           try {
@@ -3352,7 +3341,7 @@ export const useNexusStore = create<NexusState>()(
             await runTeamChat(members, choice, prompt, async (agent, message, phase) => {
               const current = get()
               const available = current.agents.find(a => a.id === agent.id)
-              if (isRetiredAgentId(agent.id) || !available || current.busyAgentIds.includes(agent.id)
+              if (isRetiredAgentId(agent.id) || !available || (!threadId && current.busyAgentIds.includes(agent.id))
                 || (choice.mode === 'specialist' && !available.mds?.capabilities?.[choice.capability])
                 || (choice.mode === 'hierarchical' && agent.id === members[0].id && !available.mds?.capabilities?.orchestration)) {
                 throw new Error(agent.name + ' is no longer available for this handoff.')
@@ -3395,7 +3384,9 @@ export const useNexusStore = create<NexusState>()(
             forceOpenClawRuntime: true,
             contextAgentIds,
           }
-          if (state.busyAgentIds.includes(aid)) {
+          const active = activeReplies(userTurnId, [aid])
+          if (active.length) return get().steerChat(active, normalized, attachments, displayPrompt)
+          if (!chatThreadId(userTurnId) && state.busyAgentIds.includes(aid)) {
             queueCommandConsoleFollowups([agent], normalized, attachments, () => options, 'single')
             onAdmitted?.()
             return
@@ -3411,8 +3402,11 @@ export const useNexusStore = create<NexusState>()(
           const allLaneAgents = ids
             .map((id) => s.agents.find((a) => a.id === id))
             .filter((agent): agent is OpenClawAgent => Boolean(agent))
-          const laneAgents = allLaneAgents.filter((agent) => !s.busyAgentIds.includes(agent.id))
-          const queuedLaneAgents = allLaneAgents.filter((agent) => s.busyAgentIds.includes(agent.id))
+          const active = activeReplies(userTurnId, allLaneAgents.map(agent => agent.id))
+          if (active.length) return get().steerChat(active, normalized, attachments, displayPrompt)
+          const busy = chatThreadId(userTurnId) ? [] : s.busyAgentIds
+          const laneAgents = allLaneAgents.filter((agent) => !busy.includes(agent.id))
+          const queuedLaneAgents = allLaneAgents.filter((agent) => busy.includes(agent.id))
           const continuation = isContinuationPrompt(normalized)
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
           const allContextAgentIds = allLaneAgents.map((agent) => agent.id)
@@ -3490,8 +3484,11 @@ export const useNexusStore = create<NexusState>()(
           const allLaneAgents = party
             .map((id) => s.agents.find((a) => a.id === id))
             .filter((agent): agent is OpenClawAgent => Boolean(agent))
-          const laneAgents = allLaneAgents.filter((agent) => !s.busyAgentIds.includes(agent.id))
-          const queuedLaneAgents = allLaneAgents.filter((agent) => s.busyAgentIds.includes(agent.id))
+          const active = activeReplies(userTurnId, allLaneAgents.map(agent => agent.id))
+          if (active.length) return get().steerChat(active, normalized, attachments, displayPrompt)
+          const busy = chatThreadId(userTurnId) ? [] : s.busyAgentIds
+          const laneAgents = allLaneAgents.filter((agent) => !busy.includes(agent.id))
+          const queuedLaneAgents = allLaneAgents.filter((agent) => busy.includes(agent.id))
           const continuation = isContinuationPrompt(normalized)
           const explicitFreshSession = /^\s*\/new\b/i.test(normalized)
           const allContextAgentIds = allLaneAgents.map((agent) => agent.id)
@@ -3562,14 +3559,15 @@ export const useNexusStore = create<NexusState>()(
           if (useCoordination) finishAdHocCoordination(adHoc?.id || null, `Ad hoc coordination completed for ${laneAgents.length} party lanes`)
 
         },
-        stopActiveAgentRuns: (agentIds) => {
+        stopActiveAgentRuns: (agentIds, threadId) => {
           const targets = (agentIds ?? get().busyAgentIds)
             .map((id) => id.trim())
             .filter((id) => id && get().busyAgentIds.includes(id))
           for (const team of runningTeams) {
-            if (!agentIds || agentIds.some(id => team.ids.includes(id))) team.stopped = true
+            if ((!threadId || team.threadId === threadId) && (!agentIds || agentIds.some(id => team.ids.includes(id)))) team.stopped = true
           }
-          const stopped = abortActiveAgentTurns(targets)
+          const ids = threadId ? new Set([...activePrompts].filter(([, run]) => run.threadId === threadId).map(([id]) => id)) : undefined
+          const stopped = turns.abort(targets, ids)
           if (stopped > 0) {
             const uniqueTargets = [...new Set(targets)]
             const ts = new Date().toISOString()
@@ -3991,9 +3989,9 @@ export const useNexusStore = create<NexusState>()(
           cycleToCommanderFn = null
           dispatchNextWorkerCycleFn = null
           refreshLoopDelegationsFn = null
-          abortActiveAgentTurns([...activeAgentTurnControllers.keys()])
-          activeAgentTurnControllers.clear()
-          operatorCancelledAgentTurns.clear()
+          turns.abort()
+          turns.clear()
+          activePrompts.clear()
           const activeMissionId = get().activeMission?.id
           if (activeMissionId) coordinationBus?.destroySession(activeMissionId)
           set((s) => ({

@@ -978,7 +978,7 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       margin: 0 0 .5rem;
       gap: .5rem;
       & a { border: 1px solid var(--chat-divider); border-radius: .625rem }
-      & img { width: 5rem; height: 5rem; object-fit: cover }
+      & img { width: auto; height: auto; max-width: min(100%, 14rem); max-height: 12rem; object-fit: contain }
     }
     @media (hover: hover) {
       & .dy-chat-user-attachments .dy-chat-image-frame:not(:hover,:focus-within) .dy-chat-image-copy:not(:has([role=status])) {
@@ -1112,4 +1112,21 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
       & .dy-command-composer__actions { gap: .25rem !important }
     }
   }
+}
+
+.dy-chat-steer {
+  width: fit-content;
+  max-width: 92%;
+  margin: 8px 0 8px auto;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dy-chat-steer strong {
+  margin-inline-end: 6px;
+  font-size: 12px;
 }

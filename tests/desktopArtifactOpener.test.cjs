@@ -37,6 +37,12 @@ test('default opening permits documents but refuses executable files and reports
     assert.equal((await openArtifact({ path: doc, mode: 'default' }, shell)).ok, true)
     assert.equal((await openArtifact({ path: executable, mode: 'default' }, shell)).ok, false)
     assert.deepEqual(opened, [await realpath(doc)])
+    for (const name of ['Résumé.final.html', 'Résumé.htm', 'Résumé 2026.doc', 'Résumé 2026.docx']) {
+      const file = path.join(dir, name)
+      await writeFile(file, 'fixture')
+      assert.equal((await openArtifact({ path: file, mode: 'default' }, shell)).ok, true)
+      assert.equal(opened.at(-1), await realpath(file))
+    }
     assert.equal((await openArtifact({ path: doc, mode: 'default' }, { ...shell, openPath: async () => 'No app installed' })).error, 'No app installed')
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

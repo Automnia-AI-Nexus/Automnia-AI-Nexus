@@ -95,6 +95,7 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
   const [channel, setChannel] = useState('')
   const [direction, setDirection] = useState('')
   const [live, setLive] = useState(true)
+  const surface = useRef<HTMLElement>(null)
   const cutoff = useRuntimeMonitorClearCutoffMs()
   const activitySettings = useChannelActivitySettings()
   const pageSize = activitySettings.autoTrim ? activitySettings.retentionLimit : 100
@@ -128,9 +129,25 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
     : [], [activitySettings.telegramProgress, live, before, error, query, direction, page, cutoff, channel])
   const channels = useMemo(() => Array.from(new Set([channel, ...working.map(item => item.channel || 'telegram'), ...fallback.map(event => event.channel), ...events.map(event => event.channel || '')])).filter(value => value && !INTERNAL_CHANNELS.has(value)).sort(), [channel, fallback, events, working])
   const isFiltered = Boolean(channel || direction || query)
-  const returnToLive = () => { setCursors([]); setLive(true) }
+  const resume = useCallback(() => {
+    if (listRef.current) listRef.current.scrollTop = 0
+    setLive(true)
+  }, [])
+  const returnToLive = () => { setCursors([]); resume() }
+  useEffect(() => {
+    if (live || before) return
+    const outside = (event: globalThis.Event) => {
+      if (event.target instanceof Node && !surface.current?.contains(event.target)) resume()
+    }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('focusin', outside)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [live, before, resume])
   return (
-    <section className="gw-surface gw-traffic" aria-labelledby={titleId} data-channel-history>
+    <section ref={surface} onPointerLeave={event => { if (!live && !before && event.pointerType === 'mouse') resume() }} className="gw-surface gw-traffic" aria-labelledby={titleId} data-channel-history>
       <header className="gw-section-head">
         <div className="gw-section-title"><span className="gw-section-icon"><PaperPlaneTiltIcon size={17} aria-hidden="true" /></span><h3 id={titleId}>Channel traffic</h3></div>
         <span className="gw-live-state" data-live={live && !before && !error}><i aria-hidden="true" />{error ? 'Unavailable' : before ? 'History' : live ? 'Live' : 'Paused'}</span>
@@ -145,7 +162,7 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
       {working.length > 0 && <section className="gw-telegram-working" aria-label="Live agent activity">
         {working.map(item => <ChannelWorkRow key={item.run} item={item} />)}
       </section>}
-      <div ref={listRef} className="gw-event-list" aria-label="Channel message history" aria-busy={loading && !events.length} onScroll={event => { if (live && !before && event.currentTarget.scrollTop > 80) setLive(false) }}>
+      <div ref={listRef} className="gw-event-list" aria-label="Channel message history" aria-busy={loading && !events.length} onScroll={event => { if (!before && event.currentTarget.scrollTop > 80) setLive(false); else if (!before && event.currentTarget.scrollTop <= 1) setLive(true) }}>
         {events.map(event => <ChannelHistoryRow key={channelEventKey(event)} event={event} />)}
         {!events.length && !working.length && !error && <div className="gw-empty"><strong>{loading ? 'Loading messages…' : isFiltered ? 'No matching messages' : 'No messages yet'}</strong>{isFiltered && !loading && <button type="button" className="gw-text-button" onClick={() => { setSearch(''); setQuery(''); setChannel(''); setDirection(''); setCursors([]) }}>Clear filters</button>}</div>}
       </div>

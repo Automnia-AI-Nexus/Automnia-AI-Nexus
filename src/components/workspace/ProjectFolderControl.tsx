@@ -102,13 +102,15 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
   const accessLabel = chatAccess && targetAgents.length && targetAgents.every(agent => targetAccess[agent.id] && targetAccess[agent.id] === targetAccess[targetAgents[0].id])
     ? targetAccess[targetAgents[0].id] : 'Access'
   useEffect(() => {
-    if (!chatTargetId) return
+    if (!chatTargetId || isApplying) return
     const controller = new AbortController()
+    let revision = 0
     const refresh = () => {
+      const request = ++revision
       void apiRequest<{ config?: { tools?: { exec?: { security?: string; ask?: string } } } }>(
-        `/api/party/agent/${encodeURIComponent(chatTargetId)}/config`, { timeoutMs: 12_000, signal: controller.signal },
+        `/api/party/agent/${encodeURIComponent(chatTargetId)}/config`, { cache: 'no-store', timeoutMs: 12_000, signal: controller.signal },
       ).then(result => {
-        if (!result.ok || controller.signal.aborted) return
+        if (!result.ok || request !== revision || controller.signal.aborted) return
         const exec = result.data.config?.tools?.exec
         const label = exec?.security === 'full' && exec.ask === 'off' ? 'Full access' : 'Ask for approval'
         setTargetAccess(previous => previous[chatTargetId] === label ? previous : { ...previous, [chatTargetId]: label })
@@ -122,16 +124,21 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
   useEffect(() => {
     let cancelled = false
     setCurrentAccess('')
-    if (view !== 'permissions' || !singleRecipientId || isApplying) return () => { cancelled = true }
+    if (!isExpanded || view !== 'permissions' || !singleRecipientId || isApplying) return () => { cancelled = true }
     void apiRequest<{ config?: { tools?: { exec?: { security?: string; ask?: string } } } }>(
-      `/api/party/agent/${encodeURIComponent(singleRecipientId)}/config`, { timeoutMs: 12_000 },
+      `/api/party/agent/${encodeURIComponent(singleRecipientId)}/config`, { cache: 'no-store', timeoutMs: 12_000 },
     ).then((result) => {
       if (cancelled) return
       const exec = result.ok ? result.data.config?.tools?.exec : undefined
       setCurrentAccess(exec?.security === 'full' && exec.ask === 'off' ? 'Full access' : exec?.ask ? 'Ask for approval' : 'Not available')
     }).catch(() => { if (!cancelled) setCurrentAccess('Not available') })
     return () => { cancelled = true }
-  }, [view, singleRecipientId, isApplying])
+  }, [view, singleRecipientId, isApplying, isExpanded])
+  useEffect(() => {
+    if (!status || failures.length || isBusy) return
+    const timer = window.setTimeout(() => setStatus(''), 6000)
+    return () => window.clearTimeout(timer)
+  }, [status, failures.length, isBusy])
 
   const clearResult = () => {
     setStatus('')
@@ -333,6 +340,7 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
     if (!result.ok) return apiErrorMessage(result.error)
     if (!result.data.ok) return result.data.error || result.data.detail || 'Workspace update failed.'
     updateAgentMeta(agentId, { workspace: result.data.workspace || workspace })
+    window.dispatchEvent(new CustomEvent('automnia:agent-workspace-changed', { detail: { agentId } }))
     return ''
   }
 
@@ -398,6 +406,9 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
       {view === 'workspace' ? (
         <div className="dui-project-folder-control__field">
           <span className="dui-project-folder-control__label">Project folder</span>
+          {singleRecipientId && recipients[0]?.workspace && <p className="dui-project-folder-control__hint">
+            {recipients[0].name} currently uses {recipients[0].workspace}
+          </p>}
           <div className="dui-project-folder-control__path-row">
             <span className="dui-project-folder-control__path" title={projectFolder || undefined}>{projectFolder || 'No folder selected'}</span>
             <Button size="compact" disabled={isBusy} onClick={() => void pickFolder()}>
@@ -450,7 +461,7 @@ export function ProjectFolderControl({ targetAgentIds = EMPTY_TARGET_IDS, target
         )}
       </div>
       <div className="dui-project-folder-control__footer">
-        <Button variant="primary" size="compact" fullWidth loading={isApplying} disabled={!canApply || isPicking} onClick={() => void applyChanges()}>
+        <Button variant="primary" size="compact" fullWidth loading={isApplying} disabled={!canApply || isBusy} onClick={() => void applyChanges()}>
           {isApplying ? 'Applying…' : `Apply ${view === 'workspace' ? 'workspace' : 'permissions'}${recipients.length ? ` to ${recipientLabel}` : ''}`}
         </Button>
         <p className="dui-project-folder-control__status" role="status">

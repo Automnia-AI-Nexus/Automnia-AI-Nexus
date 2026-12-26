@@ -439,6 +439,8 @@ export interface AgentActivityEvent {
 }
 
 export interface AgentResponse {
+  steers?: string[]
+  gatewayRunId?: string
   retryableText?: boolean
   id: string
   job?: {

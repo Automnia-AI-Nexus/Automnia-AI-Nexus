@@ -264,7 +264,8 @@ export const AgentCalendar = memo(function AgentCalendar() {
   const focusedDate = days.find(day => dayKey(day) === highlight) ?? (days.some(day => dayKey(day) === today) ? new Date(now) : new Date(month.getFullYear(), month.getMonth(), 1))
   const defaultDate = isMonth ? focusedDate : isDay && hours > now
     ? slots.find(slot => slot.getHours() === 9) ?? slots[0] : slots.find(slot => +slot > now)
-  const scheduleDate = defaultDate && (isMonth ? dayKey(defaultDate) > today : +defaultDate > now) ? defaultDate : nextHour()
+  const highlightedDay = isMonth && !multi && highlight ? days.find(day => dayKey(day) === highlight) : undefined
+  const scheduleDate = highlightedDay ?? (defaultDate && (isMonth ? dayKey(defaultDate) > today : +defaultDate > now) ? defaultDate : nextHour())
   const cells = view === 'month' ? days : slots
   const range = useCalendarRange(cells, isMonth, selected, times => {
     setSelected(times)
@@ -380,11 +381,14 @@ export const AgentCalendar = memo(function AgentCalendar() {
           }}>
           {isMonth && !multi && <button type="button" className="dy-calendar-open-day" title={`Double-click for ${label} by hour`} aria-label={`View hours for ${label}`}
             onClick={event => {
-              if (event.detail === 0 || event.detail > 1 || (event.nativeEvent as PointerEvent).pointerType === 'touch') openDay(date)
+              if (event.detail === 0 || event.detail > 1) openDay(date)
               else setHighlight(key)
             }}
             onDoubleClick={() => openDay(date)} />}
-          <button type="button" className="dy-agent-calendar__slot" aria-label={`${multi ? 'Select' : 'Schedule on'} ${label}`} aria-pressed={multi ? marked.has(+date) : undefined} disabled={past || !agents.length} onClick={() => select(date)}>
+          <button type="button" className="dy-agent-calendar__slot" aria-label={`${multi ? 'Select' : 'Schedule on'} ${label}`} aria-pressed={multi ? marked.has(+date) : undefined} disabled={past || !agents.length} onClick={event => {
+            if (isMonth && !multi && event.detail && (event.target as Element).closest("span:first-child")) setHighlight(key)
+            else select(date)
+          }}>
             <span>{isMonth ? date.getDate() : hourLabel}</span><span aria-hidden="true">+</span>
           </button>
           {current && !isMonth && <span aria-hidden="true" className="dy-calendar-now" style={{ top: Math.min(99, (now - +date) / HOUR_MS * 100) + '%' }} />}
@@ -519,7 +523,7 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
   const [initial] = useState(() => {
     const slot = new Date(selection.date)
     if (!hoursView && !slot.getHours() && !slot.getMinutes()) slot.setHours(9)
-    if (!hoursView && selection.slots && +slot <= Date.now()) {
+    if (!hoursView && dayKey(slot) === dayKey(new Date()) && +slot <= Date.now()) {
       const upcoming = nextHour()
       if (dayKey(upcoming) === dayKey(slot)) return upcoming
       slot.setHours(23, 59)
@@ -529,7 +533,7 @@ function CalendarComposer({ jobs, selection, hoursView, filter, onClose, onSaved
       later.setSeconds(0, 0)
       return +later < +slot + HOUR_MS ? later : nextHour()
     }
-    return !selection.slots && +slot <= Date.now() ? nextHour() : slot
+    return hoursView && !selection.slots && +slot <= Date.now() ? nextHour() : slot
   })
   const [date, setDate] = useState(dayKey(initial))
   const [time, setTime] = useState(timeKey(initial))

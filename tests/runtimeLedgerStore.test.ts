@@ -28,6 +28,22 @@ async function withRuntimeLedgerStore<T>(
   }
 }
 
+test('a competing writer does not block the event loop or lose a Gateway event', async () => {
+  await withRuntimeLedgerStore('stream-contention', async store => {
+    if (!store.status().sqliteAvailable) return
+    const writer = new DatabaseSync(store.paths.sqlite)
+    try {
+      writer.exec('BEGIN IMMEDIATE')
+      const event = { id: 'during-write', timestamp: new Date().toISOString(), stream: 'channel', channel: 'telegram', direction: 'inbound', message: 'Hello' }
+      const start = performance.now()
+      const release = new Promise<void>(resolve => setTimeout(() => { writer.exec('ROLLBACK'); resolve() }, 70))
+      await Promise.all([release, store.appendGatewayEvent(event, { mirrorJsonl: false })])
+      assert.ok(performance.now() - start < 1500)
+      assert.deepEqual((await store.readGatewayChannelHistory(10)).entries.map(entry => entry.id), [event.id])
+    } finally { writer.close() }
+  })
+})
+
 test('channel history filters before paging and reads beyond a thousand diagnostics without losing repeated messages', async () => {
   await withRuntimeLedgerStore('channel-history', async store => {
     for (let index = 0; index < 135; index++) {

@@ -54,8 +54,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plug
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg [data-dui-panel="plugins"].dy-plugins-panel :is(
-  .dy-plugin-summary-chip,
-  .dy-plugins-update-all
+  .dy-plugin-summary-chip
 ) {
   min-height: 30px !important;
   padding-inline: 10px !important;

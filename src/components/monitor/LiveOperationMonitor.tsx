@@ -1,3 +1,5 @@
+import { ArtifactLink } from './ArtifactPreview'
+import { usePacedWorkStatus } from './chatTextMotion'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { AgentPerformancePanel } from './AgentPerformancePanel'
 import { CronDeleteButton } from './CronDeleteButton'
@@ -576,6 +578,11 @@ function DoctorPanel({
 
 const GATEWAY_CRON_PAGE_SIZE = 8
 
+function ScheduleTitle({ title }: { title: string }) {
+  const animated = usePacedWorkStatus(title, true)
+  return <span aria-label={title}><span aria-hidden="true">{animated.text || '\u00a0'}</span></span>
+}
+
 const CronJobCard = memo(function CronJobCard({ job, agentById, refresh, onPause, onEdit, onRun, busy, running }: {
   job: RuntimeCronJob
   agentById: Map<string, OpenClawAgent>
@@ -594,11 +601,12 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, refresh, onPause
   const timingValue = paused ? 'Paused' : timing ? formatRuntimeDateTime(timing) : running ? 'In progress' : finished ? 'Ended' : 'Awaiting scheduler'
   const title = cronMissionTitle(job)
   const status = running ? 'running' : job.status || 'active'
-  const manageable = job.source !== 'system-cron' && !finished
+  const manageable = job.source !== 'system-cron' && !job.systemOwned
+  const retry = finished || paused || Boolean(job.lastError) || status === 'failed' || status === 'error'
   return (
     <article className="gw-job" data-cron-job data-state={status}>
       <div className="gw-job__header">
-        <div className="gw-job__heading"><div><h4 title={title}>{title}</h4><p>{agentName}<span aria-hidden="true"> · </span>{formatCronSource(job.source)}</p></div></div>
+        <div className="gw-job__heading"><div><h4 title={title} aria-label={title}><ScheduleTitle title={title} /></h4><p>{agentName}<span aria-hidden="true"> · </span>{formatCronSource(job.source)}</p></div></div>
         <span className="gw-job__status" data-state={status === 'running' ? 'running' : job.lastError ? 'error' : status}>{job.lastError && status !== 'running' ? 'Needs attention' : formatCronStatus(status)}</span>
       </div>
       <div className="gw-job__timing"><span><ClockIcon size={13} aria-hidden="true" />{job.scheduleKind === 'at' ? 'One time' : formatCronCadence(job.every)}</span><span title={timing ? new Date(timing).toLocaleString() : undefined}>{timing ? finished ? 'Ended' : 'Next' : ''}<strong>{timingValue}</strong></span></div>
@@ -618,9 +626,11 @@ const CronJobCard = memo(function CronJobCard({ job, agentById, refresh, onPause
         </details>
         {manageable ? (
           <div className="gw-job__actions">
-            {!paused && <IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} />}
-            <IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} />
-            {!paused && <IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} />}
+            {!paused && !finished && <IconButton onClick={() => onRun(job)} disabled={busy || status === 'running'} aria-label={`Run ${job.name} now`} title={`Run ${job.name} now`} size="compact" variant="quiet" className="gw-job-action" icon={<PlayIcon size={14} aria-hidden="true" />} />}
+            {retry && status !== 'running' ? <button type="button" className="gw-text-button" disabled={busy}
+              aria-label={'Reschedule ' + job.name} onClick={() => onEdit(job)}>Reschedule</button> :
+            <IconButton onClick={() => onEdit(job)} disabled={busy} aria-label={`Edit schedule for ${job.name}`} title={`Edit schedule for ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PencilSimpleIcon size={14} aria-hidden="true" />} />}
+            {!paused && !finished && <IconButton onClick={() => onPause(job)} disabled={busy} aria-label={`Pause scheduled run ${job.name}`} title={`Pause ${job.name}`} size="compact" variant="quiet" className="gw-job-action" icon={<PauseIcon size={14} aria-hidden="true" />} />}
             <CronDeleteButton job={job} disabled={busy} refresh={refresh} />
           </div>
         ) : <span className="gw-readonly">{finished ? 'Finished' : 'Managed by your system'}</span>}
@@ -681,6 +691,11 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   const cronBusy = Boolean(cronCancelKey || cronEditKey || cronRunKey)
   const [actionError, setActionError] = useState('')
   const [runtimeNotice, setRuntimeNotice] = useState('')
+  useEffect(() => {
+    if (!runtimeNotice || cronBusy) return
+    const timer = window.setTimeout(() => setRuntimeNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [runtimeNotice, cronBusy])
   const localSessionNeedsReconnect = /\bauth(?:entication)?(?:\s+required)?\b|\bauth_required\b|\blocal runtime session needs to reconnect\b/i.test(error)
   const cronCancelPreview = useMemo(() => {
     return manageableCronJobs.slice(0, 3).map((job) => `${job.name} (${job.agent})`).join(', ')
@@ -920,7 +935,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
         <GatewayActivityCard activity={activity} />
         <section className="gw-surface gw-schedules" aria-labelledby="gateway-schedules-title">
           <header className="gw-section-head">
-            <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={17} aria-hidden="true" /></span><h3 id="gateway-schedules-title">Schedules</h3></div>
+            <div className="gw-section-title"><span className="gw-section-icon"><CalendarDotsIcon size={17} aria-hidden="true" /></span><h3 id="gateway-schedules-title" aria-label="Schedules"><ScheduleTitle title="Schedules" /></h3></div>
             <div className="gw-heading-actions"><button type="button" className="gw-icon-button" onClick={refreshAll} disabled={cronLoading || cronBusy} aria-label="Refresh scheduled runs" title="Refresh scheduled runs"><ArrowsClockwiseIcon size={16} className={cronLoading ? 'gw-spin' : ''} aria-hidden="true" /></button>{manageableCronJobs.length > 0 && <button type="button" className="gw-text-button" disabled={cronBusy} onClick={requestCancelAllCronJobs}>{cronCancelKey === '__all__' ? 'Pausing…' : cronListTruncated ? 'Pause loaded' : 'Pause all'}</button>}</div>
           </header>
           <div className="gw-schedules__tools"><label className="gw-search"><MagnifyingGlassIcon size={16} aria-hidden="true" /><span className="sr-only">Search scheduled runs</span><input type="search" placeholder="Find a schedule…" value={cronSearch} maxLength={200} onChange={event => { setCronSearch(event.target.value); setCronPage(0) }} /></label><select aria-label="Filter schedule source" value={cronSource} onChange={event => { setCronSource(event.target.value); setCronPage(0) }}><option value="">All sources</option><option value="control-center">Automnia</option><option value="openclaw">Automnia Gateway</option><option value="system-cron">System</option></select></div>
@@ -1035,7 +1050,7 @@ const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gat
             <div className="flex gap-3 pl-2">
               <div className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl ring-1 ${isControlCenter ? 'bg-zinc-950/60 ring-white/[0.06]' : 'ring-white/10'}`}>
                 {isControlCenter ? (
-                  <img src={AUTOMNIA_LOCKUP_SRC} alt="" className="dy-monitor-automnia-avatar h-full w-full object-cover opacity-90" />
+                  <img src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" className="dy-monitor-automnia-avatar h-full w-full object-contain" />
                 ) : portraitSrc && !portraitFailed ? (
                   <img
                     src={portraitSrc}
@@ -1071,7 +1086,7 @@ const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gat
                 )}
                 {item.files.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {item.files.map((file) => <span key={file} className="max-w-[240px] truncate rounded-md border border-amber-300/15 bg-amber-300/[0.04] px-2 py-1 font-mono text-[12px] text-amber-100">{file}</span>)}
+                    {item.files.map((file) => <span key={file} className="dy-activity-file max-w-[240px] truncate rounded-md border px-2 py-1 text-[12px]" title={file}>{agentId ? <ArtifactLink path={file} agentId={agentId}>{file}</ArtifactLink> : file}</span>)}
                   </div>
                 )}
               </div>

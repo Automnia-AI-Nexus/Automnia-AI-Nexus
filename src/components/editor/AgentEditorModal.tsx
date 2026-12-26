@@ -108,6 +108,10 @@ let modelsRequest: Promise<AvailableModel[]> | null = null
 let authProvidersCache: TimedEditorCache<AuthProviderStatus[]> | null = null
 const agentConfigCache = new Map<string, TimedEditorCache<AgentConfigPayload>>()
 if (typeof window !== 'undefined') {
+  window.addEventListener('automnia:agent-workspace-changed', event => {
+    const id = (event as CustomEvent<{ agentId: string }>).detail?.agentId
+    if (id) agentConfigCache.delete(id)
+  })
   window.addEventListener('automnia:agent-tool-access-changed', (event) => {
     const agentId = (event as CustomEvent<{ agentId?: string }>).detail?.agentId
     if (agentId) agentConfigCache.delete(agentId)

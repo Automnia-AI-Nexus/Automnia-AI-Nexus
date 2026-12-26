@@ -150,8 +150,8 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     {fullAccess && !status && !tools.length && <p role="status" className="text-xs">No tools available</p>}
     {!status && term && !devices.length && !filtered.some(group => group.tools.length) && <p role="status">No matching tools.</p>}
     {status && <p role="status" className="flex items-center flex-wrap gap-2 text-xs">{status} {!toolsLoading && <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available tools…');setRetry(v => v + 1)}}>Retry</button>}</p>}
-    {!status && !pluginGroups && <div className="text-xs">
-      <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : 'Load plugin tools'}</button>
+    {!status && <div className="text-xs">
+      <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : pluginGroups ? 'Refresh plugin tools' : 'Load plugin tools'}</button>
       {pluginError && <p role="status">{pluginError}</p>}
     </div>}
     <div className="space-y-3">
@@ -161,6 +161,15 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
           <legend className="text-xs font-semibold text-cyan-200">{group.label}</legend>
           {visible.map(tool => <ToolRow key={tool.id} className="flex items-start gap-2 rounded bg-white/[0.03] p-2 text-xs">
             {!fullAccess && <input type="checkbox" disabled={disabled || advanced || toolsLoading || Boolean(status)} checked={!advanced && selected(tool.id)} onChange={e => {
+              // A built-in catalog can be missing installed plugin tools.
+              // Preserve wildcard access and edit just this tool's exception.
+              if (allowSet.has('*') && !denySet.has('*')) {
+                const blocked = new Set(denied)
+                if (e.target.checked) blocked.delete(tool.id)
+                else blocked.add(tool.id)
+                onChange(allow, [...blocked].join(', '))
+                return
+              }
               const ids = new Set([...tools.filter(t => selected(t.id)).map(t => t.id), ...(denySet.has('*') ? [] : allowed.filter(id => id !== '*'))])
               for (const id of denied) ids.delete(id)
               if (e.target.checked) ids.add(tool.id); else ids.delete(tool.id)

@@ -1,3 +1,5 @@
+import { apiRequest } from '../../api/client'
+import { artifactReference } from '../monitor/artifactReference'
 import { validateClientShiftSchedule } from '../monitor/shiftScheduleHelpers'
 import { notificationsEnabled } from '../settings/notifications'
 import type { AgentResponse } from '../../types/nexus'
@@ -13,7 +15,8 @@ type Store = {
     agentResponses: AgentResponse[]
     sendPromptToAgent: (agent: string, prompt: string, attachments: undefined, turn: string, visible: string, admitted: () => void, signal: AbortSignal) => Promise<void>
   }
-  subscribe(listener: () => void): () => void
+  subscribe(listener: (next?: Pick<ReturnType<Store['getState']>, 'agents' | 'agentResponses'>,
+    previous?: Pick<ReturnType<Store['getState']>, 'agents' | 'agentResponses'>) => void): () => void
 }
 export type Proposal = { id: string; name: string; task: string; resolve: (approved: boolean) => void }
 export type Report = { id: string; name: string; state: string; detail?: string; result?: string }
@@ -120,13 +123,18 @@ export class WorkerTeam {
   }
 
   private chatTurn(r: AgentResponse) {
+    const key = commandConsoleSessionKey(r.agentId)
+    const suffix = r.sessionKey?.startsWith(key) ? r.sessionKey.slice(key.length) : undefined
     return this.view.followChat && (r.agentId === this.view.coordinator || this.allowed.has(r.agentId) || this.view.allWorkers)
-      && (r.sessionKey === commandConsoleSessionKey(r.agentId) || r.transport === 'command-console-queue')
+      && ((suffix !== undefined && /^(?::[a-f0-9-]{36})?(?::fresh:[a-f0-9-]{36})?$/i.test(suffix)) || r.transport === 'command-console-queue')
   }
 
   start() {
     if (this.closed || this.unsubscribe) return
-    this.unsubscribe = this.view.store.subscribe(() => this.observe())
+    this.unsubscribe = this.view.store.subscribe((next, previous) => {
+      if (next && previous && next.agents === previous.agents && next.agentResponses === previous.agentResponses) return
+      this.observe()
+    })
     this.observe()
   }
 
@@ -325,13 +333,26 @@ export class WorkerTeam {
       try {
         const args = JSON.parse(json)
         if (typeof args.target !== 'string' || Object.keys(args).length !== 1) throw new Error()
-        target = args.target.trim()
-        if (!/^(?:https?:\/\/|\/(?!\/)|[a-z]:[\\/])/i.test(target) || target.length > 4096 ||
+        target = args.target.trim().replace(/^["'‘“\x60](.+)["'’”\x60]$/u, '$1')
+        if (!target || target.length > 4096 ||
             sensitive.test(target) || unsafeText(target)) throw new Error()
         if (/^https?:/i.test(target)) {
           const url = new URL(target)
           if (url.username || url.password) throw new Error()
           target = url.href
+        } else {
+          const ref = artifactReference(target)
+          if (!ref) throw new Error()
+          target = ref.path
+          if (!/^(?:\/(?!\/)|[a-z]:[\\/])/i.test(target) || /%[a-f\d]{2}/i.test(target)) {
+            const resolved = await apiRequest<{ path: string }>('/api/files/agent-artifact/resolve', {
+              method: 'POST', body: { agentId: self.id, path: target }, timeoutMs: 8000,
+            })
+            if (!resolved.ok || !resolved.data?.path || sensitive.test(resolved.data.path) || unsafeText(resolved.data.path)) {
+              return { state: 'File not found. Check its exact path in the agent workspace.' }
+            }
+            target = resolved.data.path
+          }
         }
       } catch { return { state: 'Provide an absolute local file path or HTTP(S) URL without credentials.' } }
       if (this.checking.has(self.id)) return { state: 'Another action is pending review.' }

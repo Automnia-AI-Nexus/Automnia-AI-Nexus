@@ -228,7 +228,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-gateway-activity-entry[data-tone="erro
 
 html.dui-pro-overhaul .dy-monitor-automnia-avatar,
 html.dui-pro-overhaul.dui-cohesive-ui .dy-monitor-automnia-avatar {
-  object-position: left center;
+  object-fit: contain;
+  object-position: center;
 }
 
 html.dui-pro-overhaul .dy-gateway-activity-announcer,

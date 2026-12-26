@@ -201,3 +201,35 @@ test('empty stop selection leaves unrelated running agents alone and scoped stop
   assert.match(entry?.response || '', /Draft so far/)
   assert.equal(useNexusStore.getState().busyAgentIds.includes(id), false)
 })
+
+test('same agent runs in two chats, receives a live steer and stops independently', async t => {
+  fetchCalls.length = 0
+  const state = useNexusStore.getState()
+  const id = state.agents[0].id
+  const threads = [crypto.randomUUID(), crypto.randomUUID()]
+  t.after(() => { state.stopActiveAgentRuns([id]) })
+  const runs = []
+  for (const thread of threads) {
+    nextResponse = new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('event: start\ndata: {"transport":"gateway-chat"}\n\n'))
+      },
+    }), { headers: { 'Content-Type': 'text/event-stream' } })
+    runs.push(state.sendPromptToAgent(id, 'Work ' + thread, undefined, 'chat:' + thread + ':' + crypto.randomUUID()))
+    await new Promise(resolve => setTimeout(resolve, 30))
+  }
+  assert.equal(fetchCalls.length, 2)
+  const requests = fetchCalls.map(call => JSON.parse(String(call.init?.body)))
+  assert.deepEqual(requests.map(row => row.sessionKey), threads.map(thread => 'agent:' + id + ':control-center:console:' + thread))
+  nextResponse = Response.json({ ok: true, accepted: true })
+  await state.sendPromptToAgent(id, 'Change direction', undefined, 'chat:' + threads[0] + ':' + crypto.randomUUID())
+  assert.ok(String(fetchCalls[2]?.input).endsWith('/' + requests[0].responseId + '/steer'))
+  assert.equal(state.stopActiveAgentRuns([id], threads[0]), 1)
+  await runs[0]
+  assert.equal(fetchCalls[1].init?.signal?.aborted, false)
+  assert.ok(useNexusStore.getState().busyAgentIds.includes(id))
+  assert.deepEqual(useNexusStore.getState().agentResponses.find(row => row.id === requests[0].responseId)?.steers, ['Change direction'])
+  assert.equal(state.stopActiveAgentRuns([id], threads[1]), 1)
+  await runs[1]
+  assert.ok(!useNexusStore.getState().busyAgentIds.includes(id))
+})

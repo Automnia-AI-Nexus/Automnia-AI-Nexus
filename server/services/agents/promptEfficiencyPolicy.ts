@@ -9,7 +9,7 @@ export const AUTOMNIA_TASK_EXECUTION_POLICY = [
 ].join('\n')
 
 export const AUTOMNIA_TOOL_GUIDANCE = [
-  'Prefer direct tools. For deferred tools use tool_search, tool_describe and dispatch_action. In Code Mode use catalog.search via exec. Check the live schema and scope before diagnosing missing access.',
+  'Prefer direct tools. For deferred tools use tool_search, tool_describe and dispatch_action. In Code Mode use catalog.search via exec. Use exact tool IDs returned by the live catalog. On an unknown ID, refresh the search and check plugin setup and permissions before diagnosing missing access.',
   'Use automations for Automnia schedules. Check existing jobs including paused ones, timezone and delivery. Edit by ID, preserve unrelated fields and verify the result and next run. Bound monitoring.',
 ].join('\n')
 
@@ -19,7 +19,20 @@ export const AUTOMNIA_CONTINUATION_PROMPT_PREFIX = [
   '',
 ].join('\n')
 
-export type AgentPromptIdentity = { agentName?: string; agentRole?: string }
+const behaviorGuidance = {
+  executor: 'Implement the requested change, test it and report the result.',
+  architect: 'Map dependencies, define interfaces and check integration before handing off work.',
+  auditor: 'Reproduce faults, rank findings by impact and verify fixes against the original failure.',
+  researcher: 'Check primary sources, compare evidence and identify uncertainties before recommending action.',
+  hybrid: 'Investigate unknowns, implement the supported solution and verify it end to end.',
+}
+
+export type AgentPromptIdentity = {
+  agentName?: string
+  agentRole?: string
+  behaviorProfile?: keyof typeof behaviorGuidance
+  enabledSkills?: string[]
+}
 
 export function composeAgentRequest(agentId: string, identity: AgentPromptIdentity, message: string, progress = false) {
   const name = identity.agentName?.replace(/\s+/g, ' ').trim()
@@ -27,6 +40,9 @@ export function composeAgentRequest(agentId: string, identity: AgentPromptIdenti
   return [
     name && name !== agentId ? `You are ${name} (${agentId}).` : `You are ${agentId}.`,
     role ? `Assigned role: ${role}` : '',
+    identity.behaviorProfile ? behaviorGuidance[identity.behaviorProfile] : '',
+    identity.enabledSkills?.length ? 'Selected skill IDs (load only relevant instructions): ' +
+      JSON.stringify(identity.enabledSkills.slice(0, 24).map(id => id.slice(0, 80))) : '',
     progress ? 'Before substantial tool work and on a change of approach, briefly describe the concrete action or finding. Skip setup, usage and workspace narration unless blocked. Keep progress separate from the answer.' : '',
     '\nUser request:',
     message,
@@ -69,7 +85,7 @@ export function composeAutomniaRuntimePrompt(message: string, options: RuntimePr
     'Read applicable AGENTS.md before edits. Inspect only relevant files, respect concurrent changes and use focused tests. Preserve timestamps, IDs and measurements exactly.',
     options.compactArtifact ? 'For requested artifacts, produce a complete working result and check it against every requirement.' : '',
     `Load skills on demand from MDS paths or ${options.skillsRoot}.`,
-    options.workspace ? `For team handoffs append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
+    options.workspace ? `For team handoffs include ownership, files, verification and remaining blockers. Check prior results to avoid duplicate work. Append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
     files,
     message,
   ].filter(Boolean).join('\n')

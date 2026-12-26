@@ -141,6 +141,8 @@ export type GatewayChatRecoveryEvent = {
 }
 
 type GatewayChatRunWaiter = {
+  signal?: AbortSignal
+  admitted?: boolean
   runId: string
   agentId: string
   agentName: string
@@ -2172,6 +2174,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       }, params.timeoutMs)
       timer.unref?.()
       const waiter: GatewayChatRunWaiter = {
+        signal: params.signal,
         runId: params.runId,
         agentId: params.agentId,
         agentName: params.agentName,
@@ -2501,7 +2504,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         }
       }
       const waiter = gatewayChatRunWaiters.get(runId)
-      if (waiter) emitGatewayChatStart(waiter)
+      if (waiter) {
+        waiter.admitted = !(isLooseRecord(ack) && ack.accepted === 'uncertain')
+        emitGatewayChatStart(waiter)
+      }
     } catch (error) {
       const shapedError = params.signal?.aborted
         ? gatewayChatAbortError(redactedGatewayErrorText(error, 'gateway chat run aborted'))
@@ -2650,6 +2656,29 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   return {
+    async steerTurn(signal: AbortSignal, message: string, inputId: string, files?: unknown[]) {
+      // Bind to the original HTTP turn, including its exact Gateway generation.
+      // A renderer cannot redirect a steer by supplying another agent or session.
+      const waiter = [...gatewayChatRunWaiters.values()].find(run => run.signal === signal)
+      if (!waiter?.admitted || signal.aborted) throw new Error('No confirmed live turn')
+      const [state, attachments] = await Promise.all([
+        ensureClient(signal),
+        options.gatewayChatAttachmentsFromTurnAttachments(files, signal),
+      ])
+      if (signal.aborted || gatewayChatRunWaiters.get(waiter.runId) !== waiter || waiter.recoveryPending) {
+        throw new Error('Turn ended before steering')
+      }
+      // The desktop uses a service connection. The native chat input path
+      // supports steering without impersonating a personal Gateway profile.
+      const ack = await state.client.request('chat.send', {
+        sessionKey: waiter.sessionKey, agentId: waiter.agentId, message,
+        queueMode: 'steer', idempotencyKey: inputId,
+        ...(attachments.length ? { attachments } : {}),
+      }, { timeoutMs: 15_000, signal })
+      if (!isLooseRecord(ack) || !(ack.accepted === true || ['started', 'accepted', 'steered', 'in_flight'].includes(String(ack.status)))) {
+        throw new Error('No steering acknowledgement')
+      }
+    },
     async waitForAgentRunsToFinish(agentId: string, timeoutMs = 2 * 60 * 60 * 1000) {
       const startedAt = Date.now()
       const deadline = startedAt + Math.max(0, timeoutMs)

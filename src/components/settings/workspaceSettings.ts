@@ -150,6 +150,7 @@ export function saveRegistryPreferences(preferences: RegistryPreferences): void 
     rarityColorsEnabled: Boolean(preferences.rarityColorsEnabled),
     pinnedAgentIds: normalizePinnedAgentIds(preferences.pinnedAgentIds),
   }
+  applyRegistryCardTheme(normalized)
   savePreferenceEntries([[REGISTRY_PREFS_KEY, JSON.stringify({ ...normalized, overlayPresetVersion: REGISTRY_PREFS_VERSION })]])
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<RegistryPreferences>(REGISTRY_PREFS_CHANGED_EVENT, { detail: normalized }))
 }

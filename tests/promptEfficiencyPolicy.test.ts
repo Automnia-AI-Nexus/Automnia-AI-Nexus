@@ -10,6 +10,20 @@ import {
   composeAgentRequest,
 } from '../server/services/agents/promptEfficiencyPolicy'
 
+test('behavior and skill selections inform the next request and retain the assigned role', () => {
+  const responses = new Set(['executor', 'auditor', 'architect', 'researcher', 'hybrid'].map(behaviorProfile => {
+    const prompt = composeAgentRequest('a', {
+      agentRole: 'Editor', behaviorProfile: behaviorProfile as 'executor' | 'auditor' | 'architect' | 'researcher' | 'hybrid',
+      enabledSkills: ['reporting'],
+    }, 'Review this')
+    assert.match(prompt, /Assigned role: Editor/)
+    assert.match(prompt, /reporting/)
+    assert.ok(prompt.endsWith('Review this'))
+    return prompt
+  }))
+  assert.equal(responses.size, 5)
+})
+
 test('continuation prompts preserve the runtime contract with a small stable prefix', () => {
   const message = 'Run the read-only verification tool and report the observed timestamp.'
   const prompt = composeAutomniaContinuationPrompt(message)

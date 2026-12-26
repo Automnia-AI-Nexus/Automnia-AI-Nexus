@@ -484,7 +484,7 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       if (wantsFreshSession && previousSessionId) options.deleteProviderConversationHistory(previousSessionId)
       options.agentTurnSessions.set(sessionScope, sessionId)
       const agentName = context.agentName || (await options.getPartyMembers().catch(() => [])).find(member => member.id === input.agent)?.name
-      const enforcedMessage = composeAgentRequest(input.agent, { agentName, agentRole: context.agentRole }, effectiveMessage)
+      const enforcedMessage = composeAgentRequest(input.agent, { ...context, agentName }, effectiveMessage)
       const composedPrompt = options.composeDirectProviderPrompt(input.agent, enforcedMessage, context.executionWorkspace)
       let requestMessages = options.providerConversationMessagesForRequest(sessionId, provider, modelId, composedPrompt)
       if (requestMessages.some((message) => message.content.includes(CONVERSATION_TRUNCATION_MARKER))) {

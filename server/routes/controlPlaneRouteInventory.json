@@ -94,6 +94,7 @@
   "POST /api/openclaw/agent-preferences",
   "POST /api/openclaw/agent-preflight",
   "POST /api/openclaw/agent-turn",
+  "POST /api/openclaw/agent-turn/:responseId/steer",
   "POST /api/openclaw/agent-turn/sessions/clear",
   "POST /api/openclaw/agent-turn/stream",
   "POST /api/openclaw/chat-title",

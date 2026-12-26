@@ -135,24 +135,6 @@ html.dui-pro-overhaul [data-dui-panel="plugins"] .dy-plugin-summary-chip[data-to
   color: #849494 !important;
 }
 
-html.dui-pro-overhaul [data-dui-panel="plugins"] .dy-plugins-update-all {
-  min-height: 31px !important;
-  padding: 0 13px !important;
-  border: 1px solid rgba(98, 217, 208, .30) !important;
-  border-radius: 10px !important;
-  background: rgba(98, 217, 208, .10) !important;
-  color: #c8fff7 !important;
-  font-size: 9px !important;
-  font-weight: 760 !important;
-  letter-spacing: .06em !important;
-  text-transform: uppercase !important;
-}
-
-html.dui-pro-overhaul [data-dui-panel="plugins"] .dy-plugins-update-all:hover:not(:disabled) {
-  border-color: rgba(98, 217, 208, .55) !important;
-  background: rgba(98, 217, 208, .16) !important;
-}
-
 html.dui-pro-overhaul [data-dui-panel="plugins"] .dy-plugins-overview {
   display: grid !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;

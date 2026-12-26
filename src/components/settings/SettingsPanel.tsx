@@ -363,6 +363,11 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const [targetScope, setTargetScope] = useState<RuntimeTargetScope>(() => activePartyIds.length ? 'party' : 'selection')
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation>(null)
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string }>({ tone: 'neutral', text: '' })
+  useEffect(() => {
+    if (!notice.text || notice.tone === 'warning' || notice.tone === 'error' || notice.text.endsWith('…')) return
+    const timer = window.setTimeout(() => setNotice({ tone: 'neutral', text: '' }), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const [accountRefreshBusy, setAccountRefreshBusy] = useState(false)
   const [accountRefreshError, setAccountRefreshError] = useState('')
   const [checkoutBusy, setCheckoutBusy] = useState(false)

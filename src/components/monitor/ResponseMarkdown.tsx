@@ -22,7 +22,7 @@ function inline(text: string, depth = 0): ReactNode {
     if (match[1]) {
       const path = displayArtifactPath(match[1])
       const code = <code key={match.index} className="dy-reply-inline-code rounded border border-white/10 px-1 font-mono text-[0.92em]">{path}</code>
-      parts.push(looksLikeFilePath(path) ? <span key={match.index}><ArtifactLink path={path}>{code}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage key={match[1]} path={path} alt={path} />}</span> : code)
+      parts.push(looksLikeFilePath(path) ? <span key={match.index}><ArtifactLink path={path}>{path}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage linked key={match[1]} path={path} alt={path} />}</span> : code)
     }
     else if (match[2]) parts.push(<strong key={match.index} className="font-semibold text-slate-100">{inline(match[2], depth + 1)}</strong>)
     else if (match[4] !== undefined) {
@@ -36,13 +36,13 @@ function inline(text: string, depth = 0): ReactNode {
         const audio = /^https:/i.test(href) && /\.(?:mp3|wav|ogg|m4a|flac)(?:[?#]|$)/i.test(href)
         const video = /^https:/i.test(href) && /\.(?:mp4|webm)(?:[?#]|$)/i.test(href)
         parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{label}</a>
-          {isImage && <InlineArtifactImage key={href} path={href} alt={label} />}
+          {isImage && <InlineArtifactImage linked key={href} path={href} alt={label} />}
           {audio && <audio className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls preload="none" aria-label={label} />}
           {video && <video className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls playsInline preload="none" aria-label={label} />}
         </span>)
       }
       else if (artifactReference(target)) {
-        parts.push(<span key={match.index}><ArtifactLink path={target}>{label}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage key={target} path={target} alt={label} />}</span>)
+        parts.push(<span key={match.index}><ArtifactLink path={target}>{label}</ArtifactLink>{isImagePath(target) && <InlineArtifactImage linked key={target} path={target} alt={label} />}</span>)
       }
       else parts.push(match[0])
     } else if (match[6]) {
@@ -58,7 +58,7 @@ function inline(text: string, depth = 0): ReactNode {
       const urlText = raw.slice(0, end)
       const href = safeMarkdownUrl(urlText)
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
-    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{displayArtifactPath(match[7])}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage key={match[7]} path={match[7]} alt={match[7]} />}</span>)
+    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{displayArtifactPath(match[7])}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage linked key={match[7]} path={match[7]} alt={match[7]} />}</span>)
     else if (match[8]) parts.push(<del key={match.index}>{inline(match[8], depth + 1)}</del>)
     else if (match[9]) parts.push(<em key={match.index}>{inline(match[9], depth + 1)}</em>)
     offset = match.index + match[0].length

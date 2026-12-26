@@ -632,17 +632,31 @@ function insertSqliteLedgerInto(
   return true
 }
 
-function insertSqliteLedger(kind: LedgerKind, value: Record<string, unknown>) {
+async function insertSqliteLedger(kind: LedgerKind, value: Record<string, unknown>) {
   const db = openDatabase()
   if (!db) return false
-  try {
-    return insertSqliteLedgerInto(db, kind, value, {
-      sourceKey: kind === 'gateway_event' ? sourceKeyForJsonlLine('gateway-events', JSON.stringify(value)) : undefined,
-    })
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    sqliteWriteWarning = `SQLite ${kind} write failed; using JSONL fallback: ${reason}`
-    return false
+  const sourceKey = kind === 'gateway_event' ? sourceKeyForJsonlLine('gateway-events', JSON.stringify(value)) : undefined
+  const deadline = performance.now() + 5000
+  for (let delay = 10; ; delay = Math.min(delay * 2, 200)) {
+    try {
+      // DatabaseSync blocks streaming during its native busy wait. Only change
+      // the timeout for this synchronous insert, never across an await.
+      db.exec('PRAGMA busy_timeout = 0')
+      try {
+        return insertSqliteLedgerInto(db, kind, value, { sourceKey })
+      } finally {
+        db.exec('PRAGMA busy_timeout = 5000')
+      }
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      if (db === database && /database (?:table )?is (?:busy|locked)/i.test(reason) && performance.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, delay))
+        if (db !== database) return false
+        continue
+      }
+      sqliteWriteWarning = "SQLite " + kind + " write failed; using JSONL fallback: " + reason
+      return false
+    }
   }
 }
 
@@ -1113,7 +1127,7 @@ async function appendLedger(kind: LedgerKind, value: Record<string, unknown>, js
   const snapshot = JSON.parse(JSON.stringify(value)) as Record<string, unknown>
   const queued = (appendQueues.get(jsonlPath) || Promise.resolve()).catch(() => undefined).then(async () => {
     await fs.mkdir(path.dirname(jsonlPath), { recursive: true })
-    const wroteSqlite = options.sqlite === false ? false : insertSqliteLedger(kind, snapshot)
+    const wroteSqlite = options.sqlite === false ? false : await insertSqliteLedger(kind, snapshot)
     if (!wroteSqlite || options.mirrorJsonl !== false) await appendJsonlLedger(jsonlPath, snapshot)
   })
   appendQueues.set(jsonlPath, queued)

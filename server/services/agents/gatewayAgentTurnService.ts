@@ -365,7 +365,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         .then((party) => party.find((member) => member.id === agent)?.name?.trim())
         .catch(() => undefined))
     const agentName = configuredAgentName || agent
-    const enforcedMessage = composeAgentRequest(agent, { agentName, agentRole: context.agentRole }, effectiveMessage, true)
+    const enforcedMessage = composeAgentRequest(agent, { ...context, agentName }, effectiveMessage, true)
     let fullGatewayMessage: string | undefined
     const getFullGatewayMessage = () => fullGatewayMessage ||= options.composeAgentDoctrinePrompt(
       agent,

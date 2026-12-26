@@ -8,6 +8,12 @@ const { AUTH_STARTUP_PROGRESS_PHASES } = require('./openclaw-startup-trace-auth-
 const { automniaCronFallbacks, automniaCronSwiftRoute } = require('./openclaw-automnia-cron-models.cjs')
 const { prepareGoogleGeminiManifest, GOOGLE_GEMINI_MODELS } = require('./google-gemini-model-catalog.cjs')
 
+// A shared plugin build can name a different workspace from the agent waiting
+// for admission. Match the build stage, never the agent id or a SQLite timeout.
+function isWorkspacePublicationTimeout(error) {
+  return error instanceof Error && /^prepared model runtime publication \(workspace plugins; agent [^\r\n]+\) timed out$/u.test(error.message)
+}
+
 function applyDecemberRuntime(dist) {
   const files = fs.readdirSync(dist)
   const edits = new Map()
@@ -85,7 +91,32 @@ function applyDecemberRuntime(dist) {
   find('refresh-', 'publishRegisteredSource(await registerSource(')
   find('plugin-state-migration-readiness-', 'readDeferredPluginMigrationsAsync(')
   find('session-restart-resume-', 'mainRestartRecovery')
-  find('agent-database-startup-', 'waitForAgentPreparation(')
+  const startup = find('agent-database-startup-', 'waitForAgentPreparation(')
+  const refusal = find('agent-database-admission-', 'function createAgentDatabaseInspectionRefusal(')
+  // Retry publication once inside the native loop, preserving cancellation,
+  // deletion checks, backoff and the original limit on total attempts.
+  const publicationRetry = 'if(!n&&!_.shouldRetry(e)||t>=_.attempts)'
+  edit(startup, publicationRetry, 'if(!n&&!_.shouldRetry(e)&&!(t===1&&(' + isWorkspacePublicationTimeout.toString() + ')(e))||t>=_.attempts)')
+  const hint = 'repairHint:!e.pending&&isAgentDatabasePreparationRetryable(e.cause)?'
+  edit(refusal, hint, 'repairHint:!e.pending&&(' + isWorkspacePublicationTimeout.toString() +
+    ')(e.cause)?`Workspace plugins took too long to load. Restart the Gateway from Monitor to retry this agent.`:' + hint.slice('repairHint:'.length))
+
+  // On Windows, hydrating a synced file can change ctime on first read.
+  // Require a stable second read through the same root checks, with matching
+  // identity, content, mode, size and mtime. Never accept a moving target.
+  const artifacts = find('plugin-setup-module-', 'function hashRuntimeArtifactFile(')
+  edit(artifacts, 'function hashRuntimeArtifactFile(e){',
+    'function hashRuntimeArtifactFile(e,previous){const input=e;')
+  edit(artifacts, '||!sameOpenedFileMetadata(n.stat,t))throw new Error(r);return{hash:e.sha256',
+    `)throw new Error(r);
+    if(previous&&(!sameFileIdentity(previous.identity,i)||previous.hash!==e.sha256||
+      previous.stat.mode!==n.stat.mode||!sameOpenedFileMetadata(previous.stat,n.stat)))throw new Error(r);
+    if(!sameOpenedFileMetadata(n.stat,t)){
+      if(previous||process.platform!=="win32"||n.stat.size!==t.size||
+        n.stat.mtimeMs!==t.mtimeMs||n.stat.mode!==t.mode)throw new Error(r);
+      return hashRuntimeArtifactFile(input,{identity:i,hash:e.sha256,stat:t});
+    }
+    return{hash:e.sha256`)
 
   const browser = find('plugin-registration-', 'createLazyBrowserTool({...createBrowserToolOptions(t)')
   const factory = 'createLazyBrowserTool({...createBrowserToolOptions(t),decisions:e.runtime.decisions},n)'

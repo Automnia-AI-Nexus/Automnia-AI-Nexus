@@ -47,7 +47,7 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     touch-action: none; user-select: none; cursor: pointer; border: none !important;
   }
   &:not([data-compact-panel="tools"]) .dy-command-composer__row {
-    display: grid !important; grid-template-columns: 2.25rem minmax(0, 1fr) 1.95rem 2.25rem 2.25rem !important;
+    display: grid !important; grid-template-columns: 2.25rem minmax(0, 1fr) 2.25rem 2.25rem 1.95rem !important;
     grid-template-rows: auto auto !important;
     align-items: center !important; gap: 0 .18rem !important;
     padding: .32rem .38rem !important; border-radius: 1.55rem !important;
@@ -57,13 +57,13 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
     & .dy-attachment-tray { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
     & .dy-command-composer__field { grid-area: 2 / 2; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; }
     & .dy-command-composer__tools > button:first-child { grid-area: 2 / 1; }
-    & .au-model-actions { grid-area: 2 / 3; }
-    & .dy-command-voice { grid-area: 2 / 4; }
+    & .au-model-actions { grid-area: 2 / 5; }
+    & .dy-command-voice { grid-area: 2 / 3; }
     & :is(.dy-command-voice, .dy-command-composer__tools > button:first-child) {
       height: 2.25rem !important; width: 2.25rem !important; padding: 0 !important;
       & svg { color: var(--text-primary) !important; width: 1.24rem !important; height: 1.24rem !important; }
     }
-    & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 5; }
+    & :is(.dy-command-send, .dy-compact-talk) { grid-area: 2 / 4; }
     & .dy-command-voice-status { grid-area: 3 / 1 / 4 / -1; justify-self: center; max-width: 100%; }
     & .dy-command-composer__actions > button:not(.dy-command-send, .dy-command-voice, .dy-compact-talk, .dy-chat-composer-hint) {
       grid-column: 1 / -1; justify-self: center; max-width: 100%;

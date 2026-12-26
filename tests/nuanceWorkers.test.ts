@@ -89,7 +89,7 @@ test('queue release is not a reply and active chat finishes without importing ol
 })
 
 test('a solo coordinator receives its own active chat without exposing other agents', async () => {
-  const { view, rows, update } = fixture([row('mira')])
+  const { view, rows, update } = fixture([row('mira', { sessionKey: 'agent:mira:control-center:console:' + crypto.randomUUID() + ':fresh:' + crypto.randomUUID() })])
   const answers: string[] = []
   const solo = new WorkerTeam({ ...view, ids: [] }, report => {
     if (report.result) answers.push(report.result)

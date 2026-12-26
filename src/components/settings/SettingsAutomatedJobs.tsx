@@ -107,8 +107,8 @@ export function SettingsAutomatedJobs() {
                     <span>{owner} · {job.source === 'control-center' ? 'Automnia schedule' : job.source === 'system-cron' ? 'System crontab' : 'Automnia Gateway schedule'}</span>
                   </div>
                   <b data-state={job.status || 'active'}>{statusLabel(job)}</b>
-                  {job.source !== 'system-cron' && !job.systemOwned && job.status !== 'completed' && job.status !== 'ended' && (
-                    <button type="button" className="dui-settings-jobs__refresh" aria-label={`Edit schedule for ${job.name}`} onClick={() => setEditing(job)}>Edit</button>
+                  {job.source !== 'system-cron' && !job.systemOwned && (
+                    <button type="button" className="dui-settings-jobs__refresh" aria-label={`Edit schedule for ${job.name}`} onClick={() => setEditing(job)}>{job.lastError || ['failed', 'error', 'paused', 'completed', 'ended'].includes(job.status || '') ? 'Reschedule' : 'Edit'}</button>
                   )}
                   <CronDeleteButton job={job} disabled={saving || !!error} refresh={refresh} />
                 </div>

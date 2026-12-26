@@ -3,6 +3,7 @@ import type { RuntimeCronJob } from '../../hooks/useRuntimeStatus'
 import { validateClientShiftSchedule, type ShiftScheduleKind } from './shiftScheduleHelpers'
 
 export type CronEditPatch = {
+  resume?: true
   name?: string
   model?: string | null
   scheduleKind?: ShiftScheduleKind

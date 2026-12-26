@@ -187,12 +187,6 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg #nexus-workspace-plugins .dy-plugi
   & .dy-plugin-search-results { max-height: min(34vh, 20rem); overflow: auto; scrollbar-width: thin; }
   & .dy-plugin-row { border-radius: .85rem !important; }
 }
-html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-plugins .dy-plugins-header-actions button.dy-plugins-update-all {
-  border-radius: 9px !important; padding: 5px 11px !important;
-  min-height: 28px !important; height: auto !important;
-  font: 550 12px/1.4 var(--font-sans, system-ui) !important;
-}
-html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-plugins .dy-plugins-update-all span { font: inherit !important; }
 html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-agents .dy-agents-workspace[data-agent-workspace="refined"] :is(.dy-agent-star, [data-agent-filter-pinned]) svg {
   background: transparent !important; border: 0 !important; box-shadow: none !important;
   filter: drop-shadow(0 1px 2px #000); width: 18px; height: 18px;

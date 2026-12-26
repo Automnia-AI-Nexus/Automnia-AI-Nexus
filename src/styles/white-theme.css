@@ -170,8 +170,15 @@
       & .dui-settings-status i { background: currentColor !important; }
 
       & .agent-card-shell:not([data-agent-display-mode=list]) .agent-card-body {
-        background: linear-gradient(transparent, var(--registry-fill) 1.65rem) !important;
+        background: var(--registry-fill) !important;
+        margin-top: 0 !important;
+        &::before, &::after { display: none !important; }
       }
+      & .agent-card-shell :is(.agent-card-media-wrap, .agent-card-media, .agent-card-portrait-img) {
+        mask-image: none !important;
+        opacity: 1 !important;
+      }
+      & .agent-card-media::after, & .agent-card-media::before, & .agent-card-portrait-shade { display: none !important; }
       & .agent-card-body, & .agent-card-body :is(button,h3,p,span,strong) { text-shadow: none !important; }
       & .agent-card-name { color: var(--text-primary) !important; }
       & .agent-card-action-primary { color: color-mix(in srgb, var(--agent-card-rarity) 39%, var(--text-primary)) !important; }
@@ -237,7 +244,12 @@
         & .agent-card-emblem { filter: none !important; opacity: 1 !important; }
         & .registry-work { --signal: var(--accent-primary); background: rgb(255 255 255 / 95%) !important; }
         & .registry-work-action { color: var(--text-secondary) !important; }
-        & .dy-agent-star:not([aria-pressed=true]) { color: #fff !important; }
+        & .agent-card-media:not(.agent-card-media--empty) .dy-agent-star:not([aria-pressed=true]) { color: #fff !important; }
+        & .agent-card-media--empty .dy-agent-star {
+          & svg { color: #52595e !important; filter: none !important; opacity: 1 !important; }
+          & svg path { color: inherit !important; stroke: currentColor !important; }
+          &:is(:hover,[aria-pressed=true]) svg { color: #915b00 !important; }
+        }
       }
       & .dy-monitor-tab-list button.dui-button[data-active=true] {
         color: var(--text-primary) !important;
@@ -338,6 +350,70 @@
         text-underline-offset: .16em;
         &:is(:hover, :focus-visible) { text-decoration-color: currentColor !important; }
       }
+      & .dy-status-chip {
+        --status-ink: var(--text-muted);
+        &[data-indicator=agents] { --status-ink: #165da9; }
+        &[data-indicator=party] { --status-ink: #7342ad; }
+        &[data-indicator=results][data-state=active] { --status-ink: #006780; }
+        &[data-indicator=gateway][data-state=online], &[data-indicator=running][data-state=active] { --status-ink: #076343; }
+        &[data-indicator=cron]:is([data-state=active],[data-state=busy]) { --status-ink: #935000; }
+        &[data-indicator=gateway][data-state=offline] { --status-ink: #ac2929; }
+        & .dy-status-label { color: var(--text-secondary) !important; }
+        & .dy-status-value { color: var(--status-ink) !important; }
+        & .dy-status-value::before { background: currentColor !important; opacity: 1 !important; }
+      }
+      & .dy-gateway-activity-entry {
+        background: var(--surface-1) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-soft) !important;
+        &:hover { background: #edf3f2 !important; }
+        & :is(p, .dy-gateway-activity-model, .dy-gateway-activity-message, .font-mono) {
+          color: var(--text-secondary) !important;
+          opacity: 1 !important;
+        }
+        & .dy-gateway-activity-announcer { color: #006655 !important; }
+        & :is(.dy-activity-file, .dy-gateway-activity-meta > span) {
+          color: #175778 !important;
+          background: #e2eff5 !important;
+          border-color: #c0d7e3 !important;
+          opacity: 1 !important;
+        }
+        & [data-stream=stderr] { color: #992838 !important; background: #ffebee !important; border-color: #f2c6cd !important; }
+      }
+      & .dy-automnia-runtime-avatar, & .dy-gateway-activity-entry div:has(> .dy-monitor-automnia-avatar) {
+        background: #dcf5ee !important;
+        box-shadow: none !important;
+      }
+      & .dy-chat-user-bubble[data-editing=true] {
+        background: var(--surface-field) !important;
+        border-color: var(--border-default) !important;
+      }
+      & textarea.dy-chat-user-editor, & .dy-chat-user-actions[data-editing=true] .dy-chat-user-action {
+        color: var(--text-primary) !important;
+        -webkit-text-fill-color: currentColor !important;
+        caret-color: var(--accent-primary);
+        background: transparent !important;
+      }
+      & .dy-chat-user-actions[data-editing=true] button.is-primary:enabled { color: var(--accent-primary) !important; }
+      & .dy-chat-user-actions[data-editing=true] button:enabled:hover { background: var(--surface-hover) !important; }
+      & .dy-command-targets button.au-recipient-empty {
+        background: transparent !important;
+        color: var(--text-primary) !important;
+        border: none !important;
+        box-shadow: none !important;
+        &:is(:hover,:focus-visible,[aria-expanded=true]) { background: var(--surface-hover) !important; }
+      }
+      & .dui-project-folder-control__panel.is-floating[role=dialog] {
+        background: var(--surface-0) !important;
+        border-color: var(--border-default) !important;
+        &, & .dui-project-folder-control__head h2 { color: var(--text-primary) !important; }
+      }
+      & .dui-project-folder-control__compact-trigger[data-access=full] svg { color: #865207 !important; }
+      & .dui-project-folder-control__panel :is(label, p, select, .dui-project-folder-control__path) {
+        color: var(--text-secondary) !important;
+      }
+      & :is(.gw-job__status[data-state=error], .gw-job__error, .gw-field-hint[role=alert]) { color: #a32a35 !important; }
+      & .gw-live-state[data-live=false] { color: var(--text-muted) !important; }
       & button.dy-artifact-link {
         display: inline !important;
         padding: 0 !important;

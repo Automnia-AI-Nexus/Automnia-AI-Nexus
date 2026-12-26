@@ -59,7 +59,9 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
   const [discarding, setDiscarding] = useState(false)
   const submitLock = useRef(false)
   const schedule = drafts[kind]
+  const canResume = job.status === 'paused' || job.status === 'ended' || job.status === 'completed' || Boolean(job.lastError)
   const result = useMemo(() => buildCronEditPatch(job, { name, kind, schedule, timezone, message, model }), [job, name, kind, schedule, timezone, message, model])
+  const rescheduling = canResume && result.patch.scheduleKind === 'at'
   const changed = result.error
     ? name.trim() !== job.name.trim() || kind !== editableCronKind(job) || schedule.trim() !== initialSchedule ||
       (kind === 'cron' && timezone.trim() !== (job.timezone || '')) || message.trim() !== job.message.trim() || model !== (job.model || '')
@@ -80,6 +82,7 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
     if (validated.error || !Object.keys(validated.patch).length || submitLock.current || saving) return
     submitLock.current = true
     setError('')
+    if (canResume && validated.patch.scheduleKind === 'at') validated.patch.resume = true
     try { await onSave(job, validated.patch) } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : String(saveError))
     } finally { submitLock.current = false }
@@ -108,7 +111,7 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
         {changed && <span className="gw-editor-save-hint">Unsaved changes</span>}
         <Button size="compact" disabled={saving} onClick={requestClose}>Cancel</Button>
         <Button type="submit" form={formId} variant="primary" size="compact" loading={saving} disabled={!changed || Boolean(result.error)}>
-          {saving ? 'Saving…' : 'Save changes'}
+          {saving ? 'Saving…' : rescheduling ? 'Reschedule and enable' : 'Save changes'}
         </Button>
       </>}
     >
@@ -158,6 +161,9 @@ export function CronJobEditDialog({ job, agentById, saving, onClose, onSave }: {
           <small id={formId + '-schedule-help'} className="gw-editor-note"><ClockIcon size={15} aria-hidden="true"/>{hint}</small>
           {job.endsAt && job.source === 'control-center' && <small className="gw-editor-note">Shift ends {new Date(job.endsAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</small>}
         </fieldset>
+        {canResume && <p className="gw-editor-note">{rescheduling
+          ? 'Saving enables this job for one run at the selected time and replaces its previous schedule.'
+          : 'Choose Once and a future date to reschedule and enable this job.'}</p>}
         {job.lastError && <details className="gw-last-error"><summary>Last run issue</summary><pre>{job.lastError}</pre></details>}
         {(error || result.error) && <p className="gw-field-hint" role={error || submitted ? 'alert' : 'status'}>{error || result.error}</p>}
       </form>

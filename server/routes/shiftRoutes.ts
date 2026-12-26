@@ -931,6 +931,7 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
   app.post('/api/shifts/update', async (req, res) => {
     const schema = z.object({
+      resume: z.literal(true).optional(),
       shiftId: z.string().min(1),
       name: z.string().min(1).max(80).optional(),
       scheduleKind: z.enum(['every', 'cron', 'at']).optional(),
@@ -960,6 +961,13 @@ export function registerShiftRoutes(app: Express, options: ShiftRoutesOptions) {
 
     const args = ['cron', 'edit', cronId]
     const updatePatch: CronJobEdit = {}
+    if (payload.resume) {
+      if (payload.scheduleKind !== 'at' || !payload.schedule || !listedJob || listedJob.status === 'running') {
+        return apiFailure(res, 400, 'invalid_payload', 'Select an existing idle job and a future date.')
+      }
+      updatePatch.resume = true
+      args.push('--enable')
+    }
 
     if (payload.model !== undefined) {
       const kind = listedJob?.payloadKind

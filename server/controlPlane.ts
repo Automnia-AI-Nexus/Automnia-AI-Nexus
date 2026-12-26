@@ -3022,6 +3022,7 @@ function saveProviderConversationTurn(
 
 function clearAgentTurnSessions(agentId?: string) {
   if (agentId) {
+    agentRunContextPending.delete(agentId)
     let sessions = 0
     let histories = 0
     for (const [scope, sessionId] of Array.from(agentTurnSessions.entries())) {
@@ -5002,7 +5003,7 @@ function isAgentBehaviorProfile(value: unknown): value is AgentBehaviorProfile {
 
 function sanitizeProfile(profile: PartialAgentProfileInput): AgentProfile {
   return {
-    skills: normalizeAgentSkillList(profile.skills, 50),
+    skills: normalizeAgentSkillList(profile.skills, 100),
     abilities: Array.isArray(profile.abilities) ? profile.abilities.filter(Boolean).slice(0, 20) : [],
     tools: Array.isArray(profile.tools) ? profile.tools.filter(Boolean).slice(0, 20) : [],
     behaviorProfile: isAgentBehaviorProfile(profile.behaviorProfile) ? profile.behaviorProfile : 'hybrid',
@@ -5225,7 +5226,7 @@ function resolveOpenClawAgentSkillFilter(local: AgentLocalConfig) {
       if (id) output.add(id)
     }
   }
-  return Array.from(output).slice(0, 100)
+  return Array.from(output).slice(0, 200)
 }
 
 function normalizeToolProfile(profile?: string) {
@@ -14190,8 +14191,18 @@ async function copyFileIfMissing(fromPath: string, toPath: string) {
 }
 
 async function copyFileOverwrite(fromPath: string, toPath: string) {
-  if (!(await fileExists(fromPath))) return false
-  await fs.mkdir(path.dirname(toPath), { recursive: true })
+  if (samePath(fromPath, toPath)) return false
+  const [source, target] = await Promise.all([
+    fs.stat(fromPath).catch(() => null),
+    fs.lstat(toPath).catch(() => null),
+  ])
+  if (!source?.isFile()) return false
+  if (target?.isSymbolicLink()) throw new Error('Cannot mirror an agent resource over a symbolic link.')
+  if (target?.isFile() && target.size === source.size && source.size <= 1024 * 1024) {
+    const [original, mirror] = await Promise.all([fs.readFile(fromPath), fs.readFile(toPath).catch(() => null)])
+    if (mirror?.equals(original)) return false
+  }
+  if (!target) await fs.mkdir(path.dirname(toPath), { recursive: true })
   await fs.copyFile(fromPath, toPath)
   return true
 }
@@ -15147,7 +15158,9 @@ function normalizeModelWithFallback(
 
 function readAgentPrimaryModelIdSync(agentId: string) {
   const normalizedAgentId = agentId.trim().toLowerCase()
-  const config = readJsonFileSyncLoose(OPENCLAW_CONFIG_PATH) as OpenClawConfigFile | null
+  const config = openclawConfigCache && Date.now() - openclawConfigCache.checkedAt < 1000
+    ? openclawConfigCache.value
+    : readJsonFileSyncLoose(OPENCLAW_CONFIG_PATH) as OpenClawConfigFile | null
   const configPrimary = agentEntriesFromLooseConfig(config)
     .find((entry) => entry.id?.trim().toLowerCase() === normalizedAgentId)
     ?.model?.primary
@@ -15258,6 +15271,7 @@ async function syncAgentDerivedFiles(agentId: string, local: AgentLocalConfig) {
       className: local.profile.className,
       level: local.profile.level,
       skills: local.profile.skills,
+      behaviorProfile: local.profile.behaviorProfile,
       stats: local.profile.stats,
     },
   }
@@ -16104,11 +16118,15 @@ type ResolvedAgentRunContext = {
   executionWorkspace: string
   agentName?: string
   agentRole?: string
+  behaviorProfile?: AgentBehaviorProfile
+  enabledSkills?: string[]
 }
 
 const agentRunContextPending = new Map<string, Promise<ResolvedAgentRunContext>>()
 
 function resolveAgentRunContext(agentId: string): Promise<ResolvedAgentRunContext> {
+  const saving = agentSettingsWrites.get(agentId)
+  if (saving) return saving.then(() => resolveAgentRunContext(agentId))
   const pending = agentRunContextPending.get(agentId)
   if (pending) return pending
 
@@ -16142,6 +16160,8 @@ async function resolveAgentRunContextUnshared(agentId: string): Promise<Resolved
     executionWorkspace: workspace,
     agentName: local?.identity?.name?.trim() || local?.agent?.displayName?.trim() || undefined,
     agentRole: local?.profile?.role?.trim() || undefined,
+    behaviorProfile: local?.profile?.behaviorProfile,
+    enabledSkills: local?.profile?.skills,
   }
 }
 
@@ -19026,6 +19046,7 @@ function generateRecruitAutoForgeMarkdown(input: { modelId: string; prompt: stri
 }
 
 export type PartyManagementRoutesContext = {
+  agentSettingsWrites?: Map<string, Promise<void>>
   CANONICAL_DOCTRINE_ONLY: typeof CANONICAL_DOCTRINE_ONLY
   RECRUIT_AUTO_MARKDOWN_DEFAULT_FILES: typeof RECRUIT_AUTO_MARKDOWN_DEFAULT_FILES
   WORKSPACE_ROOT: typeof WORKSPACE_ROOT
@@ -19107,7 +19128,9 @@ export type PartyManagementRoutesContext = {
   writeTextFileWithLockRetry: typeof writeTextFileWithLockRetry
 }
 
+const agentSettingsWrites = new Map<string, Promise<void>>()
 const partyManagementRoutesContext: PartyManagementRoutesContext = {
+  agentSettingsWrites,
   CANONICAL_DOCTRINE_ONLY,
   RECRUIT_AUTO_MARKDOWN_DEFAULT_FILES,
   WORKSPACE_ROOT,
@@ -19544,6 +19567,7 @@ const synchronizeBillingRouteWithGateway = (confirmRoute = false) => {
 }
 
 registerToolApprovalRoutes(app, {
+  agentSettingsWrites,
   hasGatewayAdminGrant: async () => gatewayHasAdminGrant((await gatewayChatService.ensureClient(AbortSignal.timeout(10_000))).lastHello),
   interruptAgent: (agentId) => gatewayChatService.interruptAgent(agentId),
   waitForAgentRunsToFinish: (agentId, timeoutMs) => gatewayChatService.waitForAgentRunsToFinish(agentId, timeoutMs),
@@ -19614,10 +19638,15 @@ registerToolApprovalRoutes(app, {
     await rememberAgentLocalConfigCache(agentLocalConfigPath(agentId), local)
     applyLocalConfigToGlobal(agentId, local, config)
     await writeOpenclawConfig(config, { allowDuringAgentTurn: true })
+    const saved = (await readOpenclawConfig()).agents?.list?.find(agent => agent.id === agentId)?.tools?.exec
+    if (saved?.security !== exec.security || saved.ask !== exec.ask) {
+      throw new Error('The saved agent command policy does not match the requested access.')
+    }
   },
 })
 
 registerAgentTurnRoutes(app, {
+  steerTurn: gatewayChatService.steerTurn,
   generateChatTitle: createChatTitleService({
     primary: async id => {
       // Read the active selection without invoking any agent repair or sync.

@@ -140,6 +140,7 @@ type FilenameResolution = {
 }
 
 type AgentTurnRoutesOptions = {
+  steerTurn?: (signal: AbortSignal, message: string, inputId: string, files?: unknown[]) => Promise<void>
   AUTH_TOKEN: string
   CONTROL_CENTER_AGENT_TURN_STREAM_SMOKE_MOCK: boolean
   ENABLE_HOST_ACTION_SHORTCUTS: boolean
@@ -237,6 +238,24 @@ type AgentTurnRoutesOptions = {
 
 export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOptions) {
   const recoverableTurns = new Map<string, AbortController>()
+  app.post('/api/openclaw/agent-turn/:responseId/steer', async (req, res) => {
+    const parsed = z.object({
+      inputId: z.string().uuid(), message: z.string().trim().min(1).max(100_000),
+      attachments: z.array(z.unknown()).max(20).optional(),
+    }).strict().safeParse(req.body)
+    if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid steering input.')
+    const controller = recoverableTurns.get(String(req.params.responseId))
+    if (!controller || controller.signal.aborted || !options.steerTurn) {
+      return apiFailure(res, 409, 'resource_conflict', 'This turn is no longer active. Send a new message.')
+    }
+    try {
+      const { message, inputId, attachments } = parsed.data
+      await options.steerTurn(controller.signal, message, inputId, attachments)
+      return apiSuccess(res, { accepted: true })
+    } catch {
+      return apiFailure(res, 409, 'resource_conflict', 'Live steering was not confirmed. Check the response before retrying.')
+    }
+  })
   app.delete('/api/openclaw/agent-turn/:responseId', (req, res) => {
     const controller = recoverableTurns.get(String(req.params.responseId))
     controller?.abort()
@@ -1010,7 +1029,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     if (explicitFreshSession && previousSessionId) providerConversationHistories.delete(previousSessionId)
     agentTurnSessions.set(sessionScope, sessionId)
     const agentName = context.agentName || (await getPartyMembers().catch(() => [])).find(member => member.id === agent)?.name
-    const enforcedMessage = composeAgentRequest(agent, { agentName, agentRole: context.agentRole }, effectiveMessage)
+    const enforcedMessage = composeAgentRequest(agent, { ...context, agentName }, effectiveMessage)
     let fullComposedPrompt: string | undefined
     const getFullComposedPrompt = () => fullComposedPrompt ||= composeAgentDoctrinePrompt(
       agent,

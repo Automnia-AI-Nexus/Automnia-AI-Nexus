@@ -10,6 +10,25 @@ import { CopyChatImage } from './CopyChatImage'
 import './artifact-preview.css'
 
 const PdfPreview = lazy(() => import('./PdfPreview'))
+function DocumentPreview({ text, name }: { text: string; name: string }) {
+  const [source, setSource] = useState(false)
+  if (/\.docx$/i.test(name)) {
+    const xml = new DOMParser().parseFromString(text, 'application/xml')
+    const rows = Array.from(xml.getElementsByTagNameNS('*', 'p'), paragraph =>
+      Array.from(paragraph.getElementsByTagNameNS('*', 't'), run => run.textContent).join(''))
+    return rows.length ? <div className="dy-document-text">{rows.join('\n')}</div> : <p>No readable Word text. Open the original on your computer.</p>
+  }
+  const html = /\.html?$/i.test(name)
+  const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+  return <>
+    {html && <button type="button" onClick={() => setSource(value => !value)}>{source ? 'Show preview' : 'Show source'}</button>}
+    {html && !source
+      ? <iframe className="dy-document-html" title={name} sandbox="" referrerPolicy="no-referrer"
+          srcDoc={'<meta http-equiv="Content-Security-Policy" content="' + policy + '">' + text} />
+      : <pre className="dy-artifact-preview__text" tabIndex={0}><HighlightedCode text={text} language={name} /></pre>}
+  </>
+}
+
 type Preview = { type: 'image'; url: string } | { type: 'pdf'; bytes: ArrayBuffer } | { type: 'text'; text: string }
 
 async function openOnComputer(agentId: string, reference: ArtifactReference, mode: 'editor' | 'default') {
@@ -91,7 +110,7 @@ function ArtifactContents({ agentId, reference, imageUrl }: { agentId: string; r
     {!preview && !error && <p role="status">Loading preview…</p>}
     {preview?.type === 'image' && <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={preview.url} alt={name} /><CopyChatImage source={preview.url} /></span>}
     {preview?.type === 'pdf' && <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfPreview bytes={preview.bytes} /></Suspense>}
-    {preview?.type === 'text' && <pre className="dy-artifact-preview__text" tabIndex={0}><HighlightedCode text={preview.text} language={name} /></pre>}
+    {preview?.type === 'text' && <DocumentPreview text={preview.text} name={name} />}
   </div>
 }
 
@@ -110,13 +129,13 @@ export function ArtifactLink({ path, children, agentId: explicitAgentId }: { pat
   </span>
 }
 
-export function InlineArtifactImage({ path, alt }: { path: string; alt: string }) {
+export function InlineArtifactImage({ path, alt, linked = false }: { path: string; alt: string; linked?: boolean }) {
   const agentId = useContext(ArtifactAgentContext)
-  return <ArtifactImage key={JSON.stringify([agentId, path])} agentId={agentId} path={path} alt={alt} />
+  return <ArtifactImage key={JSON.stringify([agentId, path])} agentId={agentId} path={path} alt={alt} linked={linked} />
 }
 
 // Blob URLs, failures and open dialogs belong to one agent and image only.
-function ArtifactImage({ path, alt, agentId }: { path: string; alt: string; agentId?: string }) {
+function ArtifactImage({ path, alt, agentId, linked }: { path: string; alt: string; agentId?: string; linked: boolean }) {
   const reference = artifactReference(path)
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -144,6 +163,7 @@ function ArtifactImage({ path, alt, agentId }: { path: string; alt: string; agen
   }, [agentId, localPath, remote])
   const source = remote || url
   const label = alt || artifactName(path)
+  if (linked && (!source || failed)) return null
   if (failed || (!remote && (!agentId || !reference))) return <span className="dy-artifact-image__status">Image unavailable · {agentId && reference ? <ArtifactLink path={path} agentId={agentId}>{label}</ArtifactLink> : label}</span>
   if (!source) return <span className="dy-artifact-image__status" role="status">Loading image · {label}…</span>
   return <span className="dy-artifact-image">

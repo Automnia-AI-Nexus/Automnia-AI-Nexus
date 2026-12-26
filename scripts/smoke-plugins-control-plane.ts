@@ -97,7 +97,6 @@ for (const helper of [
   'fetchPlugins',
   'setPluginEnabled',
   'updateOpenClawPlugin',
-  'updateAllOpenClawPlugins',
   'inspectOpenClawPluginRuntime',
   'restartPluginGateway',
   'uninstallOpenClawPlugin',
@@ -105,6 +104,8 @@ for (const helper of [
   assert(pluginsPanel.includes(helper), `PluginsPanel should call plugin API helper ${helper}`)
   assert(pluginsApi.includes(`function ${helper}`), `src/api/plugins.ts should export ${helper}`)
 }
+
+assert(!pluginsPanel.includes('updateAllOpenClawPlugins'), 'Plugin library must only offer individual updates')
 
 const expectedClientEndpoints = [
   '/api/openclaw/command',

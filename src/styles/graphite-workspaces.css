@@ -180,7 +180,18 @@
       & .party-agent-model { font-size: .7rem !important; color: var(--text-muted) !important }
     }
     & .party-agent-info * { text-shadow: none !important }
-    & [data-agent-card-theme=rarity] .agent-card-shell {
+    & [data-slot-card] > select.sr-only:not(:focus) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      min-width: 0 !important;
+      min-height: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    & [data-agent-card-rarity-colors=disabled] .agent-card-shell {
+      --agent-card-rarity: var(--selected-card-accent, var(--accent-primary)) !important;
+    }
+    & [data-agent-card-rarity-colors=enabled] .agent-card-shell {
       --card-accent: var(--agent-card-rarity, var(--accent-primary));
     }
     & .agent-card-shell {

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import express from 'express'
+import AdmZip from 'adm-zip'
 import { resolveAgentArtifact, readAgentArtifact } from '../server/services/filesystem/agentArtifact'
 import { registerCommandConsoleFileRoutes } from '../server/routes/commandConsoleFileRoutes'
 import { artifactReference, looksLikeFilePath } from '../src/components/monitor/artifactReference'
@@ -30,6 +31,15 @@ test('artifact previews are bounded, type-checked, and scoped to the agent works
   try {
     await writeFile(path.join(workspace, 'my image.png'), png)
     await writeFile(path.join(workspace, 'report.pdf'), '%PDF-1.7\nfixture')
+    const doc = new AdmZip()
+    const xml = '<w:document xmlns:w="urn:word"><w:p><w:t>Résumé</w:t></w:p></w:document>'
+    doc.addFile('word/document.xml', Buffer.from(xml))
+    await writeFile(path.join(workspace, 'Résumé.docx'), doc.toBuffer())
+    const preview = await readAgentArtifact(await resolveAgentArtifact('Résumé.docx', workspace, home))
+    assert.equal(preview.bytes.toString(), xml)
+    doc.addFile('word/document.xml', Buffer.alloc(2 * 1024 * 1024 + 1))
+    await writeFile(path.join(workspace, 'big.docx'), doc.toBuffer())
+    await assert.rejects(readAgentArtifact(await resolveAgentArtifact('big.docx', workspace, home)))
     await writeFile(path.join(workspace, 'code.ts'), 'const answer = 42\n')
     await writeFile(path.join(home, 'secret.txt'), 'outside project')
     await writeFile(path.join(outside, 'outside.png'), png)

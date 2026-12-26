@@ -233,6 +233,12 @@ export function clearAgentTurnSessions(): Promise<ApiResult<AgentTurnSessionClea
   })
 }
 
+export function steerAgentTurn(responseId: string, message: string, attachments?: AgentTurnAttachment[]) {
+  return apiRequest<{ accepted: boolean }>(`/api/openclaw/agent-turn/${encodeURIComponent(responseId)}/steer`, {
+    method: 'POST', body: { message, attachments, inputId: crypto.randomUUID() }, timeoutMs: 20_000,
+  })
+}
+
 export function cancelRecoverableAgentTurn(responseId: string) {
-  return apiRequest(`/api/openclaw/agent-turn/${encodeURIComponent(responseId)}`, { method: 'DELETE' })
+  return apiRequest<{ stopped: boolean }>(`/api/openclaw/agent-turn/${encodeURIComponent(responseId)}`, { method: 'DELETE' })
 }

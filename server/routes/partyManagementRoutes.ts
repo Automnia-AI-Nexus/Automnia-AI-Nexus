@@ -1072,7 +1072,7 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
   })
 
   // Serialize workspace changes per agent while other agents remain independent.
-  const workspaceWrites = new Map<string, Promise<void>>()
+  const workspaceWrites = options.agentSettingsWrites ?? new Map<string, Promise<void>>()
   app.post('/api/party/workspace', async (req, res) => {
     const schema = z.object({
       agentId: z.string().trim().min(1).max(80),

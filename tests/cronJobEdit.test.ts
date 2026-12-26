@@ -31,6 +31,16 @@ test('existing job edits preserve delivery, timing, paused state and tool restri
   }
 })
 
+test('explicit rescheduling enables the same job without changing delivery or tool access', async () => {
+  const api = client()
+  const at = new Date(Date.now() + 3_600_000).toISOString()
+  await editGatewayCronJob(api, 'existing', { scheduleKind: 'at', schedule: at, resume: true })
+  assert.deepEqual(api.calls[1], { method: 'cron.update', params: {
+    id: 'existing', expectedConfigRevision: 'rev', patch: { enabled: true, schedule: { kind: 'at', at } },
+  } })
+  await assert.rejects(editGatewayCronJob(api, 'existing', { scheduleKind: 'at', schedule: '2000-01-01', resume: true }), /future/)
+})
+
 test('timezone changes preserve the live expression and stagger', async () => {
   const api = client()
   await editGatewayCronJob(api, 'existing', { timezone: 'America/New_York' })

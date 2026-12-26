@@ -3,7 +3,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
 
-const safeDefaultExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.pdf', '.txt', '.md', '.csv', '.tsv', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp', '.mp3', '.wav', '.m4a', '.mp4', '.mov', '.webm', '.flac', '.heic', '.avif', '.rtf'])
+const safeDefaultExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.pdf', '.html', '.htm', '.txt', '.md', '.csv', '.tsv', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp', '.mp3', '.wav', '.m4a', '.mp4', '.mov', '.webm', '.flac', '.heic', '.avif', '.rtf'])
 
 function editorCandidates() {
   if (process.platform === 'darwin') return [

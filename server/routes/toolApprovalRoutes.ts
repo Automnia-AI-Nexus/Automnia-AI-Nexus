@@ -23,6 +23,7 @@ export function execAccessForMode(mode: 'ask' | 'full'): ExecAccess {
 }
 
 export function registerToolApprovalRoutes(app: Express, options: {
+  agentSettingsWrites?: Map<string, Promise<void>>
   request: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown>
   requestIfGatewayHealthy?: (method: string, params: Record<string, unknown>, requestOptions?: GatewayRequestOptions) => Promise<unknown | null>
   configure: (agentId: string, access: ExecAccess) => Promise<void>
@@ -33,7 +34,7 @@ export function registerToolApprovalRoutes(app: Express, options: {
   validAgent: (agentId: string) => boolean | Promise<boolean>
   resolveToolCatalogAgentId?: (agentId: string) => string | Promise<string>
 }) {
-  const permissionUpdates = new Map<string, Promise<void>>()
+  const permissionUpdates = options.agentSettingsWrites ?? new Map<string, Promise<void>>()
   app.get('/api/party/agent/:agentId/tool-catalog', async (req, res) => {
     const agentId = String(req.params.agentId)
     const includePlugins = req.query.includePlugins === 'true'

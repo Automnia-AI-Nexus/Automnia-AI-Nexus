@@ -1,6 +1,7 @@
 import type { GatewayClientLike } from '../gateway/gatewayChatService'
 
 export type CronJobEdit = {
+  resume?: true
   name?: string
   scheduleKind?: 'every' | 'cron' | 'at'
   schedule?: string
@@ -45,6 +46,10 @@ export async function editGatewayCronJob(client: Pick<GatewayClientLike, 'reques
     patch.schedule = { kind: 'every', everyMs: durationMs(edit.schedule) }
   } else if (edit.scheduleKind === 'at' && edit.schedule) {
     const when = edit.schedule.startsWith('+') ? Date.now() + durationMs(edit.schedule) : Date.parse(edit.schedule)
+    if (edit.resume) {
+      if (!Number.isFinite(when) || when <= Date.now()) throw new Error('Choose a future start time.')
+      patch.enabled = true
+    }
     patch.schedule = { kind: 'at', at: new Date(when).toISOString() }
   } else if (edit.scheduleKind === 'cron' || edit.timezone) {
     const saved = current.schedule.kind === 'cron' ? current.schedule : undefined

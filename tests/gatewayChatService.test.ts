@@ -2443,3 +2443,27 @@ test('external tool events are scoped to their channel and cleared on reconnect'
   assert.equal(work.list().length, 0)
   harness.service.stopClient('done')
 })
+
+test('steering binds to a live request and preserves its fresh session generation', async t => {
+  const harness = createHarness({ suppressFinal: true })
+  const controller = new AbortController()
+  t.after(() => harness.service.stopClient('test complete'))
+  const turn = harness.service.runTurn({
+    agentId: 'mira', message: 'start', sessionId: 'one', freshSession: true,
+    requestedSessionKey: 'agent:mira:control-center:console:first',
+    timeoutMs: 1000, cwd: process.cwd(), signal: controller.signal,
+  })
+  await waitUntil(() => harness.requests.some(req => req.method === 'chat.send'))
+  await assert.rejects(harness.service.steerTurn(new AbortController().signal, 'other', 'wrong'))
+  await harness.service.steerTurn(controller.signal, 'Use the other file', 'steer-id')
+  const sends = harness.requests.filter(req => req.method === 'chat.send').map(req => req.params as Record<string, unknown>)
+  assert.equal(sends.length, 2)
+  assert.equal(sends[1].sessionKey, sends[0].sessionKey)
+  assert.equal(sends[1].queueMode, 'steer')
+  assert.equal(sends[1].message, 'Use the other file')
+  assert.equal(sends[1].idempotencyKey, 'steer-id')
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId: sends[0].idempotencyKey, state: 'final', message: { text: 'Done' } } })
+  await turn
+  await assert.rejects(harness.service.steerTurn(controller.signal, 'late', 'late'))
+  assert.equal(harness.requests.filter(req => req.method === 'chat.send').length, 2)
+})

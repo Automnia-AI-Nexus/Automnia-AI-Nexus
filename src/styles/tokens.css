@@ -291,8 +291,8 @@ html.dui-pro-overhaul:not([data-dui-control-glow="true"]) {
     --surface-selected: #e5e6e6;
     --text-primary: #1a1c1f;
     --text-secondary: #454649;
-    --text-muted: #646668;
-    --text-subtle: #686a6d;
+    --text-muted: #50565c;
+    --text-subtle: #596168;
     --text-disabled: #85878a;
     --accent-primary: #126449;
     --accent-primary-hover: #0c4934;
