@@ -45,7 +45,9 @@ import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { filterConversationHistory, type HistoryFilter, indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
-import { CopyChatImage } from './CopyChatImage'
+import { DraftMedia } from './MediaPreview'
+import { SentAttachment } from './ArtifactPreview'
+import { mediaKind } from '../../utils/chatMedia'
 import { readChatActivity } from '../../store/chatActivityHistory'
 import { withoutPublicProgress } from '../../utils/publicAgentProgress'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
@@ -110,6 +112,8 @@ import {
 } from '../../speech/speechSettings'
 import { encodeSpeechWav, prepareAudioForSpeechRecognition } from '../../speech/audioProcessing'
 import { openMicrophoneSettings } from '../../speech/microphonePermissions'
+import { startDictationPreview } from '../../speech/dictationPreview'
+import { useStreamedReplyText } from './chatTextMotion'
 import { monitorVoiceActivity } from '../../speech/voiceActivity'
 import { Badge, Button, IconButton } from '../ui'
 import type { BadgeTone } from '../ui'
@@ -185,7 +189,6 @@ type PendingAttachment = {
   uploaded?: AgentTurnAttachment
   error?: string
   file: File
-  preview: string
   kind: PendingAttachmentKind
 }
 
@@ -211,11 +214,11 @@ type ConsoleStreamHealth = {
 
 type VoiceInputPhase = 'idle' | 'requesting' | 'recording' | 'processing'
 type VoiceDeliveryTarget =
-  | { kind: 'draft' }
+  | { kind: 'draft'; route?: string }
   | { kind: 'agent' | 'party'; agentIds: string[] }
 type ProfileVoiceHold = { pointerId: number; timer: number; held: boolean; started: boolean }
 
-const PROFILE_VOICE_HOLD_DELAY_MS = 240
+const PROFILE_VOICE_HOLD_DELAY_MS = 180
 
 type OnlineSpeechTranscriptionPayload = {
   text: string
@@ -360,6 +363,8 @@ function fileExtension(fileName: string) {
 function pendingAttachmentKind(file: File): PendingAttachmentKind {
   const mime = file.type.toLowerCase()
   const ext = fileExtension(file.name)
+  const media = mediaKind(file.name)
+  if (media) return media
   if (mime.startsWith('image/')) return 'image'
   if (mime.startsWith('audio/')) return 'audio'
   if (mime.startsWith('video/')) return 'video'
@@ -836,7 +841,7 @@ const ResponseMessage = memo(function ResponseMessage({
 const UserPromptMessage = memo(function UserPromptMessage({
   prompt,
   job,
-  imagePreviews = [],
+  files = [],
   targetIds,
   timestamp,
   avatarSrc,
@@ -845,7 +850,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
 }: {
   prompt: string
   job?: AgentResponse['job']
-  imagePreviews?: Array<{ name: string; src: string }>
+  files?: AgentResponse['files']
   targetIds: string[]
   timestamp: string
   avatarSrc: string
@@ -914,10 +919,8 @@ const UserPromptMessage = memo(function UserPromptMessage({
                 <span>{job.source}{job.round ? ' · Round ' + job.round : job.name && job.name !== prompt ? ' · ' + job.name : ''}</span>
               </div>}
               <div className="dy-chat-user-text">{prompt}</div>
-              {imagePreviews.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached images">
-                {imagePreviews.map((image) => <span className="dy-chat-image-frame" key={image.name + image.src}><a href={image.src} target="_blank" rel="noreferrer" title={`Open ${image.name}`}>
-                  <img src={image.src} alt={image.name} loading="lazy" decoding="async" />
-                </a><CopyChatImage source={image.src} /></span>)}
+              {files.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached files">
+                {files.map(file => <SentAttachment key={file.id} file={file}/>)}
               </div>}
             </>
           )}
@@ -961,11 +964,10 @@ const UserPromptMessage = memo(function UserPromptMessage({
 })
 
 const ResponseMessages = memo(function ResponseMessages({
-  visibleDisplayedResponses, imagePreviewsByTurn, agentMetaById, failedPortraitKeys, markPortraitFailed,
+  visibleDisplayedResponses, agentMetaById, failedPortraitKeys, markPortraitFailed,
   restartGatewayFromMessage, cancelQueuedTurnFromMessage, messageActionId, hostedCreditsFirst, onResendPrompt, userAvatar, userAvatarName,
 }: {
   visibleDisplayedResponses: AgentResponse[]
-  imagePreviewsByTurn: Record<string, Array<{ name: string; src: string }>>
   agentMetaById: Map<string, AgentMessageMeta>
   failedPortraitKeys: Set<string>
   markPortraitFailed: (agentId: string, src: string) => void
@@ -1004,7 +1006,7 @@ const ResponseMessages = memo(function ResponseMessages({
       <Fragment key={turn.id}>
       {startsDay && <div className="dy-chat-day"><time dateTime={turn.timestamp}>{turnDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</time></div>}
       <div className="dy-chat-turn">
-        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} job={turn.entries[0].entry.job} imagePreviews={imagePreviewsByTurn[turn.id]} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
+        {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} job={turn.entries[0].entry.job} files={turn.entries.find(({ entry }) => entry.files?.length)?.entry.files} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
         {orderedEntries.map(({ entry, index }) => {
           const meta = agentMetaById.get(entry.agentId)
           const avatar = meta?.portrait || ''
@@ -1104,6 +1106,16 @@ function updateHistoryEdges(list: HTMLElement) {
   list.toggleAttribute('data-fade-end', remaining > 1)
 }
 
+function ChatGreeting({ text }: { text: string }) {
+  const visible = useStreamedReplyText(text, true)
+  return <span aria-label={text}><span aria-hidden="true">{visible || '\u00a0'}</span></span>
+}
+
+function LiveDictation({ text }: { text: string }) {
+  const visible = useStreamedReplyText(text, true)
+  return <div className="au-live-dictation" aria-label="Live dictation preview" dir="auto">{visible}</div>
+}
+
 export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsumed, quickLinksOpen, onToggleQuickLinks, isActive, onOpenNavigation, navigationOpen, gatewayStarting = false }: AgentResponseConsoleProps) {
   const { contains: containsHistoryText } = useFilter({ sensitivity: 'base' })
   useEffect(() => { window.dispatchEvent(new Event('automnia:console-ready')) }, [])
@@ -1164,9 +1176,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     && license?.usagePriority !== 'byok_only'
 
   const [attachmentDrafts, setAttachmentDrafts] = useRememberedState<Record<string, PendingAttachment[]>>('console-attachment-drafts', {})
-  const [imagePreviewsByTurn, setImagePreviewsByTurn] = useState<Record<string, Array<{ name: string; src: string }>>>({})
-  const chatImageUrls = useRef<string[]>([])
-  useEffect(() => () => { for (const url of chatImageUrls.current) URL.revokeObjectURL(url) }, [])
   const uploadController = useRef<AbortController | null>(null)
   useEffect(() => {
     const clear = () => { uploadController.current?.abort(DRAFTS_DISPOSED); setAttachmentDrafts({}) }
@@ -1188,6 +1197,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     useAgentVoiceStore.setState({ phase })
     setVoicePhaseState(phase)
   }, [])
+  const [interim, setInterim] = useState<{ route: string; text: string }>()
+  const stopPreview = useRef<(() => void) | null>(null)
   const [voiceStatus, setVoiceStatus] = useState('')
   const [voiceError, setVoiceError] = useState('')
   const dismissVoiceError = useCallback((message: string) => setVoiceError(current => current === message ? '' : current), [])
@@ -2142,6 +2153,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const clearVoiceTimers = useCallback(() => {
     if (recordingTickRef.current !== null) window.clearInterval(recordingTickRef.current)
     if (recordingLimitRef.current !== null) window.clearTimeout(recordingLimitRef.current)
+    stopPreview.current?.()
+    stopPreview.current = null
     voiceActivityCleanupRef.current?.()
     recordingTickRef.current = null
     recordingLimitRef.current = null
@@ -2203,7 +2216,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }, [])
 
   const deliverVoiceTranscript = useCallback((transcript: string, target: VoiceDeliveryTarget) => {
-    if (target.kind === 'draft') { appendVoiceTranscript(transcript); return }
+    if (target.kind === 'draft') {
+      if (target.route && activeDraftRoute.current !== target.route) {
+        throw new Error('Chat changed during dictation. Return to the original chat and retry the recording.')
+      }
+      appendVoiceTranscript(transcript)
+      return
+    }
     const text = transcript.trim()
     if (!text) throw new Error('No speech was recognized. Please try again.')
     const availableAgentIds = new Set(useNexusStore.getState().agents.map((agent) => agent.id))
@@ -2306,7 +2325,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     clearVoiceTimers()
     setVoiceStatus('Finishing voice input')
     recorder.stop()
-  }, [clearVoiceTimers])
+    stopMicrophoneTracks()
+  }, [clearVoiceTimers, stopMicrophoneTracks])
 
   useEffect(() => {
     if (speechSettings.microphoneEnabled !== false) return
@@ -2336,7 +2356,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }, [speechSettings.microphoneEnabled, voicePhase, stopMicrophoneTracks, stopVoiceRecording])
 
   const startVoiceRecording = useCallback(async (target: VoiceDeliveryTarget = { kind: 'draft' }, pushToTalk = false) => {
-    if (voicePhase !== 'idle') return
+    if (voicePhase !== 'idle' || voiceCaptureRequestRef.current || mediaRecorderRef.current) return
     if (!microphoneEnabledRef.current) {
       useAgentVoiceStore.getState().reset()
       setVoiceError('Turn on the microphone in Voice settings to record.')
@@ -2359,8 +2379,20 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     setProfileVoiceTarget(target.kind === 'draft' ? null : target)
     setVoiceStatus('Connecting mic')
     setVoicePhase('requesting')
+    if (target.kind === 'draft') target = { kind: 'draft', route: activeDraftRoute.current }
     const captureController = new AbortController()
     voiceCaptureRequestRef.current = captureController
+    setInterim(undefined)
+    // Overlap model initialization with OS permission and device setup.
+    const preparation = new AbortController()
+    if (speechMode === 'local') {
+      localSpeechPreparationRef.current = preparation
+      void prepareLocalSpeechModel(localSpeechProgress, { signal: preparation.signal }).catch(() => {
+        // The final transcription has its own loading and retry path.
+      }).finally(() => {
+        if (localSpeechPreparationRef.current === preparation) localSpeechPreparationRef.current = null
+      })
+    }
 
     try {
       const { stream, usedFallback } = await requestSpeechMicrophone(speechSettings, navigator.mediaDevices, captureController.signal)
@@ -2445,6 +2477,10 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       }, { once: true })
 
       recorder.start(250)
+      if (recordingMode === 'local' && target.kind === 'draft') {
+        const route = target.route || activeDraftRoute.current
+        stopPreview.current = startDictationPreview(stream, recordingSettings.language, text => setInterim({ route, text }))
+      }
       recordingStartedAtRef.current = Date.now()
       setRecordingSeconds(0)
       setVoicePhase('recording')
@@ -2485,21 +2521,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         setVoiceStatus(`${recordingMode === 'local' ? 'Listening locally' : 'Listening online'} · tap stop when finished`)
       }
 
-      if (recordingMode === 'local') {
-        const preparation = new AbortController()
-        localSpeechPreparationRef.current = preparation
-        void prepareLocalSpeechModel(localSpeechProgress, { signal: preparation.signal }).catch((error) => {
-          if (!voiceMountedRef.current || mediaRecorderRef.current?.state !== 'recording') return
-          const message = error instanceof Error ? error.message : String(error)
-          setVoiceStatus(`Listening · local model setup will retry (${redactDiagnosticText(message, 80)})`)
-        }).finally(() => {
-          if (localSpeechPreparationRef.current === preparation) localSpeechPreparationRef.current = null
-        })
-      }
       // The pointer can be released while the operating system microphone
       // prompt is open. Finish as soon as recording starts in that case.
       if (pushToTalk && !profileVoiceHoldRef.current?.held) window.setTimeout(stopVoiceRecording, 0)
     } catch (error) {
+      preparation.abort()
+      clearVoiceTimers()
       if (voiceCaptureRequestRef.current === captureController) voiceCaptureRequestRef.current = null
       stopMicrophoneTracks()
       if (!voiceMountedRef.current) return
@@ -2589,7 +2616,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const clearInput = () => {
     promptHistoryRef.current = null
     setPrompt('')
-    for (const attachment of uploadedAttachments) if (attachment.preview) URL.revokeObjectURL(attachment.preview)
     setUploadedAttachments([])
     setUploadError('')
   }
@@ -2687,14 +2713,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     }
     const msg = buildMessage(draftPrompt, attachments)
     const userTurnId = beginChatTurn(armedTargets.map(a => a.id), teamChoice, draftPrompt)
-    const chatImages = uploadedAttachments
-      .filter((entry) => entry.kind === 'image' && entry.file.type.startsWith('image/'))
-      .map((entry) => {
-        const src = URL.createObjectURL(entry.file)
-        chatImageUrls.current.push(src)
-        return { name: entry.file.name, src }
-      })
-    if (chatImages.length) setImagePreviewsByTurn((current) => ({ ...current, [userTurnId]: chatImages }))
     stickToBottomRef.current = true
     if (selectedTargets.length || partyTargetIds.length) rememberPrompt(draftPrompt)
     if (teamChoice) {
@@ -2761,12 +2779,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       }
       totalBytes += file.size
       const kind = pendingAttachmentKind(file)
-      // The composer preview is intentionally local: the uploaded attachment
-      // path is for the agent runtime and is not a browser-renderable image URL.
-      const preview = kind === 'image' && file.type.startsWith('image/')
-        ? URL.createObjectURL(file)
-        : ''
-      accepted.push({ id: crypto.randomUUID(), file, preview, kind })
+      accepted.push({ id: crypto.randomUUID(), file, kind })
     }
     setUploadedAttachments(accepted)
   }
@@ -2777,14 +2790,11 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }
 
   const removeAttachment = (id: string) => {
-    const attachment = uploadedAttachments.find((entry) => entry.id === id)
-    if (attachment?.preview) URL.revokeObjectURL(attachment.preview)
     setUploadedAttachments((current) => current.filter((entry) => entry.id !== id))
     setUploadError('')
   }
 
   const removeAllAttachments = () => {
-    for (const attachment of uploadedAttachments) if (attachment.preview) URL.revokeObjectURL(attachment.preview)
     setUploadedAttachments([])
     setUploadError('')
   }
@@ -2921,28 +2931,16 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     const rows = await chatHistory.remove(id)
     const responseIds = new Set(rows.map(row => row.id))
     const deletedPrompts = new Set(rows.map(row => row.prompt.trim()))
-    const deletedTurns = new Set(rows.map(row => row.userTurnId))
     removeChatActivity(responseIds)
     removeCommandConsoleQueueReceipts(responseIds)
     const key = makeCommandConsoleDraftStorageKey(route)
     if (pendingDraftWrite.current?.key === key) pendingDraftWrite.current = null
     removeCommandConsoleDraft(key)
-    for (const file of attachmentDrafts[route] ?? []) if (file.preview) URL.revokeObjectURL(file.preview)
     setAttachmentDrafts(current => {
       const next = { ...current }
       delete next[route]
       return next
     })
-    const revoked = new Set<string>()
-    for (const [turn, entries] of Object.entries(imagePreviewsByTurn)) {
-      if (!deletedTurns.has(turn)) continue
-      for (const image of entries) {
-        URL.revokeObjectURL(image.src)
-        revoked.add(image.src)
-      }
-    }
-    chatImageUrls.current = chatImageUrls.current.filter(url => !revoked.has(url))
-    setImagePreviewsByTurn(current => Object.fromEntries(Object.entries(current).filter(([turn]) => !deletedTurns.has(turn))))
     promptHistoryRef.current = null
     const next = storedPromptHistory.filter(prompt => !deletedPrompts.has(prompt.trim()))
     writePromptHistory(next)
@@ -2963,9 +2961,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         closeHistorySearch()
         setTeamSelection(undefined)
         setHistoryNotice(undefined)
-        for (const url of chatImageUrls.current) URL.revokeObjectURL(url)
-        chatImageUrls.current = []
-        setImagePreviewsByTurn({})
       } else setMessageActionError(outcome.message)
     } finally {
       setResetting(false)
@@ -3598,9 +3593,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">
-              {targetCount === 1
+              <ChatGreeting key={draftRouteKey} text={targetCount === 1
                 ? `How can ${armedTargets[0].name} help?`
-                : targetCount > 1 ? 'How can the team help?' : 'What can I help with?'}
+                : targetCount > 1 ? 'How can the team help?' : 'What can I help with?'}/>
             </p>
             {targetCount === 0 && <Button variant="quiet" size="compact" onClick={event => {
               const firstProfile = consoleRootRef.current?.querySelector<HTMLButtonElement>('.dy-chat-profile:not(.dy-chat-profile--party)')
@@ -3612,7 +3607,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             }}>Choose an agent</Button>}
           </div>
         )}
-        <ResponseMessages visibleDisplayedResponses={visibleDisplayedResponses} imagePreviewsByTurn={imagePreviewsByTurn} agentMetaById={agentMetaById} failedPortraitKeys={failedPortraitKeys}
+        <ResponseMessages visibleDisplayedResponses={visibleDisplayedResponses} agentMetaById={agentMetaById} failedPortraitKeys={failedPortraitKeys}
           markPortraitFailed={markPortraitFailed} restartGatewayFromMessage={restartGatewayFromMessage} cancelQueuedTurnFromMessage={cancelQueuedTurnFromMessage}
           messageActionId={messageActionId} hostedCreditsFirst={hostedCreditsFirst} onResendPrompt={resendEditedPrompt} userAvatar={userAvatar} userAvatarName={userAvatarName} />
       </div>
@@ -3660,14 +3655,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           {uploadedAttachments.map((uploadedAttachment) => (
             <div key={uploadedAttachment.id} className="dy-command-upload-preview shrink-0" role="listitem">
               <div className="relative inline-flex max-w-full items-center gap-3">
-                {uploadedAttachment.preview ? (
-                  <img
-                    src={uploadedAttachment.preview}
-                    alt={`Preview of ${uploadedAttachment.file.name}`}
-                    loading="lazy"
-                    decoding="async"
-                    className="max-h-[14dvh] max-w-[min(200px,100%)] rounded-xl border border-white/[0.08] object-contain shadow-lg"
-                  />
+                {mediaKind(uploadedAttachment.file.name) ? (
+                  <DraftMedia file={uploadedAttachment.file}/>
                 ) : (
                   <div
                     className="dy-command-attachment-card flex h-16 w-[260px] min-w-0 max-w-full items-center gap-3 rounded-xl border border-white/[0.06] bg-slate-950/60 px-3 text-slate-300"
@@ -3709,6 +3698,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
               rewrites the textarea's text node on every input, invalidating styles
               across the workspace even when the component didn't render. */}
           <div className="dy-command-composer__field relative flex-1">
+            {interim?.route === draftRouteKey && (voicePhase === 'recording' || voicePhase === 'processing') && <LiveDictation text={interim.text}/>}
             <textarea
               ref={textareaRef}
               autoFocus={isFullScreen}

@@ -22,6 +22,11 @@ const eventTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: 
 const archivedEventTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 type Event = GatewayChannelActivity | GatewayLogEntry
 
+function ChannelTitle({ text }: { text: string }) {
+  const animated = usePacedWorkStatus(text, true)
+  return <span aria-label={text}><span aria-hidden="true">{animated.text || '\u00a0'}</span></span>
+}
+
 const ChannelHistoryRow = memo(function ChannelHistoryRow({ event }: { event: Event }) {
   const display = channelEventDisplay(event)
   const [expanded, setExpanded] = useState(false)
@@ -40,7 +45,7 @@ const ChannelHistoryRow = memo(function ChannelHistoryRow({ event }: { event: Ev
         <summary>
           <span className="gw-event__icon" aria-hidden="true"><Icon size={16} /></span>
           <span className="gw-event__content">
-            <span className="gw-event__meta"><strong>{channel}</strong><span className="gw-event__status">{display.label}</span><time dateTime={event.timestamp} title={validTime ? timestamp.toLocaleString() : undefined}>{timeLabel}</time></span>
+            <span className="gw-event__meta"><strong><ChannelTitle text={channel}/></strong><span className="gw-event__status">{display.label}</span><time dateTime={event.timestamp} title={validTime ? timestamp.toLocaleString() : undefined}>{timeLabel}</time></span>
             {preview && <span className="gw-event__preview" dir="auto">{preview.slice(0, 220)}</span>}
           </span>
         </summary>
@@ -78,7 +83,7 @@ function ChannelWorkRow({ item }: { item: ChannelWork }) {
   const row = <span className="gw-telegram-work" role="status" aria-label={agent + ' on ' + channel + ' · ' + item.label}>
     <span className="gw-telegram-work__dot" aria-hidden="true" />
     <strong title={agent}>{agent}</strong>
-    <small>{channel}</small>
+    <small><ChannelTitle text={channel}/></small>
     <span className="gw-telegram-work__label" title={item.label} aria-hidden="true">{animated.text}</span>
   </span>
   if (!item.tools?.length) return row
@@ -149,7 +154,7 @@ export const GatewayActivityCard = memo(function GatewayActivityCard({ activity 
   return (
     <section ref={surface} onPointerLeave={event => { if (!live && !before && event.pointerType === 'mouse') resume() }} className="gw-surface gw-traffic" aria-labelledby={titleId} data-channel-history>
       <header className="gw-section-head">
-        <div className="gw-section-title"><span className="gw-section-icon"><PaperPlaneTiltIcon size={17} aria-hidden="true" /></span><h3 id={titleId}>Channel traffic</h3></div>
+        <div className="gw-section-title"><span className="gw-section-icon"><PaperPlaneTiltIcon size={17} aria-hidden="true" /></span><h3 id={titleId} aria-label="Channel traffic"><ChannelTitle text="Channel traffic"/></h3></div>
         <span className="gw-live-state" data-live={live && !before && !error}><i aria-hidden="true" />{error ? 'Unavailable' : before ? 'History' : live ? 'Live' : 'Paused'}</span>
       </header>
       <div className="gw-traffic__tools">

@@ -1,3 +1,4 @@
+import { SessionCache } from '../agents/sessionCache'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GatewayNarrativeStream } from './gatewayNarrativeStream'
@@ -2091,7 +2092,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     return { text: '', messageId: '', placeholder: false }
   }
 
-  const requestedSessionGenerations = new Map<string, { sessionId: string; key: string }>()
+  const requestedSessionGenerations = new SessionCache<{ sessionId: string; key: string }>(entry =>
+    [...gatewayChatRunWaiters.values()].some(run => run.sessionId === entry.sessionId), 2048)
 
   function gatewayChatSessionKey(agentId: string, sessionId: string, requestedSessionKey?: string | null, freshSession = false) {
     const requested = requestedSessionKey?.trim()
@@ -2101,7 +2103,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const scoped = requested.replace(/^agent:[^:]+:/i, '')
       const base = `agent:${agentId}:${scoped}`
       const current = requestedSessionGenerations.get(base)
-      if (current?.sessionId === sessionId) return current.key
+      if (current?.sessionId === sessionId) {
+        requestedSessionGenerations.set(base, current)
+        return current.key
+      }
       // A reset changes the generation, not just the first message's route.
       // Keep follow-ups on that generation so stale tool/persona history
       // cannot return after a permission change or /new.

@@ -4,7 +4,7 @@ import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAg
 import { commandResult, teamStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
 import { dispatchAgentChat } from './agentChatDispatch'
 import { createTurnRegistry, selectAgentForPrompt } from './agentChatAdmission'
-import { readConsolePreferences } from '../components/settings/workspaceSettings'
+import { takeRecall } from './chatRecall'
 import { createTextEventBatcher } from './textEventBatcher'
 import { completedStreamText, invalidStreamFinal, isValidStreamFinal, streamFailureText } from './agentStreamText'
 import { create } from 'zustand'
@@ -1577,7 +1577,10 @@ export const useNexusStore = create<NexusState>()(
         activePrompts.set(liveResponseId, { agentId: aid, threadId })
         // Buffered responses and setup failures must replace the same queued
         // row as streaming responses, including its Nuance/Cursor correlation.
-        const turnIdentity = { id: liveResponseId, retryableText: options.retryableText, userTurnId: options.userTurnId, sessionKey: options.sessionKey }
+        const turnIdentity = {
+          id: liveResponseId, retryableText: options.retryableText, userTurnId: options.userTurnId, sessionKey: options.sessionKey,
+          files: options.attachments?.map(({ id, name, size }) => ({ id, name, size })),
+        }
         setAgentBusy(aid, true)
         let turnSucceeded = false
         try {
@@ -2086,6 +2089,7 @@ export const useNexusStore = create<NexusState>()(
             dispose: () => streamResponseScheduler.cancel(),
           }
         }
+        const priorWork = takeRecall(options.userTurnId, aid)
         const postJson = async (msg: string, forceOpenClawRuntime = false): Promise<{ payload: AT; responseOk: boolean; streamed: boolean }> => {
           const controller = new AbortController()
           const releaseController = turns.track(aid, controller, liveResponseId)
@@ -2098,6 +2102,7 @@ export const useNexusStore = create<NexusState>()(
                 agent: aid,
                 message: msg,
                 intentMessage,
+                priorWork: await priorWork,
                 thinking: runPolicy.thinking,
                 fastMode: runPolicy.fastMode,
                 timeoutSeconds: runPolicy.timeoutSeconds,
@@ -2152,6 +2157,7 @@ export const useNexusStore = create<NexusState>()(
                 agent: aid,
                 message: msg,
                 intentMessage,
+                priorWork: await priorWork,
                 thinking: runPolicy.thinking,
                 fastMode: runPolicy.fastMode,
                 timeoutSeconds: runPolicy.timeoutSeconds,
@@ -3460,7 +3466,7 @@ export const useNexusStore = create<NexusState>()(
               }),
             ))
           } else {
-            await dispatchAgentChat(laneAgents, readConsolePreferences().parallelAgentChat, (agent) =>
+            await dispatchAgentChat(laneAgents, true, (agent) =>
               runAgentPrompt(agent.id, normalized, {
                 displayPrompt: normalized,
                 userTurnId,
@@ -3542,7 +3548,7 @@ export const useNexusStore = create<NexusState>()(
               }),
             ))
           } else {
-            await dispatchAgentChat(laneAgents, readConsolePreferences().parallelAgentChat, (agent) =>
+            await dispatchAgentChat(laneAgents, true, (agent) =>
               runAgentPrompt(agent.id, normalized, {
                 displayPrompt: normalized,
                 userTurnId,

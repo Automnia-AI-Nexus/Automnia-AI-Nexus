@@ -4,7 +4,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { useNexusStore } from '../../store/nexusStore'
 import {
   bucketRuns, performanceReport, prettyRate, prettyTime, runStatusLabels, sourceLabels,
-  type AgentPerformance, type RunSample, type RunScope, type RunSort, type RunSource, type RunSummary,
+  type AgentPerformance, type RunSample, type RunScope, type RunSort, type RunStatus, type RunSource, type RunSummary,
 } from '../../store/runMetrics'
 import { agentPortraitSrc } from '../../utils/portrait'
 import { usePerformanceData } from './usePerformanceData'
@@ -148,8 +148,9 @@ function RunDetails({ agent }: { agent: AgentPerformance }) {
   </div>
 }
 
-function AgentRow({ agent }: { agent: AgentPerformance }) {
+function AgentRow({ agent, rank }: { agent: AgentPerformance; rank: number }) {
   const [expanded, expand] = useState(false)
+  const latestModel = agent.rows.find(row => row.model)?.model
   const portrait = agentPortraitSrc(agent.id, agent.portrait)
   const { summary } = agent
   const state = agent.busy ? 'Working' : summary.queued ? 'Queued' : summary.lastRun ? clock(summary.lastRun) : 'No runs'
@@ -157,13 +158,14 @@ function AgentRow({ agent }: { agent: AgentPerformance }) {
     onToggle={event => expand(event.currentTarget.open)}>
     <summary aria-label={agent.name + ', ' + state + ', ' + tally(summary.complete, 'completed run') + ', ' + summary.failed + ' failed, success ' + prettyRate(summary.success) + ', median first output ' + prettyTime(summary.response.median) + ', median run time ' + prettyTime(summary.runtime.median)}>
       <span className="au-performance-name">
+        <span className="au-performance-rank" aria-hidden="true">{rank}</span>
         <span className="au-performance-face" aria-hidden="true">
           {agent.name.slice(0, 1)}
           {portrait && <img key={portrait} loading="lazy" alt="" src={portrait} onError={event => { event.currentTarget.hidden = true }}/>}
         </span>
         <span>
           <strong>{agent.name}</strong>
-          <small data-live={agent.busy}>{state}</small>
+          <small data-live={agent.busy} title={[state, latestModel].filter(Boolean).join(' · ')}>{agent.busy || !latestModel ? state : latestModel}</small>
         </span>
       </span>
       <span><small>Completed</small>{summary.complete}</span>
@@ -185,16 +187,24 @@ export function AgentPerformancePanel() {
   const [scope, setScope] = useState<RunScope>('all')
   const [sort, setSort] = useState<RunSort>('recent')
   const [source, setSource] = useState<RunSource | 'all'>('all')
+  const [model, setModel] = useState('')
+  const [route, setRoute] = useState('')
+  const [outcome, setOutcome] = useState<RunStatus | 'fallback' | ''>('')
   const [query, search] = useState('')
   const term = useDeferredValue(query)
   const { rows, since, end, loading, error, retry, cutoff } = usePerformanceData(days)
+  const models = useMemo(() => [...new Set(rows.flatMap(row => row.model ? [row.model] : []))].sort(), [rows])
+  const routes = useMemo(() => [...new Set(rows.flatMap(row => row.route ? [row.route] : []))].sort(), [rows])
   const report = useMemo(() => performanceReport({
-    agents, busy, party, rows, since, scope, sort, source, query: term,
-  }), [agents, busy, party, rows, since, scope, sort, source, term])
-  const filtered = scope !== 'all' || source !== 'all' || !!term
+    agents, busy, party, rows, since, scope, sort, source, model, route, outcome, query: term,
+  }), [agents, busy, party, rows, since, scope, sort, source, model, route, outcome, term])
+  const filtered = scope !== 'all' || source !== 'all' || !!term || !!model || !!route || !!outcome
   const reset = () => {
     setScope('all')
     setSource('all')
+    setModel('')
+    setRoute('')
+    setOutcome('')
     search('')
   }
   const status = [
@@ -219,7 +229,7 @@ export function AgentPerformancePanel() {
     <div className="au-performance-filters">
       <label className="au-performance-search">
         <MagnifyingGlassIcon size={16} aria-hidden="true"/>
-        <input type="search" aria-label="Find an agent" placeholder="Find an agent" value={query} onChange={e => search(e.target.value)}/>
+        <input type="search" aria-label="Search by agent or model" placeholder="Search agents or models" value={query} onChange={e => search(e.target.value)}/>
       </label>
       <select aria-label="Agent scope" value={scope} onChange={e => setScope(e.target.value as RunScope)}>
         <option value="all">All agents</option>
@@ -231,8 +241,24 @@ export function AgentPerformancePanel() {
         <option value="all">All sources</option>
         {Object.entries(sourceLabels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
+      <select aria-label="Model used" value={model} onChange={e => setModel(e.target.value)}>
+        <option value="">All models</option>
+        {models.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
+      <select aria-label="Run outcome" value={outcome} onChange={e => setOutcome(e.target.value as typeof outcome)}>
+        <option value="">All outcomes</option>
+        {Object.entries(runStatusLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        <option value="fallback">Used fallback</option>
+      </select>
+      <select aria-label="Billing route" value={route} onChange={e => setRoute(e.target.value)}>
+        <option value="">All routes</option>
+        {routes.map(name => <option key={name} value={name}>{name}</option>)}
+      </select>
       <select aria-label="Sort agent performance" value={sort} onChange={e => setSort(e.target.value as RunSort)}>
         <option value="recent">Recent activity</option>
+        <option value="completed">Most completed</option>
+        <option value="success">Best success rate</option>
+        <option value="fastest">Fastest first output</option>
         <option value="slowest">Longest median</option>
         <option value="attention">Most failures</option>
         <option value="name">Agent name</option>
@@ -251,7 +277,7 @@ export function AgentPerformancePanel() {
       <div className="au-performance-columns" aria-hidden="true">
         <span>Agent</span><span>Completed</span><span>Failed</span><span>Success</span><span>First output</span><span>Run time</span>
       </div>
-      {report.agents.map(agent => <AgentRow key={agent.id} agent={agent}/>)}
+      {report.agents.map((agent, index) => <AgentRow key={agent.id} agent={agent} rank={index + 1}/>)}
     </div>}
     <details className="au-performance-help">
       <summary>How measurements work</summary>

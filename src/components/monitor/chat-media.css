@@ -19,3 +19,42 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   outline: 1px solid #66bcea;
   outline-offset: 2px;
 }
+
+@layer workspace-finish {
+  .dy-artifact-dialog.dui-dialog { width: min(94vw, 64rem) !important; max-width: 94vw !important; }
+  .au-media-stage {
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem;
+    color: var(--text-primary); font-size: .86rem;
+  }
+  .au-media-tools { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+  .au-media-tools > span { margin-right: auto; color: var(--text-secondary); }
+  .au-media-tools :is(a,button), button.au-media-open, button.au-upload-preview {
+    display: inline-flex !important; align-items: center; justify-content: center; gap: .5rem;
+    min-height: 2rem; max-width: 100%; padding: .32rem .63rem !important; border: 1px solid var(--border-default) !important;
+    border-radius: .62rem !important; background: var(--surface-field) !important; color: var(--text-primary) !important;
+    font-size: .8rem !important; line-height: 1.35; overflow-wrap: anywhere; text-decoration: none;
+  }
+  .au-media-tools :is(a,button):hover, button.au-media-open:hover, button.au-upload-preview:hover { background: var(--surface-hover) !important; }
+  .au-media-canvas {
+    overflow: auto; min-height: 12rem; max-height: 62dvh; border-radius: .95rem;
+    background: var(--surface-rail); border: 1px solid var(--border-soft); text-align: center;
+    & video { width: 100%; max-height: 61dvh; display: block; background: #101214; }
+    & img { width: 100%; height: auto; object-fit: contain; }
+    & p { padding: 2rem; }
+  }
+  .au-media-audio {
+    display: grid; place-items: center; min-height: 14rem; padding: 2rem; gap: 1rem;
+    background: radial-gradient(ellipse at top, var(--au-wash), transparent);
+    & strong { overflow-wrap: anywhere; }
+    & audio { width: min(100%, 32rem); }
+  }
+  .dy-command-upload-preview .au-media-open img, .au-upload-preview img { max-height: 7rem; max-width: min(12rem,100%); object-fit: contain; border-radius: .4rem; }
+  .dy-chat-user-attachments { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .5rem; }
+  .au-upload-preview { text-align: left; }
+  .au-upload-preview > span { min-width: 0; display: grid; gap: .15rem; }
+  .au-draft-media { min-width: 0; max-width: 16rem; }
+  .au-draft-media button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .au-upload-preview .au-sent-thumb { width: 4rem; height: 3.5rem; align-items: center; }
+  .au-upload-preview .au-sent-thumbnail { width: 100%; height: 3.5rem; object-fit: cover; }
+  .au-upload-preview small { color: var(--text-secondary); }
+}

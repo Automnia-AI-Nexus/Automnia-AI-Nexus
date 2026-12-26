@@ -1,3 +1,5 @@
+import { MediaButton, RemotePlayer } from './MediaPreview'
+import { mediaKind } from '../../utils/chatMedia'
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { safeMarkdownUrl } from '../../utils/markdownUrl'
@@ -9,13 +11,13 @@ import { ArtifactAgentContext } from './artifactContext'
 import { artifactReference, displayArtifactPath, looksLikeFilePath } from './artifactReference'
 
 function isImagePath(path: string) {
-  return /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(artifactReference(path)?.path || '')
+  return mediaKind(artifactReference(path)?.path || '') === 'image'
 }
 
 function inline(text: string, depth = 0): ReactNode {
   if (text.length > 16_384 || depth > 4) return text
   const parts: ReactNode[] = []
-  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[((?:\[redacted\]|[^\]\n]){0,200})\]\((<[^>\n]{1,2048}>|(?:[^()\n]|\([^()\n]{0,256}\)){1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|(?<![\w:/\\])((?:(?:file:\/\/(?:localhost)?)?\/|[a-z]:[\\/]|~[\\/]|\.{1,2}[\\/])?[\p{L}\p{M}\d_.@%-]+(?:[\\/](?:\[redacted\]|[\p{L}\p{M}\d_.@%-]+))+\.[a-z][a-z0-9]{0,14}(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)?)(?![\w\\/])|~~([^~\n]{1,2048})~~|\*([^*\n]{1,2048})\*/giu
+  const pattern = /`([^`\n]{1,2048})`|\*\*([^*\n]{1,2048})\*\*|(!?)\[((?:\[redacted\]|[^\]\n]){0,200})\]\((<[^>\n]{1,2048}>|(?:[^()\n]|\([^()\n]{0,256}\)){1,2048})\)|(https?:\/\/[^\s<>"`]{1,2048})|(?<![\w:/\\])((?:(?:file:\/\/(?:localhost)?)?\/|[a-z]:[\\/]|~[\\/]|\.{1,2}[\\/])?[\p{L}\p{M}\d_.@%-]+(?:[\\/](?:\[redacted\]|[\p{L}\p{M}\d_.@%-]+))+\.[a-z][a-z0-9]{0,14}(?:#L\d+(?:-L\d+)?|:\d+(?::\d+)?)?)(?![\w\\/])|~~([^~\n]{1,2048})~~|\*([^*\n]{1,2048})\*|(?<![\w./:@\\-])([\p{L}\d_@-][\p{L}\d_@.-]{0,200}\.[a-z0-9]{2,6})(?![\w/\\])/giu
   let offset = 0
   for (const match of text.matchAll(pattern)) {
     if (match.index > offset) parts.push(text.slice(offset, match.index))
@@ -29,16 +31,14 @@ function inline(text: string, depth = 0): ReactNode {
       const target = match[5].replace(/^<([^<>]+)>$/, '$1')
       const label = displayArtifactPath(match[4]) || displayArtifactPath(target)
       const href = safeMarkdownUrl(target)
-      if (match[3] && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={label} />)
-      else if (match[3] && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={label} />)
+      const playable = ['audio', 'video'].includes(mediaKind(target))
+      if (match[3] && !playable && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={label} />)
+      else if (match[3] && !playable && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={label} />)
       else if (href) {
-        const isImage = /^https:/i.test(href) && /\.(?:png|jpe?g|gif|webp|bmp)(?:[?#]|$)/i.test(href)
-        const audio = /^https:/i.test(href) && /\.(?:mp3|wav|ogg|m4a|flac)(?:[?#]|$)/i.test(href)
-        const video = /^https:/i.test(href) && /\.(?:mp4|webm)(?:[?#]|$)/i.test(href)
+        const isImage = /^https:/i.test(href) && mediaKind(href) === 'image'
         parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{label}</a>
           {isImage && <InlineArtifactImage linked key={href} path={href} alt={label} />}
-          {audio && <audio className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls preload="none" aria-label={label} />}
-          {video && <video className="dy-chat-media-player" crossOrigin="anonymous" src={href} controls playsInline preload="none" aria-label={label} />}
+          {playable && <RemotePlayer href={href} label={label}/>}
         </span>)
       }
       else if (artifactReference(target)) {
@@ -58,7 +58,16 @@ function inline(text: string, depth = 0): ReactNode {
       const urlText = raw.slice(0, end)
       const href = safeMarkdownUrl(urlText)
       parts.push(href ? <a key={match.index} href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{urlText}</a> : urlText, raw.slice(end))
-    } else if (match[7]) parts.push(<span key={match.index}><ArtifactLink path={match[7]}>{displayArtifactPath(match[7])}</ArtifactLink>{isImagePath(match[7]) && <InlineArtifactImage linked key={match[7]} path={match[7]} alt={match[7]} />}</span>)
+      if (href?.startsWith('https:') && mediaKind(href)) {
+        parts.push(mediaKind(href) === 'image'
+          ? <MediaButton key={href + match.index} source={href} name={urlText} kind="image">Preview image</MediaButton>
+          : <RemotePlayer key={href + match.index} href={href} label={urlText}/>)
+      }
+    } else if (match[7] || match[10]) {
+      const path = match[7] || match[10]
+      if (match[7] || mediaKind(path)) parts.push(<span key={match.index}><ArtifactLink path={path}>{displayArtifactPath(path)}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage linked key={path} path={path} alt={path} />}</span>)
+      else parts.push(path)
+    }
     else if (match[8]) parts.push(<del key={match.index}>{inline(match[8], depth + 1)}</del>)
     else if (match[9]) parts.push(<em key={match.index}>{inline(match[9], depth + 1)}</em>)
     offset = match.index + match[0].length

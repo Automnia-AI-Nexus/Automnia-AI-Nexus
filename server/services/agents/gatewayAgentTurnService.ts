@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { composeAgentRequest, type AgentPromptIdentity } from './promptEfficiencyPolicy'
+import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from './promptEfficiencyPolicy'
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from './contextOverflowRecovery'
 import { gatewayChatAbortError } from '../gateway/gatewayChatService'
 import { isDirectActionProgress } from '../../../src/utils/publicAgentProgress'
@@ -365,7 +365,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         .then((party) => party.find((member) => member.id === agent)?.name?.trim())
         .catch(() => undefined))
     const agentName = configuredAgentName || agent
-    const enforcedMessage = composeAgentRequest(agent, { ...context, agentName }, effectiveMessage, true)
+    const enforcedMessage = composeAgentRequest(agent, await turnIdentity(context, agentName, isFreshSession, body.priorWork), effectiveMessage, true)
     let fullGatewayMessage: string | undefined
     const getFullGatewayMessage = () => fullGatewayMessage ||= options.composeAgentDoctrinePrompt(
       agent,

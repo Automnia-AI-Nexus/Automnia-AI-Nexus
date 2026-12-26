@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { apiRequest, apiErrorMessage } from '../../api/client'
 import { fetchControlCenterWithAuth } from '../../api/authenticatedFetch'
 import { apiUrl } from '../../utils/apiUrl'
@@ -6,6 +6,9 @@ import { Dialog } from '../ui/Dialog'
 import { artifactName, artifactReference, type ArtifactReference } from './artifactReference'
 import { HighlightedCode } from './HighlightedCode'
 import { ArtifactAgentContext } from './artifactContext'
+import { MediaStage } from './MediaPreview'
+import { mediaKind } from '../../utils/chatMedia'
+import type { AgentResponse } from '../../types/nexus'
 import { CopyChatImage } from './CopyChatImage'
 import './artifact-preview.css'
 
@@ -29,13 +32,13 @@ function DocumentPreview({ text, name }: { text: string; name: string }) {
   </>
 }
 
-type Preview = { type: 'image'; url: string } | { type: 'pdf'; bytes: ArrayBuffer } | { type: 'text'; text: string }
+type Preview = { type: 'image' | 'audio' | 'video'; url: string } | { type: 'pdf'; bytes: ArrayBuffer } | { type: 'text'; text: string }
 
-async function openOnComputer(agentId: string, reference: ArtifactReference, mode: 'editor' | 'default') {
+async function openOnComputer(agentId: string, reference: ArtifactReference, mode: 'editor' | 'default', uploadId?: string) {
   const bridge = window.automniaDesktop?.openArtifact
   if (!bridge) throw new Error('Opening files on your computer is available in the Automnia desktop app.')
   const resolved = await apiRequest<{ path: string }>('/api/files/agent-artifact/resolve', {
-    method: 'POST', body: { agentId, path: reference.path },
+    method: 'POST', body: uploadId ? { uploadId } : { agentId, path: reference.path },
   })
   if (!resolved.ok) throw new Error(apiErrorMessage(resolved.error))
   if (!resolved.data?.path || typeof resolved.data.path !== 'string') throw new Error('Could not resolve this file.')
@@ -58,7 +61,7 @@ export function ArtifactEditorButton({ agentId, path, line }: { agentId: string;
   </span>
 }
 
-function ArtifactContents({ agentId, reference, imageUrl }: { agentId: string; reference: ArtifactReference; imageUrl?: string }) {
+function ArtifactContents({ agentId, reference, imageUrl, uploadId }: { agentId: string; reference: ArtifactReference; imageUrl?: string; uploadId?: string }) {
   const [preview, setPreview] = useState<Preview | null>(imageUrl ? { type: 'image', url: imageUrl } : null)
   const [error, setError] = useState('')
   const [openError, setOpenError] = useState('')
@@ -72,15 +75,16 @@ function ArtifactContents({ agentId, reference, imageUrl }: { agentId: string; r
     void (async () => {
       try {
         const response = await fetchControlCenterWithAuth(apiUrl('/api/files/agent-artifact/preview'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: reference.path }), signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(uploadId ? { uploadId } : { agentId, path: reference.path }), signal,
         })
-        if (!response.ok) throw new Error('Preview unavailable. The file may be missing, too large, or an unsupported type.')
+        if (!response.ok) throw new Error(uploadId ? 'Preview unavailable. The upload may have expired or the file may require a desktop app.' : 'Preview unavailable. The file may be missing, too large, or an unsupported type.')
         const mime = response.headers.get('content-type') || ''
         let next: Preview
-        if (mime.startsWith('image/')) {
+        const kind = mediaKind(name)
+        if (kind && mime.startsWith(kind + '/')) {
           const blob = await response.blob()
           if (controller.signal.aborted) return
-          url = URL.createObjectURL(blob); next = { type: 'image', url }
+          url = URL.createObjectURL(blob); next = { type: kind, url }
         }
         else if (mime.startsWith('application/pdf')) next = { type: 'pdf', bytes: await response.arrayBuffer() }
         else if (mime.startsWith('text/plain')) next = { type: 'text', text: await response.text() }
@@ -91,24 +95,24 @@ function ArtifactContents({ agentId, reference, imageUrl }: { agentId: string; r
       }
     })()
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [agentId, reference.path, imageUrl])
+  }, [agentId, reference.path, imageUrl, uploadId, name])
 
   const open = (mode: 'editor' | 'default') => {
     setOpenError(''); setOpening(true)
-    void openOnComputer(agentId, reference, mode).catch(reason => setOpenError(reason instanceof Error ? reason.message : 'Could not open the file.')).finally(() => setOpening(false))
+    void openOnComputer(agentId, reference, mode, uploadId).catch(reason => setOpenError(reason instanceof Error ? reason.message : 'Could not open the file.')).finally(() => setOpening(false))
   }
   return <div className="dy-artifact-preview">
     <div className="dy-artifact-preview__toolbar">
       <span title={reference.path}>{reference.path}{reference.line ? `:${reference.line}${reference.column ? `:${reference.column}` : ''}` : ''}</span>
       {typeof window !== 'undefined' && window.automniaDesktop?.openArtifact && <>
-        <button type="button" disabled={opening} onClick={() => open('editor')}>Open in VS Code</button>
+        {!mediaKind(name) && <button type="button" disabled={opening} onClick={() => open('editor')}>Open in VS Code</button>}
         <button type="button" disabled={opening} onClick={() => open('default')}>Open on computer</button>
       </>}
     </div>
     {error && <p className="dy-artifact-preview__error" role="alert">{error}</p>}
     {openError && <p className="dy-artifact-preview__error" role="alert">{openError}</p>}
     {!preview && !error && <p role="status">Loading preview…</p>}
-    {preview?.type === 'image' && <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={preview.url} alt={name} /><CopyChatImage source={preview.url} /></span>}
+    {preview && 'url' in preview && <MediaStage source={preview.url} name={name} kind={preview.type}/>}
     {preview?.type === 'pdf' && <Suspense fallback={<p role="status">Loading PDF viewer…</p>}><PdfPreview bytes={preview.bytes} /></Suspense>}
     {preview?.type === 'text' && <DocumentPreview text={preview.text} name={name} />}
   </div>
@@ -135,7 +139,7 @@ export function InlineArtifactImage({ path, alt, linked = false }: { path: strin
 }
 
 // Blob URLs, failures and open dialogs belong to one agent and image only.
-function ArtifactImage({ path, alt, agentId, linked }: { path: string; alt: string; agentId?: string; linked: boolean }) {
+function ArtifactImage({ path, alt, agentId, linked, uploadId }: { uploadId?: string;  path: string; alt: string; agentId?: string; linked: boolean }) {
   const reference = artifactReference(path)
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -143,14 +147,14 @@ function ArtifactImage({ path, alt, agentId, linked }: { path: string; alt: stri
   const remote = /^https:\/\//i.test(path) ? path : ''
   const localPath = reference?.path
   useEffect(() => {
-    if (remote || !agentId || !localPath) return
+    if (remote || (!uploadId && (!agentId || !localPath))) return
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
     let objectUrl = ''
     void (async () => {
       try {
         const response = await fetchControlCenterWithAuth(apiUrl('/api/files/agent-artifact/preview'), {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId, path: localPath }), signal,
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(uploadId ? { uploadId } : { agentId, path: localPath }), signal,
         })
         if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error('Unavailable')
         const blob = await response.blob()
@@ -160,18 +164,49 @@ function ArtifactImage({ path, alt, agentId, linked }: { path: string; alt: stri
       } catch { if (!controller.signal.aborted) setFailed(true) }
     })()
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
-  }, [agentId, localPath, remote])
+  }, [agentId, localPath, remote, uploadId])
   const source = remote || url
   const label = alt || artifactName(path)
   if (linked && (!source || failed)) return null
-  if (failed || (!remote && (!agentId || !reference))) return <span className="dy-artifact-image__status">Image unavailable · {agentId && reference ? <ArtifactLink path={path} agentId={agentId}>{label}</ArtifactLink> : label}</span>
+  if (failed || (!remote && !uploadId && (!agentId || !reference))) return <span className="dy-artifact-image__status">Image unavailable · {agentId && reference ? <ArtifactLink path={path} agentId={agentId}>{label}</ArtifactLink> : label}</span>
   if (!source) return <span className="dy-artifact-image__status" role="status">Loading image · {label}…</span>
+  if (uploadId) return <img className="au-sent-thumbnail" src={source} alt="" onError={() => setFailed(true)} />
   return <span className="dy-artifact-image">
     <span className="dy-chat-image-frame"><button type="button" className="dy-artifact-image__button" aria-haspopup="dialog" aria-label={`Preview image ${label}`} onClick={() => setOpen(true)}>
       <img src={source} alt={label} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     </button><CopyChatImage source={source} /></span>
     {open && <Dialog open onClose={() => setOpen(false)} title={label} className="dy-artifact-dialog">
-      {remote ? <span className="dy-chat-image-frame"><img className="dy-artifact-preview__image" src={source} alt={label} referrerPolicy="no-referrer" /><CopyChatImage source={source} /></span> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} imageUrl={source} /> : null}
+      {remote ? <MediaStage source={source} name={label} kind="image"/> : agentId && reference ? <ArtifactContents agentId={agentId} reference={reference} imageUrl={source} /> : null}
     </Dialog>}
   </span>
+}
+
+// Keep the file card mounted while scrolling, but release offscreen image blobs.
+function SentThumbnail({ file }: { file: NonNullable<AgentResponse['files']>[number] }) {
+  const target = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!target.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '100px' })
+    observer.observe(target.current)
+    return () => observer.disconnect()
+  }, [])
+  return <span ref={target} className="au-sent-thumb" aria-hidden="true">
+    {visible && <ArtifactImage path={file.name} alt="" uploadId={file.id} linked/>}
+  </span>
+}
+
+export function SentAttachment({ file }: { file: NonNullable<AgentResponse['files']>[number] }) {
+  const [open, setOpen] = useState(false)
+  const kind = mediaKind(file.name)
+  return <>
+    <button type="button" className="au-upload-preview" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      {kind === 'image' && file.size <= 5 * 1024 * 1024 ? <SentThumbnail file={file}/> :
+      <span aria-hidden="true">{kind === 'video' || kind === 'audio' ? '▶' : '↗'}</span>}
+      <span>{file.name}<small>{kind || 'File'} · {Math.ceil(file.size / 1024).toLocaleString()} KB</small></span>
+    </button>
+    {open && <Dialog open title={file.name} className="dy-artifact-dialog" onClose={() => setOpen(false)}>
+      <ArtifactContents agentId="" reference={{ path: file.name }} uploadId={file.id}/>
+    </Dialog>}
+  </>
 }

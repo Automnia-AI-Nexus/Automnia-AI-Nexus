@@ -10,6 +10,7 @@ type CommandConsoleFileRoutesOptions = {
   persistCommandConsoleUpload: (bytes: Buffer, sourceName: string | undefined, rawMimeType: string | undefined) => Promise<unknown>
   cleanupExpiredUploads?: () => Promise<unknown>
   uploadLimitBytes: number
+  resolveUploadedArtifact?: (id: string) => Promise<{ file: string; digest: string }>
   resolveAgentArtifactWorkspace?: (agentId: string) => Promise<string | undefined>
 }
 
@@ -66,16 +67,25 @@ export function registerCommandConsoleFileRoutes(app: Express, options: CommandC
     }
   })
 
-  const artifactRequest = z.object({ agentId: z.string().regex(/^[a-z0-9-]+$/).max(100), path: z.string().min(1).max(4096) })
+  const artifactRequest = z.object({ uploadId: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/) }).or(z.object({ agentId: z.string().regex(/^[a-z0-9-]+$/).max(100), path: z.string().min(1).max(4096) }))
   app.post('/api/files/agent-artifact/:operation', async (req, res) => {
     const parsed = artifactRequest.safeParse(req.body)
     if (!parsed.success || !['preview', 'resolve'].includes(req.params.operation)) return apiFailure(res, 400, 'invalid_payload', 'Invalid file request.')
     try {
-      const workspace = await options.resolveAgentArtifactWorkspace?.(parsed.data.agentId)
-      if (!workspace) throw new Error('Workspace unavailable')
-      const file = await resolveAgentArtifact(parsed.data.path, workspace)
+      let file: string
+      let digest: string | undefined
+      if ('uploadId' in parsed.data) {
+        const upload = await options.resolveUploadedArtifact?.(parsed.data.uploadId)
+        if (!upload) throw new Error('Upload unavailable')
+        file = upload.file
+        digest = upload.digest
+      } else {
+        const workspace = await options.resolveAgentArtifactWorkspace?.(parsed.data.agentId)
+        if (!workspace) throw new Error('Workspace unavailable')
+        file = await resolveAgentArtifact(parsed.data.path, workspace)
+      }
       if (req.params.operation === 'resolve') return apiSuccess(res, { path: file })
-      const { bytes, mime } = await readAgentArtifact(file)
+      const { bytes, mime } = await readAgentArtifact(file, digest)
       res.setHeader('Content-Type', mime)
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Content-Type-Options', 'nosniff')

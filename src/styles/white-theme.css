@@ -563,3 +563,19 @@
     }
   }
 }
+
+@layer automnia-white {
+  @media (forced-colors: none) {
+    html[data-dui-theme="white"] {
+      & .dui-settings-nav > button:not([aria-current]):is(:hover,:focus-visible) {
+        background: var(--surface-hover) !important; color: var(--text-primary) !important;
+      }
+      & .dui-settings-nav > button[aria-current=page] { background: var(--surface-selected) !important; }
+      & .dui-settings-toggle i::before { background: var(--accent-primary) !important; }
+      & .dy-plugin-card-icon[data-logo-tone="light"] .dy-plugin-card-logo { filter: brightness(0) opacity(.84) !important; }
+      & .agent-card-shell:not([data-agent-display-mode=list]) .agent-card-media--empty {
+        border-bottom: 1px solid var(--border-default) !important;
+      }
+    }
+  }
+}

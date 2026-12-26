@@ -1,3 +1,4 @@
+import { prepareRecall, recallCandidates, releaseRecall } from '../../store/chatRecall'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../../api/client'
 import type { AgentResponse } from '../../types/nexus'
@@ -23,6 +24,7 @@ function createDirectory(account: string, generation: number) {
     index: new Map<string, ChatThread>(),
     seen: new WeakSet<AgentResponse>(),
     pending: new Map<string, Pending>(),
+    started: new Set<string>(),
     titles: new Map<string, AbortController>(),
     completed: new Set<string>(),
     removed: new Set<string>(),
@@ -80,7 +82,9 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       reset = true
       cancelTitles()
       cache.index.clear()
+      if (connection) releaseRecall(connection)
       cache.pending.clear()
+      cache.started.clear()
       cache.reads.clear()
       cache.completed.clear()
       cache.removed.clear()
@@ -121,6 +125,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     return () => {
       disposed = true
       cancelTitles()
+      if (connection) releaseRecall(connection)
       connection?.close()
       window.removeEventListener('automnia:console-clear-result', clear)
     }
@@ -294,6 +299,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       cache.reads.delete(id)
       cache.titles.get(id)?.abort()
       cache.index.delete(id)
+      cache.started.delete(id)
       forgetSelection(id)
       useNexusStore.setState(state => ({
         agentResponses: state.agentResponses.filter(row => !removed.has(row.id)),
@@ -362,11 +368,23 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       ? active : crypto.randomUUID()
     cache.pending.set(id, { subject: chatSubject(prompt).slice(0, 160), ids: targets, choice: same ? choice : null })
     if (same) open(targets, id)
-    return 'chat:' + id + ':' + crypto.randomUUID()
-  }, [active, cache, open, roster])
+    const turn = 'chat:' + id + ':' + crypto.randomUUID()
+    const recall = !cache.index.has(id) || /\b(?:remember|recall|last time|previous|earlier|other chats?|prior work)\b/i.test(prompt)
+    if (db) {
+      const candidates = recall ? recallCandidates(cache.index.values(), targets, id, prompt) : []
+      // After a renderer or runtime restart the Gateway may have no session
+      // left. Recover the last completed turn of this thread first.
+      if (cache.index.has(id) && !cache.started.has(id)) candidates.unshift(id)
+      prepareRecall(db, turn, targets, candidates.slice(0, 4))
+    }
+    cache.started.delete(id)
+    cache.started.add(id)
+    if (cache.started.size > 512) cache.started.delete(cache.started.values().next().value!)
+    return turn
+  }, [active, cache, db, open, roster])
 
   return {
-    threads, active, selected, view, begin, open, patch, remove, exportChat, find, forgetSelection,
+    account, threads, active, selected, view, begin, open, patch, remove, exportChat, find, forgetSelection,
     warning: failedRead ? 'The saved conversation could not be loaded.' : warning,
     loading: !!account && (!ready || (!!db && !!active && loaded?.id !== active && !failedRead && !view.length)),
     retry: () => retry(current => current + 1),

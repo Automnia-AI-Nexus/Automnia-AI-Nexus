@@ -53,11 +53,8 @@
 }
 .nuance-stage video.nuance-portrait {
   opacity:0; transition:opacity .25s;
-  position:absolute; inset:0; width:100%; height:100%; object-fit:contain!important; z-index:45;
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover!important; object-position:50% 38%; z-index:45;
   pointer-events:none; background:#090e12;
-}
-@container (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) {
-  .nuance-stage video.nuance-portrait { object-fit: cover !important; }
 }
 .nuance-fields :focus-visible { outline:2px solid #9af5de; outline-offset:1px; }
 

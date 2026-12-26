@@ -33,7 +33,7 @@ const MAX_COMMAND_CONSOLE_UPLOAD_CLEANUP_SCAN_LIMIT = 10_000
 const MAX_COMMAND_CONSOLE_UPLOAD_CLEANUP_DELETE_LIMIT = 500
 
 const COMMAND_CONSOLE_UPLOAD_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic', '.heif',
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.heic', '.heif', '.avif', '.bmp', '.ogv',
   '.pdf', '.doc', '.docx', '.docm', '.odt', '.rtf', '.ppt', '.pptx', '.pptm', '.odp', '.xls', '.xlsx', '.xlsm', '.ods', '.epub',
   '.txt', '.md', '.markdown', '.json', '.jsonl', '.csv', '.tsv', '.log', '.xml', '.yaml', '.yml',
   '.html', '.htm', '.css', '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs',
@@ -46,6 +46,8 @@ const COMMAND_CONSOLE_UPLOAD_EXTENSIONS = new Set([
 const COMMAND_CONSOLE_IMAGE_ATTACHMENT_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif', 'image/heic', 'image/heif'])
 
 const COMMAND_CONSOLE_SIGNATURE_EXTENSIONS: Record<string, string> = {
+  '.bmp': 'image/bmp',
+  '.avif': 'image/avif',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -65,6 +67,9 @@ const COMMAND_CONSOLE_SIGNATURE_EXTENSIONS: Record<string, string> = {
 }
 
 const COMMAND_CONSOLE_UPLOAD_MIME_EXTENSIONS: Record<string, string> = {
+  'image/bmp': '.bmp',
+  'image/avif': '.avif',
+  'video/ogg': '.ogv',
   'image/png': '.png',
   'image/jpeg': '.jpg',
   'image/jpg': '.jpg',
@@ -221,6 +226,9 @@ function contentTypeFromUploadName(filePath: string) {
   if (ext === '.aiff' || ext === '.aif') return 'audio/aiff'
   if (ext === '.amr') return 'audio/amr'
   if (ext === '.caf') return 'audio/x-caf'
+  if (ext === '.bmp') return 'image/bmp'
+  if (ext === '.avif') return 'image/avif'
+  if (ext === '.ogv') return 'video/ogg'
   if (ext === '.png') return 'image/png'
   if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
   if (ext === '.webp') return 'image/webp'
@@ -250,6 +258,7 @@ function canonicalSignatureMimeType(mimeType: string) {
 }
 
 function commandConsoleSignatureMimeFromBytes(bytes: Buffer): string | null {
+  if (bytes.length >= 14 && bytes.toString('ascii', 0, 2) === 'BM') return 'image/bmp'
   if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
     return 'image/png'
   }
@@ -286,6 +295,7 @@ function commandConsoleSignatureMimeFromBytes(bytes: Buffer): string | null {
   }
   if (bytes.length >= 12 && bytes.subarray(4, 8).toString('ascii') === 'ftyp') {
     const brand = bytes.subarray(8, 12).toString('ascii')
+    if (brand === 'avif' || brand === 'avis') return 'image/avif'
     if (brand === 'M4A ' || brand === 'isom' || brand === 'mp42' || brand === 'mp41') return 'audio/mp4'
     if (['heic', 'heix', 'hevc', 'hevx'].includes(brand)) return 'image/heic'
     if (['mif1', 'msf1'].includes(brand)) return 'image/heif'
@@ -569,6 +579,42 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
     return { scanned: candidates.length, removed, failed, truncated }
   }
 
+  async function readUploadRecord(id: string, signal?: AbortSignal) {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error('Invalid attachment')
+    try {
+      const manifestPath = path.join(path.resolve(uploadsDir), `${id}.upload.json`)
+      const realManifest = await resolveAttachmentReadPath({ path: manifestPath } as CommandConsoleUploadAttachment)
+      throwIfAborted(signal)
+      if (!realManifest) throw new Error('missing')
+      const handle = await fs.open(realManifest, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
+      try {
+        throwIfAborted(signal)
+        const stat = await handle.stat()
+        if (!stat.isFile() || stat.size > 16_384) throw new Error('invalid')
+        const raw = JSON.parse((await readBounded(handle, 16_384, signal)).toString('utf8'))
+        const attachment = normalizeAttachment(raw.attachment)
+        if (
+          !isLooseRecord(raw) ||
+          raw.version !== COMMAND_CONSOLE_UPLOAD_MANIFEST_VERSION ||
+          attachment?.id !== id ||
+          raw.ownerId !== currentOwnerKey() ||
+          typeof raw.expiresAt !== 'number' ||
+          !Number.isSafeInteger(raw.expiresAt) ||
+          raw.expiresAt <= now() ||
+          !/^[a-f0-9]{64}$/.test(String(raw.sha256 || ''))
+        ) throw new Error('invalid')
+        return { attachment, sha256: String(raw.sha256) }
+      } finally { await handle.close() }
+    } catch { throw new Error('An attachment record is unavailable. Remove it and upload the file again.') }
+  }
+
+  async function resolveUploadedArtifact(id: string) {
+    const record = await readUploadRecord(id)
+    const file = await resolveAttachmentReadPath(record.attachment)
+    if (!file || record.attachment.size > uploadLimitBytes) throw new Error('Attachment unavailable')
+    return { file, digest: record.sha256 }
+  }
+
   async function gatewayAttachmentsFromTurnAttachments(attachments: unknown[] | undefined, signal?: AbortSignal) {
     throwIfAborted(signal)
     if (!attachments?.length) return []
@@ -584,32 +630,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw new Error('An attachment is invalid. Remove it and upload the file again.')
       if (seen.has(id)) continue
       seen.add(id)
-      let record: { attachment: CommandConsoleUploadAttachment; sha256: string }
-      try {
-        const manifestPath = path.join(path.resolve(uploadsDir), `${id}.upload.json`)
-        const realManifest = await resolveAttachmentReadPath({ path: manifestPath } as CommandConsoleUploadAttachment)
-        throwIfAborted(signal)
-        if (!realManifest) throw new Error('missing')
-        const handle = await fs.open(realManifest, constants.O_RDONLY | (constants.O_NOFOLLOW || 0))
-        try {
-          throwIfAborted(signal)
-          const stat = await handle.stat()
-          if (!stat.isFile() || stat.size > 16_384) throw new Error('invalid')
-          const raw = JSON.parse((await readBounded(handle, 16_384, signal)).toString('utf8'))
-          const attachment = normalizeAttachment(raw.attachment)
-          if (
-            !isLooseRecord(raw) ||
-            raw.version !== COMMAND_CONSOLE_UPLOAD_MANIFEST_VERSION ||
-            attachment?.id !== id ||
-            raw.ownerId !== currentOwnerKey() ||
-            typeof raw.expiresAt !== 'number' ||
-            !Number.isSafeInteger(raw.expiresAt) ||
-            raw.expiresAt <= now() ||
-            !/^[a-f0-9]{64}$/.test(String(raw.sha256 || ''))
-          ) throw new Error('invalid')
-          record = { attachment, sha256: String(raw.sha256) }
-        } finally { await handle.close() }
-      } catch { throw new Error('An attachment record is unavailable. Remove it and upload the file again.') }
+      const record = await readUploadRecord(id, signal)
       throwIfAborted(signal)
       const { attachment } = record
       const inlineLimit = attachment.kind === 'image' ? imageInlineLimitBytes : fileInlineLimitBytes
@@ -643,6 +664,7 @@ export function createCommandConsoleUploadService(options: CommandConsoleUploadS
   }
 
   return {
+    resolveUploadedArtifact,
     gatewayAttachmentsFromTurnAttachments,
     cleanupExpiredUploads,
     normalizeAttachment,

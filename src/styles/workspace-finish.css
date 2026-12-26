@@ -619,3 +619,53 @@
   }
   .agent-card-media-top .dy-agent-star svg { filter: drop-shadow(0 1px 2px #0009) !important; }
 }
+
+@layer workspace-finish {
+  /* A fixed em box can be narrower than its SVG at compact UI scales. */
+  .dui-icon-button .dui-icon-button__glyph {
+    display: inline-flex !important; align-items: center; justify-content: center;
+    width: max-content !important; height: max-content !important; line-height: 0;
+  }
+  .dy-command-console button.dy-command-send {
+    padding: 0 !important; display: inline-grid !important; place-items: center !important;
+    & svg { display: block; margin: 0 !important; transform: none !important; }
+  }
+  .dui-settings-panel .dui-settings-toggle {
+    align-items: center !important;
+    & > i { box-sizing: border-box; width: 38px !important; height: 22px !important; align-self: center !important; }
+    & > i::after {
+      width: 14px !important; height: 14px !important; top: 50% !important; left: 50% !important;
+      transform: translate(calc(-50% - 8px), -50%) !important;
+    }
+    & input:checked + i::after { transform: translate(calc(-50% + 8px), -50%) !important; }
+    & input:indeterminate + i::after { transform: translate(-50%, -50%) !important; }
+  }
+  .dui-settings-panel .dui-settings-nav > button:not([aria-current]):is(:hover,:focus-visible) {
+    background: var(--surface-hover) !important; color: var(--text-primary) !important;
+  }
+  .dy-monitor-tabs {
+    & .dy-monitor-tabbar { display: flex !important; align-items: center; gap: .6rem !important; flex-wrap: wrap !important; }
+    & .dy-monitor-tab-list { min-width: 0; flex: 1 1 auto !important; max-width: 100%; overflow-x: auto; }
+    & .dy-monitor-tools {
+      flex: 0 1 auto !important; min-width: 0 !important; margin-left: auto;
+      flex-wrap: nowrap !important; align-items: center !important; justify-content: flex-start !important;
+      overflow-x: auto; scrollbar-width: thin; padding: .24rem !important;
+    }
+    & .dy-monitor-tools .dy-monitor-tool-button {
+      position: relative; display: inline-flex !important; align-items: center; justify-content: center;
+      min-height: 2rem !important; white-space: nowrap; padding-inline: .6rem !important;
+      transition: color .16s, background-color .16s, text-shadow .16s;
+      & .dui-button__label { opacity: 1 !important; }
+      & .dui-button__spinner {
+        position: static !important; width: .8rem; height: .8rem; margin: 0 !important;
+        border-radius: 50% !important; border-color: currentColor transparent currentColor currentColor !important;
+      }
+      &.dy-monitor-doctor-button { --tool-color: var(--accent-green); }
+      &:is(.dy-gateway-restart-button,.dy-monitor-clean-slate-button) { --tool-color: var(--accent-red); }
+      &:not(.dy-doctor-report-toggle):is(:enabled:hover,:focus-visible,[aria-busy=true]) {
+        color: var(--tool-color) !important; background: color-mix(in srgb, currentColor 10%, transparent) !important;
+        text-shadow: 0 0 5px color-mix(in srgb, currentColor 65%, transparent), 0 0 12px color-mix(in srgb, currentColor 40%, transparent) !important;
+      }
+    }
+  }
+}

@@ -680,3 +680,15 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   }
   .au-history .au-history-footer button.au-history-clear-all { margin-inline-start: auto; color: var(--accent-red) !important; }
 }
+
+.au-sort-row { position: relative; min-width: 0 }
+.au-sort-row[draggable=true] { padding-left: 14px }
+.au-sort-row[draggable=true] img { -webkit-user-drag: none }
+.au-sort-row[data-dragging] { opacity: .5 }
+.au-sort-row[data-drop]:not([data-dragging]) { outline: 1px solid var(--accent-primary); border-radius: 8px }
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-sort-row > button.au-sort-grip {
+  position: absolute; left: -2px; top: 0; width: 18px !important; padding: 0 !important;
+  justify-content: center; height: var(--row-height); cursor: grab; opacity: .32;
+}
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-sort-row:is(:hover,:focus-within) > button.au-sort-grip { opacity: .95 }
+.au-history-list .au-history-rows { padding-left: 7px }

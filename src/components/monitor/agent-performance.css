@@ -117,7 +117,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-monitor-body .au-performance .au-perfo
 
 html.dui-pro-overhaul .au-performance .au-performance-metrics dd:first-of-type {
   color: var(--text-primary) !important;
-  font-size: clamp(18px, 3cqi, 26px) !important;
+  font-size: clamp(17px, 2.4cqi, 21px) !important;
   font-weight: 550 !important;
   letter-spacing: -.025em;
 }
@@ -202,7 +202,7 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-performance .au-performance-bars 
   display: grid;
   align-items: center;
   gap: 12px;
-  grid-template-columns: minmax(130px, 2fr) repeat(5,minmax(68px,1fr)) 18px;
+  grid-template-columns: minmax(180px, 2fr) repeat(5,minmax(68px,1fr)) 18px;
   padding: 12px var(--perf-inset);
   text-align: right;
 }
@@ -223,7 +223,7 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-performance .au-performance-bars 
 .au-agent-performance > summary {
   cursor: pointer;
   list-style: none;
-  min-height: 62px;
+  min-height: 54px;
 }
 
 .au-agent-performance > summary::-webkit-details-marker { display: none }
@@ -345,4 +345,26 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-performance .au-performance-bars 
 
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-dui-motion="reduced"]) .au-agent-performance > summary > svg { transition: transform .15s ease }
+}
+
+@layer workspace-finish {
+  .au-performance {
+    & .au-performance-filters {
+      display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .5rem;
+    }
+    & .au-performance-search { grid-column: span 2; min-width: 0; }
+    & .au-performance-filters :is(input,select) { min-width: 0 !important; width: 100% !important; font-size: .78rem !important; text-overflow: ellipsis; }
+    & .au-performance-filters button { grid-column: -2; }
+    & .au-performance-rank { width: 1.4rem; flex: none; text-align: center; color: var(--text-muted); font-size: .75rem; }
+    & .au-performance-columns span:first-child { padding-left: 2rem; }
+    & .au-performance-columns, & .au-agent-performance summary > span, & .au-agent-breakdown li :is(span,strong) { font-size: .8rem !important; font-weight: 500 !important; }
+    & .au-agent-breakdown li strong, & .au-performance-name small, & .au-performance-metrics dt { font-size: .75rem !important; }
+    & .au-performance-name strong { font-size: .84rem !important; }
+    & .au-performance-name small { color: var(--text-muted); }
+    & .au-agent-breakdown li [data-outcome] { color: var(--run-color); }
+    & .au-performance-metrics dd:first-of-type { font-size: clamp(17px, 2.4cqi, 21px) !important; }
+    @container performance (max-width: 690px) {
+      & .au-performance-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+  }
 }

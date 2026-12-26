@@ -113,7 +113,6 @@ import {
 
 type NoticeTone = 'neutral' | 'success' | 'warning' | 'error'
 export type SettingsSectionId = 'account' | 'appearance' | 'workspace' | 'cursorAgent' | 'voice' | 'agents' | 'jobs' | 'telegram' | 'updates' | 'logs' | 'data'
-type RuntimeTargetScope = 'party' | 'selection'
 type PendingConfirmation = 'reset-all' | 'reset-runtime' | 'clear-workspace' | null
 type ChannelDeliveryStatus = {
   checkedAt: string
@@ -193,7 +192,7 @@ const DEFAULT_RUNTIME_SETTINGS: RuntimeDefaultsDraft = {
   timeoutMinutes: 120,
   thinkingDefault: 'minimal',
   fastModeDefault: 'auto',
-  parallelPreferred: false,
+  parallelPreferred: true,
 }
 
 function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimePolicy'>): RuntimeDefaultsDraft {
@@ -206,7 +205,7 @@ function defaultRuntimeDraft(agent?: Pick<OpenClawAgent, 'heartbeat' | 'runtimeP
     timeoutMinutes: Math.max(120, Math.round((agent.runtimePolicy?.timeoutSeconds || 7200) / 60)),
     thinkingDefault: agent.runtimePolicy?.thinkingDefault || 'minimal',
     fastModeDefault: agent.runtimePolicy?.fastModeDefault || 'auto',
-    parallelPreferred: Boolean(agent.runtimePolicy?.parallelPreferred),
+    parallelPreferred: agent.runtimePolicy?.parallelPreferred ?? true,
   }
 }
 
@@ -286,8 +285,8 @@ const momentSwitchLabels = new Set([
   'Use rarity colors', 'Remember unfinished messages', 'Enable cursor agent',
   'Include current clipboard content', 'Stop after a pause', 'Allow microphone use in Automnia',
   'Noise suppression', 'Echo cancellation', 'Automatic gain',
-  'Work on separate requests at the same time', 'Stay ready between tasks',
-  'Automatic recovery', 'Allow parallel work', 'Require a bot mention in groups',
+  'Stay ready between tasks',
+  'Automatic recovery', 'Require a bot mention in groups',
   'Allow settings changes from Telegram',
 ])
 
@@ -347,8 +346,6 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const resetMission = useNexusStore((state) => state.resetMission)
   const resetSimulation = useNexusStore((state) => state.resetSimulation)
   const setTab = useNexusStore((state) => state.setTab)
-  const selectAgent = useNexusStore((state) => state.selectAgent)
-  const clearSelectedAgents = useNexusStore((state) => state.clearSelectedAgents)
 
   const [activeSection, setActiveSection] = useRememberedState<SettingsSectionId>('settings-section', focusSection)
   const [searchQuery, setSearchQuery] = useRememberedState('settings-search', '')
@@ -360,7 +357,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const [cursorAgentStatus, setCursorAgentStatus] = useState(() => readCursorAgentStatus())
   const [registryPreferences, setRegistryPreferences] = useState<RegistryPreferences>(() => readRegistryPreferences())
   const [consolePreferences, setConsolePreferences] = useState<ConsolePreferences>(() => readConsolePreferences())
-  const [targetScope, setTargetScope] = useState<RuntimeTargetScope>(() => activePartyIds.length ? 'party' : 'selection')
+  const [customTargets, setCustomTargets] = useState<string[] | null>(null)
+  const [agentSearch, setAgentSearch] = useState('')
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation>(null)
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string }>({ tone: 'neutral', text: '' })
   useEffect(() => {
@@ -417,7 +415,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
 
   const partyTargetIds = useMemo(() => activePartyIds.filter((id) => agents.some((agent) => agent.id === id)), [activePartyIds, agents])
   const selectedTargetIds = useMemo(() => selectedAgentIds.filter((id) => agents.some((agent) => agent.id === id)), [agents, selectedAgentIds])
-  const targetIds = targetScope === 'party' ? partyTargetIds : selectedTargetIds
+  const targetIds = useMemo(() => customTargets?.filter(id => agents.some(agent => agent.id === id)) ??
+    (selectedTargetIds.length ? selectedTargetIds : partyTargetIds.length ? partyTargetIds : agents.slice(0, 1).map(a => a.id)),
+  [customTargets, agents, selectedTargetIds, partyTargetIds])
   const targetAgents = useMemo(
     () => targetIds.map((id) => agents.find((agent) => agent.id === id)).filter((agent): agent is OpenClawAgent => Boolean(agent)),
     [agents, targetIds],
@@ -607,7 +607,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const applyRuntimeToTargets = async (values = activeRuntimeDraft, reset = false) => {
     if (runtimeSaveBusy) return
     if (!targetIds.length) {
-      setNotice({ tone: 'warning', text: `Choose at least one agent from your ${targetScope === 'party' ? 'team' : 'selection'} to update.` })
+      setNotice({ tone: 'warning', text: 'Choose at least one agent to update.' })
       return
     }
     if (![values.heartbeatSeconds, values.idleTimeoutSeconds, values.timeoutMinutes].every(Number.isFinite)) {
@@ -640,6 +640,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       ? [`${targets[index].name}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`]
       : [])
     setRuntimeSaveBusy(false)
+    if (!failures.length) setRuntimeDraft({ targetKey: runtimeTargetKey, values, changedKeys: [] })
     setNotice(failures.length
       ? { tone: 'error', text: `Saved ${targets.length - failures.length} of ${targets.length} agents. Not saved: ${failures.join('; ')}. Review the settings and try again.` }
       : { tone: 'success', text: `${reset ? 'Default behavior restored for' : 'Preferences saved for'} ${targets.length} agent${targets.length === 1 ? '' : 's'}.` })
@@ -661,9 +662,13 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     } finally { setSavingOwner(false) }
   }
 
-  const toggleRuntimeTarget = (agentId: string) => {
-    selectAgent(agentId, { toggle: true })
-    setTargetScope('selection')
+  const chooseTargets = (ids: string[]) => {
+    // Preserve only explicit edits across target changes. An untouched mixed
+    // field must never copy the first agent's setting to everyone else.
+    const values = defaultRuntimeDraft(agents.find(agent => agent.id === ids[0]))
+    for (const key of runtimeChangedKeys) Object.assign(values, { [key]: activeRuntimeDraft[key] })
+    setRuntimeDraft({ targetKey: ids.join('|'), values, changedKeys: runtimeChangedKeys })
+    setCustomTargets(ids)
   }
 
   const resetAppearance = () => {
@@ -1043,30 +1048,42 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       <SectionHeader section="agents" />
       <PreferencePages label="Agent behavior" searching={!!normalizedSearch} actions={
         <div className="dui-settings-actions">
-          <span>{targetScope === 'party' ? 'Active party' : 'Selected agents'}</span>
-          <button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving preferences…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button>
-          <button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => { setRuntimeDraft({ targetKey: runtimeTargetKey, values: DEFAULT_RUNTIME_SETTINGS, changedKeys: Object.keys(DEFAULT_RUNTIME_SETTINGS) as Array<keyof RuntimeDefaultsDraft> }); setPendingConfirmation('reset-runtime') }}>Restore agent defaults</button>
+          <span role="status">{runtimeChangedKeys.length ? `${runtimeChangedKeys.length} changed · only edited fields will be saved` : 'No unsaved changes'}</span>
+          <button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => setPendingConfirmation('reset-runtime')}>Restore defaults</button>
+          <button type="button" className="is-primary" disabled={runtimeSaveBusy || !targetIds.length || !runtimeChangedKeys.length} onClick={() => void applyRuntimeToTargets()}>{runtimeSaveBusy ? 'Saving…' : `Save for ${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}`}</button>
         </div>
       }>
-        <PreferencePage label="Agents">
-          <SettingsCard title="Choose agents" description="Select the agents whose preferences you want to change.">
-            <div className="dui-settings-targeting" data-target-scope={targetScope}>
-              <div className="dui-settings-targeting__head">
-                <div><span>Apply to</span><strong>{targetIds.length ? `${targetIds.length} agent${targetIds.length === 1 ? '' : 's'}` : 'No target selected'}</strong></div>
-                <SegmentedControl value={targetScope} label="Agent selection source" options={[{ id: 'party', label: `Team ${partyTargetIds.length}` }, { id: 'selection', label: `Selected ${selectedTargetIds.length}` }]} onChange={setTargetScope} />
-              </div>
-              <div className="dui-settings-agent-targets" aria-label="Choose agents">
-                {agents.map((agent) => {
-                  const selected = selectedTargetIds.includes(agent.id)
-                  const targeted = targetIds.includes(agent.id)
-                  return <button key={agent.id} type="button" aria-pressed={targeted} data-target={targeted} onClick={() => toggleRuntimeTarget(agent.id)}><span>{agent.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('')}</span><strong>{agent.name}</strong><small>{targeted ? 'Included' : selected ? 'Selected' : 'Add'}</small></button>
-                })}
-              </div>
-              {selectedTargetIds.length > 0 && <button type="button" className="dui-settings-clear-targets" onClick={clearSelectedAgents}>Clear selection</button>}
+        <PreferencePage label="Behavior">
+          <SettingsCard title={`Editing ${targetAgents.length} of ${agents.length} agents`} description="Changes apply to future requests. Choosing agents here leaves your chat and active party alone.">
+            <div className="au-behavior-actions">
+              <input type="search" aria-label="Find agents by name or role" placeholder="Find by name or role" value={agentSearch} onChange={e => setAgentSearch(e.target.value)} />
+              <button type="button" disabled={!partyTargetIds.length || runtimeSaveBusy} onClick={() => chooseTargets(partyTargetIds)}>Active party</button>
+              <button type="button" disabled={runtimeSaveBusy} onClick={() => chooseTargets(agents.map(a => a.id))}>Select all</button>
+              <button type="button" disabled={runtimeSaveBusy || !targetIds.length} onClick={() => chooseTargets([])}>Clear</button>
             </div>
+            <div className="au-behavior-agents" role="group" aria-label="Agents to edit">
+              {agents.filter(agent => [agent.name, agent.role, agent.id].join(' ').toLowerCase().includes(agentSearch.trim().toLowerCase())).map(agent => {
+                const included = targetIds.includes(agent.id)
+                return <button key={agent.id} type="button" disabled={runtimeSaveBusy} aria-pressed={included}
+                  onClick={() => chooseTargets(included ? targetIds.filter(id => id !== agent.id) : [...targetIds, agent.id])}>
+                  <span aria-hidden="true">{included ? '✓' : '+'}</span>
+                  <div><strong>{agent.name}</strong><small>{agent.role || agent.className} · {defaultRuntimeDraft(agent).thinkingDefault} reasoning</small></div>
+                </button>
+              })}
+            </div>
+            {!targetIds.length && <p role="status">Select an agent to edit their behavior.</p>}
           </SettingsCard>
-        </PreferencePage>
-        <PreferencePage label="Availability">
+          <fieldset disabled={runtimeSaveBusy || !targetIds.length} className="au-behavior-fields">
+          <SettingsCard title="Response style" description="Choose a starting point or adjust the settings individually.">
+            <div className="au-behavior-actions" role="group" aria-label="Response presets">
+              <button type="button" onClick={() => updateRuntimeDraft({ thinkingDefault: 'low', fastModeDefault: 'on' })}>Quick replies</button>
+              <button type="button" onClick={() => updateRuntimeDraft({ thinkingDefault: 'medium', fastModeDefault: 'auto' })}>Balanced</button>
+              <button type="button" onClick={() => updateRuntimeDraft({ thinkingDefault: 'high', fastModeDefault: 'off' })}>Deep analysis</button>
+            </div>
+            <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') || !Number.isFinite(activeRuntimeDraft.timeoutMinutes) ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: event.target.valueAsNumber })} /></Field>
+            <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
+            <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
+          </SettingsCard>
           <SettingsCard title="Availability and recovery" description="Choose how long agents stay ready and whether they retry after an interruption.">
             <Field label="Check-in interval · minutes" hint={runtimeHint('heartbeatSeconds', 'How often to check for work. Enter 5 for five minutes or 0:30 for half a minute.')}>
               <MinutesField key={runtimeTargetKey} seconds={activeRuntimeDraft.heartbeatSeconds} min={0.25} mixed={runtimeFieldMixed('heartbeatSeconds')} onChange={heartbeatSeconds => updateRuntimeDraft({ heartbeatSeconds })} />
@@ -1077,18 +1094,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
             <ToggleField label="Stay ready between tasks" hint={runtimeHint('continuous', 'Keeps the agent available for ongoing work.')} mixed={runtimeFieldMixed('continuous')} checked={activeRuntimeDraft.continuous} onChange={(continuous) => updateRuntimeDraft({ continuous })} />
             <ToggleField label="Automatic recovery" hint={runtimeHint('recoveryMode', 'Tries again after a temporary interruption.')} mixed={runtimeFieldMixed('recoveryMode')} checked={activeRuntimeDraft.recoveryMode} onChange={(recoveryMode) => updateRuntimeDraft({ recoveryMode })} />
           </SettingsCard>
-        </PreferencePage>
-        <PreferencePage label="Work style">
-          <SettingsCard title="Work preferences" description="Set the starting preferences for future requests.">
-            <Field label="Maximum task time" hint={runtimeHint('timeoutMinutes', 'Maximum time for one request, in minutes.')}><input type="number" min={120} max={1440} placeholder={runtimeFieldMixed('timeoutMinutes') ? 'Varies' : undefined} value={runtimeFieldMixed('timeoutMinutes') || !Number.isFinite(activeRuntimeDraft.timeoutMinutes) ? '' : activeRuntimeDraft.timeoutMinutes} onChange={(event) => updateRuntimeDraft({ timeoutMinutes: event.target.valueAsNumber })} /></Field>
-            <Field label="Reasoning effort" hint={runtimeHint('thinkingDefault', 'Choose how deeply agents should reason by default.')}><select value={runtimeFieldMixed('thinkingDefault') ? '' : activeRuntimeDraft.thinkingDefault} onChange={(event) => updateRuntimeDraft({ thinkingDefault: event.target.value as ThinkingLevel })}>{runtimeFieldMixed('thinkingDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="off">Off</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option></select></Field>
-            <Field label="Speed preference" hint={runtimeHint('fastModeDefault', 'Choose whether agents favor faster responses.')}><select value={runtimeFieldMixed('fastModeDefault') ? '' : activeRuntimeDraft.fastModeDefault} onChange={(event) => updateRuntimeDraft({ fastModeDefault: event.target.value as FastModeDefault })}>{runtimeFieldMixed('fastModeDefault') && <option value="" disabled>Varies — leave unchanged</option>}<option value="auto">Automatic</option><option value="on">Faster</option><option value="off">Standard</option></select></Field>
-            <ToggleField label="Allow parallel work" hint={runtimeHint('parallelPreferred', 'Lets independent parts of a task run at the same time.')} mixed={runtimeFieldMixed('parallelPreferred')} checked={activeRuntimeDraft.parallelPreferred} onChange={(parallelPreferred) => updateRuntimeDraft({ parallelPreferred })} />
-          </SettingsCard>
-        </PreferencePage>
-        <PreferencePage label="Teamwork" independent>
-          <SettingsCard title="Agent teamwork" description="Choose whether different agents can work at the same time.">
-            <ToggleField label="Work on separate requests at the same time" hint="When off, agents begin one after another. Follow-up messages still wait for the same agent to finish." checked={consolePreferences.parallelAgentChat} onChange={(value) => updateConsolePreferences({ parallelAgentChat: value }, 'Agent teamwork')} />
+          </fieldset>
+          <SettingsCard title="Teamwork and memory" description="Independent requests run together automatically. Use team modes in chat for ordered handoffs and reviews.">
+            <p className="au-behavior-note">New chats use the agent’s saved profile and relevant history for the same participants on this device. Archive a conversation to exclude it from chat recall.</p>
           </SettingsCard>
         </PreferencePage>
         <PreferencePage label="Defaults" independent>

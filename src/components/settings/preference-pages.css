@@ -285,3 +285,25 @@
     }
   }
 }
+
+@layer workspace-finish {
+  #settings-section-agents {
+    & .au-behavior-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .6rem 0; }
+    & .au-behavior-actions input { flex: 1 1 12rem; min-width: 0; }
+    & .au-behavior-agents { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .45rem; max-height: 13rem; overflow-y: auto; padding: 3px; }
+    & :is(.au-behavior-agents, .au-behavior-actions) :is(button,input) {
+      background: var(--surface-field) !important; border: 1px solid var(--pref-line) !important;
+      border-radius: .6rem !important; padding: .48rem .72rem !important; color: var(--text-secondary) !important;
+      font-size: .81rem !important; min-height: 2.25rem;
+    }
+    & :is(.au-behavior-agents, .au-behavior-actions) button:enabled:hover { background: var(--surface-hover) !important; }
+    & .au-behavior-agents button { display: flex; align-items: center; text-align: left; gap: .6rem; min-width: 0; height: auto !important; }
+    & .au-behavior-agents button[aria-pressed=true] { background: var(--pref-fill) !important; color: var(--accent-primary) !important; border-color: var(--au-highlight) !important; }
+    & .au-behavior-agents div { min-width: 0; }
+    & .au-behavior-agents :is(strong,small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    & .au-behavior-agents small { color: var(--text-secondary); font-size: .73rem; font-weight: 400; }
+    & .au-behavior-fields { display: grid; gap: .85rem; min-width: 0; margin: 0; padding: 0; border: none; }
+    & .au-behavior-fields:disabled { opacity: .6; }
+    & .au-behavior-note { color: var(--text-secondary); font-size: .82rem; line-height: 1.55; margin: .6rem 0; }
+  }
+}

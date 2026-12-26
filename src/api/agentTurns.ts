@@ -78,6 +78,7 @@ export type AgentTurnRequest = {
   agent: string
   message: string
   intentMessage?: string
+  priorWork?: string
   thinking: ThinkingLevel
   fastMode: FastModeDefault
   timeoutSeconds: number

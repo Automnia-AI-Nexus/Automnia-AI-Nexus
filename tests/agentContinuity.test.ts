@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { configuredChannels, readAgentContinuity } from '../server/services/agents/agentContinuity'
+import { composeAgentRequest, turnIdentity } from '../server/services/agents/promptEfficiencyPolicy'
+import { SessionCache } from '../server/services/agents/sessionCache'
+import { recallCandidates, recallSnippet } from '../src/store/chatRecall'
+import { moveHistoryItem, orderedHistory } from '../src/store/historyOrder'
+import { performanceReport, type RunSample } from '../src/store/runMetrics'
+
+test('new chats get current profile, recent dated memory and binding names only', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-profile-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await mkdir(path.join(root, 'memory'))
+  await writeFile(path.join(root, 'AGENTS.md'), 'Editor <!-- stale --> secret')
+  await writeFile(path.join(root, 'MEMORY.md'), 'x'.repeat(10000) + ' latest decision')
+  for (const day of ['01', '02', '03']) await writeFile(path.join(root, 'memory/2026-01-' + day + '.md'), 'work ' + day)
+  if (process.platform !== 'win32') await symlink(path.join(root, 'AGENTS.md'), path.join(root, 'TOOLS.md'))
+  const channels = configuredChannels('a', ['a', 'a', 'b'].map(agentId => ({ agentId, match: { channel: agentId === 'a' ? 'telegram' : 'other' } })))
+  assert.deepEqual(channels, ['telegram'])
+  const context = { channels, enabledSkills: ['review'], toolPolicy: { selected: ['read'] },
+    loadProfile: () => readAgentContinuity(root, text => text.replace('secret', 'hidden')) }
+  const first = await turnIdentity(context, 'Anna', true, 'prior discussion')
+  const assembled = composeAgentRequest('a', first, 'current question')
+  for (const word of ['Editor', 'Anna', 'latest decision', 'work 02', 'work 03', 'prior discussion', 'telegram', 'review', 'read']) assert.ok(assembled.includes(word))
+  assert.doesNotMatch(assembled, /work 01|secret|TOOLS.md|<!--/)
+  assert.ok(assembled.endsWith('current question'))
+  assert.equal(first.profileFiles?.['MEMORY.md'].length, 1050)
+  const next = await turnIdentity(context, 'Anna', false, 'z'.repeat(5000))
+  assert.equal(next.profileFiles, undefined)
+  assert.equal(next.priorWork?.length, 3200)
+  assert.match(composeAgentRequest('a', next, 'next'), /telegram/)
+})
+
+test('recall isolates rosters, excludes archived and scheduled work and can find older topics', () => {
+  const rows = ['design', 'two', 'three', 'four', 'current', 'archived', 'mission:a', 'other'].map((id, i) => ({
+    id, title: id, updated: String(i), archived: id === 'archived', ids: id === 'other' ? ['a'] : ['b', 'a'],
+  }))
+  assert.deepEqual(recallCandidates(rows, ['a', 'b'], 'current', 'design'), ['four', 'three', 'design'])
+  const row = { id: '1', agentId: 'a', timestamp: 'now', durationMs: 0, ok: true,
+    prompt: 'api_key=private-test-value', response: 'ready' }
+  assert.doesNotMatch(recallSnippet(row), /private-test-value/)
+  assert.equal(recallSnippet({ ...row, streaming: true }), '')
+  assert.equal(recallSnippet({ ...row, ok: false }), '')
+})
+
+test('session eviction protects in-flight runs and honors recently updated sessions', () => {
+  const cache = new SessionCache<string>(item => item === 'active', 3)
+  cache.set('a', 'active').set('b', 'old').set('c', 'old').set('b', 'new').set('d', 'new')
+  assert.deepEqual([...cache.keys()], ['a', 'b', 'd'])
+  for (let i = 0; i < 10000; i++) cache.set(String(i), 'done')
+  assert.deepEqual([...cache.keys()], ['a', '9998', '9999'])
+})
+
+test('manual order moves both ways and survives missing items and additions', () => {
+  const ids = ['a', 'b', 'c']
+  const order = moveHistoryItem(ids, 'a', 'c')
+  assert.deepEqual(order, ['b', 'c', 'a'])
+  assert.deepEqual(moveHistoryItem(order, 'a', 'b'), ids)
+  assert.equal(moveHistoryItem(order, 'foreign', 'a'), order)
+  assert.deepEqual(orderedHistory(['z', 'a', 'b'].map(id => ({ id })), order).map(row => row.id), ['b', 'a', 'z'])
+})
+
+test('leaderboard filters individual runs by model, fallback, route and outcome', () => {
+  const sample: RunSample = { id: 'one', thread: 't', timestamp: 12, agentId: 'a', model: 'Example', route: 'gateway',
+    status: 'complete', source: 'chat', runtime: 42, firstOutput: 2, wait: 0, fallback: true }
+  const input = { agents: ['a','b'].map(id => ({ id, name: id })), rows: [sample, { ...sample, id: 'two', model: 'Other', fallback: false }],
+    busy: [], party: [], scope: 'all' as const, sort: 'completed' as const, source: 'all' as const, since: 0, query: '' }
+  assert.deepEqual(performanceReport({ ...input, query: 'EXAM' }).rows, [sample])
+  assert.deepEqual(performanceReport({ ...input, model: 'Example', route: 'gateway', outcome: 'fallback' }).rows, [sample])
+  assert.equal(performanceReport({ ...input, outcome: 'failed' }).agents.length, 0)
+})

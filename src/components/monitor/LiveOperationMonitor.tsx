@@ -1331,7 +1331,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
           </div>
           <div className="dy-monitor-tools">
             <Button disabled={doctorBusy} onClick={runDoctor} className="dy-monitor-tool-button dy-monitor-doctor-button" title="Run runtime doctor" size="compact" variant="secondary" loading={doctorBusy}>
-              {doctorBusy ? 'Doctor running' : 'Doctor'}
+              Doctor
             </Button>
             {doctorReportAvailable && (
               <Button
@@ -1355,7 +1355,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               className="dy-monitor-tool-button dy-gateway-restart-button"
               title="Restart the Automnia Gateway and refresh runtime status."
             >
-              {gatewayRestartBusy ? 'Restarting' : 'Restart Gateway'}
+              Restart Gateway
             </Button>
             <Button
               aria-label="Clean Slate"
@@ -1367,7 +1367,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
               className="dy-monitor-tool-button dy-monitor-clean-slate-button"
               title="Clear local monitor cache, log tail snapshots, recent runtime calls, and stale session locks without stopping active Gateway runs."
             >
-              {cleanSlateBusy ? 'Cleaning' : cleanSlateResult ? 'Cleared' : 'Clean Slate'}
+              Clean Slate
             </Button>
           </div>
         </div>

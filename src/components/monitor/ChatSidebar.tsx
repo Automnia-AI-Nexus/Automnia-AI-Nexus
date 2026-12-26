@@ -19,6 +19,7 @@ import {
 } from '../../store/conversationDirectory'
 import { ConversationActions, type RunHistoryCommand } from './ConversationActions'
 import type { useChatHistory } from './useChatHistory'
+import { HistoryOrder } from './HistoryOrder'
 import { HistoryResize } from './HistoryResize'
 import './chat-sidebar.css'
 import './history-controls.css'
@@ -84,7 +85,9 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   </div>
 })
 
-function HistoryGroup({ group, active, working, open, onAction }: {
+const HistoryGroup = memo(function HistoryGroup({ group, active, working, open, onAction, account, locked }: {
+  account: string
+  locked: boolean
   group: ConversationGroup
   active?: string
   working: Set<string>
@@ -92,6 +95,7 @@ function HistoryGroup({ group, active, working, open, onAction }: {
   onAction: RunHistoryCommand
 }) {
   const { name, members, rows, ids, missing } = group
+  const regular = locked ? rows : rows.filter(row => !row.pinned)
   const agent = ids.length === 1 ? members[0] : undefined
   const modelId = agent?.effectiveModel?.primary || agent?.model?.primary
   const model = modelId ? describeAgentModel(modelId).modelLabel : 'Default'
@@ -115,12 +119,14 @@ function HistoryGroup({ group, active, working, open, onAction }: {
     </div>
     {!!missing.length && <small className="au-history-missing">Missing members · Export available</small>}
     <div className="au-history-rows">
-      {rows.map(thread => <HistoryRow key={thread.id} thread={thread}
+      <HistoryOrder account={account} scope={group.id} items={regular} label={displayTitle} locked={locked}>
+        {thread => <HistoryRow key={thread.id} thread={thread}
         selected={active === thread.id} working={working.has(thread.id)} missing={!!missing.length}
-        onOpen={open} onAction={onAction}/>)}
+        onOpen={open} onAction={onAction}/> }
+      </HistoryOrder>
     </div>
   </section>
-}
+})
 
 function useTranscriptMatches(query: string, find: Props['history']['find']) {
   const term = query.trim()
@@ -155,7 +161,7 @@ function initialCollapse() {
 }
 
 export function ChatSidebar({ agents, history, currentIds, responses, onOpen, onAction, onClearAll, visible, actions, fullscreen }: Props) {
-  const { active, threads, warning, loading, retry, find } = history
+  const { active, threads, warning, loading, retry, find, account } = history
   const [collapsed, collapse] = useState(initialCollapse)
   const [drawer, showDrawer] = useState(false)
   const [query, search] = useState('')
@@ -169,12 +175,14 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
   const closeRef = useRef<HTMLButtonElement>(null)
   const deferred = useDeferredValue(query)
   const { matches, pending, failed } = useTranscriptMatches(deferred, find)
-  const working = useMemo(() => new Set(responses.filter(row => row.streaming).map(threadFor)), [responses])
+  const liveThreads = responses.filter(row => row.streaming).map(threadFor).join('|')
+  const working = useMemo(() => new Set(liveThreads.split('|')), [liveThreads])
   const groups = useMemo(() => makeGroups({ agents, threads, teams, filter, matches, active, query: deferred }),
     [agents, threads, teams, filter, matches, active, deferred])
-  const [recentLimit, setRecentLimit] = useState(8)
   const agentIds = useMemo(() => new Set(agents.map(agent => agent.id)), [agents])
-  const recents = useMemo(() => threads.filter(row => !row.archived && row.ids.length), [threads])
+  const locked = filter !== 'recent' || !!query.trim() || !!deferred.trim()
+  const pins = useMemo(() => threads.filter(row => row.pinned && !row.archived && row.ids.length), [threads])
+  const recents = useMemo(() => threads.filter(row => !row.pinned && !row.archived && row.ids.length), [threads])
   const showRecents = filter === 'recent' && !query.trim() && recents.length > 0
   const count = groups.reduce((n, group) => n + group.rows.length, 0)
   const selectedKey = rosterKey(currentIds)
@@ -187,7 +195,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     showDrawer(false)
     if (thread?.archived) act(thread, 'restore')
     setFilter('recent')
-    if (!thread) { search(''); showSearch(false); setRecentLimit(8) }
+    if (!thread) { search(''); showSearch(false) }
     handlers.current.onOpen(ids, thread)
   }, [act])
   const toggle = useCallback(() => {
@@ -250,6 +258,18 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
     }
   }, [visible])
 
+  const sections = useMemo(() => ['Agents', 'Teams'].map(label => {
+    const subset = groups.filter(group => (group.ids.length === 1) === (label === 'Agents'))
+    return subset.length > 0 && <div key={label}>
+      <div className="au-history-label">{label}</div>
+      <HistoryOrder account={account} scope={label} items={subset} label={group => group.name} locked={locked}>
+        {group => <HistoryGroup group={group} account={account} locked={locked}
+          active={group.id === selectedKey ? active : undefined} working={working} open={open}
+          onAction={act}/>}
+      </HistoryOrder>
+    </div>
+  }), [groups, account, locked, selectedKey, active, working, open, act])
+
   return <div ref={rootRef} className="au-history" data-collapsed={collapsed} data-drawer={drawer}
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
@@ -288,27 +308,25 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
             aria-pressed={filter === key} onClick={() => setFilter(key as HistoryFilter)}>{label}</button>)}
         </div>
       </div>}
-      <div className="au-history-list">
+      <div className="au-history-list" key={account}>
         {warning && <p role="alert">{warning} <button type="button" onClick={retry}>Retry</button></p>}
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
-        {['Agents', 'Teams'].map(label => {
-          const subset = groups.filter(group => (group.ids.length === 1) === (label === 'Agents'))
-          return subset.length > 0 && <div key={label}>
-            <div className="au-history-label">{label}</div>
-            {subset.map(group => <HistoryGroup key={group.id} group={group}
-              active={group.id === selectedKey ? active : undefined} working={working} open={open}
-              onAction={act}/>)}
-          </div>
-        })}
+        {!locked && pins.length > 0 && <section className="au-recents" aria-label="Pinned chats">
+          <div className="au-history-label">Pinned</div>
+          <HistoryOrder account={account} scope="pins" items={pins} label={displayTitle}>
+            {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
+              working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
+              onOpen={open} onAction={act}/>}
+          </HistoryOrder>
+        </section>}
+        {sections}
         {showRecents && <section className="au-recents" aria-label="Recents">
           <div className="au-history-label">Recents</div>
-          {recents.slice(0, recentLimit).map(thread =>
-            <HistoryRow key={thread.id} thread={thread} recent selected={active === thread.id}
+          <HistoryOrder account={account} scope="recents" items={recents} pageSize={8} label={displayTitle}>
+            {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
               working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
-              onOpen={open} onAction={act}/>)}
-          {recents.length > recentLimit && <button type="button" className="au-history-more"
-            onClick={() => setRecentLimit(limit => limit + 15)}>Show more</button>}
-          {recentLimit > 8 && <button type="button" className="au-history-more" onClick={() => setRecentLimit(8)}>Show less</button>}
+              onOpen={open} onAction={act}/>}
+          </HistoryOrder>
         </section>}
         {!groups.length && !pending && <p>{loading ? 'Loading history…' : query ? 'No matching chats.' : filter === 'recent'
           ? 'Start a chat to see it here.' : 'No ' + viewLabels[filter].toLowerCase() + ' chats.'}</p>}

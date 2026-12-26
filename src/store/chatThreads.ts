@@ -75,5 +75,6 @@ export function savedReply(entry: AgentResponse) {
   const activity = archiveWork(entry.activity)
   return { id, agentId, prompt, response, timestamp, ok, durationMs, userTurnId, job, missionId,
     ...(activity ? { activity } : {}),
+    ...(entry.files?.length ? { files: entry.files.map(({ id, name, size }) => ({ id, name, size })) } : {}),
     completedAt, startedAt, queuedAt, firstTokenAt, modelId, billingRoute, tokenCountEstimate, failureKind, fallbackUsed, transport, buffered }
 }

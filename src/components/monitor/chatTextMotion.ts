@@ -1,18 +1,28 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 const motionQuery = '(prefers-reduced-motion: reduce)'
-const tickMs = 32
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 const noMotionSubscription = () => () => {}
 
+const motionListeners = new Set<() => void>()
+let stopListening: (() => void) | undefined
+
 function subscribeMotion(onChange: () => void) {
-  const media = window.matchMedia?.(motionQuery)
-  media?.addEventListener('change', onChange)
-  const observer = new MutationObserver(onChange)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dui-motion'] })
+  motionListeners.add(onChange)
+  if (!stopListening) {
+    const media = window.matchMedia?.(motionQuery)
+    const notify = () => motionListeners.forEach(listener => listener())
+    media?.addEventListener('change', notify)
+    const observer = new MutationObserver(notify)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-dui-motion'] })
+    stopListening = () => {
+      media?.removeEventListener('change', notify)
+      observer.disconnect()
+    }
+  }
   return () => {
-    media?.removeEventListener('change', onChange)
-    observer.disconnect()
+    motionListeners.delete(onChange)
+    if (!motionListeners.size) { stopListening?.(); stopListening = undefined }
   }
 }
 
@@ -43,12 +53,14 @@ export function useTypedWorkCommand(text: string, animateOnMount: boolean) {
     }
     const started = performance.now()
     const duration = Math.min(2500, Math.max(600, length * 18))
-    const timer = window.setInterval(() => {
+    let frame: number
+    const advance = () => {
       const next = Math.min(length, Math.max(1, Math.floor((performance.now() - started) / duration * length)))
       setCount(previous => Math.max(previous, next))
-      if (next === length) window.clearInterval(timer)
-    }, tickMs)
-    return () => window.clearInterval(timer)
+      if (next < length) frame = requestAnimationFrame(advance)
+    }
+    frame = requestAnimationFrame(advance)
+    return () => cancelAnimationFrame(frame)
   }, [length, reduced])
   return reduced ? text : characters.slice(0, count).join('')
 }
@@ -90,6 +102,12 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
       timer = undefined
       const now = performance.now()
       const elapsed = Math.min(250, now - lastTick)
+      // Large markdown replies are expensive to reparse. Limit visual updates
+      // to 30 Hz for them while keeping short text in sync with display frames.
+      if (target.current.length > 4000 && elapsed < 32) {
+        timer = requestAnimationFrame(tick)
+        return
+      }
       lastTick = now
       const next = target.current
       let visible = shownRef.current
@@ -110,15 +128,15 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
       visible += characters.slice(0, count).join('')
       shownRef.current = visible
       setShown(visible)
-      if (visible !== next) timer = window.setTimeout(tick, tickMs)
+      if (visible !== next) timer = requestAnimationFrame(tick)
     }
     resume.current = () => {
       if (timer !== undefined || shownRef.current === target.current) return
       lastTick = performance.now()
-      timer = window.setTimeout(tick, tickMs)
+      timer = requestAnimationFrame(tick)
     }
     resume.current()
-    return () => { resume.current = null; window.clearTimeout(sync); window.clearTimeout(timer) }
+    return () => { resume.current = null; window.clearTimeout(sync); if (timer !== undefined) cancelAnimationFrame(timer) }
   }, [streaming, reduced])
 
   // Never hide final output, corrections, or text requested with reduced motion.
@@ -187,14 +205,14 @@ export function usePacedWorkStatus(status: string, streaming: boolean, narrative
       timer = undefined
       tick()
       if (count < characters.length || currentId !== target.current.id) {
-        timer = window.setTimeout(advance, tickMs)
+        timer = requestAnimationFrame(advance)
       }
     }
     resume.current = () => {
-      if (timer === undefined) timer = window.setTimeout(advance, tickMs)
+      if (timer === undefined) timer = requestAnimationFrame(advance)
     }
     resume.current()
-    return () => { resume.current = null; window.clearTimeout(sync); window.clearTimeout(timer) }
+    return () => { resume.current = null; window.clearTimeout(sync); if (timer !== undefined) cancelAnimationFrame(timer) }
   }, [streaming, reduced])
 
   return !streaming || reduced ? { text: status, typing: false } : visual

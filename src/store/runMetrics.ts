@@ -150,7 +150,7 @@ export function summarizeRuns(rows: RunSample[]) {
 }
 
 export type RunSummary = ReturnType<typeof summarizeRuns>
-export type RunSort = 'recent' | 'slowest' | 'attention' | 'name'
+export type RunSort = 'recent' | 'slowest' | 'attention' | 'name' | 'completed' | 'success' | 'fastest'
 export type RunScope = 'all' | 'party' | 'active' | 'attention'
 
 type Identity = { id: string; name: string; portrait?: string }
@@ -164,6 +164,9 @@ export function comparePerformance(a: AgentPerformance, b: AgentPerformance, sor
   const recent = b.summary.lastRun - a.summary.lastRun
   const byName = a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
   if (sort === 'name') return byName
+  if (sort === 'completed') return b.summary.complete - a.summary.complete || recent || byName
+  if (sort === 'success') return (b.summary.success ?? -1) - (a.summary.success ?? -1) || b.summary.complete - a.summary.complete || byName
+  if (sort === 'fastest') return (a.summary.response.median ?? Infinity) - (b.summary.response.median ?? Infinity) || byName
   if (sort === 'attention') return b.summary.failed - a.summary.failed || recent || byName
   if (sort === 'slowest') return (b.summary.runtime.median ?? -1) - (a.summary.runtime.median ?? -1) || recent || byName
   return Number(b.busy) - Number(a.busy) || recent || byName
@@ -179,6 +182,9 @@ export function performanceReport(input: {
   source: RunSource | 'all'
   since: number
   query: string
+  model?: string
+  outcome?: RunStatus | 'fallback' | ''
+  route?: string
 }) {
   const busy = new Set(input.busy)
   const party = new Set(input.party)
@@ -186,6 +192,9 @@ export function performanceReport(input: {
   const buckets = new Map<string, RunSample[]>()
   for (const row of input.rows) {
     if (input.source !== 'all' && row.source !== input.source) continue
+    if (input.model && input.model !== row.model) continue
+    if (input.route && input.route !== row.route) continue
+    if (input.outcome === 'fallback' ? !row.fallback : input.outcome && row.status !== input.outcome) continue
     if (!Number.isFinite(row.timestamp)) continue
     if (row.timestamp < input.since && !isPending(row.status)) continue
     const existing = buckets.get(row.agentId)
@@ -195,10 +204,12 @@ export function performanceReport(input: {
   const list: AgentPerformance[] = []
   for (const agent of input.agents) {
     if (input.scope === 'party' && !party.has(agent.id)) continue
-    if (query && ![agent.name, agent.id].some(field => field.toLocaleLowerCase().includes(query))) continue
-    const rows = buckets.get(agent.id) ?? []
+    const matchesAgent = [agent.name, agent.id].some(field => field.toLocaleLowerCase().includes(query))
+    const candidates = buckets.get(agent.id) ?? []
+    const rows = matchesAgent ? candidates : candidates.filter(row => row.model?.toLocaleLowerCase().includes(query))
+    if (!rows.length && (!matchesAgent || input.model || input.route || input.outcome)) continue
     const summary = summarizeRuns(rows)
-    const working = summary.running > 0 || (input.source === 'all' && busy.has(agent.id))
+    const working = summary.running > 0 || (input.source === 'all' && !input.model && !input.route && !input.outcome && matchesAgent && busy.has(agent.id))
     if (input.scope === 'active' && !working && !summary.queued) continue
     if (input.scope === 'attention' && !summary.failed) continue
     list.push({ ...agent, busy: working, summary, rows })

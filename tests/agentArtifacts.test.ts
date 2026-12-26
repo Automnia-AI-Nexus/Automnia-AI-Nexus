@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -118,5 +118,22 @@ test('artifact links accept bare file positions and reject malformed positions a
   assert.deepEqual(artifactReference('/Users/[redacted]/Desktop/Report.pdf#L42-L47'), { path: '~/Desktop/Report.pdf', line: 42, column: undefined })
   for (const target of ['javascript:123', 'data:5', 'app.ts:0', 'src/file.ts:2:0', 'src/app.ts:111111111111111111111', 'file://server/etc/test.txt', '\\\\server\\a.txt']) {
     assert.equal(artifactReference(target), null, target)
+  }
+})
+
+test('video and audio previews validate their container and detect changes to uploaded files', async t => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'automnia-media-')))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const [name, mime, data] of [
+    ['track.M4A', 'audio/mp4', '0000ftypM4A '], ['clip.mp4', 'video/mp4', '0000ftypisom'],
+    ['voice.mp3', 'audio/mpeg', 'ID3sample'], ['photo.avif', 'image/avif', '0000ftypavif'],
+    ['sound.wav', 'audio/wav', 'RIFF0000WAVE'], ['picture.jpeg', 'image/jpeg', '\xff\xd8\xff\xe0JFIF'],
+  ]) {
+    const file = path.join(root, name)
+    await writeFile(file, data, 'latin1')
+    assert.equal((await readAgentArtifact(file)).mime, mime)
+    await assert.rejects(readAgentArtifact(file, '0'.repeat(64)))
+    await writeFile(file, 'wrong format')
+    await assert.rejects(readAgentArtifact(file))
   }
 })

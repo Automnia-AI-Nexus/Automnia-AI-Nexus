@@ -237,6 +237,9 @@ import { createBufferedAgentTurnService } from './services/agents/agentTurnServi
 import { createGatewayAgentTurnService } from './services/agents/gatewayAgentTurnService'
 import { createAgentRuntimeService } from './services/agents/agentRuntimeService'
 import { createAgentStreamingService } from './services/agents/agentStreamingService'
+import { SessionCache } from './services/agents/sessionCache'
+import { configuredChannels, readAgentContinuity } from './services/agents/agentContinuity'
+import type { AgentPromptIdentity } from './services/agents/promptEfficiencyPolicy'
 import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY, composeAutomniaRuntimePrompt, composeAutomniaTextPrompt } from './services/agents/promptEfficiencyPolicy'
 import {
   createRuntimeStatusService,
@@ -537,7 +540,6 @@ const RESOURCE_SEED_FILES = [
   'TOOLS.md',
 ] as const
 const SHARED_TEAM_FILES = ['TEAM_INTENTS.md', 'TEAM_STATE.md', 'TEAM_SYNC.md'] as const
-const AUTOMNIA_CREDITS_COMPACT_MEMORY_MAX_CHARS = 720
 const AUTOMNIA_CREDITS_COMPACT_TOOL_RESULT_MAX_CHARS = 4000
 const AUTOMNIA_CREDITS_COMPACT_MEMORY_GET_MAX_CHARS = 1000
 const AUTOMNIA_CREDITS_COMPACT_POST_COMPACTION_MAX_CHARS = 800
@@ -2662,7 +2664,8 @@ const TIMED_MISSION_AGENT_TIMEOUT_SECONDS = 900
 const MISSION_CRON_EXPIRY_SWEEP_MS = 30_000
 let missionCronExpirySweepTimer: NodeJS.Timeout | null = null
 let missionCronExpirySweepInFlight: Promise<void> | null = null
-const agentTurnSessions = new Map<string, string>()
+const agentTurnSessions = new SessionCache<string>(sessionId =>
+  [...activeOpenClawRuns.values()].some(run => run.sessionId === sessionId))
 
 const missionReportService = createMissionReportService({
   appendMissionReport: (report) => runtimeLedgerStore.appendMissionReport(report),
@@ -15179,32 +15182,6 @@ function readAgentPrimaryModelIdSync(agentId: string) {
   return ''
 }
 
-function readAutomniaCompactMemorySnippetSync(
-  agentId: string,
-  executionWorkspace?: string,
-  doctrineWorkspace?: string,
-) {
-  const candidates = uniqueStrings(
-    doctrineWorkspace ? path.join(doctrineWorkspace, 'MEMORY.md') : '',
-    executionWorkspace ? path.join(executionWorkspace, 'MEMORY.md') : '',
-    path.join(canonicalDoctrineRoot(agentId), 'MEMORY.md'),
-    path.join(openclawAgentFolder(agentId), 'MEMORY.md'),
-  )
-  for (const candidate of candidates) {
-    try {
-      const compact = readFileSync(candidate, 'utf-8')
-        .replace(/<!--([\s\S]*?)-->/g, ' ')
-        .replace(/^\s*#+\s*/gm, '')
-        .replace(/\s+/g, ' ')
-        .trim()
-      if (compact) return trimTask(compact, AUTOMNIA_CREDITS_COMPACT_MEMORY_MAX_CHARS)
-    } catch {
-      // A missing memory file is normal; memory_get/read remain available on demand.
-    }
-  }
-  return ''
-}
-
 function isGoogleGeminiModelId(modelId: string) {
   const { provider, model } = splitModelId(modelId)
   return (provider === 'google-vertex' || provider === 'google') && /^gemini(?:[-/]|$)/i.test(model)
@@ -15328,7 +15305,6 @@ function composeAgentDoctrinePrompt(
     teamPort: PORT,
     continuation,
     hosted,
-    memory: hosted ? readAutomniaCompactMemorySnippetSync(agentId, executionWorkspace, doctrineWorkspace) : undefined,
     compactArtifact: isGoogleGeminiModelId(model) && !isMissionCronPrompt(message) && isLikelyCodeArtifactRequest(message),
   })
 }
@@ -15352,6 +15328,9 @@ async function appendAgentPromptDump(params: {
   intentMessage?: string
   note?: string
 }) {
+  // Prompt bodies contain private chat and profile excerpts. Keep diagnostics
+  // opt-in, metadata-only and bounded even on long-running installations.
+  if (process.env.AUTOMNIA_PROMPT_DIAGNOSTICS !== '1') return
   const finalMessage = params.finalMessage || ''
   const requestMessage = params.requestMessage || ''
   const section = [
@@ -15370,18 +15349,11 @@ async function appendAgentPromptDump(params: {
     `Final --message chars: ${finalMessage.length}`,
     `Final rough token estimate (chars/4): ${Math.ceil(finalMessage.length / 4)}`,
     '',
-    '--- intentMessage/display text ---',
-    params.intentMessage?.trim() || '(none)',
-    '',
-    '--- request message before backend doctrine wrapper ---',
-    requestMessage,
-    '',
-    '--- FINAL openclaw --message payload ---',
-    finalMessage,
-    '',
   ].filter((line) => line !== '').join('\n')
 
   try {
+    const existing = await fs.stat(MISSION_PROMPT_DUMP_PATH).catch(() => null)
+    if (existing && existing.size >= 2_000_000) return
     await fs.appendFile(MISSION_PROMPT_DUMP_PATH, `${section}\n`, 'utf-8')
   } catch (error) {
     console.warn(`[prompt-dump] failed to write ${MISSION_PROMPT_DUMP_PATH}:`, error)
@@ -16113,7 +16085,7 @@ async function syncDoctrineToWorkspace(agentId: string, workspace: string) {
   await mirrorDirectoryMissingFiles(path.join(doctrineWorkspace, 'memory'), targets.memoryDir)
 }
 
-type ResolvedAgentRunContext = {
+type ResolvedAgentRunContext = AgentPromptIdentity & {
   doctrineWorkspace: string
   executionWorkspace: string
   agentName?: string
@@ -16155,13 +16127,22 @@ async function resolveAgentRunContextUnshared(agentId: string): Promise<Resolved
     })
   }
   await fs.mkdir(doctrineWorkspace, { recursive: true })
+  const config = await readOpenclawConfig()
+  const entry = config.agents?.list?.find(agent => agent.id === agentId)
+  const tools = entry?.tools ?? local?.tools
   return {
     doctrineWorkspace,
     executionWorkspace: workspace,
     agentName: local?.identity?.name?.trim() || local?.agent?.displayName?.trim() || undefined,
     agentRole: local?.profile?.role?.trim() || undefined,
     behaviorProfile: local?.profile?.behaviorProfile,
-    enabledSkills: local?.profile?.skills,
+    enabledSkills: local?.profile?.skills ?? entry?.skills,
+    channels: configuredChannels(agentId, config.bindings),
+    toolPolicy: tools && {
+      profile: tools.profile, allow: tools.allow, alsoAllow: tools.alsoAllow,
+      deny: tools.deny, selected: local?.profile.tools,
+    },
+    loadProfile: () => readAgentContinuity(canonicalDoctrine, redactHiddenReasoningAndSecrets),
   }
 }
 
@@ -18523,6 +18504,7 @@ registerCommandConsoleFileRoutes(app, {
   persistCommandConsoleUpload,
   cleanupExpiredUploads: () => commandConsoleUploadService.cleanupExpiredUploads(),
   uploadLimitBytes: COMMAND_CONSOLE_UPLOAD_LIMIT_BYTES,
+  resolveUploadedArtifact: commandConsoleUploadService.resolveUploadedArtifact,
   resolveAgentArtifactWorkspace: async (agentId) => {
     if (agentId !== 'main' && !(await getPartyMembers()).some((agent) => agent.id === agentId)) return undefined
     return resolveAgentWorkspace(agentId)

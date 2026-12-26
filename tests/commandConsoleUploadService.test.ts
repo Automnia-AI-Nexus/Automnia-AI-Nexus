@@ -411,3 +411,20 @@ test('Gateway rejects symlink escapes even for an existing registered upload', a
   }
   await assert.rejects(service.gatewayAttachmentsFromTurnAttachments([attachment]), /unavailable/)
 })
+
+test('sent media can reopen by opaque ID only for its owner before expiration', async t => {
+  const uploadsDir = await createTempUploadsRoot(t)
+  let time = 1_717_171_717_000
+  let owner = 'a'
+  const service = createCommandConsoleUploadService({ uploadsDir, now: () => time, ownerId: () => owner })
+  const attachment = await service.persistUpload(WAV_BYTES, 'voice.wav', 'audio/wav')
+  const result = await service.resolveUploadedArtifact(attachment.id)
+  assert.equal(result.digest, createHash('sha256').update(WAV_BYTES).digest('hex'))
+  assert.equal(result.file, await fs.realpath(attachment.path))
+  await assert.rejects(service.resolveUploadedArtifact('../' + attachment.id))
+  owner = 'b'
+  await assert.rejects(service.resolveUploadedArtifact(attachment.id))
+  owner = 'a'
+  time += 30 * 86400000
+  await assert.rejects(service.resolveUploadedArtifact(attachment.id))
+})

@@ -108,10 +108,13 @@ export async function decodeAudioToMono16Khz(blob: Blob): Promise<Float32Array> 
   const AudioContextConstructor = window.AudioContext
   if (!AudioContextConstructor) throw new Error('Audio decoding is not available on this device.')
 
-  const decodeContext = new AudioContextConstructor()
+  const decodeContext = new AudioContextConstructor({ sampleRate: LOCAL_TRANSCRIPTION_SAMPLE_RATE })
   try {
     const encoded = await blob.arrayBuffer()
-    const decoded = await decodeContext.decodeAudioData(encoded.slice(0))
+    const decoded = await decodeContext.decodeAudioData(encoded)
+    if (decoded.numberOfChannels === 1 && decoded.sampleRate === LOCAL_TRANSCRIPTION_SAMPLE_RATE) {
+      return new Float32Array(decoded.getChannelData(0))
+    }
     const frameCount = Math.max(1, Math.ceil(decoded.duration * LOCAL_TRANSCRIPTION_SAMPLE_RATE))
     const renderContext = new OfflineAudioContext(1, frameCount, LOCAL_TRANSCRIPTION_SAMPLE_RATE)
     const source = renderContext.createBufferSource()

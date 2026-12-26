@@ -15,7 +15,7 @@ export function openChatArchive(account: string) {
       return
     }
     let blocked = false
-    const request = indexedDB.open('automnia-chats:' + account, 2)
+    const request = indexedDB.open('automnia-chats:' + account, 3)
     request.onblocked = () => {
       blocked = true
       reject(new Error('Close older Automnia windows and retry.'))
@@ -26,12 +26,14 @@ export function openChatArchive(account: string) {
         db.createObjectStore('threads', { keyPath: 'id' })
         db.createObjectStore('messages', { keyPath: 'id' }).createIndex('thread', 'thread')
       }
+      const tx = request.transaction!
+      tx.objectStore('messages').createIndex('threadAgentTime', ['thread', 'agentId', 'timestamp'])
+      if (event.oldVersion >= 2) return
       const runs = db.createObjectStore('runs', { keyPath: 'id' })
       runs.createIndex('timestamp', 'timestamp')
       runs.createIndex('thread', 'thread')
       db.createObjectStore('removed', { keyPath: 'id' })
-      const tx = request.transaction
-      if (!tx || event.oldVersion !== 1) return
+      if (event.oldVersion !== 1) return
       // Backfill timing only once, without collecting old transcripts in memory.
       const teams = new Set<string>()
       const counts = new Map<string, number>()
@@ -134,7 +136,7 @@ export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: Agent
         if (previous && !row.userTurnId && previous.userTurnId) return
         const saved = savedReply(row)
         if (previous && !saved.response?.trim() && previous.response?.trim()) return
-        messages.put({ ...saved, thread, activity: saved.activity ?? previous?.activity })
+        messages.put({ ...saved, thread, files: saved.files ?? previous?.files, activity: saved.activity ?? previous?.activity })
         runs.put(makeRunSample(row, thread, metadata.ids.length > 1))
       }
     }

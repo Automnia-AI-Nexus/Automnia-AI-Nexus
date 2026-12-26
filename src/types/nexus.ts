@@ -439,6 +439,7 @@ export interface AgentActivityEvent {
 }
 
 export interface AgentResponse {
+  files?: Pick<AgentTurnAttachment, 'id' | 'name' | 'size'>[]
   steers?: string[]
   gatewayRunId?: string
   retryableText?: boolean

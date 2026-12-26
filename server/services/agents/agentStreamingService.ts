@@ -1,6 +1,6 @@
 import { CONVERSATION_TRUNCATION_MARKER } from './conversationBudgetService'
 import { randomUUID } from 'node:crypto'
-import { composeAgentRequest, type AgentPromptIdentity } from './promptEfficiencyPolicy'
+import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from './promptEfficiencyPolicy'
 import type { ProviderRequestAuth } from '../providers/providerSetupService'
 import type { AgentTurnStreamEmitter } from './gatewayAgentTurnService'
 import type { BufferedRuntimeReason } from './agentTurnService'
@@ -34,6 +34,7 @@ export type AgentStreamingInput = {
   agent: string
   message: string
   intentMessage?: string
+  priorWork?: string
   thinking: AgentStreamingThinkingLevel
   timeoutSeconds?: number
   attachments?: unknown[]
@@ -484,7 +485,7 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       if (wantsFreshSession && previousSessionId) options.deleteProviderConversationHistory(previousSessionId)
       options.agentTurnSessions.set(sessionScope, sessionId)
       const agentName = context.agentName || (await options.getPartyMembers().catch(() => [])).find(member => member.id === input.agent)?.name
-      const enforcedMessage = composeAgentRequest(input.agent, { ...context, agentName }, effectiveMessage)
+      const enforcedMessage = composeAgentRequest(input.agent, await turnIdentity(context, agentName, wantsFreshSession || !previousSessionId || !options.providerConversationMessageCount(sessionId), input.priorWork), effectiveMessage)
       const composedPrompt = options.composeDirectProviderPrompt(input.agent, enforcedMessage, context.executionWorkspace)
       let requestMessages = options.providerConversationMessagesForRequest(sessionId, provider, modelId, composedPrompt)
       if (requestMessages.some((message) => message.content.includes(CONVERSATION_TRUNCATION_MARKER))) {

@@ -1,6 +1,6 @@
 import type { Express, Response } from 'express'
 import { randomUUID } from 'node:crypto'
-import { composeAgentRequest, type AgentPromptIdentity } from '../services/agents/promptEfficiencyPolicy'
+import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from '../services/agents/promptEfficiencyPolicy'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -107,6 +107,7 @@ type AgentTurnStreamInput = {
   agent: string
   message: string
   intentMessage?: string
+  priorWork?: string
   displayPrompt?: string
   source?: 'clawtalk'
   sessionKey?: string
@@ -458,6 +459,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       agent: z.string().min(1),
       message: z.string().min(1),
       intentMessage: z.string().optional(),
+      priorWork: z.string().max(3200).optional(),
       displayPrompt: z.string().optional(),
       responseId: z.string().uuid().optional(),
       source: z.enum(['clawtalk']).optional(),
@@ -813,6 +815,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
       agent: z.string().min(1),
       message: z.string().min(1),
       intentMessage: z.string().optional(),
+      priorWork: z.string().max(3200).optional(),
       sessionKey: z.string().min(1).optional(),
       thinking: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).default('low'),
       fastMode: z.enum(['auto', 'on', 'off']).optional(),
@@ -1029,7 +1032,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     if (explicitFreshSession && previousSessionId) providerConversationHistories.delete(previousSessionId)
     agentTurnSessions.set(sessionScope, sessionId)
     const agentName = context.agentName || (await getPartyMembers().catch(() => [])).find(member => member.id === agent)?.name
-    const enforcedMessage = composeAgentRequest(agent, { ...context, agentName }, effectiveMessage)
+    const enforcedMessage = composeAgentRequest(agent, await turnIdentity(context, agentName, isFreshSession, parsed.data.priorWork), effectiveMessage)
     let fullComposedPrompt: string | undefined
     const getFullComposedPrompt = () => fullComposedPrompt ||= composeAgentDoctrinePrompt(
       agent,

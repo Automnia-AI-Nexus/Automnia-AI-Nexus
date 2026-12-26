@@ -100,3 +100,9 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel][data-
 
 @keyframes dy-voice-spin { to { transform: rotate(1turn); } }
 @keyframes dy-voice-appear { from { opacity: 0; } }
+
+.au-live-dictation {
+  width: 100%; max-height: 4.5em; overflow: auto; overflow-wrap: anywhere;
+  font-size: .9rem; line-height: 1.45; color: var(--text-secondary); padding: .25rem .5rem;
+  border-inline-start: 2px solid var(--accent-primary);
+}
