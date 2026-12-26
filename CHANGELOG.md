@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.38
+
+- Opens Quick Links as a complete dropdown beneath its trigger, including from Calendar.
+- Shows response details with the Worked control and improves Send, Stop, and white-theme visibility.
+- Updates the Windows title bar controls to match the active theme.
+
 ## 1.0.37
 
 - Update the desktop app to the latest GitHub mainline release.
