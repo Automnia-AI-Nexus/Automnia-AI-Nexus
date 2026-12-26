@@ -1633,6 +1633,11 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
       path.join('dist', 'entry.mjs'),
       path.join('node_modules', 'json5', 'package.json'),
       path.join('dist', 'extensions', 'openai', 'provider-policy-api.js'),
+      // Re-stage older or damaged writable copies before the first sign-in.
+      path.join('dist', 'oauth-automnia-registry.js'),
+      path.join('dist', 'plugin-sdk', 'provider-oauth-runtime.js'),
+      ...['openai-oauth-http', 'openai-chatgpt-oauth-authorization', 'openai-chatgpt-oauth-token', 'openai-chatgpt-oauth-flow']
+        .map(name => path.join('dist', 'extensions', 'openai', name + '.runtime.js')),
       ...['package.json', 'openclaw.plugin.json', 'dist/index.js',
         'node_modules/@openai/codex/package.json', 'node_modules/@openai/codex/bin/codex.js',
         path.join(layout.codexPackage, 'package.json'), layout.codexBinary,

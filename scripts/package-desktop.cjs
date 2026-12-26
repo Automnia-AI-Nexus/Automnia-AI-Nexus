@@ -459,6 +459,8 @@ if (vendorPrep.status !== 0) {
   process.exit(vendorPrep.status ?? 1)
 }
 
+runChecked('Bundled provider sign-in checks', command, ['--import', 'tsx', '--test', 'tests/bundledProviderOAuth.test.ts'])
+
 cleanGeneratedWindowsPackage()
 
 const childEnv = {

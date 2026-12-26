@@ -7,6 +7,7 @@ import { useDialogFocus } from '../ui/Dialog'
 import { ProviderModelReadinessPanel } from './ProviderModelReadinessPanel'
 import { apiErrorMessage } from '../../api/client'
 import { providerOAuthExpiryGuidance } from '../../utils/providerOAuthExpiry'
+import { providerErrorText } from '../../utils/providerRuntimeError'
 import {
   fetchProviderAuthStatuses,
   fetchProviderOAuthSession,
@@ -180,7 +181,7 @@ function ConnectionDialog({ provider, envKeys, providerStatus, onClose, onSave, 
         }
         return
       }
-      if (data.status === 'error') throw new Error(data.error || 'OAuth failed.')
+      if (data.status === 'error') throw new Error(providerErrorText(data.error || 'OAuth failed.'))
     }
     throw new Error('OAuth timed out before the browser callback completed.')
   }

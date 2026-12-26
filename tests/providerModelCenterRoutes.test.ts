@@ -5,7 +5,8 @@ import express from 'express'
 import { createModelCenterService, type ModelCapabilityStoreState } from '../server/services/providers/modelCenterService'
 import { registerProviderAuthRoutes } from '../server/routes/providerAuthRoutes'
 
-async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) => Promise<T>, probePermissionFailure = false) {
+async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) => Promise<T>, probePermissionFailure = false,
+  overrides: Partial<Parameters<typeof registerProviderAuthRoutes>[1]> = {}) {
   const calls: string[][] = []
   let storedState: unknown = null
   const modelCenter = createModelCenterService({
@@ -55,6 +56,7 @@ async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) =
     startAnthropicOAuthSession: async () => ({ session: {} as never, launched: { ok: false } }),
     startOpenAICodexOAuthSession: async () => ({ session: {} as never, launched: { ok: false } }),
     modelCenter,
+    ...overrides,
   })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -67,6 +69,22 @@ async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) =
     await once(server, 'close')
   }
 }
+
+test('provider and model routes suppress missing-module diagnostics across the catalog', async () => {
+  const missing = async (): Promise<never> => { throw new Error("Cannot find module '/private/vendor/openclaw/dist/provider.js'") }
+  await withProviderRoutes(async (baseUrl) => {
+    for (const provider of ['openai', 'anthropic', 'google', 'google-vertex']) {
+      const response = await fetch(baseUrl + '/api/auth/providers/' + provider + '/oauth/start', { method: 'POST' })
+      assert.equal(response.status, 500)
+      const body = await response.text()
+      assert.match(body, /Restart Automnia/)
+      assert.doesNotMatch(body, /private|provider\.js|Cannot find module/)
+    }
+    const models = await fetch(baseUrl + '/api/models/capabilities')
+    assert.equal(models.status, 500)
+    assert.doesNotMatch(await models.text(), /private|provider\.js|Cannot find module/)
+  }, false, { ensureProviderAuthReady: missing })
+})
 
 test('provider model-center endpoints require an explicit bounded probe request', async () => {
   await withProviderRoutes(async (baseUrl, calls) => {

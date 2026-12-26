@@ -1,5 +1,6 @@
 import type { Express } from 'express'
 import { z } from 'zod'
+import { providerErrorText } from '../../src/utils/providerRuntimeError'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import type { ProviderOAuthSession } from '../services/providers/oauthCallbackService'
 import type { ModelCenterService } from '../services/providers/modelCenterService'
@@ -92,7 +93,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         options.providerAuthStatus(provider, statusOptions))
       return apiSuccess(res, { providers, persistencePath: options.localAuthPath })
     } catch (error) {
-      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to read provider status', String(error))
+      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to read provider status', providerErrorText(error))
     }
   })
 
@@ -112,7 +113,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       await options.persistProviderAuth(provider, parsed.data.apiKey.trim())
       return apiSuccess(res, { ok: true, provider, persisted: true, persistencePath: options.localAuthPath })
     } catch (error) {
-      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to persist provider credentials', { provider, detail: String(error) })
+      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to persist provider credentials', providerErrorText(error))
     }
   })
 
@@ -128,7 +129,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       await options.removeProviderAuth(provider)
       return apiSuccess(res, { ok: true, provider, persisted: true, persistencePath: options.localAuthPath })
     } catch (error) {
-      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to remove provider credentials', { provider, detail: String(error) })
+      return apiFailure(res, 500, 'auth_provider_failed', 'Failed to remove provider credentials', providerErrorText(error))
     }
   })
 
@@ -150,7 +151,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       await options.updateProviderOAuthSettings(provider, { projectId: parsed.data.projectId || undefined })
       return apiSuccess(res, { ok: true, provider, projectId: parsed.data.projectId || null })
     } catch (error) {
-      return apiFailure(res, 400, 'oauth_operation_failed', 'Failed to save Google OAuth settings', { provider, detail: String(error) })
+      return apiFailure(res, 400, 'oauth_operation_failed', 'Failed to save Google OAuth settings', providerErrorText(error))
     }
   })
 
@@ -192,7 +193,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         projectId: session.projectId || null,
       })
     } catch (error) {
-      return apiFailure(res, 500, 'oauth_operation_failed', `Failed to start ${provider} OAuth`, { provider, detail: String(error) })
+      return apiFailure(res, 500, 'oauth_operation_failed', `Failed to start ${provider} OAuth`, providerErrorText(error))
     }
   })
 
@@ -212,7 +213,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         provider,
         sessionId,
         status: session.status,
-        error: session.error,
+        error: session.error && providerErrorText(session.error),
         authorizationUrl: session.authorizationUrl,
         manualInputRequired: Boolean(session.manualInputRequired),
         manualInputSubmittedAt: session.manualInputSubmittedAt,
@@ -221,7 +222,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         providerStatus: options.providerAuthStatus(provider),
       })
     } catch (error) {
-      return apiFailure(res, 500, 'oauth_operation_failed', 'Failed to read OAuth session', { provider, detail: String(error) })
+      return apiFailure(res, 500, 'oauth_operation_failed', 'Failed to read OAuth session', providerErrorText(error))
     }
   })
 
@@ -271,9 +272,9 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       })
     } catch (error) {
       session.status = 'error'
-      session.error = String(error)
+      session.error = providerErrorText(error)
       session.completedAt = new Date().toISOString()
-      return apiFailure(res, 400, 'oauth_operation_failed', 'Failed to complete OpenAI Codex OAuth', { provider, detail: String(error) })
+      return apiFailure(res, 400, 'oauth_operation_failed', 'Failed to complete sign-in', session.error)
     }
   })
 
@@ -305,7 +306,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
     } catch (error) {
       console.error('Failed to load models:', error)
       return apiFailure(res, 500, 'model_catalog_failed', 'Failed to load models', {
-        detail: String(error),
+        detail: providerErrorText(error),
         models: options.fallbackAvailableModels(),
       })
     }
@@ -338,7 +339,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       }
       return apiSuccess(res, { snapshots: await options.modelCenter.getCapabilitySnapshots(provider || undefined) })
     } catch (error) {
-      return apiFailure(res, 500, 'model_catalog_failed', 'Failed to read model capability snapshots', String(error))
+      return apiFailure(res, 500, 'model_catalog_failed', 'Failed to read model capability snapshots', providerErrorText(error))
     }
   })
 
@@ -368,7 +369,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
         ...(discovery ? { discovery: { refreshed: discovery.ok, reason: discovery.ok ? null : discovery.reason } } : {}),
       })
     } catch (error) {
-      return apiFailure(res, 500, 'model_catalog_failed', 'Failed to check provider onboarding', String(error))
+      return apiFailure(res, 500, 'model_catalog_failed', 'Failed to check provider onboarding', providerErrorText(error))
     }
   })
 
@@ -396,7 +397,7 @@ export function registerProviderAuthRoutes(app: Express, options: ProviderAuthRo
       }
       return apiSuccess(res, { passed: result.ok, reason: result.reason, probe: result.result })
     } catch (error) {
-      return apiFailure(res, 502, 'model_catalog_failed', 'Model probe could not be completed', String(error))
+      return apiFailure(res, 502, 'model_catalog_failed', 'Model probe could not be completed', providerErrorText(error))
     }
   })
 }

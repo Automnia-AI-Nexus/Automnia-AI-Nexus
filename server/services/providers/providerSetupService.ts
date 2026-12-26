@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFile, spawnSync } from 'node:child_process'
+import { PROVIDER_RUNTIME_UNAVAILABLE } from '../../../src/utils/providerRuntimeError'
 import type { LocalOAuthCredential } from './providerAuthService'
 import { boundedHttpRequest, type BoundedHttpFetch } from '../http/boundedHttpRequest'
 
@@ -963,24 +964,24 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     return uniqueStrings(
       binDir ? path.join(binDir, 'dist') : '',
       binDir,
+      electronResourcesPath ? path.join(electronResourcesPath, 'openclaw', 'dist') : '',
       path.resolve(process.cwd(), 'vendor', 'openclaw', 'dist'),
       path.resolve(process.cwd(), 'resources', 'openclaw', 'dist'),
-      electronResourcesPath ? path.join(electronResourcesPath, 'openclaw', 'dist') : '',
       path.join(options.workspaceRoot, 'vendor', 'openclaw', 'dist'),
     ).filter(Boolean)
   }
 
   function openClawDistModulePathFromCandidates(fileNames: readonly string[]) {
-    for (const distDir of openClawDistDirCandidates()) {
-      for (const fileName of fileNames) {
+    const directories = openClawDistDirCandidates()
+    // Prefer a named extension in packaged resources over a minified
+    // top-level shim in a partial writable copy.
+    for (const fileName of fileNames) {
+      for (const distDir of directories) {
         const candidate = path.join(distDir, fileName)
         if (exists(candidate)) return candidate
       }
     }
-    return path.join(
-      openClawDistDirCandidates()[0] || path.join(options.workspaceRoot, 'vendor', 'openclaw', 'dist'),
-      fileNames[0] || 'openai-chatgpt-oauth-flow.runtime.js',
-    )
+    throw new Error(PROVIDER_RUNTIME_UNAVAILABLE)
   }
 
   function openAICodexOAuthModulePath() {
@@ -1009,6 +1010,8 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
 
   function anthropicOAuthModulePath() {
     for (const distDir of openClawDistDirCandidates()) {
+      const registry = path.join(distDir, 'oauth-automnia-registry.js')
+      if (exists(registry)) return registry
       try {
         const candidates = readDir(distDir)
           .filter((entry) => entry.startsWith('oauth-') && entry.endsWith('.js'))
@@ -1026,10 +1029,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
         // Keep searching the other bundled-runtime locations.
       }
     }
-    return path.join(
-      openClawDistDirCandidates()[0] || path.join(options.workspaceRoot, 'vendor', 'openclaw', 'dist'),
-      'oauth-runtime.js',
-    )
+    throw new Error(PROVIDER_RUNTIME_UNAVAILABLE)
   }
 
   async function importOpenAICodexOAuthModule() {
@@ -1039,7 +1039,8 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     // Older top-level shims used `r`; OpenClaw 2026.10.6 uses `n`. Prefer
     // named exports from the extension entrypoint, then retain both shims as
     // compatibility fallbacks for already-packaged runtimes.
-    const refreshOpenAICodexToken = oauthModule.refreshOpenAICodexToken ?? oauthModule.r ?? oauthModule.n
+    const refreshOpenAICodexToken = oauthModule.refreshOpenAICodexToken ??
+      (typeof oauthModule.n === 'function' && oauthModule.n.name === 'refreshOpenAICodexToken' ? oauthModule.n : oauthModule.r ?? oauthModule.n)
 
     if (typeof loginOpenAICodex !== 'function') {
       throw new Error(`OpenAI Codex OAuth runtime at ${modulePath} does not export loginOpenAICodex.`)
@@ -1068,7 +1069,9 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
   async function importOpenAICodexOAuthTokenModule() {
     const modulePath = openAICodexOAuthTokenModulePath()
     const oauthModule = await importModule(pathToFileURL(modulePath).href)
-    const exchangeOpenAIAuthorizationCode = oauthModule.exchangeOpenAIAuthorizationCode ?? oauthModule.t
+    // In December's top-level shim, t constructs an error and n exchanges the code.
+    const exchangeOpenAIAuthorizationCode = oauthModule.exchangeOpenAIAuthorizationCode ??
+      (typeof oauthModule.n === 'function' && oauthModule.n.name === 'exchangeOpenAIAuthorizationCode' ? oauthModule.n : oauthModule.t)
     if (typeof exchangeOpenAIAuthorizationCode !== 'function') {
       throw new Error(`OpenAI Codex OAuth runtime at ${modulePath} does not export exchangeOpenAIAuthorizationCode.`)
     }
@@ -1076,7 +1079,12 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
   }
 
   async function createOpenAICodexAuthorizationFlow(originator?: string, redirectUri?: string) {
-    return (await importOpenAICodexOAuthAuthorizationModule()).createOpenAIAuthorizationFlow(originator, redirectUri)
+    // Check the exchange entrypoint before sending the user to the browser.
+    const [authorization] = await Promise.all([
+      importOpenAICodexOAuthAuthorizationModule(),
+      importOpenAICodexOAuthTokenModule(),
+    ])
+    return authorization.createOpenAIAuthorizationFlow(originator, redirectUri)
   }
 
   async function exchangeOpenAICodexAuthorizationCode(code: string, verifier: string, redirectUri?: string) {

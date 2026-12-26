@@ -71,6 +71,17 @@ test('structured API failures keep login errors human-readable', async () => {
   assert.equal(apiErrorMessage(result.error), 'No active Automnia license is linked to this Google account email.')
 })
 
+test('legacy provider and model failures never display raw Node loader details', () => {
+  for (const code of ['oauth_operation_failed', 'auth_provider_failed', 'model_catalog_failed', 'model_operation_failed']) {
+    const message = apiErrorMessage({
+      code, message: 'Failed to start sign-in', status: 500, url: '/api/auth/providers/openai/oauth/start', requestId: 'test',
+      detail: JSON.stringify({ provider: 'openai', detail: "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '%USERPROFILE%/private/vendor/openclaw/dist/missing.js'" }),
+    })
+    assert.match(message, /Restart Automnia/)
+    assert.doesNotMatch(message, /private|MODULE_NOT_FOUND|USERPROFILE|missing\.js|[{}]/)
+  }
+})
+
 test('legacy raw API envelopes are also hidden from user-facing messages', () => {
   assert.equal(apiErrorMessage({
     code: 'oauth_operation_failed',

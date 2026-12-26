@@ -43,6 +43,23 @@ function applyDecemberRuntime(dist) {
     throw new Error('Missing ' + symbol + ' import in ' + file)
   }
 
+  // December inlined authorization into loginOpenAICodex, which starts
+  // its own listener. Automnia already owns the callback and manual flow.
+  edits.set('extensions/openai/openai-chatgpt-oauth-authorization.runtime.js',
+    fs.readFileSync(path.join(__dirname, 'openai-chatgpt-oauth-authorization.runtime.mjs'), 'utf8'))
+
+  // Expose the bundled registry under a stable name without pinning a
+  // chunk hash or assuming which minified symbol means getOAuthProviders.
+  const registry = find('oauth-', 'function getOAuthProviders()')
+  const registryExport = read(registry).match(/\bgetOAuthProviders as (\w+)[,}]/)?.[1]
+  if (!registryExport) throw new Error('Missing bundled OAuth provider registry export')
+  edits.set('oauth-automnia-registry.js', [
+    '// The Automnia anthropic sign-in loader also discovers this registry by its source signature.',
+    'import { ' + registryExport + ' as getOAuthProviders } from "./' + registry + '"',
+    'export function getOAuthProvider(id) { return getOAuthProviders().find(provider => provider.id === id) }',
+    '',
+  ].join('\n'))
+
   // Import just the native supervisor and restart decision first. Preserve
   // launcher IPC, startup cancellation, lock ownership and shutdown budgets.
   const run = find('run-', 'async function prepareGatewayRunLoop(')

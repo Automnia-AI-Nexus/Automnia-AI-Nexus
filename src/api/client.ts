@@ -1,4 +1,5 @@
 import { runtimeDisplayText } from '../utils/runtimeDisplayText'
+import { PROVIDER_RUNTIME_UNAVAILABLE, isProviderRuntimeError } from '../utils/providerRuntimeError'
 import { apiUrl } from '../utils/apiUrl'
 import { redactDiagnosticText } from '../utils/diagnosticRedaction'
 import { readAuthToken } from './authTokenStore'
@@ -224,6 +225,9 @@ export function apiErrorMessage(error: ApiErrorEnvelope): string {
     return 'The local Control Center took too long to respond. Keep Automnia open and try again.'
   }
   const detail = error.detail?.trim()
+  if (/^(?:auth_provider_|oauth_|model_)/.test(error.code) && isProviderRuntimeError(error.message + ' ' + (detail || ''))) {
+    return PROVIDER_RUNTIME_UNAVAILABLE
+  }
   if (!detail || detail === error.message || looksLikeApiEnvelope(detail)) return runtimeDisplayText(error.message)
   return runtimeDisplayText(`${error.message}: ${detail}`)
 }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
+import { providerErrorText } from '../../../src/utils/providerRuntimeError'
 import type { LocalOAuthCredential } from './providerAuthService'
 import type {
   AnthropicOAuthLoginCallbacks,
@@ -180,8 +181,7 @@ function serverState(server: Server | null): OAuthCallbackServerState {
 }
 
 function safeErrorText(error: unknown, redactSensitiveText: (value: string) => string) {
-  const message = error instanceof Error && error.message ? error.message : String(error)
-  return redactSensitiveText(message)
+  return redactSensitiveText(providerErrorText(error))
 }
 
 function callbackServerStartError(error: unknown, provider: 'Google' | 'OpenAI Codex', port: number) {
