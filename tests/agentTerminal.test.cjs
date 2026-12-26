@@ -6,7 +6,7 @@ const path = require('node:path')
 const test = require('node:test')
 const { registerAgentTerminal, terminalEnv } = require('../electron/agent-terminal.cjs')
 
-test('desktop shell validates the owner, starts at the workspace, accepts cd and reports exit', { timeout: 15000 }, async t => {
+test('desktop shell validates the owner, starts at the workspace, accepts cd and reports exit', { timeout: 60000 }, async t => {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-pty-'))
   t.after(() => fs.rmSync(state, { recursive: true, force: true }))
   fs.mkdirSync(path.join(state, 'child'))

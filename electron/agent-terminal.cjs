@@ -75,6 +75,7 @@ function registerAgentTerminal(ipc, trusted, stateDir) {
       if (!sessions.has(id)) return
       release()
       if (!owner.isDestroyed()) owner.send('automnia:terminal-output', { id, exitCode })
+      try { shell.kill() } catch { /* already exited */ }
     })
     return { id, cwd }
   })
