@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isMemoryDreamingJob } from '../../../src/utils/memoryDreaming'
 import type { AgentResponse } from '../../../src/types/nexus'
 import type { Shift } from '../../shiftContracts'
 import type { Mission, MissionCronJob } from '../missions/missionStateService'
@@ -46,7 +47,8 @@ const receiptsSql = `
   SELECT r.job_id AS source_id, r.started_at_ms AS started_at, r.agent_id,
          'cron' AS runtime, r.status, r.finished_at_ms AS ended_at, r.error_text AS error, j.name, j.description,
          json_extract(j.job_json, '$.payload.message') AS message,
-         json_extract(j.job_json, '$.payload.text') AS system_message
+         json_extract(j.job_json, '$.payload.text') AS system_message,
+         json_extract(j.job_json, '$.declarationKey') AS declaration_key
     FROM cron_run_receipts r
     LEFT JOIN cron_jobs j ON j.store_key = r.store_key AND j.job_id = r.job_id
    WHERE r.status = 'running' OR r.finished_at_ms >= ?
@@ -61,7 +63,8 @@ const historySql = `
          json_extract(t.detail_json, '$.model') AS model,
          json_extract(t.detail_json, '$.provider') AS provider,
          j.name, j.description, json_extract(j.job_json, '$.payload.message') AS message,
-         json_extract(j.job_json, '$.payload.text') AS system_message
+         json_extract(j.job_json, '$.payload.text') AS system_message,
+         json_extract(j.job_json, '$.declarationKey') AS declaration_key
     FROM task_runs t
     LEFT JOIN cron_jobs j ON t.runtime = 'cron' AND j.job_id = t.source_id
       AND j.store_key = json_extract(t.detail_json, '$.storeKey')
@@ -77,6 +80,19 @@ export function createAgentJobConsole(options: Options) {
   const runs = new Map<string, string>()
   const lastTool = new Map<string, string>()
   const requests = new Map<string, Request>()
+  // A finish event can omit the job metadata present on its start or receipt.
+  const dreamingIds = new Set<string>()
+  function skipDreaming(cronId: string, row: Row) {
+    if (!cronId) return false
+    if (dreamingIds.has(cronId)) return true
+    if (row.declaration_key !== 'memory-core:memory-dreaming-promotion'
+      && !string(row.description).includes('[managed-by=memory-core.short-term-promotion]')
+      && !isMemoryDreamingJob('Cron', row.name || row.label, row.system_message || row.message)) return false
+    dreamingIds.add(cronId)
+    if (dreamingIds.size > HISTORY) dreamingIds.delete(dreamingIds.values().next().value!)
+    return true
+  }
+
   let cleared: Record<string, number> = {}
   let timer: NodeJS.Timeout | undefined
   let loaded = false
@@ -96,7 +112,12 @@ export function createAgentJobConsole(options: Options) {
     enabledAt = saved?.since ?? enabledAt
     dirty = !saved
     cleared = saved?.cleared ?? {}
-    for (const [key, request] of saved?.requests || []) requests.set(key, request)
+    for (const [key, request] of saved?.requests || []) {
+      if (isMemoryDreamingJob(request.job.source, request.job.name, request.prompt)) {
+        if (key.startsWith('cron:')) dreamingIds.add(key.slice(5, key.lastIndexOf(':')))
+        dirty = true
+      } else requests.set(key, request)
+    }
     loaded = true
   }
 
@@ -167,6 +188,7 @@ export function createAgentJobConsole(options: Options) {
   function apply(row: Row) {
     const start = Number(row.started_at)
     const cronId = row.runtime === 'cron' ? string(row.source_id) : ''
+    if (cronId ? skipDreaming(cronId, row) : isMemoryDreamingJob('Task', row.label, row.task)) return
     const id = key(row)
     const previous = frames.get(id)?.entry
     const agentId = string(row.agent_id) || previous?.agentId || requests.get(id)?.agentId
@@ -252,7 +274,8 @@ export function createAgentJobConsole(options: Options) {
         const receipt = rows.get(key(row))
         if (receipt && receipt.status !== 'running' && row.status === 'running') continue
         rows.set(key(row), receipt ? {
-          ...receipt, ...row, name: row.name || receipt.name, description: row.description || receipt.description,
+          ...receipt, ...row, declaration_key: row.declaration_key || receipt.declaration_key,
+          name: row.name || receipt.name, description: row.description || receipt.description,
           message: row.message || receipt.message, system_message: row.system_message || receipt.system_message,
           agent_id: row.agent_id || receipt.agent_id, error: row.error || receipt.error,
         } : row)
@@ -284,9 +307,14 @@ export function createAgentJobConsole(options: Options) {
   function observe(event: string, payload: Row) {
     if (event === 'cron') {
       if (payload.action !== 'started' && payload.action !== 'finished') return
-      refresh()
       const job = object(payload.job)
       const cronId = string(payload.jobId)
+      const body = object(job.payload)
+      if (skipDreaming(cronId, {
+        name: job.name, description: job.description, declaration_key: job.declarationKey,
+        system_message: body.text, message: body.message,
+      })) return
+      refresh()
       const start = Number(payload.runAtMs || object(job.state).runningAtMs)
       if (!cronId || !start) return
       const previous = frames.get(cronKey(cronId, start))?.entry

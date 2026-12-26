@@ -439,6 +439,28 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       }
     })()`)
     assert.deepEqual(upgrade, [125, 125, 125, 'team', true, 125, 125, 0, 0, 0])
+    const visibility = await js(`(async () => {
+      ${archive}
+      const db = await archive.openChatArchive('fixture-' + crypto.randomUUID())
+      try {
+        const title = 'Memory Dreaming Promotion'
+        const tx = db.transaction(['threads', 'messages'], 'readwrite')
+        for (const [id, source] of [['turn:cron:old:1', 'Cron'], ['turn:cron:old:2'], ['conversation']]) {
+          tx.objectStore('threads').put({ id, source, title, ids: ['main'], updated: '0' })
+          tx.objectStore('messages').put({
+            id, thread: id, prompt: title, response: 'Done',
+            job: id === 'conversation' ? undefined : { source: 'Cron', name: title },
+          })
+        }
+        const directory = await archive.loadDirectory(db)
+        const hits = await archive.searchTranscripts(db, title, new AbortController().signal)
+        return [directory.threads.map(thread => thread.id), [...hits]]
+      } finally {
+        db.close()
+        indexedDB.deleteDatabase(db.name)
+      }
+    })()`)
+    assert.deepEqual(visibility, [['conversation'], ['conversation']])
     return { ok: true, label: viewport.label, sessions: sessions.length, migrated: upgrade[0] }
   } catch (error) {
     await capture('failure')

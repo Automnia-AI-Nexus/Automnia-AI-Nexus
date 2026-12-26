@@ -59,3 +59,21 @@ test('successful final can replace a failure and resists later failed events', (
   assert.equal(response(run).response, 'Complete answer')
   assert.equal(response(run).ok, true)
 })
+
+test('replayed maintenance frames never update agent chat, while regular jobs and chat remain visible', () => {
+  const before = useNexusStore.getState().agentResponses
+  const name = 'Memory Dreaming Promotion'
+  const entry = {
+    id: 'cron:dream:1', agentId: 'main', job: { source: 'Cron' as const, name },
+    prompt: name, response: 'Done', ok: true, timestamp: new Date().toISOString(), durationMs: 20,
+  }
+  const frame = { source: 'agent-job', event: 'job', agentId: entry.agentId }
+  const ingest = useNexusStore.getState().ingestClawTalkConsoleEvent
+  ingest({ ...frame, entry: { ...entry, streaming: true } })
+  ingest({ ...frame, entry })
+  assert.equal(useNexusStore.getState().agentResponses, before)
+  ingest({ ...frame, entry: { ...entry, id: 'cron:report:1', job: { source: 'Cron', name: 'Weekly report' } } })
+  assert.ok(useNexusStore.getState().agentResponses.some(row => row.id === 'cron:report:1'))
+  send('dream-discussion', 'final', { prompt: name, reply: name, ok: true })
+  assert.equal(response('dream-discussion').response, name)
+})

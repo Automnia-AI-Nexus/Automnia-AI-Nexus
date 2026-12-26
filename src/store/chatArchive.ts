@@ -1,3 +1,4 @@
+import { isMemoryDreamingJob } from '../utils/memoryDreaming'
 import type { AgentResponse } from '../types/nexus'
 import { savedReply, threadFor, type ChatThread } from './chatThreads'
 import { makeRunSample, type RunSample } from './runMetrics'
@@ -82,7 +83,12 @@ export async function loadDirectory(db: IDBDatabase) {
     requestResult(tx.objectStore('messages').getAllKeys()),
   ])
   const completed = new Set(existing.filter((id): id is string => typeof id === 'string'))
-  return { threads, completed, removed: new Set(deleted.map(row => row.id)) }
+  // Filter the existing directory metadata without opening any transcripts.
+  const visible = threads.filter(thread => {
+    const source = thread.source ?? (thread.id.startsWith('turn:cron:') ? 'Cron' : undefined)
+    return !isMemoryDreamingJob(source, thread.title)
+  })
+  return { threads: visible, completed, removed: new Set(deleted.map(row => row.id)) }
 }
 
 export function readReplies(db: IDBDatabase, id: string): Promise<StoredReply[]> {
@@ -195,6 +201,10 @@ export function searchTranscripts(db: IDBDatabase, query: string, signal: AbortS
       const record = cursor.result
       if (!record || signal.aborted) return
       const row = record.value as StoredReply
+      if (row.job && isMemoryDreamingJob(row.job.source, row.job.name, row.prompt)) {
+        record.continue()
+        return
+      }
       if (!matches.has(row.thread) && (foldedText(row.prompt).includes(needle) || foldedText(row.response).includes(needle))) {
         matches.add(row.thread)
       }

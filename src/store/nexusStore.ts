@@ -1,3 +1,4 @@
+import { isMemoryDreamingJob } from '../utils/memoryDreaming'
 import { chatThreadId } from './chatThreads'
 import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAgent, buildParallelLanePrompt, shouldUseAdHocCoordinationForPrompt } from './teamCoordinationPrompts'
 import { commandResult, teamStepIssue, runTeamChat, teamMembers, teamReadiness, type TeamChoice } from './teamChat'
@@ -3636,6 +3637,7 @@ export const useNexusStore = create<NexusState>()(
           if (frame.source === 'agent-job') {
             const entry = frame.entry
             if (!entry?.job || !entry.id || !entry.agentId || entry.agentId !== frame.agentId || isRetiredAgentId(entry.agentId)) return
+            if (isMemoryDreamingJob(entry.job.source, entry.job.name, entry.prompt)) return
             // Jobs are already running in their own sessions. Only update the transcript.
             set(state => {
               const previous = state.agentResponses.find(item => item.id === entry.id)
