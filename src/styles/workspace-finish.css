@@ -454,7 +454,7 @@
       & .dy-command-composer__row { border-radius: 1.6rem !important; padding-block: .22rem !important }
       & .dy-command-textarea { font-size: 1rem !important }
       & .dy-command-textarea::placeholder { font-size: .88rem !important }
-      & .dy-command-send, & .dy-compact-talk { min-height: 2.35rem !important; min-width: 2.35rem !important }
+      & .dy-command-send, & .dy-command-composer__actions .dy-command-stop-run { min-height: 2.35rem !important; min-width: 2.35rem !important }
       & .au-history[data-drawer=true] aside { border-radius: 0 1.2rem 1.2rem 0 !important }
       & .au-history[data-drawer=true] .au-history-shade { background: #0007 !important }
       & .au-history-notice { font-size: .84rem !important; padding-block: .7rem !important }

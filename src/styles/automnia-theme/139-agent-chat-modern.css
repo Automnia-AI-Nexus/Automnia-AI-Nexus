@@ -582,21 +582,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details {
-  margin-top:10px !important;
   font-size:var(--dui-readable-caption, 12px) !important;
   color:#a0a7b3 !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details summary {
-  width:fit-content !important;
-  padding:4px 0 !important;
-  cursor:pointer !important;
-  list-style:revert !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details summary .dy-command-message-status {
-  margin-left:8px !important;
-  vertical-align:middle;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-message-meta {

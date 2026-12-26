@@ -208,26 +208,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-chat-panel="true"][data-chat-design=
   overflow-wrap: anywhere;
 }
 
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details > summary {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  list-style: none !important;
-}
-
-[data-chat-panel="true"] .dy-chat-response-details > summary::-webkit-details-marker { display: none; }
-
-[data-chat-panel="true"] .dy-chat-details-caret {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  transition: transform 120ms ease;
-}
-
-[data-chat-panel="true"] .dy-chat-response-details[open] > summary .dy-chat-details-caret { transform: rotate(90deg); }
-
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-composer__row {
   border-color: #ffffff25 !important;
   border-radius: 1.125rem !important;
@@ -242,6 +222,24 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-composer__row:focus-within {
   border-color: #80a99f !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"] {
+  & .dy-command-composer__actions > .dy-command-busy {
+    margin: 0 !important;
+    padding: 0 !important;
+    justify-content: center;
+    flex: none;
+  }
+  & .dy-command-stop-run {
+    color: var(--accent-red) !important;
+    border-color: color-mix(in srgb, var(--accent-red) 45%, transparent) !important;
+  }
+  & .dy-command-composer__actions .dy-command-stop-run {
+    width: 34px !important;
+    height: 34px !important;
+    border-radius: 50% !important;
+  }
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-command-send {
@@ -601,48 +599,19 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-chat-model-menu[data-view] .dy-chat-mo
   [data-chat-panel="true"] .dy-chat-day { margin-block: 12px 10px; }
 }
 
-/* Keep response metadata compact and easy to scan when expanded. */
+/* The work timeline already spaces its rows, including this final group. */
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details {
-  margin-top: .375rem !important;
-  color: #aab6af !important;
+  margin-block: 0 !important;
+  color: var(--text-muted, #aab6af) !important;
   font-size: .6875rem !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details > summary {
-  display: inline-flex !important;
-  min-height: 1.5rem;
-  align-items: center;
-  gap: .375rem;
-  padding: .125rem .25rem !important;
-  border-radius: .3125rem;
-  color: #aab6af !important;
-  font-size: .6875rem !important;
-  font-weight: 500;
-  line-height: 1.3;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details > summary:hover {
-  background: #ffffff08;
-  color: #e0e8e3 !important;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-chat-details-caret {
-  width: .625rem;
-  height: .625rem;
-  color: #8e9c94;
-}
-
-html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details > summary .dy-command-message-status {
-  margin-inline-start: .125rem !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-command-message-model-configuration {
   display: grid !important;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: .5rem 1.25rem;
-  margin-top: .125rem;
-  padding: .625rem .125rem .5rem;
+  margin-top: 0;
+  padding: 0 .125rem;
   border-top: 0;
 }
 
@@ -656,20 +625,22 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-command-message-model-configuration__item > span {
-  color: #89978f !important;
+  color: var(--text-muted, #89978f) !important;
   font-size: .59375rem !important;
   font-weight: 500;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-command-message-model-configuration__item > strong {
-  color: #d2ddd6 !important;
+  color: var(--text-primary, #d2ddd6) !important;
   font-size: .65625rem !important;
+  overflow-wrap: anywhere;
   font-weight: 550;
   line-height: 1.45;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details .dy-command-message-meta {
   display: flex !important;
+  opacity: 1;
   align-items: flex-start !important;
   gap: .375rem .875rem !important;
   margin: 0 !important;
@@ -698,26 +669,25 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
-  color: #9eaaa3 !important;
+  color: var(--text-muted, #9eaaa3) !important;
   font-size: .625rem !important;
   font-weight: 400 !important;
   line-height: 1.4 !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details :is(.dy-command-message-meta-group--performance, .dy-command-message-meta-group--routing) .dy-command-message-chip-label {
-  color: #89978f !important;
+  color: var(--text-muted, #89978f) !important;
   font-size: .5625rem !important;
   font-weight: 500 !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console[data-chat-panel="true"][data-chat-design="modern"] .dy-chat-response-details :is(.dy-command-message-meta-group--performance, .dy-command-message-meta-group--routing) .dy-command-message-chip-value {
-  color: #c3cec7 !important;
+  color: var(--text-primary, #c3cec7) !important;
   font-size: .625rem !important;
   font-weight: 500 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dy-chat-response-details > summary,
   .dy-chat-user-time { transition: none; }
 }
 
@@ -746,7 +716,7 @@ html.dui-pro-overhaul.dui-cohesive-ui #automnia-main .dy-command-console[data-ch
   & .dy-command-agent-context { font-size: .75rem !important; }
   & .dy-command-message-runtime { grid-area: runtime !important; align-self: center !important; }
   & .dy-command-idle-hint__title { font: 500 clamp(1.25rem, 2.1vw, 1.65rem)/1.35 var(--font-body) !important; }
-  & .dy-command-send:enabled :is(svg, span) { color: #15322a !important; }
+  & .dy-command-send:enabled :is(svg, span) { color: var(--accent-primary-ink) !important; }
   & .dy-chat-profiles .dy-chat-profile__name { font-size: .69rem !important; }
   & .dy-work-timeline--polished .dy-work-step__status { font-size: .69rem !important; font-weight: 450 !important; }
   & .dy-work-timeline--polished .dy-work-group__heading { gap: .4rem; letter-spacing: 0 !important; }

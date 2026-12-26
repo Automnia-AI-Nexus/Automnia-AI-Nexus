@@ -82,6 +82,22 @@
         background: var(--accent-primary-hover) !important;
       }
       & .dy-command-send:disabled { background: var(--surface-3) !important; color: var(--text-muted) !important; }
+      & .dy-command-console[data-chat-panel] {
+        & :is(.dy-compact-recipient strong, .au-recipient-toggle, .au-conversation-tools > button:enabled,
+          .dy-command-composer__tools > button:enabled, .dy-command-voice[data-phase=idle],
+          .dy-command-console__agent-settings:enabled) {
+          color: var(--text-primary) !important;
+          transition-property: background-color, border-color, transform !important;
+        }
+        & :is(.dy-compact-recipient span, .dy-command-target-identity small, .dy-command-agent-role,
+          .dy-chat-response-details .dy-command-message-model-configuration__item > span,
+          .dy-chat-response-details :is(.dy-command-message-meta-group--routing, .dy-command-message-meta-group--performance)
+            :is(.dy-command-message-chip-label, .dy-command-message-chip-value),
+          .dy-response-bookmark button:not([aria-pressed=true])) {
+          color: var(--text-secondary) !important;
+        }
+        & .dy-command-stop-run { color: var(--accent-red) !important; }
+      }
       & :is(.dui-dialog-backdrop, .dui-modal-backdrop, .dui-recruit-backdrop, .pa-overlay,
         .dui-help-overlay, .au-glass-backdrop, [data-dui-overlay="agent-editor"], [data-editor-loading]) {
         background: rgb(23 28 32 / 26%) !important;

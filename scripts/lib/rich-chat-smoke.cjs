@@ -19,8 +19,11 @@ async function inspectRichChat(window, { viewport, outputDir }) {
       }
     }
     document.querySelector('#nexus-nav-chat')?.click()
+    await pause(400)
+    document.querySelector('.au-recipient-toggle')?.click()
     const profile = await until(() => document.querySelectorAll('.dy-chat-profile')[1])
     profile?.click()
+    await pause(250)
     const composer = await until(() => document.querySelector('textarea[aria-label="Command console message"]'))
     if (!composer) throw new Error('Agent Chat did not open')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(composer, 'Check the assets')
@@ -57,9 +60,19 @@ async function inspectRichChat(window, { viewport, outputDir }) {
     const tasks = document.querySelectorAll('.dy-reply-task input').length
     const callout = Boolean(document.querySelector('.dy-reply-callout[data-kind="note"]'))
     const audio = Boolean(document.querySelector('audio.dy-chat-media-player'))
-    const finishedDetails = Boolean(await until(() => timeline.querySelector('.dy-chat-response-details')))
-    const bookmark = timeline.querySelector('.dy-response-bookmark button')
+    const completed = await until(() => timeline.matches('[data-status-kind="finished"]') && timeline)
+    if (!completed) throw new Error('Completed activity missing')
+    const heading = completed.querySelector('.dy-work-timeline__heading')
+    if (completed.open) {
+      heading.click()
+      await until(() => !completed.querySelector('.dy-work-timeline__body'))
+    }
+    heading.click()
+    const details = await until(() => completed.querySelector('.dy-work-timeline__body > .dy-chat-response-details:last-child'))
+    const bookmark = details?.querySelector('.dy-response-bookmark button')
     if (!bookmark) throw new Error('Bookmark missing from response details')
+    const finishedDetails = !details.querySelector('summary') && bookmark.getClientRects().length > 0
+    if (!finishedDetails) throw new Error('Worked must reveal response details below activity in one click')
     bookmark.click()
     if (!await until(() => bookmark.getAttribute('aria-pressed') === 'true')) throw new Error('Response bookmark failed to save')
     bookmark.click()
@@ -67,12 +80,12 @@ async function inspectRichChat(window, { viewport, outputDir }) {
     const accessControl = document.querySelector('.dui-project-folder-control__compact-trigger')
     const access = accessControl?.textContent.trim()
     const fullAccessStyled = access === 'Full access' && accessControl.dataset.access === 'full'
-    const step = timeline.querySelector('details.dy-work-step')
+    const step = completed.querySelector('details.dy-work-step')
     if (step) {
       step.querySelector('summary').click()
       // Capture the expanded content after Electron has painted the disclosure.
       await until(() => step.querySelector('.dy-work-step__content'))
-      await Promise.allSettled(timeline.getAnimations({ subtree: true })
+      await Promise.allSettled(completed.getAnimations({ subtree: true })
         .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
         .map(animation => animation.finished))
       step.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -80,7 +93,7 @@ async function inspectRichChat(window, { viewport, outputDir }) {
       await pause(300)
       step.open = false
     }
-    timeline.removeAttribute('open')
+    completed.removeAttribute('open')
     await pause(380)
     console.log('review-response')
     await pause(300)
