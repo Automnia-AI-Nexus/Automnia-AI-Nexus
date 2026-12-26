@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import tailwindcss from 'tailwindcss'
+import tailwindcss from '@tailwindcss/postcss'
 import autoprefixer from 'autoprefixer'
 import { dedupeCssDeclarations, groupThemeRules, retiredThemeClasses, scaleUiCssDimensions } from './scripts/cssOptimization.ts'
 
@@ -18,7 +18,7 @@ export default defineConfig({
   css: {
     lightningcss: { unusedSymbols: retiredThemeClasses },
     postcss: {
-      plugins: [tailwindcss({ config: './tailwind.config.js' }), autoprefixer({ overrideBrowserslist: ['Chrome >= 120', 'Edge >= 120', 'Firefox >= 121', 'Safari >= 17.2'] }), dedupeCssDeclarations(), scaleUiCssDimensions(0.8), groupThemeRules()],
+      plugins: [tailwindcss({ optimize: false }), autoprefixer({ overrideBrowserslist: ['Chrome >= 120', 'Edge >= 120', 'Firefox >= 121', 'Safari >= 17.2'] }), dedupeCssDeclarations(), scaleUiCssDimensions(0.8), groupThemeRules()],
     },
   },
   server: {

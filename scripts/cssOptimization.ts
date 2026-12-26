@@ -213,6 +213,15 @@ const retired = (prefix: string, suffixes: string) =>
   suffixes.trim().split(/\s+/).map(suffix => prefix + suffix)
 
 export const retiredThemeClasses = [
+  ...retired('agent-card-', `
+    accent-line badge badge-slot bars class foil grid inner-frame kpis level-pill media-shade
+    rarity-badge rarity-wash serial stat-matrix status-pill tags winrate
+  `),
+  'agent-registry-pager-count', 'party-slot-number', 'dui-recruit-form',
+  ...retired('dy-agent-', 'console-pane split-resizer'),
+  ...retired('dy-human-rail-', 'head head--lockup lockup'),
+  ...retired('dy-runtime-', 'call-card cluster datum session-card'),
+  'dy-session-meta-chip',
   ...retired('dui-activity-log__', `
     actions avatar avatar-fallback avatar-image body card empty filters hero hero-brand hero-copy
     hero-mark hero-status identity list meta notice origin rail row row-head search summary toolbar
@@ -225,7 +234,7 @@ export const retiredThemeClasses = [
   `),
   ...retired('dy-channel-activity-', 'card heading heading-mark stat'),
   ...retired('dy-command-console__', `
-    agent-avatar agent-list agent-row agent-target conversation-copy conversation-icon
+    agent-avatar agent-list agent-row agent-target clear live mark meta title conversation-copy conversation-icon
     conversation-status conversation-target eyebrow sidebar sidebar-agent-settings sidebar-footer
     sidebar-heading sidebar-section-label sidebar-title-wrap subtitle
   `),
@@ -236,15 +245,15 @@ export const retiredThemeClasses = [
   `),
   ...retired('dy-console-', 'toggle toggle__icon toggle__label'),
   ...retired('dy-cron-', `
-    action-button active-count cancel-button edit-dialog empty-state job-card job-list job-subtitle
+    action-button active-count cadence-badge cancel-button instruction-chip edit-dialog empty-state job-card job-list job-subtitle
     job-title-row jobs-card list-footer pagination panel-header panel-heading-mark panel-summary
     status-badge
   `),
   ...retired('dy-gateway-', `
     action-button activity-copy activity-line direction-label direction-marker event-card event-detail
-    event-list event-message event-time layout status-pill summary-card
+    event-list event-message event-source event-time layout log-card log-toggle plugin-row status-pill summary-card
   `),
-  ...retired('dy-monitor-', 'agent-row header log-box logs-hero__stats status-pill stream-box toolbar'),
+  ...retired('dy-monitor-', 'agent-row empty gauge gauge-fill gauge-track header log-box logs-hero logs-hero__stats status-pill stream-box toolbar'),
   ...retired('dy-plugin-', `
     card-grid catalog-card filter-button loading-indicator results-count summary-chip
   `),

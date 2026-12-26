@@ -53,7 +53,7 @@ test('production CSS pruning never targets a class used by a renderer component'
   const names = new Set(retiredThemeClasses)
   for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
     if (!/\.[jt]sx?$/.test(file)) continue
-    for (const token of readFileSync('src/' + file, 'utf8').match(/(?:dui|dy)-[\w-]+/g) ?? []) {
+    for (const token of readFileSync('src/' + file, 'utf8').match(/(?:dui|dy|agent|party)-[\w-]+/g) ?? []) {
       assert.ok(!names.has(token), `Remove ${token} from retiredThemeClasses before using it in ${file}`)
     }
   }
