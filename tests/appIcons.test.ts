@@ -116,6 +116,21 @@ test('runtime identity loads when packaged metadata has no build configuration',
   assert.deepEqual(identity, [pkg.build.productName, pkg.build.appId])
 })
 
+test('native icons have transparent margins while the in-app atom keeps the brand color', async () => {
+  for (const name of ['icon.png', 'appx/Square44x44Logo.png', 'appx/Square44x44Logo.targetsize-16.png', 'trayTemplate.png', 'trayTemplate@2x.png']) {
+    const { data, info } = await sharp(path.join(root, 'build', name)).extractChannel('alpha').raw().toBuffer({ resolveWithObject: true })
+    const start = Math.floor(data.findIndex(alpha => alpha > 100) / info.width)
+    const end = Math.floor(data.findLastIndex(alpha => alpha > 100) / info.width)
+    assert.ok(start >= info.height * .05 && start <= info.height * .12, name)
+    assert.equal(start, info.height - end - 1, name)
+  }
+  const emblem = sharp(path.join(root, 'public/brand/automnia-ai-nexus-emblem-v2.png'))
+  const { data, info } = await emblem.ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const center = (info.height / 2 * info.width + info.width / 2) * 4
+  assert.deepEqual([...data.subarray(center, center + 4)], [121, 244, 214, 255])
+  assert.equal(data[3], 0)
+})
+
 test('icon generation preserves every Windows DPI representation and macOS native size', async () => {
   checkAppIconAssets(root)
   const ico = Data.IconFile.from(readFileSync(path.join(root, 'build', 'icon.ico')))

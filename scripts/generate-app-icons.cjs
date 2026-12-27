@@ -87,9 +87,11 @@ async function generateAppIcons(root) {
   const buildDir = path.join(root, 'build')
   const atom = fs.readFileSync(path.join(buildDir, 'icon.svg'), 'utf8')
   const emblem = await sharp(Buffer.from(atom)).png().toBuffer()
-  const tile = Buffer.from('<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><rect width="1024" height="1024" rx="224" fill="#0c171b"/></svg>')
+  // Leave transparent space around the native tile. The standalone atom and
+  // wordmark in the app keep their original size and transparent background.
+  const tile = Buffer.from('<svg width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><rect x="80" y="80" width="864" height="864" rx="189" fill="#0c171b"/></svg>')
   const source = await sharp(tile).composite([
-    { input: await sharp(emblem).resize(864).png().toBuffer() },
+    { input: await sharp(emblem).resize(728).png().toBuffer() },
   ]).png().toBuffer()
   // Outline the lettering once so native builds need no local fonts.
   const lockup = await sharp({ create: { width: 1664, height: 360, channels: 4, background: '#00000000' } })
@@ -98,7 +100,8 @@ async function generateAppIcons(root) {
       { input: path.join(buildDir, 'icon-wordmark.svg'), left: 384, top: 70 },
     ]).png().toBuffer()
   // macOS tints template images automatically for light and dark menu bars.
-  const template = Buffer.from(atom.replaceAll('#79f4d6', '#000000'))
+  const template = Buffer.from(atom.replaceAll('#79f4d6', '#000000')
+    .replace('viewBox="0 0 40 40"', 'viewBox="-3 -3 46 46"'))
   const outputs = {
     'icon.png': source,
     'trayTemplate.svg': template,
