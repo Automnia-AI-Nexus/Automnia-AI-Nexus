@@ -468,3 +468,52 @@ test('permanent BYOK Pro access bypasses hosted-credit exhaustion without enabli
   assert.equal(gate.messageTrafficAllowed, true)
   assert.equal(gate.creditState, 'not_required')
 })
+
+test('independent devices converge on pooled usage without reactivating or changing local routes', async () => {
+  const account = { ok: true, active: true, email: 'shared@example.test', mode: 'hosted_credits', tier: 'pro', billingUnitVersion: 2 }
+  const responses = [
+    { ...account, creditBalance: 365, creditUsageBaseline: 1000 },
+    { ...account, creditBalance: 0, creditUsageBaseline: 1000 },
+    { ...account, creditBalance: 150, creditUsageBaseline: 1250 },
+  ]
+  const first = createHarness({ responses })
+  const second = createHarness({ responses })
+  first.service.adoptRemoteAccount({ ...account, creditBalance: 700, creditUsageBaseline: 2000 }, 'device-a')
+  second.service.adoptRemoteAccount({ ...account, creditBalance: 365 }, 'device-b')
+  first.service.setUsagePriority('provider_first', 'openai/local-choice')
+  for (const snapshot of responses) {
+    for (const { service } of [first, second]) {
+      const status = await service.syncUsage()
+      assert.equal(status.creditBalance, snapshot.creditBalance)
+      assert.equal(service.getStatus().creditUsageBaseline, snapshot.creditUsageBaseline)
+      assert.equal('licenseKey' in status, false)
+    }
+  }
+  assert.equal(first.service.getStatus().preferredProviderModel, 'openai/local-choice')
+  assert.equal(first.service.getStatus().usagePriority, 'provider_first')
+  assert.equal(second.service.getStatus().usagePriority, 'automnia_only')
+  assert.deepEqual(first.requests[0], {
+    url: 'https://provisioner.example.test/api/verify', body: { email: account.email, licenseKey: 'device-a' },
+  })
+})
+
+test('usage checks coalesce, tolerate outages and reject stale or mismatched account data', async () => {
+  const account = { ok: true, active: true, email: 'shared@example.test', mode: 'hosted_credits', billingUnitVersion: 2, creditBalance: 300, creditUsageBaseline: 1000 }
+  const { service, requests } = createHarness({
+    responses: [{ ...account, email: 'other@example.test' }, { ...account, creditBalance: 9999 }, account, account],
+    failuresByRequest: { 1: 'network' },
+  })
+  service.adoptRemoteAccount({ ...account, creditBalance: 500 }, 'test')
+  await Promise.all([service.syncUsage(), service.syncUsage()])
+  assert.equal(requests.length, 1)
+  assert.equal((await service.syncUsage()).creditBalance, 500)
+  assert.equal((await service.syncUsage()).creditBalance, 500)
+  const checking = service.syncUsage()
+  service.recordHostedCreditBalance(250)
+  assert.equal((await checking).creditBalance, 250)
+  const signingOut = service.syncUsage()
+  service.deactivate()
+  assert.equal((await signingOut).active, false)
+  assert.equal((await service.syncUsage()).creditBalance, null)
+  assert.equal(requests.length, 5)
+})

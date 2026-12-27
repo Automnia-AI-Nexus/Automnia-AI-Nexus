@@ -54,12 +54,14 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const pendingRead = useRef<{ blocking: boolean; signal?: AbortSignal } | null>(null)
   const pendingBalance = useRef<HostedCreditBalanceUpdate | null>(null)
 
-  const readLocalStatus = useCallback(async ({
+  const readStatus = useCallback(async ({
     signal,
+    syncUsage = false,
     blocking = false,
     clearOnError = false,
   }: {
     signal?: AbortSignal
+    syncUsage?: boolean
     blocking?: boolean
     clearOnError?: boolean
   } = {}) => {
@@ -72,7 +74,7 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     if (blocking) pendingBalance.current = null
     if (blocking) setChecking(true)
     try {
-      const result = await apiRequest<LicenseInfo>('/api/license/status', { signal, timeoutMs: 8_000 })
+      const result = await apiRequest<LicenseInfo>(syncUsage ? '/api/license/status?sync=usage' : '/api/license/status', { signal, timeoutMs: 8_000 })
       const valid = result.ok && typeof result.data?.active === 'boolean'
       const next = valid ? result.data : EMPTY_LICENSE
       if (!signal?.aborted && sequence === statusReadSequenceRef.current && (valid || clearOnError)) {
@@ -102,29 +104,28 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     if (!isAuthenticated || !token) return
 
     const controller = new AbortController()
-    void readLocalStatus({ signal: controller.signal, blocking: true, clearOnError: true })
-      .catch(() => undefined)
-    return () => controller.abort()
-  }, [isAuthenticated, readLocalStatus, token])
-
-  useEffect(() => {
-    if (!isAuthenticated || !token) return
-    const controller = new AbortController()
+    // Open from local state immediately, then reconcile with the account
+    // without blocking startup on a network connection.
     const reconcile = () => {
-      if (document.visibilityState === 'visible') {
-        void readLocalStatus({ signal: controller.signal }).catch(() => undefined)
+      if (!controller.signal.aborted && document.visibilityState === 'visible') {
+        void readStatus({ signal: controller.signal, syncUsage: true }).catch(() => undefined)
       }
     }
-    const interval = window.setInterval(reconcile, 15_000)
+    void readStatus({ signal: controller.signal, blocking: true, clearOnError: true })
+      .then(status => { if (status?.active) reconcile() })
+      .catch(() => undefined)
+    const interval = window.setInterval(reconcile, 60_000)
+    window.addEventListener('online', reconcile)
     window.addEventListener('focus', reconcile)
     document.addEventListener('visibilitychange', reconcile)
     return () => {
       controller.abort()
       window.clearInterval(interval)
+      window.removeEventListener('online', reconcile)
       window.removeEventListener('focus', reconcile)
       document.removeEventListener('visibilitychange', reconcile)
     }
-  }, [isAuthenticated, readLocalStatus, token])
+  }, [isAuthenticated, readStatus, token])
 
   useEffect(() => {
     if (!isAuthenticated || !token) return
@@ -155,11 +156,11 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
       }
       // Backward-compatible events reconcile silently. They must never put
       // the mounted app back into its blocking startup state.
-      void readLocalStatus({ blocking: false, clearOnError: false }).catch(() => undefined)
+      void readStatus({ blocking: false, clearOnError: false }).catch(() => undefined)
     }
     window.addEventListener(LICENSE_STATUS_UPDATED_EVENT, onHostedCreditUpdate)
     return () => window.removeEventListener(LICENSE_STATUS_UPDATED_EVENT, onHostedCreditUpdate)
-  }, [isAuthenticated, readLocalStatus, token])
+  }, [isAuthenticated, readStatus, token])
 
   const activate = useCallback(async (email: string, licenseKey: string) => {
     const result = await apiRequest<LicenseInfo>('/api/license/activate', {

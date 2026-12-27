@@ -382,10 +382,12 @@ export function createLicenseService(options: LicenseServiceOptions) {
     return record
   }
 
+  let revision = 0
   const store = (record: StoredLicense, errorMessage: string) => {
     if (!options.write(stateKey, record)) {
       throw new LicenseServiceError('license_service_unavailable', errorMessage)
     }
+    revision++
     if (record.email && record.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION && validCreditBalance(record.creditUsageBaseline)) {
       options.write(allocationKey, { email: account(record.email), billingUnitVersion: record.billingUnitVersion,
         balance: record.creditBalance, baseline: record.creditUsageBaseline })
@@ -509,6 +511,53 @@ export function createLicenseService(options: LicenseServiceOptions) {
     throw new LicenseServiceError('license_service_unavailable', lastTransportMessage)
   }
 
+  // A background balance check must not reactivate a device, change routing,
+  // or restore a signed-out account if the response arrives late.
+  let pendingUsage: { revision: number; request: Promise<void> } | undefined
+  const readUsage = async (record: StoredLicense, started: number) => {
+    const response = await request(`${apiBaseUrl}/api/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email: record.email, licenseKey: record.licenseKey }),
+      signal: AbortSignal.timeout(6_000),
+    })
+    if (!response.ok) return
+    const payload = await response.json() as Record<string, unknown> | null
+    if (started !== revision || payload?.ok !== true || payload.active !== true ||
+        account(payload.email) !== account(record.email) ||
+        payload.billingUnitVersion !== AUTOMNIA_BILLING_UNIT_VERSION ||
+        !validCreditBalance(payload.creditBalance) || !validCreditBalance(payload.creditUsageBaseline) ||
+        payload.creditUsageBaseline < payload.creditBalance) return
+    if (record.billingUnitVersion === AUTOMNIA_BILLING_UNIT_VERSION &&
+        record.creditBalance === payload.creditBalance && record.creditUsageBaseline === payload.creditUsageBaseline) return
+    store({
+      ...record,
+      creditBalance: payload.creditBalance,
+      creditUsageBaseline: payload.creditUsageBaseline,
+      billingUnitVersion: AUTOMNIA_BILLING_UNIT_VERSION,
+      tokensPerCredit: AUTOMNIA_TOKENS_PER_CREDIT,
+      creditBalanceUpdatedAt: now(),
+    }, 'Unable to save the verified account balance.')
+  }
+
+  const syncUsage = async (): Promise<LicenseStatus> => {
+    const record = current()
+    if (!record?.active || !record.email || !record.licenseKey) return publicStatus(record)
+    if (pendingUsage?.revision !== revision) {
+      pendingUsage = { revision, request: readUsage(record, revision) }
+    }
+    const pending = pendingUsage
+    try {
+      await pending.request
+    } catch {
+      // Offline clients retain the last confirmed balance. Manual refresh
+      // still reports verification errors to the user.
+    } finally {
+      if (pendingUsage === pending) pendingUsage = undefined
+    }
+    return publicStatus(current())
+  }
+
   const checkoutFromProvisioner = async (): Promise<SubscriptionCheckout> => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), ACTIVATION_TIMEOUT_MS)
@@ -538,6 +587,7 @@ export function createLicenseService(options: LicenseServiceOptions) {
 
   return {
     getStatus: (): LicenseStatus => publicStatus(current()),
+    syncUsage,
     getTrafficGate: (): LicenseTrafficGate => resolveLicenseTrafficGate(publicStatus(current())),
     isActive: () => current()?.active === true,
     // Kept server-local: never expose the license key in the browser-facing status response.
@@ -655,8 +705,10 @@ export function createLicenseService(options: LicenseServiceOptions) {
       const record = current()
       if (!record?.active || !record.email || !record.licenseKey) return publicStatus(record)
       const payload = await verifyWithProvisioner({ email: record.email, licenseKey: record.licenseKey }, true)
+      const latest = current()
+      if (!latest?.active || record.licenseKey !== latest.licenseKey || account(record.email) !== account(latest.email)) return publicStatus(latest)
       return store(
-        activeRecordFromPayload(payload, record),
+        activeRecordFromPayload(payload, latest),
         'The license was verified, but the refreshed account balance could not be saved.',
       )
     },
@@ -758,6 +810,7 @@ export function createLicenseService(options: LicenseServiceOptions) {
       if (!options.remove(stateKey)) {
         throw new LicenseServiceError('license_service_unavailable', 'The local license record could not be removed.')
       }
+      revision++
       return publicStatus(null)
     },
   }

@@ -12,7 +12,10 @@ export function registerLicenseRoutes(app: Express, options: {
     await options.synchronizeOpenClawBillingRoute?.(confirmRoute)
   }
 
-  app.get('/api/license/status', (_req, res) => apiSuccess(res, options.licenseService.getStatus()))
+  app.get('/api/license/status', async (req, res) => {
+    const status = req.query.sync === 'usage' ? await options.licenseService.syncUsage() : options.licenseService.getStatus()
+    return apiSuccess(res, status)
+  })
 
   // Gateway and channel runtimes use this authenticated, server-owned
   // decision before accepting inbound traffic. Do not derive it in the
