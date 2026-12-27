@@ -29,7 +29,7 @@ export function DesktopTitleBar() {
 
   return createPortal(<nav ref={bar} className="automnia-titlebar" aria-label="Application">
     <span className="au-window-brand" title="Automnia AI Nexus">
-      <img src="/brand/automnia-ai-nexus-app-icon.png" alt="" draggable={false} />
+      <img src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" draggable={false} />
       Automnia
     </span>
     {menus.map((label, index) => <button key={label} type="button" aria-haspopup="menu"

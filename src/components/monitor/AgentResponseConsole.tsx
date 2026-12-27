@@ -3767,7 +3767,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
 
           <div className="dy-command-composer__toolbar">
             <div className="dy-command-composer__tools">
-              <IconButton aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={16} weight="bold" />} />
+              <IconButton className="dy-command-add-files" aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={15} weight="bold" />} />
               <ProjectFolderControl key={JSON.stringify(selectedAgentIds.length ? selectedAgentIds : [partyTargetIds])} compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
               <input
                 ref={fileInputRef}

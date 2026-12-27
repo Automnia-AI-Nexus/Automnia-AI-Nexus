@@ -384,18 +384,13 @@
         display: inline-flex;
         align-items: center;
         gap: .55rem;
-        &::before {
-          content: "";
-          width: 1.7rem;
-          aspect-ratio: 1;
-          background-color: var(--accent-primary);
-          mask: url("../../build/icon.svg") center / contain no-repeat;
-        }
+        & img { width: 1.7rem; height: 1.7rem; }
       }
       & :is(.dy-human-rail-navigation,.dy-human-nav,.dy-human-rail-bottom) {
         width: 100% !important;
         align-items: stretch !important;
-        flex-shrink: 0;
+        flex: none !important;
+        overflow: visible !important;
       }
       & .dy-human-nav, & .dy-human-rail-navigation, & .dy-human-rail-bottom {
         display: flex !important;
@@ -404,13 +399,14 @@
         margin-inline: 0 !important;
         padding-inline: 0 !important;
       }
+      & .dy-human-rail-navigation { flex-grow: 1 !important; }
       & .dy-human-nav button, & .au-credit-ring {
         max-width: none !important;
         margin-inline: 0 !important;
         flex: none !important;
         display: flex !important;
         width: 100% !important;
-        min-height: 3.1rem !important;
+        min-height: clamp(2.8rem, 7.8dvh, 3.1rem) !important;
         justify-content: flex-start !important;
         align-items: center !important;
         gap: 1rem !important;
@@ -609,12 +605,11 @@
 }
 
 @layer workspace-finish {
-  #nexus-navigation #nexus-nav-calendar svg {
-    width: 1.25rem !important;
-    height: 1.25rem !important;
-    aspect-ratio: 1;
+  #nexus-navigation .dy-human-nav-icon svg.dy-human-nav-icon-img {
+    width: 1.5rem !important;
+    height: 1.5rem !important;
     flex: none;
-    color: currentColor !important;
+    & path { fill: currentColor !important; stroke: none !important; }
   }
   .agent-card-media--empty {
     background: var(--surface-2) !important;
@@ -703,6 +698,10 @@
   .dui-icon-button .dui-icon-button__glyph {
     display: inline-flex !important; align-items: center; justify-content: center;
     width: max-content !important; height: max-content !important; line-height: 0;
+  }
+  .dy-command-console .dy-command-add-files svg {
+    width: .9375rem !important;
+    height: .9375rem !important;
   }
   .dy-command-console button.dy-command-send {
     padding: 0 !important; display: inline-grid !important; place-items: center !important;

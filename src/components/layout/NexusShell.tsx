@@ -1,4 +1,3 @@
-import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
 import { NuanceWorkspace } from '../nuance/NuanceWorkspace'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { BackgroundNotifications } from './BackgroundNotifications'
@@ -147,22 +146,34 @@ function resolveCronCountBand(count: number): CronCountBand {
   return 'teal'
 }
 
-const WORKSPACE_META: Record<AppTab, { label: string; iconSrc: string; tone: string }> = {
-  chat: { label: 'Workspace', iconSrc: '/icons/nav-flat/nav-workspace.png', tone: 'chat' },
-  agents: { label: 'Agents', iconSrc: '/icons/nav-flat/nav-agents.png', tone: 'agents' },
-  calendar: { label: 'Calendar', iconSrc: '', tone: 'monitor' },
-  monitor: { label: 'Monitor', iconSrc: '/icons/nav-flat/nav-monitor.png', tone: 'monitor' },
-  plugins: { label: 'Plugins', iconSrc: '/icons/nav-flat/nav-plugins.png', tone: 'plugins' },
-  settings: { label: 'Settings', iconSrc: SETTINGS_ICON_SRC, tone: 'settings' },
+const WORKSPACE_META: Record<AppTab, { label: string; tone: string }> = {
+  chat: { label: 'Workspace', tone: 'chat' },
+  agents: { label: 'Agents', tone: 'agents' },
+  calendar: { label: 'Calendar', tone: 'monitor' },
+  monitor: { label: 'Monitor', tone: 'monitor' },
+  plugins: { label: 'Plugins', tone: 'plugins' },
+  settings: { label: 'Settings', tone: 'settings' },
 }
 
-const PRIMARY_WORKSPACES: { id: PrimaryWorkspace; label: string; iconSrc: string; tone: string }[] = [
-  { id: 'chat', label: 'Workspace', iconSrc: '/icons/nav-flat/nav-workspace.png', tone: 'chat' },
-  { id: 'agents', label: 'Agents', iconSrc: '/icons/nav-flat/nav-agents.png', tone: 'agents' },
-  { id: 'calendar', label: 'Calendar', iconSrc: '', tone: 'monitor' },
-  { id: 'monitor', label: 'Monitor', iconSrc: '/icons/nav-flat/nav-monitor.png', tone: 'monitor' },
-  { id: 'plugins', label: 'Plugins', iconSrc: '/icons/nav-flat/nav-plugins.png', tone: 'plugins' },
-]
+const workspaceOrder: PrimaryWorkspace[] = ['chat', 'agents', 'calendar', 'monitor', 'plugins']
+const PRIMARY_WORKSPACES = workspaceOrder.map(id => ({ id, ...WORKSPACE_META[id] }))
+
+function WorkspaceIcon({ id }: { id: PrimaryWorkspace }) {
+  if (id === 'calendar' || id === 'monitor') {
+    return <svg className="dy-human-nav-icon-img" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      {id === 'calendar' ? (
+        <path fillRule="evenodd" d="M7 4V3a1 1 0 0 1 2 0v1h6V3a1 1 0 0 1 2 0v1h1a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z
+          M5 7.5h14V9H5z M7.5 11a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 1 0 0-2.5
+          M12 11a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 1 0 0-2.5 M16.5 11a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 1 0 0-2.5
+          M7.5 15.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 1 0 0-2.5 M12 15.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 1 0 0-2.5" />
+      ) : (
+        <path fillRule="evenodd" d="M5.5 3.5h13a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H14V19h2a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h2v-1.5H5.5a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3Z
+          M5.5 10.25h2.8l1.8-4a.9.9 0 0 1 1.67.08l2.05 5.89 1.04-2.07a.9.9 0 0 1 .81-.5h2.83a.9.9 0 0 1 0 1.8h-2.27l-1.75 3.48a.9.9 0 0 1-1.66-.11L10.8 9l-1.09 2.5a.9.9 0 0 1-.83.55H5.5a.9.9 0 0 1 0-1.8Z" />
+      )}
+    </svg>
+  }
+  return <img className="dy-human-nav-icon-img" src={`/icons/nav-flat/nav-${id === 'chat' ? 'workspace' : id}.png`} alt="" />
+}
 
 function PanelLoader({ workspace = 'console' }: { workspace?: AppTab | 'console' }) {
   const workspaceLabel = workspace === 'console' ? 'workspace' : `${WORKSPACE_META[workspace].label} workspace`
@@ -616,7 +627,10 @@ export function NexusShell() {
         tabIndex={-1}
       >
         {compactChatLayout && compactNavigationOpen && <div className="au-navigation-heading">
-          <span className="au-navigation-brand">Automnia</span>
+          <span className="au-navigation-brand">
+            <img src="/brand/automnia-ai-nexus-emblem-v2.png" width="27" height="27" alt="" draggable={false} />
+            Automnia
+          </span>
           <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><XIcon aria-hidden="true" /></button>
         </div>}
         <GatewayStartupIndicator active={showGatewayStartup} />
@@ -652,7 +666,7 @@ export function NexusShell() {
               className={`flex items-center gap-3 text-left ${tab === t.id ? 'is-active' : ''}`}
               leadingIcon={(
                 <span className="dy-human-nav-icon">
-                  {t.id === 'calendar' ? <CalendarDotsIcon size={20} weight="bold" aria-hidden="true" /> : <img className="dy-human-nav-icon-img" src={t.iconSrc} alt="" />}
+                  <WorkspaceIcon id={t.id} />
                 </span>
               )}
             >

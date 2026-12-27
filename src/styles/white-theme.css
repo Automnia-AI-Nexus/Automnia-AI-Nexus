@@ -41,7 +41,6 @@
         border-color: var(--border-soft) !important;
         box-shadow: none !important;
       }
-      & #nexus-nav-calendar .dy-human-nav-icon svg { color: #535659 !important; opacity: 1 !important; }
       & .plugin-setup-dialog :is(input,select) {
         color: var(--text-primary) !important; background: var(--surface-field) !important;
         border-color: var(--border-default) !important;

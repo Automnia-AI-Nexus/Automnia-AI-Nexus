@@ -12,14 +12,14 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"].dy-plugins-pane
   --plugin-line: rgb(226 232 236 / 11%);
   box-sizing: border-box !important;
   width: 100% !important;
-  max-width: none !important;
+  max-width: 72rem !important;
   min-width: 0 !important;
   height: auto !important;
   min-height: 0 !important;
   max-height: none !important;
   flex: 1 1 0 !important;
   align-self: stretch !important;
-  margin: 0 !important;
+  margin: 0 auto !important;
   border-color: rgb(226 232 236 / 12%) !important;
   border-radius: 14px !important;
   background: linear-gradient(135deg, var(--surface-1) 0%, var(--surface-0) 52%, var(--surface-0) 100%) !important;
@@ -29,8 +29,8 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"].dy-plugins-pane
 html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="plugins"] {
   display: flex !important;
   box-sizing: border-box !important;
-  height: calc(100dvh / .88) !important;
-  min-height: calc(100dvh / .88) !important;
+  height: var(--window-content, 100dvh) !important;
+  min-height: 0 !important;
   max-height: none !important;
   flex-direction: column !important;
   overflow: hidden !important;
@@ -178,24 +178,6 @@ html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"] .dy-plugins-scr
 html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"] .dy-plugins-list {
   min-height: 100% !important;
   background: transparent !important;
-}
-
-@media (max-width: 860px) {
-  html.dui-pro-overhaul.dui-cohesive-ui .app-bg > .dy-app-main[data-workspace="plugins"] {
-    height: auto !important;
-    min-height: calc(100dvh / .88) !important;
-    overflow: visible !important;
-  }
-
-  html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-plugins {
-    min-height: calc(100dvh / .88 - 110px) !important;
-    overflow: visible !important;
-  }
-
-  html.dui-pro-overhaul.dui-cohesive-ui [data-dui-panel="plugins"].dy-plugins-panel {
-    min-height: 0 !important;
-    flex: 1 1 auto !important;
-  }
 }
 
 /* Keep action and state colors as clear status cues against the gray surfaces. */
