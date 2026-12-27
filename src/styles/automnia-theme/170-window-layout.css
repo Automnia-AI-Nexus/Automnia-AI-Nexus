@@ -122,8 +122,8 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-human-rail .dy-human-rail-navigation >
 .dy-gateway-startup[data-active="true"] img { animation: dy-gateway-startup-glow 2800ms ease-in-out infinite alternate; }
 
 @keyframes dy-gateway-startup-glow {
-  from { opacity: .65; filter: saturate(.45) drop-shadow(0 0 .2rem rgb(137 228 215 / .15)); }
-  to { opacity: .95; filter: saturate(.6) drop-shadow(0 0 .45rem rgb(137 228 215 / .45)); }
+  from { opacity: .65; }
+  to { opacity: .95; }
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .dy-command-console__navigation-toggle,
@@ -224,3 +224,17 @@ html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-compact-chat="true"] .dy-comm
 
 html.dui-pro-overhaul[data-dui-motion="reduced"] :is(.dy-gateway-startup, .dy-gateway-startup__reveal, .dy-human-rail) { transition: none !important; }
 html.dui-pro-overhaul[data-dui-motion="reduced"] .dy-gateway-startup[data-active="true"] img { animation: none !important; }
+
+/* Keep text, status indicators and click targets in place while the Mac cools. */
+html.dui-pro-overhaul.dui-cohesive-ui[data-thermal-pressure] .app-bg {
+  & :is(.dy-gateway-startup img, .dy-work-timeline__thinking-dots i, .dy-work-timeline__caret,
+        .dy-command-response-caret, .dy-work-type-caret, .dy-response-activity__live i,
+        .dy-response-activity__live, .dy-response-activity__current, .dy-work-timeline__current-text, .dy-command-message,
+        .dy-surface-enter, .active-party-avatar) {
+    animation: none !important;
+    transition: none !important;
+  }
+  & :is(.dy-gateway-startup img, .dy-human-nav, .dy-tab-content, .dy-command-console, .agent-card-shell) {
+    backdrop-filter: none !important;
+  }
+}

@@ -475,3 +475,65 @@ test('managed session history warmup yields to active work', () => {
   }
   assert.match(code, /waitForIdle!==false&&getActiveGatewayRootWorkCount/)
 })
+
+test('managed desktop shares workers in auto mode and preserves explicit resource choices', () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => name.startsWith('gateway-resource-profile-') && name.endsWith('.mjs'))
+  const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const profile = code.slice(code.indexOf('function resolveProfile('), code.indexOf('function predictGatewayResourceProfile('))
+  for (const mode of ['defer', undefined]) {
+    const resolve = vm.runInNewContext(profile + ';resolveProfile', {
+      process: { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: mode } }, LEAN_PROFILE_MEMORY_THRESHOLD_BYTES: 8,
+    })
+    assert.equal(resolve('auto', 32).profile, mode === 'defer' ? 'lean' : 'standard')
+    assert.equal(resolve('standard', 4).profile, 'standard')
+    assert.equal(resolve('lean', 32).profile, 'lean')
+    assert.equal(resolve('auto', 4).profile, 'lean')
+  }
+})
+
+test('desktop avoids speculative search and plugin workers while preserving chat warmup', () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => name.startsWith('server-startup-post-attach-') && name.endsWith('.mjs'))
+  const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const statement = code.match(/const r=gatewayPrewarmItems\(e\.getConfig\)[^;]*;/)?.[0]
+  assert.ok(statement)
+  const names = ['chat.send', 'chat.history', 'plugins', 'memory-search']
+  for (const mode of ['defer', undefined]) {
+    const items = vm.runInNewContext(statement + 'r', {
+      process: { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: mode } }, e: {},
+      gatewayPrewarmItems: () => names.map(name => ({ name })),
+    })
+    assert.deepEqual(items.map(item => item.name), mode === 'defer' ? names.slice(0, 2) : names)
+  }
+})
+
+test('plugin maintenance yields to first turns, respects shutdown and has a bounded delay', async () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => name.startsWith('gateway-trial-') && name.endsWith('.mjs'))
+  const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const start = code.indexOf('async function automniaWaitForPluginMaintenance(')
+  assert.ok(start >= 0)
+  const wait = vm.runInNewContext(code.slice(start, code.indexOf('function schedulePluginMaintenance()', start)) + '; automniaWaitForPluginMaintenance')
+  const controller = new AbortController()
+  let elapsed = 0
+  const sleep = async (delay, _, options) => {
+    assert.equal(options.signal, controller.signal)
+    assert.equal(options.ref, false)
+    elapsed += delay
+  }
+  assert.equal(await wait(controller.signal, () => elapsed < 16000, sleep), true)
+  assert.equal(elapsed, 16000)
+  elapsed = 0
+  assert.equal(await wait(controller.signal, () => true, sleep), true)
+  assert.equal(elapsed, 60000)
+  assert.equal(await wait(controller.signal, () => true, async () => {
+    controller.abort()
+    throw controller.signal.reason
+  }), false)
+  assert.equal(await wait(controller.signal, () => false, sleep), false)
+  assert.equal(elapsed, 60000)
+})

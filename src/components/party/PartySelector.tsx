@@ -297,6 +297,7 @@ export function PartySelector({ externalWork, unreadActions }: {
       const next = event instanceof CustomEvent
         ? event.detail as RegistryPreferences
         : readRegistryPreferences()
+      savedPreferences.current = next
       const displayMode = next.displayMode || DEFAULT_REGISTRY_PREFERENCES.displayMode
       const overlayPreset = next.overlayPreset || DEFAULT_REGISTRY_PREFERENCES.overlayPreset
       const rarityColorsEnabled = next.rarityColorsEnabled ?? DEFAULT_REGISTRY_PREFERENCES.rarityColorsEnabled
@@ -310,6 +311,8 @@ export function PartySelector({ externalWork, unreadActions }: {
       setSortKey((current) => current === sortKey ? current : sortKey)
       setPinnedAgentIds((current) => sameIds(current, pinnedAgentIds) ? current : pinnedAgentIds)
     }
+    // Activity disconnects listeners while Settings is open. Catch up on reveal.
+    syncPreferences()
     window.addEventListener(REGISTRY_PREFS_CHANGED_EVENT, syncPreferences)
     window.addEventListener('storage', syncPreferences)
     return () => {

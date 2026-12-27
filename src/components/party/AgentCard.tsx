@@ -52,7 +52,8 @@ function useCardTilt(enabled: boolean) {
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
     const card = event.currentTarget
-    if (!enabled || event.buttons || event.pointerType === 'touch' || document.documentElement.dataset.duiMotion === 'reduced') {
+    if (!enabled || event.buttons || event.pointerType === 'touch' ||
+      document.documentElement.hasAttribute('data-thermal-pressure') || document.documentElement.dataset.duiMotion === 'reduced') {
       if (frame.current || card.dataset.tilting) reset(card)
       return
     }

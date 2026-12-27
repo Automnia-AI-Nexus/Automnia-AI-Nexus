@@ -10,7 +10,7 @@ import { useDialogFocus } from '../ui/Dialog'
 import { ListIcon } from '@phosphor-icons/react/dist/csr/List'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { beginMigrationNotice } from './migrationNotice'
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AppTab } from '../../store/nexusStore'
 import { resolveAgentEditorId, type AgentEditorTab } from '../../store/nexusUiState'
@@ -277,6 +277,10 @@ export function NexusShell() {
   const runtimeSummaryPollInterval = 10000
   const { status: runtimeStatus, error: runtimeError, refresh: refreshRuntimeStatus } = useRuntimeSummaryStatus(runtimeSummaryPollInterval)
   const [unreadActions, setUnreadActions] = useState<ReadonlyMap<string, () => void>>(() => new Map())
+  // Retain the roster DOM after its first visit. Activity disconnects its
+  // effects while hidden so observers and card listeners don't run in chat.
+  const [visitedAgents, setVisitedAgents] = useState(tab === 'agents')
+  if (tab === 'agents' && !visitedAgents) setVisitedAgents(true)
   const registryWork = useRegistryWork(tab === 'agents', runtimeError ? null : runtimeStatus)
   const busyAgentCount = tab === 'agents'
     ? agents.filter(agent => busyAgentIds.includes(agent.id) || registryWork.has(agent.id)).length
@@ -935,11 +939,13 @@ export function NexusShell() {
             </Suspense>
           </div>
 
-          {tab === 'agents' && (
-            <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
-              <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
-              <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} unreadActions={unreadActions} /></div>
-            </div>
+          {visitedAgents && (
+            <Activity mode={tab === 'agents' ? 'visible' : 'hidden'}>
+              <div className="dy-agents-workspace is-console-hidden grid gap-5" data-console-visible="false" data-agent-workspace="refined">
+                <div className="dy-active-party-pane min-w-0"><StableActivePartyStrip /></div>
+                <div className="agent-registry-pane min-h-0"><StablePartySelector externalWork={registryWork} unreadActions={unreadActions} /></div>
+              </div>
+            </Activity>
           )}
 
           {tab === 'calendar' && (

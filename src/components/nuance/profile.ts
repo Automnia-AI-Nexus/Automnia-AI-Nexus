@@ -33,7 +33,25 @@ export function liveError(error: unknown) {
   return error instanceof Error ? error.message.replace(/^.*?Error: /, '').replace(/nk_\S+|st_\S+/g, '[hidden]') : 'Nuance Labs is unavailable.'
 }
 
+// Roster, settings and chat can ask for the same profile on every tab switch.
+// Share in-flight IPC and briefly remember missing files, never profile data.
+const lookups = new Map<string, { until: number; request: Promise<LiveProfile | null> }>()
+function readProfile(service: NuanceDesktop, id: string) {
+  const now = performance.now()
+  const previous = lookups.get(id)
+  if (previous && previous.until > now) return previous.request
+  if (lookups.size >= 512) lookups.delete(lookups.keys().next().value!)
+  const request = service.profile(id)
+  lookups.set(id, { until: now + 15_000, request })
+  const clear = () => {
+    if (lookups.get(id)?.request === request) lookups.delete(id)
+  }
+  void request.then(profile => { if (profile) clear() }, clear)
+  return request
+}
+
 export function updateProfile(id: string) {
+  lookups.delete(id)
   window.dispatchEvent(new CustomEvent('automnia:nuance-profile', { detail: id }))
 }
 
@@ -46,7 +64,7 @@ export function useLiveProfile(id: string, className: string) {
     function load(event?: Event) {
       if (event && (event as CustomEvent).detail !== id) return
       const current = ++revision
-      void service!.profile(id).then(profile => {
+      void readProfile(service!, id).then(profile => {
         if (revision === current) set({ id, profile })
       }, error => {
         if (revision === current) set({ id, error: liveError(error) })

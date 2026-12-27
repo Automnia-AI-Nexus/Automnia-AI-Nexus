@@ -518,3 +518,31 @@ test('desktop log rotation retains only whole recent records on a large existing
     assert.deepEqual(readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line).event),['prior','restarted'])
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
+
+test('desktop throttling follows thermal and speed pressure and cleans up on window close', () => {
+  const bind = vm.runInNewContext(section(main, 'function bindThermalRendering(', 'function createMainWindow(') + ';bindThermalRendering')
+  const monitor = Object.assign(new EventEmitter(), { getCurrentThermalState: () => 'nominal' })
+  const messages: boolean[] = []
+  const webContents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    send: (channel: string, reduced: boolean) => {
+      assert.equal(channel, 'automnia:thermal-rendering')
+      messages.push(reduced)
+    },
+  })
+  const win = Object.assign(new EventEmitter(), { webContents, isDestroyed: () => false })
+  bind(win, monitor)
+  webContents.emit('did-finish-load')
+  monitor.emit('thermal-state-change', { state: 'serious' })
+  monitor.emit('speed-limit-change', { limit: 20 })
+  monitor.emit('thermal-state-change', { state: 'nominal' })
+  assert.deepEqual(messages, [false, true])
+  webContents.emit('did-finish-load')
+  monitor.emit('speed-limit-change', { limit: 100 })
+  assert.deepEqual(messages, [false, true, true, false])
+  Object.defineProperty(win, 'webContents', { get() { throw new Error('Object has been destroyed') } })
+  win.emit('closed')
+  assert.equal(monitor.listenerCount('thermal-state-change'), 0)
+  assert.equal(monitor.listenerCount('speed-limit-change'), 0)
+  assert.equal(webContents.listenerCount('did-finish-load'), 0)
+})

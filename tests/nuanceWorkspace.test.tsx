@@ -97,3 +97,29 @@ test('the idle call gear opens Nuance settings for this agent without starting a
   assert.deepEqual(detail, { target: 'settings-nuance', agentId: 'first' })
   assert.equal(view.container.querySelector('video'), null)
 })
+
+test('roster revisits share missing profile reads and a save refreshes all cards immediately', async t => {
+  t.after(cleanup)
+  const { useLiveProfile, updateProfile } = await import('../src/components/nuance/profile')
+  let calls = 0
+  let saved = false
+  Object.assign(window, { automniaDesktop: { nuance: { profile: async () => {
+    calls++
+    return saved ? { personaId: 'mira' } : null
+  } } } })
+  function Card() {
+    const result = useLiveProfile('roster-test', '')
+    return <span>{result.profile?.personaId ?? 'empty'}</span>
+  }
+  const cards = <><Card /><Card /></>
+  const view = render(cards)
+  await act(async () => {})
+  view.rerender(<div />)
+  view.rerender(cards)
+  await act(async () => {})
+  assert.equal(calls, 1)
+  saved = true
+  await act(async () => updateProfile('roster-test'))
+  assert.equal(calls, 2)
+  assert.equal(view.getAllByText('mira').length, 2)
+})

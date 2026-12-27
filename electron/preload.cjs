@@ -12,6 +12,12 @@ if (process.env.AUTOMNIA_ELECTRON_E2E_SCREENSHOT_DIR && process.env.CONTROL_CENT
   }
 }
 
+if (process.platform === 'darwin') {
+  ipcRenderer.on('automnia:thermal-rendering', (_event, reduced) => {
+    document.documentElement?.toggleAttribute('data-thermal-pressure', reduced === true)
+  })
+}
+
 contextBridge.exposeInMainWorld('automniaDesktop', {
   ...(process.argv.includes('--automnia-titlebar') ? {
     setTitleBarTheme: white => ipcRenderer.send('automnia:titlebar-theme', white === true),

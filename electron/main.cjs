@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell, screen, systemPreferences, clipboard } = require('electron')
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, shell, screen, systemPreferences, clipboard, powerMonitor } = require('electron')
 const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const https = require('node:https')
@@ -1651,8 +1651,8 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   // App releases can ship patched gateway code without changing the upstream
   // OpenClaw package version or its preserved package.json timestamp.
   const appVersion = app.getVersion()
-  // Refresh cached runtimes prepared before inline console summaries were added.
-  const runtimeSchema = 3
+  // Refresh cached runtimes prepared before managed worker sharing was enabled.
+  const runtimeSchema = 4
   // Junctions and symlinks point into a specific installation. Rebuild them
   // on relocation even when the old installation is still on disk.
   const source = bundledRoot
@@ -3431,6 +3431,32 @@ function installWindowsMenu(win) {
   win.once('closed', () => ipcMain.removeHandler('automnia:open-window-menu'))
 }
 
+// Reduce optional visual work under load without changing saved motion
+// preferences, model settings or the lifetime of an active agent turn.
+function bindThermalRendering(win, monitor) {
+  const { webContents } = win
+  let state = monitor.getCurrentThermalState()
+  let limit = 100
+  let sent
+  const publish = () => {
+    const reduced = state === 'serious' || state === 'critical' || limit < 70
+    if (reduced === sent || win.isDestroyed() || webContents.isDestroyed()) return
+    webContents.send('automnia:thermal-rendering', reduced)
+    sent = reduced
+  }
+  const thermal = event => { state = event.state; publish() }
+  const speed = event => { limit = event.limit; publish() }
+  const loaded = () => { sent = undefined; publish() }
+  monitor.on('thermal-state-change', thermal)
+  monitor.on('speed-limit-change', speed)
+  webContents.on('did-finish-load', loaded)
+  win.once('closed', () => {
+    monitor.removeListener('thermal-state-change', thermal)
+    monitor.removeListener('speed-limit-change', speed)
+    webContents.removeListener('did-finish-load', loaded)
+  })
+}
+
 function createMainWindow() {
   const stateFile = path.join(app.getPath('userData'), 'window-placement.json')
   let savedWindowState = {}
@@ -3466,11 +3492,14 @@ function createMainWindow() {
       webSecurity: true,
       allowRunningInsecureContent: false,
       navigateOnDragDrop: false,
-      backgroundThrottling: false,
+      // Agent execution lives in the control plane. Let Chromium stop
+      // hidden-window painting without changing Windows stability mode.
+      backgroundThrottling: !WINDOWS_RENDERER_STABILITY && !ELECTRON_E2E,
       spellcheck: true,
     },
   })
   bindWindowFocus(win)
+  if (process.platform === 'darwin') bindThermalRendering(win, powerMonitor)
   mainWindow = win
   if (process.platform === 'win32') {
     win.webContents.ipc.on('automnia:titlebar-theme', (event, white) => {

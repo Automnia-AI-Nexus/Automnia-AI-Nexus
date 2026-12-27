@@ -23,6 +23,25 @@ function automniaCurrentGatewayTurn(entry) {
     Number.isFinite(entry.startedAt) && entry.startedAt >= Math.floor(performance.timeOrigin)
 }
 
+// The upstream plugin check launches npm, pnpm and another OpenClaw CLI.
+// Keep it inside the update watcher's cancellable scope and bound the wait
+// even when a long-running agent never releases the gateway.
+async function automniaWaitForPluginMaintenance(signal, activeWork, sleep) {
+  for (let elapsed = 0; elapsed < 60_000;) {
+    if (signal?.aborted) return false
+    if (elapsed && !activeWork({ excludeCurrent: true })) break
+    const delay = elapsed ? 2_000 : 12_000
+    try {
+      await sleep(delay, undefined, { signal, ref: false })
+    } catch (error) {
+      if (signal?.aborted) return false
+      throw error
+    }
+    elapsed += delay
+  }
+  return !signal?.aborted
+}
+
 function applyDecemberRuntime(dist) {
   const files = fs.readdirSync(dist)
   const edits = new Map()
@@ -84,6 +103,12 @@ function applyDecemberRuntime(dist) {
   const managed = 'process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP==="defer"'
   edit(run, 'isChannelStartupSuppressedByEnvironment()?`defer`:`start`',
     'isChannelStartupSuppressedByEnvironment()||' + managed + '?`defer`:`start`')
+  // Automnia runs alongside Electron. Share the native SQLite worker hosts
+  // and let the idle scheduler prioritize active turns on auto-sized gateways.
+  // Explicit upstream resource profiles retain their original behavior.
+  const profile = find('gateway-resource-profile-', 'function resolveProfile(e,t){')
+  edit(profile, 'function resolveProfile(e,t){if(e!==`auto`)',
+    'function resolveProfile(e,t){if(e==="auto"&&' + managed + ')e="lean";if(e!==`auto`)')
   const post = find('server-startup-post-attach-', 'const startSidecars=')
   edit(post, 'return l}):setImmediate$1().then(async()=>{',
     'return l}):(e.sidecarStartup==="defer"?setTimeout(500):Promise.resolve()).then(()=>setImmediate$1()).then(async()=>{')
@@ -91,6 +116,10 @@ function applyDecemberRuntime(dist) {
   // send it competes with the same agents' database and transcript workers.
   edit(post, 'name:`session-history-worker`,requiresControlUi:true,waitForIdle:false,',
     'name:`session-history-worker`,requiresControlUi:true,waitForIdle:' + managed + ',')
+  // Desktop chat does not need a speculative plugin inventory or a
+  // dedicated search worker. Both still initialize on an actual request.
+  edit(post, 'const r=gatewayPrewarmItems(e.getConfig);',
+    'const r=gatewayPrewarmItems(e.getConfig).filter(item=>!(' + managed + ')||!["memory-search","plugins"].includes(item.name));')
   const warm = 'gateway-prewarm.js'
   edit(warm, '!De.dispatchReady||!De.sidecarsReady||Oe.size>0',
     '!De.dispatchReady||(Pe!=="defer"&&!De.sidecarsReady)||Oe.size>0')
@@ -98,6 +127,10 @@ function applyDecemberRuntime(dist) {
   edit(warm, 'm.setDispatchReady(true);', 'm.setDispatchReady(true);if(G==="defer"&&!r.updateCanary&&!E.closePreludeStarted){m.unlockStartupMethods();fe.resolve()}')
   edit(warm, 'await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());',
     'if(!(' + managed + '&&!t.opts.updateCanary))await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());')
+  // The desktop has its own conversation directory. Do not render an
+  // unused web sidebar page on startup. Explicit list calls still work.
+  edit(warm, 'if(t.opts.controlUiEnabled??readRuntimeConfig().gateway?.controlUi?.enabled??true)t.connectionWork.track(',
+    'if(!(' + managed + ')&&(t.opts.controlUiEnabled??readRuntimeConfig().gateway?.controlUi?.enabled??true))t.connectionWork.track(')
   const trace = find('server-startup-trace-', 'const STARTUP_PROGRESS_PHASES')
   edit(trace, '`config.auth`,`post-ready.startup-maintenance`', '`config.auth`,' + AUTH_STARTUP_PROGRESS_PHASES.map(x => JSON.stringify(x)).join(',') + ',`post-ready.startup-maintenance`')
   const reload = find('server-reload-managed-', 'const acceptSourceOnly=')
@@ -118,6 +151,11 @@ function applyDecemberRuntime(dist) {
   const maintenance = find('maintenance-', 'function startCronMaintenance(')
   const admission = find('gateway-work-admission-', 'getActiveGatewayRootWorkCount as ')
   const alias = read(admission).match(/\bgetActiveGatewayRootWorkCount as (\w+)/)[1]
+  const trial = find('gateway-trial-', 'function schedulePluginMaintenance()')
+  const pluginCheck = 'function schedulePluginMaintenance(){wakeUpdateRunWatcher(void 0,()=>withCommandProcessScope(async()=>{'
+  edit(trial, pluginCheck, 'import {setTimeout as automniaDelay} from "node:timers/promises";\nimport {' +
+    alias + ' as automniaActiveWork} from "./' + admission + '";\n' + automniaWaitForPluginMaintenance.toString() + '\n' +
+    pluginCheck + 'if(' + managed + '&&!await automniaWaitForPluginMaintenance(getAsyncWorkSignal(),automniaActiveWork,automniaDelay))return;')
   edit(maintenance, 'let scope;', 'import {createGatewayMaintenanceSchedule} from "./automnia-gateway-maintenance.cjs";\nimport {' + alias + ' as automniaActiveWork} from "./' + admission + '";\nlet schedule,scope;')
   edit(maintenance, 'scope=e.scope();', 'scope=e.scope();schedule=process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR?createGatewayMaintenanceSchedule(process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR):undefined;')
   edit(maintenance, 'startPromptCacheKeepWarm(e);if(isMemoryPressureHigh())', 'startPromptCacheKeepWarm(e);if(schedule){const next=Math.max(schedule.nextAt(),automniaActiveWork()?Date.now()+60000:0);nextHistorySweepAtMs=Math.max(next,nextHistorySweepAtMs);nextRegistrySweepAtMs=Math.max(next,nextRegistrySweepAtMs);if(Math.min(nextHistorySweepAtMs,nextRegistrySweepAtMs)>Date.now())return}if(isMemoryPressureHigh())')
