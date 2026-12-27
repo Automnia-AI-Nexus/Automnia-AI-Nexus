@@ -972,26 +972,28 @@ test('cold session storage rejection retries only the same turn after session se
   harness.service.stopClient('test complete')
 })
 
-test('runTurn retries a rejected session mutation conflict with the same idempotency key', async () => {
-  let attempts = 0
-  const harness = createHarness({
-    sendError: () => attempts++ === 0
-      ? Object.assign(new Error('SessionMutationAuthorizationChangedError: session changed before chat.send; retry the request'), {
-          gatewayCode: 'INVALID_REQUEST', gatewayResponseRejected: true,
-        })
-      : undefined,
-    finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Admitted' } }),
+for (const prefix of ['', 'SessionMutationAuthorizationChangedError: ']) {
+  test('runTurn retries a rejected session mutation conflict with ' + (prefix ? 'typed' : 'plain') + ' error text', async () => {
+    let attempts = 0
+    const harness = createHarness({
+      sendError: () => attempts++ === 0
+        ? Object.assign(new Error(prefix + 'session changed before chat.send; retry the request'), {
+            gatewayCode: 'INVALID_REQUEST', gatewayResponseRejected: true,
+          })
+        : undefined,
+      finalPayload: (runId) => ({ runId, state: 'final', message: { text: 'Admitted' } }),
+    })
+    const result = await harness.service.runTurn({
+      agentId: 'agent-session-conflict', message: 'retry after a rejected admission',
+      sessionId: 'session-conflict', timeoutMs: 2_000, cwd: process.cwd(),
+    })
+    const sends = harness.requests.filter((request) => request.method === 'chat.send')
+    assert.equal(sends.length, 2)
+    assert.deepEqual(sends[0].params, sends[1].params)
+    assert.equal(JSON.parse(result.stdout).text, 'Admitted')
+    harness.service.stopClient('test complete')
   })
-  const result = await harness.service.runTurn({
-    agentId: 'agent-session-conflict', message: 'retry after a rejected admission',
-    sessionId: 'session-conflict', timeoutMs: 2_000, cwd: process.cwd(),
-  })
-  const sends = harness.requests.filter((request) => request.method === 'chat.send')
-  assert.equal(sends.length, 2)
-  assert.deepEqual(sends[0].params, sends[1].params)
-  assert.equal(JSON.parse(result.stdout).text, 'Admitted')
-  harness.service.stopClient('test complete')
-})
+}
 
 test('runTurn retries an uncertain chat.send through startup admission after reconnect', async () => {
   let attempts = 0

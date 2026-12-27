@@ -707,7 +707,7 @@ function isRetryableGatewayAdmissionRejection(error: unknown) {
     && (/^AbortError:\s*This operation was aborted\b/iu.test(message)
       // A cold sessions.patch may settle while chat.send is acquiring
       // session access. Only retry an explicit pre-dispatch rejection.
-      || /^SessionMutationFactsUnavailableError: Session access facts are unavailable; retry after session storage is ready\./iu.test(message))
+      || /^(?:SessionMutationFactsUnavailableError:\s*)?Session access facts are unavailable; retry after session storage is ready\./iu.test(message))
 }
 
 function isSessionChangedBeforeChatSend(error: unknown) {
@@ -715,7 +715,7 @@ function isSessionChangedBeforeChatSend(error: unknown) {
   const code = typeof error.gatewayCode === 'string' ? error.gatewayCode : error.code
   return code === 'INVALID_REQUEST'
     && typeof error.message === 'string'
-    && /^SessionMutationAuthorizationChangedError:\s*session changed before chat\.send; retry the request\s*$/iu.test(error.message.trim())
+    && /^(?:SessionMutationAuthorizationChangedError:\s*)?session changed before chat\.send; retry the request\s*$/iu.test(error.message.trim())
 }
 
 function isGatewayResponseRejection(error: unknown): boolean {

@@ -27,7 +27,10 @@ function inspectFrame() {
   const compactHeader = bounds(chat?.querySelector('.dy-command-console__header'))
   const gear = bounds(chat?.querySelector('.au-model-actions'))
   const mic = bounds(chat?.querySelector('.dy-command-voice'))
-  const adjacent = gear && mic && gear.right <= mic.left + 1 && Math.abs(gear.top + gear.height / 2 - mic.top - mic.height / 2) < 2
+  const send = bounds(chat?.querySelector('.dy-command-send'))
+  const adjacent = mic && send && gear && mic.width > 0 && send.width > 0 && gear.width > 0 &&
+    mic.right <= send.left + 1 && send.right <= gear.left + 1 && gear.right <= composerRect.right + 1 &&
+    [mic, gear].every(rect => Math.abs(rect.top + rect.height / 2 - send.top - send.height / 2) < 2)
   const slim = !compact || (adjacent && folded && compactHeader?.height <= 65 && composerRect?.height <= 60 &&
     !chat.querySelector('.dy-chat-profiles').clientHeight && chat.querySelector('.dy-command-target-bar .au-team-button')?.clientHeight > 0)
   const separate = tools.every((a, index) => tools.slice(index + 1).every(b =>
@@ -105,7 +108,7 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     const agents = visible('.dy-chat-profiles') && visible('.dy-command-target-bar')
     q('[aria-label="Chat options"]').click()
     await pause(200)
-    const tools = visible('.dy-command-target-bar .au-team-button') && visible('.au-chat-inline-tools #agent-chat-history-search-trigger') && visible('.dy-chat-composer-hint') && visible('.dui-project-folder-control__compact-trigger')
+    const tools = visible('.dy-command-target-bar .au-team-button') && visible('.au-conversation-tools #agent-chat-history-search-trigger') && visible('.au-chat-inline-tools [aria-label="Find chats"]') && visible('.dy-chat-composer-hint') && visible('.dui-project-folder-control__compact-trigger')
     q('[aria-label="Compose message"]').click()
     await pause(200)
     const focused = document.activeElement === field && before === field.value
