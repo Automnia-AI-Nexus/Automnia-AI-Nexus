@@ -367,3 +367,31 @@ test('cron projection reads runtime state from schema-15 JSON and supports legac
     assert.equal(db.prepare(`SELECT running_at_ms FROM ${project(db)}`).get().running_at_ms, 789)
   } finally { db.close() }
 })
+
+test('deferred restart recovery leaves new turns alone at discovery and before writing', () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => /^session-restart-resume-[^.]+\.mjs$/.test(name)
+    && fs.readFileSync(path.join(dist, name), 'utf8').includes('mainRestartRecovery'))
+  assert.ok(bundle)
+  const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const guard = code.match(/function automniaCurrentGatewayTurn\(entry\) \{[^}]+\}/)?.[0]
+  assert.ok(guard, 'the packaged gateway must protect current turns')
+  const select = code.match(/if\(automniaCurrentGatewayTurn\(n\)\)return false;if\(n\.resumeAfterRestart[^;]+;/)?.[0]
+  const update = code.match(/if\(!n\|\|automniaCurrentGatewayTurn\(n\)\)return\{result:void 0\};(?=const o=restartResumeSkipReason)/)?.[0]
+  assert.ok(select && update, 'both the scan and the atomic write must check ownership')
+  const env = { AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer' }
+  const hooks = vm.runInNewContext(guard + '\n({select(n){' + select + 'return false}, update(n){' + update + 'return {result:true}}})',
+    { process: { env }, performance: { timeOrigin: 1000.5 } })
+  const prior = { lifecycleRunId: 'previous', startedAt: 999 }
+  const current = { lifecycleRunId: 'first', startedAt: 1001, resumeAfterRestart: { sourceRunId: 'first' } }
+  assert.equal(hooks.select(prior), true)
+  assert.equal(hooks.update(current).result, undefined, 'new input won the race after discovery')
+  assert.equal(hooks.select(current), false)
+  assert.equal(hooks.select({ ...current, startedAt: 1000 }), false)
+  assert.equal(hooks.update(prior).result, true)
+  assert.equal(hooks.select({ mainRestartRecovery: true, status: 'interrupted' }), true)
+  assert.equal(hooks.select({ lifecycleRunId: 'legacy' }), true)
+  env.AUTOMNIA_MANAGED_GATEWAY_STARTUP = 'start'
+  assert.equal(hooks.select(current), true)
+})

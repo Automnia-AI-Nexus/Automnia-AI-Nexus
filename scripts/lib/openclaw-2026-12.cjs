@@ -14,6 +14,15 @@ function isWorkspacePublicationTimeout(error) {
   return error instanceof Error && /^prepared model runtime publication \(workspace plugins; agent [^\r\n]+\) timed out$/u.test(error.message)
 }
 
+// The managed Gateway accepts chat before deferred startup recovery scans
+// the session database. A writer may still be acquiring its execution owner.
+// Never claim a run started by this process as interrupted by a prior exit.
+function automniaCurrentGatewayTurn(entry) {
+  return process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP === 'defer' &&
+    Boolean(entry.lifecycleRunId) && entry.status === undefined &&
+    Number.isFinite(entry.startedAt) && entry.startedAt >= Math.floor(performance.timeOrigin)
+}
+
 function applyDecemberRuntime(dist) {
   const files = fs.readdirSync(dist)
   const edits = new Map()
@@ -107,7 +116,14 @@ function applyDecemberRuntime(dist) {
   // migrations before loading plugins. Keep native per-agent integrity admission.
   find('refresh-', 'publishRegisteredSource(await registerSource(')
   find('plugin-state-migration-readiness-', 'readDeferredPluginMigrationsAsync(')
-  find('session-restart-resume-', 'mainRestartRecovery')
+  const resume = find('session-restart-resume-', 'mainRestartRecovery')
+  const select = 'if(n.resumeAfterRestart||n.mainRestartRecovery||n.lifecycleRunId&&n.status===void 0)return true;'
+  const update = 'if(!n)return{result:void 0};const o=restartResumeSkipReason(i,n);'
+  edit(resume, 'async function prepareRestartStore(e,t){',
+    automniaCurrentGatewayTurn.toString() + '\nasync function prepareRestartStore(e,t){')
+  edit(resume, select, 'if(automniaCurrentGatewayTurn(n))return false;' + select)
+  // A new turn can also win the session between discovery and the write.
+  edit(resume, update, 'if(!n||automniaCurrentGatewayTurn(n))return{result:void 0};const o=restartResumeSkipReason(i,n);')
   const startup = find('agent-database-startup-', 'waitForAgentPreparation(')
   const refusal = find('agent-database-admission-', 'function createAgentDatabaseInspectionRefusal(')
   // Retry publication once inside the native loop, preserving cancellation,
