@@ -64,6 +64,15 @@ test('manual order moves both ways and survives missing items and additions', ()
   assert.deepEqual(orderedHistory(['z', 'a', 'b'].map(id => ({ id })), order).map(row => row.id), ['b', 'a', 'z'])
 })
 
+test('new chats stay newest first above manually ordered siblings, even after reload', () => {
+  const rows = ['today', 'yesterday', 'older', 'oldest'].map(id => ({ id }))
+  const saved = ['oldest', 'removed', 'older']
+  const ordered = orderedHistory(rows, saved, true).map(row => row.id)
+  assert.deepEqual(ordered, ['today', 'yesterday', 'oldest', 'older'])
+  const dragged = moveHistoryItem(ordered, 'today', 'oldest')
+  assert.deepEqual(orderedHistory(rows, dragged, true).map(row => row.id), dragged)
+})
+
 test('leaderboard filters individual runs by model, fallback, route and outcome', () => {
   const sample: RunSample = { id: 'one', thread: 't', timestamp: 12, agentId: 'a', model: 'Example', route: 'gateway',
     status: 'complete', source: 'chat', runtime: 42, firstOutput: 2, wait: 0, fallback: true }

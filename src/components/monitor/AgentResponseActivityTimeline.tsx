@@ -147,14 +147,17 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     {!!count && <span>{count} {count === 1 ? 'step' : 'steps'}</span>}
   </div>
 
+  const status = <>
+    {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName}: {liveStatus.text}</span>}
+    <span className="dy-work-timeline__signal" aria-hidden="true"><WrenchIcon /></span>
+    <span className="dy-work-timeline__current" title={visibleStatus} data-streaming={streaming}>
+      <span className="dy-work-timeline__current-text" aria-hidden={streaming || undefined}>{animatedStatus.text}</span>
+      {streaming && animatedStatus.typing && <span className="dy-work-timeline__typing-caret" aria-hidden="true" />}
+    </span>
+  </>
   return <><details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={event => setDisclosure(event.currentTarget.open)} data-phase={liveStatus.phase} data-status-kind={streaming ? liveStatus.kind : 'finished'}>
     <summary className="dy-work-timeline__heading" {...focusProps} data-focus-visible={isFocusVisible || undefined}>
-      {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName}: {liveStatus.text}</span>}
-      <span className="dy-work-timeline__signal" aria-hidden="true"><WrenchIcon /></span>
-      <span className="dy-work-timeline__current" title={visibleStatus} data-streaming={streaming}>
-        <span className="dy-work-timeline__current-text" aria-hidden={streaming || undefined}>{animatedStatus.text}</span>
-        {streaming && animatedStatus.typing && <span className="dy-work-timeline__typing-caret" aria-hidden="true" />}
-      </span>
+      {open && streaming ? <span className="dy-work-timeline__current">Activity</span> : status}
       {!!count && (!streaming || open) && <span className="dy-work-timeline__metrics">
         <span className="dy-work-timeline__count" title={`${count} activity steps`}>{count} {count === 1 ? 'step' : 'steps'}</span>
         {streaming && active > 1 && <span className="dy-work-timeline__active">{active} active</span>}
@@ -182,7 +185,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
           </ol>
         </section>
       })}
-      {!streaming && details}
+      {streaming ? <div className="dy-work-timeline__heading au-live-progress">{status}</div> : details}
     </div>}
   </details>
   {liveUpdate && <div className="dy-conversation-work__narration au-live-update" key={liveUpdate.id}>

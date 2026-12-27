@@ -81,7 +81,12 @@ function ServerEditor({ server, busy, save, cancel }: {
 function AgentTools() {
   const agents = useNexusStore(state => state.agents)
   const [selected, setSelected] = useState('')
-  const agent = selected || agents[0]?.id || ''
+  const agent = agents.some(item => item.id === selected) ? selected : agents[0]?.id || ''
+  return <AgentToolCheck key={agent} agent={agent} onSelect={setSelected}/>
+}
+
+function AgentToolCheck({ agent, onSelect }: { agent: string; onSelect: (id: string) => void }) {
+  const agents = useNexusStore(state => state.agents)
   const [tools, setTools] = useState<McpTool[]>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -97,7 +102,7 @@ function AgentTools() {
     <h3>Tools in Agent Chat</h3>
     <p>Inspect the tools discovered in an agent’s current chat. Checking does not run a tool.</p>
     <div className="au-connect-actions">
-      <select aria-label="Agent for MCP tools" disabled={loading} value={agent} onChange={e => { setSelected(e.target.value); setTools(undefined); setError('') }}>
+      <select aria-label="Agent for MCP tools" disabled={loading} value={agent} onChange={e => onSelect(e.target.value)}>
         {agents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
       <Button variant="secondary" size="compact" onClick={check} loading={loading} disabled={!agent || loading}>Check tools</Button>
@@ -125,7 +130,11 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
       if (current === generation.current) setRegistry(data)
     } catch (err) { if (current === generation.current) setError(pluginRequestError(err)) }
   }
-  useEffect(() => { void load(); return () => { generation.current++ } }, [])
+  useEffect(() => {
+    void load()
+    const invalidate = () => { generation.current += 1 }
+    return invalidate
+  }, [])
   const change = async (request: McpMutation) => {
     if (busy) return
     generation.current++
@@ -192,7 +201,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
           </>)}
         </div>
       })}
-      {registry && <AgentTools key={registry.servers.map(server => server.revision).join()}/>}
+      {registry && <AgentTools key={JSON.stringify(registry.servers.map(({ name, enabled, revision }) => [name, enabled, revision]))}/>}
     </>}
     {error && <p role="alert">{error}</p>}
   </div>

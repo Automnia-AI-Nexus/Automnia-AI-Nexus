@@ -43,17 +43,21 @@ async function excerpt(root: string, file: string, limit: number, tail: boolean,
 
 export async function readAgentContinuity(root: string, redact: (text: string) => string) {
   const journal = path.join(root, 'memory')
+  const files: [string, number, boolean][] = [
+    ['IDENTITY.md', 360, false], ['AGENTS.md', 1100, false], ['SOUL.md', 400, false],
+    ['TOOLS.md', 420, false], ['MEMORY.md', 1050, true],
+  ]
+  const profile = Promise.all(files.map(async ([file, limit, tail]) =>
+    [file, await excerpt(root, file, limit, tail, redact)] as const))
   const notes = (await fs.lstat(journal).catch(() => null))?.isDirectory()
     ? (await fs.readdir(journal).catch(() => [] as string[]))
       .filter(file => /^\d{4}-\d{2}-\d{2}\.md$/.test(file)).sort().slice(-2)
     : []
-  const files: [string, number, boolean][] = [
-    ['IDENTITY.md', 360, false], ['AGENTS.md', 1100, false], ['SOUL.md', 400, false],
-    ['TOOLS.md', 420, false], ['MEMORY.md', 1050, true],
-    ...notes.map((file): [string, number, boolean] => ['memory/' + file, 500, true]),
-  ]
-  const entries = await Promise.all(files.map(async ([file, limit, tail]) =>
-    [file, await excerpt(root, file, limit, tail, redact)] as const))
+  const recent = Promise.all(notes.map(async file => {
+    const name = 'memory/' + file
+    return [name, await excerpt(root, name, 500, true, redact)] as const
+  }))
+  const entries = (await Promise.all([profile, recent])).flat()
   return Object.fromEntries(entries.filter(([, text]) => text)) as Record<string, string>
 }
 

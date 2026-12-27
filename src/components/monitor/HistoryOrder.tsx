@@ -11,13 +11,14 @@ function readOrder(key: string) {
   return []
 }
 
-export function HistoryOrder<T extends { id: string }>({ account, scope, items, label, children, locked, pageSize = 32 }: {
+export function HistoryOrder<T extends { id: string }>({ account, scope, items, label, children, locked, newFirst = false, pageSize = 32 }: {
   account: string
   scope: string
   items: T[]
   label: (item: T) => string
   children: (item: T) => ReactNode
   locked?: boolean
+  newFirst?: boolean
   pageSize?: number
 }) {
   const key = JSON.stringify(['automnia:history-order', account, scope])
@@ -26,7 +27,7 @@ export function HistoryOrder<T extends { id: string }>({ account, scope, items, 
   const [limit, setLimit] = useState(pageSize)
   const [announcement, announce] = useState('')
   const type = 'application/x-automnia-' + useId().toLowerCase()
-  const rows = useMemo(() => orderedHistory(items, saved.key === key ? saved.ids : readOrder(key)), [items, saved, key])
+  const rows = useMemo(() => locked ? items : orderedHistory(items, saved.key === key ? saved.ids : readOrder(key), newFirst), [items, saved, key, locked, newFirst])
   const movable = !locked && rows.length > 1
   const change = (ids: string[], message: string) => {
     show('')

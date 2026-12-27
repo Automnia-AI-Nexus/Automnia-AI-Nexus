@@ -192,7 +192,7 @@ export function AgentPerformancePanel() {
   const [outcome, setOutcome] = useState<RunStatus | 'fallback' | ''>('')
   const [query, search] = useState('')
   const term = useDeferredValue(query)
-  const { rows, since, end, loading, error, retry, cutoff } = usePerformanceData(days)
+  const { rows, since, end, loading, error, retry } = usePerformanceData(days)
   const models = useMemo(() => [...new Set(rows.flatMap(row => row.model ? [row.model] : []))].sort(), [rows])
   const routes = useMemo(() => [...new Set(rows.flatMap(row => row.route ? [row.route] : []))].sort(), [rows])
   const report = useMemo(() => performanceReport({
@@ -279,12 +279,5 @@ export function AgentPerformancePanel() {
       </div>
       {report.agents.map((agent, index) => <AgentRow key={agent.id} agent={agent} rank={index + 1}/>)}
     </div>}
-    <details className="au-performance-help">
-      <summary>How measurements work</summary>
-      <p>Each agent response counts as one run. Team assignments and reviews can produce multiple runs for a single message. Data comes from this device’s chat history and current activity.</p>
-      <p>Success is the share of completed runs among successes and failures. Queued, active and stopped work is excluded. Timeouts and blocked runs count as failures.</p>
-      <p>First output and run time are medians for successful runs with recorded timings. Queue time is separate. P95 is the time at or below which 95% of measured runs finished. A dash indicates missing measurements.</p>
-      {cutoff > 0 && <p>Clean Slate hides measurements through {clock(cutoff)}.</p>}
-    </details>
   </section>
 }

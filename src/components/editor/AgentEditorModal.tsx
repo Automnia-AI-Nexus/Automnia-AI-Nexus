@@ -1,3 +1,4 @@
+import { buildSchedule } from '../../config/buildSchedule'
 import { VideoCameraIcon } from '@phosphor-icons/react/dist/csr/VideoCamera'
 import { useLiveProfile } from '../nuance/profile'
 import { NuanceSettings } from '../nuance/NuanceSettings'
@@ -473,8 +474,8 @@ export function AgentEditorModal() {
   const [runtimeTimeoutSeconds,setRuntimeTimeoutSeconds] = useState(7200)
   const [ms,setMs] = useState(false); const [msStatus,setMsStatus] = useState('')
 
-  const [tick,setTick] = useState(4200); const [idle,setIdle] = useState(40000)
-  const [cont,setCont] = useState(false); const [rec,setRec] = useState(true)
+  const [tick,setTick] = useState(buildSchedule.tickIntervalMs); const [idle,setIdle] = useState(buildSchedule.idleTimeoutMs)
+  const [cont,setCont] = useState(buildSchedule.continuous); const [rec,setRec] = useState(buildSchedule.recoveryMode)
   const heartbeatDraftRef = useRef<HeartbeatConfig|null>(null)
   const heartbeatCommitRef = useRef<HeartbeatConfig|null>(null)
   const heartbeatSaveSeqRef = useRef(0)
@@ -527,6 +528,7 @@ export function AgentEditorModal() {
   const [sk,setSk] = useState(''); const [skFilter,setSkFilter] = useState<'all'|'enabled'|'disabled'>('all')
   const [installedSkills,setInstalledSkills] = useState<AgentSkillEntry[]>([])
   const [sharedSkillsLoading,setSharedSkillsLoading] = useState(false)
+  const [libraryError, setLibraryError] = useState('')
   const [clawHubQuery,setClawHubQuery] = useState('ui')
   const [clawHubResults,setClawHubResults] = useState<ClawHubSkillResult[]>([])
   const [clawHubSearching,setClawHubSearching] = useState(false)
@@ -1440,6 +1442,7 @@ export function AgentEditorModal() {
 
   const LdSharedSkills = useCallback(async (agentId:string,force=false)=>{
     const seq=++skillsLoadSeqRef.current
+    setLibraryError('')
     const cached=skillsCache.get(agentId)
     if(!force&&cached&&cached.expiresAt>Date.now()){
       setSharedSkillsLoading(false)
@@ -1459,9 +1462,9 @@ export function AgentEditorModal() {
         skillsCache.set(agentId,{expiresAt:Date.now()+EDITOR_CONFIG_CACHE_MS,value:next})
         setInstalledSkills(next)
       }
-      else setClawHubError(apiErrorMessage(result.error))
+      else setLibraryError(apiErrorMessage(result.error))
     } catch(e) {
-      if(seq===skillsLoadSeqRef.current)setClawHubError(`Could not load shared skills: ${String(e)}`)
+      if(seq===skillsLoadSeqRef.current)setLibraryError(`Could not load shared skills: ${String(e)}`)
     } finally {
       if(seq===skillsLoadSeqRef.current)setSharedSkillsLoading(false)
     }
@@ -2187,7 +2190,7 @@ export function AgentEditorModal() {
                           {l:'Standard',h:{tickIntervalMs:4200,idleTimeoutMs:40000,continuous:false,recoveryMode:true}},
                           {l:'Deep work',h:{tickIntervalMs:7000,idleTimeoutMs:90000,continuous:false,recoveryMode:true}},
                           {l:'Loop',h:{tickIntervalMs:3000,idleTimeoutMs:20000,continuous:true,recoveryMode:true}},
-                          {l:'Build',h:{tickIntervalMs:900000,idleTimeoutMs:780000,continuous:true,recoveryMode:true}},
+                          {l:'Build',h:buildSchedule},
                         ].map((p)=>{
                           const selected = tick===p.h.tickIntervalMs&&idle===p.h.idleTimeoutMs&&cont===p.h.continuous&&rec===p.h.recoveryMode
                           return (
@@ -2358,12 +2361,13 @@ export function AgentEditorModal() {
                     </div>
 
                     <div className="space-y-0.5 max-h-56 overflow-auto">
+                      {libraryError && <p role="alert">{libraryError} Refresh to retry.</p>}
                       {sharedSkillsLoading&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">Loading installed skills...</p>}
-                      {!sharedSkillsLoading&&!installedSkills.length&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">No installed skills found. Install one from ClawHub first.</p>}
+                      {!libraryError&&!sharedSkillsLoading&&!installedSkills.length&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">No installed skills found. Install one from ClawHub first.</p>}
                       {!sharedSkillsLoading&&installedSkills.length>0&&!vs.length&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">No installed skills match this filter.</p>}
                       {vs.map((s)=>{const on=enabledSkillIds.has(s.id);return(
                         <label data-installed-skill="" data-enabled={on} key={s.id} className="flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 cursor-pointer hover:bg-white/[0.04] transition">
-                          <input type="checkbox" checked={on} onChange={(e)=>ToggleInstalledSkill(s,e.target.checked)} className="mt-0.5 rounded accent-cyan-500"/>
+                          <input type="checkbox" checked={on} disabled={sharedSkillsLoading || Boolean(libraryError)} onChange={(e)=>ToggleInstalledSkill(s,e.target.checked)} className="mt-0.5 rounded accent-cyan-500"/>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="truncate text-[11px] font-bold text-slate-200">{s.name}</p>

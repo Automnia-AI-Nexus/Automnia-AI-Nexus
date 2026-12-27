@@ -2,6 +2,7 @@ import arcee from '@lobehub/icons-static-svg/icons/arcee-color.svg?no-inline'
 import azureai from '@lobehub/icons-static-svg/icons/azureai-color.svg?no-inline'
 import bailian from '@lobehub/icons-static-svg/icons/bailian-color.svg?no-inline'
 import baidu from '@lobehub/icons-static-svg/icons/baidu-color.svg?no-inline'
+import aws from '@lobehub/icons-static-svg/icons/aws-color.svg?no-inline'
 import bedrock from '@lobehub/icons-static-svg/icons/bedrock-color.svg?no-inline'
 import brave from '@lobehub/icons-static-svg/icons/brave-color.svg?no-inline'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg?no-inline'
@@ -48,6 +49,7 @@ export const pluginMarks: Record<string, string> = {
   azureai,
   bailian,
   baidu,
+  aws,
   bedrock,
   brave,
   claude,
@@ -121,8 +123,8 @@ export const monochromeMarks = new Set(['baseten', 'byteplus', 'chutes', 'kilo',
 
 const aliases: Record<string, string> = {
   'acpx-runtime': 'acpx', 'agent-mail': 'agentmail',
-  'amazon-bedrock': 'bedrock', 'amazon-bedrock-mantle': 'bedrock',
-  'anthropic-vertex': 'vertexai', 'google-vertex': 'vertexai',
+  'amazon-bedrock': 'aws', 'amazon-bedrock-mantle': 'aws',
+  'anthropic-vertex': 'anthropic', 'google-vertex': 'vertexai',
   'arcee-ai': 'arcee', 'apple-fm': 'apple', 'bailian-token-plan': 'bailian',
   'byteplus-plan': 'byteplus', 'claude-cli': 'claudecode', comfy: 'comfyui',
   dashscope: 'qwen', 'gmi-cloud': 'gmi', gmicloud: 'gmi', 'google-gemini-cli': 'geminicli',

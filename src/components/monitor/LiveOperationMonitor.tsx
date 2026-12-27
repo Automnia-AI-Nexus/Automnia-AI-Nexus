@@ -35,7 +35,6 @@ import {
 } from '../../utils/gatewayStartupPhasePresentation'
 import { ActionStatusBanner } from '../common/ActionStatusBanner'
 import { Badge, Button, IconButton } from '../ui'
-import { MissionReportPanel } from './MissionReportPanel'
 import type { BadgeTone } from '../ui'
 import { canCopyDoctorDiagnosticCommand, canRunGuidedDoctorRepair, doctorRecoveryTarget, doctorRepairResultMessage, type DoctorRecoveryTarget } from '../../utils/doctorRecoveryPlaybook'
 
@@ -89,10 +88,6 @@ function rememberDismissedDoctorRunKey(key: string) {
   }
 }
 
-
-function formatReportMetric(value: number | null): string {
-  return value === null ? 'Unavailable' : String(value)
-}
 
 function formatRuntimeTime(ts: string | null | undefined): string {
   if (!ts) return 'never'
@@ -159,7 +154,8 @@ function activityStatusTone(item: Pick<ActivityItem, 'ok'>, isControlCenter: boo
 
 function extractFiles(text: string): string[] {
   const matches = text.match(/(?:[\w.-]+\/)+[\w .@()[\]-]+\.[a-z0-9]+|[\w .@()[\]-]+\.(?:tsx?|jsx?|css|json|md|html|py|txt|log)/gi) || []
-  return Array.from(new Set(matches.map((match) => match.trim().replace(/[),.;:]+$/, '')))).slice(0, 4)
+  return Array.from(new Set(matches.map((match) => match.trim().replace(/[),.;:]+$/, '')).filter(path =>
+    !/(?:\.automnia-control-center|\.openclaw|runtime-state|\[redacted\]|\.sqlite\b)/i.test(path)))).slice(0, 4)
 }
 
 function summarizeActivity(text: string) {
@@ -247,15 +243,11 @@ function activityDetail(event: AgentActivityEvent): string {
   const toolName = compactActivityValue(payload.toolName, 96)
   const toolAction = compactActivityValue(payload.toolAction, 96)
   const command = compactActivityValue(payload.command, 180)
-  const input = compactActivityValue(payload.toolInput, 180)
-  const output = compactActivityValue(payload.toolOutput || payload.commandOutput, 180)
-  return [
-    event.label,
-    toolName ? `${toolName}${toolAction ? ` · ${toolAction}` : ''}` : '',
-    command ? `exec ${command}` : '',
-    input ? `input ${input}` : '',
-    output ? `output ${output}` : '',
-  ].filter(Boolean).join(' · ')
+  const parts = [event.label]
+  for (const value of [toolName, toolAction, command]) {
+    if (value && !parts.some(part => part.toLowerCase().includes(value.toLowerCase()))) parts.push(value)
+  }
+  return parts.join(' · ')
 }
 
 function isVisibleAgentActivity(event: AgentActivityEvent): boolean {
@@ -952,30 +944,6 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
 })
 
 
-const MonitorPerformancePanel = memo(function MonitorPerformancePanel() {
-  const [reportsOpen, setReportsOpen] = useState(false)
-  const reportsId = useId()
-  const latestReport = useNexusStore((state) => state.missionReports[0])
-  return (
-    <div className="grid min-w-0 gap-3">
-      <AgentPerformancePanel />
-      {latestReport && (
-        <div className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3.5">
-          <p className="text-[11px] text-cyan-200/90 leading-relaxed">
-            Last report: efficiency {formatReportMetric(latestReport.efficiencyRating)}, drift {formatReportMetric(latestReport.soulDrift)}, errors {formatReportMetric(latestReport.errors)}, XP {formatReportMetric(latestReport.xpGained)}
-          </p>
-        </div>
-      )}
-      <div>
-        <Button className="au-reports-toggle" variant="secondary" size="compact" aria-expanded={reportsOpen} aria-controls={reportsOpen ? reportsId : undefined} onClick={() => setReportsOpen((open) => !open)}>
-          {reportsOpen ? 'Hide mission reports' : 'View mission reports'}
-        </Button>
-      </div>
-      {reportsOpen && <div id={reportsId}><MissionReportPanel /></div>}
-    </div>
-  )
-})
-
 const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gatewayLogs }: { agentById: Map<string, OpenClawAgent>; gatewayLogs: GatewayLogEntry[] }) {
   const agentResponses = useNexusStore((state) => state.agentResponses)
   const missionFeed = useNexusStore((state) => state.missionFeed)
@@ -1379,7 +1347,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
         aria-labelledby={`monitor-tab-${tab}`}
       >
 
-        {tab === 'performance' && <MonitorPerformancePanel />}
+        {tab === 'performance' && <AgentPerformancePanel />}
 
         {tab === 'logs' && <GatewayActivityWorkspace agentById={agentById} gatewayLogs={runtimeStatus?.gateway.logs || []} />}
 

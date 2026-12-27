@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 
 type Tool = { id: string; label: string; description?: string }
@@ -116,9 +116,20 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   const allowSet = new Set(allowed)
   const denySet = new Set(denied)
   const selected = (id: string) => (!allowSet.size || allowSet.has('*') || allowSet.has(id)) && !denySet.has('*') && !denySet.has(id)
-  const visibleGroups = (pluginGroups ?? groups).map(group => ({
-    ...group, tools: group.tools.filter(tool => tool.id !== 'browser' && tool.id !== 'computer'),
-  }))
+  const visibleGroups = useMemo(() => {
+    const merged = new Map<string, Group>()
+    const seen = new Set(['browser', 'computer'])
+    for (const group of [...groups, ...(pluginGroups ?? [])]) {
+      const bucket = merged.get(group.id) ?? { ...group, tools: [] as Tool[] }
+      for (const tool of group.tools) {
+        if (seen.has(tool.id)) continue
+        seen.add(tool.id)
+        bucket.tools.push(tool)
+      }
+      merged.set(group.id, bucket)
+    }
+    return [...merged.values()]
+  }, [groups, pluginGroups])
   const term = query.trim().toLowerCase()
   const devices = deviceTools.filter(tool => ('device access ' + tool.label + ' ' + tool.description).toLowerCase().includes(term))
   const filtered = term ? visibleGroups.map(group => ({
@@ -168,7 +179,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
               {!fullAccess && <input type="checkbox" disabled={disabled || advanced || toolsLoading || Boolean(status)} checked={!advanced && selected(tool.id)} onChange={e => {
                 // A built-in catalog can be missing installed plugin tools.
                 // Preserve wildcard access and edit just this tool's exception.
-                if (allowSet.has('*') && !denySet.has('*')) {
+                if ((!allowSet.size || allowSet.has('*')) && !denySet.has('*')) {
                   const blocked = new Set(denied)
                   if (e.target.checked) blocked.delete(tool.id)
                   else blocked.add(tool.id)

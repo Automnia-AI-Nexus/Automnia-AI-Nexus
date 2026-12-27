@@ -186,15 +186,22 @@ export function createMcpRegistryService(options: Options) {
   async function agentTools(agent: string): Promise<McpTool[]> {
     requireInput(/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(agent), 'Choose a valid agent.')
     const inventory = row(await options.effectiveTools(agent))
-    const found: McpTool[] = []
+    const found = new Map<string, McpTool>()
     for (const group of list(inventory.groups)) {
       for (const item of list(row(group).tools)) {
         const tool = row(item)
         if (tool.source !== 'mcp' || typeof tool.mcpServer !== 'string' || typeof tool.mcpToolName !== 'string') continue
-        found.push({ server: tool.mcpServer.slice(0, 128), name: tool.mcpToolName.slice(0, 128), denied: tool.deniedBySession === true })
+        const server = tool.mcpServer.trim()
+        const name = tool.mcpToolName.trim()
+        if (!server || !name) continue
+        const key = JSON.stringify([server, name])
+        const existing = found.get(key)
+        if (!existing && found.size >= 500) continue
+        found.set(key, { server: server.slice(0, 128), name: name.slice(0, 128),
+          denied: tool.deniedBySession === true || existing?.denied === true })
       }
     }
-    return found.slice(0, 500)
+    return [...found.values()]
   }
   return { inventory, change, agentTools }
 }

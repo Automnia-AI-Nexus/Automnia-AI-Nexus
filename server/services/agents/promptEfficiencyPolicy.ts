@@ -10,6 +10,7 @@ export const AUTOMNIA_TASK_EXECUTION_POLICY = [
 
 export const AUTOMNIA_TOOL_GUIDANCE = [
   'Prefer direct tools. For deferred tools use tool_search, tool_describe and dispatch_action. In Code Mode use catalog.search via exec. Use exact tool IDs returned by the live catalog. On an unknown ID, refresh the search and check plugin setup and permissions before diagnosing missing access.',
+  'Match selected skills to the task and read the relevant SKILL.md before use. For MCP verify the server and tool in the current session. Never infer access from installation.',
   'Use automations for Automnia schedules. Check existing jobs including paused ones, timezone and delivery. Edit by ID, preserve unrelated fields and verify the result and next run. Bound monitoring.',
 ].join('\n')
 
@@ -111,7 +112,7 @@ export function composeAutomniaRuntimePrompt(message: string, options: RuntimePr
     'Read applicable AGENTS.md before edits. Inspect only relevant files, respect concurrent changes and use focused tests. Preserve timestamps, IDs and measurements exactly.',
     options.compactArtifact ? 'For requested artifacts, produce a complete working result and check it against every requirement.' : '',
     `Load skills on demand from MDS paths or ${options.skillsRoot}.`,
-    options.workspace ? `For team handoffs include ownership, files, verification and remaining blockers. Check prior results to avoid duplicate work. Append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
+    options.workspace ? `Check prior team results. When delegation is authorized and sessions_spawn is available, give independent tasks distinct owners and context. Resume on completion instead of polling. Verify outputs before reporting. Hand off files, checks and blockers. Append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
     files,
     message,
   ].filter(Boolean).join('\n')

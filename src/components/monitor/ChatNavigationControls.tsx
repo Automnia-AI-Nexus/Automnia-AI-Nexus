@@ -24,17 +24,18 @@ function prefersReducedMotion() {
 export function ChatJumpToLatest({ unread, lastCompletion, replyLabel, onJump }: { unread: number; lastCompletion: number; replyLabel: string; onJump: () => void }) {
   const reduced = useSyncExternalStore(subscribeMotion, prefersReducedMotion, () => true)
   const arrow = useRef<SVGSVGElement>(null)
+  const replying = Boolean(replyLabel)
   const previous = useRef({ unread: 0, lastCompletion })
   useLayoutEffect(() => {
     const arrived = unread > previous.current.unread || lastCompletion > previous.current.lastCompletion
     previous.current = { unread, lastCompletion }
-    if (reduced || !arrived) return
+    if (reduced || (!arrived && !replying)) return
     const bounce = arrow.current?.animate(
       [0, 4, -2, 1, 0].map(y => ({ transform: `translateY(${y}px)` })),
-      { duration: 520, easing: 'ease-out' },
+      { duration: replying ? 1050 : 520, iterations: replying ? Infinity : 1, easing: 'ease-in-out' },
     )
     return () => bounce?.cancel()
-  }, [lastCompletion, unread, reduced])
+  }, [lastCompletion, unread, reduced, replying])
   const entrance = useSpring({ from: { opacity: 0, y: 6 }, to: { opacity: 1, y: 0 }, immediate: reduced, config: { tension: 320, friction: 30, clamp: true } })
   return <animated.div className="dy-command-jump-latest" style={entrance} data-reduced-motion={reduced}>
     {replyLabel && <span className="dy-chat-jump-reply" role="status">{replyLabel}</span>}

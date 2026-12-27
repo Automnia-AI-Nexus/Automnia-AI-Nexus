@@ -263,7 +263,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
   const focusedDate = days.find(day => dayKey(day) === highlight) ?? (days.some(day => dayKey(day) === today) ? new Date(now) : new Date(month.getFullYear(), month.getMonth(), 1))
   const defaultDate = isMonth ? focusedDate : isDay && hours > now
     ? slots.find(slot => slot.getHours() === 9) ?? slots[0] : slots.find(slot => +slot > now)
-  const highlightedDay = isMonth && !multi && highlight ? days.find(day => dayKey(day) === highlight) : undefined
+  const highlightedDay = isMonth && !multi && highlight >= today ? days.find(day => dayKey(day) === highlight) : undefined
   const highlightedHour = !isMonth && !multi && selectedHour !== null
     ? slots.find(slot => +slot === selectedHour) : undefined
   const scheduleDate = highlightedHour ?? highlightedDay ?? (defaultDate && (isMonth ? dayKey(defaultDate) > today : +defaultDate > now) ? defaultDate : nextHour())
@@ -289,7 +289,8 @@ export const AgentCalendar = memo(function AgentCalendar() {
           <button type="button" aria-pressed={view === 'hours'} onClick={() => { setView('hours'); setHours(null); resetSelection() }}>12 hours</button>
         </div>
         <Button size="compact" variant="primary" disabled={busy || !agents.length} onClick={() => selected.length ? openSelection() : setSelection({ date: scheduleDate })}>
-          {marked.size ? 'Schedule selected (' + marked.size + ')' : !highlightedHour ? '+ Schedule task'
+          {marked.size ? 'Schedule selected (' + marked.size + ')' : highlightedDay ? 'Schedule on ' + dateLabel.format(highlightedDay)
+            : !highlightedHour ? '+ Schedule task'
             : +highlightedHour === hourStartAt(now) ? 'Schedule this hour' : 'Schedule at ' + clock.format(highlightedHour)}
         </Button>
       </div>
@@ -354,7 +355,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
         const current = isMonth ? key === today : +date <= now && now < +date + HOUR_MS
         const chosen = multi || range.preview ? marked.has(+date) : isMonth ? highlight === key : highlightedHour === date
         const chooseSlot = () => {
-          if (isMonth && !multi) setHighlight(key)
+          if (isMonth && !multi) setHighlight(past ? '' : key)
           else if (!unavailable && !busy && agents.length) {
             if (multi) select(date)
             else setSelectedHour(+date)
@@ -398,12 +399,12 @@ export const AgentCalendar = memo(function AgentCalendar() {
           {isMonth && !multi && <button type="button" className="dy-calendar-open-day" title={`Double-click for ${label} by hour`} aria-label={`View hours for ${label}`}
             onClick={event => {
               if (event.detail === 0 || event.detail > 1) openDay(date)
-              else setHighlight(key)
+              else chooseSlot()
             }}
             onDoubleClick={() => openDay(date)} />}
           <button type="button" className="dy-agent-calendar__slot" aria-label={`${multi || !isMonth ? 'Select' : 'Schedule on'} ${label}`} aria-pressed={multi || !isMonth ? chosen : undefined} disabled={unavailable || !agents.length || busy} onClick={event => {
-            if (multi || !isMonth || (event.detail && (event.target as Element).closest('span:first-child'))) chooseSlot()
-            else select(date)
+            chooseSlot()
+            if (isMonth && !multi && (event.detail === 0 || (event.target as Element).closest('span:last-child'))) select(date)
           }} onDoubleClick={() => { if (!isMonth && !multi) select(date) }}>
             <span>{isMonth ? date.getDate() : hourLabel}</span>{(isMonth || multi) && <span aria-hidden="true">+</span>}
           </button>

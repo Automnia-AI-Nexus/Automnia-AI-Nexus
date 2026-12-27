@@ -1,7 +1,10 @@
-export function orderedHistory<T extends { id: string }>(items: T[], order: string[]) {
+export function orderedHistory<T extends { id: string }>(items: T[], order: string[], newFirst = false) {
   if (!order.length) return items
   const ranks = new Map(order.map((id, index) => [id, index]))
-  return [...items].sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity))
+  // New threads already arrive newest first. Keep their order ahead of
+  // manually placed conversations, without rearranging agent/team groups.
+  const unranked = newFirst ? -1 : order.length
+  return [...items].sort((a, b) => (ranks.get(a.id) ?? unranked) - (ranks.get(b.id) ?? unranked))
 }
 
 export function moveHistoryItem(ids: string[], from: string, to: string) {

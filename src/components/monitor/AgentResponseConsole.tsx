@@ -44,7 +44,9 @@ import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { filterConversationHistory, type HistoryFilter, indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
-import { ComposerFormatting, FormattedPrompt } from './ComposerFormatting'
+import { readTeams, watchTeams } from '../../store/savedTeams'
+import { rosterKey } from '../../store/chatThreads'
+import { FormattedPrompt } from './ComposerFormatting'
 import { applyFormat, type Format } from './chatFormatting'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
@@ -1166,6 +1168,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const cancelQueuedCommandConsoleFollowup = useNexusStore((s) => s.cancelQueuedCommandConsoleFollowup)
   const ingestClawTalkConsoleEvent = useNexusStore((s) => s.ingestClawTalkConsoleEvent)
   const removeAgentFromSelection = useNexusStore((s) => s.removeAgentFromSelection)
+  const selectChatRecipients = useNexusStore(s => s.selectChatRecipients)
   const selectAgent = useNexusStore((s) => s.selectAgent)
   const clearSelectedAgents = useNexusStore((s) => s.clearSelectedAgents)
   const openAgentEditor = useNexusStore((s) => s.openEditor)
@@ -1337,6 +1340,10 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     () => selectedAgentIds.map((id) => agentById.get(id)).filter((a): a is OpenClawAgent => Boolean(a)),
     [agentById, selectedAgentIds],
   )
+  const [teams, setTeams] = useState(readTeams)
+  useEffect(() => watchTeams(() => setTeams(readTeams())), [])
+  const [partyChoices, setPartyChoices] = useState<string[] | null>(null)
+  const [preferredTeam, setPreferredTeam] = useState('')
   const basePartyTargetIds = confirmedPartyIds.length ? confirmedPartyIds : activePartyIds
   const partyTargetIds = useMemo(
     () => basePartyTargetIds.filter((id) => agentById.has(id) && !chatRemovedPartyIds.includes(id)),
@@ -1349,6 +1356,11 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     [agentById, partyTargetIds, selectedTargets],
   )
   const teamKey = JSON.stringify(armedTargets.map(a => a.id))
+  const namedTeam = useMemo(() => {
+    const roster = rosterKey(armedTargets.map(agent => agent.id))
+    const matching = teams.filter(team => (team.agentIds.length > 1 || team.id === preferredTeam) && rosterKey(team.agentIds) === roster)
+    return matching.find(team => team.id === preferredTeam) ?? matching[0]
+  }, [armedTargets, teams, preferredTeam])
   const chatHistory = useChatHistory(
     account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '',
     armedTargets.map(a => a.id), responses, !!isActive && followingLatest && !historySearchOpen,
@@ -1646,7 +1658,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const replyingAgentNames = useMemo(() => {
     const names = new Set<string>()
     for (const entry of chatHistoryResponses) {
-      if (!entry.streaming || entry.transport === 'command-console-queue' || !entry.response.trim()) continue
+      if (!entry.streaming || entry.transport === 'command-console-queue') continue
       names.add(agentById.get(entry.agentId)?.name || entry.agentId)
     }
     return [...names].filter(Boolean)
@@ -1741,7 +1753,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }, [followToLatest])
   // Keep the recipient list available for switching conversations and hold-to-talk.
   useEffect(() => {
-    if (compactPanel !== 'agents') return
+    if (compactPanel !== 'agents') { setPartyChoices(null); return }
     const dismiss = (event: Event) => {
       if (event.target instanceof Element && event.target.closest('#chat-agent-profiles, [aria-controls="chat-agent-profiles"]')) return
       setCompactPanel(null)
@@ -2039,6 +2051,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     const movingUp = previousScrollTop !== null && list.scrollTop < previousScrollTop - 1
     const moved = previousScrollTop !== null && Math.abs(list.scrollTop - previousScrollTop) > 1
     lastMessageScrollTopRef.current = list.scrollTop
+    if (!moved && distanceFromBottom > 1) return
     if (moved) noteUserScrollActivity(movingUp)
     stickToBottomRef.current = !movingUp && distanceFromBottom < 64
     setFollowingLatest(stickToBottomRef.current)
@@ -2987,7 +3000,20 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const fullScreenPortalRoot = isFullScreen && typeof document !== 'undefined'
     ? document.body
     : null
-  const mobileTitle = chatSettingsAgent?.name || (targetCount ? `${selectedTargets.length ? 'Group' : 'Active party'} · ${targetCount}` : 'Choose an agent')
+  const chooseRecipients = (ids: string[], teamId = '') => {
+    if (!ids.length || ids.some(id => !agentById.has(id))) return
+    closeHistorySearch()
+    setPreferredTeam(teamId)
+    if (!teamId && rosterKey(ids) === rosterKey(basePartyTargetIds)) {
+      clearSelectedAgents()
+      setChatRemovedPartyIds([])
+    } else {
+      selectChatRecipients(ids)
+    }
+    setCompactPanel(null)
+    requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
+  }
+  const mobileTitle = namedTeam?.name || chatSettingsAgent?.name || (targetCount ? `${selectedTargets.length ? 'Group' : 'Active party'} · ${targetCount}` : 'Choose an agent')
   const openComposer = () => {
     setCompactPanel(null)
     textareaRef.current?.focus({ preventScroll: true })
@@ -3032,14 +3058,14 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }[voicePhase]
   const openConversation = useCallback((ids: string[], thread?: ChatThread) => {
     closeHistorySearch()
-    ids.forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+    selectChatRecipients(ids)
     openThread(ids, thread?.id)
     setTeamSelection({ key: JSON.stringify(ids), choice: thread?.choice ?? null })
     setMessageActionError('')
     setUploadError('')
     setCompactPanel(null)
     requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
-  }, [closeHistorySearch, openThread, selectAgent])
+  }, [closeHistorySearch, openThread, selectChatRecipients])
   const unreadByAgent = useMemo(() => latestUnreadByAgent(chatHistory.threads), [chatHistory.threads])
   useEffect(() => {
     if (!onUnreadChange) return
@@ -3219,8 +3245,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             <button
               type="button"
               className="dy-chat-profile dy-chat-profile--party"
-              aria-pressed={selectedTargets.length === 0}
-              aria-label={`Chat with active party, ${partyTargetIds.length} agents. Press and hold to speak to the party.`}
+              aria-expanded={partyChoices !== null}
+              aria-controls="chat-party-choices"
+              aria-label={`Active party, ${partyTargetIds.length} agents. Choose members or a saved team. Hold to speak.`}
               title="Party · press and hold to speak to the active party"
               data-voice-phase={profileVoiceTarget?.kind === 'party' ? voicePhase : 'idle'}
               onPointerDown={(event) => beginProfileVoiceHold(event, { kind: 'party', agentIds: [...partyTargetIds] })}
@@ -3228,15 +3255,38 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
               onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
               onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
               onDragStart={(event) => event.preventDefault()}
-              onClick={() => { closeHistorySearch(); clearSelectedAgents(); setChatRemovedPartyIds([]); setCompactPanel(null) }}
+              onClick={() => setPartyChoices(current => current ? null : [...partyTargetIds])}
             >
               <span className="dy-chat-profile__avatar dy-chat-profile__party-icon" aria-hidden="true">
                 <UsersThreeIcon size={20} weight="fill" className="dy-phosphor" />
                 {profileVoiceTarget?.kind === 'party' && voicePhase === 'recording' && <span className="dy-chat-profile__voice-waveform"><i /><i /><i /><i /><i /></span>}
               </span>
-              <span className="dy-chat-profile__name">Active party</span>
-              <span className="dy-chat-profile__role">{partyTargetIds.length ? 'Message everyone' : 'No active recipients'}</span>
+              <span className="dy-chat-profile__name">Active party <CaretDownIcon size={13} aria-hidden="true" /></span>
+              <span className="dy-chat-profile__role">Choose members or a saved team</span>
             </button>
+            {partyChoices && <div id="chat-party-choices" className="au-party-choices">
+              <strong>Active members</strong>
+              {basePartyTargetIds.map(id => {
+                const member = agentById.get(id)
+                return member && <label key={id}>
+                  <input type="checkbox" checked={partyChoices.includes(id)} onChange={() =>
+                    setPartyChoices(partyChoices.includes(id) ? partyChoices.filter(key => key !== id) : [...partyChoices, id])}/>
+                  {member.name}
+                </label>
+              })}
+              {basePartyTargetIds.length ? <button type="button" disabled={!partyChoices.length || partyChoices.some(id => !basePartyTargetIds.includes(id))}
+                onClick={() => chooseRecipients(partyChoices)}>Chat with selected ({partyChoices.length})</button> : <span>No active members</span>}
+              <strong>Saved teams</strong>
+              {teams.length === 0 && <span>No saved teams yet</span>}
+              {teams.map(team => {
+                const available = team.agentIds.length > 0 && team.agentIds.every(id => agentById.has(id))
+                return <button key={team.id} type="button" disabled={!available} aria-pressed={namedTeam?.id === team.id}
+                  title={team.agentIds.map(id => agentById.get(id)?.name ?? 'Missing member').join(', ')}
+                  onClick={() => chooseRecipients(team.agentIds, team.id)}>
+                  {team.name}<small>{available ? team.agentIds.length : 'Missing member'}</small>
+                </button>
+              })}
+            </div>}
             {agents.map((agent) => {
               const hasUnread = unreadByAgent.has(agent.id)
               const role = agent.role?.trim() || agent.className?.trim() || 'Agent'
@@ -3260,7 +3310,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                   onPointerCancel={(event) => cancelProfileVoiceHold(event.pointerId)}
                   onLostPointerCapture={(event) => cancelProfileVoiceHold(event.pointerId)}
                   onDragStart={(event) => event.preventDefault()}
-                  onClick={() => { closeHistorySearch(); selectAgent(agent.id); setCompactPanel(null) }}
+                  onClick={() => { closeHistorySearch(); setPreferredTeam(''); selectAgent(agent.id); setCompactPanel(null) }}
                 >
                   <span className="dy-chat-profile__avatar" aria-hidden="true">
                     {portraitSrc && !portraitFailed
@@ -3378,7 +3428,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             viewTeam={(ids, missionId) => {
               closeHistorySearch()
               openThread(ids, 'mission:' + missionId)
-              ids.filter(id => agentById.has(id)).forEach((id, index) => selectAgent(id, { toggle: index > 0 }))
+              selectChatRecipients(ids.filter(id => agentById.has(id)))
               setCompactPanel(null)
             }}
             change={choice => { setTeamSelection({ key: teamKey, choice }); setCompactPanel(null) }} />
@@ -3610,7 +3660,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
             <p className="dy-command-idle-hint__title">
-              <ChatGreeting key={draftRouteKey} text={targetCount === 1
+              <ChatGreeting key={draftRouteKey} text={namedTeam ? `How can ${namedTeam.name} help?` : targetCount === 1
                 ? `How can ${armedTargets[0].name} help?`
                 : targetCount > 1 ? 'How can the team help?' : 'What can I help with?'}/>
             </p>
@@ -3785,7 +3835,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             <div className="dy-command-composer__tools">
               <IconButton className="dy-command-add-files" aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={15} weight="bold" />} />
               <ProjectFolderControl key={JSON.stringify(selectedAgentIds.length ? selectedAgentIds : [partyTargetIds])} compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
-              <ComposerFormatting key={draftStorageKey} field={textareaRef} onFormat={formatMessage}/>
               <input
                 ref={fileInputRef}
                 type="file"

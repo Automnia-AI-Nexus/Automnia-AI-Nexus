@@ -750,7 +750,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         markGatewayHealthy()
         completeGatewayMigration()
       }
-      return ready
+      return ready && ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess
     } catch {
       if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess && !child) clearPendingAgentDatabaseAdmission()
       return false

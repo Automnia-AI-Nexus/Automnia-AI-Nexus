@@ -155,7 +155,7 @@ const HistoryGroup = memo(function HistoryGroup({ group, active, working, open, 
     </div>
     {!!missing.length && <small className="au-history-missing">Missing members · Export available</small>}
     {expanded && <div className="au-history-rows">
-      <HistoryOrder account={account} scope={group.id} items={regular} label={displayTitle} locked={locked}>
+      <HistoryOrder account={account} scope={group.id} items={regular} newFirst label={displayTitle} locked={locked}>
         {thread => <HistoryRow key={thread.id} thread={thread}
         selected={active === thread.id} working={working.has(thread.id)} missing={!!missing.length}
         onOpen={open} onAction={onAction}/> }
@@ -348,7 +348,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
         {!locked && pins.length > 0 && <section className="au-recents" aria-label="Pinned chats">
           <HistorySection label="Pinned" account={account}>
-            <HistoryOrder account={account} scope="pins" items={pins} label={displayTitle}>
+            <HistoryOrder account={account} scope="pins" items={pins} newFirst label={displayTitle}>
               {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
                 working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
                 onOpen={open} onAction={act}/>}
@@ -358,7 +358,7 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {sections}
         {showRecents && <section className="au-recents" aria-label="Recents">
           <HistorySection label="Recents" account={account}>
-            <HistoryOrder account={account} scope="recents" items={recents} pageSize={8} label={displayTitle}>
+            <HistoryOrder account={account} scope="recents" items={recents} newFirst pageSize={8} label={displayTitle}>
               {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
                 working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
                 onOpen={open} onAction={act}/>}

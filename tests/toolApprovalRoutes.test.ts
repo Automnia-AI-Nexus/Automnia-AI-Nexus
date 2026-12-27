@@ -562,3 +562,61 @@ test('Full Access checks admin before interrupting work and rejects mismatched a
     assert.deepEqual(calls, ['interrupt', 'exec.approvals.get', 'configure', 'exec.approvals.set', 'reset'])
   } finally { await new Promise<void>((resolve) => server.close(() => resolve())) }
 })
+
+test('live Full access validates ownership, saves both policies and releases only the reviewed command', async t => {
+  const app = express()
+  app.use(express.json())
+  const calls: string[] = []
+  const resolutions: unknown[] = []
+  let admin = false
+  let saved = false
+  const waiter = (id: string, agentId: string, remaining = 60_000) =>
+    ({ id, request: { agentId, command: 'node --version' }, expiresAtMs: Date.now() + remaining })
+  registerToolApprovalRoutes(app, {
+    validAgent: () => true,
+    hasGatewayAdminGrant: async () => admin,
+    interruptAgent: async () => assert.fail('do not interrupt the turn'),
+    waitForAgentRunsToFinish: async () => assert.fail('the turn is waiting for this decision'),
+    configure: async (id, access) => {
+      assert.equal(id, 'demo')
+      assert.equal(access.security, 'full')
+      calls.push('configure')
+    },
+    resetAgentContext: () => { calls.push('reset') },
+    request: async (method, params) => {
+      calls.push(method)
+      if (method === 'exec.approval.list') return [
+        waiter('now', 'demo'), waiter('other', 'separate'), waiter('expired', 'demo', -100),
+      ]
+      if (method === 'exec.approvals.get') return {
+        hash: 'initial', file: { agents: saved ? { demo: { security: 'full', ask: 'off' } } : {} },
+      }
+      if (method === 'exec.approvals.set') {
+        assert.equal(params.baseHash, 'initial')
+        saved = true
+        return { file: params.file }
+      }
+      if (method === 'exec.approval.resolve') resolutions.push(params)
+      return {}
+    },
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const grant = (approvalId: string, mode = 'full') => fetch(base + '/api/party/agent/demo/tool-access', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, approvalId }),
+  })
+  assert.equal((await grant('now')).status, 409)
+  assert.deepEqual(calls, [])
+  admin = true
+  assert.equal((await grant('now', 'ask')).status, 400)
+  for (const id of ['other', 'expired', 'unknown']) assert.equal((await grant(id)).status, 409)
+  assert.deepEqual(calls.splice(0), Array(3).fill('exec.approval.list'))
+  assert.equal((await grant('now')).status, 200)
+  assert.deepEqual(calls, ['exec.approval.list', 'exec.approvals.get', 'configure', 'exec.approvals.set', 'reset', 'exec.approval.resolve'])
+  assert.deepEqual(resolutions, [{ id: 'now', decision: 'allow-once' }])
+  const poll = await (await fetch(base + '/api/tool-approvals')).json()
+  assert.equal(poll.data.pending[0].fullAccessSaved, true)
+  assert.deepEqual(resolutions[1], { id: 'expired', decision: 'deny' })
+})

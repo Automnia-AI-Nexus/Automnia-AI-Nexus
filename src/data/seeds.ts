@@ -1,3 +1,4 @@
+import { buildSchedule } from '../config/buildSchedule'
 import type {
   AgentOperationState,
   CapabilityKey,
@@ -110,11 +111,8 @@ export function makeSeedAgents(): OpenClawAgent[] {
         alignmentMode: 'strict',
       },
       heartbeat: {
-        tickIntervalMs: 5000,
+        ...buildSchedule,
         maxExecutionTimeMs: null,
-        continuous: true,
-        idleTimeoutMs: 50000,
-        recoveryMode: true,
       },
       mds: {
         capabilities: {
@@ -175,11 +173,8 @@ export function makeSeedAgents(): OpenClawAgent[] {
         alignmentMode: 'strict',
       },
       heartbeat: {
-        tickIntervalMs: 4200,
+        ...buildSchedule,
         maxExecutionTimeMs: null,
-        continuous: false,
-        idleTimeoutMs: 40000,
-        recoveryMode: true,
       },
       mds: {
         capabilities: {
@@ -240,11 +235,8 @@ export function makeSeedAgents(): OpenClawAgent[] {
         alignmentMode: 'balanced',
       },
       heartbeat: {
-        tickIntervalMs: 2800,
+        ...buildSchedule,
         maxExecutionTimeMs: null,
-        continuous: false,
-        idleTimeoutMs: 22000,
-        recoveryMode: true,
       },
       mds: {
         capabilities: {

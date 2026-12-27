@@ -1,6 +1,7 @@
 // No new domain logic goes here. Keep this file to dependency wiring and
 // temporary composition glue; new backend behavior must declare and use its
 // target service folder from docs/BETA_CODEBASE_SPLIT_PLAN.md.
+import { buildSchedule } from '../src/config/buildSchedule'
 import { configureManagedState } from '../electron/managed-state.cjs'
 import { npmVersionCommand, runtimeLayout, usableRuntimeFile } from '../electron/runtime-layout.cjs'
 import { createIdempotentShiftService, ShiftCreationRejected, type PreparedShift } from './services/runtime/idempotentShiftService'
@@ -3769,8 +3770,8 @@ const GATEWAY_STARTUP_HEALTH_CONFIRM_TIMEOUT_MS = (() => {
   return Number.isFinite(configured) ? Math.max(10_000, Math.min(600_000, configured)) : 480_000
 })()
 const GATEWAY_STARTUP_HEALTH_POLL_MS = (() => {
-  const configured = Number(process.env.CONTROL_CENTER_GATEWAY_STARTUP_HEALTH_POLL_MS || 1_500)
-  return Number.isFinite(configured) ? Math.max(500, Math.min(10_000, configured)) : 1_500
+  const configured = Number(process.env.CONTROL_CENTER_GATEWAY_STARTUP_HEALTH_POLL_MS || 700)
+  return Number.isFinite(configured) ? Math.max(500, Math.min(10_000, configured)) : 700
 })()
 const GATEWAY_CONFIG_VALIDATE_TIMEOUT_MS = 60_000
 const GATEWAY_CONFIG_DOCTOR_TIMEOUT_MS = 120_000
@@ -5066,11 +5067,8 @@ function recruitRuntimeDefaults(): AgentLocalConfig['runtime'] {
 
 function recruitHeartbeatDefaults(): AgentLocalConfig['heartbeat'] {
   return {
-    tickIntervalMs: 4200,
+    ...buildSchedule,
     maxExecutionTimeMs: null,
-    continuous: false,
-    idleTimeoutMs: 45000,
-    recoveryMode: true,
   }
 }
 
@@ -15541,11 +15539,8 @@ function buildDefaultAgentLocalConfig(params: {
       alignmentMode: 'balanced',
     },
     heartbeat: params.existing?.heartbeat || {
-      tickIntervalMs: 3000,
+      ...buildSchedule,
       maxExecutionTimeMs: 900000,
-      continuous: true,
-      idleTimeoutMs: 180000,
-      recoveryMode: true,
     },
     mds: params.existing?.mds || {
       maxContextTokens: 128000,

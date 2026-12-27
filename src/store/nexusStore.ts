@@ -1,3 +1,4 @@
+import { buildSchedule } from '../config/buildSchedule'
 import { isMemoryDreamingJob } from '../utils/memoryDreaming'
 import { chatThreadId } from './chatThreads'
 import { missionLaneTask, buildCommanderDelegationBrief, directedAssignmentForAgent, buildParallelLanePrompt, shouldUseAdHocCoordinationForPrompt } from './teamCoordinationPrompts'
@@ -598,6 +599,7 @@ interface NexusState extends NexusAgentConfigState, NexusMissionState, NexusUiSt
   syncPartyOverview: () => Promise<void>
   recruitAgent: (input: RecruitAgentInput) => Promise<RecruitAgentResult>
   retireAgent: (agentId: string) => Promise<void>
+  selectChatRecipients: (ids: string[]) => void
   selectAgent: (agentId: string, options?: { toggle?: boolean }) => void
   removeAgentFromSelection: (agentId: string) => void
   clearSelectedAgents: () => void
@@ -797,11 +799,8 @@ function makeRecruitAgentDraft(input: RecruitAgentInput): OpenClawAgent {
     },
     soul: { ...template.soul, ...BEHAVIOR_SOUL_DEFAULTS[input.behaviorProfile] },
     heartbeat: {
-      tickIntervalMs: 4200,
+      ...buildSchedule,
       maxExecutionTimeMs: null,
-      continuous: false,
-      idleTimeoutMs: 45000,
-      recoveryMode: true,
     },
     mds: {
       ...template.mds,
@@ -3077,6 +3076,12 @@ export const useNexusStore = create<NexusState>()(
           })
         },
 
+        selectChatRecipients: (ids) => set((s) => {
+          const selectedAgentIds = [...new Set(ids)]
+          if (!selectedAgentIds.length || selectedAgentIds.some(id =>
+            isRetiredAgentId(id) || !s.agents.some(agent => agent.id === id))) return s
+          return { selectedAgentId: selectedAgentIds[0], selectedAgentIds }
+        }),
         selectAgent: (aid, opts) => set((s) => {
           if (isRetiredAgentId(aid) || !s.agents.some((agent) => agent.id === aid)) return s
           if (!opts?.toggle) return { selectedAgentId: aid, selectedAgentIds: [aid] }

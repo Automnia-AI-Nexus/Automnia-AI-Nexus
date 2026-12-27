@@ -124,9 +124,13 @@ export function registerToolApprovalRoutes(app: Express, options: {
         const agentId = (item as { request?: { agentId?: unknown } })?.request?.agentId
         const policy = typeof agentId === 'string' ? agents[agentId] : undefined
         if (policy?.security === 'full' && policy.ask === 'off') {
-          // An old turn can retain Ask policy after Full access is saved. Do
-          // not hide a live waiter: cancel its stale authorization explicitly.
-          // Never replay the command or bypass the runtime's policy snapshot.
+          // An in-flight turn can retain its original Ask snapshot. A live
+          // request still belongs to the user, even after a policy upgrade.
+          if (typeof item.expiresAtMs === 'number' && item.expiresAtMs > Date.now()) {
+            visible.push({ ...item, fullAccessSaved: true })
+            continue
+          }
+          // Settle stale waiters without authorizing or replaying commands.
           // Once dispatched, let this mutation settle even if the UI leaves.
           const resolved = await requestApprovalPoll('exec.approval.resolve', { id: item.id, decision: 'deny' }, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
           if (controller.signal.aborted) return
@@ -153,11 +157,16 @@ export function registerToolApprovalRoutes(app: Express, options: {
     }
   })
   app.post('/api/party/agent/:agentId/tool-access', async (req, res) => {
-    const parsed = z.object({ mode: z.enum(['ask', 'full']), stopActiveTurns: z.boolean().optional() }).safeParse(req.body)
+    const parsed = z.object({
+      mode: z.enum(['ask', 'full']),
+      stopActiveTurns: z.boolean().optional(),
+      approvalId: z.string().trim().min(1).max(256).optional(),
+    }).refine(data => !data.approvalId || (data.mode === 'full' && !data.stopActiveTurns)).safeParse(req.body)
     const agentId = String(req.params.agentId)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Choose a valid access mode.')
     if (!isImplicitMainAgentId(agentId) && !await options.validAgent(agentId)) return apiFailure(res, 404, 'agent_not_found', 'Agent not found. Refresh the agent list and try again.')
     const access = execAccessForMode(parsed.data.mode)
+    const { approvalId } = parsed.data
     // A later request for the same agent must not interleave its config and
     // approval writes with this one. Other agents may update concurrently.
     const previousUpdate = permissionUpdates.get(agentId)
@@ -173,7 +182,16 @@ export function registerToolApprovalRoutes(app: Express, options: {
       }
       let interrupted: unknown
       let waitedMs = 0
-      if (parsed.data.stopActiveTurns || !options.waitForAgentRunsToFinish) {
+      if (approvalId) {
+        // Only the approval dialog can request this transition. Bind it to
+        // a current Gateway waiter for this specific agent inside the lock.
+        const list = await options.request('exec.approval.list', {}, { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+        const pending = Array.isArray(list) && list.find(item => item?.id === approvalId)
+        if (!pending || pending.request?.agentId !== agentId ||
+          !Number.isFinite(pending.expiresAtMs) || pending.expiresAtMs <= Date.now()) {
+          return apiFailure(res, 409, 'approval_expired', 'This approval is no longer pending for that agent. No permissions changed.')
+        }
+      } else if (parsed.data.stopActiveTurns || !options.waitForAgentRunsToFinish) {
         // Stop turns built with the old policy before mutating the approval
         // snapshot. The user must explicitly choose this when work is active.
         // Older route compositions without a drain callback retain the same
@@ -234,6 +252,17 @@ export function registerToolApprovalRoutes(app: Express, options: {
       // cached session after changing access so the very next turn observes the
       // new command policy instead of inheriting the previous tool set.
       const contextReset = await options.resetAgentContext(agentId)
+      if (approvalId) {
+        // The active turn owns its existing session and tool snapshot. Resume
+        // the exact command the operator reviewed, never re-run the turn.
+        try {
+          await options.request('exec.approval.resolve', { id: approvalId, decision: 'allow-once' },
+            { timeoutMs: APPROVALS_REQUEST_TIMEOUT_MS })
+        } catch {
+          return apiFailure(res, 409, 'approval_not_confirmed',
+            'Full access was saved. The Gateway could not confirm this command. Check the current turn before retrying.')
+        }
+      }
       return apiSuccess(res, { mode: parsed.data.mode, contextReset, interrupted, waitedMs })
     } catch (error) {
       if (error instanceof ToolAccessPolicyConflictError) {

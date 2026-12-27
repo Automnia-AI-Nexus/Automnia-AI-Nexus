@@ -35,6 +35,8 @@ export type ApiErrorCode =
   | 'agent_turn_failed'
   | 'agent_turn_still_running'
   | 'agent_config_sync_failed'
+  | 'approval_expired'
+  | 'approval_not_confirmed'
   | 'approval_service_unavailable'
   | 'avatar_preview_failed'
   | 'avatar_upload_failed'
