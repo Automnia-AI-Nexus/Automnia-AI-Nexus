@@ -616,7 +616,7 @@ export function NexusShell() {
         tabIndex={-1}
       >
         {compactChatLayout && compactNavigationOpen && <div className="au-navigation-heading">
-          <span>Automnia</span>
+          <span className="au-navigation-brand">Automnia</span>
           <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><XIcon aria-hidden="true" /></button>
         </div>}
         <GatewayStartupIndicator active={showGatewayStartup} />

@@ -380,6 +380,18 @@
         padding-inline-start: .8rem;
         margin-bottom: .85rem;
       }
+      & .au-navigation-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: .55rem;
+        &::before {
+          content: "";
+          width: 1.7rem;
+          aspect-ratio: 1;
+          background-color: var(--accent-primary);
+          mask: url("../../build/icon.svg") center / contain no-repeat;
+        }
+      }
       & :is(.dy-human-rail-navigation,.dy-human-nav,.dy-human-rail-bottom) {
         width: 100% !important;
         align-items: stretch !important;
