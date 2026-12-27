@@ -5005,13 +5005,16 @@ function isAgentBehaviorProfile(value: unknown): value is AgentBehaviorProfile {
 }
 
 function sanitizeProfile(profile: PartialAgentProfileInput): AgentProfile {
+  const role = (profile.role || '').trim().slice(0, 260)
+  // Older versions saved just the first 60 characters of the built-in role.
+  const mira = 'A live AI partner for research, visual questions, planning and coordinating agents.'
   return {
     skills: normalizeAgentSkillList(profile.skills, 100),
     abilities: Array.isArray(profile.abilities) ? profile.abilities.filter(Boolean).slice(0, 20) : [],
     tools: Array.isArray(profile.tools) ? profile.tools.filter(Boolean).slice(0, 20) : [],
     behaviorProfile: isAgentBehaviorProfile(profile.behaviorProfile) ? profile.behaviorProfile : 'hybrid',
     className: (profile.className || '').trim().slice(0, 60),
-    role: (profile.role || '').trim().slice(0, 60),
+    role: profile.className === 'Nuance Labs' && role === mira.slice(0, 60) ? mira : role,
     motto: (profile.motto || '').trim().slice(0, 140),
     bio: (profile.bio || '').trim().slice(0, 800),
     avatar: profile.avatar?.trim().slice(0, 500),

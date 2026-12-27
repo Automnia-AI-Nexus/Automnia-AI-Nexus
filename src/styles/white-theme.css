@@ -22,9 +22,10 @@
         color: var(--text-primary) !important;
         border-color: var(--border-default) !important;
       }
-      & :is(input,textarea,select):focus-visible { border-color: var(--focus-ring) !important; }
+      & :is(input,textarea,select):focus-visible { outline-color: var(--focus-ring) !important; }
       & :is(a,button,summary,[role="button"]):focus-visible {
         outline-color: var(--focus-ring) !important;
+        box-shadow: none !important;
       }
       & :is(.app-bg, .dy-app-main, .dy-tab-content, .dy-command-console, .dy-command-messages,
         .dy-command-composer, .dy-chat-workspace, .dy-chat-transcript, .dy-command-target-bar,
@@ -249,7 +250,7 @@
         box-shadow: var(--shadow-panel-soft) !important;
         &[data-agent-selected=true] {
           border-color: color-mix(in srgb, var(--agent-card-rarity) 56%, #52595c) !important;
-          box-shadow: 0 0 0 2px color-mix(in srgb, var(--agent-card-rarity) 23%, transparent) !important;
+          box-shadow: none !important;
         }
         & .agent-card-actions button:not(.agent-card-action-primary) {
           border-color: var(--border-default) !important;
@@ -574,6 +575,72 @@
       & .dy-plugin-card-icon[data-logo-tone="light"] .dy-plugin-card-logo { filter: brightness(0) opacity(.84) !important; }
       & .agent-card-shell:not([data-agent-display-mode=list]) .agent-card-media--empty {
         border-bottom: 1px solid var(--border-default) !important;
+      }
+    }
+  }
+}
+
+@layer automnia-white {
+  @media (forced-colors: none) {
+    html[data-dui-theme="white"] {
+      & .dui-settings-account-action {
+        background: var(--surface-0) !important;
+        border-color: var(--border-default) !important;
+        box-shadow: none !important;
+        & :is(small, em, b) { color: var(--text-secondary) !important; }
+        & strong { color: var(--text-primary) !important; }
+        &.is-primary :is(b,strong) { color: var(--accent-primary) !important; }
+        &.is-danger :is(b,strong) { color: #a42e39 !important; }
+        &:enabled:hover { background: var(--surface-hover) !important; }
+      }
+      & .dui-settings-billing-summary__head strong { color: var(--accent-primary) !important; }
+      & .nuance-settings {
+        color: var(--text-primary) !important;
+        background: var(--surface-0) !important;
+        border-color: var(--border-default) !important;
+        & :is(p,small) { color: var(--text-secondary) !important; }
+        & :is(.nuance-heading strong,.nuance-heading span) { color: var(--accent-primary) !important; }
+        & .nuance-fields label { color: var(--text-primary) !important; }
+        & .nuance-character { border-color: var(--border-soft); }
+        & .nuance-character select { color-scheme: light; }
+        & .nuance-fields input[type=checkbox] { accent-color: var(--accent-primary); }
+        & > .nuance-links button:first-child {
+          background: var(--accent-primary) !important;
+          color: var(--accent-primary-ink) !important;
+        }
+        & :is(textarea,input:not([type=checkbox]),select) {
+          color: var(--text-primary) !important;
+          background-color: var(--surface-field) !important;
+          border-color: var(--border-default) !important;
+        }
+        & .nuance-links button { color: var(--accent-primary) !important; background: var(--surface-selected) !important; }
+      }
+      & .nuance-session .nuance-panel {
+        background: var(--surface-0) !important;
+        color: var(--text-primary) !important;
+        & :is(.nuance-header, .nuance-footer, .nuance-body) { background: transparent !important; }
+        & :is(.nuance-icon, .nuance-send input, .nuance-identity strong) { color: var(--text-primary) !important; }
+        & .nuance-icon {
+          opacity: 1 !important;
+          & :is(svg,path) {
+            color: var(--text-primary) !important;
+            fill: currentColor !important;
+            opacity: 1 !important;
+            filter: none !important;
+          }
+        }
+        & .nuance-icon:hover { background: var(--surface-hover) !important; }
+        & :is(button[type=submit], .nuance-review button:last-child):enabled {
+          background: var(--accent-primary) !important;
+          &, & :is(span,svg,path) { color: var(--accent-primary-ink) !important; }
+          &:hover { background: color-mix(in srgb, var(--accent-primary) 88%, black) !important; }
+        }
+        & :is(.nuance-end, .nuance-work[data-state^=Stopped] summary span) { color: #a42e39 !important; }
+        & .nuance-work[data-state^=Needs] summary span { color: #855109 !important; }
+      }
+      & .agent-card-shell[data-terminal-open=true] {
+        background: #000 !important;
+        & .agent-tty { background: #000 !important; }
       }
     }
   }

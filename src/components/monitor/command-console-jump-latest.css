@@ -51,7 +51,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .dy-chat-transcript .d
   color: var(--text-primary) !important;
   box-shadow: 0 2px 8px #0003 !important;
   cursor: pointer;
-  &:hover, &:focus-visible { background: #344540 !important; }
+  &:hover, &:focus-visible { background: var(--surface-hover) !important; }
   & svg { color: var(--text-primary) !important; }
   & span {
     position: absolute;

@@ -1002,7 +1002,7 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
         border-radius: .5rem !important;
       }
       & .dy-command-target-avatar { border-radius: 50% !important; overflow: hidden !important }
-      & .dy-command-target-identity { gap: 0 !important }
+      & .dy-command-target-identity { gap: 0 !important; max-width: min(14rem, 36vw) !important }
       & .dy-command-target-identity strong { font: 510 var(--chat-detail)/1.25 var(--font-body) !important }
       & .dy-command-target-identity small { font: 400 var(--chat-meta)/1.25 var(--font-body) !important }
 
@@ -1105,14 +1105,13 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
   font-size: 12px;
 }
 
-/* Absorb spare space above short conversations. Long transcripts still
-   start at scrollTop zero and keep their original chronological order. */
+/* Follow the current turn near the composer. Reopened histories start at the top. */
 @layer workspace-finish {
   .dy-chat-transcript .dy-command-messages[data-empty=false] {
     display: flex !important;
     flex-direction: column !important;
     gap: 0 !important;
-    &::before { content: ""; margin-block-start: auto; }
+    &[data-live-turn=true]::before { content: ""; margin-block-start: auto; }
     & > * { flex: none; min-width: 0; }
     & > button { align-self: center; }
   }

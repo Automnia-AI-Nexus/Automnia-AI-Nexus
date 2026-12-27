@@ -71,12 +71,10 @@
 .dui-input:focus-visible,
 .dui-select:focus-visible,
 .dui-textarea:focus-visible {
-  border-color: var(--focus-ring);
+  border-color: transparent;
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  box-shadow:
-    0 0 0 4px var(--focus-ring-shadow),
-    0 0 0 1px var(--focus-ring-fill) inset;
+  outline-offset: -2px;
+  box-shadow: 0 0 5px var(--focus-ring-shadow);
 }
 
 .dui-input:disabled,

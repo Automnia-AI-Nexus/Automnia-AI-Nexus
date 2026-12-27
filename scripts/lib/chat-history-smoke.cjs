@@ -125,7 +125,9 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 1)
     await send('Keep going')
     await until('document.querySelectorAll(".dy-chat-turn").length === 2')
-    const { sessions } = await stats()
+    const { sessions, recall } = await stats()
+    assert.match(recall[2], /User: Please review the launch budget/)
+    assert.doesNotMatch(recall[2], /product announcement|private-command/)
     assert.ok(sessions[0] && sessions[0] !== sessions[1] && sessions[0] === sessions[2])
     assert.match(await js("document.querySelector('.au-credit-ring').ariaLabel"), /1,000 credits left.*50%/)
     const point = await js("(() => { const r = document.querySelector('.au-credit-ring').getBoundingClientRect(); return { x: Math.round(r.x + r.width/2), y: Math.round(r.y + r.height/2) } })()")
@@ -214,9 +216,13 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     const bars = `[...document.querySelectorAll('.au-history-list, .dy-chat-profiles, .dy-command-messages')]`
     const sizes = await js(bars + '.map(el => [el.clientWidth, el.clientHeight])')
     assert.equal(sizes.length, 3)
-    await js(bars + ".forEach(el => el.dispatchEvent(new Event('scroll')))")
-    await wait(140)
-    assert.ok(await js(bars + ".every(el => el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor.includes('183'))"))
+    // Read transient styles in the same renderer task as the simulated scroll.
+    assert.ok(await js(`(async () => {
+      const bars = ${bars}
+      bars.forEach(el => el.dispatchEvent(new Event('scroll')))
+      await new Promise(resolve => setTimeout(resolve, 180))
+      return bars.every(el => el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor.includes('183'))
+    })()`))
     await wait(1000)
     assert.ok(await js(bars + ".every(el => !el.hasAttribute('data-scrolling') && getComputedStyle(el).scrollbarColor === 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)')"))
     assert.deepEqual(await js(bars + '.map(el => [el.clientWidth, el.clientHeight])'), sizes)
@@ -257,6 +263,10 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.equal(await js("localStorage.getItem('automnia:chat-history-width')"), '450')
     await resizeKey('Enter')
     assert.equal(await js("localStorage.getItem('automnia:chat-history-width')"), null)
+    assert.ok(await js(`(() => {
+      const list = document.querySelector('.dy-command-messages')
+      return document.querySelector('.dy-chat-turn').getBoundingClientRect().top - list.getBoundingClientRect().top < 100
+    })()`), 'restored messages start near the top')
     await capture('restored')
     await click('.dy-work-timeline__heading')
     await until("!!document.querySelector('.dy-work-timeline__body .dy-work-group')")
@@ -455,6 +465,41 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       }
     })()`)
     assert.deepEqual(upgrade, [125, 125, 125, 'team', true, 125, 125, 0, 0, 0])
+    const recovery = await js(`(async () => {
+      ${archive}
+      const account = 'fixture-' + crypto.randomUUID()
+      const id = crypto.randomUUID()
+      const timestamp = new Date().toISOString()
+      const thread = { id, ids: ['a'], title: 'Resume', updated: timestamp, status: 'running' }
+      const request = { id: 'r', timestamp, agentId: 'a', userTurnId: 'chat:' + id + ':1', streaming: true,
+        prompt: 'Review budget', response: 'partial', activity: [{ type: 'tool.call' }], steers: ['Use euros'] }
+      let db = await archive.openChatArchive(account)
+      try {
+        await archive.saveOpenRequest(db, thread, request)
+        db.close()
+        db = await archive.openChatArchive(account)
+        const pending = await archive.loadDirectory(db)
+        const [saved] = await archive.readReplies(db, id)
+        await archive.saveChats(db, [{ ...thread, status: 'complete' }], [{
+          id: 'r', timestamp, agentId: 'a', sessionKey: 'a:control-center:console:' + id, ok: true,
+          prompt: '', response: 'Reviewed',
+        }])
+        await archive.saveOpenRequest(db, thread, request)
+        const done = await archive.readReplies(db, id)
+        const final = await archive.loadDirectory(db)
+        await archive.eraseThread(db, id, [])
+        await archive.saveOpenRequest(db, thread, request)
+        return [pending.completed.size, pending.threads[0].status, saved.prompt, saved.failureKind,
+          !!(saved.streaming || saved.activity || saved.response.includes('partial')), done.length,
+          done[0].prompt, done[0].steers, done[0].response, done[0].userTurnId === request.userTurnId,
+          final.completed.size, (await archive.readReplies(db, id)).length]
+      } finally {
+        db.close()
+        indexedDB.deleteDatabase(db.name)
+      }
+    })()`)
+    assert.deepEqual(recovery, [0, 'cancelled', 'Review budget', 'interrupted', false, 1,
+      'Review budget', ['Use euros'], 'Reviewed', true, 1, 0])
     const visibility = await js(`(async () => {
       ${archive}
       const db = await archive.openChatArchive('fixture-' + crypto.randomUUID())

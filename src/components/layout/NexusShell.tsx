@@ -397,6 +397,7 @@ export function NexusShell() {
   }, [])
   const [pluginsFocusQuery, setPluginsFocusQuery] = useState('')
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId>('account')
+  const [nuanceAgentId, setNuanceAgentId] = useState<string>()
   const [settingsFocusRequest, setSettingsFocusRequest] = useState(0)
   const [helperDraft, setHelperDraft] = useState('')
   const [focusCommandConsole, setFocusCommandConsole] = useState(false)
@@ -483,6 +484,11 @@ export function NexusShell() {
   useEffect(() => {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
+      if (event.detail?.target === 'settings-nuance' && typeof event.detail.agentId === 'string') {
+        setNuanceAgentId(event.detail.agentId)
+        navigateFromHelp('settings-nuance')
+        return
+      }
       const target = event.detail
       if (target !== 'command-console' && target !== 'settings-account' && target !== 'settings-telegram' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'calendar' && target !== 'monitor') return
       if (target === 'settings-account') {
@@ -957,7 +963,7 @@ export function NexusShell() {
 
           {tab === 'settings' && (
             <Suspense key="settings" fallback={<PanelLoader workspace="settings" />}>
-              <SettingsPanel focusSection={settingsFocusSection} focusRequest={settingsFocusRequest} />
+              <SettingsPanel nuanceAgentId={nuanceAgentId} focusSection={settingsFocusSection} focusRequest={settingsFocusRequest} />
             </Suspense>
           )}
 

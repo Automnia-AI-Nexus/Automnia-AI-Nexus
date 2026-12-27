@@ -1434,7 +1434,7 @@ export const useNexusStore = create<NexusState>()(
 
       const beginCoordinationTurn = (aid: string) => {
         const mission = get().activeMission
-        if (!mission || mission.status !== 'running' || !coordinationBus) return { delegationIds: [] as string[], messageIds: [] as string[] }
+        if (!mission || mission.status !== 'running' || !coordinationBus) return
         const delegations = coordinationBus.getActiveDelegationsFor(mission.id, aid)
         for (const delegation of delegations) {
           if (delegation.status === 'pending') coordinationBus.acceptDelegation(mission.id, delegation.id)
@@ -1443,14 +1443,15 @@ export const useNexusStore = create<NexusState>()(
         const messages = coordinationBus.getPendingMessagesFor(mission.id, aid)
         for (const message of messages) coordinationBus.acknowledgeMessageForAgent(mission.id, message.id, aid)
         return {
+          missionId: mission.id,
           delegationIds: delegations.map((delegation) => delegation.id),
           messageIds: messages.map((message) => message.id),
         }
       }
 
-      const finishCoordinationTurn = (aid: string, tracked: { delegationIds: string[]; messageIds: string[] }, ok: boolean, response: string) => {
+      const finishCoordinationTurn = (aid: string, tracked: NonNullable<ReturnType<typeof beginCoordinationTurn>>, ok: boolean, response: string) => {
         const mission = get().activeMission
-        if (!mission || !coordinationBus) return
+        if (!mission || mission.id !== tracked.missionId || !coordinationBus) return
         const summary = compactLine(response || (ok ? 'completed assigned lane' : 'blocked'), 180)
         const outcome = inferDelegationTurnOutcome(ok, response)
         for (const delegationId of tracked.delegationIds) {
@@ -1506,7 +1507,7 @@ export const useNexusStore = create<NexusState>()(
       const startAdHocCoordination = (prompt: string, laneAgents: OpenClawAgent[]): MissionRun | null => {
         if (!coordinationBus || !laneAgents.length) return null
         const existing = get().activeMission
-        if (existing?.status === 'running') return existing
+        if (existing?.status === 'running') return null
         const draft: MissionDraft = {
           ...DEFAULT_MISSION_DRAFT,
           title: 'Ad Hoc Command',
@@ -1558,7 +1559,7 @@ export const useNexusStore = create<NexusState>()(
       }
 
       /* ---- agent prompt runner ---- */
-      const runningTeams = new Set<{ ids: string[]; stopped: boolean; threadId?: string }>()
+      const runningTeams = new Set<{ ids: string[]; stopped: boolean; threadId?: string; userTurnId?: string; updates: string[] }>()
       const activePrompts = new Map<string, { agentId: string; threadId?: string }>()
       const activeReplies = (turn: string | undefined, targets: string[]) => {
         const thread = chatThreadId(turn)
@@ -1592,7 +1593,7 @@ export const useNexusStore = create<NexusState>()(
           visiblePrompt: string
           runPolicy: ReturnType<typeof resolveRunPolicy>
           agent: OpenClawAgent | undefined
-          trackedCoordination: ReturnType<typeof beginCoordinationTurn>
+          trackedCoordination?: ReturnType<typeof beginCoordinationTurn>
           composed: string
           gatewayChatMessage: string
         }
@@ -1602,8 +1603,12 @@ export const useNexusStore = create<NexusState>()(
           startWorkingStatus(aid, visiblePrompt)
           const runPolicy = resolveRunPolicy(aid, options, `${visiblePrompt}\n${normalized}`)
           const agent = get().agents.find((entry) => entry.id === aid)
+          // Gateway requests send their own scoped priorWork. Avoid building
+          // an unused prompt or acknowledging an unrelated mission's tasks.
+          const gateway = options.forceOpenClawRuntime === true
+          const coordinating = !gateway || (!!options.coordinationId && options.coordinationId === get().activeMission?.id)
           const recentContextBlock = (() => {
-            if (options.includeRecentContext === false) return ''
+            if (gateway || options.includeRecentContext === false) return ''
             const s = get()
             return buildRecentTeammateMemoryBlock({
               currentAgentId: aid,
@@ -1616,10 +1621,10 @@ export const useNexusStore = create<NexusState>()(
               selectedAgentIds: s.selectedAgentIds,
             })
           })()
-          const teamContextBlock = teamContextForPrompt(aid)
-          const skillHintBlock = buildRelevantSkillHints(agent, normalized)
-          claimPromptWorkspace(aid, normalized, options.displayPrompt || normalized)
-          const trackedCoordination = beginCoordinationTurn(aid)
+          const teamContextBlock = gateway ? '' : teamContextForPrompt(aid)
+          const skillHintBlock = gateway ? '' : buildRelevantSkillHints(agent, normalized)
+          if (coordinating) claimPromptWorkspace(aid, normalized, options.displayPrompt || normalized)
+          const trackedCoordination = coordinating ? beginCoordinationTurn(aid) : undefined
           const composedBase = [teamContextBlock, skillHintBlock, recentContextBlock, normalized].filter(Boolean).join('\n\n')
           const composed = options.freshSession ? `/new ${composedBase.replace(/^\s*\/new\b\s*/i, '')}` : composedBase
           const gatewayChatMessage = options.freshSession ? `/new ${normalized.replace(/^\s*\/new\b\s*/i, '')}` : normalized
@@ -2231,7 +2236,7 @@ export const useNexusStore = create<NexusState>()(
               startedAt: queuedAt,
               completedAt: new Date().toISOString(),
             })
-            finishCoordinationTurn(aid, trackedCoordination, false, output)
+            if (trackedCoordination) finishCoordinationTurn(aid, trackedCoordination, false, output)
             return { ok: false, output }
           }
           if (preflight.message && get().activeMission) {
@@ -2302,9 +2307,9 @@ export const useNexusStore = create<NexusState>()(
               if (skill?.id && skill.name && skill.description) get().recordSkillLearned(aid, skill)
             }
           }
-          finishCoordinationTurn(aid, trackedCoordination, ok, output)
+          if (trackedCoordination) finishCoordinationTurn(aid, trackedCoordination, ok, output)
           if (ok) {
-            maybeStopMissionAfterVerifiedEvidence(aid, output)
+            if (trackedCoordination && trackedCoordination.missionId === get().activeMission?.id) maybeStopMissionAfterVerifiedEvidence(aid, output)
             const mission = get().activeMission
             const commanderId = mission?.selectedAgents[0]
             const cyclePass = /\bCYCLE_VERDICT:\s*PASS\b/i.test(output)
@@ -2366,7 +2371,7 @@ export const useNexusStore = create<NexusState>()(
               },
             )
           }
-          finishCoordinationTurn(aid, trackedCoordination, false, output)
+          if (trackedCoordination) finishCoordinationTurn(aid, trackedCoordination, false, output)
           return { ok: false, output, cancelled: cancelledByOperator }
         }
         finally {
@@ -3312,12 +3317,20 @@ export const useNexusStore = create<NexusState>()(
         },
 
         steerChat: async (rows, message, attachments, display) => {
+          const notified = new Set<string>()
+          const update = promptWithAttachmentNames(display || message, attachments)
           const outcomes = await Promise.allSettled(rows.map(async row => {
             const result = await steerAgentTurn(row.id, message, attachments)
             if (!result.ok) throw new Error(apiErrorMessage(result.error))
             if (!result.data.accepted) throw new Error('Steering not confirmed.')
+            if (row.userTurnId && !notified.has(row.userTurnId)) {
+              notified.add(row.userTurnId)
+              for (const team of runningTeams) {
+                if (team.userTurnId === row.userTurnId && team.ids.includes(row.agentId)) team.updates.push(update)
+              }
+            }
             set(state => ({ agentResponses: state.agentResponses.map(entry => entry.id !== row.id ? entry : {
-              ...entry, steers: [...(entry.steers || []), promptWithAttachmentNames(display || message, attachments)],
+              ...entry, steers: [...(entry.steers || []), update],
             }) }))
           }))
           const errors = outcomes.flatMap((outcome, i) => outcome.status === 'rejected'
@@ -3339,7 +3352,7 @@ export const useNexusStore = create<NexusState>()(
           if (active.length) return get().steerChat(active, prompt, attachments, displayPrompt)
           const issue = teamReadiness(members, choice, threadId ? [] : state.busyAgentIds)
           if (issue) throw new Error(issue)
-          const team = { ids: members.map(a => a.id), stopped: false, threadId }
+          const team = { ids: members.map(a => a.id), stopped: false, threadId, userTurnId, updates: [] as string[] }
           if ([...runningTeams].some(other => other.threadId === threadId && other.ids.some(id => team.ids.includes(id)))) throw new Error('A team run is still using these agents.')
           const generation = commandConsoleSessionGeneration
           runningTeams.add(team)
@@ -3354,7 +3367,8 @@ export const useNexusStore = create<NexusState>()(
                 throw new Error(agent.name + ' is no longer available for this handoff.')
               }
               const result = await runAgentPrompt(agent.id, message, {
-                userTurnId, displayPrompt, attachments, sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
+                userTurnId, displayPrompt: displayPrompt?.trim() || prompt, attachments,
+                sessionKey: commandConsoleSessionKey(agent.id, chatThreadId(userTurnId)),
                 forceOpenClawRuntime: true, includeRecentContext: false, contextAgentIds: team.ids,
                 teamStep: { phase, requireReady: choice.mode === 'hierarchical' && members.length > 1 },
                 freshSession: phase !== 'review' && !(choice.mode === 'hierarchical' && phase === 'work' && agent.id === members[0].id)
@@ -3362,7 +3376,7 @@ export const useNexusStore = create<NexusState>()(
               })
               if (result && 'cancelled' in result && result.cancelled) team.stopped = true
               return result
-            }, () => team.stopped || generation !== commandConsoleSessionGeneration, directedAssignmentForAgent)
+            }, () => team.stopped || generation !== commandConsoleSessionGeneration, directedAssignmentForAgent, team.updates)
           } finally { runningTeams.delete(team) }
         },
         sendPromptToAgent: async (aid, prompt, attachments, userTurnId, displayPrompt, onAdmitted, admissionSignal) => {
@@ -3453,7 +3467,8 @@ export const useNexusStore = create<NexusState>()(
           if (useCoordination) {
             await Promise.allSettled(laneAgents.map((agent, index) =>
               runAgentPrompt(agent.id, buildParallelLanePrompt(agent, normalized, laneAgents, index), {
-                displayPrompt: normalized,
+                coordinationId: adHoc?.id,
+                displayPrompt: displayPrompt?.trim() || normalized,
                 userTurnId,
                 includeRecentContext: true,
                 freshSession: explicitFreshSession,
@@ -3468,7 +3483,7 @@ export const useNexusStore = create<NexusState>()(
           } else {
             await dispatchAgentChat(laneAgents, true, (agent) =>
               runAgentPrompt(agent.id, normalized, {
-                displayPrompt: normalized,
+                displayPrompt: displayPrompt?.trim() || normalized,
                 userTurnId,
                 includeRecentContext: true,
                 freshSession: explicitFreshSession,
@@ -3535,7 +3550,8 @@ export const useNexusStore = create<NexusState>()(
           if (useCoordination) {
             await Promise.allSettled(laneAgents.map((agent, index) =>
               runAgentPrompt(agent.id, buildParallelLanePrompt(agent, normalized, laneAgents, index), {
-                displayPrompt: normalized,
+                coordinationId: adHoc?.id,
+                displayPrompt: displayPrompt?.trim() || normalized,
                 userTurnId,
                 includeRecentContext: true,
                 freshSession: explicitFreshSession,
@@ -3550,7 +3566,7 @@ export const useNexusStore = create<NexusState>()(
           } else {
             await dispatchAgentChat(laneAgents, true, (agent) =>
               runAgentPrompt(agent.id, normalized, {
-                displayPrompt: normalized,
+                displayPrompt: displayPrompt?.trim() || normalized,
                 userTurnId,
                 includeRecentContext: true,
                 freshSession: explicitFreshSession,

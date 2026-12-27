@@ -6,7 +6,24 @@
 .nuance-fields,.nuance-settings { display:flex; flex-direction:column; gap:10px; }
 .nuance-fields label { display:grid; gap:5px; font-weight:550; }
 .nuance-settings fieldset { min-width:0; border:0; padding:0; margin:0; }
-.nuance-character { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); padding-block:12px; border-block:1px solid #afffe41c; }
+.nuance-character { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); padding-block:12px; border-block:1px solid #afffe41c; }
+@media (max-width: 680px) {
+  .nuance-character { grid-template-columns: minmax(0,1fr); }
+}
+@layer workspace-finish {
+  .dui-settings-panel .nuance-settings {
+    border-radius: 14px !important;
+    padding: 1rem !important;
+    & .nuance-fields label { color: var(--text-primary) !important; }
+    & .nuance-links button {
+      min-height: 2.25rem !important;
+      padding: .375rem .75rem !important;
+      border-radius: .625rem !important;
+      font-weight: 550 !important;
+    }
+    & > [role=status]:empty { display: none; }
+  }
+}
 .nuance-character label { min-width:0; }
 .nuance-character p,.nuance-character label:has(input),.nuance-character label:has(option[value="mira"]) { grid-column:1/-1; }
 .nuance-character select,.nuance-character input[type=text] { min-width:0; width:100%; color-scheme:dark; background:#0b1217; color:#e5f5f1; border:1px solid #acebd833; border-radius:8px; font:inherit; padding:9px; }
@@ -60,19 +77,6 @@
 
 /* The registry skins otherwise turn every control into a heavy card action. */
 @layer automnia-glass {
-  .agent-card-media .nuance-badge {
-    position: absolute;
-    inset: auto auto 9px 9px;
-    z-index: 30;
-    pointer-events: none;
-    padding: 3px 8px;
-    border-radius: 20px !important;
-    border: 1px solid var(--glass-edge);
-    background: var(--glass-surface);
-    backdrop-filter: var(--glass-blur);
-    color: var(--glass-accent) !important;
-    font: 500 11px/1.4 var(--font-body) !important;
-  }
   :is(.agent-card-shell:not([data-agent-display-mode="list"]), .nuance-dock) .nuance-stage + .nuance-panel {
     flex: 0 0 min(79%, 274px);
     min-height: 0;
@@ -303,7 +307,9 @@
 }
 
 .nuance-anchor { display: contents; }
-.nuance-dock:empty, .nuance-dock:has(.nuance-session:empty) { display: none; }
+/* Keep the draft and media element mounted when the registry closes. Only
+   a connected call should occupy space or receive input in another tab. */
+.nuance-dock:not(:has(.nuance-panel[data-phase=live])) { display: none; }
 .nuance-dock {
   --dock-width: min(clamp(290px, var(--call-width, 324px), 390px), 100vw - 32px);
   --dock-height: min(clamp(410px, var(--call-height, 460px), 550px), 100dvh - 80px);
@@ -380,7 +386,7 @@
 
 @layer automnia-glass {
   @media (max-width: 760px) {
-    .app-bg:has(.nuance-dock .nuance-session) .dy-chat-transcript {
+    .app-bg:has(.nuance-dock .nuance-panel[data-phase=live]) .dy-chat-transcript {
       margin-block-start: 54px !important;
     }
   }

@@ -6,7 +6,8 @@ import test from 'node:test'
 import { appendJournalEntry, configuredChannels, readAgentContinuity } from '../server/services/agents/agentContinuity'
 import { composeAgentRequest, turnIdentity } from '../server/services/agents/promptEfficiencyPolicy'
 import { SessionCache } from '../server/services/agents/sessionCache'
-import { recallCandidates, recallSnippet } from '../src/store/chatRecall'
+import { savedReply } from '../src/store/chatThreads'
+import { prepareRecall, takeRecall, threadRecall, recallCandidates, recallSnippet } from '../src/store/chatRecall'
 import { moveHistoryItem, orderedHistory } from '../src/store/historyOrder'
 import { performanceReport, type RunSample } from '../src/store/runMetrics'
 
@@ -85,4 +86,44 @@ test('concurrent journal writes persist with the agent and do not follow symlink
     await symlink(path.join(root, 'memory/2026-01-23.md'), path.join(root, 'memory/2026-01-24.md'))
     await assert.rejects(appendJournalEntry(root, 'rejected', new Date('2026-01-24T01:02:03Z')))
   }
+})
+
+test('long chats recall original scope, topical corrections, recent progress and interrupted requests across model changes', async () => {
+  const thread = crypto.randomUUID()
+  const make = (index: number) => ({
+    agentId: 'a', id: String(index), timestamp: new Date(index * 1000).toISOString(), durationMs: 15, ok: true,
+    userTurnId: 'chat:' + thread + ':' + index, modelId: index < 12 ? 'first' : 'second',
+    prompt: 'Review item ' + index, response: 'Result ' + index + ' ' + 'x'.repeat(500),
+  })
+  const rows = [
+    { ...make(90), prompt: 'Verify pending edits', response: 'Unverified output', ok: false },
+    { ...make(89), prompt: 'Finish draft', response: 'Saved draft.md' },
+    ...Array.from({ length: 80 }, (_, i) => make(88 - i)),
+    savedReply({ ...make(8), prompt: 'Set colors', steers: ['Use indigo for the header. api_key=hidden-example'] }),
+    { ...make(7), prompt: 'indigo sibling', agentId: 'b' },
+    { ...make(6), prompt: 'indigo outside', userTurnId: 'chat:' + crypto.randomUUID() + ':6' },
+    { ...make(5), prompt: 'indigo streaming', streaming: true },
+    { ...make(0), prompt: 'Create a printable brochure' },
+  ]
+  for (let i = 0; i < 2; i++) {
+    const turn = 'chat:' + thread + ':' + crypto.randomUUID()
+    prepareRecall(undefined, turn, ['a', 'b'], [], 'Which header color?', structuredClone(rows))
+    const context = await takeRecall(turn, 'a')
+    assert.ok(context && context.length <= 3200)
+    assert.match(context, /printable brochure[\s\S]+Use indigo for the header[\s\S]+Saved draft.md[\s\S]+Verify pending edits[\s\S]+Unfinished/)
+    assert.doesNotMatch(context, /sibling|outside|streaming|Unverified output|hidden-example/)
+    assert.doesNotMatch((await takeRecall(turn, 'b'))!, /brochure|draft.md/)
+    assert.equal(await takeRecall(turn, 'a'), undefined)
+  }
+  const fresh = 'chat:' + thread + ':reset'
+  prepareRecall(undefined, fresh, ['a'], [], '/new start clean', rows)
+  assert.equal(await takeRecall(fresh, 'a'), undefined)
+})
+
+test('recall can recover a matching fact from the middle of an earlier long user message', () => {
+  const thread = crypto.randomUUID()
+  const row = { id: '1', agentId: 'a', timestamp: 'now', durationMs: 0, ok: true,
+    userTurnId: 'chat:' + thread + ':original', response: 'Noted',
+    prompt: 'a'.repeat(1600) + ' azimuth target 85 ' + 'b'.repeat(1500) }
+  assert.match(threadRecall([row], thread, 'a', 'What was the azimuth?'), /azimuth target 85/)
 })

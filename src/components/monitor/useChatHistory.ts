@@ -5,7 +5,7 @@ import type { AgentResponse } from '../../types/nexus'
 import type { TeamChoice } from '../../store/teamChat'
 import { chatSubject, chatTitle, chatThreadId, rosterKey, threadFor, type ChatThread } from '../../store/chatThreads'
 import {
-  clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveThread, searchTranscripts,
+  clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveOpenRequest, saveThread, searchTranscripts,
 } from '../../store/chatArchive'
 import {
   byRecency, unread, combineReplies, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
@@ -24,9 +24,9 @@ function createDirectory(account: string, generation: number) {
     index: new Map<string, ChatThread>(),
     seen: new WeakSet<AgentResponse>(),
     pending: new Map<string, Pending>(),
-    started: new Set<string>(),
     titles: new Map<string, AbortController>(),
     completed: new Set<string>(),
+    staged: new Map<string, number>(),
     removed: new Set<string>(),
     deleting: new Set<string>(),
     reads: new Map<string, AgentResponse[]>(),
@@ -55,6 +55,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
   const ready = archive?.account === account && archive.generation === cache.generation
   const db = ready ? archive.db : undefined
   const [threads, setThreads] = useState<ChatThread[]>([])
+  const [liveThread, setLiveThread] = useState('')
   const [selection, select] = useState<Record<string, string>>({})
   const [warning, warn] = useState('')
   const [loaded, setLoaded] = useState<Loaded>()
@@ -84,9 +85,9 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       cache.index.clear()
       if (connection) releaseRecall(connection)
       cache.pending.clear()
-      cache.started.clear()
       cache.reads.clear()
       cache.completed.clear()
+      cache.staged.clear()
       cache.removed.clear()
       cache.seen = new WeakSet()
       setThreads([])
@@ -176,7 +177,11 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       if (cache.deleting.has(id)) continue
       cache.seen.add(row)
       const previous = cache.index.get(id)
-      if (row.streaming && previous?.ids.includes(row.agentId) && timestampOrder(previous.updated, row.timestamp) >= 0) continue
+      const corrections = row.steers?.length ?? 0
+      const stage = db && row.streaming && !row.job && chatThreadId(row.userTurnId)
+        && row.transport !== 'command-console-queue' && !cache.completed.has(row.id)
+        && cache.staged.get(row.id) !== corrections
+      if (!stage && row.streaming && previous?.ids.includes(row.agentId) && timestampOrder(previous.updated, row.timestamp) >= 0) continue
       // A recovery frame may omit the user turn id. Do not let it overwrite
       // a richer archived title, date, tool timeline or team membership.
       if (cache.completed.has(row.id) && (!row.userTurnId || row.streaming || !row.response?.trim())) continue
@@ -195,7 +200,12 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       }
       cache.pending.delete(id)
       changed = true
+      if (stage && db) {
+        cache.staged.set(row.id, corrections)
+        void saveOpenRequest(db, thread, row).catch(() => warn(archiveWarning))
+      }
       if (!row.streaming) {
+        cache.staged.delete(row.id)
         cache.completed.add(row.id)
         completed.push(row)
         cache.reads.delete(id)
@@ -299,7 +309,6 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       cache.reads.delete(id)
       cache.titles.get(id)?.abort()
       cache.index.delete(id)
-      cache.started.delete(id)
       forgetSelection(id)
       useNexusStore.setState(state => ({
         agentResponses: state.agentResponses.filter(row => !removed.has(row.id)),
@@ -359,6 +368,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
   }, [active, cache, loaded, responses, threads])
 
   const open = useCallback((ids: string[], id: string = crypto.randomUUID()) => {
+    setLiveThread('')
     select(old => ({ ...old, [rosterKey(ids)]: id }))
   }, [])
 
@@ -367,23 +377,20 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     const id = same && active && !cache.index.get(active)?.archived && !active.includes(':') && !/^\s*\/new\b/i.test(prompt) && !cache.deleting.has(active)
       ? active : crypto.randomUUID()
     cache.pending.set(id, { subject: chatSubject(prompt).slice(0, 160), ids: targets, choice: same ? choice : null })
-    if (same) open(targets, id)
+    if (same) { open(targets, id); setLiveThread(id) }
     const turn = 'chat:' + id + ':' + crypto.randomUUID()
-    const recall = !cache.index.has(id) || /\b(?:remember|recall|last time|previous|earlier|other chats?|prior work)\b/i.test(prompt)
-    if (db) {
-      const candidates = recall ? recallCandidates(cache.index.values(), targets, id, prompt) : []
-      // After a renderer or runtime restart the Gateway may have no session
-      // left. Recover the last completed turn of this thread first.
-      if (cache.index.has(id) && !cache.started.has(id)) candidates.unshift(id)
-      prepareRecall(db, turn, targets, candidates.slice(0, 4), prompt)
-    }
-    cache.started.delete(id)
-    cache.started.add(id)
-    if (cache.started.size > 512) cache.started.delete(cache.started.values().next().value!)
+    const current = same && active === id ? view : []
+    const other = !cache.index.has(id) || /\b(?:other chats?|previous conversations?|last time|prior work)\b/i.test(prompt)
+    const candidates = db && other && !/^\s*\/new\b/i.test(prompt)
+      ? recallCandidates(cache.index.values(), targets, id, prompt) : []
+    // A send while restoring can still fall back to the indexed archive.
+    if (db && cache.index.has(id) && !current.length) candidates.unshift(id)
+    prepareRecall(db, turn, targets, candidates.slice(0, 4), prompt, current)
     return turn
-  }, [active, cache, db, open, roster])
+  }, [active, cache, db, open, roster, view])
 
   return {
+    liveTurn: !!active && liveThread === active,
     account, threads, active, selected, view, begin, open, patch, remove, exportChat, find, forgetSelection,
     warning: failedRead ? 'The saved conversation could not be loaded.' : warning,
     loading: !!account && (!ready || (!!db && !!active && loaded?.id !== active && !failedRead && !view.length)),

@@ -693,7 +693,8 @@ function startStaticServer() {
       if (requestPath === '/api/openclaw/agent-turn/stream') {
         const requestBody = await readRequestBody(request)
         if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
-          const { sessionKey } = JSON.parse(requestBody)
+          const { sessionKey, priorWork } = JSON.parse(requestBody)
+          ;(agentTurnStreamStats.recall ??= []).push(priorWork || '')
           ;(agentTurnStreamStats.sessions ??= []).push(sessionKey)
           response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
           for (const phase of ['started', 'finished']) {

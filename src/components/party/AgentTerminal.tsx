@@ -5,7 +5,6 @@ import { buildWorkParts } from '../monitor/agentWorkTimeline'
 import { useNexusStore } from '../../store/nexusStore'
 import { applyDiagnosticRedactions } from '../../utils/diagnosticRedaction'
 import type { OpenClawAgent } from '../../types/nexus'
-import './agent-terminal.css'
 
 type Props = { agent: OpenClawAgent; close: () => void; settings: () => void }
 

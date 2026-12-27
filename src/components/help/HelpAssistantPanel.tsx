@@ -21,6 +21,7 @@ export type HelpNavigationTarget =
   | 'settings-account'
   | 'settings-appearance'
   | 'settings-workspace'
+  | 'settings-nuance'
   | 'settings-voice'
   | 'settings-agents'
   | 'settings-data'
@@ -169,6 +170,7 @@ const HELP_DESTINATION_MATCHES: HelpDestinationMatch[] = [
   { alias: 'UI settings', label: 'UI settings', target: 'settings-appearance', title: 'Open Settings at Appearance.' },
   { alias: 'Workspace settings', label: 'Workspace settings', target: 'settings-workspace', title: 'Open Settings at Workspace.' },
   { alias: 'Registry settings', label: 'Registry settings', target: 'settings-workspace', title: 'Open Settings at Workspace.' },
+  { alias: 'Nuance settings', label: 'Nuance settings', target: 'settings-nuance', title: 'Open Nuance settings.' },
   { alias: 'Voice', label: 'Voice', target: 'settings-voice', title: 'Open Settings at Voice.' },
   { alias: 'Voice settings', label: 'Voice settings', target: 'settings-voice', title: 'Open Settings at Voice.' },
   { alias: 'Agent Behavior', label: 'Agent Behavior', target: 'settings-agents', title: 'Open Settings at Agent Behavior.' },

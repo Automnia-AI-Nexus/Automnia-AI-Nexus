@@ -1,11 +1,14 @@
 @layer workspace-finish {
   .agent-card-shell[data-terminal-open=true] {
     cursor: default !important;
+    transition: none !important;
+    background: #000 !important;
     & > :is(.agent-card-media-wrap,.agent-card-body) { visibility: hidden !important; }
   }
   .agent-card-shell .agent-tty {
     position: absolute; inset: 0; z-index: 35; border-radius: inherit !important;
     container-type: size; overflow: hidden; display: flex; flex-direction: column;
+    &, & * { transition: none !important; animation: none !important; }
     user-select: text; color-scheme: dark; background: #000 !important; color: #eee !important;
     &, & :is(button,p,span,strong,textarea,summary,details) {
       font: 12px/1.45 Menlo, Consolas, monospace !important; color: #eee !important;

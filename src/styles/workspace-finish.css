@@ -746,3 +746,73 @@
     }
   }
 }
+
+@layer workspace-finish {
+  /* Give each control one focus indicator. Keep the ring inside clipped
+     disclosure rows and let the field border carry focus on text inputs. */
+  :is(.dui-settings-panel, [data-dui-modal=agent-editor], .nuance-fields)
+    :is(textarea, select, input:not([type=checkbox],[type=radio],[type=range])):focus {
+    outline: 2px solid var(--focus-ring) !important;
+    outline-offset: -2px !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+  :is(.dy-work-timeline, .dy-work-timeline summary, .dy-work-group__heading) {
+    box-shadow: none !important;
+    filter: none !important;
+    border-color: transparent !important;
+    &:not(:focus-visible) { outline: none !important; }
+    &:focus-visible { outline-offset: -2px !important; }
+  }
+  .dy-command-message .dy-work-timeline__heading:hover { background: var(--surface-hover) !important; }
+  :is(.pref-pages-nav,.dui-settings-segmented,.dui-settings-nav) button {
+    box-shadow: none !important;
+    border-color: transparent !important;
+    &:focus-visible { outline-offset: -2px !important; }
+  }
+  .dui-settings-account-action > b {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    color: var(--text-secondary) !important;
+    font-size: 1.25rem !important;
+  }
+  .dui-settings-billing-summary__head strong { color: var(--text-primary) !important; }
+  .dui-settings-panel input[type=range], [data-dui-modal=agent-editor] input[type=range] {
+    appearance: auto !important;
+    display: block !important;
+    height: 1.5rem !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    accent-color: var(--accent-primary);
+    align-self: center;
+    &::-webkit-slider-thumb { appearance: auto !important; margin: 0 !important; box-shadow: none !important; }
+    &::-webkit-slider-runnable-track { appearance: auto !important; height: auto !important; background: transparent !important; }
+  }
+  [data-dui-modal=agent-editor] .dy-agent-editor-switch-track {
+    display: flex !important; align-items: center; padding-inline: 2px !important;
+    & .dy-agent-editor-switch-thumb { position: static !important; flex: none; }
+  }
+  [data-dui-modal=agent-editor] [data-file-initial]::before {
+    display: inline-grid !important; place-items: center; vertical-align: middle;
+    line-height: 1 !important; border: none !important; border-radius: .3rem !important;
+    background: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-0)) !important;
+    color: var(--accent-primary) !important;
+  }
+  [data-dui-modal=agent-editor] .permission-groups {
+    display: grid; gap: .5rem;
+    & details { border: 1px solid var(--border-default); border-radius: .65rem; }
+    & summary {
+      display: flex; align-items: center; gap: .5rem; cursor: pointer; padding: .7rem .85rem;
+      font-size: .84rem; color: var(--text-primary); border-radius: inherit;
+      & span { margin-left: auto; font-size: .78rem; color: var(--text-secondary); white-space: nowrap; }
+      &::after { content: ''; width: .42rem; height: .42rem; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; }
+    }
+    & details[open] summary::after { rotate: 45deg; }
+    & fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .45rem; padding: 0 .6rem .6rem; }
+    & label { cursor: pointer; }
+    & fieldset > * { min-width: 0; overflow-wrap: anywhere; }
+  }
+}

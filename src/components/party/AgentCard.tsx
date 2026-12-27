@@ -1,3 +1,4 @@
+import './agent-terminal.css'
 import { MinusCircleIcon } from '@phosphor-icons/react/dist/csr/MinusCircle'
 import { PlusCircleIcon } from '@phosphor-icons/react/dist/csr/PlusCircle'
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
@@ -140,10 +141,9 @@ export const AgentCard = memo(function AgentCard({ agent, onOpenUnread, isSelect
     ).finished
     void rotate(0, edge, 'ease-in').then(() => {
       if (!card.isConnected) return
-      flipping.current = false
       turn()
       return rotate(-edge, 0, 'ease-out')
-    }).catch(() => { flipping.current = false })
+    }).catch(() => { /* detached card */ }).finally(() => { flipping.current = false })
   }
   useEffect(() => () => window.clearTimeout(pending.current?.timer), [])
   const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -269,7 +269,6 @@ export const AgentCard = memo(function AgentCard({ agent, onOpenUnread, isSelect
             <img className="agent-card-emblem" src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" draggable={false} />
           )}
 
-          {live.enabled && !showCall && <span className="nuance-badge">Automnia Nuance</span>}
           <div className="agent-card-portrait-shade" aria-hidden="true" />
           <div className="agent-card-media-top absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-2">
             {onTogglePinned && (

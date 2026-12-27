@@ -14,7 +14,6 @@ function Session({ agent, close }: { agent: OpenClawAgent; close: () => void }) 
   const video = useRef<HTMLVideoElement>(null)
   const live = useLiveProfile(agent.id, agent.className)
   const portrait = agentPortraitSrc(agent.id, agent.portrait)
-  const openEditor = useNexusStore(s => s.openEditor)
   return <>
     <div className="nuance-stage">
       {portrait && <img className="nuance-call-cover" alt="" src={portrait} key={portrait} draggable={false}
@@ -27,7 +26,10 @@ function Session({ agent, close }: { agent: OpenClawAgent; close: () => void }) 
     <Suspense fallback={<span role="status">Opening Nuance…</span>}>
       <NuancePanel id={agent.id} name={agent.name} video={video}
         profile={live.profile} error={live.error} close={close}
-        settings={() => { close(); openEditor(agent.id) }} />
+        settings={() => {
+          close()
+          window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: { target: 'settings-nuance', agentId: agent.id } }))
+        }} />
     </Suspense>
     <div className="nuance-resize" data-edge="left" title="Resize call" />
     <div className="nuance-resize" data-edge="right" title="Resize call" />

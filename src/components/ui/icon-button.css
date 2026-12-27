@@ -39,9 +39,7 @@
 .dui-icon-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  box-shadow:
-    0 0 0 4px var(--focus-ring-shadow),
-    0 0 0 1px var(--focus-ring-fill) inset;
+  box-shadow: 0 0 5px var(--focus-ring-shadow);
 }
 
 .dui-icon-button:disabled {

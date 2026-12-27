@@ -1754,10 +1754,11 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     : armedTargets.length === 1 ? armedTargets[0] : null
   const targetCount = armedTargets.length
   const hardBlockedSendReason = useMemo(() => {
+    if (chatHistory.loading) return 'Loading conversation…'
     return targetCount === 0
       ? 'Choose an agent to start chatting.'
       : ''
-  }, [targetCount])
+  }, [targetCount, chatHistory.loading])
   const steeringHint = chatBusyAgents.length
     ? 'Steer ' + chatBusyAgents.map(agent => agent.name).join(', ') + '…'
     : ''
@@ -3585,6 +3586,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         aria-label="Command console responses"
         className="dy-command-messages min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-scroll-surface="chat-history"
+        data-live-turn={!!liveChatRows.length || (chatHistory.liveTurn && !!threadResponses[0]?.ok)}
         data-empty={visibleDisplayedResponses.length === 0 ? 'true' : 'false'}
       >
         {hiddenResponseCount > 0 && <Button size="compact" variant="quiet" onClick={() => {

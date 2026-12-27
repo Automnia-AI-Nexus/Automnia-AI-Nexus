@@ -67,6 +67,15 @@ export function chatTitle(prompt: string, previous?: string) {
   return title.charAt(0).toUpperCase() + title.slice(1)
 }
 
+// Gateway recovery can supply the final answer without the original turn.
+export function recoverRequest(row: AgentResponse, previous?: AgentResponse) {
+  if (previous?.transport !== 'chat-checkpoint' || previous.agentId !== row.agentId) return row
+  return {
+    ...row, prompt: previous.prompt, userTurnId: previous.userTurnId,
+    steers: row.steers ?? previous.steers, files: row.files ?? previous.files,
+  }
+}
+
 // Store only display fields. Never replay a pending queue, raw tool arguments,
 // attachment bytes or in-progress execution state when restoring a transcript.
 export function savedReply(entry: AgentResponse) {
@@ -75,6 +84,7 @@ export function savedReply(entry: AgentResponse) {
   const activity = archiveWork(entry.activity)
   return { id, agentId, prompt, response, timestamp, ok, durationMs, userTurnId, job, missionId,
     ...(activity ? { activity } : {}),
+    ...(entry.steers?.length ? { steers: entry.steers } : {}),
     ...(entry.files?.length ? { files: entry.files.map(({ id, name, size }) => ({ id, name, size })) } : {}),
     completedAt, startedAt, queuedAt, firstTokenAt, modelId, billingRoute, tokenCountEstimate, failureKind, fallbackUsed, transport, buffered }
 }

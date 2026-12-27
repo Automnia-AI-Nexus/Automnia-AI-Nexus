@@ -5,6 +5,7 @@ async function inspectAgentCalendar(window, { outputDir, viewport }) {
   const run = fn => window.webContents.executeJavaScript(`(${fn.toString()})()`)
   await run(async function () {
     await fetch('/api/ui-smoke/gateway-workspace-reset', { method: 'POST' })
+    for (let i = 0; i < 100 && !document.querySelector('#nexus-nav-calendar'); i++) await new Promise(resolve => setTimeout(resolve, 80))
     const buttons = [...document.querySelectorAll('button[id^="nexus-nav-"]')]
     const calendar = document.querySelector('#nexus-nav-calendar')
     if (!calendar || !calendar.querySelector('svg') || buttons[buttons.indexOf(calendar) + 1]?.id !== 'nexus-nav-monitor') {
@@ -223,6 +224,31 @@ async function inspectAgentCalendar(window, { outputDir, viewport }) {
   fs.writeFileSync(path.join(outputDir, `agent-calendar-hours-${viewport.label}.png`), (await window.webContents.capturePage()).toPNG())
   window.webContents.off('console-message', captureDay)
   await dayCapture
+  // The entire day row, including elapsed hours, should accept a real click.
+  const point = await run(async function () {
+    document.documentElement.dataset.duiTheme = 'white'
+    document.querySelector('.dy-agent-calendar__views button:nth-child(2)').click()
+    await new Promise(resolve => setTimeout(resolve, 120))
+    document.querySelector('[aria-label="Previous calendar period"]').click()
+    await new Promise(resolve => setTimeout(resolve, 180))
+    const cell = document.querySelector('[data-day=true] [data-hour="10"]')
+    cell.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const rect = cell.getBoundingClientRect()
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+  })
+  for (const type of ['mouseDown', 'mouseUp']) {
+    window.webContents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 })
+  }
+  await new Promise(resolve => setTimeout(resolve, 180))
+  await run(async function () {
+    const cell = document.querySelector('[data-day=true] [data-hour="10"]')
+    if (cell.dataset.selected !== 'true') throw new Error('Day row not selected')
+    cell.querySelector('.dy-calendar-add-hour').click()
+    await new Promise(resolve => setTimeout(resolve, 180))
+    const form = document.querySelector('.dy-agent-calendar__form')
+    if (form?.querySelector('input[type=time]').value !== '10:00' || form.querySelector('input[type=date]').value !== cell.dataset.date ||
+        !form.textContent.includes('time has passed')) throw new Error('Elapsed hour lost its date, time or warning')
+  })
   return { ok: details.recurring && details.noHorizontalOverflow, viewport, ...details }
 }
 

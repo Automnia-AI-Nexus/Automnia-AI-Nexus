@@ -69,6 +69,17 @@ test('recovered session keys preserve the original thread and full archived resp
   assert.deepEqual(combineReplies([{ ...row, streaming: true }], [row]), [row])
 })
 
+test('a request saved before shutdown yields to live frames and cannot replace a recovered reply', () => {
+  const pending = { ...row, transport: 'chat-checkpoint', steers: ['Use euros'], ok: false, response: 'Unconfirmed' }
+  const frame = { ...row, userTurnId: undefined, prompt: '', streaming: true, response: 'Reviewing' }
+  const [live] = combineReplies([frame], [pending])
+  assert.equal(live.streaming, true)
+  assert.equal(live.prompt, row.prompt)
+  assert.equal(live.userTurnId, row.userTurnId)
+  assert.deepEqual(live.steers, pending.steers)
+  assert.deepEqual(combineReplies([pending], [row]), [row])
+})
+
 test('directory refresh preserves manual titles and step counts on repeated frames', () => {
   const input = {
     names: new Map([['a', 'Ana']]), row: { ...row, activity: [step('a', 'tool.finished')] },

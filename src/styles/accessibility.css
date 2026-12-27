@@ -1,15 +1,18 @@
 html.dui-pro-overhaul.dui-cohesive-ui :where(button, a, input, textarea, select, summary, [role="button"], [role="link"], [tabindex]):focus-visible {
   outline: 2px solid var(--focus-ring) !important;
   outline-offset: 2px !important;
-  box-shadow:
-    0 0 0 4px var(--focus-ring-shadow),
-    0 0 0 1px var(--focus-ring-fill) inset !important;
+  box-shadow: 0 0 5px var(--focus-ring-shadow) !important;
+}
+
+html.dui-pro-overhaul.dui-cohesive-ui :is(textarea, select, input:not([type=range],[type=checkbox],[type=radio])):focus-visible {
+  outline-offset: -2px !important;
+  box-shadow: none !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dui-settings-toggle input:focus-visible + i {
   outline: 2px solid var(--focus-ring) !important;
   outline-offset: 3px !important;
-  box-shadow: 0 0 0 4px var(--focus-ring-shadow) !important;
+  box-shadow: 0 0 5px var(--focus-ring-shadow) !important;
 }
 
 html.dui-pro-overhaul.dui-cohesive-ui .dy-skip-link:focus-visible {

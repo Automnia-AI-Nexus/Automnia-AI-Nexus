@@ -108,3 +108,17 @@ test('relay preserves handoff checks at the end of long responses and removes se
     return { ok: true, output: 'Reviewed.' }
   }, () => false)
 })
+
+test('accepted user corrections reach later team stages and the lead review', async () => {
+  const updates: string[] = []
+  const phases: string[] = []
+  await runTeamChat(team, { mode: 'hierarchical', capability: 'planning' }, 'Build a first draft', async (agent, prompt, phase) => {
+    if (phase === 'plan') updates.push('Keep the original file untouched')
+    else assert.match(prompt, /Later user update .*Keep the original file untouched/s)
+    phases.push(agent.id + '/' + phase)
+    return { ok: true, output: 'Checked the draft.\nHANDOFF: READY' }
+  }, () => false, undefined, updates)
+  assert.equal(phases.at(-1), 'writer/review')
+  await assert.rejects(runTeamChat([team[0], team[0]], { mode: 'parallel', capability: 'planning' }, 'Draft',
+    async () => assert.fail('duplicate dispatch'), () => false), /Duplicate teammate/)
+})

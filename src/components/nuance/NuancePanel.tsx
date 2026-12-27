@@ -245,7 +245,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const character = profile && characterLabel(profile.personaId)
   const showCharacter = character && character.toLowerCase() !== name.trim().toLowerCase()
   const notice = error || status || (!desktop ? 'Open the updated desktop app.' :
-    !profile ? 'Set up your Nuance key in Agent settings.' :
+    !profile ? 'Set up your Nuance key in Settings → Nuance.' :
     missingWorker && idle ? 'Agent unavailable. Choose another mode.' : '')
 
   const submitLabel = idle ? draft.trim() ? 'Call & send' : 'Start call' : phase === 'connecting' ? 'Connecting…' : 'Send'
@@ -269,7 +269,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
         title={compact ? 'Expand call' : 'Minimize call'} onClick={() => setCompact(!compact)} aria-expanded={!compact}>
         <CaretDownIcon size={16} style={{ transform: compact ? 'rotate(180deg)' : undefined }} />
       </button>
-      {idle && <button type="button" className="nuance-icon" aria-label="Agent settings" title="Agent settings" onClick={settings}>
+      {idle && <button type="button" className="nuance-icon" aria-label="Nuance settings" title="Nuance settings" onClick={settings}>
         <GearSixIcon size={17} aria-hidden />
       </button>}
       {phase === 'live' && <>
@@ -283,7 +283,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
             : (devices.microphone ? MicrophoneIcon : MicrophoneSlashIcon)
           return <button type="button" key={device} aria-label={device === 'camera' ? 'Camera' : 'Microphone'}
             aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
-            title={profile?.[device] ? (devices[device] ? 'Turn off ' : 'Turn on ') + device : 'Allow ' + device + ' in Agent settings first'}
+            title={profile?.[device] ? (devices[device] ? 'Turn off ' : 'Turn on ') + device : 'Allow ' + device + ' in Settings → Nuance first'}
             onClick={() => void toggle(device)}><Icon size={17} aria-hidden /></button>
         })}
       </>}

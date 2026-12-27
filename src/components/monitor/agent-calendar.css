@@ -310,7 +310,14 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-calendar {
   & .dy-agent-calendar__cell { padding-inline-end: 2.5rem; }
   & .dy-agent-calendar__cell:has(.dy-agent-calendar__slot:disabled) { cursor: default; }
   & .dy-agent-calendar__slot[aria-pressed="true"] { background: transparent !important; color: var(--text-primary) !important; }
+  & .dy-agent-calendar__cell[data-selected=true] {
+    background: color-mix(in srgb, var(--accent-primary) 13%, var(--surface-0)) !important;
+    box-shadow: inset 3px 0 var(--accent-primary) !important;
+    & .dy-agent-calendar__slot > span { color: var(--accent-primary) !important; }
+  }
   & .dy-calendar-add-hour {
+    z-index: 2;
+    color: var(--accent-primary) !important;
     position: absolute !important;
     inset: 50% .3rem auto auto;
     translate: 0 -50%;

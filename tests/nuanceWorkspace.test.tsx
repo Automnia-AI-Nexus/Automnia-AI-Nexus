@@ -5,7 +5,7 @@ import * as React from 'react'
 
 const dom = new JSDOM('<html><body></body></html>', { url: 'http://localhost', pretendToBeVisual: true })
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
-  Node: dom.window.Node, Element: dom.window.Element, localStorage: dom.window.localStorage, React })
+  CustomEvent: dom.window.CustomEvent, Node: dom.window.Node, Element: dom.window.Element, localStorage: dom.window.localStorage, React })
 const { render, fireEvent, cleanup, act } = await import('@testing-library/react')
 const { NuanceWorkspace } = await import('../src/components/nuance/NuanceWorkspace')
 const { NuanceSession } = await import('../src/components/nuance/session')
@@ -85,4 +85,15 @@ test('the floating call moves and resizes across tabs without dragging controls 
   assert.equal(value('x'), '690px')
   fireEvent.click(view.getByLabelText('Close'))
   assert.deepEqual(['x', 'y', 'width', 'height'].map(value), ['', '', '', ''])
+})
+
+test('the idle call gear opens Nuance settings for this agent without starting a call', async t => {
+  const { view } = await openWorkspace(t)
+  let detail
+  const onNavigate = (event: Event) => { detail = (event as CustomEvent).detail }
+  window.addEventListener('automnia:navigate', onNavigate)
+  t.after(() => window.removeEventListener('automnia:navigate', onNavigate))
+  fireEvent.click(view.getByLabelText('Nuance settings'))
+  assert.deepEqual(detail, { target: 'settings-nuance', agentId: 'first' })
+  assert.equal(view.container.querySelector('video'), null)
 })

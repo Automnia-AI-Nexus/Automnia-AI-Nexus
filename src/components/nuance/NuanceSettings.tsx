@@ -70,7 +70,6 @@ export function NuanceSettings({ id, className }: { id: string; className: strin
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const desktop = window.automniaDesktop?.nuance
-  if (!live.enabled) return null
   if (desktop && live.profile === undefined && !live.error) return <small role="status">Loading Nuance settings…</small>
   const value = draft ?? { ...blankSetup(), ...live.profile }
   async function commit(remove: boolean) {
@@ -86,7 +85,7 @@ export function NuanceSettings({ id, className }: { id: string; className: strin
     } catch (error) { setMessage(liveError(error)) }
     finally { setBusy(false) }
   }
-  return <section className="nuance-settings" data-editor-card="nuance">
+  return <section className="nuance-settings">
     <fieldset disabled={busy}>
       <NuanceFields settings saved={Boolean(live.profile)} value={value} change={v => {setMessage(''); setDraft(v)}} />
     </fieldset>

@@ -1,6 +1,6 @@
 import { isMemoryDreamingJob } from '../utils/memoryDreaming'
 import type { AgentResponse } from '../types/nexus'
-import { savedReply, threadFor, type ChatThread } from './chatThreads'
+import { recoverRequest, savedReply, threadFor, type ChatThread } from './chatThreads'
 import { makeRunSample, type RunSample } from './runMetrics'
 
 type StoredReply = AgentResponse & { thread: string }
@@ -76,13 +76,13 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 export async function loadDirectory(db: IDBDatabase) {
-  const tx = db.transaction(['threads', 'removed', 'messages'])
-  // Gateway replay may arrive after the directory opens. Load only reply keys,
+  const tx = db.transaction(['threads', 'removed', 'runs'])
+  // Gateway replay may arrive after the directory opens. Load only completed run keys,
   // never transcript bodies, so late replays cannot resurrect unread badges.
   const [threads, deleted, existing] = await Promise.all([
     requestResult<ChatThread[]>(tx.objectStore('threads').getAll()),
     requestResult<Deletion[]>(tx.objectStore('removed').getAll()),
-    requestResult(tx.objectStore('messages').getAllKeys()),
+    requestResult(tx.objectStore('runs').getAllKeys()),
   ])
   const completed = new Set(existing.filter((id): id is string => typeof id === 'string'))
   // Filter the existing directory metadata without opening any transcripts.
@@ -117,6 +117,33 @@ function transaction(db: IDBDatabase, tables: string[], change: (tx: IDBTransact
   })
 }
 
+// The activity feed is live, but a restored directory cannot promise a run
+// is still active until a new Gateway frame confirms it.
+function storedThread(thread: ChatThread) {
+  return thread.status === 'running' || thread.status === 'queued'
+    ? { ...thread, status: 'cancelled' as const } : thread
+}
+
+// Save only the request, once on admission and again on accepted corrections.
+// No partial answer, pending execution, or artificial run sample survives a restart.
+export function saveOpenRequest(db: IDBDatabase, thread: ChatThread, row: AgentResponse) {
+  return transaction(db, ['threads', 'messages', 'removed'], tx => {
+    const messages = tx.objectStore('messages')
+    const removed = tx.objectStore('removed').getKey(row.id)
+    const existing = messages.get(row.id)
+    existing.onsuccess = () => {
+      const previous = existing.result as StoredReply | undefined
+      if (removed.result !== undefined || (previous && previous.transport !== 'chat-checkpoint')) return
+      const saved = savedReply({
+        ...row, ok: false, activity: undefined, transport: 'chat-checkpoint', failureKind: 'interrupted',
+        response: 'No final reply was received. Check progress before continuing.',
+      })
+      messages.put({ ...saved, thread: thread.id, steers: saved.steers ?? previous?.steers })
+      tx.objectStore('threads').put(storedThread(thread))
+    }
+  })
+}
+
 export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: AgentResponse[]) {
   const index = new Map(threads.map(thread => [thread.id, thread]))
   return transaction(db, stores, tx => {
@@ -133,20 +160,21 @@ export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: Agent
         const previous = existing.result as StoredReply | undefined
         // A lightweight replay after a renderer restart can omit the original
         // prompt, the team turn identity and the tool history. Keep the full row.
-        if (previous && !row.userTurnId && previous.userTurnId) return
-        const saved = savedReply(row)
-        if (previous && !saved.response?.trim() && previous.response?.trim()) return
-        messages.put({ ...saved, thread, files: saved.files ?? previous?.files, activity: saved.activity ?? previous?.activity })
+        const recovered = recoverRequest(row, previous)
+        if (previous?.userTurnId && !recovered.userTurnId) return
+        const saved = savedReply(recovered)
+        if (previous?.response?.trim() && !saved.response?.trim() && previous.transport !== 'chat-checkpoint') return
+        messages.put({ ...saved, thread, steers: saved.steers ?? previous?.steers, files: saved.files ?? previous?.files, activity: saved.activity ?? previous?.activity })
         runs.put(makeRunSample(row, thread, metadata.ids.length > 1))
       }
     }
-    for (const thread of threads) directory.put(thread)
+    for (const thread of threads) directory.put(storedThread(thread))
   })
 }
 
 export function saveThread(db: IDBDatabase, thread: ChatThread) {
   return transaction(db, ['threads'], tx => {
-    tx.objectStore('threads').put(thread)
+    tx.objectStore('threads').put(storedThread(thread))
   })
 }
 
@@ -207,7 +235,7 @@ export function searchTranscripts(db: IDBDatabase, query: string, signal: AbortS
         record.continue()
         return
       }
-      if (!matches.has(row.thread) && (foldedText(row.prompt).includes(needle) || foldedText(row.response).includes(needle))) {
+      if (!matches.has(row.thread) && (foldedText(row.prompt).includes(needle) || row.steers?.some(text => foldedText(text).includes(needle)) || foldedText(row.response).includes(needle))) {
         matches.add(row.thread)
       }
       record.continue()

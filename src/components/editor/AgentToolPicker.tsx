@@ -120,9 +120,9 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     ...group, tools: group.tools.filter(tool => tool.id !== 'browser' && tool.id !== 'computer'),
   }))
   const term = query.trim().toLowerCase()
-  const devices = deviceTools.filter(tool => (tool.label + ' ' + tool.description).toLowerCase().includes(term))
+  const devices = deviceTools.filter(tool => ('device access ' + tool.label + ' ' + tool.description).toLowerCase().includes(term))
   const filtered = term ? visibleGroups.map(group => ({
-    ...group, tools: group.tools.filter(t => `${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),
+    ...group, tools: group.tools.filter(t => `${group.label} ${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),
   })) : visibleGroups
   const ToolRow = fullAccess ? 'div' : 'label'
   const tools = [...new Map(visibleGroups.flatMap(group => group.tools).map(tool => [tool.id, tool])).values()]
@@ -154,30 +154,36 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
       <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : pluginGroups ? 'Refresh plugin tools' : 'Load plugin tools'}</button>
       {pluginError && <p role="status">{pluginError}</p>}
     </div>}
-    <div className="space-y-3">
+    <div className="permission-groups">
       {filtered.map(group => {
         const visible = group.tools
-        return visible.length ? <fieldset key={group.id} className="space-y-1">
-          <legend className="text-xs font-semibold text-cyan-200">{group.label}</legend>
-          {visible.map(tool => <ToolRow key={tool.id} className="flex items-start gap-2 rounded bg-white/[0.03] p-2 text-xs">
-            {!fullAccess && <input type="checkbox" disabled={disabled || advanced || toolsLoading || Boolean(status)} checked={!advanced && selected(tool.id)} onChange={e => {
-              // A built-in catalog can be missing installed plugin tools.
-              // Preserve wildcard access and edit just this tool's exception.
-              if (allowSet.has('*') && !denySet.has('*')) {
-                const blocked = new Set(denied)
-                if (e.target.checked) blocked.delete(tool.id)
-                else blocked.add(tool.id)
-                onChange(allow, [...blocked].join(', '))
-                return
-              }
-              const ids = new Set([...tools.filter(t => selected(t.id)).map(t => t.id), ...(denySet.has('*') ? [] : allowed.filter(id => id !== '*'))])
-              for (const id of denied) ids.delete(id)
-              if (e.target.checked) ids.add(tool.id); else ids.delete(tool.id)
-              select([...ids])
-            }} />}
-            <span title={tool.id}><span className="font-semibold">{tool.label}</span><span className="block text-slate-400">{tool.description}</span></span>
-          </ToolRow>)}
-        </fieldset> : null
+        return visible.length ? <details key={group.id} open={!!term}>
+          <summary>
+            <strong>{group.label}</strong>
+            <span>{fullAccess || advanced ? visible.length + (visible.length === 1 ? ' tool' : ' tools')
+              : visible.filter(tool => selected(tool.id)).length + ' / ' + visible.length + ' selected'}</span>
+          </summary>
+          <fieldset aria-label={group.label}>
+            {visible.map(tool => <ToolRow key={tool.id} className="flex items-start gap-2 rounded bg-white/[0.03] p-2 text-xs">
+              {!fullAccess && <input type="checkbox" disabled={disabled || advanced || toolsLoading || Boolean(status)} checked={!advanced && selected(tool.id)} onChange={e => {
+                // A built-in catalog can be missing installed plugin tools.
+                // Preserve wildcard access and edit just this tool's exception.
+                if (allowSet.has('*') && !denySet.has('*')) {
+                  const blocked = new Set(denied)
+                  if (e.target.checked) blocked.delete(tool.id)
+                  else blocked.add(tool.id)
+                  onChange(allow, [...blocked].join(', '))
+                  return
+                }
+                const ids = new Set([...tools.filter(t => selected(t.id)).map(t => t.id), ...(denySet.has('*') ? [] : allowed.filter(id => id !== '*'))])
+                for (const id of denied) ids.delete(id)
+                if (e.target.checked) ids.add(tool.id); else ids.delete(tool.id)
+                select([...ids])
+              }} />}
+              <span title={tool.id}><span className="font-semibold">{tool.label}</span><span className="block text-slate-400">{tool.description}</span></span>
+            </ToolRow>)}
+          </fieldset>
+        </details> : null
       })}
     </div>
   </section>

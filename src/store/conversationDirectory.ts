@@ -1,5 +1,5 @@
 import type { AgentResponse, OpenClawAgent } from '../types/nexus'
-import { chatTitle, rosterKey, threadFor, type ChatThread } from './chatThreads'
+import { chatTitle, recoverRequest, rosterKey, threadFor, type ChatThread } from './chatThreads'
 import { foldedText } from './chatArchive'
 import { statusFor } from './runMetrics'
 import { workRollup } from './workArchive'
@@ -165,6 +165,11 @@ export function combineReplies(live: AgentResponse[], saved: AgentResponse[]) {
   const byId = new Map(saved.map(row => [row.id, row]))
   for (const row of live) {
     const previous = byId.get(row.id)
+    if (previous && row.transport === 'chat-checkpoint') continue
+    if (previous?.transport === 'chat-checkpoint') {
+      byId.set(row.id, recoverRequest(row, previous))
+      continue
+    }
     if (previous && !previous.streaming && row.streaming) continue
     if (previous?.userTurnId && !row.userTurnId) continue
     if (previous?.response?.trim() && !row.response?.trim() && !row.streaming) continue
@@ -183,6 +188,7 @@ export function formatTranscript(thread: ChatThread, rows: AgentResponse[]) {
       lines.push('## You', '', row.prompt.trim(), '')
       sent.add(turn)
     }
+    for (const update of row.steers ?? []) lines.push('## You · Follow-up', '', update, '')
     const label = thread.members?.[row.agentId] || row.agentId
     lines.push('## ' + label, '', row.completedAt || row.timestamp, '', row.response.trim(), '')
   }
