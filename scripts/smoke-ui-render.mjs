@@ -267,6 +267,7 @@ function startStaticServer() {
     message: index === 0 ? 'Your morning briefing is ready. Revenue is up 12% this week, all scheduled checks passed, and there are three items waiting for review.\n\nOpen the workspace report for the full breakdown.' : index === 1 ? 'telegram sendRichMessage ok chat=[redacted] message=4956' : index === 65 ? 'Quarterly revenue report: the archived update is ready for review.' : ['Please summarize today’s priority updates.', 'The scheduled workspace health check finished successfully.', 'The report has been saved and shared with your connected channel.', 'Inbox review completed. No urgent items need attention.'][index % 4],
   }))
   let responsiveGatewayState = 'running'
+  let responsiveGatewayReadyAt = null
   let approvalPending = process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1'
   const approvalRace = process.env.AUTOMNIA_UI_APPROVAL_RACE_FIXTURE === '1'
   let approvalPollCount = 0
@@ -477,6 +478,10 @@ function startStaticServer() {
           status.gateway.state = responsiveGatewayState
           status.gateway.healthy = responsiveGatewayState === 'running'
           status.gateway.restartScheduled = responsiveGatewayState === 'restarting'
+          if (responsiveGatewayReadyAt) {
+            status.gateway.readiness = { reachable: true, coreReady: true, ready: true, failing: [] }
+            status.gateway.startup = { timeline: [{ phase: 'healthy', status: 'completed', timestamp: responsiveGatewayReadyAt, elapsedMs: 23000 }] }
+          }
         }
         sendJson(response, 200, status)
         return
@@ -487,7 +492,10 @@ function startStaticServer() {
       }
       if (process.env.AUTOMNIA_UI_RESPONSIVE_CHAT_FIXTURE === '1' && requestPath === '/api/ui-smoke/responsive-gateway') {
         const state = requestUrl.searchParams.get('state')
-        if (['running', 'starting', 'restarting', 'stopped'].includes(state)) responsiveGatewayState = state
+        if (['running', 'starting', 'restarting', 'stopped'].includes(state)) {
+          responsiveGatewayState = state
+          responsiveGatewayReadyAt = state === 'running' ? new Date().toISOString() : null
+        }
         sendJson(response, 200, { state: responsiveGatewayState })
         return
       }

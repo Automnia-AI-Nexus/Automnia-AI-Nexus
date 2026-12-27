@@ -3578,7 +3578,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             })}
           </div>
           {standaloneRuntimeRuns.length > 12 && (
-            <div className="mt-1 text-[11px] text-white/45">+{standaloneRuntimeRuns.length - 12} more standalone runs are being monitored.</div>
+            <div className="mt-1 text-[11px] text-[var(--text-secondary)]">+{standaloneRuntimeRuns.length - 12} more standalone runs are being monitored.</div>
           )}
         </div>
       )}

@@ -176,6 +176,27 @@ async function inspectResponsiveChat(window, { outputDir, targetUrl }) {
     })
     gateway.push({ state, ok: observed && presentation.transparent && (active ? presentation.width > 0 && presentation.animation === 'dy-gateway-startup-glow' : presentation.width === 0 && presentation.animation === 'none'), ...presentation })
     if (state === 'starting') await capture('gateway-starting')
+    if (state === 'running') {
+      await capture('gateway-ready')
+      await run(() => { document.documentElement.dataset.duiTheme = 'white' })
+      await wait(350)
+      const contrast = await run(() => {
+        const notice = document.querySelector('[data-gateway-startup-phase="healthy"]')?.closest('.dy-automnia-runtime-notifications')
+        if (!notice || getComputedStyle(notice.closest('.dy-command-console')).backgroundColor !== 'rgb(255, 255, 255)') return []
+        const text = notice.querySelectorAll(':scope > div:first-child span, .dy-automnia-runtime-head > *, .dy-automnia-runtime-copy > p, .dy-automnia-runtime-meta span')
+        return [...text].map(node => {
+          const [r, g, b, alpha = 1] = getComputedStyle(node).color.match(/[\d.]+/g).map(Number)
+          const linear = value => {
+            const channel = 1 - alpha * (1 - value / 255)
+            return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4
+          }
+          return 1.05 / (.05 + .2126 * linear(r) + .7152 * linear(g) + .0722 * linear(b))
+        })
+      })
+      gateway.push({ state: 'ready-white', ok: contrast.length >= 7 && contrast.every(ratio => ratio >= 4.5), contrast })
+      await capture('gateway-ready-white')
+      await run(() => { document.documentElement.dataset.duiTheme = 'dark' })
+    }
   }
 
   // Explicit fullscreen keeps its existing dialog/focus behavior at both sizes.

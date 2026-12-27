@@ -396,6 +396,17 @@
         }
         & [data-stream=stderr] { color: #992838 !important; background: #ffebee !important; border-color: #f2c6cd !important; }
       }
+      & .dy-automnia-runtime-notifications {
+        & > div:first-child, & .dy-automnia-runtime-head strong, & .dy-automnia-runtime-tasks-heading {
+          color: var(--accent-primary) !important;
+        }
+        & .dy-automnia-runtime-copy p, & .dy-automnia-runtime-task-copy > strong {
+          color: var(--text-primary) !important;
+        }
+        & .dy-automnia-runtime-head > span, & .dy-automnia-runtime-meta, & .dy-automnia-runtime-tasks-more {
+          color: var(--text-secondary) !important;
+        }
+      }
       & .dy-automnia-runtime-avatar, & .dy-gateway-activity-entry div:has(> .dy-monitor-automnia-avatar) {
         background: #dcf5ee !important;
         box-shadow: none !important;
