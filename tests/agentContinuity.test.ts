@@ -7,7 +7,7 @@ import { appendJournalEntry, configuredChannels, readAgentContinuity } from '../
 import { composeAgentRequest, turnIdentity } from '../server/services/agents/promptEfficiencyPolicy'
 import { SessionCache } from '../server/services/agents/sessionCache'
 import { savedReply } from '../src/store/chatThreads'
-import { prepareRecall, takeRecall, threadRecall, recallCandidates, recallSnippet } from '../src/store/chatRecall'
+import { prepareRecall, takeRecall, threadRecall, recallCandidates, recallSnippet, previousWork } from '../src/store/chatRecall'
 import { moveHistoryItem, orderedHistory } from '../src/store/historyOrder'
 import { performanceReport, type RunSample } from '../src/store/runMetrics'
 
@@ -126,4 +126,18 @@ test('recall can recover a matching fact from the middle of an earlier long user
     userTurnId: 'chat:' + thread + ':original', response: 'Noted',
     prompt: 'a'.repeat(1600) + ' azimuth target 85 ' + 'b'.repeat(1500) }
   assert.match(threadRecall([row], thread, 'a', 'What was the azimuth?'), /azimuth target 85/)
+})
+
+test('a topical follow-up retrieves the decision inside a long reply before unrelated recent answers', () => {
+  const row = { id: '1', agentId: 'a', timestamp: 'yesterday', durationMs: 0, ok: true, prompt: 'Review',
+    response: 'intro '.repeat(160) + 'api_key=private-test-value azimuth target 85 ' + 'ending '.repeat(140) }
+  const words = ['azimuth']
+  const older = { snippet: recallSnippet(row, words), score: 1 }
+  const latest = { snippet: 'today\\nTopic: travel\\nPrior answer: Paris', score: 0 }
+  const context = previousWork([[latest, older], [older]], words, 360)
+  assert.ok(context.length <= 360)
+  assert.match(context, /azimuth target 85/)
+  assert.doesNotMatch(context, /Paris|private-test-value/)
+  assert.equal(previousWork([[latest], [latest]], [], 1000), latest.snippet)
+  assert.equal(previousWork([], words, 1000), '')
 })

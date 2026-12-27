@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { memo, useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree'
@@ -70,6 +71,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
   const copyKeys = useRef(new Map<string, string>())
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(!notice.endsWith('…') && notice, () => setNotice(''), 8000)
   const [filter, setFilter] = useState('')
   const agentById = useMemo(() => new Map(agents.map(agent => [agent.id, agent])), [agents])
   const days = useMemo(() => monthDays(month), [month])
@@ -126,11 +128,6 @@ export const AgentCalendar = memo(function AgentCalendar() {
       window.removeEventListener('scroll', outside, true)
     }
   }, [menu])
-  useEffect(() => {
-    if (!notice) return
-    const timeout = window.setTimeout(() => setNotice(''), 8000)
-    return () => window.clearTimeout(timeout)
-  }, [notice])
   const index = useMemo(() => {
     const start = view === 'month' ? +days[0] : hours
     const last = days[days.length - 1]
@@ -313,7 +310,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
       </div>
     </div>
     {error && <p role="alert" className="dy-agent-calendar__notice">{error} <button type="button" onClick={() => void refresh()}>Retry</button></p>}
-    {notice && <p role="status" className="dy-agent-calendar__notice">{notice} <button type="button" onClick={() => setNotice('')} aria-label="Dismiss calendar message">×</button></p>}
+    {notice && <p data-notice-phase={noticePhase} role="status" className="dy-agent-calendar__notice">{notice} <button type="button" onClick={() => setNotice('')} aria-label="Dismiss calendar message">×</button></p>}
     {loading && !jobs.length && !error && <p role="status" className="dy-agent-calendar__notice">Loading schedules…</p>}
     <div ref={grid} className="dy-agent-calendar__grid" data-view={isMonth ? 'month' : 'hours'} data-day={isDay} data-multi={multi} data-ranging={Boolean(range.preview)}
       onPointerDown={event => { if (!busy && agents.length && (multi || event.pointerType !== 'touch')) range.begin(event) }}
@@ -481,7 +478,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
       <Button size="compact" variant="danger" disabled={busy} onClick={() => void operate(deleting, 'delete')}>Delete job</Button>
     </>}>
       <p>Delete “{deleting.name}”{deleting.scheduleKind === 'at' ? '' : ' and all its future runs'}?</p>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} role="status">{notice}</p>}
     </Dialog>}
     {selection && <CalendarComposer jobs={jobs} selection={selection} hoursView={!isMonth} filter={filter} onClose={() => setSelection(null)} onSaved={(count) => {
       setSelection(null)
@@ -490,7 +487,7 @@ export const AgentCalendar = memo(function AgentCalendar() {
       void refresh()
     }} onPartial={() => void refresh()} />}
     {details && <Dialog open title={<span className="au-schedule-title"><CalendarBlankIcon size={19} aria-hidden="true"/>{details.title}</span>} onClose={() => { setDetails(null); setStoppingJob('') }} className="dy-agent-calendar__dialog" preventClose={busy}>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} role="status">{notice}</p>}
       {details.events.map(({ job, date }) => <section className="dy-agent-calendar__detail" key={`${job.id}:${+date}`}>
         {details.title !== job.name && <h3>{job.name}</h3>}
         <p className="dy-calendar-metadata"><ClockIcon size={15} aria-hidden="true"/>{clock.format(date)} · {agentById.get(job.agent)?.name || job.agent} · {job.scheduleKind === 'at' ? 'Once' : 'Repeating'}</p>

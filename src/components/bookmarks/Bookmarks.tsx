@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { BookmarksIcon } from '@phosphor-icons/react/dist/csr/Bookmarks'
 import { useNexusStore } from '../../store/nexusStore'
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -12,6 +13,7 @@ import './bookmarks.css'
 export function BookmarkButton({ kind, sourceId, title, text }: Pick<Bookmark, 'kind' | 'sourceId' | 'title' | 'text'>) {
   const bookmarks = useSyncExternalStore(subscribeBookmarks, readBookmarks, readBookmarks)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const id = `${kind}:${sourceId}`
   const saved = bookmarks.some((entry) => entry.id === id)
   return <>
@@ -22,13 +24,14 @@ export function BookmarkButton({ kind, sourceId, title, text }: Pick<Bookmark, '
         setNotice(result.ok ? '' : result.message)
       } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not save the bookmark.') }
     }}>{saved ? 'Bookmarked' : 'Bookmark'}</Button>
-    {notice && <span role="status" className="text-xs text-slate-300">{notice}</span>}
+    {notice && <span data-notice-phase={noticePhase} role="status" className="text-xs text-slate-300">{notice}</span>}
   </>
 }
 
 function BookmarkNote({ bookmark }: { bookmark: Bookmark }) {
   const [note, setNote] = useState(bookmark.note || '')
   const [notice, setNotice] = useState<{ text: string; tone: 'success' | 'error' | 'info' }>()
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(undefined))
   const changed = note.trim() !== (bookmark.note || '').trim()
   return <form className="mt-3 space-y-2" onSubmit={(event) => {
     event.preventDefault()
@@ -43,7 +46,7 @@ function BookmarkNote({ bookmark }: { bookmark: Bookmark }) {
   }}>
     <Field label="Your note"><Textarea rows={3} maxLength={2000} value={note} onChange={(event) => { setNote(event.target.value); setNotice(undefined) }} placeholder="Why this is useful or what to do next" /></Field>
     <Button type="submit" size="compact" disabled={!changed}>Save note</Button>
-    {notice && <FormFeedback tone={notice.tone}>{notice.text}</FormFeedback>}
+    {notice && <div data-notice-phase={noticePhase}><FormFeedback tone={notice.tone}>{notice.text}</FormFeedback></div>}
   </form>
 }
 
@@ -55,6 +58,7 @@ export function Bookmarks({ className, iconOnly }: { className?: string; iconOnl
   const [selectedId, setSelectedId] = useState('')
   const [removed, setRemoved] = useState<Bookmark | null>(null)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const search = useRef<HTMLInputElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -155,7 +159,7 @@ export function Bookmarks({ className, iconOnly }: { className?: string; iconOnl
           <strong className="block break-words text-sm">{entry.title}</strong><span className="mt-1 block text-xs text-slate-400">{entry.kind === 'mission' ? 'Mission' : 'Response'} · {new Date(entry.savedAt).toLocaleDateString()}</span>
         </button></li>)}</ul> : <p className="py-4 text-sm text-slate-300">{bookmarks.length ? 'No bookmarks match these filters.' : 'Use Bookmark on a mission report to keep it here.'}</p>}
       </div>
-      {notice && <p className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
     </Dialog>
   </>
 }

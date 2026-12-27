@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import { Button, Dialog, Field, Textarea } from '../ui'
@@ -7,8 +8,10 @@ import { copyText } from '../../utils/copyText'
 export function QueuedFollowupControls({ id, position, depth, onEditOpenChange }: { id: string; position: number; depth: number; onEditOpenChange: (open: boolean) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [saveError, setSaveError] = useState(false)
   const [copyNotice, setCopyNotice] = useState('')
+  const copyPhase = useNoticeExpiry(copyNotice, () => setCopyNotice(''))
   const canSave = Boolean(position && !saveError && draft?.trim())
   if (!position && draft === null) return null
   const move = (direction: -1 | 1) => {
@@ -39,7 +42,7 @@ export function QueuedFollowupControls({ id, position, depth, onEditOpenChange }
     }}>Edit follow-up</Button>
     <Button size="compact" variant="quiet" disabled={position <= 1} onClick={() => move(-1)}>Move earlier</Button>
     <Button size="compact" variant="quiet" disabled={position >= depth} onClick={() => move(1)}>Move later</Button>
-    {notice && draft === null && <span role="status" className="text-xs">{notice}</span>}</>}
+    {notice && draft === null && <span data-notice-phase={noticePhase} role="status" className="text-xs">{notice}</span>}</>}
     <Dialog open={draft !== null} title="Edit queued follow-up" description="Changes apply while the follow-up is waiting. Its recipient and attached files stay with this turn." onClose={close} footer={<>
       <Button variant="quiet" onClick={close}>{position && !saveError ? 'Cancel' : 'Close'}</Button>
       {position && !saveError ? <Button disabled={!canSave} onClick={save}>Save follow-up</Button> : <Button disabled={!draft?.trim()} onClick={() => {
@@ -54,7 +57,7 @@ export function QueuedFollowupControls({ id, position, depth, onEditOpenChange }
         }} />
       </Field>
       {(!position || saveError) && <div className="mt-3"><FormFeedback tone="info">This follow-up has left the queue. Copy your draft to reuse it.</FormFeedback></div>}
-      {copyNotice && <p role="status" className="mt-2 text-sm">{copyNotice}</p>}
+      {copyNotice && <p data-notice-phase={copyPhase} role="status" className="mt-2 text-sm">{copyNotice}</p>}
     </Dialog>
   </div>
 }

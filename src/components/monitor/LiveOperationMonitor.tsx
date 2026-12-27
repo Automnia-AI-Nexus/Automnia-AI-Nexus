@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { ArtifactLink } from './ArtifactPreview'
 import { usePacedWorkStatus } from './chatTextMotion'
 import { CalendarDotsIcon } from '@phosphor-icons/react/dist/csr/CalendarDots'
@@ -691,11 +692,8 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   const cronBusy = Boolean(cronCancelKey || cronEditKey || cronRunKey)
   const [actionError, setActionError] = useState('')
   const [runtimeNotice, setRuntimeNotice] = useState('')
-  useEffect(() => {
-    if (!runtimeNotice || cronBusy) return
-    const timer = window.setTimeout(() => setRuntimeNotice(''), 5000)
-    return () => window.clearTimeout(timer)
-  }, [runtimeNotice, cronBusy])
+  const runtimePhase = useNoticeExpiry(!cronBusy && runtimeNotice, () => setRuntimeNotice(''), 5000)
+  const errorPhase = useNoticeExpiry(!cronBusy && actionError, () => setActionError(''), 8500)
   const localSessionNeedsReconnect = /\bauth(?:entication)?(?:\s+required)?\b|\bauth_required\b|\blocal runtime session needs to reconnect\b/i.test(error)
   const cronCancelPreview = useMemo(() => {
     return manageableCronJobs.slice(0, 3).map((job) => `${job.name} (${job.agent})`).join(', ')
@@ -849,6 +847,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
       {actionError && (
         <div
           className="gw-action-notice"
+          data-notice-phase={errorPhase}
           data-tone="error"
           role="alert"
         >
@@ -859,6 +858,7 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
       {runtimeNotice && (
         <div
           className="gw-action-notice"
+          data-notice-phase={runtimePhase}
           role="status"
           aria-live="polite"
         >

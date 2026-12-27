@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { BookmarkButton, Bookmarks } from '../bookmarks/Bookmarks'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { useEffect, useMemo, useState } from 'react'
@@ -46,6 +47,7 @@ export function MissionReportPanel() {
   const [loadState, setLoadState] = useState<{ missionId: string; error?: string }>({ missionId: '' })
   const [retryAttempt, setRetryAttempt] = useState(0)
   const [copyNotice, setCopyNotice] = useState('')
+  const copyPhase = useNoticeExpiry(copyNotice, () => setCopyNotice(''))
   const agentNames = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.name])), [agents])
   const missionsById = useMemo(() => {
     const entries = new Map<string, MissionRun>()
@@ -138,7 +140,7 @@ export function MissionReportPanel() {
     </div> : effectiveMissionId ? <div role="status" className="rounded-lg border border-white/10 p-4 text-sm text-slate-300">
       {loadState.missionId === effectiveMissionId && loadState.error ? <><p>{loadState.error}</p><button type="button" onClick={() => { setLoadState({ missionId: effectiveMissionId }); setRetryAttempt((value) => value + 1) }} className="mt-3 rounded border border-white/15 px-3 py-2">Retry report</button></> : 'Loading this mission’s report…'}
     </div> : <p className="text-slate-300">No completed missions yet. Reports appear here after a mission finishes.</p>}
-    {copyNotice && <p className="mt-2 text-xs text-slate-300" role="status">{copyNotice}</p>}
+    {copyNotice && <p data-notice-phase={copyPhase} className="mt-2 text-xs text-slate-300" role="status">{copyNotice}</p>}
     <h3 className="mt-5 text-lg font-semibold text-slate-100">Mission History</h3>
     <div className="mt-2 max-h-64 overflow-auto rounded-lg border border-white/10 bg-slate-950/60">
       {missionHistory.length ? missionHistory.map((entry) => <button type="button" key={entry.id} aria-pressed={effectiveMissionId === entry.id} onClick={() => { setSelectedMissionId(entry.id); setCopyNotice('') }} className="block w-full border-b border-white/10 px-3 py-3 text-left text-slate-100 last:border-b-0 hover:bg-white/5 aria-pressed:bg-cyan-300/10">

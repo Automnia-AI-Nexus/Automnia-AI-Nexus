@@ -4,7 +4,7 @@ import { chatThreadId, rosterKey, threadFor, type ChatThread } from './chatThrea
 
 function topicWords(prompt: string) {
   const words = prompt.slice(0, 500).toLowerCase().match(/[\p{L}\d_-]{3,}/gu) ?? []
-  return [...new Set(words.filter(w => !/^(?:the|and|that|for|from|can|you|are|about|what|with|was|last|did|remember|previous|earlier|chat|recall)$/.test(w)))].slice(0, 20)
+  return [...new Set(words.filter(w => !/^(?:the|and|that|for|from|can|you|are|about|what|with|was|last|did|remember|previous|earlier|chat|recall|please|could|would|how|where|when|which|this|our|your|were|have|again|tell|there|then|more|continue)$/.test(w)))].slice(0, 20)
 }
 
 // Keep recall in the account's existing archive. Deleting a conversation
@@ -27,33 +27,58 @@ function userText(row: AgentResponse) {
   return row.steers?.length ? [row.prompt, ...row.steers].join('\nUser correction: ') : row.prompt
 }
 
-export function recallSnippet(row: AgentResponse) {
+export function recallSnippet(row: AgentResponse, words: string[] = []) {
   if (!row.ok || row.streaming || (row.job && row.job.source !== 'Teamwork') || !row.response?.trim()) return ''
   const clean = (text: string) => applyDiagnosticRedactions(text).replace(/\s+/g, ' ').trim()
-  const answer = clean(row.response.length > 900 ? row.response.slice(0, 450) + ' … ' + row.response.slice(-450) : row.response)
-  return [row.timestamp, 'Topic: ' + excerpt(clean(userText(row)), 220, []), 'Prior answer: ' + answer].join('\n')
+  // Redact before clipping. Splitting a credential at the excerpt boundary
+  // can otherwise separate a value from the key that identified it.
+  const answer = excerpt(clean(row.response), 900, words)
+  return [row.timestamp, 'Topic: ' + excerpt(clean(userText(row)), 220, words), 'Prior answer: ' + answer].join('\n')
+}
+
+type Memory = { snippet: string; score: number }
+
+// A relevant decision may be several turns back in an otherwise unrelated
+// chat. Rank across chats before spending the limited context on excerpts.
+export function previousWork(groups: Memory[][], words: string[], budget: number) {
+  if (budget < 180) return ''
+  const ranked = [...groups.map(group => group[0]), ...groups.map(group => group[1])]
+    .filter((item): item is Memory => Boolean(item))
+    .sort((a, b) => b.score - a.score)
+  const seen = new Set<string>()
+  const selected = []
+  let remaining = budget
+  for (const { snippet, score } of ranked) {
+    if (remaining < 180 || (ranked[0].score > 0 && !score)) break
+    const body = snippet.slice(snippet.indexOf('\n') + 1)
+    if (seen.has(body)) continue
+    seen.add(body)
+    selected.push(excerpt(snippet, remaining, words))
+    remaining -= selected.at(-1)!.length + 2
+  }
+  return selected.join('\n\n')
 }
 
 function recentWork(index: IDBIndex, thread: string, agent: string, words: string[]) {
   const range = IDBKeyRange.bound([thread, agent], [thread, agent, []])
-  return new Promise<string[]>((resolve, reject) => {
+  return new Promise<Memory[]>((resolve, reject) => {
     const cursor = index.openCursor(range, 'prev')
     let inspected = 0
-    const samples: { snippet: string; score: number }[] = []
+    const samples: Memory[] = []
     cursor.onerror = () => reject(cursor.error)
     cursor.onsuccess = () => {
       const row = cursor.result
       if (row) {
-        const snippet = recallSnippet(row.value)
+        const snippet = recallSnippet(row.value, words)
         if (snippet) {
-          const text = snippet.toLowerCase()
+          const text = snippet.slice(snippet.indexOf('\n') + 1).replace(/^(?:Topic|Prior answer): /gm, '').toLowerCase()
           samples.push({ snippet, score: words.filter(w => text.includes(w)).length })
         }
         if (++inspected < 8 && (words.length || samples.length < 2)) return row.continue()
       }
       const [latest, ...older] = samples
       const relevant = older.sort((a, b) => b.score - a.score)[0]
-      resolve([latest?.snippet, relevant?.snippet].filter(Boolean))
+      resolve([latest, relevant].filter((item): item is Memory => Boolean(item)))
     }
   })
 }
@@ -167,12 +192,8 @@ export async function takeRecall(turn: string | undefined, agent: string) {
     })
     const entries = await Promise.race([timeout, Promise.all(lookup.threads.map(id => recentWork(index, id, agent, lookup.words)))])
     if (!entries) return current
-    // Give each selected chat a share before filling remaining space with
-    // earlier answers. Preserve the most recent result first.
-    const primary = entries.map(rows => rows[0]).filter(Boolean)
-    const share = Math.floor(3150 / Math.max(1, primary.length))
-    const previous = [...primary.map(text => text.slice(0, share)), ...entries.map(rows => rows[1]).filter(Boolean)]
-      .join('\n\n').slice(0, 3200) || undefined
-    return current && previous ? (current + '\n\nOther conversations:\n' + previous).slice(0, 3200) : current || previous
+    const separator = current ? '\n\nOther conversations:\n' : ''
+    const previous = previousWork(entries, lookup.words, 3200 - (current?.length ?? 0) - separator.length)
+    return previous ? (current || '') + separator + previous : current
   } catch { return current } finally { clearTimeout(timer) }
 }

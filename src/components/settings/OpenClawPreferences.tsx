@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useState } from 'react'
 import { channelDisplayName } from '../monitor/channelHistoryPresentation'
 import { apiErrorMessage, apiRequest } from '../../api/client'
@@ -17,6 +18,7 @@ export function OpenClawPreferences({ channels = false }: { channels?: boolean }
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const load = async (save = false) => {
     if (busy) return
     setBusy(true)
@@ -145,7 +147,7 @@ export function OpenClawPreferences({ channels = false }: { channels?: boolean }
         {count > 0 && <button type="button" disabled={busy} onClick={() => { setChanges({}); setNotice('') }}>Discard</button>}
         <button type="button" disabled={busy || !!count} title={count ? 'Discard edits before reloading' : undefined} onClick={() => void load()}>Reload</button>
       </div>
-      <div role="status" aria-live="polite">{busy ? 'Connecting to Gateway…' : notice}</div>
+      <div role="status" data-notice-phase={noticePhase} aria-live="polite">{busy ? 'Connecting to Gateway…' : notice}</div>
     </form>
   </details>
 }

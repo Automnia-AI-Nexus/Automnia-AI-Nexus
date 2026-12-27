@@ -245,7 +245,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
   const character = profile && characterLabel(profile.personaId)
   const showCharacter = character && character.toLowerCase() !== name.trim().toLowerCase()
   const notice = error || status || (!desktop ? 'Open the updated desktop app.' :
-    !profile ? 'Set up your Nuance key in Settings → Nuance.' :
+    !profile ? 'Set up your Nuance key in Agent settings → Nuance.' :
     missingWorker && idle ? 'Agent unavailable. Choose another mode.' : '')
 
   const submitLabel = idle ? draft.trim() ? 'Call & send' : 'Start call' : phase === 'connecting' ? 'Connecting…' : 'Send'
@@ -283,7 +283,7 @@ export function NuancePanel({ id, name, profile, error, video, close, settings }
             : (devices.microphone ? MicrophoneIcon : MicrophoneSlashIcon)
           return <button type="button" key={device} aria-label={device === 'camera' ? 'Camera' : 'Microphone'}
             aria-pressed={devices[device]} disabled={switching || !profile?.[device]}
-            title={profile?.[device] ? (devices[device] ? 'Turn off ' : 'Turn on ') + device : 'Allow ' + device + ' in Settings → Nuance first'}
+            title={profile?.[device] ? (devices[device] ? 'Turn off ' : 'Turn on ') + device : 'Allow ' + device + ' in Agent settings → Nuance first'}
             onClick={() => void toggle(device)}><Icon size={17} aria-hidden /></button>
         })}
       </>}

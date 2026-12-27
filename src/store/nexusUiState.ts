@@ -2,7 +2,7 @@ import type { OpenClawAgent } from '../types/nexus'
 
 export type AppTab = 'chat' | 'agents' | 'calendar' | 'monitor' | 'plugins' | 'settings'
 
-export type AgentEditorTab = 'profile' | 'model' | 'heartbeat' | 'policy' | 'workspace' | 'skills' | 'files'
+export type AgentEditorTab = 'profile' | 'model' | 'heartbeat' | 'nuance' | 'policy' | 'workspace' | 'skills' | 'files'
 
 export interface NexusUiState {
   tab: AppTab

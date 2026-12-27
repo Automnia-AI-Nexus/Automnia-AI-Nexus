@@ -1806,7 +1806,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
           await window.automniaDesktop!.nuance!.save(result.agentId, nuance)
           updateProfile(result.agentId)
         } catch (error) {
-          result.warnings.push('Open Settings → Nuance to finish setup. ' + liveError(error))
+          result.warnings.push('Open Agent settings → Nuance to finish setup. ' + liveError(error))
         } finally { setNuance(blankSetup()) }
       }
       let avatarWarning = ''

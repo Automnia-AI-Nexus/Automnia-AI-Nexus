@@ -5,8 +5,8 @@ import { apiUrl } from '../../utils/apiUrl'
 import { Dialog } from '../ui/Dialog'
 import { artifactName, artifactReference, type ArtifactReference } from './artifactReference'
 import { HighlightedCode } from './HighlightedCode'
-import { ArtifactAgentContext } from './artifactContext'
-import { MediaStage } from './MediaPreview'
+import { ArtifactAgentContext, AuthoredMessage } from './artifactContext'
+import { MediaButton, MediaStage } from './MediaPreview'
 import { mediaKind } from '../../utils/chatMedia'
 import type { AgentResponse } from '../../types/nexus'
 import { CopyChatImage } from './CopyChatImage'
@@ -135,6 +135,13 @@ export function ArtifactLink({ path, children, agentId: explicitAgentId }: { pat
 
 export function InlineArtifactImage({ path, alt, linked = false }: { path: string; alt: string; linked?: boolean }) {
   const agentId = useContext(ArtifactAgentContext)
+  // Draft previews and sent prompts must not fetch pasted image URLs.
+  if (useContext(AuthoredMessage)) {
+    if (linked) return null
+    return /^https:\/\//i.test(path)
+      ? <MediaButton source={path} name={alt || path} kind="image">{alt || 'Preview image'}</MediaButton>
+      : <>{alt || path}</>
+  }
   return <ArtifactImage key={JSON.stringify([agentId, path])} agentId={agentId} path={path} alt={alt} linked={linked} />
 }
 

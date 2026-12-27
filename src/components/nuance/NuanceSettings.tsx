@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useState } from 'react'
 import { blankSetup, characterLabel, liveError, updateProfile, useLiveProfile, type LiveSetup } from './profile'
 import './nuance.css'
@@ -68,6 +69,7 @@ export function NuanceSettings({ id, className }: { id: string; className: strin
   const live = useLiveProfile(id, className)
   const [draft, setDraft] = useState<LiveSetup>()
   const [message, setMessage] = useState('')
+  const noticePhase = useNoticeExpiry(message, () => setMessage(''))
   const [busy, setBusy] = useState(false)
   const desktop = window.automniaDesktop?.nuance
   if (desktop && live.profile === undefined && !live.error) return <small role="status">Loading Nuance settings…</small>
@@ -94,6 +96,6 @@ export function NuanceSettings({ id, className }: { id: string; className: strin
       <button type="button" disabled={busy || !value.personaId} onClick={() => void commit(false)}>{busy ? 'Updating…' : 'Save Nuance settings'}</button>
       {(live.profile || live.error) && <button type="button" disabled={busy} onClick={() => void commit(true)}>Remove local key</button>}
     </div>}
-    <small role="status">{message || live.error}</small>
+    <small data-notice-phase={noticePhase} role="status">{message || live.error}</small>
   </section>
 }

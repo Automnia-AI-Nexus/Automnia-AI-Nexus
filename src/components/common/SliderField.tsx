@@ -21,7 +21,8 @@ export function SliderField({ label, value, min = 0, max = 100, step = 1, onChan
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-700"
+        className="dy-colored-range"
+        style={{ '--dy-range-value': ((value - min) / (max - min || 1)) * 100 + '%' } as React.CSSProperties}
       />
     </label>
   )

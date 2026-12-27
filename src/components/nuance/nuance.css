@@ -11,7 +11,7 @@
   .nuance-character { grid-template-columns: minmax(0,1fr); }
 }
 @layer workspace-finish {
-  .dui-settings-panel .nuance-settings {
+  [data-editor-panel=nuance] .nuance-settings {
     border-radius: 14px !important;
     padding: 1rem !important;
     & .nuance-fields label { color: var(--text-primary) !important; }

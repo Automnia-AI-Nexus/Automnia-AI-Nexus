@@ -1,3 +1,6 @@
+import { ControlGlyph } from '../ui/ControlGlyph'
+import { pluginMarks, monochromeMarks, pluginMarkId } from './pluginMarks'
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { Dialog } from '../ui/Dialog'
 import '../../styles/automnia-theme/166-plugin-professional-layout.css'
 import './plugins-compact.css'
@@ -148,20 +151,8 @@ function compactList(values: string[], fallback: string) {
   return values.length > 3 ? `${visible} +${values.length - 3}` : visible
 }
 
-function pluginInitials(plugin: PluginEntry) {
-  const source = plugin.name || plugin.id
-  const letters = source
-    .replace(/^@openclaw\//, '')
-    .split(/[\s._/-]+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
-  return letters || plugin.id.slice(0, 2).toUpperCase()
-}
-
 const PLUGIN_LOGO_ASSETS: Record<string, string> = {
+  ...pluginMarks,
   alibaba: '/icons/plugins/alibaba.png',
   anthropic: '/icons/plugins/anthropic.png',
   browser: '/icons/plugins/browser.png',
@@ -209,6 +200,7 @@ const PLUGIN_LOGO_ASSETS: Record<string, string> = {
 }
 
 const DARK_PLUGIN_LOGO_IDS = new Set([
+  ...monochromeMarks,
   'anthropic',
   'codex',
   'codex-supervisor',
@@ -231,21 +223,21 @@ const DARK_PLUGIN_LOGO_IDS = new Set([
   'xai',
 ])
 
-function pluginLogoSrc(plugin: PluginEntry) {
-  const localLogo = PLUGIN_LOGO_ASSETS[plugin.id]
-  if (localLogo) return localLogo
-
-  const providerLogo = plugin.providers.map((provider) => providerLogoSrc(provider)).find(Boolean)
-  if (providerLogo) return providerLogo
-
-  const runtimeIcon = plugin.icon?.trim()
-  return runtimeIcon && /^(?:https?:\/\/|\/)/.test(runtimeIcon) ? runtimeIcon : ''
-}
-
-function pluginLogoTone(plugin: PluginEntry) {
-  if (DARK_PLUGIN_LOGO_IDS.has(plugin.id)) return 'light'
-  if (!PLUGIN_LOGO_ASSETS[plugin.id] && /^https:\/\/cdn\.simpleicons\.org\//i.test(plugin.icon || '')) return 'light'
-  return 'brand'
+function PluginLogo({ plugin }: { plugin: PluginEntry }) {
+  const [failed, setFailed] = useState('')
+  const id = [plugin.id, ...plugin.providers, plugin.name].map(pluginMarkId)
+    .find(key => Object.hasOwn(PLUGIN_LOGO_ASSETS, key))
+  const local = id ? PLUGIN_LOGO_ASSETS[id] : plugin.providers.map(providerLogoSrc).find(Boolean)
+  const icon = plugin.icon?.trim() || ''
+  const source = local || (/^(?:https?:\/\/|\/(?!\/))/.test(icon) ? icon : '')
+  const show = !!source && source !== failed
+  const mono = id ? DARK_PLUGIN_LOGO_IDS.has(id) : /^https:\/\/cdn\.simpleicons\.org\//i.test(source)
+  const fallback = plugin.id === 'senseaudio' ? 'Waveform' : plugin.id === 'rerank' ? 'Ranking'
+    : plugin.channels.length ? 'ChatCircle' : plugin.providers.length ? 'Cpu' : 'PlugsConnected'
+  return <div className="dy-plugin-card-icon" data-plugin-id={plugin.id} data-has-logo={show} data-logo-tone={mono ? 'light' : 'brand'}>
+    {show ? <img src={source} alt="" className="dy-plugin-card-logo" loading="lazy" onError={() => setFailed(source)}/>
+      : <ControlGlyph name={fallback} size={19}/>}
+  </div>
 }
 
 function pluginsWithToggle(plugins: PluginEntry[], pluginId: string, enabled: boolean) {
@@ -395,17 +387,17 @@ function PluginRow({
   onUninstall: (plugin: PluginEntry) => void
 }) {
   const primaryGuidance = plugin.guidance[0] || (plugin.enabled ? 'Ready after gateway refresh.' : 'Disabled.')
-  const showGuidance = primaryGuidance !== GENERIC_PLUGIN_READY_GUIDANCE
   const busy = Boolean(busyAction || mutationLocked)
   const capabilities = pluginCapabilities(plugin)
   const installable = Boolean(capabilities.install && plugin.installSpec)
+  const showGuidance = primaryGuidance !== GENERIC_PLUGIN_READY_GUIDANCE
+    && !(installable && /^Install (?:official )?(?:provider |channel |plugin )?(?:npm:|clawhub:)/i.test(primaryGuidance))
   const canToggle = capabilities.toggle
   const canConfigure = capabilities.configure
   const toggleLabel = installable ? 'Install' : plugin.enabled ? 'Stop' : 'Start'
   const toggleBusyLabel = installable ? 'Installing' : plugin.enabled ? 'Stopping' : 'Starting'
   const statusState = pluginPageState(plugin)
-  const logoSrc = pluginLogoSrc(plugin)
-  const surfaceValues = [...plugin.commands, ...plugin.providers, ...plugin.channels]
+  const surfaceValues = [...new Set([...plugin.commands, ...plugin.providers, ...plugin.channels])]
   const runtimeLabel = plugin.runtimeLoaded ? 'Loaded' : plugin.enabled ? 'Awaiting sync' : 'Standby'
   const signalTone = plugin.needsSetup ? 'attention' : plugin.enabled ? 'healthy' : 'idle'
   const canConfigureTelegram = plugin.id === 'telegram'
@@ -419,13 +411,7 @@ function PluginRow({
       data-plugin-category={plugin.category}
     >
       <div className="dy-plugin-card-main">
-        <div className="dy-plugin-card-icon" data-plugin-id={plugin.id} data-has-logo={logoSrc ? 'true' : 'false'} data-logo-tone={pluginLogoTone(plugin)}>
-          {logoSrc ? (
-            <img src={logoSrc} alt="" className="dy-plugin-card-logo" loading="lazy" />
-          ) : (
-            <span>{pluginInitials(plugin)}</span>
-          )}
-        </div>
+        <PluginLogo plugin={plugin}/>
         <div className="dy-plugin-card-copy">
           <div className="dy-plugin-card-heading">
             <div className="dy-plugin-card-title-line">
@@ -495,7 +481,7 @@ function PluginRow({
             <span>{plugin.category}</span>
             <span>{plugin.distribution || plugin.origin}</span>
             {plugin.catalogSource && <span>{plugin.catalogSource}</span>}
-            <code>{plugin.id}</code>
+            <span>{plugin.id}</span>
           </div>
           <div className="dy-plugin-compact-facts">
         <div className="dy-plugin-card-stat">
@@ -1355,11 +1341,10 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
         : error
           ? 'REGISTRY UNAVAILABLE'
           : 'BUNDLED REGISTRY'
-  useEffect(() => {
-    if (!notice || packageMutationsLocked || loading) return
-    const timer = window.setTimeout(() => setNotice(''), 6500)
-    return () => window.clearTimeout(timer)
-  }, [notice, packageMutationsLocked, loading])
+  const noticePhase = useNoticeExpiry(!packageMutationsLocked && !loading && (error || notice), () => {
+    setError('')
+    setNotice('')
+  }, error ? 8500 : 5500)
 
   const statusMessage = compactPluginNoticeText(error || notice)
 
@@ -1420,7 +1405,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
         )}
 
         {statusMessage && (
-          <div
+          <div data-notice-phase={noticePhase}
             className={`mt-3 rounded-md border px-3 py-2 text-[11px] ${error ? 'border-rose-400/20 bg-rose-400/[0.06] text-rose-200' : 'border-cyan-300/15 bg-cyan-300/[0.04] text-cyan-100/80'}`}
             role={error ? 'alert' : 'status'}
             aria-live={error ? 'assertive' : 'polite'}

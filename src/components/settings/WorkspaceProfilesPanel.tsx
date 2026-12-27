@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useId, useState } from 'react'
 import { Button, Dialog, Field, Input } from '../ui'
 import { applyWorkspaceProfile, captureWorkspace, readWorkspaceProfiles, saveWorkspaceProfiles, type WorkspaceProfile } from './workspaceProfiles'
@@ -9,6 +10,7 @@ export function WorkspaceProfiles({ onApply }: { onApply: () => void }) {
   const [profiles, setProfiles] = useState(readWorkspaceProfiles)
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [undo, setUndo] = useState<PreferencesBackup | null>(null)
   const [editing, setEditing] = useState<WorkspaceProfile | null>(null)
   const [editName, setEditName] = useState('')
@@ -62,6 +64,6 @@ export function WorkspaceProfiles({ onApply }: { onApply: () => void }) {
         <Button type="submit" disabled={!editName.trim()}>Save profile changes</Button>
       </form>
     </Dialog>
-    {notice && <p className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
+    {notice && <p data-notice-phase={noticePhase} className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
   </section>
 }

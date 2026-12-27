@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { NuanceWorkspace } from '../nuance/NuanceWorkspace'
 import { useAgentVoiceStore } from '../../speech/agentVoiceStore'
 import { BackgroundNotifications } from './BackgroundNotifications'
@@ -397,7 +398,6 @@ export function NexusShell() {
   }, [])
   const [pluginsFocusQuery, setPluginsFocusQuery] = useState('')
   const [settingsFocusSection, setSettingsFocusSection] = useState<SettingsSectionId>('account')
-  const [nuanceAgentId, setNuanceAgentId] = useState<string>()
   const [settingsFocusRequest, setSettingsFocusRequest] = useState(0)
   const [helperDraft, setHelperDraft] = useState('')
   const [focusCommandConsole, setFocusCommandConsole] = useState(false)
@@ -405,6 +405,7 @@ export function NexusShell() {
   const [cronClearBusy, setCronClearBusy] = useState(false)
   const [cronClearTargets, setCronClearTargets] = useState<RuntimeCronJob[]>([])
   const [cronNotice, setCronNotice] = useState<ShellNotice | null>(null)
+  const cronNoticePhase = useNoticeExpiry(!cronClearBusy && !cronClearTargets.length && cronNotice, () => setCronNotice(null))
   const pendingVoiceAgentId = useAgentVoiceStore((s) => s.pendingAgentId)
   const pendingTabRef = useRef<AppTab | null>(null)
   const tabFrameRef = useRef<number | null>(null)
@@ -440,6 +441,15 @@ export function NexusShell() {
     closeHelp()
     if (target === 'recruit') {
       setRecruitOpen(true)
+      return
+    }
+    if (target === 'settings-nuance') {
+      const state = useNexusStore.getState()
+      const live = state.agents.filter(agent => agent.className === 'Nuance Labs')
+      const agent = live.find(item => item.id === state.selectedAgentId) ?? live[0]
+      selectTab('agents')
+      if (agent) state.openEditor(agent.id, 'nuance')
+      else setRecruitOpen(true)
       return
     }
     if (target.startsWith('agent-editor')) {
@@ -485,8 +495,9 @@ export function NexusShell() {
     const navigate = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
       if (event.detail?.target === 'settings-nuance' && typeof event.detail.agentId === 'string') {
-        setNuanceAgentId(event.detail.agentId)
-        navigateFromHelp('settings-nuance')
+        closeHelp()
+        selectTab('agents')
+        useNexusStore.getState().openEditor(event.detail.agentId, 'nuance')
         return
       }
       const target = event.detail
@@ -499,7 +510,7 @@ export function NexusShell() {
     }
     window.addEventListener('automnia:navigate', navigate)
     return () => window.removeEventListener('automnia:navigate', navigate)
-  }, [navigateFromHelp])
+  }, [navigateFromHelp, closeHelp, selectTab])
   useEffect(() => () => {
     if (tabFrameRef.current != null && typeof window !== 'undefined') window.cancelAnimationFrame(tabFrameRef.current)
   }, [])
@@ -742,15 +753,7 @@ export function NexusShell() {
             {compactChatLayout && <button type="button" className="au-workspace-menu" aria-label="Open navigation"
               aria-controls="nexus-navigation" aria-expanded={compactNavigationOpen} aria-haspopup="dialog"
               onClick={() => setCompactNavigationOpen(true)}><ListIcon size={22}/></button>}
-            <h1
-              id="automnia-workspace-title"
-              className="dy-workspace-context__heading"
-              aria-label={`Automnia — ${tab === 'agents' ? 'Agent Operations' : activeTab.label}`}
-            >
-              <span className="dy-workspace-context__tab-label">
-                {tab === 'agents' ? 'Agent Operations' : activeTab.label}
-              </span>
-            </h1>
+            <h1 id="automnia-workspace-title" className="sr-only">Automnia — {activeTab.label}</h1>
           </div>
           <div className="dy-workspace-context__meta">
             <div className="dy-status-grid flex flex-wrap items-center justify-end gap-2" aria-label="Workspace status summary">
@@ -878,7 +881,7 @@ export function NexusShell() {
           </div>
           {(cronNotice || cronClearTargets.length > 0) && (
             <ActionStatusBanner
-              className="dy-workspace-context__notice relative w-full px-4 text-[11px] leading-relaxed"
+              className={'dy-workspace-context__notice relative w-full px-4 text-[11px] leading-relaxed' + (cronNoticePhase === 'leaving' ? ' au-notice-leaving' : '')}
               rounded="2xl"
               buttonRounded="none"
               actionTextClassName="text-[8px]"
@@ -963,7 +966,7 @@ export function NexusShell() {
 
           {tab === 'settings' && (
             <Suspense key="settings" fallback={<PanelLoader workspace="settings" />}>
-              <SettingsPanel nuanceAgentId={nuanceAgentId} focusSection={settingsFocusSection} focusRequest={settingsFocusRequest} />
+              <SettingsPanel focusSection={settingsFocusSection} focusRequest={settingsFocusRequest} />
             </Suspense>
           )}
 

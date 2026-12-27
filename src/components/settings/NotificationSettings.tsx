@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useState } from 'react'
 import { notificationsEnabled } from './notifications'
 import { savePreferenceEntries } from './preferenceStorage'
@@ -7,6 +8,7 @@ export function NotificationSettings() {
   const [enabled, setEnabled] = useState(notificationsEnabled)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const available = typeof Notification !== 'undefined'
   return <div className="dui-settings-field" data-setting-label="Background notifications" data-setting-hint="Completed responses failed runs attention desktop alerts">
     <span><strong>Background notifications</strong><small>Get alerts for completed responses, Nuance assignments, schedules and approval requests while Automnia is in the background.</small></span>
@@ -20,7 +22,7 @@ export function NotificationSettings() {
         }).catch(() => setNotice('Notification permission could not be requested. Check your system settings.')).finally(() => setBusy(false))
       }}>{enabled ? 'Disable notifications' : 'Enable notifications'}</Button>
       {!available && <p className="text-sm text-slate-400">Notifications are unavailable in this environment.</p>}
-      {notice && <p className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} className="mt-2 text-sm text-slate-300" role="status">{notice}</p>}
     </div>
   </div>
 }

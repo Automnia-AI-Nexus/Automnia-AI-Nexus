@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import { missionDraftFromRecord } from '../../store/missionTemplateState'
@@ -24,6 +25,7 @@ export function MissionTemplates() {
   const [name, setName] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const draft = useNexusStore((state) => state.missionDraft)
   const running = useNexusStore((state) => state.activeMission?.status === 'running' || state.missionLaunchPending)
   const save = (next: Template[]) => {
@@ -59,7 +61,7 @@ export function MissionTemplates() {
           <Button variant="quiet" size="compact" aria-label={`Remove mission template ${template.name}`} onClick={() => { if (save(templates.filter((entry) => entry.id !== template.id))) { if (selectedId === template.id) setSelectedId(''); setNotice('Template removed.') } }}>Remove</Button>
         </li>)}</ul>}
         {running && <p className="text-sm">Wait until the current mission finishes before loading another draft.</p>}
-        {notice && <p role="status" className="break-words text-sm">{notice}</p>}
+        {notice && <p data-notice-phase={noticePhase} role="status" className="break-words text-sm">{notice}</p>}
       </div>
     </Dialog>
   </>

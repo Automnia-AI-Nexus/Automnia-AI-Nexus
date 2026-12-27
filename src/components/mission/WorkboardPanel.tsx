@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useForm, useWatch } from 'react-hook-form'
@@ -59,6 +60,7 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
   const [fileClaimDrafts, setFileClaimDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [overviewOpen, setOverviewOpen] = useState(false)
   const [graphOpen, setGraphOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -187,7 +189,7 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
         <textarea aria-label="Workboard task description" {...register('description')} maxLength={4000} placeholder="Outcome, acceptance criteria, or handoff details" className="min-h-16 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white md:col-span-3" />
       </form>
 
-      {notice && <p role="status" className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} role="status" className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-200">{notice}</p>}
       {tasks.length > 0 && <div className="mb-4 grid gap-2">
         <button ref={drawerTrigger} type="button" className="rounded-lg border border-white/10 px-3 py-2 text-left text-sm font-semibold text-slate-200 sm:hidden" onClick={() => setDrawerOpen(true)}>Open task overview</button>
         {drawerOpen && <Suspense fallback={<p role="status" className="text-sm text-slate-400">Loading task overview…</p>}><WorkboardOverviewDrawer tasks={tasks} missionNames={missionNames} onClose={() => { setDrawerOpen(false); requestAnimationFrame(() => drawerTrigger.current?.focus()) }} /></Suspense>}

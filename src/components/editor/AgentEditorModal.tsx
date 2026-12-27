@@ -1,3 +1,6 @@
+import { VideoCameraIcon } from '@phosphor-icons/react/dist/csr/VideoCamera'
+import { useLiveProfile } from '../nuance/profile'
+import { NuanceSettings } from '../nuance/NuanceSettings'
 import { durationLabel as formatDuration } from '../settings/durationInput'
 import '../../styles/automnia-theme/137-agent-settings.css'
 import { AvatarFallback } from '../ui/AvatarFallback'
@@ -212,9 +215,10 @@ function clawHubSkillReference(skill: ClawHubSkillResult) {
   return owner ? `@${owner}/${skill.slug}` : skill.slug
 }
 
-const EDITOR_TABS: EditorTab[] = ['profile', 'model', 'heartbeat', 'policy', 'workspace', 'skills', 'files']
+const EDITOR_TABS: EditorTab[] = ['profile', 'model', 'nuance', 'heartbeat', 'policy', 'workspace', 'skills', 'files']
 const EDITOR_COMPACT_QUERY = '(max-width: 47.5rem)'
 const EDITOR_TAB_LABEL: Record<EditorTab,string> = {
+  nuance: 'Nuance',
   profile: 'Profile',
   model: 'Model',
   heartbeat: 'Schedule',
@@ -224,6 +228,7 @@ const EDITOR_TAB_LABEL: Record<EditorTab,string> = {
   files: 'Agent files',
 }
 const EDITOR_TAB_HELP: Record<EditorTab,string> = {
+  nuance: 'Configure the live character, voice, camera and API key for this agent.',
   profile: 'Set your agent’s identity, role, and working style.',
   model: 'Choose a model and adjust how deeply and how long your agent works.',
   heartbeat: 'Control how often your agent wakes up and how it recovers from interruptions.',
@@ -233,6 +238,7 @@ const EDITOR_TAB_HELP: Record<EditorTab,string> = {
   files: 'View and edit the agent markdown resource files.',
 }
 const EDITOR_TAB_DETAIL: Record<EditorTab,string> = {
+  nuance: 'Live calls & character',
   profile: 'Identity & working style',
   model: 'Model & reasoning',
   heartbeat: 'Wake & recovery',
@@ -242,6 +248,7 @@ const EDITOR_TAB_DETAIL: Record<EditorTab,string> = {
   files: 'Instructions & memory',
 }
 const EDITOR_TAB_ICON = {
+  nuance: VideoCameraIcon,
   profile: UserCircleIcon,
   model: BrainIcon,
   heartbeat: ClockIcon,
@@ -432,7 +439,10 @@ export function AgentEditorModal() {
   const updateAgentRuntimePolicy = useNexusStore((s)=>s.updateAgentRuntimePolicy)
   const setAgentEnabledSkills = useNexusStore((s)=>s.setAgentEnabledSkills)
   const retireAgent = useNexusStore((s)=>s.retireAgent)
-  const [tab,setTab] = useState<EditorTab>('profile')
+  const live = useLiveProfile(isOpen ? agent?.id || '' : '', agent?.className || '')
+  const tabs = live.enabled ? EDITOR_TABS : EDITOR_TABS.filter(item => item !== 'nuance')
+  const [selectedTab,setTab] = useState<EditorTab>('profile')
+  const tab = selectedTab === 'nuance' && !live.enabled ? 'profile' : selectedTab
   const [wideEditorTabs,setWideEditorTabs] = useState(() => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia(EDITOR_COMPACT_QUERY).matches)
 
   const [nameDraft,setNameDraft] = useState('')
@@ -1892,7 +1902,7 @@ export function AgentEditorModal() {
                   </div>
                 </div>
                 <div data-editor-header-actions>
-                  <span data-editor-autosave="global" data-phase={effectiveAutosavePhase} role={effectiveAutosavePhase==='error'?'alert':'status'} aria-live="polite" title={effectiveAutosaveMessage || 'Changes save automatically'}><i aria-hidden="true" /><span>{effectiveAutosaveMessage || 'Changes save automatically'}</span></span>
+                  {tab === 'nuance' ? <span className="au-nuance-hint">Save changes in the Nuance panel</span> : <span data-editor-autosave="global" data-phase={effectiveAutosavePhase} role={effectiveAutosavePhase==='error'?'alert':'status'} aria-live="polite" title={effectiveAutosaveMessage || 'Changes save automatically'}><i aria-hidden="true" /><span>{effectiveAutosaveMessage || 'Changes save automatically'}</span></span>}
                   <button type="button" data-editor-action="done" onClick={()=>void closeWithHeartbeatFlush()} title="Close agent settings after pending autosaves finish" aria-label="Close agent settings" className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 transition hover:border-white/20 hover:text-white">Done</button>
                 </div>
               </div>
@@ -1902,9 +1912,9 @@ export function AgentEditorModal() {
               <aside data-editor-navigation>
                 <p data-editor-nav-heading>Settings</p>
                 <div ref={editorTabsRef} data-editor-tabs role="tablist" aria-label="Agent settings" aria-orientation={wideEditorTabs?'vertical':'horizontal'}>
-                  {EDITOR_TABS.map((t)=>{
+                  {tabs.map((t)=>{
                     const Icon=EDITOR_TAB_ICON[t]
-                    return <button type="button" key={t} role="tab" id={`${dialogId}-tab-${t}`} aria-controls={`${dialogId}-panel`} aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={(event)=>navigateTabList(event, EDITOR_TABS, t, changeEditorTab)} data-editor-tab data-active={tab===t?'true':'false'} onClick={()=>changeEditorTab(t)} title={EDITOR_TAB_HELP[t]} aria-label={EDITOR_TAB_LABEL[t]}>
+                    return <button type="button" key={t} role="tab" id={`${dialogId}-tab-${t}`} aria-controls={`${dialogId}-panel`} aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={(event)=>navigateTabList(event, tabs, t, changeEditorTab)} data-editor-tab data-active={tab===t?'true':'false'} onClick={()=>changeEditorTab(t)} title={EDITOR_TAB_HELP[t]} aria-label={EDITOR_TAB_LABEL[t]}>
                       <Icon size={19} weight={tab===t?'fill':'regular'} aria-hidden="true" />
                       <span data-editor-tab-copy><strong>{EDITOR_TAB_LABEL[t]}</strong><small>{EDITOR_TAB_DETAIL[t]}</small></span>
                     </button>
@@ -1919,6 +1929,9 @@ export function AgentEditorModal() {
                   <h3>{EDITOR_TAB_LABEL[tab]}</h3>
                   <p>{EDITOR_TAB_HELP[tab]}</p>
                 </div>
+                {tab==='nuance' && <div data-editor-panel="nuance">
+                  <NuanceSettings key={agent.id} id={agent.id} className={agent.className} />
+                </div>}
                 {/* PROFILE */}
                 {tab==='profile'&&(
                   <div data-editor-panel="profile" className="space-y-4">
@@ -2349,7 +2362,7 @@ export function AgentEditorModal() {
                       {!sharedSkillsLoading&&!installedSkills.length&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">No installed skills found. Install one from ClawHub first.</p>}
                       {!sharedSkillsLoading&&installedSkills.length>0&&!vs.length&&<p className="rounded-lg border border-dashed border-white/[0.05] py-4 text-center text-[11px] text-slate-600">No installed skills match this filter.</p>}
                       {vs.map((s)=>{const on=enabledSkillIds.has(s.id);return(
-                        <label key={s.id} className="flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 cursor-pointer hover:bg-white/[0.04] transition">
+                        <label data-installed-skill="" data-enabled={on} key={s.id} className="flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 cursor-pointer hover:bg-white/[0.04] transition">
                           <input type="checkbox" checked={on} onChange={(e)=>ToggleInstalledSkill(s,e.target.checked)} className="mt-0.5 rounded accent-cyan-500"/>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2357,7 +2370,7 @@ export function AgentEditorModal() {
                               <span className="rounded-full border border-white/[0.06] bg-white/[0.03] px-2 py-0.5 text-[8px] font-semibold uppercase tracking-[0.10em] text-slate-500">{sourceLabel(s.source)}</span>
                             </div>
                             <p className="mt-0.5 text-[9px] leading-snug text-slate-500">{compactText(s.description,160)}</p>
-                            {s.path&&<p className="mt-0.5 truncate font-mono text-[8px] text-slate-700">{s.path}</p>}
+                            {s.path&&<p data-skill-path="" title={s.path}>{s.path.split(/[\\/]/).slice(-2).join('/')}</p>}
                           </div>
                         </label>
                       )})}

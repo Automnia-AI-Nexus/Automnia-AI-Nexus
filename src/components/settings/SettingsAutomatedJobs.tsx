@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { CronDeleteButton } from '../monitor/CronDeleteButton'
 import { useMemo, useState } from 'react'
 import { runRuntimeDoctorRepair, updateCronShift, useRuntimeCronJobs, type RuntimeCronJob } from '../../hooks/useRuntimeStatus'
@@ -49,6 +50,7 @@ export function SettingsAutomatedJobs() {
   const [saving, setSaving] = useState(false)
   const [repairing, setRepairing] = useState(false)
   const [repairNotice, setRepairNotice] = useState('')
+  const repairPhase = useNoticeExpiry(repairNotice, () => setRepairNotice(''))
   const missingAccount = jobs.some(job => job.systemOwned && /memory dreaming promotion/i.test(job.name)
     && /no recorded inference account/i.test(job.lastError || ''))
   async function repairOwnership() {
@@ -71,7 +73,7 @@ export function SettingsAutomatedJobs() {
           {repairing ? 'Repairing…' : 'Run Doctor repair'}
         </button>
       </div>}
-      {repairNotice && <p role="status">{repairNotice}</p>}
+      {repairNotice && <p data-notice-phase={repairPhase} role="status">{repairNotice}</p>}
       <div className="dui-settings-jobs__toolbar">
         <div>
           <strong>{error ? (jobs.length ? 'Last known scheduler snapshot' : 'Scheduler unavailable') : `${jobs.length} scheduled job${jobs.length === 1 ? '' : 's'}`}</strong>

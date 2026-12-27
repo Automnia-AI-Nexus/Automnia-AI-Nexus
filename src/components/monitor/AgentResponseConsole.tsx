@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { runtimeDisplayText } from '../../utils/runtimeDisplayText'
@@ -43,6 +44,8 @@ import { createPortal } from 'react-dom'
 import { useFilter } from '@react-aria/i18n'
 import { Dialog, useDialogFocus } from '../ui/Dialog'
 import { filterConversationHistory, type HistoryFilter, indexResponseActivity, selectResponseHistory, selectTargetAgentRuns } from '../../store/responseHistoryIndex'
+import { ComposerFormatting, FormattedPrompt } from './ComposerFormatting'
+import { applyFormat, type Format } from './chatFormatting'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
 import { DraftMedia } from './MediaPreview'
@@ -915,7 +918,7 @@ const UserPromptMessage = memo(function UserPromptMessage({
                 {job.source === 'Teamwork' ? <UsersThreeIcon size={14} /> : <ClockIcon size={13} />}
                 <span>{job.source}{job.round ? ' · Round ' + job.round : job.name && job.name !== prompt ? ' · ' + job.name : ''}</span>
               </div>}
-              <div className="dy-chat-user-text">{prompt}</div>
+              <div className="dy-chat-user-text"><FormattedPrompt text={prompt}/></div>
               {files.length > 0 && <div className="dy-chat-user-attachments" aria-label="Attached files">
                 {files.map(file => <SentAttachment key={file.id} file={file}/>)}
               </div>}
@@ -1353,11 +1356,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const { active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, choice: savedChoice } = chatHistory
   const [historyDialog, setHistoryDialog] = useState<HistoryDialog>()
   const [historyNotice, setHistoryNotice] = useState<{ text: string; undoId?: string }>()
-  useEffect(() => {
-    if (!historyNotice) return
-    const timer = window.setTimeout(() => setHistoryNotice(undefined), 5500)
-    return () => window.clearTimeout(timer)
-  }, [historyNotice])
+  const historyPhase = useNoticeExpiry(historyNotice, () => setHistoryNotice(undefined))
   const [teamSelection, setTeamSelection] = useState<{ key: string; choice: TeamChoice | null }>()
   const teamChoice = armedTargets.length < 2 ? null : teamSelection?.key === teamKey ? teamSelection.choice : savedChoice ?? null
   const resendEditedPrompt = useCallback((editedPrompt: string, targetIds: string[]) => {
@@ -1479,6 +1478,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     if (!value.trim()) flushDraftWrite()
     else if (draftWriteTimer.current === undefined) draftWriteTimer.current = window.setTimeout(flushDraftWrite, 160)
   }, [draftStorageKey, flushDraftWrite])
+  function formatMessage(action: Format) {
+    if (!textareaRef.current) return
+    promptHistoryRef.current = null
+    pendingPromptCaret.current = null
+    applyFormat(textareaRef.current, action, setPrompt)
+  }
   useEffect(() => {
     promptHistoryRef.current = null
     pendingPromptCaret.current = null
@@ -3528,7 +3533,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       )}
 
       <div className="au-chat-reading">
-          {historyNotice && <div className="au-history-notice" role="status">
+          {historyNotice && <div data-notice-phase={historyPhase} className="au-history-notice" role="status">
             <span>{historyNotice.text}</span>
             {historyNotice.undoId && <Button size="compact" variant="quiet" onClick={() => {
               const row = chatHistory.threads.find(t => t.id === historyNotice.undoId)
@@ -3600,7 +3605,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           <div className="dy-history-empty"><p>No retained messages match this search.</p>
             <Button variant="quiet" size="compact" onClick={() => { setResponseQuery(''); setHistoryFilter('all'); historySearchInputRef.current?.focus() }}>Reset filters</Button>
           </div>}
-        {chatHistory.loading && !visibleDisplayedResponses.length && <div className="au-history-notice" role="status">Loading conversation…</div>}
+        {chatHistory.loading && !visibleDisplayedResponses.length && <div data-notice-phase={historyPhase} className="au-history-notice" role="status">Loading conversation…</div>}
         {!chatHistory.loading && visibleDisplayedResponses.length === 0 && historyFilter === 'all' && !responseQuery.trim() && !historySearchPending && (
           <div className="dy-command-idle-hint" aria-label="Command console is standing by">
             <img className="dy-command-idle-hint__brand" src={AUTOMNIA_RUNTIME_MARK_SRC} alt="" aria-hidden="true" />
@@ -3742,6 +3747,15 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 // Enter can commit an input-method composition; it must not
                 // submit the message while the user is still choosing text.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+                  const key = e.key.toLowerCase()
+                  if (key === 'b' || key === 'i' || key === 'e') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if (!e.repeat) formatMessage(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'code')
+                    return
+                  }
+                }
                 if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.ctrlKey && !e.metaKey && !e.shiftKey && promptHistory.length) {
                   const historyNavigationActive = promptHistoryRef.current !== null
                   const textarea = e.currentTarget
@@ -3771,6 +3785,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
             <div className="dy-command-composer__tools">
               <IconButton className="dy-command-add-files" aria-label="Add files" size="compact" variant="quiet" disabled={isUploading} onClick={openAttachmentPicker} icon={<PlusIcon className="dy-phosphor" size={15} weight="bold" />} />
               <ProjectFolderControl key={JSON.stringify(selectedAgentIds.length ? selectedAgentIds : [partyTargetIds])} compact chatAccess targetAgentIds={selectedAgentIds} targetScopeLabel="Chat targets" partyAgentIds={partyTargetIds} />
+              <ComposerFormatting key={draftStorageKey} field={textareaRef} onFormat={formatMessage}/>
               <input
                 ref={fileInputRef}
                 type="file"

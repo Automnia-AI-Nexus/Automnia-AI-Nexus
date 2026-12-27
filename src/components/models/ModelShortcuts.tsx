@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useEffect, useState } from 'react'
 import { Button, Select } from '../ui'
 import { MODEL_PREFERENCES_EVENT, MODEL_PREFERENCES_KEY, readModelPreferences, updateModelPreferences } from './modelPreferences'
@@ -6,6 +7,7 @@ import type { ModelPickerModel } from './ModelPicker'
 export function ModelShortcuts({ models, selected, disabled, onSelect }: { models: readonly ModelPickerModel[]; selected: string; disabled: boolean; onSelect: (id: string) => void }) {
   const [preferences, setPreferences] = useState(readModelPreferences)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   useEffect(() => {
     const refresh = () => setPreferences(readModelPreferences())
     const storage = (event: StorageEvent) => { if (!event.key || event.key === MODEL_PREFERENCES_KEY) refresh() }
@@ -33,6 +35,6 @@ export function ModelShortcuts({ models, selected, disabled, onSelect }: { model
       const saved = updateModelPreferences((current) => ({ ...current, favorites: favorite ? current.favorites.filter((id) => id !== selected) : [...current.favorites, selected] }))
       setNotice(saved ? favorite ? 'Favorite removed.' : 'Model favorited.' : 'Could not save this preference. Check available local storage.')
     }}>{favorite ? '★ Favorited' : '☆ Favorite'}</Button>}
-    {notice && <span role="status" className="w-full">{notice}</span>}
+    {notice && <span data-notice-phase={noticePhase} role="status" className="w-full">{notice}</span>}
   </div>
 }

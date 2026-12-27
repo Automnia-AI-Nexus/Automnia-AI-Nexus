@@ -1,5 +1,4 @@
-import { NuanceSettings } from '../nuance/NuanceSettings'
-import { VideoCameraIcon } from '@phosphor-icons/react/dist/csr/VideoCamera'
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useLiveProfile } from '../nuance/profile'
 import '../../styles/automnia-theme/165-settings-graphite.css'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
@@ -21,7 +20,7 @@ import { PreferencePages, PreferencePage } from './PreferencePages'
 import { SettingsSearchMatches } from './SettingsSearchMatches'
 import { useRememberedState } from '../../hooks/useRememberedState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useLicense } from '../../context/useLicense'
 import { useAuth } from '../../context/useAuth'
 import {
@@ -114,7 +113,7 @@ import {
 } from './telegramSettings'
 
 type NoticeTone = 'neutral' | 'success' | 'warning' | 'error'
-export type SettingsSectionId = 'account' | 'appearance' | 'workspace' | 'cursorAgent' | 'nuance' | 'voice' | 'agents' | 'jobs' | 'telegram' | 'updates' | 'logs' | 'data'
+export type SettingsSectionId = 'account' | 'appearance' | 'workspace' | 'cursorAgent' | 'voice' | 'agents' | 'jobs' | 'telegram' | 'updates' | 'logs' | 'data'
 type PendingConfirmation = 'reset-all' | 'reset-runtime' | 'clear-workspace' | null
 type ChannelDeliveryStatus = {
   checkedAt: string
@@ -177,7 +176,6 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'appearance', label: 'Appearance', description: 'Text size, colors and motion', keywords: 'white light dark theme color accent contrast glow motion forms scrollbar interface display font text size readability' },
   { id: 'workspace', label: 'Workspace', description: 'Layout and notifications', keywords: 'agents registry cards grid list sort filter console width drafts layout' },
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
-  { id: 'nuance', label: 'Nuance', description: 'Live calls and characters', keywords: 'nuance labs mira live conversation voice character expression instructions api key camera microphone' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
   { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'memory dreaming promotion account automated jobs cron scheduled schedule scheduler openclaw active running next run' },
@@ -227,7 +225,6 @@ function SettingsGlyph({ name }: { name: SettingsSectionId }) {
     appearance: <PaletteIcon className="dy-settings-glyph" aria-hidden="true" />,
     workspace: <SquaresFourIcon className="dy-settings-glyph" aria-hidden="true" />,
     cursorAgent: <CursorClickIcon className="dy-settings-glyph" aria-hidden="true" />,
-    nuance: <VideoCameraIcon className="dy-settings-glyph" aria-hidden="true" />,
     voice: <MicrophoneIcon className="dy-settings-glyph" aria-hidden="true" />,
     agents: <UsersThreeIcon className="dy-settings-glyph" aria-hidden="true" />,
     jobs: <ClockIcon className="dy-settings-glyph" aria-hidden="true" />,
@@ -333,7 +330,7 @@ function formatAccountTimestamp(value: string | null | undefined) {
     })
 }
 
-export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuanceAgentId }: { nuanceAgentId?: string; focusSection?: SettingsSectionId; focusRequest?: number }) {
+export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { focusSection?: SettingsSectionId; focusRequest?: number }) {
   const { license, refresh: refreshLicense, setUsagePriority, openSubscriptionCheckout, requestLicenseActivation } = useLicense()
   const { account, changePassword, setPassword, loginWithGoogle, logout, checking } = useAuth()
   const agents = useNexusStore((state) => state.agents)
@@ -351,8 +348,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
   const resetSimulation = useNexusStore((state) => state.resetSimulation)
   const setTab = useNexusStore((state) => state.setTab)
 
-  const [liveAgentId, setLiveAgentId] = useState(nuanceAgentId)
-  const [activeSection, setActiveSection] = useRememberedState<SettingsSectionId>('settings-section', focusSection)
+  const [rememberedSection, setActiveSection] = useRememberedState<SettingsSectionId>('settings-section', focusSection)
+  const activeSection = SETTINGS_SECTIONS.some(item => item.id === rememberedSection) ? rememberedSection : 'account'
   const [searchQuery, setSearchQuery] = useRememberedState('settings-search', '')
   const [uiSettings, setUiSettings] = useState<AutomniaUiSettings>(() => readUiSettings())
   const [speechSettings, setSpeechSettings] = useState<SpeechSettings>(() => readSpeechSettings())
@@ -366,11 +363,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
   const [agentSearch, setAgentSearch] = useState('')
   const [pendingConfirmation, setPendingConfirmation] = useState<PendingConfirmation>(null)
   const [notice, setNotice] = useState<{ tone: NoticeTone; text: string }>({ tone: 'neutral', text: '' })
-  useEffect(() => {
-    if (!notice.text || notice.tone === 'warning' || notice.tone === 'error' || notice.text.endsWith('…')) return
-    const timer = window.setTimeout(() => setNotice({ tone: 'neutral', text: '' }), 5000)
-    return () => window.clearTimeout(timer)
-  }, [notice])
+  const noticePhase = useNoticeExpiry(notice.text && !notice.text.endsWith('…') && notice,
+    () => setNotice({ tone: 'neutral', text: '' }), notice.tone === 'error' ? 8500 : 5500)
   const [accountRefreshBusy, setAccountRefreshBusy] = useState(false)
   const [accountRefreshError, setAccountRefreshError] = useState('')
   const [checkoutBusy, setCheckoutBusy] = useState(false)
@@ -413,11 +407,10 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
   const [appliedFocusRequest, setAppliedFocusRequest] = useRememberedState('settings-focus-request', -1)
   useEffect(() => {
     if (appliedFocusRequest === focusRequest) return
-    if (focusSection === 'nuance') setLiveAgentId(nuanceAgentId)
     setActiveSection(focusSection)
     setSearchQuery('')
     setAppliedFocusRequest(focusRequest)
-  }, [focusSection, focusRequest, nuanceAgentId, appliedFocusRequest, setAppliedFocusRequest, setActiveSection, setSearchQuery])
+  }, [focusSection, focusRequest, appliedFocusRequest, setAppliedFocusRequest, setActiveSection, setSearchQuery])
 
   const partyTargetIds = useMemo(() => activePartyIds.filter((id) => agents.some((agent) => agent.id === id)), [activePartyIds, agents])
   const selectedTargetIds = useMemo(() => selectedAgentIds.filter((id) => agents.some((agent) => agent.id === id)), [agents, selectedAgentIds])
@@ -954,7 +947,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
           {cursorAgentSettings.nuanceMode !== 'chat' && cursorAgentSettings.nuanceMode && <ToggleField label="Orchestration mode"
             hint="Use Team for assignments and schedules. Nuance can see team activity and workspace paths. Full Access runs actions automatically, otherwise review each request."
             checked={!!cursorAgentSettings.orchestrate} onChange={orchestrate => updateCursorAgentSettings({ orchestrate })} />}
-        </> : <p>{pointerLive.error || 'Open Settings → Nuance to set up live replies.'}</p>)}
+        </> : <p>{pointerLive.error || 'Open Agent settings → Nuance to set up live replies.'}</p>)}
         <ToggleField
           label="Enable cursor agent"
           hint="Automnia must remain running in the tray. The pointer mark appears while the main window is hidden."
@@ -1023,7 +1016,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
           <SettingsCard title="Recording" description="Choose when dictation stops and how long it can record.">
             <ToggleField label="Stop after a pause" hint="Automatically transcribes when speech ends; turn off for manual stop only." checked={speechSettings.autoStop} onChange={(value) => updateSpeechSettings({ autoStop: value }, 'Automatic pause detection')} />
             <Field label={`Pause sensitivity · ${durationClock(speechSettings.pauseDurationMs)}`} hint="Longer values are better when you pause while thinking.">
-              <input type="range" min={600} max={3000} step={50} value={speechSettings.pauseDurationMs} disabled={!speechSettings.autoStop} onChange={(event) => updateSpeechSettings({ pauseDurationMs: Number(event.target.value) }, 'Pause sensitivity')} />
+              <input type="range" className="dy-colored-range"
+                style={{ '--dy-range-value': (speechSettings.pauseDurationMs - 600) / 24 + '%' } as CSSProperties}
+                min={600} max={3000} step={50} value={speechSettings.pauseDurationMs} disabled={!speechSettings.autoStop} onChange={(event) => updateSpeechSettings({ pauseDurationMs: Number(event.target.value) }, 'Pause sensitivity')} />
             </Field>
             <Field label="Maximum recording" hint="Recording stops automatically after this amount of time.">
               <select value={speechSettings.maxRecordingSeconds} onChange={(event) => updateSpeechSettings({ maxRecordingSeconds: Number(event.target.value) }, 'Maximum recording length')}>
@@ -1796,23 +1791,6 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
     if (section === 'workspace') return renderWorkspace()
     if (section === 'cursorAgent') return renderCursorAgent()
     if (section === 'voice') return renderVoice()
-    if (section === 'nuance') {
-      const choices = agents.filter(a => a.className === 'Nuance Labs' || a.id === nuanceAgentId)
-      const liveAgent = choices.find(a => a.id === liveAgentId) ?? choices[0]
-      return <div className="dui-settings-section" id="settings-section-nuance" role="tabpanel">
-        <SectionHeader section="nuance" />
-        {liveAgent ? <>
-          {choices.length > 1 && <Field label="Live agent">
-            <select value={liveAgent.id} onChange={e => setLiveAgentId(e.target.value)}>
-              {choices.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </Field>}
-          <NuanceSettings key={liveAgent.id} id={liveAgent.id} className={liveAgent.className} />
-        </> : <SettingsCard title="Live conversation" description="Recruit Mira from Nuance Labs to configure your character, API key and call permissions.">
-          <button type="button" onClick={() => setTab('agents')}>View agents</button>
-        </SettingsCard>}
-      </div>
-    }
     if (section === 'agents') return renderAgents()
     if (section === 'jobs') return (
       <div className="dui-settings-section" id="settings-section-jobs" role="tabpanel">
@@ -1872,7 +1850,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0, nuan
         <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
       </header>
 
-      {notice.text && <div className="dui-settings-status" data-tone={notice.tone} role="status" aria-live="polite"><i aria-hidden="true" /><span>{notice.text}</span></div>}
+      {notice.text && <div className="dui-settings-status" data-notice-phase={noticePhase} data-tone={notice.tone} role="status" aria-live="polite"><i aria-hidden="true" /><span>{notice.text}</span></div>}
 
       <Dialog open={pendingConfirmation !== null} role="alertdialog" onClose={() => setPendingConfirmation(null)} title={pendingConfirmation ? confirmationCopy[pendingConfirmation].title : ''} description={pendingConfirmation ? confirmationCopy[pendingConfirmation].text : ''} footer={<>
         <Button variant="secondary" onClick={() => setPendingConfirmation(null)}>Cancel</Button>

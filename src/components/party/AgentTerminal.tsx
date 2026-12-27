@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import { ArrowUUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpLeft'
@@ -94,6 +95,7 @@ export default function AgentTerminal({ agent, close, settings }: Props) {
   const [tab, switchTab] = useState<'Agent' | 'Shell' | 'Tools'>('Agent')
   const [shell, setShell] = useState(false)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [sending, setSending] = useState(false)
   const responses = useNexusStore(s => s.agentResponses)
   const busy = useNexusStore(s => s.busyAgentIds.includes(agent.id))
@@ -154,7 +156,7 @@ export default function AgentTerminal({ agent, close, settings }: Props) {
               {tab === 'Agent' && <p>{row.response}{row.streaming ? ' ▌' : ''}</p>}
             </article>)}
         </div>
-        {notice && <p role="alert">{notice}</p>}
+        {notice && <p data-notice-phase={noticePhase} role="alert">{notice}</p>}
         {tab === 'Agent' && <form onSubmit={submit}><span>›</span>
           <textarea ref={input} rows={1} aria-label={'Task for ' + agent.name} placeholder="Ask the agent…" readOnly={sending}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />

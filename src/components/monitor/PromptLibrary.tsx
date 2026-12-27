@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useId, useState } from 'react'
 import { Button } from '../ui'
 
@@ -16,6 +17,7 @@ export function PromptLibrary({ draft, onInsert }: { draft: string; onInsert: (t
   const [prompts, setPrompts] = useState(readPrompts)
   const [name, setName] = useState('')
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const nameId = useId()
   const store = (next: SavedPrompt[]) => {
     try {
@@ -38,7 +40,7 @@ export function PromptLibrary({ draft, onInsert }: { draft: string; onInsert: (t
         <Button size="compact" className="min-w-0 flex-1" onClick={() => { onInsert(prompt.text); setNotice(`Inserted ${prompt.name}.`) }}>{prompt.name}</Button>
         <Button size="compact" variant="quiet" aria-label={`Remove saved prompt ${prompt.name}`} onClick={() => { if (store(prompts.filter((entry) => entry.id !== prompt.id))) setNotice('Saved prompt removed.') }}>Remove</Button>
       </div>)}
-      {notice && <p role="status" className="break-words">{notice}</p>}
+      {notice && <p data-notice-phase={noticePhase} role="status" className="break-words">{notice}</p>}
     </div>
   </details>
 }

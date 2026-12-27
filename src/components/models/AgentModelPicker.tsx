@@ -1,3 +1,4 @@
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useFilter } from '@react-aria/i18n'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -35,6 +36,7 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
   const [providerFilter, setProviderFilter] = useState('all')
   const [preferences, setPreferences] = useState(readModelPreferences)
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [showAll, setShowAll] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -154,6 +156,6 @@ export function AgentModelPicker({ models, selectedIds, fallbackIds, loading, di
         {choosing === 'backup' && chooser}
       </div>
     </details>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p data-notice-phase={noticePhase} role="status">{notice}</p>}
   </div>
 }

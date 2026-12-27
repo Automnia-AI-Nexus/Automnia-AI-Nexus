@@ -5,7 +5,7 @@ This product includes third-party software. The applicable license files
 shipped with those packages remain controlling. This inventory is generated
 from package-lock.json and is intended to make review easier.
 
-Generated package count: 832
+Generated package count: 833
 
 @electron/get@3.1.0
   License: MIT
@@ -387,6 +387,8 @@ node_modules/@livekit/mutex@1.1.1
   License: Apache-2.0
 node_modules/@livekit/protocol@1.56.0
   License: Apache-2.0
+node_modules/@lobehub/icons-static-svg@1.107.0
+  License: MIT
 node_modules/@malept/cross-spawn-promise@2.0.0
   License: Apache-2.0
 node_modules/@malept/flatpak-bundler@0.4.0

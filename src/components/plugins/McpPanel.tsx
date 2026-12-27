@@ -1,5 +1,6 @@
+import { ControlGlyph } from '../ui/ControlGlyph'
+import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { useEffect, useRef, useState } from 'react'
-import { PlugsConnectedIcon } from '@phosphor-icons/react/dist/csr/PlugsConnected'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { Button } from '../ui'
@@ -112,6 +113,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
   const [editor, setEditor] = useState<McpServer | 'new'>()
   const [review, setReview] = useState<{ name: string; action: 'enable' | 'remove' }>()
   const [notice, setNotice] = useState('')
+  const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const generation = useRef(0)
@@ -138,9 +140,9 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
     } catch (err) { setError(pluginRequestError(err)) }
     finally { setBusy(false); onBusy(false) }
   }
-  return <div className="au-connections">
+  return <div className="au-connections au-mcp">
     <div className="au-connect-intro">
-      <PlugsConnectedIcon size={24} weight="duotone"/>
+      <ControlGlyph name="PlugsConnected" size={24}/>
       <div><h3>MCP servers</h3><p>Connect local and remote tools to eligible Automnia agents.</p></div>
       {!editor && <div className="au-connect-actions">
         <Button size="compact" variant="quiet" disabled={busy} onClick={load} aria-label="Refresh MCP servers" leadingIcon={<ArrowsClockwiseIcon size={15}/>}>Refresh</Button>
@@ -148,7 +150,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
           leadingIcon={<PlusIcon size={15}/>}>Add server</Button>
       </div>}
     </div>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" data-notice-phase={noticePhase}>{notice}</p>}
     {registry?.reloadRequired && <p role="alert">Gateway reload is off. Restart the gateway after saving changes.</p>}
     {editor ? <ServerEditor server={editor === 'new' ? undefined : editor} busy={busy} save={change} cancel={() => { setEditor(undefined); setError('') }}/> : <>
       {!registry && !error && <p role="status">Reading server settings…</p>}
@@ -169,7 +171,7 @@ export function McpPanel({ onBusy }: { onBusy: (busy: boolean) => void }) {
             <code>{definition.url || definition.command}</code>
             <p>Allowed tools · {definition.toolFilter.include.join(', ')}{definition.toolFilter.exclude && ' · Excluded ' + definition.toolFilter.exclude.join(', ')}</p>
             {enabled && definition.auth && <p>To sign in, ask the agent to connect to {name} in a private owner chat. Only authorize the intended provider. This account is shared with eligible agents.</p>}
-          </> : <p>Managed outside this editor. Settings and credentials are hidden. Use the original configuration to edit or re-enable it.</p>}
+          </> : <p>Managed externally. Edit or re-enable this server in its original configuration. Credentials stay hidden.</p>}
           {definition && (!reviewing ? <div className="au-connect-actions">
             {enabled ? <Button size="compact" variant="secondary" disabled={busy}
               onClick={() => change({ action: 'disable', name, revision })}>Disable</Button> : definition && <>
