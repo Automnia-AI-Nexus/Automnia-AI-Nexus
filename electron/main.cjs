@@ -2785,7 +2785,7 @@ function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
     }
     const retry = () => {
       if (settled) return
-      retryTimer = setTimeout(check, 250)
+      retryTimer = setTimeout(check, Date.now() - startedAt < 2000 ? 60 : 250)
       retryTimer.unref?.()
     }
     const checkUiShell = () => {
@@ -4737,8 +4737,6 @@ app.whenReady().then(async () => {
     const openclawStateDir = resolveOpenClawHomeDir()
     const workspaceRoot = process.env.CONTROL_CENTER_WORKSPACE_ROOT || path.join(openclawStateDir, 'workspace')
     logE2e('openclaw-runtime-resolution-start')
-    const openclawRuntime = await resolveOpenClawRuntime()
-    logE2e('openclaw-runtime-resolution-complete')
 
     fs.mkdirSync(openclawStateDir, { recursive: true })
     fs.mkdirSync(workspaceRoot, { recursive: true })
@@ -4755,15 +4753,20 @@ app.whenReady().then(async () => {
     process.env.OPENCLAW_GATEWAY_LOG_PATH = path.join(openclawStateDir, 'gateway.log')
     process.env.CONTROL_CENTER_AUTOSTART_GATEWAY = process.env.CONTROL_CENTER_AUTOSTART_GATEWAY || '1'
     process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP = process.env.CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP || '1'
+    // Runtime staging and Node provisioning use separate directories.
+    // Finish both before checking ports and launching the server child.
+    preferBundledNodeRuntime()
+    logE2e('npm-toolchain-check-start')
+    const [openclawRuntime] = await Promise.all([
+      resolveOpenClawRuntime(),
+      ensureNpmToolchainAvailable(),
+    ])
+    logE2e('openclaw-runtime-resolution-complete')
+    logE2e('npm-toolchain-check-complete')
     if (openclawRuntime) {
       process.env.OPENCLAW_BIN = openclawRuntime
       process.env.AUTOMNIA_BUNDLED_RUNTIME = openclawRuntime
     }
-
-    preferBundledNodeRuntime()
-    logE2e('npm-toolchain-check-start')
-    await ensureNpmToolchainAvailable()
-    logE2e('npm-toolchain-check-complete')
     if (process.env.AUTOMNIA_ELECTRON_E2E_SKIP_PORT_CLEANUP === '1') {
       logE2e('port-cleanup-skipped')
     } else {

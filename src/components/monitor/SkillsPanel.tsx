@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
+import { useShallow } from 'zustand/react/shallow'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentResponse, AgentSkillEntry } from '../../types/nexus'
 import { clawHubInstallConfirmationPrompt, parseClawHubInstallConfirmation } from '../../utils/clawHubInstallConfirmation'
@@ -226,10 +227,11 @@ export function SkillsPanel() {
   const agents = useNexusStore((state) => state.agents)
   const selectedAgentId = useNexusStore((state) => state.selectedAgentId)
   const selectedAgentIds = useNexusStore((state) => state.selectedAgentIds)
-  const agentResponses = useNexusStore((state) => state.agentResponses)
   const recordSkillLearned = useNexusStore((state) => state.recordSkillLearned)
 
   const activeAgentId = selectedAgentId || selectedAgentIds[0] || ''
+  const agentResponses = useNexusStore(useShallow(state => state.agentResponses.filter(row =>
+    row.agentId === activeAgentId && !row.streaming && row.ok)))
   const activeAgent = useMemo(() => agents.find((agent) => agent.id === activeAgentId) ?? null, [agents, activeAgentId])
 
   const [checkOutput, setCheckOutput] = useState('')

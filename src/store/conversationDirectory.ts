@@ -178,6 +178,37 @@ export function combineReplies(live: AgentResponse[], saved: AgentResponse[]) {
   return [...byId.values()].sort((a, b) => timestampOrder(b.timestamp, a.timestamp))
 }
 
+// A token can replace a streaming row without changing the ordering of
+// thousands of archived messages. Rebuild for edits that affect merging,
+// checkpoint recovery, settled rows, or a different archive snapshot.
+export function createTranscriptMerger() {
+  let previous: { live: AgentResponse[]; saved: AgentResponse[]; rows: AgentResponse[] } | undefined
+  return (live: AgentResponse[], saved: AgentResponse[]) => {
+    let rows: AgentResponse[] | undefined
+    if (previous?.saved === saved && previous.live.length === live.length) {
+      const prior = previous
+      rows = prior.rows
+      for (let i = 0; i < live.length; i++) {
+        const next = live[i]
+        const old = prior.live[i]
+        if (next === old) continue
+        const index = prior.rows.indexOf(old)
+        if (index < 0 || !old.streaming || !next.streaming || next.id !== old.id ||
+          next.timestamp !== old.timestamp || next.userTurnId !== old.userTurnId ||
+          next.transport !== old.transport || next.transport === 'chat-checkpoint') {
+          rows = undefined
+          break
+        }
+        if (rows === prior.rows) rows = rows.slice()
+        rows[index] = next
+      }
+    }
+    rows ??= combineReplies(live, saved)
+    previous = { live, saved, rows }
+    return rows
+  }
+}
+
 export function formatTranscript(thread: ChatThread, rows: AgentResponse[]) {
   const lines = ['# ' + displayTitle(thread), '']
   const sent = new Set<string>()

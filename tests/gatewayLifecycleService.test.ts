@@ -18,6 +18,8 @@ type HarnessOptions = {
   healthSequence?: boolean[]
   runtimeAvailable?: boolean
   listenerPid?: number | null
+  requireOwnedGateway?: boolean
+  prepareProviderEnv?: GatewayLifecycleServiceOptions['prepareProviderEnv']
   portBusy?: boolean
   portBusySequence?: boolean[]
   releaseResult?: { released: boolean; detail: string }
@@ -90,6 +92,8 @@ function createHarness(config: HarnessOptions = {}) {
 
   const options: GatewayLifecycleServiceOptions = {
     gatewayHttpPort: 19999,
+    requireOwnedGateway: config.requireOwnedGateway,
+    prepareProviderEnv: config.prepareProviderEnv,
     controlCenterPort: 13337,
     openClawConfigPath: 'test-openclaw.json',
     openClawStateRoot: 'test-state',
@@ -1671,4 +1675,55 @@ test('gatewayStatusSnapshot exposes Monitor healthy, offline, and restarting sta
   assert.match(String(restartingSnapshot.lastRestartReason), /gateway process exited unexpectedly/)
   restartingHarness.service.clearRestartTimer()
   restartingHarness.service.stopGatewayHealthMonitor()
+})
+
+test('the HTTP listener wakes a missed startup poll and still requires core readiness', async t => {
+  const sleeping = deferred()
+  const fallback = deferred()
+  const harness = createHarness({
+    startupMaintenanceMode: 'off', startupOutput: false,
+    healthSequence: [false, false, true], readinessSequence: [false, true],
+    startupHealthConfirmTimeoutMs: 10_000,
+    delayMs: () => { sleeping.resolve(); return fallback.promise },
+  })
+  t.after(() => harness.service.stopGatewayHealthMonitor())
+  const launch = harness.service.ensureGatewayReady()
+  await sleeping.promise
+  harness.spawnedChildren[0].stdout!.emit('data', Buffer.from('HTTP server listening\n'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(harness.readinessCalls, 1)
+  assert.equal(harness.service.gatewayStatusSnapshot(false).lastHealthyAt, null)
+  fallback.resolve()
+  assert.equal(await launch, true)
+  assert.equal(harness.readinessCalls, 2)
+})
+
+test('desktop relaunch can outlast a closing listener without adopting a busy port', async t => {
+  for (const remainsBusy of [true, false]) {
+    const harness = createHarness({
+      requireOwnedGateway: true, portBusySequence: [true, remainsBusy, false],
+      healthSequence: [false, false, true], startupMaintenanceMode: 'off',
+    })
+    t.after(() => harness.service.stopGatewayHealthMonitor())
+    assert.equal(await harness.service.ensureGatewayReady(), !remainsBusy)
+    assert.equal(harness.spawnCalls, remainsBusy ? 0 : 1)
+    assert.equal(harness.releaseCalls, 0)
+    assert.equal(harness.service.recentlyAdmitted(), !remainsBusy)
+  }
+})
+
+test('stopping during provider preparation cancels the pending gateway spawn', async t => {
+  const started = deferred()
+  const finish = deferred()
+  const harness = createHarness({
+    startupMaintenanceMode: 'off',
+    prepareProviderEnv: async () => { started.resolve(); await finish.promise; return {} },
+  })
+  t.after(() => harness.service.stopGatewayHealthMonitor())
+  const pending = harness.service.ensureGatewayReady()
+  await started.promise
+  harness.service.pauseAutoRestart()
+  finish.resolve()
+  assert.equal(await pending, false)
+  assert.equal(harness.spawnCalls, 0)
 })

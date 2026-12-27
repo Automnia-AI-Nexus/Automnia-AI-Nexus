@@ -1657,6 +1657,7 @@ export const useNexusStore = create<NexusState>()(
         let liveProgressLabel = 'Working'
         let liveProgressMode: AgentResponse['progressMode'] = 'progress'
         let liveProgressUpdatedAt = ''
+        // Published arrays are immutable. Replace them only when activity changes.
         let liveProgressLines: string[] = []
         let liveActivityEvents: AgentActivityEvent[] = []
         const liveActivityDedupe = new Map<string, number>()
@@ -1707,6 +1708,21 @@ export const useNexusStore = create<NexusState>()(
             upsertLiveResponse('', true, Date.now() - start, true)
           }
         }
+        const responseMetadata = (existing?: AgentResponse) => ({
+          ...(liveRemainingCredits !== undefined ? { remainingCredits: liveRemainingCredits } : existing?.remainingCredits !== undefined ? { remainingCredits: existing.remainingCredits } : {}),
+          ...(liveUsagePriority ? { usagePriority: liveUsagePriority } : existing?.usagePriority ? { usagePriority: existing.usagePriority } : {}),
+          ...(liveBillingRoute ? { billingRoute: liveBillingRoute } : existing?.billingRoute ? { billingRoute: existing.billingRoute } : {}),
+          ...(liveFallbackUsed ? { fallbackUsed: true } : existing?.fallbackUsed ? { fallbackUsed: true } : {}),
+          transport: liveTransport,
+          buffered: liveBuffered,
+          queuedAt,
+          startedAt: liveStartedAt || existing?.startedAt || queuedAt,
+          progressLabel: liveProgressLabel,
+          progressMode: liveProgressMode,
+          ...(liveProgressLines.length ? { progressLines: liveProgressLines } : existing?.progressLines ? { progressLines: existing.progressLines } : {}),
+          ...(liveProgressUpdatedAt ? { progressUpdatedAt: liveProgressUpdatedAt } : existing?.progressUpdatedAt ? { progressUpdatedAt: existing.progressUpdatedAt } : {}),
+          ...(liveActivityEvents.length ? { activity: liveActivityEvents } : existing?.activity?.length ? { activity: existing.activity } : {}),
+        })
         const upsertLiveResponse = (response: string, ok = true, dur = Date.now() - start, streaming = true, modelId = liveResponseModelId, failureKind?: string) => {
           if (runSessionGeneration !== commandConsoleSessionGeneration) return
           liveResponseCreated = true
@@ -1735,25 +1751,13 @@ export const useNexusStore = create<NexusState>()(
               timestamp: existing?.timestamp || ts,
               durationMs: dur,
               modelId: responseModelId,
-              ...(liveRemainingCredits !== undefined ? { remainingCredits: liveRemainingCredits } : existing?.remainingCredits !== undefined ? { remainingCredits: existing.remainingCredits } : {}),
-              ...(liveUsagePriority ? { usagePriority: liveUsagePriority } : existing?.usagePriority ? { usagePriority: existing.usagePriority } : {}),
-              ...(liveBillingRoute ? { billingRoute: liveBillingRoute } : existing?.billingRoute ? { billingRoute: existing.billingRoute } : {}),
-              ...(liveFallbackUsed ? { fallbackUsed: true } : existing?.fallbackUsed ? { fallbackUsed: true } : {}),
+              ...responseMetadata(existing),
               streaming,
               ...(failureKind ? { failureKind } : existing?.failureKind ? { failureKind: existing.failureKind } : {}),
-              transport: liveTransport,
-              buffered: liveBuffered,
               ...(runtimeNoticeActive ? { runtimeNoticeActive } : {}),
-              queuedAt,
-              startedAt: liveStartedAt || existing?.startedAt || queuedAt,
               ...(liveFirstTokenAt ? { firstTokenAt: liveFirstTokenAt } : existing?.firstTokenAt ? { firstTokenAt: existing.firstTokenAt } : {}),
               ...(streaming ? {} : { completedAt: ts }),
               tokenCountEstimate: estimateTokenCount(visibleResponse),
-              progressLabel: liveProgressLabel,
-              progressMode: liveProgressMode,
-              ...(liveProgressLines.length ? { progressLines: [...liveProgressLines] } : existing?.progressLines ? { progressLines: existing.progressLines } : {}),
-              ...(liveProgressUpdatedAt ? { progressUpdatedAt: liveProgressUpdatedAt } : existing?.progressUpdatedAt ? { progressUpdatedAt: existing.progressUpdatedAt } : {}),
-              ...(liveActivityEvents.length ? { activity: [...liveActivityEvents] } : existing?.activity?.length ? { activity: existing.activity } : {}),
             }
             return {
               agentResponses: existing
@@ -1845,24 +1849,12 @@ export const useNexusStore = create<NexusState>()(
               timestamp: existing?.timestamp || ts,
               durationMs: dur,
               modelId: responseModelId,
-              ...(liveRemainingCredits !== undefined ? { remainingCredits: liveRemainingCredits } : existing?.remainingCredits !== undefined ? { remainingCredits: existing.remainingCredits } : {}),
-              ...(liveUsagePriority ? { usagePriority: liveUsagePriority } : existing?.usagePriority ? { usagePriority: existing.usagePriority } : {}),
-              ...(liveBillingRoute ? { billingRoute: liveBillingRoute } : existing?.billingRoute ? { billingRoute: existing.billingRoute } : {}),
-              ...(liveFallbackUsed ? { fallbackUsed: true } : existing?.fallbackUsed ? { fallbackUsed: true } : {}),
+              ...responseMetadata(existing),
               streaming: false,
               ...(finalFailureKind ? { failureKind: finalFailureKind } : {}),
-              transport: liveTransport,
-              buffered: liveBuffered,
-              queuedAt,
-              startedAt: liveStartedAt || existing?.startedAt || queuedAt,
               ...(liveFirstTokenAt || existing?.firstTokenAt ? { firstTokenAt: liveFirstTokenAt || existing?.firstTokenAt } : {}),
               completedAt: ts,
               tokenCountEstimate: estimateTokenCount(response),
-              progressLabel: liveProgressLabel,
-              progressMode: liveProgressMode,
-              ...(liveProgressLines.length ? { progressLines: [...liveProgressLines] } : existing?.progressLines ? { progressLines: existing.progressLines } : {}),
-              ...(liveProgressUpdatedAt ? { progressUpdatedAt: liveProgressUpdatedAt } : existing?.progressUpdatedAt ? { progressUpdatedAt: existing.progressUpdatedAt } : {}),
-              ...(liveActivityEvents.length ? { activity: [...liveActivityEvents] } : existing?.activity?.length ? { activity: existing.activity } : {}),
             }
             return {
               agentResponses: existing

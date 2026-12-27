@@ -952,6 +952,26 @@ test('runTurn retries an explicit Gateway admission abort with the original idem
   harness.service.stopClient('test complete')
 })
 
+test('cold session storage rejection retries only the same turn after session setup', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => attempts++ === 0
+      ? Object.assign(new Error('SessionMutationFactsUnavailableError: Session access facts are unavailable; retry after session storage is ready. <- Error: Session sharing acquisition is no longer current'), {
+          gatewayCode: 'UNAVAILABLE', gatewayResponseRejected: true,
+        })
+      : undefined,
+    finalPayload: runId => ({ runId, state: 'final', message: { text: 'Ready' } }),
+  })
+  const result = await harness.service.runTurn({
+    agentId: 'cold', message: 'hello', sessionId: 'cold', timeoutMs: 2_000, cwd: process.cwd(),
+  })
+  const sends = harness.requests.filter(request => request.method === 'chat.send')
+  assert.equal(sends.length, 2)
+  assert.deepEqual(sends[0].params, sends[1].params)
+  assert.equal(JSON.parse(result.stdout).text, 'Ready')
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn retries a rejected session mutation conflict with the same idempotency key', async () => {
   let attempts = 0
   const harness = createHarness({

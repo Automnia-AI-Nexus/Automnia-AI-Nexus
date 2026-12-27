@@ -69,6 +69,7 @@ export type GatewayReadinessEventLoop = {
 }
 
 export type GatewayReadinessSummary = {
+  coreReady?: boolean
   reachable: boolean
   ready: boolean
   degraded: boolean
@@ -1043,7 +1044,7 @@ function runtimeStatusSemanticKey(status: RuntimeStatus | null) {
     gateway.lastRestartOutcome || '',
     gateway.migration?.active || false,
     gateway.migration?.message || '',
-    readiness ? [readiness.reachable, readiness.ready, readiness.degraded, readiness.status || '', readiness.error || '', readiness.failing.join('^')].join('|') : '',
+    readiness ? [readiness.reachable, readiness.ready, readiness.coreReady, readiness.degraded, readiness.status || '', readiness.error || '', readiness.failing.join('^')].join('|') : '',
     restartDiagnostics ? [restartDiagnostics.severity, restartDiagnostics.needsAttention, restartDiagnostics.summary, restartDiagnostics.recentFailures, restartDiagnostics.failureStreak, restartDiagnostics.latestOutcome || '', restartDiagnostics.latestReason || '', restartDiagnostics.latestAt || '', restartDiagnostics.activeWork, restartDiagnostics.queuedWork].join('|') : '',
     activity?.active || false,
     activity?.lastEventAt || '',
@@ -1537,6 +1538,7 @@ export function useRuntimeSummaryStatus(intervalMs = 8000) {
   const [snapshot, setSnapshot] = useState<RuntimeStatusSnapshot>(() => runtimeSummarySnapshot())
 
   useEffect(() => {
+    if (intervalMs <= 0) return
     const subscriberId = ++runtimeSummarySubscriberId
     const activeIntervalMs = Math.max(1000, Math.round(intervalMs || 0))
     const listener = () => setSnapshot((previous) => {
@@ -1546,7 +1548,8 @@ export function useRuntimeSummaryStatus(intervalMs = 8000) {
 
     ensureRuntimeLifecycleListeners()
     runtimeSummarySubscribers.add(listener)
-    if (intervalMs > 0) runtimeSummarySubscriberIntervals.set(subscriberId, activeIntervalMs)
+    runtimeSummarySubscriberIntervals.set(subscriberId, activeIntervalMs)
+    listener()
     rescheduleRuntimeSummaryPolling()
     if (intervalMs > 0 && runtimePollingAllowed()) void loadRuntimeSummaryStatus(activeIntervalMs)
 

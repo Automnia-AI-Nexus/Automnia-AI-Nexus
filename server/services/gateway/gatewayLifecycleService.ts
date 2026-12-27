@@ -201,6 +201,8 @@ export type GatewayLifecycleServiceOptions = {
   isOpenClawRuntimeAvailable: () => boolean
   openClawRuntimeUnavailableMessage: () => string
   openClawSpawnSpec: (args: string[]) => GatewaySpawnSpec
+  onRecoveryReady?: () => void
+  prepareProviderEnv?: () => Promise<Record<string, string>>
   openClawProcessEnv: (overrides: Record<string, string | undefined>) => NodeJS.ProcessEnv
   openClawRuntimeCwd: () => string
   spawnText: (command: string, args: string[], options?: { timeoutMs?: number; windowsHide?: boolean }) => Promise<SpawnTextResult>
@@ -264,6 +266,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayDatabaseRepairAttempted = false
   let gatewayInvalidConfigRecoveryAttempted = false
   let gatewayInvalidConfigRecoverySequence = 0
+  let wakeStartupProbe: (() => void) | undefined
   let gatewayEnsureInFlight: Promise<boolean> | null = null
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
@@ -793,12 +796,22 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const deadline = Date.now() + timeoutMs
     const startingChild = gatewayProcess
     while (Date.now() <= deadline) {
+      if (startingChild && gatewayProcess !== startingChild) return false
       if (await isGatewayStartupHealthy()) return true
       if (startingChild && (gatewayProcess !== startingChild || (startingChild.pid && !options.isPidAlive(startingChild.pid)))) return false
       const pollMs = gatewayPendingAgentDatabaseIds.length
         ? Math.max(options.startupHealthPollMs, GATEWAY_PENDING_AGENT_DATABASE_READY_POLL_MS)
         : options.startupHealthPollMs
-      await options.delayMs(pollMs)
+      // A listener announcement can arrive just after a missed poll.
+      // Wake only this child's wait. Logs never grant admission.
+      let wake!: () => void
+      const signal = new Promise<void>(resolve => { wake = resolve })
+      wakeStartupProbe = wake
+      try {
+        await Promise.race([options.delayMs(pollMs), signal])
+      } finally {
+        if (wakeStartupProbe === wake) wakeStartupProbe = undefined
+      }
     }
     return false
   }
@@ -972,7 +985,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
   }
 
-  function spawnGateway(): Promise<{ pid: number }> {
+  function spawnGateway(providerEnv: Record<string, string>): Promise<{ pid: number }> {
     return new Promise((resolve, reject) => {
       if (!options.isOpenClawRuntimeAvailable()) {
         reject(new Error(options.openClawRuntimeUnavailableMessage()))
@@ -985,6 +998,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         ? [process.env.NODE_OPTIONS, `--require "${preload.replaceAll('\\', '/')}"`].filter(Boolean).join(' ')
         : process.env.NODE_OPTIONS
       const env = options.openClawProcessEnv({
+        ...providerEnv,
         // Telegram's watchdog only covers claim→handler adoption. Once adopted,
         // long model work is governed by the agent turn timeout. Keep the
         // watchdog at its five-minute recovery window so a pre-adoption stall
@@ -1069,6 +1083,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         const lowerText = (previousOutput.slice(-64) + text).toLowerCase()
         if (!sawHttpListening && lowerText.includes('http server listening')) {
           sawHttpListening = true
+          wakeStartupProbe?.()
           recordGatewayStartupEvent('http', 'completed', 'Gateway HTTP server is listening', { pid: child.pid ?? null })
         }
         if (!sawAgentRuntimePrewarm && lowerText.includes('agent runtime plugins pre-warmed')) {
@@ -1124,6 +1139,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           { pid: child.pid ?? null },
         )
         gatewayProcess = null
+        wakeStartupProbe?.()
         clearPendingAgentDatabaseAdmission()
         gatewayProcessOwnedByControlCenter = false
         gatewayProcessHasBeenHealthy = false
@@ -1225,7 +1241,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         return
       }
       markGatewayRestartOutcome('started')
-      void ensureGatewayRunningIfAllowed().catch((error) => {
+      const generation = gatewayEnsureGeneration
+      void ensureGatewayRunningIfAllowed().then(ready => {
+        if (ready && isGatewayEnsureCurrent(generation)) options.onRecoveryReady?.()
+      }).catch((error) => {
         markGatewayRestartOutcome('failed')
         options.pushGatewayLog('lifecycle', `Gateway recovery failed: ${String(error)}`, 'warning')
       })
@@ -1354,8 +1373,14 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   async function ensureGatewayRunningInner(generation: number, initialHealthCheckResult?: boolean): Promise<boolean> {
     if (!isGatewayEnsureCurrent(generation)) return false
     if (options.requireOwnedGateway && !gatewayProcess && await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)) {
-      options.pushGatewayLog('lifecycle', 'The Automnia Gateway port is already occupied. The existing process was left alone. Choose another AUTOMNIA_GATEWAY_PORT.', 'warning')
-      return false
+      // A recently closed desktop can still be releasing its listener.
+      // Never attach to it or kill it, even if it reports healthy.
+      await options.delayMs(350)
+      if (!isGatewayEnsureCurrent(generation)) return false
+      if (await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)) {
+        options.pushGatewayLog('lifecycle', 'The Automnia Gateway port is already occupied. The existing process was left alone. Choose another AUTOMNIA_GATEWAY_PORT.', 'warning')
+        return false
+      }
     }
     if (!isGatewayEnsureCurrent(generation)) return false
     const initiallyHealthy = await isGatewayReady(initialHealthCheckResult)
@@ -1462,6 +1487,10 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       }
     }
 
+    // Resolve optional provider credentials before the final ownership
+    // check. A stop or a changed traffic gate during discovery cancels spawn.
+    const providerEnv = options.prepareProviderEnv ? await options.prepareProviderEnv() : {}
+    if (!isGatewayEnsureCurrent(generation)) return false
     const portBusy = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
     if (!isGatewayEnsureCurrent(generation)) return false
     if (portBusy) {
@@ -1506,7 +1535,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       // runtime initialization and delays the Gateway (up to the CLI timeout).
       // Manifest repairs above and plugin install/config flows own refreshes.
       recordGatewayStartupEvent('spawned', 'started', 'Spawning Gateway process')
-      const { pid } = await spawnGateway()
+      const { pid } = await spawnGateway(providerEnv)
       if (!isGatewayEnsureCurrent(generation) || gatewayProcess?.pid !== pid) return false
       recordGatewayStartupEvent('spawned', 'completed', `Gateway process spawned with pid ${pid}`, { pid })
       log.log(`[gateway] started with pid ${pid}`)
@@ -1994,6 +2023,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           }
         }
         gatewayProcess = null
+        wakeStartupProbe?.()
         clearPendingAgentDatabaseAdmission()
         expectedRestartChild = null
         gatewayProcessOwnedByControlCenter = false
@@ -2282,6 +2312,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     gatewayStatusSnapshot,
     isGatewayHealthy,
     lifecycleSnapshot,
+    recentlyAdmitted: () => gatewayProcessHealthySinceMs !== null && Date.now() - gatewayProcessHealthySinceMs < 90_000,
     markGatewayHealthy,
     pauseAutoRestart,
     pauseAutoRestartForInvalidConfig,

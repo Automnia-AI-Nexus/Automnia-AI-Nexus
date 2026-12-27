@@ -570,15 +570,26 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
       return googleVertexAccessTokenCache.value
     }
 
-    const credential = resolveGoogleVertexGcloudAccessToken({
-      includeApplicationDefault: !readGoogleApplicationDefaultAuthorizedUserCredential(),
-    })
-    if (!credential) return ''
-    googleVertexAccessTokenCache = {
-      value: credential.accessToken,
-      expiresAt: now() + GOOGLE_VERTEX_ACCESS_TOKEN_CACHE_MS,
+    return ''
+  }
+
+  // A synchronous environment projection must never launch a CLI. Only
+  // consumers of Vertex models need to discover credentials outside the app.
+  async function prepareGoogleVertexProcessEnv(signal?: AbortSignal) {
+    const projectId = await resolveGoogleVertexProjectIdAsync({}, signal)
+    if (!projectId) return {}
+    if (!resolveGoogleVertexAccessTokenForProcessEnv()) {
+      const credential = await resolveGoogleVertexGcloudAccessTokenAsync(
+        !readGoogleApplicationDefaultAuthorizedUserCredential(), signal,
+      )
+      if (credential) {
+        googleVertexAccessTokenCache = {
+          value: credential.accessToken,
+          expiresAt: now() + GOOGLE_VERTEX_ACCESS_TOKEN_CACHE_MS,
+        }
+      }
     }
-    return credential.accessToken
+    return getGoogleVertexProcessEnv(processEnv, projectId)
   }
 
   /**
@@ -687,11 +698,11 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     }
   }
 
-  function getGoogleVertexProcessEnv(baseEnv: Record<string, string | undefined> = processEnv): Record<string, string> {
+  function getGoogleVertexProcessEnv(baseEnv: Record<string, string | undefined> = processEnv, discoveredProject?: string): Record<string, string> {
     const env = Object.fromEntries(
       Object.entries(baseEnv).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
     )
-    const projectId = resolveGoogleVertexProjectId(env)
+    const projectId = discoveredProject || resolveGoogleVertexProjectIdFast(env)
     if (!projectId) return {}
     const location = resolveGoogleVertexLocation(env)
     const next: Record<string, string> = {}
@@ -1217,6 +1228,7 @@ export function createProviderSetupService(options: ProviderSetupServiceOptions)
     createOpenAICodexAuthorizationFlow,
     exchangeOpenAICodexAuthorizationCode,
     getGoogleVertexProcessEnv,
+    prepareGoogleVertexProcessEnv,
     googleCloudSdkRootCandidates,
     googleApplicationDefaultCredentialFileCandidates,
     googleOAuthClientConfigFileCandidates,

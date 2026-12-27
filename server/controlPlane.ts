@@ -1175,9 +1175,8 @@ function resolveOpenClawBin() {
   const configured = process.env.OPENCLAW_BIN?.trim()
   const configuredIsManagedBundle = isManagedOpenClawRuntimePath(configured)
   if (configured && configuredIsManagedBundle && openClawBinExists(configured)) {
-    if (!isUsableOpenClawBin(configured)) {
-      console.warn(`[openclaw] managed writable runtime did not pass preflight; keeping it ahead of immutable resources: ${configured}`)
-    }
+    // Electron already verified the staged files. A synchronous --version
+    // child cannot change this selection and stalls the whole API launch.
     return configured
   }
 
@@ -1279,6 +1278,18 @@ function openClawSpawnSpec(args: string[]) {
 
 function openClawRuntimeCwd() {
   return openclawBin && openclawBin !== 'openclaw' ? openClawPackageRootForBin(openclawBin) : WORKSPACE_ROOT
+}
+
+async function prepareRuntimeProviderEnv(signal?: AbortSignal) {
+  const config = await readOpenclawConfig().catch(() => null)
+  if (!config) return {}
+  const usesVertex = config.models?.providers?.['google-vertex']
+    || [config.agents?.defaults, ...(config.agents?.list || [])].some(entry => {
+      const selection = entry?.model
+      const ids = typeof selection === 'string' ? [selection] : [selection?.primary, ...(Array.isArray(selection?.fallbacks) ? selection.fallbacks : [])]
+      return ids.some(id => typeof id === 'string' && id.trim().toLowerCase().startsWith('google-vertex/'))
+    })
+  return usesVertex ? providerSetupService.prepareGoogleVertexProcessEnv(signal) : {}
 }
 
 function openClawProcessEnv(overrides: Record<string, string | undefined> = {}, includeVertex = true): NodeJS.ProcessEnv {
@@ -4396,6 +4407,14 @@ const gatewayLifecycle = createGatewayLifecycleService({
   isOpenClawRuntimeAvailable,
   openClawRuntimeUnavailableMessage,
   openClawSpawnSpec,
+  prepareProviderEnv: () => prepareRuntimeProviderEnv(),
+  onRecoveryReady: () => {
+    if (CONTROL_CENTER_GATEWAY_CHAT_CLIENT && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS && !FORCE_LOCAL_AGENT_RUNTIME) {
+      void connectControlCenterGatewayClientIfHealthy().catch(error => {
+        pushGatewayLog('lifecycle', `Gateway chat reconnect failed: ${redactSensitiveText(String(error))}`, 'warning')
+      })
+    }
+  },
   openClawProcessEnv,
   openClawRuntimeCwd,
   spawnText,
@@ -5769,17 +5788,16 @@ type AgentRuntimePreflightCheck = {
   detail?: string
 }
 
-function commandCheck(command: string, args: string[], label: string, severity: 'error' | 'warning' = 'error'): AgentRuntimePreflightCheck {
-  const result = spawnSync(command, args, {
+async function commandCheck(command: string, args: string[], label: string, severity: 'error' | 'warning' = 'error'): Promise<AgentRuntimePreflightCheck> {
+  const result = await runBoundedTextProcess(command, args, {
     cwd: WORKSPACE_ROOT,
-    env: openClawProcessEnv(),
-    encoding: 'utf8',
-    shell: false,
-    timeout: 5000,
-    ...(process.platform === 'win32' ? { windowsHide: true } : {}),
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    timeoutMs: 5000,
+    maxOutputChars: 4096,
+    terminateProcessTree,
   })
-  const output = stripAnsi(`${result.stdout || ''}\n${result.stderr || ''}\n${result.error ? String(result.error) : ''}`).trim()
-  if (result.status === 0 && !result.error) {
+  const output = stripAnsi([result.stdout, result.stderr, result.timedOut ? 'Timed out' : ''].join('\n')).trim()
+  if (result.code === 0) {
     return {
       id: label.toLowerCase(),
       label,
@@ -5811,23 +5829,26 @@ function selectedModelsUseProvider(config: OpenClawConfigFile, agentId: string, 
   )
 }
 
-let cachedAgentToolchainChecks: AgentRuntimePreflightCheck[] | undefined
+let cachedAgentToolchainChecks: Promise<AgentRuntimePreflightCheck[]> | undefined
 
 function agentToolchainChecks() {
   if (cachedAgentToolchainChecks) return cachedAgentToolchainChecks
   const node = resolveNodeRuntimeExecutable()
   const npm = npmVersionCommand(node, resolveNpmRuntimeExecutable)
-  const checks = [
+  const pending = Promise.all([
     commandCheck(node, ['--version'], 'Node.js'),
-    // Existing agents do not need a package manager to take commands.
     commandCheck(npm.command, npm.args, 'npm', 'warning'),
-  ]
-  if (checks.every((check) => check.ok)) cachedAgentToolchainChecks = checks
-  return checks
+  ])
+  cachedAgentToolchainChecks = pending
+  // Share the in-flight probes across the entire party. Failed checks
+  // remain retryable after installing or repairing a toolchain.
+  const reset = () => { if (cachedAgentToolchainChecks === pending) cachedAgentToolchainChecks = undefined }
+  void pending.then(checks => { if (checks.some(check => !check.ok)) reset() }, reset)
+  return pending
 }
 
-function buildAgentRuntimePreflightChecks(agentId: string, config: OpenClawConfigFile): AgentRuntimePreflightCheck[] {
-  const checks = [...agentToolchainChecks()]
+async function buildAgentRuntimePreflightChecks(agentId: string, config: OpenClawConfigFile): Promise<AgentRuntimePreflightCheck[]> {
+  const checks = [...await agentToolchainChecks()]
 
   if (selectedModelsUseProvider(config, agentId, 'deepseek')) {
     const status = providerAuthStatus('deepseek')
@@ -5870,7 +5891,7 @@ function runtimePreflightFailureMessage(agentId: string, checks: AgentRuntimePre
 
 async function ensureAgentRuntimeHealthPreflight(agentId: string, config?: OpenClawConfigFile) {
   const activeConfig = config || await readOpenclawConfig()
-  const checks = buildAgentRuntimePreflightChecks(agentId, activeConfig)
+  const checks = await buildAgentRuntimePreflightChecks(agentId, activeConfig)
   const failure = runtimePreflightFailureMessage(agentId, checks)
   if (failure) {
     const error = new Error(failure)
@@ -5908,6 +5929,7 @@ async function runOpenClaw(
     await cleanupStaleOpenClawSessionLocksForArgs(args)
   }
 
+  const providerEnv = args[0] === 'agent' ? await prepareRuntimeProviderEnv(options?.signal) : {}
   return new Promise((resolve, reject) => {
     if (options?.signal?.aborted) {
       reject(new Error('openclaw aborted before start'))
@@ -5917,7 +5939,7 @@ async function runOpenClaw(
     const startedAt = Date.now()
     // Reading plugin metadata must not block the server on gcloud credential discovery.
     const pluginInventory = args[0] === 'plugins' && (args[1] === 'list' || args[1] === 'inspect')
-    const spawnEnv = openClawProcessEnv(options?.envOverrides || {}, !pluginInventory)
+    const spawnEnv = openClawProcessEnv({ ...providerEnv, ...options?.envOverrides }, !pluginInventory)
     const spec = openClawSpawnSpec(args)
     const child = spawn(spec.command, spec.args, {
       cwd: runCwd,
@@ -10473,7 +10495,7 @@ async function ensureOpenclawAgentRunConfigDefaults(): Promise<PreparedAgentRunC
       const config = await readOpenclawConfig()
       ensureConfiguredModelAllowlist(config, agentRuntimeModelIdsForConfig(config))
       await synchronizeOpenClawBillingRouteForAgentRun(config)
-      const toolchainFailure = runtimePreflightFailureMessage('toolchain', agentToolchainChecks())
+      const toolchainFailure = runtimePreflightFailureMessage('toolchain', await agentToolchainChecks())
       if (toolchainFailure) throw new Error(toolchainFailure)
       openclawAgentRunDefaultsReady = true
     })().finally(() => {
@@ -13382,37 +13404,44 @@ type BillingRouteConfigApplyResult = {
 async function applyBillingRouteViaGatewayConfigPatch(desiredConfig: OpenClawConfigFile): Promise<BillingRouteConfigApplyResult> {
   const startedAt = Date.now()
   try {
-    const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS))
+    // First admission can precede plugin initialization. Keep the original
+    // read alive through this window instead of discarding it and submitting
+    // another config.get behind it. No turn proceeds without verification.
+    const readTimeout = gatewayLifecycle.recentlyAdmitted() ? 60_000 : BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS
+    const state = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(readTimeout))
     if (!state) throw new Error(`gateway is not healthy on port ${GATEWAY_HTTP_PORT}`)
     const getPayload = await state.client.request(
       'config.get',
       {},
       {
-        timeoutMs: BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS,
-        signal: AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS),
+        timeoutMs: readTimeout,
+        signal: AbortSignal.timeout(readTimeout),
       },
     )
     const { config: gatewayConfig, hash } = gatewayConfigGetPayload(getPayload)
     if (!gatewayConfig) throw new Error('Gateway config.get returned no config')
 
     const routePatch = buildBillingRouteGatewayPatch(gatewayConfig, desiredConfig)
-    if (routePatch.changed) {
-      const params: Record<string, unknown> = {
-        raw: JSON.stringify(routePatch.patch),
-        replacePaths: routePatch.replacePaths,
-        note: 'Control Center usage priority route switch',
-      }
-      if (hash) params.baseHash = hash
-      await state.client.request(
-        'config.patch',
-        params,
-        {
-          timeoutMs: BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS,
-          signal: AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS),
-        },
-      )
-      invalidateOpenclawConfigCache()
+    // On cold start the Gateway normally loaded the reconciled config from
+    // disk. Its authenticated config.get already verified the full snapshot.
+    if (!routePatch.changed) {
+      return { ok: true, detail: 'Gateway confirmed the selected usage priority route', elapsedMs: Date.now() - startedAt }
     }
+    const params: Record<string, unknown> = {
+      raw: JSON.stringify(routePatch.patch),
+      replacePaths: routePatch.replacePaths,
+      note: 'Control Center usage priority route switch',
+    }
+    if (hash) params.baseHash = hash
+    await state.client.request(
+      'config.patch',
+      params,
+      {
+        timeoutMs: BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS,
+        signal: AbortSignal.timeout(BILLING_ROUTE_GATEWAY_PATCH_TIMEOUT_MS),
+      },
+    )
+    invalidateOpenclawConfigCache()
 
     const verifiedPayload = await state.client.request(
       'config.get',
@@ -18130,30 +18159,13 @@ function authDoctorCheck(): DoctorCheck {
   }
 }
 
-function probeQmdCommand(command: string) {
-  try {
-    const result = spawnSync(command, ['--version'], {
-      cwd: WORKSPACE_ROOT,
-      env: { ...process.env },
-      encoding: 'utf-8',
-      shell: false,
-      timeout: 4000,
-      ...(process.platform === 'win32' ? { windowsHide: true } : {}),
-    })
-    const output = `${result.stdout || ''}\n${result.stderr || ''}`.trim()
-    return {
-      ok: !result.error && result.status === 0,
-      detail: result.error ? result.error.message : output || `exit ${result.status ?? 'unknown'}`,
-    }
-  } catch (error) {
-    return { ok: false, detail: String(error) }
-  }
-}
-
-function qmdMemoryDoctorCheck(config: OpenClawConfigFile): DoctorCheck {
+async function qmdMemoryDoctorCheck(config: OpenClawConfigFile): Promise<DoctorCheck> {
   const optimization = openClawOptimizationStatus(config)
   const command = config.memory?.qmd?.command?.trim() || 'qmd'
-  const probe = probeQmdCommand(command)
+  const result = await runBoundedTextProcess(command, ['--version'], {
+    cwd: WORKSPACE_ROOT, timeoutMs: 4000, maxOutputChars: 4096, terminateProcessTree,
+  })
+  const probe = { ok: result.code === 0, detail: result.stderr || result.stdout || (result.timedOut ? 'Timed out' : 'Unavailable') }
   if (!optimization.memory.qmdEnabled) {
     return {
       id: 'qmd-memory',
@@ -18307,7 +18319,7 @@ async function runDoctorChecks(): Promise<{ id: string; startedAt: string; ended
       evidence: `dmScope=${optimization.session.dmScope}; maintenance=${optimization.session.maintenanceMode}; pruneAfter=${optimization.session.pruneAfter ?? 'default'}; maxEntries=${optimization.session.maxEntries ?? 'default'}.`,
       repairAction: isolated && maintenanceOn ? undefined : 'Use per-channel-peer DM isolation and enforce session maintenance for multi-channel agents.',
     })
-    checks.push(qmdMemoryDoctorCheck(configCheck.value))
+    checks.push(await qmdMemoryDoctorCheck(configCheck.value))
   }
 
   checks.push(await openClawDoctorLintCheck())
@@ -20355,6 +20367,9 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
   ])
   if (AUTO_START_GATEWAY) {
     if (gatewayAutostartTimer) clearTimeout(gatewayAutostartTimer)
+    if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && !FORCE_LOCAL_AGENT_RUNTIME) {
+      void agentToolchainChecks().catch(() => undefined)
+    }
     void startupGatewayConfigReconciliation.then(() => {
       if (shuttingDown) return
       startGatewayHealthMonitor()

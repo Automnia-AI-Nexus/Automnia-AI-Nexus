@@ -98,6 +98,7 @@ export function createAgentJobConsole(options: Options) {
   let loaded = false
   let enabledAt = Date.now()
   let lastRead = 0
+  let schemaReady = false
   let lastWarning = 0
   let dirty = false
 
@@ -265,6 +266,13 @@ export function createAgentJobConsole(options: Options) {
       load()
       db = options.open()
       if (!db) return
+      // The gateway creates the file before its first migration finishes.
+      // A partial schema cannot establish that a running job disappeared.
+      if (!schemaReady) {
+        const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('cron_jobs','cron_run_receipts','task_runs')").all()
+        if (tables.length !== 3) return
+        schemaReady = true
+      }
       const now = Date.now()
       const since = Math.max(0, lastRead - 15_000)
       const rows = new Map<string, Row>()

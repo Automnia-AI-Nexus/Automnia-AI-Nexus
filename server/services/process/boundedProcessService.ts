@@ -36,6 +36,8 @@ export function runBoundedTextProcess(
   command: string,
   args: string[],
   options: {
+    cwd?: string
+    env?: NodeJS.ProcessEnv
     timeoutMs?: number
     windowsHide?: boolean
     maxOutputChars?: number
@@ -63,6 +65,8 @@ export function runBoundedTextProcess(
     let child: ChildProcess
     try {
       child = spawnProcess(command, args, {
+        ...(options.cwd ? { cwd: options.cwd } : {}),
+        ...(options.env ? { env: options.env } : {}),
         shell: false,
         detached: platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],

@@ -8,6 +8,7 @@ import { latestUnreadByAgent } from '../../store/conversationDirectory'
 import { ConversationDialog, type HistoryDialog, type RunHistoryCommand } from './ConversationActions'
 import { measuredRuntime } from '../../store/runMetrics'
 import { removeChatActivity } from '../../store/chatActivityHistory'
+import { createResponseLifecycleSelector } from '../../store/responseSubscriptions'
 import { useChatHistory } from './useChatHistory'
 import { ChatSidebar } from './ChatSidebar'
 import { ChatTeamControl } from './ChatTeamControl'
@@ -1159,7 +1160,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const selectedAgentIds = useNexusStore((s) => s.selectedAgentIds)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const confirmedPartyIds = useNexusStore((s) => s.confirmedPartyIds)
-  const responses = useNexusStore((s) => s.agentResponses)
+  const responses = useNexusStore(useMemo(createResponseLifecycleSelector, []))
   const busyAgentIds = useNexusStore((s) => s.busyAgentIds)
   const sendPromptToAgent = useNexusStore((s) => s.sendPromptToAgent)
   const sendPromptToSelectedAgents = useNexusStore((s) => s.sendPromptToSelectedAgents)
@@ -1363,7 +1364,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }, [armedTargets, teams, preferredTeam])
   const chatHistory = useChatHistory(
     account?.accountId || account?.email.toLowerCase() || license?.email?.toLowerCase() || '',
-    armedTargets.map(a => a.id), responses, !!isActive && followingLatest && !historySearchOpen,
+    armedTargets.map(a => a.id), responses, isActive, followingLatest && !historySearchOpen,
   )
   const { active: activeThread, view: threadResponses, begin: beginChatTurn, open: openThread, choice: savedChoice } = chatHistory
   const [historyDialog, setHistoryDialog] = useState<HistoryDialog>()
@@ -1641,7 +1642,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   // Only new content in the same conversation needs smooth following.
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!list || !hasVisibleMessages || !stickToBottomRef.current) return
+    if (!isActive || !list || !hasVisibleMessages || !stickToBottomRef.current) return
     list.scrollTop = list.scrollHeight
     programmaticScrollTopRef.current = lastMessageScrollTopRef.current = list.scrollTop
     updateHistoryEdges(list)
@@ -1821,10 +1822,10 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }, [])
 
   useEffect(() => {
-    if (!busyAgentIds.length && queuedResponseCount === 0) return
+    if (!isActive || (!busyAgentIds.length && queuedResponseCount === 0)) return
     const timer = window.setInterval(() => setLaneDiagnosticNow(Date.now()), LANE_DIAGNOSTIC_TICK_MS)
     return () => window.clearInterval(timer)
-  }, [busyAgentIds.length, queuedResponseCount])
+  }, [isActive, busyAgentIds.length, queuedResponseCount])
 
   useEffect(() => {
     let disposed = false
@@ -1976,7 +1977,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
 
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!list) return
+    if (!isActive || !list) return
     if (lastMessageScrollTopRef.current === null) lastMessageScrollTopRef.current = list.scrollTop
     if (olderResponseAnchor.current) {
       const anchor = olderResponseAnchor.current
@@ -1987,12 +1988,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     }
     if (!stickToBottomRef.current) return
     followToLatest()
-  }, [followToLatest, visibleDisplayedResponses, responses])
+  }, [isActive, followToLatest, visibleDisplayedResponses])
 
   // Follow height changes caused by expanding activity and loading attachments.
   useLayoutEffect(() => {
     const list = listRef.current
-    if (!list || typeof ResizeObserver === 'undefined') return
+    if (!isActive || !list || typeof ResizeObserver === 'undefined') return
 
     const followRenderedContent = () => {
       updateHistoryEdges(list)
@@ -2020,7 +2021,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       mutationObserver.disconnect()
       resizeObserver.disconnect()
     }
-  }, [followToLatest, isFullScreen])
+  }, [isActive, followToLatest, isFullScreen])
 
   useEffect(() => () => {
     if (userScrollIdleTimerRef.current !== null) window.clearTimeout(userScrollIdleTimerRef.current)

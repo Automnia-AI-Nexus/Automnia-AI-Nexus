@@ -43,9 +43,23 @@ export function buildGatewayStartupNotice(
   const readiness = gateway.readiness
   const readinessUnconfirmed = gateway.healthy &&
     readiness !== undefined &&
-    (!readiness.reachable || !readiness.ready)
+    (!readiness.reachable || !readiness.ready || readiness.coreReady === false || gateway.chat?.connection === 'reconnecting')
 
   if (!startupInProgress && !recentlyHealthy && !readinessUnconfirmed) return null
+
+  if (gateway.healthy && readiness?.reachable && readiness.coreReady === false) {
+    return { phase: 'readiness', state: readiness.failing.length ? 'attention' : 'working',
+      message: 'The Gateway is listening. Waiting for agent readiness checks to finish.', elapsedMs }
+  }
+
+  if (gateway.healthy && readiness?.ready && gateway.chat?.connection === 'reconnecting') {
+    return { phase: 'readiness', state: 'working', message: 'Reconnecting to agent chat…', elapsedMs }
+  }
+
+  if (gateway.healthy && readiness?.reachable && readiness.coreReady && !readiness.ready && gateway.chat?.connection === 'connected') {
+    return { phase: 'readiness', state: readiness.failing.length ? 'attention' : 'working',
+      message: 'Agent chat is available. Some channel checks are still pending.', elapsedMs }
+  }
 
   if (gateway.healthy && readiness?.reachable && readiness.ready &&
     (recentlyHealthy || latest?.phase === 'healthy')) {

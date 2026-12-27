@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import { ArrowUUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpLeft'
 import { buildWorkParts } from '../monitor/agentWorkTimeline'
+import { useShallow } from 'zustand/react/shallow'
 import { useNexusStore } from '../../store/nexusStore'
 import { applyDiagnosticRedactions } from '../../utils/diagnosticRedaction'
 import type { OpenClawAgent } from '../../types/nexus'
@@ -97,9 +98,9 @@ export default function AgentTerminal({ agent, close, settings }: Props) {
   const [notice, setNotice] = useState('')
   const noticePhase = useNoticeExpiry(notice, () => setNotice(''))
   const [sending, setSending] = useState(false)
-  const responses = useNexusStore(s => s.agentResponses)
+  const responses = useNexusStore(useShallow(s => tab === 'Shell' ? [] : s.agentResponses.filter(row => row.agentId === agent.id).slice(0, 60)))
   const busy = useNexusStore(s => s.busyAgentIds.includes(agent.id))
-  const history = responses.filter(row => row.agentId === agent.id).slice(0, 60).reverse().map(row => ({
+  const history = responses.slice().reverse().map(row => ({
     row, tools: buildWorkParts(row.activity || []).flatMap(part => part.kind === 'group' ? part.group.items : []),
   })).filter(entry => tab === 'Agent' || entry.tools.length)
   const thread = useRef(crypto.randomUUID())

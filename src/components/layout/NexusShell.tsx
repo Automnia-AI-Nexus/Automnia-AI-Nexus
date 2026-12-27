@@ -212,6 +212,7 @@ export function NexusShell() {
   const [compactNavigationOpen, setCompactNavigationOpen] = useState(false)
   const navigationLayerRef = useRef<HTMLDivElement>(null)
   const navigationPanelRef = useRef<HTMLElement>(null)
+  const openNavigation = useCallback(() => setCompactNavigationOpen(true), [])
   const closeCompactNavigation = useCallback(() => setCompactNavigationOpen(false), [])
   useEffect(() => {
     // Visual viewport changes (keyboard, address bar) must not dismiss navigation.
@@ -282,7 +283,8 @@ export function NexusShell() {
     : busyAgentIds.length
   const gateway = runtimeStatus?.gateway
   const gatewayReconnecting = runtimeStatus?.gateway.chat?.connection === 'reconnecting'
-  const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting
+  const agentChecksPending = gateway?.healthy === true && gateway.readiness?.coreReady === false
+  const gatewayOnline = gateway?.healthy === true && !runtimeError && !gatewayReconnecting && !agentChecksPending
   const gatewayWaiting = !gatewayOnline && (gatewayReconnecting || runtimeStatus?.gateway.processRunning)
   const gatewayMigration = runtimeStatus?.gateway.migration?.active === true
   const [showMigrationNotice, setShowMigrationNotice] = useState(false)
@@ -298,7 +300,7 @@ export function NexusShell() {
   const gatewayMigrationMessage = runtimeStatus?.gateway.migration?.message
     || 'Automnia is applying startup migrations.'
   const gatewayRecovering = !gatewayOnline && (gateway?.restartScheduled || gateway?.state === 'restarting')
-  const gatewayStarting = !gatewayOnline && !gatewayRecovering && gateway?.state === 'starting'
+  const gatewayStarting = !gatewayOnline && !gatewayRecovering && (gateway?.state === 'starting' || (agentChecksPending && gateway.ensureInFlight))
   const showGatewayStartup = !runtimeError && !gatewayOnline && Boolean(gatewayStarting || gatewayRecovering || gatewayMigration)
   useEffect(() => {
     if (!showGatewayStartup) return
@@ -313,6 +315,7 @@ export function NexusShell() {
       : gatewayOnline ? 'On'
         : gatewayRecovering ? 'Restarting'
           : gatewayStarting ? 'Starting'
+            : agentChecksPending ? 'Checking agents'
             : gatewayWaiting ? 'Reconnecting'
               : gateway?.state === 'unresponsive' ? 'Unresponsive'
                 : gateway ? 'Off' : '...'
@@ -322,7 +325,8 @@ export function NexusShell() {
       : gatewayRecovering ? 'The gateway went offline. Recovering automatically.'
         : gatewayStarting ? 'The gateway is starting.'
           : gatewayReconnecting ? 'Chat transport is reconnecting while the Gateway process stays running.'
-            : gatewayWaiting ? 'Gateway is running; waiting for health confirmation.'
+            : agentChecksPending ? 'Waiting for the gateway to confirm agent readiness.'
+            : gatewayWaiting ? 'Gateway is running. Waiting for health confirmation.'
           : gateway?.state === 'unresponsive' ? 'The gateway is running but is not responding.'
             : 'The gateway is offline. Open the Runtime Monitor for details.'
   const cronJobs = runtimeStatus?.shifts?.active ?? EMPTY_RUNTIME_CRON_JOBS
@@ -379,6 +383,7 @@ export function NexusShell() {
   const [isHelpOpen, setHelpOpen] = useState(false)
   useEffect(() => window.automniaDesktop?.onOpenHelp?.(() => setHelpOpen(true)), [])
   const [isQuickLinksOpen, setQuickLinksOpen] = useState(false)
+  const toggleQuickLinks = useCallback(() => setQuickLinksOpen(open => !open), [])
   const closeQuickLinks = useCallback(() => setQuickLinksOpen(false), [])
   const [storageWarning, setStorageWarning] = useState(false)
   const [clearFailure, setClearFailure] = useState<{ message: string; party: boolean } | null>(null)
@@ -930,9 +935,9 @@ export function NexusShell() {
                 helperDraft={helperDraft}
                 onDraftConsumed={setHelperDraft}
                 quickLinksOpen={isQuickLinksOpen}
-                onToggleQuickLinks={() => setQuickLinksOpen((open) => !open)}
+                onToggleQuickLinks={toggleQuickLinks}
                 isActive={tab === 'chat'}
-                onOpenNavigation={() => setCompactNavigationOpen(true)}
+                onOpenNavigation={openNavigation}
                 navigationOpen={compactChat && compactNavigationOpen}
                 gatewayStarting={compactChat && showGatewayStartup}
               />

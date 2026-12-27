@@ -62,3 +62,22 @@ test('recovery skips Dreaming receipts, task history and saved requests while ke
   assert.deepEqual(saved, published)
   assert.deepEqual(feed.values().map(frame => frame.entry.job?.name), ['Daily report'])
 })
+
+test('a partial gateway schema during first boot remains retryable', t => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const feed = fixture({ open: () => ({ prepare: sql => db.prepare(sql) }) })
+  t.after(() => feed.stop())
+  feed.start()
+  assert.deepEqual(feed.values(), [])
+  db.exec(`
+    CREATE TABLE cron_jobs(store_key, job_id, name, description, job_json);
+    CREATE TABLE cron_run_receipts(store_key, job_id, started_at_ms, agent_id, status, finished_at_ms, error_text);
+    CREATE TABLE task_runs(task_id, runtime, source_id, agent_id, label, task, status, started_at, created_at,
+      ended_at, error, terminal_summary, terminal_outcome, last_tool_name, child_session_key, run_id, detail_json);
+    INSERT INTO cron_run_receipts VALUES ('s','report',100,'main','running',NULL,NULL);
+  `)
+  feed.stop()
+  feed.start()
+  assert.equal(feed.values()[0]?.entry.id, 'cron:report:100')
+})

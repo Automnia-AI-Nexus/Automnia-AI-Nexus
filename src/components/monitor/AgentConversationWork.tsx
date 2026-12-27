@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { AgentActivityEvent } from '../../types/nexus'
+import { useNexusStore } from '../../store/nexusStore'
 import { readChatActivity, saveChatActivity } from '../../store/chatActivityHistory'
 import { AgentResponseActivityTimeline } from './AgentResponseActivityTimeline'
 import './agent-conversation-work.css'
@@ -20,9 +21,14 @@ export const AgentConversationWork = memo(function AgentConversationWork({ event
   const saved = useRef<typeof latestHistory.current | null>(null)
   const flush = useCallback(() => {
     const latest = latestHistory.current
-    if (!latest.responseId || !latest.agentId || !latest.events.length || latest === saved.current) return
-    saveChatActivity(latest.responseId, latest.agentId, latest.events)
-    saved.current = latest
+    if (!latest.responseId || !latest.agentId || !latest.events.length) return
+    // Hidden transcripts skip streaming renders. Sample the current activity
+    // only at checkpoint time so a tab switch cannot roll back saved events.
+    const live = useNexusStore.getState().agentResponses.find(row => row.id === latest.responseId && row.agentId === latest.agentId)
+    const events = live?.activity?.length ? live.activity : latest.events
+    if (saved.current?.events === events && saved.current.responseId === latest.responseId && saved.current.agentId === latest.agentId) return
+    saveChatActivity(latest.responseId, latest.agentId, events)
+    saved.current = { ...latest, events }
   }, [])
   useLayoutEffect(() => {
     if (latestHistory.current.events !== suppliedEvents || latestHistory.current.responseId !== responseId || latestHistory.current.agentId !== agentId) {

@@ -8,8 +8,9 @@ import {
   clearArchive, eraseThread, loadDirectory, openChatArchive, readReplies, saveChats, saveOpenRequest, saveThread, searchTranscripts,
 } from '../../store/chatArchive'
 import {
-  byRecency, unread, combineReplies, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
+  byRecency, unread, combineReplies, createTranscriptMerger, displayTitle, formatTranscript, timestampOrder, transcriptFileName, updateDirectoryEntry, type ThreadPatch,
 } from '../../store/conversationDirectory'
+import { createTranscriptSelector } from '../../store/responseSubscriptions'
 import { useNexusStore } from '../../store/nexusStore'
 
 type Loaded = { id: string; replies: AgentResponse[] }
@@ -33,7 +34,7 @@ function createDirectory(account: string, generation: number) {
   }
 }
 
-export function useChatHistory(account: string, ids: string[], responses: AgentResponse[], visible: boolean) {
+export function useChatHistory(account: string, ids: string[], responses: AgentResponse[], visible: boolean, following: boolean) {
   const [focused, setFocused] = useState(() => document.hasFocus() && !document.hidden)
   useEffect(() => {
     const update = () => setFocused(document.hasFocus() && !document.hidden)
@@ -47,7 +48,7 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
       document.removeEventListener('visibilitychange', update)
     }
   }, [])
-  const reading = visible && focused
+  const reading = visible && following && focused
   const roster = rosterKey(ids)
   const [generation, retry] = useState(0)
   const cache = useMemo(() => createDirectory(account, generation), [account, generation])
@@ -352,8 +353,11 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
     }).catch(() => signal.aborted ? new Set<string>() : searchTranscripts(db, query, signal))
   }, [account, db])
 
+  const mergeTranscript = useMemo(() => loaded && createTranscriptMerger(), [loaded])
+  const transcript = useNexusStore(useMemo(() => createTranscriptSelector(active, visible), [active, visible]))
+  const viewRows = visible ? transcript : responses
   const view = useMemo(() => {
-    const available = responses.filter(row => !cache.removed.has(row.id))
+    const available = viewRows.filter(row => !cache.removed.has(row.id))
     if (!active) {
       const archived = new Set(threads.filter(t => t.archived).map(t => t.id))
       return available.filter(row => {
@@ -362,10 +366,10 @@ export function useChatHistory(account: string, ids: string[], responses: AgentR
         return id.includes(':') && !archived.has(id)
       })
     }
-    const live = available.filter(row => threadFor(row) === active)
-    if (loaded?.id !== active) return live
-    return combineReplies(live, loaded.replies)
-  }, [active, cache, loaded, responses, threads])
+    const live = visible ? available : available.filter(row => threadFor(row) === active)
+    if (loaded?.id !== active || !mergeTranscript) return live
+    return mergeTranscript(live, loaded.replies)
+  }, [active, cache, loaded, mergeTranscript, viewRows, visible, threads])
 
   const open = useCallback((ids: string[], id: string = crypto.randomUUID()) => {
     setLiveThread('')

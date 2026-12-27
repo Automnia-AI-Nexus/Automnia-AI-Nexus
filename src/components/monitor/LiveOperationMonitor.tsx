@@ -963,10 +963,10 @@ const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gat
       .sort((left, right) => left - right)[0]
     const agentActivityItems = visibleAgentResponses.slice(0, 24).flatMap((entry) => {
       const events = (entry.activity || []).filter(isVisibleAgentActivity)
-      const responseItem = !entry.streaming || events.length === 0 ? [{ item: makeResponseActivity(entry), timestampMs: Date.parse(entry.timestamp) }] : []
+      const responseItem = !entry.streaming || events.length === 0 ? [{ item: () => makeResponseActivity(entry), timestampMs: Date.parse(entry.timestamp) }] : []
       return [
         ...responseItem,
-        ...events.map((event) => ({ item: makeAgentActivity(entry, event), timestampMs: Date.parse(event.timestamp) })),
+        ...events.map((event) => ({ item: () => makeAgentActivity(entry, event), timestampMs: Date.parse(event.timestamp) })),
       ]
     })
     // Keep the Gateway feed useful when the workspace is idle. The runtime
@@ -981,13 +981,14 @@ const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gat
       : visibleGatewayLogs
     const items = [
       ...agentActivityItems,
-      ...visibleMissionFeed.slice(0, 24).filter((event) => event.agentId).map((event) => ({ item: makeEventActivity(event), timestampMs: Date.parse(event.timestamp) })),
-      ...activeGatewayLogs.slice(0, 48).map((entry) => ({ item: makeGatewayLogActivity(entry), timestampMs: Date.parse(entry.timestamp) })),
+      ...visibleMissionFeed.slice(0, 24).filter((event) => event.agentId).map((event) => ({ item: () => makeEventActivity(event), timestampMs: Date.parse(event.timestamp) })),
+      ...activeGatewayLogs.slice(0, 48).map((entry) => ({ item: () => makeGatewayLogActivity(entry), timestampMs: Date.parse(entry.timestamp) })),
     ]
     return items
       .sort((a, b) => (Number.isFinite(b.timestampMs) ? b.timestampMs : 0) - (Number.isFinite(a.timestampMs) ? a.timestampMs : 0))
       .slice(0, 48)
-      .map((entry) => entry.item)
+      // Redact and extract file paths only for rows that will be rendered.
+      .map((entry) => entry.item())
   }, [agentResponses, clearCutoffMs, gatewayLogs, missionFeed])
 
   return (

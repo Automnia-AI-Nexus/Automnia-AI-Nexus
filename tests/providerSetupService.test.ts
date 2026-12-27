@@ -673,3 +673,27 @@ test('Vertex detection, refresh and runtime requests use the same project', asyn
     } finally { await harness.cleanup() }
   }
 })
+
+test('ambient runtime environment does not probe gcloud and Vertex launches share async discovery', async t => {
+  const calls: string[] = []
+  const harness = await createHarness({
+    spawnSync: () => assert.fail('runtime environment discovery must not block the API'),
+    runCommand: async (_command, args) => {
+      calls.push(args.join(' '))
+      await new Promise(resolve => setImmediate(resolve))
+      return { status: 0, stdout: args[0] === 'config' ? 'test-project' : 'test-token', stderr: '' }
+    },
+  })
+  t.after(harness.cleanup)
+  assert.deepEqual(harness.service.getGoogleVertexProcessEnv(), {})
+  assert.deepEqual(harness.service.getGoogleVertexProcessEnv({ GOOGLE_CLOUD_PROJECT: 'local' }), {
+    GCLOUD_PROJECT: 'local', GOOGLE_CLOUD_LOCATION: 'global',
+  })
+  assert.deepEqual(calls, [])
+  const results = await Promise.all(Array.from({ length: 4 }, () => harness.service.prepareGoogleVertexProcessEnv()))
+  assert.deepEqual(calls, ['config get-value project --quiet', 'auth application-default print-access-token --quiet'])
+  for (const env of results) {
+    assert.equal(env.GOOGLE_VERTEX_ACCESS_TOKEN, 'test-token')
+    assert.equal(env.GOOGLE_CLOUD_PROJECT, 'test-project')
+  }
+})

@@ -698,13 +698,16 @@ function isRetryableGatewayAdmissionError(error: unknown) {
   return code === 'UNAVAILABLE' && error.retryable === true
 }
 
-function isRetryableGatewayAdmissionAbort(error: unknown) {
+function isRetryableGatewayAdmissionRejection(error: unknown) {
   if (!isLooseRecord(error)) return false
   const code = typeof error.gatewayCode === 'string' ? error.gatewayCode : error.code
   const message = typeof error.message === 'string' ? error.message.trim() : ''
   return code === 'UNAVAILABLE'
     && error.gatewayResponseRejected === true
-    && /^AbortError:\s*This operation was aborted\b/iu.test(message)
+    && (/^AbortError:\s*This operation was aborted\b/iu.test(message)
+      // A cold sessions.patch may settle while chat.send is acquiring
+      // session access. Only retry an explicit pre-dispatch rejection.
+      || /^SessionMutationFactsUnavailableError: Session access facts are unavailable; retry after session storage is ready\./iu.test(message))
 }
 
 function isSessionChangedBeforeChatSend(error: unknown) {
@@ -2457,12 +2460,12 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           const startupRejected = error instanceof Error
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
           const retryableAdmission = isRetryableGatewayAdmissionError(error)
-          const retryableAdmissionAbort = isRetryableGatewayAdmissionAbort(error)
+          const retryableRejection = isRetryableGatewayAdmissionRejection(error)
           const sessionChanged = isSessionChangedBeforeChatSend(error)
-          const nextRetryDelayMs = retryableAdmission || retryableAdmissionAbort || sessionChanged
+          const nextRetryDelayMs = retryableAdmission || retryableRejection || sessionChanged
             ? gatewayAdmissionRetryDelayMs(error, retryDelayMs)
             : retryDelayMs
-          if ((!startupRejected && !retryableAdmission && !retryableAdmissionAbort && !sessionChanged)
+          if ((!startupRejected && !retryableAdmission && !retryableRejection && !sessionChanged)
             || nowMs() + nextRetryDelayMs >= startupDeadline
             || !gatewayChatRunWaiters.has(runId)) throw error
           if (retryDelayMs === 250) {
@@ -2503,7 +2506,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             || /gateway client disconnected|gateway websocket|websocket is not open|gateway client connection timed out/iu.test(retryErrorMessage)
             || retryError instanceof Error && /^chat\.send unavailable during gateway startup\b/iu.test(retryError.message)
             || isRetryableGatewayAdmissionError(retryError)
-            || isRetryableGatewayAdmissionAbort(retryError)
+            || isRetryableGatewayAdmissionRejection(retryError)
           )
           if (retryStillUncertain) {
             options.pushGatewayLog('gateway', `chat.send remains unacknowledged for run ${runId}; keeping its waiter active for a terminal event or saved-history recovery.`, 'warning')

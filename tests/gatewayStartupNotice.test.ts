@@ -90,3 +90,14 @@ test('missing readiness evidence does not turn an HTTP health check into a route
   assert.match(notice?.message || '', /waiting for its agent and channel readiness check/)
   assert.doesNotMatch(notice?.message || '', /ready to use/)
 })
+
+test('gateway distinguishes HTTP, core agent, channel, and chat transport readiness', () => {
+  const status = (coreReady: boolean, ready: boolean, connection: string) => buildGatewayStartupNotice(runtimeStatus({
+    startup: { startedAt: null, timeline: healthyStartupTimeline() },
+    readiness: readiness({ ready, coreReady }), chat: { connection },
+  }), NOW)
+  assert.equal(status(false, true, 'connected')?.state, 'working')
+  assert.equal(status(true, true, 'reconnecting')?.state, 'working')
+  assert.match(status(true, false, 'connected')!.message, /Agent chat is available/)
+  assert.equal(status(true, true, 'connected')?.state, 'ready')
+})
