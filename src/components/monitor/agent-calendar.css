@@ -305,3 +305,25 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-calendar {
 @media (forced-colors: active) {
   .dy-agent-calendar__cell[data-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+#nexus-workspace-calendar .dy-agent-calendar__grid[data-view="hours"] {
+  & .dy-agent-calendar__cell { padding-inline-end: 2.5rem; }
+  & .dy-agent-calendar__cell:has(.dy-agent-calendar__slot:disabled) { cursor: default; }
+  & .dy-agent-calendar__slot[aria-pressed="true"] { background: transparent !important; color: var(--text-primary) !important; }
+  & .dy-calendar-add-hour {
+    position: absolute !important;
+    inset: 50% .3rem auto auto;
+    translate: 0 -50%;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    font-size: 1.1rem !important;
+    opacity: .55;
+  }
+  & .dy-agent-calendar__cell:is(:hover,:focus-within,[data-selected=true]) .dy-calendar-add-hour { opacity: 1; }
+}

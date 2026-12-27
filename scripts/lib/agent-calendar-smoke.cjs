@@ -192,6 +192,18 @@ async function inspectAgentCalendar(window, { outputDir, viewport }) {
     }
     click('12 hours')
     await wait(() => calendar.querySelectorAll('[data-view="hours"] .dy-agent-calendar__slot').length === 12, '12-hour view is incomplete')
+    const hour = calendar.querySelectorAll('[data-view="hours"] .dy-agent-calendar__cell')[3]
+    hour.click()
+    await wait(() => hour.dataset.selected === 'true', 'Clicking the hour did not select the row')
+    if (document.querySelector('.dy-agent-calendar__form')) throw new Error('First click should only select the hour')
+    click('Schedule at')
+    await wait(() => document.querySelector('.dy-agent-calendar__form'), 'Selected hour did not open the composer')
+    const selectedTime = hour.dataset.hour.padStart(2, '0') + ':00'
+    if (document.querySelector('.dy-agent-calendar__form input[type=time]').value !== selectedTime ||
+        document.querySelector('.dy-agent-calendar__form input[type=date]').value !== hour.dataset.date) throw new Error('Selected time not preserved')
+    await saveTask({ title: 'Single hour' })
+    const single = (await (await fetch('/api/shifts')).json()).shifts.find(job => job.name === 'Single hour')
+    if (single?.scheduleKind !== 'at' || new Date(single.schedule).getHours() !== Number(hour.dataset.hour)) throw new Error('Selected hour was not saved')
     click('Select hours')
     await wait(() => calendar.textContent.includes('Select all upcoming'), 'Hour selection mode did not open')
     click('Select all upcoming')
