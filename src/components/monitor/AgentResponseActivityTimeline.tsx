@@ -52,6 +52,8 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
   const subject = item.command || item.target
   const state = workState(item, kind, streaming)
   const label = stepLabels[item.action] || item.action.replace(/^Using /, '')
+  const action = !subject ? label : kind === 'commands' && label === 'Command' ? ''
+    : kind === 'files' ? label.replace(/ file$/i, '') : label
   const DetailIcon = workIcons[kind]
   const StateIcon = state === 'failed' ? WarningCircleIcon : state === 'done' ? CheckCircleIcon : DetailIcon
   const input = useMemo(() => open && item.input ? formatToolInput(item.input, item.command) : '', [open, item.input, item.command])
@@ -63,10 +65,12 @@ export const WorkStep = memo(function WorkStep({ item, kind, streaming, open, on
     <summary>
       <StateIcon className="dy-work-step__icon" aria-hidden="true" />
       <span className="dy-work-step__identity">
-        <span className="dy-work-step__label" title={label}>{label}</span>
+        {action && <span className="dy-work-step__label" title={label}>{action}</span>}
         {subject && <code className="dy-work-step__command" title={subject}>{subject}</code>}
       </span>
-      <span className="dy-work-step__status" title={stateLabels[state]}>{stateLabels[state]}</span>
+      <span className="dy-work-step__status" title={stateLabels[state]}>
+        {state === 'done' ? <><span className="sr-only">Completed</span>{duration}</> : stateLabels[state]}
+      </span>
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
     {open && <div className="dy-work-step__content">
@@ -97,6 +101,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   details?: ReactNode
 }) {
   const [open, setDisclosure] = useState(false)
+  const [issuesOnly, setIssuesOnly] = useState(false)
   const [visibleGroups, setVisibleGroups] = useState(24)
   const [expandedSteps, setExpandedSteps] = useState<Record<string, boolean>>({})
   const { isFocusVisible, focusProps } = useFocusRing()
@@ -122,11 +127,17 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     }
     return { count, active, failed, cancelled, latestCommentary }
   }, [parts])
-  const hiddenGroups = Math.max(0, parts.length - visibleGroups)
+  const filterIssues = !streaming && issuesOnly && Boolean(failed || cancelled || active)
+  const history = useMemo(() => filterIssues ? parts.flatMap(part => {
+    if (part.kind !== 'group') return []
+    const items = part.group.items.filter(item => item.failed || item.outcome === 'cancelled' || !item.finished)
+    return items.length ? [{ ...part, group: { ...part.group, items } }] : []
+  }) : parts, [filterIssues, parts])
+  const hiddenGroups = Math.max(0, history.length - visibleGroups)
   const issues = [
-    failed && failed + (failed === 1 ? ' needs attention' : ' need attention'),
+    failed && failed + ' failed',
     cancelled && cancelled + ' stopped',
-    !streaming && active && active + ' without a result',
+    !streaming && active && active + (active === 1 ? ' missing result' : ' missing results'),
   ].filter(Boolean).join(' · ')
   const updates = useMemo(() => streaming ? statusUpdatesForWork(events, progressLines) : noProgress, [events, progressLines, streaming])
   const duration = workDuration(elapsed)
@@ -165,12 +176,17 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       <span className="dy-work-timeline__chevron" aria-hidden="true" />
     </summary>
     {open && <div className="dy-work-timeline__body">
-      {!!issues && <div className="au-work-outcomes">{issues}</div>}
+      {!!issues && <div className="au-work-outcomes">
+        <WarningCircleIcon size={15} aria-hidden="true"/><span>{issues}</span>
+        {!streaming && <button type="button" onClick={() => setIssuesOnly(!filterIssues)}>
+          {filterIssues ? 'Show all steps' : 'Show issues only'}
+        </button>}
+      </div>}
       {hiddenGroups > 0 && <button type="button" className="au-work-earlier"
         onClick={() => setVisibleGroups(value => value + 24)}>
         Show earlier activity · {hiddenGroups} remaining
       </button>}
-      {parts.slice(hiddenGroups).map((part) => {
+      {history.slice(hiddenGroups).map((part) => {
         if (part === liveUpdate) return null
         if (part.kind === 'commentary') return <div className="dy-work-timeline__commentary dy-conversation-work__narration" key={part.id}>
           <StreamedResponseMarkdown text={formatPublicProgress(part.text)} streaming={false} />
@@ -178,14 +194,21 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
         </div>
         if (part.kind === 'reasoning') return <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete} truncated={part.truncated} />
         const GroupIcon = workIcons[part.group.kind]
-        return <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
-          <h3 className="dy-work-group__heading"><GroupIcon aria-hidden="true" />{groupLabels[part.group.kind]}{part.group.items.length > 1 && <span className="dy-work-group__count">{part.group.items.length} steps</span>}</h3>
+        return <details open className="dy-work-group" key={part.id} data-kind={part.group.kind}>
+          <summary className="dy-work-group__heading">
+            <GroupIcon aria-hidden="true" />{groupLabels[part.group.kind]}
+            <span className="dy-work-group__count">{part.group.items.length}</span>
+            <span className="dy-work-timeline__chevron" aria-hidden="true" />
+          </summary>
           <ol className="dy-work-group__list">
             {part.group.items.map((item) => <li key={item.id}><WorkStep item={item} kind={part.group.kind} streaming={streaming} open={expandedSteps[item.id] === true} onOpenChange={onStepOpenChange} /></li>)}
           </ol>
-        </section>
+        </details>
       })}
-      {streaming ? <div className="dy-work-timeline__heading au-live-progress">{status}</div> : details}
+      {streaming ? <div className="dy-work-timeline__heading au-live-progress">{status}</div> : details && <details className="au-run-details">
+        <summary>Run details<span className="dy-work-timeline__chevron" aria-hidden="true" /></summary>
+        {details}
+      </details>}
     </div>}
   </details>
   {liveUpdate && <div className="dy-conversation-work__narration au-live-update" key={liveUpdate.id}>

@@ -98,6 +98,13 @@ export const AUTOMNIA_OPERATOR_SCOPES = [
   'operator.approvals', 'operator.questions', 'operator.pairing', 'operator.talk', 'operator.talk.secrets',
 ] as const
 
+// Older peers omit the manifest. Keep trying optional methods on those peers.
+function supportsOptionalMethod(hello: unknown, method: string) {
+  if (!isLooseRecord(hello) || !isLooseRecord(hello.features)) return true
+  const methods = hello.features.methods
+  return !Array.isArray(methods) || methods.includes(method)
+}
+
 export function gatewayHasAdminGrant(hello: unknown) {
   if (!isLooseRecord(hello) || !isLooseRecord(hello.auth)) return false
   return Array.isArray(hello.auth.scopes) && hello.auth.scopes.includes('operator.admin')
@@ -1806,7 +1813,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         state.resolveReady?.()
         // OpenClaw sends session.tool for external turns to session subscribers.
         // Re-subscribe on each connection without delaying local chat admission.
-        if (options.channelWork) {
+        if (options.channelWork && supportsOptionalMethod(hello, 'sessions.subscribe')) {
           void state.client.request('sessions.subscribe', {}, { timeoutMs: 5000 }).catch(() => {
             if (gatewayClientState?.generation === state.generation && state.ready) {
               options.pushGatewayLog('gateway', 'External session tool updates unavailable on this connection.', 'warning')
@@ -2352,13 +2359,15 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         gatewaySessionKey: sessionKey,
       })
     }
-    if (streamObserver(params.streamObserverId) && !reasoningSessions.get(state.client)?.has(sessionKey)) {
+    if (streamObserver(params.streamObserverId) && !reasoningSessions.get(state.client)?.has(sessionKey)
+      && supportsOptionalMethod(state.lastHello, 'sessions.patch')) {
       try {
         // Some native providers request a reasoning summary only when session
         // reasoning visibility is enabled. Scope this to the selected chat;
         // keep model effort and every agent/global default untouched.
         await state.client.request('sessions.patch', { key: sessionKey, agentId: params.agentId, reasoningLevel: 'on' }, {
-          timeoutMs: requestTimeoutMs, signal: params.signal,
+          // Optional presentation settings must not consume the chat send timeout.
+          timeoutMs: Math.min(requestTimeoutMs, 1_500), signal: params.signal,
         })
         const prepared = reasoningSessions.get(state.client) || new Set<string>()
         if (prepared.size >= 200) {

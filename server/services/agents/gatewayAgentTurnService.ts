@@ -350,7 +350,16 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     // Explicit /new and the recovery paths below own session resets.
     const wantsFreshSession = explicitFreshSession
     const cleanedMessage = explicitFreshSession ? rawMessage.replace(/^\s*\/new\b\s*/i, '') : rawMessage
-    const filenameResolution = await options.resolveFilenameHintsForMessage(cleanedMessage, context.executionWorkspace)
+    // Workspace indexing, profile reads and roster lookup are independent.
+    // Continue to avoid opening profile files on ordinary follow-ups.
+    const [filenameResolution, configuredAgentName, initialProfile] = await Promise.all([
+      options.resolveFilenameHintsForMessage(cleanedMessage, context.executionWorkspace),
+      context.agentName?.trim() || options.getPartyMembers?.()
+        .then(party => party.find(member => member.id === agent)?.name?.trim())
+        .catch(() => undefined),
+      wantsFreshSession || !options.agentTurnSessions.has(sessionScope) ? context.loadProfile?.() : undefined,
+    ])
+    if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during workspace preparation')
     let effectiveMessage = filenameResolution.message
     if (clawTalkIntent) effectiveMessage = options.buildClawTalkRuntimeInstruction(effectiveMessage, clawTalkSetupIntent)
     const previousSessionId = options.agentTurnSessions.get(sessionScope)
@@ -360,13 +369,10 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     options.agentTurnSessions.set(sessionScope, sessionId)
 
     emitGatewayStage('Thinking…', 'message')
-    const configuredAgentName = context.agentName?.trim()
-      || (await options.getPartyMembers?.()
-        .then((party) => party.find((member) => member.id === agent)?.name?.trim())
-        .catch(() => undefined))
+    const identity = initialProfile ? { ...context, profileFiles: initialProfile } : context
     const agentName = configuredAgentName || agent
     const requestForSession = async (fresh: boolean) => composeAgentRequest(
-      agent, await turnIdentity(context, agentName, fresh, body.priorWork), effectiveMessage, true,
+      agent, await turnIdentity(identity, agentName, fresh, body.priorWork), effectiveMessage, true,
     )
     // A continuation can become a fresh session during recovery. Load the
     // current profile once on that path, just as on a new chat.

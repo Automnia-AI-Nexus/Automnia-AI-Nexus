@@ -39,6 +39,8 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   let capturedGatewayTurn: Record<string, unknown> | null = null
   let healthMonitorStarts = 0
   let runtimeConfigChecks = 0
+  let profileReads = 0
+  let indexing = false
   const deletedSessionIds: string[] = []
   const continuationFlags: boolean[] = []
   const sessions = new Map<string, string>()
@@ -70,14 +72,23 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
     resolveAgentRunContext: async () => ({
       channels: ['telegram'],
       enabledSkills: ['review'],
-      loadProfile: async () => ({ 'AGENTS.md': 'project brief' }),
+      loadProfile: async () => {
+        assert.ok(indexing, 'profile and workspace lookups should overlap')
+        profileReads++
+        return { 'AGENTS.md': 'project brief' }
+      },
       executionWorkspace: 'C:/workspace',
       doctrineWorkspace: 'C:/workspace/.openclaw/agents/agent-alpha',
     }),
     agentTurnSessionScope: (agentId, key) => `${agentId}:${key || 'default'}`,
     agentTurnSessions: sessions,
     deleteProviderConversationHistory: (id) => { deletedSessionIds.push(id) },
-    resolveFilenameHintsForMessage: async (message) => ({ message: `${message} resolved` }),
+    resolveFilenameHintsForMessage: async (message) => {
+      indexing = true
+      await Promise.resolve()
+      indexing = false
+      return { message: message + ' resolved' }
+    },
     getPartyMembers: async () => [{ id: 'agent-alpha', name: 'Ada' }],
     composeAgentDoctrinePrompt: (_agentId, message, _workspace, _doctrine, continuation = false) => {
       continuationFlags.push(continuation)
@@ -138,6 +149,7 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   }, 'observer-1', createAbortSignal(), { route: 'test', note: 'continuity regression' })
 
   await runFollowup('go ahead')
+  assert.equal(profileReads, 1, 'a continuation should reuse its context')
   assert.equal(sessions.get('agent-alpha:console'), initialSessionId)
   assert.equal(capturedGatewayTurn?.freshSession, false)
   assert.equal(capturedGatewayTurn?.fastMode, 'auto')
@@ -153,6 +165,7 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   assert.equal(capturedGatewayTurn?.freshSession, true)
 
   await runFollowup('/new inspect another project')
+  assert.equal(profileReads, 3, 'load one profile per fresh session')
   assert.notEqual(sessions.get('agent-alpha:console'), initialSessionId)
   assert.equal(capturedGatewayTurn?.freshSession, true)
   assert.deepEqual(deletedSessionIds, [initialSessionId])

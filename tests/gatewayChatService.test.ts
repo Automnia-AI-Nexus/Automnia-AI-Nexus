@@ -65,6 +65,8 @@ function createHarness(options: {
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startError?: () => Error | undefined
   holdFirstHello?: boolean
+  hello?: unknown
+  requestTimeoutMs?: number
   readyTimeoutMs?: number
   now?: () => number
   deltaText?: string
@@ -139,7 +141,7 @@ function createHarness(options: {
     },
     now: options.now,
     readyTimeoutMs: options.readyTimeoutMs ?? 100,
-    requestTimeoutMs: 100,
+    requestTimeoutMs: options.requestTimeoutMs ?? 100,
     finalExtraTimeoutMs: 25,
     execStartupTimeoutMs: options.execStartupTimeoutMs,
     clientFactory: (createdOptions) => {
@@ -151,7 +153,7 @@ function createHarness(options: {
           if (startError) throw startError
           const connectError = options.connectErrorOnStart?.()
           if (connectError) createdOptions.onConnectError?.(connectError)
-          if (!options.holdFirstHello || clientStarts > 1) queueMicrotask(() => createdOptions.onHelloOk?.({ ok: true }))
+          if (!options.holdFirstHello || clientStarts > 1) queueMicrotask(() => createdOptions.onHelloOk?.(options.hello ?? { ok: true }))
         },
         stop: () => {
           stopped = true
@@ -2218,6 +2220,28 @@ test('provider summaries and commentary stay ordered, scoped to their run, and o
   assert.equal(events.filter(event => event.event === 'reasoning_summary').length, 2)
   stream.dispose()
   harness.service.stopClient('test complete')
+})
+
+test('streamed chat skips absent optional methods and caps preference setup on supported gateways', async () => {
+  for (const supported of [false, true]) {
+    const methods = supported ? ['chat.send', 'sessions.patch'] : ['chat.send']
+    const harness = createHarness({ hello: { features: { methods } }, requestTimeoutMs: 30_000 })
+    const stream = harness.service.registerStreamObserver(() => {})
+    try {
+      const result = await harness.service.runTurn({
+        agentId: 'narrator', message: 'hello', sessionId: 'fresh', thinking: 'low',
+        timeoutMs: 1000, cwd: process.cwd(), streamObserverId: stream.observer.id,
+      })
+      assert.equal(result.code, 0)
+      const patches = harness.requests.filter(request => request.method === 'sessions.patch')
+      assert.equal(patches.length, supported ? 1 : 0)
+      if (supported) assert.equal(patches[0].timeoutMs, 1500)
+      assert.equal(harness.requests.filter(request => request.method === 'chat.send').length, 1)
+    } finally {
+      stream.dispose()
+      harness.service.stopClient('test complete')
+    }
+  }
 })
 
 test('unsupported reasoning visibility does not prevent a streamed agent turn from completing', async () => {

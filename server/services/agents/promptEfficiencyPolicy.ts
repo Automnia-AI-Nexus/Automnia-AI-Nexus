@@ -41,7 +41,7 @@ export type AgentPromptIdentity = {
 }
 
 export async function turnIdentity(context: AgentPromptIdentity, agentName: string | undefined, fresh: boolean, priorWork: unknown) {
-  const profileFiles = fresh ? await context.loadProfile?.() : undefined
+  const profileFiles = fresh ? context.profileFiles ?? await context.loadProfile?.() : undefined
   return {
     ...context, agentName, profileFiles,
     priorWork: typeof priorWork === 'string' ? priorWork.slice(0, 3200) : undefined,
@@ -112,7 +112,7 @@ export function composeAutomniaRuntimePrompt(message: string, options: RuntimePr
     'Read applicable AGENTS.md before edits. Inspect only relevant files, respect concurrent changes and use focused tests. Preserve timestamps, IDs and measurements exactly.',
     options.compactArtifact ? 'For requested artifacts, produce a complete working result and check it against every requirement.' : '',
     `Load skills on demand from MDS paths or ${options.skillsRoot}.`,
-    options.workspace ? `Check prior team results. When delegation is authorized and sessions_spawn is available, give independent tasks distinct owners and context. Resume on completion instead of polling. Verify outputs before reporting. Hand off files, checks and blockers. Append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
+    options.workspace ? `Check prior team results. During Automnia team runs, follow the assigned stage and leave routing to Automnia. For independent work, when delegation is authorized and sessions_spawn is available, give independent tasks distinct owners and context. Resume on completion instead of polling. Verify outputs before reporting. Hand off files, checks and blockers. Append TEAM_SYNC via POST http://127.0.0.1:${options.teamPort}/api/team-sync/append with {agentId,role,note,filePath}. Never overwrite it.` : '',
     files,
     message,
   ].filter(Boolean).join('\n')
