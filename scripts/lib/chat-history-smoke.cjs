@@ -54,7 +54,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
         const right = actions('.au-conversation-tools')
         return {
           left: left.map(button => button.getAttribute('aria-label')),
-          right: right.map(button => button.id || button.className),
+          right: right.map(button => button.classList.contains('au-team-button') ? 'team' : button.id),
           visible: [...left, ...right].every(button => {
             const rect = button.getBoundingClientRect()
             return rect.width >= 24 && rect.left >= 0 && rect.right <= innerWidth
@@ -62,8 +62,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
         }
       })()`)
       assert.deepEqual(toolbar.left, ['Bookmarks', 'Find chats', 'Open full-screen chat'])
-      assert.deepEqual(toolbar.right.slice(0, 2), ['agent-chat-quick-links-trigger', 'agent-chat-history-search-trigger'])
-      assert.equal(toolbar.right.length, 3)
+      assert.deepEqual(toolbar.right, ['team', 'agent-chat-quick-links-trigger', 'agent-chat-history-search-trigger'])
       assert.ok(toolbar.visible, 'all six toolbar buttons should be visible')
       // Native editing changes textarea.value, not its child text node. Rewriting
       // that node for every key used to invalidate styles across the whole shell.
@@ -103,6 +102,15 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await js("document.hasFocus = () => false; window.dispatchEvent(new Event('blur'))")
     await send('Please review the launch budget')
     await until("!!document.querySelector('.au-history-group .au-history-unread') && !!document.querySelector('.dy-chat-profile[data-unread=true]')")
+    await until(`(() => {
+      const list = document.querySelector('.dy-command-messages')
+      const bottom = document.querySelector('.dy-chat-turn').getBoundingClientRect().bottom
+      return Math.abs(list.getBoundingClientRect().bottom - bottom - parseFloat(getComputedStyle(list).paddingBottom)) < 2
+    })()`)
+    await click('.au-history-fold[aria-expanded=true]')
+    assert.ok(await js("!!document.querySelector('.au-history-heading .au-history-unread') && !document.querySelector('.au-history-group .au-history-item')"))
+    await click('.au-history-fold[aria-expanded=false]')
+    await until("!!document.querySelector('.au-history-rows .au-history-unread')")
     const modelControlsFit = () => js("(() => { const buttons = [...document.querySelectorAll('.au-model-actions button,.dy-command-composer__actions .dy-command-voice')].map(el => el.getBoundingClientRect()); return buttons.length === 2 && buttons.every((b,i) => b.width > 0 && (!i || b.left >= buttons[i-1].right || b.top >= buttons[i-1].bottom)) })()")
     assert.ok(await modelControlsFit(), 'model tools and microphone have separate targets')
     assert.equal(await js("getComputedStyle(document.querySelector('.dy-chat-profile[data-unread=true] .dy-chat-profile__avatar'),'::before').animationName"), 'au-unread-breathe')
@@ -112,7 +120,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await click('.au-history-heading .au-history-add')
     assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 0)
     await send('Draft a product announcement')
-    await click('.au-history-item:nth-child(2) .au-history-link')
+    await click('.au-history-rows .au-sort-row:nth-child(2) .au-history-link')
     await until('document.querySelector(".dy-command-messages").innerText.includes("launch budget")')
     assert.equal(await js('document.querySelectorAll(".dy-chat-turn").length'), 1)
     await send('Keep going')
@@ -183,7 +191,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.equal(await js("document.querySelectorAll('.dy-command-console__clear,.au-history-compose,.dy-chat-channels').length"), 0)
     assert.ok(await js("document.querySelector('.au-history-footer button').getBoundingClientRect().top > innerHeight - 80"))
     assert.equal(await js("document.querySelectorAll('.au-model-actions button').length"), 1)
-    assert.ok(await js("document.querySelector('.au-conversation-tools button:nth-child(2)').id === 'agent-chat-history-search-trigger'"))
+    assert.ok(await js("document.querySelector('.au-conversation-tools button:last-child').id === 'agent-chat-history-search-trigger'"))
     assert.ok(await js("!!document.querySelector('.dy-command-target-bar .au-team-button')"))
     await click('.au-recipient-toggle')
     assert.equal((await stats()).titles.length, 3)
@@ -198,7 +206,11 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     assert.ok(layout[1][2] < 40, 'one toolbar row')
     assert.ok(layout[2][1] >= 16, 'toolbar icons are legible')
     assert.ok(layout[0][1] > 40 && layout[0][1] + 72 <= layout[1][1], 'wordmark fits beside the three controls')
-    assert.equal(await js("document.querySelector('.au-history select, .au-history-heading [aria-expanded], .au-history-rows .au-history-more')"), null)
+    assert.equal(await js("document.querySelector('.au-history select, .au-history-rows .au-history-more')"), null)
+    await click('.au-recents .au-history-label[aria-expanded=true]')
+    assert.equal(await js("document.querySelectorAll('.au-recents .au-history-item').length"), 0)
+    await click('.au-recents .au-history-label[aria-expanded=false]')
+    assert.equal(await js("document.querySelectorAll('.au-recents .au-history-item').length"), 3)
     const bars = `[...document.querySelectorAll('.au-history-list, .dy-chat-profiles, .dy-command-messages')]`
     const sizes = await js(bars + '.map(el => [el.clientWidth, el.clientHeight])')
     assert.equal(sizes.length, 3)
@@ -226,7 +238,9 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
       }
       await click('#nexus-nav-chat')
     }
+    await click('.au-history-fold[aria-expanded=true]')
     await reload()
+    await click('.au-history-fold[aria-expanded=false]')
     await until('document.querySelectorAll(".au-history-group .au-history-item").length === 3')
     await js("document.hasFocus = () => true; Object.defineProperty(document,'hidden',{value:false,configurable:true}); window.dispatchEvent(new Event('focus'))")
     await click('.au-history-rows button')
@@ -273,9 +287,11 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await until("document.querySelectorAll('.au-history-group .au-history-item').length === 1")
     await click('[aria-label="Find chats"]')
     await menu('Archive chat')
-    await until("document.querySelectorAll('.au-history-group .au-history-item').length === 2")
+    const twoGrouped = "document.querySelectorAll('.au-history-group .au-history-item').length === 2"
+    const pinnedCount = "document.querySelectorAll('.au-recents[aria-label=\"Pinned chats\"] .au-history-item').length"
+    await until(twoGrouped + " && " + pinnedCount + " === 0")
     await press('button', 'Undo')
-    await until("document.querySelectorAll('.au-history-group .au-history-item').length === 3")
+    await until(twoGrouped + " && " + pinnedCount + " === 1")
     await click('.au-history-link')
     await menu('Delete chat')
     await press('.au-conversation-dialog button', 'Cancel')
@@ -322,7 +338,7 @@ exports.inspectChatHistory = async (window, { outputDir, viewport }) => {
     await menu('Delete chat')
     await capture('delete')
     await press('.au-conversation-dialog button', 'Delete chat')
-    await until("document.querySelectorAll('.au-history-group .au-history-item').length === 2")
+    await until(twoGrouped + " && " + pinnedCount + " === 0")
     assert.ok(!await js("document.querySelector('.au-history-list').innerText.includes('Quarterly budget')"))
     await click('.au-history-link')
     await until('document.querySelector(".dy-command-messages").innerText.includes("product announcement")')

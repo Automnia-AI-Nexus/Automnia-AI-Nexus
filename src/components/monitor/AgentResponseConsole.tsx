@@ -734,6 +734,7 @@ const ResponseMessage = memo(function ResponseMessage({
       {entry.steers?.map((text, i) => (
         <div className="dy-chat-steer" key={i}><strong>Direction sent</strong> {text}</div>
       ))}
+      {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
       <AgentConversationWork
         details={responseDetails}
         responseId={entry.id}
@@ -767,8 +768,6 @@ const ResponseMessage = memo(function ResponseMessage({
           Couldn’t complete this request.
         </div>
       )}
-
-      {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
 
       {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
       {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
@@ -1613,6 +1612,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   ), [chatHistoryResponses, deferredResponseQuery, responseLimit, agentById, containsHistoryText])
   const visibleDisplayedResponses = responseHistory.entries
   const latestVisibleId = useRef<string | undefined>(undefined)
+  const hasVisibleMessages = visibleDisplayedResponses.length > 0
   const historyScope = JSON.stringify([activeThread, selectedAgentIds, historyFilter, deferredResponseQuery.trim()])
   useLayoutEffect(() => {
     olderResponseAnchor.current = null
@@ -1620,6 +1620,15 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     setFollowingLatest(true)
     setResponseLimit(MESSAGE_RENDER_LIMIT)
   }, [historyScope])
+  // Open a restored conversation at its most recent turn before first paint.
+  // Only new content in the same conversation needs smooth following.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || !hasVisibleMessages || !stickToBottomRef.current) return
+    list.scrollTop = list.scrollHeight
+    programmaticScrollTopRef.current = lastMessageScrollTopRef.current = list.scrollTop
+    updateHistoryEdges(list)
+  }, [historyScope, hasVisibleMessages, isActive, isFullScreen])
   useLayoutEffect(() => {
     latestVisibleId.current = visibleDisplayedResponses.at(-1)?.id
     if (stickToBottomRef.current) lastReadResponseId.current = latestVisibleId.current
@@ -3612,7 +3621,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           markPortraitFailed={markPortraitFailed} restartGatewayFromMessage={restartGatewayFromMessage} cancelQueuedTurnFromMessage={cancelQueuedTurnFromMessage}
           messageActionId={messageActionId} hostedCreditsFirst={hostedCreditsFirst} onResendPrompt={resendEditedPrompt} userAvatar={userAvatar} userAvatarName={userAvatarName} />
       </div>
-      {!followingLatest && <ChatJumpToLatest unread={unreadResponseCount} replyLabel={replyingAgentNames.length ? replyBelowLabel : ''} onJump={() => {
+      {!followingLatest && <ChatJumpToLatest unread={unreadResponseCount}
+        lastCompletion={visibleDisplayedResponses.reduce((last, entry) => Math.max(last, timestampMs(entry.completedAt)), 0)}
+        replyLabel={replyingAgentNames.length ? replyBelowLabel : ''} onJump={() => {
         listRef.current?.focus({ preventScroll: true })
         scrollToLatest()
       }} />}
@@ -3838,7 +3849,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 onClick={() => void handleSend()}
                 className="dy-command-send flex h-10 w-10 shrink-0 items-center justify-center"
                 title={voiceBusy ? 'Finish voice input before sending' : isUploading ? 'Uploading attachment' : hardBlockedSendReason || steeringHint || 'Send (Enter)'}
-                icon={<ArrowUpIcon size={19} weight="bold" aria-hidden="true" />}
+                icon={<ArrowUpIcon size={16} weight="bold" aria-hidden="true" />}
               />}
               {modelActions}
             </div>

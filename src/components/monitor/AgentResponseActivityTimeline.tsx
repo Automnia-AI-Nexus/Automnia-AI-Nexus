@@ -13,7 +13,7 @@ import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle'
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import type { AgentActivityEvent } from '../../types/nexus'
 import { useWorkParts } from './useWorkParts'
-import { currentWorkStatus, statusUpdatesForWork, workDuration, type WorkGroup, type WorkItem } from './agentWorkTimeline'
+import { currentWorkStatus, statusUpdatesForWork, workDuration, type WorkGroup, type WorkItem, type WorkPart } from './agentWorkTimeline'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { ResponseCodeBlock } from './ResponseCodeBlock'
 import { usePacedWorkStatus } from './chatTextMotion'
@@ -109,9 +109,9 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     let active = 0
     let failed = 0
     let cancelled = 0
-    let latestCommentary: string | undefined
+    let latestCommentary: Extract<WorkPart, { kind: 'commentary' }> | undefined
     for (const part of parts) {
-      if (part.kind === 'commentary') latestCommentary = part.id
+      if (part.kind === 'commentary') latestCommentary = part
       if (part.kind !== 'group') continue
       for (const item of part.group.items) {
         count++
@@ -130,10 +130,14 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
   ].filter(Boolean).join(' · ')
   const updates = useMemo(() => streaming ? statusUpdatesForWork(events, progressLines) : noProgress, [events, progressLines, streaming])
   const duration = workDuration(elapsed)
+  // Keep the latest public progress at the same reading edge as the answer.
+  // Older updates stay with the tool calls they introduced.
+  const liveUpdate = streaming && !writing && !summaryOnly ? latestCommentary : undefined
   const liveStatus = useMemo(() => streaming
-    ? currentWorkStatus(parts, updates, writing, agentName, liveLabel)
+    ? currentWorkStatus(liveUpdate ? parts.filter(part => part.kind !== 'commentary') : parts,
+        liveUpdate ? noProgress : updates, writing, agentName, liveLabel)
     : { text: '', phase: 'finished', kind: 'finished', narrativeId: undefined },
-    [parts, updates, writing, agentName, liveLabel, streaming])
+    [parts, updates, writing, agentName, liveLabel, streaming, liveUpdate])
   const finishedStatus = duration ? `Worked for ${duration}` : 'Activity'
   const visibleStatus = streaming ? (liveStatus.text === 'Thinking' ? 'Thinking…' : liveStatus.text) : finishedStatus
   const animatedStatus = usePacedWorkStatus(visibleStatus, streaming, liveStatus.narrativeId)
@@ -143,7 +147,7 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
     {!!count && <span>{count} {count === 1 ? 'step' : 'steps'}</span>}
   </div>
 
-  return <details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={event => setDisclosure(event.currentTarget.open)} data-phase={liveStatus.phase} data-status-kind={streaming ? liveStatus.kind : 'finished'}>
+  return <><details className={`dy-work-timeline dy-work-timeline--polished${streaming ? ' dy-work-timeline--live' : ''}`} open={open} onToggle={event => setDisclosure(event.currentTarget.open)} data-phase={liveStatus.phase} data-status-kind={streaming ? liveStatus.kind : 'finished'}>
     <summary className="dy-work-timeline__heading" {...focusProps} data-focus-visible={isFocusVisible || undefined}>
       {streaming && <span className="dy-work-timeline__announcement" role="status" aria-live="polite" aria-atomic="true">{agentName}: {liveStatus.text}</span>}
       <span className="dy-work-timeline__signal" aria-hidden="true"><WrenchIcon /></span>
@@ -164,7 +168,11 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
         Show earlier activity · {hiddenGroups} remaining
       </button>}
       {parts.slice(hiddenGroups).map((part) => {
-        if (part.kind === 'commentary') return <div className="dy-work-timeline__commentary dy-conversation-work__narration" key={part.id} data-active={streaming && !writing && part.id === latestCommentary}><StreamedResponseMarkdown text={formatPublicProgress(part.text)} streaming={streaming && !writing && part.id === latestCommentary} />{part.truncated && <p className="dy-reasoning-summary__note">This update was shortened.</p>}</div>
+        if (part === liveUpdate) return null
+        if (part.kind === 'commentary') return <div className="dy-work-timeline__commentary dy-conversation-work__narration" key={part.id}>
+          <StreamedResponseMarkdown text={formatPublicProgress(part.text)} streaming={false} />
+          {part.truncated && <p className="dy-reasoning-summary__note">This update was shortened.</p>}
+        </div>
         if (part.kind === 'reasoning') return <AgentReasoningSummary key={part.id} text={part.text} active={streaming && !part.complete} truncated={part.truncated} />
         const GroupIcon = workIcons[part.group.kind]
         return <section className="dy-work-group" key={part.id} data-kind={part.group.kind}>
@@ -177,6 +185,11 @@ export const AgentResponseActivityTimeline = memo(function AgentResponseActivity
       {!streaming && details}
     </div>}
   </details>
+  {liveUpdate && <div className="dy-conversation-work__narration au-live-update" key={liveUpdate.id}>
+    <StreamedResponseMarkdown text={formatPublicProgress(liveUpdate.text)} streaming />
+    {liveUpdate.truncated && <p className="dy-reasoning-summary__note">This update was shortened.</p>}
+  </div>}
+  </>
 }, (before, after) => before.streaming === after.streaming && before.writing === after.writing
   && before.liveLabel === after.liveLabel
   && before.summaryOnly === after.summaryOnly && before.details === after.details

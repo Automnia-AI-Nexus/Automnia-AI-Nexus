@@ -4,6 +4,7 @@ import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { ChatCircleIcon } from '@phosphor-icons/react/dist/csr/ChatCircle'
 import wordmark from '../../../build/icon-wordmark.svg'
 import { agentPortraitSrc } from '../../utils/portrait'
@@ -85,6 +86,35 @@ const HistoryRow = memo(function HistoryRow({ thread, selected, working, missing
   </div>
 })
 
+function useHistoryDisclosure(account: string, scope: string, searching = false) {
+  const key = JSON.stringify(['automnia:history-folded', account, scope])
+  const [folded, setFolded] = useState(() => {
+    try { return !!account && localStorage.getItem(key) === 'true' } catch { return false }
+  })
+  const toggle = () => {
+    setFolded(!folded)
+    if (!account) return
+    try {
+      if (folded) localStorage.removeItem(key)
+      else localStorage.setItem(key, 'true')
+    } catch { /* Keep the selection for this session. */ }
+  }
+  return { expanded: searching || !folded, toggle }
+}
+
+function HistorySection({ label, account, locked, children }: {
+  label: string; account: string; locked?: boolean; children: ReactNode
+}) {
+  const { expanded, toggle } = useHistoryDisclosure(account, 'section:' + label, locked)
+  return <>
+    {locked ? <div className="au-history-label">{label}</div> :
+      <button className="au-history-label" type="button" aria-expanded={expanded} onClick={toggle}>
+        {label}<CaretRightIcon className="au-history-caret" size={13} aria-hidden="true"/>
+      </button>}
+    {expanded && children}
+  </>
+}
+
 const HistoryGroup = memo(function HistoryGroup({ group, active, working, open, onAction, account, locked }: {
   account: string
   locked: boolean
@@ -95,6 +125,7 @@ const HistoryGroup = memo(function HistoryGroup({ group, active, working, open, 
   onAction: RunHistoryCommand
 }) {
   const { name, members, rows, ids, missing } = group
+  const { expanded, toggle } = useHistoryDisclosure(account, 'group:' + group.id, locked)
   const regular = locked ? rows : rows.filter(row => !row.pinned)
   const agent = ids.length === 1 ? members[0] : undefined
   const modelId = agent?.effectiveModel?.primary || agent?.model?.primary
@@ -112,19 +143,24 @@ const HistoryGroup = memo(function HistoryGroup({ group, active, working, open, 
         </span>
         <span className="au-history-text">{name}</span>
       </button>
+      {!expanded && regular.some(unread) && <span className="au-history-unread" role="img" aria-label="Unread reply"/>}
+      {!locked && regular.length > 0 && <button type="button" className="au-history-fold" aria-expanded={expanded}
+        aria-label={(expanded ? 'Collapse' : 'Expand') + ' chats with ' + name} onClick={toggle}>
+        <CaretRightIcon className="au-history-caret" size={14} aria-hidden="true"/>
+      </button>}
       {!missing.length && <button type="button" className="au-history-add" aria-label={'New chat with ' + name}
         title={'New chat with ' + name} onClick={() => open(ids)}>
         <NotePencilIcon size={15}/>
       </button>}
     </div>
     {!!missing.length && <small className="au-history-missing">Missing members · Export available</small>}
-    <div className="au-history-rows">
+    {expanded && <div className="au-history-rows">
       <HistoryOrder account={account} scope={group.id} items={regular} label={displayTitle} locked={locked}>
         {thread => <HistoryRow key={thread.id} thread={thread}
         selected={active === thread.id} working={working.has(thread.id)} missing={!!missing.length}
         onOpen={open} onAction={onAction}/> }
       </HistoryOrder>
-    </div>
+    </div>}
   </section>
 })
 
@@ -260,14 +296,13 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
 
   const sections = useMemo(() => ['Agents', 'Teams'].map(label => {
     const subset = groups.filter(group => (group.ids.length === 1) === (label === 'Agents'))
-    return subset.length > 0 && <div key={label}>
-      <div className="au-history-label">{label}</div>
+    return subset.length > 0 && <HistorySection key={label} label={label} account={account} locked={locked}>
       <HistoryOrder account={account} scope={label} items={subset} label={group => group.name} locked={locked}>
         {group => <HistoryGroup group={group} account={account} locked={locked}
           active={group.id === selectedKey ? active : undefined} working={working} open={open}
           onAction={act}/>}
       </HistoryOrder>
-    </div>
+    </HistorySection>
   }), [groups, account, locked, selectedKey, active, working, open, act])
 
   return <div ref={rootRef} className="au-history" data-collapsed={collapsed} data-drawer={drawer}
@@ -312,21 +347,23 @@ export function ChatSidebar({ agents, history, currentIds, responses, onOpen, on
         {warning && <p role="alert">{warning} <button type="button" onClick={retry}>Retry</button></p>}
         {failed && <p role="alert">Message search failed. Showing title matches.</p>}
         {!locked && pins.length > 0 && <section className="au-recents" aria-label="Pinned chats">
-          <div className="au-history-label">Pinned</div>
-          <HistoryOrder account={account} scope="pins" items={pins} label={displayTitle}>
-            {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
-              working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
-              onOpen={open} onAction={act}/>}
-          </HistoryOrder>
+          <HistorySection label="Pinned" account={account}>
+            <HistoryOrder account={account} scope="pins" items={pins} label={displayTitle}>
+              {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
+                working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
+                onOpen={open} onAction={act}/>}
+            </HistoryOrder>
+          </HistorySection>
         </section>}
         {sections}
         {showRecents && <section className="au-recents" aria-label="Recents">
-          <div className="au-history-label">Recents</div>
-          <HistoryOrder account={account} scope="recents" items={recents} pageSize={8} label={displayTitle}>
-            {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
-              working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
-              onOpen={open} onAction={act}/>}
-          </HistoryOrder>
+          <HistorySection label="Recents" account={account}>
+            <HistoryOrder account={account} scope="recents" items={recents} pageSize={8} label={displayTitle}>
+              {thread => <HistoryRow thread={thread} recent selected={active === thread.id}
+                working={working.has(thread.id)} missing={thread.ids.some(id => !agentIds.has(id))}
+                onOpen={open} onAction={act}/>}
+            </HistoryOrder>
+          </HistorySection>
         </section>}
         {!groups.length && !pending && <p>{loading ? 'Loading history…' : query ? 'No matching chats.' : filter === 'recent'
           ? 'Start a chat to see it here.' : 'No ' + viewLabels[filter].toLowerCase() + ' chats.'}</p>}

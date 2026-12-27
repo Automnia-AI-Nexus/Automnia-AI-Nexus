@@ -96,12 +96,14 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
   useEffect(() => {
     if (!streaming || reduced) return
     let lastTick = performance.now()
+    let fraction = 0
+    let rate = 76
     const sync = window.setTimeout(() => setShown(shownRef.current), 0)
     let timer: number | undefined
     const tick = () => {
       timer = undefined
       const now = performance.now()
-      const elapsed = Math.min(250, now - lastTick)
+      const elapsed = Math.min(64, now - lastTick)
       // Large markdown replies are expensive to reparse. Limit visual updates
       // to 30 Hz for them while keeping short text in sync with display frames.
       if (target.current.length > 4000 && elapsed < 32) {
@@ -123,8 +125,17 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
       visible += prefix
       pending = pending.slice(prefix.length)
       const characters = graphemes(pending)
-      const rate = Math.max(110, characters.length / 0.42)
-      const count = Math.max(1, Math.floor(rate * elapsed / 1000))
+      // Carry partial characters between frames. Rounding each frame made
+      // the same reply type at different speeds on 60 Hz and 120 Hz screens.
+      const desiredRate = Math.max(76, characters.length / 0.28)
+      rate += (desiredRate - rate) * (1 - Math.exp(-elapsed / 58))
+      const budget = fraction + rate * elapsed / 1000
+      const count = Math.floor(budget)
+      fraction = budget - count
+      if (!count && !prefix) {
+        timer = requestAnimationFrame(tick)
+        return
+      }
       visible += characters.slice(0, count).join('')
       shownRef.current = visible
       setShown(visible)
@@ -133,6 +144,8 @@ export function useStreamedReplyText(text: string, streaming: boolean) {
     resume.current = () => {
       if (timer !== undefined || shownRef.current === target.current) return
       lastTick = performance.now()
+      fraction = 0.5
+      rate = 76
       timer = requestAnimationFrame(tick)
     }
     resume.current()

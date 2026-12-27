@@ -615,7 +615,10 @@ export function NexusShell() {
         inert={compactChatLayout && !compactNavigationOpen}
         tabIndex={-1}
       >
-        {compactChatLayout && compactNavigationOpen && <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><span>Automnia</span><XIcon aria-hidden="true" /></button>}
+        {compactChatLayout && compactNavigationOpen && <div className="au-navigation-heading">
+          <span>Automnia</span>
+          <button type="button" className="dy-compact-navigation-close" aria-label="Close navigation" onClick={closeCompactNavigation}><XIcon aria-hidden="true" /></button>
+        </div>}
         <GatewayStartupIndicator active={showGatewayStartup} />
 
         <div className="dy-human-rail-navigation">

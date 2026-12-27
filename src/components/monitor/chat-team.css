@@ -115,3 +115,19 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu .au-team-controls butto
 html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu .au-team-controls button.au-team-stop {margin-left:auto;color:#eab4ad!important}
 html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu .au-team-controls button:hover {background:var(--glass-hover)!important}
 html.dui-pro-overhaul.dui-cohesive-ui body .au-team-menu .au-team-controls button.au-team-stop:hover {background:rgb(244 144 130 / .11)!important}
+
+@layer workspace-finish {
+  .au-team-menu .au-team-body {
+    & > label:not(.au-setting), & > .dui-button, & > .dui-button .dui-button__label,
+    & > label:not(.au-setting) select, & .au-team-footer button, & .au-team-modes button {
+      font: 480 max(.78rem, var(--dui-readable-caption, 12px))/1.4 var(--font-body) !important;
+      letter-spacing: normal !important;
+    }
+    & > .dui-button { min-height: 2rem !important; }
+    & > label:not(.au-setting) select {
+      padding-inline: .6rem !important;
+      &::picker-icon { font-size: .65rem; }
+    }
+    & .au-team-footer { margin-bottom: 0; }
+  }
+}

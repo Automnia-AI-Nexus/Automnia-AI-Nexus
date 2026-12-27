@@ -1023,6 +1023,10 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
         font: 400 var(--chat-meta)/1.3 var(--font-body) !important;
         letter-spacing: 0 !important;
       }
+      & :is(.dy-chat-user-time,.dy-chat-reply-time) {
+        font-size: max(.6875rem, calc(var(--chat-detail) - .125rem)) !important;
+        font-variant-numeric: tabular-nums !important;
+      }
       & .dy-work-timeline:not(.dy-work-timeline--live) > .dy-work-timeline__heading {
         font: 420 var(--chat-detail)/1.4 var(--font-body) !important;
         min-height: 1.75rem !important;
@@ -1099,4 +1103,23 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
 .dy-chat-steer strong {
   margin-inline-end: 6px;
   font-size: 12px;
+}
+
+/* Absorb spare space above short conversations. Long transcripts still
+   start at scrollTop zero and keep their original chronological order. */
+@layer workspace-finish {
+  .dy-chat-transcript .dy-command-messages[data-empty=false] {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0 !important;
+    &::before { content: ""; margin-block-start: auto; }
+    & > * { flex: none; min-width: 0; }
+    & > button { align-self: center; }
+  }
+  .dy-conversation-work .au-live-update {
+    margin-block-start: .65rem;
+    font: 400 var(--dui-readable-chat-response)/1.6 var(--font-body);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
 }

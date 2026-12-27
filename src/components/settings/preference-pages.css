@@ -5,6 +5,7 @@
     --pref-line: var(--border-default);
     --pref-fill: color-mix(in srgb, var(--accent-primary) 10%, transparent);
     --pref-label: max(.875rem, var(--dui-readable-body, 13px));
+    --pref-control: max(.82rem, var(--dui-readable-caption, 13px));
     --pref-note: max(.8rem, var(--dui-readable-small, 12px));
 
     &, & :where(button, input, textarea, select, label, h3, h4, span, strong, small, p, div, summary, li) {
@@ -42,7 +43,7 @@
       gap: .2rem;
       background: var(--surface-0);
       border: 1px solid var(--pref-line);
-      border-radius: .8rem;
+      border-radius: .8rem !important;
     }
     & .pref-pages-nav[data-count="5"] {
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -55,7 +56,7 @@
       padding: .42rem .3rem !important;
       min-width: 0 !important;
       min-height: 2.15rem !important;
-      font-size: var(--pref-label) !important;
+      font-size: var(--pref-control) !important;
       color: var(--text-muted) !important;
       font-weight: 500 !important;
       text-align: center !important;
@@ -137,7 +138,7 @@
     & :is(.dui-settings-actions, .dui-settings-account-password, .workspace-profiles, .dui-plan-card, .dui-user-profile-picture__actions) button,
     & .dui-settings-clear-targets {
       min-height: 2.25rem !important;
-      font-size: var(--pref-label) !important;
+      font-size: var(--pref-control) !important;
       font-weight: 500 !important;
       padding: .45rem .85rem !important;
       border-radius: .6rem !important;
@@ -207,6 +208,28 @@
       padding: 1rem !important;
       border-radius: .8rem !important;
       overflow-wrap: anywhere;
+    }
+    & .dui-settings-metrics {
+      & span, & strong {
+        font: 450 var(--pref-note)/1.45 var(--font-body) !important;
+        letter-spacing: normal !important;
+        text-transform: none !important;
+      }
+      & strong { font-size: var(--pref-control) !important; font-weight: 560 !important; }
+    }
+    @container preferences (max-width: 38rem) {
+      & .dui-settings-metrics {
+        grid-template-columns: minmax(0, 1fr) !important;
+        & > div {
+          display: flex !important;
+          align-items: baseline;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          gap: .25rem .7rem;
+          padding: .6rem .8rem !important;
+        }
+        & strong { margin: 0 !important; }
+      }
     }
     & :is(.dui-settings-account-password, .dui-settings-account-actions) {
       background: transparent !important;

@@ -1046,8 +1046,7 @@ const GatewayActivityPanel = memo(function GatewayActivityPanel({ agentById, gat
                 ? 'border-white/[0.04] bg-white/[0.015]'
                 : 'border-rose-400/15 bg-rose-400/[0.03]'
           }`} data-activity-kind={item.kind} data-tone={item.ok ? 'ok' : 'error'}>
-            <div className={`pointer-events-none absolute inset-y-0 left-0 w-0.5 ${isGatewayLog ? 'dy-gateway-activity-rail' : isControlCenter ? 'bg-slate-600/45' : 'dy-activity-rail'}`} />
-            <div className="flex gap-3 pl-2">
+            <div className="flex gap-3">
               <div className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl ring-1 ${isControlCenter ? 'bg-zinc-950/60 ring-white/[0.06]' : 'ring-white/10'}`}>
                 {isControlCenter ? (
                   <img src="/brand/automnia-ai-nexus-emblem-v2.png" alt="" className="dy-monitor-automnia-avatar h-full w-full object-contain" />

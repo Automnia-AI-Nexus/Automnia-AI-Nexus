@@ -45,7 +45,7 @@ html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history button:is(
 .au-history-heading { color: var(--text-primary) }
 .au-history-heading .au-history-add { opacity: .45 }
 .au-history-heading:is(:hover,:focus-within) .au-history-add { opacity: 1 }
-.au-history-heading [aria-expanded=true] .au-history-caret { transform: rotate(90deg) }
+.au-history [aria-expanded=true] .au-history-caret { transform: rotate(90deg) }
 .au-history-caret { opacity: .64 }
 html.dui-pro-overhaul.dui-cohesive-ui .dy-command-console .au-history .au-history-face {
   position: relative; display: grid; place-items: center; width: 25px; height: 25px;

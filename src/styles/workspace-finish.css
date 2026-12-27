@@ -263,6 +263,19 @@
     & .dy-plugin-card-description { color: var(--text-muted) !important; line-height: 1.5 !important }
   }
 
+  /* Give native single-select arrows the same inset as the label. */
+  @media (forced-colors: none) {
+    :is(.dui-settings-panel[data-ui-revision], .dy-monitor-body .au-performance) select:not([size],[multiple]) {
+      appearance: none !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23808b91' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+      background-size: 1rem 1rem !important;
+      background-position: right .65rem center !important;
+      background-repeat: no-repeat !important;
+      padding-right: 2rem !important;
+      text-overflow: ellipsis;
+    }
+  }
+
   /* Settings */
   .dui-settings-panel {
     background: var(--surface-0) !important;
@@ -332,6 +345,22 @@
       max-width: 100% !important;
       padding-top: env(safe-area-inset-top) !important;
     }
+    .app-bg[data-compact-chat=true] :is(.dy-compact-navigation-close,.au-workspace-menu,.dy-command-console__navigation-toggle) {
+      display: grid !important;
+      place-items: center;
+      width: 2.65rem !important;
+      height: 2.65rem !important;
+      min-height: 2.65rem !important;
+      padding: 0 !important;
+      border-radius: .65rem !important;
+      border: none !important;
+      background: transparent !important;
+      color: var(--text-primary) !important;
+      box-shadow: none !important;
+      outline: none !important;
+      &:hover { background: var(--surface-hover) !important; }
+      &:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: -4px !important; }
+    }
     .app-bg[data-compact-chat=true] #nexus-navigation {
       width: min(19rem, 85vw) !important;
       align-items: stretch !important;
@@ -339,14 +368,16 @@
       overflow-y: auto !important;
       overscroll-behavior: contain;
       border-radius: 0 1.2rem 1.2rem 0 !important;
-      & .dy-compact-navigation-close {
+      & .au-navigation-heading {
+        flex: none;
+        min-height: 3rem;
         display: flex !important;
         justify-content: space-between;
         align-items: center;
         font-weight: 600;
         font-size: 1.12rem !important;
         color: var(--text-primary) !important;
-        padding-inline: .8rem !important;
+        padding-inline-start: .8rem;
         margin-bottom: .85rem;
       }
       & :is(.dy-human-rail-navigation,.dy-human-nav,.dy-human-rail-bottom) {
@@ -414,15 +445,6 @@
         justify-content: start !important;
         margin-inline: 0 !important;
         width: 100% !important;
-      }
-      & .au-workspace-menu {
-        display: grid;
-        place-items: center;
-        width: 2.65rem;
-        height: 2.65rem;
-        border: none !important;
-        background: transparent !important;
-        color: var(--text-primary) !important;
       }
       & .dy-workspace-context__heading { font-size: 1.05rem !important }
       & .dy-workspace-context__meta { gap: .45rem !important; flex-wrap: wrap; padding-inline: .4rem !important }
@@ -507,7 +529,7 @@
         border-radius: .85rem !important;
       }
       & .dui-settings-topbar > div:first-child { display: none !important }
-      & .dui-settings-compact-nav { flex: 0 1 41% !important; min-width: 0 !important; width: 41% !important; padding-inline: .55rem !important; background: var(--surface-field) !important }
+      & .dui-settings-compact-nav { flex: 0 1 41% !important; min-width: 0 !important; width: 41% !important; padding-inline-start: .55rem !important; background-color: var(--surface-field) !important }
       & .dui-settings-search { flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; height: 2.72rem !important; padding-inline: .5rem !important }
       & .dui-settings-compact-nav, & .dui-settings-search input {
         font-size: .88rem !important;
@@ -522,7 +544,51 @@
       & .dui-settings-voice-mode button { padding: .78rem !important; min-height: 3.9rem !important; width: 100% !important }
       & .dui-settings-card__head p, & .dui-settings-field small { line-height: 1.5 !important }
     }
+    .dy-agents-workspace .registry-filter-toggle { color: var(--text-secondary) !important; }
+    /* On phones the portrait and identity share one row. The model, details
+       and actions can then use the full width, even with larger text. */
+    .agent-card-shell[data-agent-display-mode=list]:has(.agent-card-body:not([inert])) {
+      grid-template-columns: 3.75rem minmax(0, 1fr) !important;
+      grid-template-rows: auto auto auto !important;
+      align-items: center !important;
+      gap: .7rem .85rem !important;
+      padding: .8rem !important;
+      & .agent-card-media-wrap, & .agent-card-media {
+        width: 3.75rem !important;
+        height: 3.75rem !important;
+        min-height: 0 !important;
+        border-radius: .72rem !important;
+      }
+      & .agent-card-media-top { inset: 0 !important; }
+      & .dy-agent-star { width: 1.65rem !important; height: 1.65rem !important; }
+      & .agent-card-body { display: contents !important; }
+      & .agent-card-body > * { grid-column: 1 / -1 !important; grid-row: auto !important; min-width: 0; }
+      & .agent-card-body .agent-card-heading {
+        grid-column: 2 !important;
+        grid-row: 1 !important;
+        width: 100% !important;
+        height: auto !important;
+        text-align: left !important;
+      }
+      & .agent-card-name { margin: 0 !important; font-size: 1rem !important; }
+      & .agent-card-role { margin: .2rem 0 0 !important; height: auto !important; }
+      & .agent-card-list-details {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: .5rem !important;
+        & [data-field=Model] { grid-column: span 2 !important; }
+      }
+      & .agent-card-actions { justify-content: flex-start !important; }
+    }
     .agent-registry-pager-btn, .registry-filter-toggle, .active-party-action { min-height: 2.55rem !important }
+    @media (max-width: 22.5rem) {
+      #nexus-workspace-agents .active-party-head {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        gap: .3125rem !important;
+        width: 100% !important;
+        & .active-party-actions { justify-content: flex-start !important; width: 100% !important; }
+      }
+    }
     .team-presets__row { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: .55rem }
     .team-presets__identity { grid-column: 1 / -1 }
     .team-presets__row button { min-height: 2.65rem !important }
@@ -628,7 +694,7 @@
   }
   .dy-command-console button.dy-command-send {
     padding: 0 !important; display: inline-grid !important; place-items: center !important;
-    & svg { display: block; margin: 0 !important; transform: none !important; }
+    & svg { display: block; width: 1rem !important; height: 1rem !important; margin: 0 !important; transform: none !important; }
   }
   .dui-settings-panel .dui-settings-toggle {
     align-items: center !important;
