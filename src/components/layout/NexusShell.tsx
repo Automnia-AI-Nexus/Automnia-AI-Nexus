@@ -413,30 +413,21 @@ export function NexusShell() {
   const cronNoticePhase = useNoticeExpiry(!cronClearBusy && !cronClearTargets.length && cronNotice, () => setCronNotice(null))
   const pendingVoiceAgentId = useAgentVoiceStore((s) => s.pendingAgentId)
   const pendingTabRef = useRef<AppTab | null>(null)
-  const tabFrameRef = useRef<number | null>(null)
   const selectTab = useCallback((nextTab: AppTab) => {
     setCompactNavigationOpen(false)
     const currentTab = useNexusStore.getState().tab
     if (nextTab === currentTab && pendingTabRef.current == null) return
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('automnia:workspace-leaving'))
+    const queued = pendingTabRef.current !== null
     pendingTabRef.current = nextTab
-    if (tabFrameRef.current != null) return
-
-    if (typeof window === 'undefined') {
-      const targetTab = pendingTabRef.current
+    if (queued) return
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('automnia:workspace-leaving'))
+    // Collapse same-event requests without waiting a frame behind active streams.
+    queueMicrotask(() => {
+      const target = pendingTabRef.current
       pendingTabRef.current = null
-      if (targetTab && targetTab !== currentTab) {
-        setTab(targetTab)
-      }
-      return
-    }
-
-    tabFrameRef.current = window.requestAnimationFrame(() => {
-      tabFrameRef.current = null
-      const targetTab = pendingTabRef.current
-      pendingTabRef.current = null
-      if (!targetTab || targetTab === useNexusStore.getState().tab) { window.dispatchEvent(new Event('automnia:workspace-staying')); return }
-      setTab(targetTab)
+      if (!target) return
+      if (target !== useNexusStore.getState().tab) setTab(target)
+      else if (typeof window !== 'undefined') window.dispatchEvent(new Event('automnia:workspace-staying'))
     })
   }, [setTab])
   useEffect(() => {
@@ -517,7 +508,7 @@ export function NexusShell() {
     return () => window.removeEventListener('automnia:navigate', navigate)
   }, [navigateFromHelp, closeHelp, selectTab])
   useEffect(() => () => {
-    if (tabFrameRef.current != null && typeof window !== 'undefined') window.cancelAnimationFrame(tabFrameRef.current)
+    pendingTabRef.current = null
   }, [])
   const requestClearCronJobs = async () => {
     if ((!activeCronCount && !cronJobs.length) || cronClearBusy) return

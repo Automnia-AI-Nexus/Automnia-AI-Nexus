@@ -9,7 +9,7 @@ import { createAgentTurnExecutionGuard } from './services/gateway/agentTurnExecu
 import { isEquivalentManagedRuntimeBundledPluginPath } from './services/plugins/managedRuntimePluginPath'
 import { hasTelegramRuntimeRepairShape, telegramRuntimeRepairFiles } from './services/plugins/telegramRuntimeRepairFiles'
 import { buildTelegramSettingsConfigPayload, retryTelegramConfigPatchAfterRevisionConflict } from './services/plugins/telegramSettingsPatchService'
-import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot } from './services/filesystem/configMerge'
+import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot, samePersistedConfig } from './services/filesystem/configMerge'
 import { writeBoundedSseEvent } from './services/agents/downstreamSse'
 import { boundConversationMessages } from './services/agents/conversationBudgetService'
 import { readCompatibleSseCompletion } from './services/agents/upstreamSseService'
@@ -3905,6 +3905,7 @@ const gatewayChatService = createGatewayChatService({
   beginAgentTurnExecution,
   ensureOpenclawAgentRunConfigDefaults: async () => { await ensureOpenclawAgentRunConfigDefaults() },
   gatewayChatAttachmentsFromTurnAttachments,
+  hasConsoleSummaries: () => gatewayLifecycleRef.current?.hasConsoleSummaries() === true,
   normalizeFastMode: openClawChatFastMode,
   beginGatewayChatRun: beginGatewayChatOpenClawRun,
   finishGatewayChatRun: finishOpenClawRun,
@@ -9734,22 +9735,28 @@ async function syncModelProviderTimeoutsFromAgentSettings(config: OpenClawConfig
   const providerTimeouts = new Map<string, number>()
   let maxWorkTimeoutSeconds: number | null = null
 
-  for (const entry of agents) {
-    const agentId = entry.id?.trim()
-    if (!agentId || isRetiredAgentId(agentId)) continue
-    const local = await readAgentLocalConfigIfPresent(agentId).catch(() => null)
-    const timeoutSeconds = normalizeWorkTimeoutSeconds(local?.runtime?.timeoutSeconds)
-    if (timeoutSeconds === null) continue
-    maxWorkTimeoutSeconds = Math.max(maxWorkTimeoutSeconds || 0, timeoutSeconds)
-    if (agentId === 'main') continue
+  // Resolve independent profile reads in small batches. Preserve the roster
+  // order while reducing the serialized work inside the config write lock.
+  const active = agents.filter(entry => entry.id?.trim() && !isRetiredAgentId(entry.id.trim()))
+  for (let offset = 0; offset < active.length; offset += 8) {
+    const batch = active.slice(offset, offset + 8)
+    const locals = await Promise.all(batch.map(entry => readAgentLocalConfigIfPresent(entry.id.trim()).catch(() => null)))
+    for (const [index, entry] of batch.entries()) {
+      const agentId = entry.id.trim()
+      const local = locals[index]
+      const timeoutSeconds = normalizeWorkTimeoutSeconds(local?.runtime?.timeoutSeconds)
+      if (timeoutSeconds === null) continue
+      maxWorkTimeoutSeconds = Math.max(maxWorkTimeoutSeconds || 0, timeoutSeconds)
+      if (agentId === 'main') continue
 
-    const model = normalizeModelWithFallback(local?.model || entry.model, defaultsModel)
-    const providerTimeoutSeconds = Math.max(timeoutSeconds, OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS)
-    for (const modelId of [model.primary, ...model.fallbacks]) {
-      const provider = splitModelId(modelId).provider
-      if (!provider) continue
-      if (!isCompleteModelProviderConfig(config.models?.providers?.[provider], provider)) continue
-      providerTimeouts.set(provider, Math.max(providerTimeouts.get(provider) || 0, providerTimeoutSeconds))
+      const model = normalizeModelWithFallback(local?.model || entry.model, defaultsModel)
+      const providerTimeoutSeconds = Math.max(timeoutSeconds, OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS)
+      for (const modelId of [model.primary, ...model.fallbacks]) {
+        const provider = splitModelId(modelId).provider
+        if (!provider) continue
+        if (!isCompleteModelProviderConfig(config.models?.providers?.[provider], provider)) continue
+        providerTimeouts.set(provider, Math.max(providerTimeouts.get(provider) || 0, providerTimeoutSeconds))
+      }
     }
   }
 
@@ -9976,25 +9983,10 @@ async function writeOpenclawConfig(config: unknown, options: { allowDuringAgentT
           : parsed.agents,
       }
       projectConfigForBundledOpenClaw(next as unknown as OpenClawConfigFile)
-      // Create a version of the config for comparison that excludes dynamic metadata fields
-      // (like lastTouchedAt, lastTouchedVersion, updatedAt) using a true deep clone to prevent unnecessary restarts.
-      const stripDynamicConfigFieldsForComparison = (cfg: unknown) => {
-        if (!cfg || typeof cfg !== 'object') return cfg
-        const cloned = JSON.parse(JSON.stringify(cfg)) as Record<string, unknown>
-        if (cloned.meta && typeof cloned.meta === 'object' && !Array.isArray(cloned.meta)) {
-          const meta = cloned.meta as Record<string, unknown>
-          delete meta.lastTouchedAt
-          delete meta.lastTouchedVersion
-          delete meta.lastTouchedBy
-          delete meta.updatedAt
-          delete meta.createdAt
-          if (Object.keys(meta).length === 0) delete cloned.meta
-        }
-        return cloned
-      }
-
       const serialized = `${JSON.stringify(next, null, 2)}\n`
-      const unchanged = JSON.stringify(stripDynamicConfigFieldsForComparison(currentConfig)) === JSON.stringify(stripDynamicConfigFieldsForComparison(next))
+      // Compare disk representations. Hydration turns entries into a list,
+      // which would otherwise trigger a Gateway reload on every no-op write.
+      const unchanged = current !== null && samePersistedConfig(current, serialized)
       if (await readCurrent() !== current) continue
       if (!unchanged) {
         const tempPath = path.join(path.dirname(OPENCLAW_CONFIG_PATH), `.openclaw.${randomUUID()}.tmp`)
@@ -10493,7 +10485,11 @@ async function ensureOpenclawAgentRunConfigDefaults(): Promise<PreparedAgentRunC
   if (!openclawAgentRunDefaultsReady && !openclawAgentRunDefaultsPending) {
     openclawAgentRunDefaultsPending = (async () => {
       const config = await readOpenclawConfig()
-      ensureConfiguredModelAllowlist(config, agentRuntimeModelIdsForConfig(config))
+      // Don't install unrelated provider defaults and hot-load their plugins
+      // during a credits-only turn. Existing provider settings stay intact.
+      const ids = agentRuntimeModelIdsForConfig(config)
+      const hostedOnly = effectiveHostedUsagePriority() === 'automnia_only' && licenseService.getActiveRelayCredentials()
+      ensureConfiguredModelAllowlist(config, hostedOnly ? ids.filter(isAutomniaOpenClawModel) : ids)
       await synchronizeOpenClawBillingRouteForAgentRun(config)
       const toolchainFailure = runtimePreflightFailureMessage('toolchain', await agentToolchainChecks())
       if (toolchainFailure) throw new Error(toolchainFailure)
@@ -17472,11 +17468,10 @@ async function getPartyMembers() {
   if (recovered.length) {
     if (!config.agents) config.agents = {}
     config.agents.list = [...(config.agents.list || []), ...recovered]
-    await writeOpenclawConfig(config).catch(() => undefined)
   }
   const agents = (config.agents?.list || []).filter((agent) => agent.id !== 'main' && !isRetiredAgentId(agent.id))
 
-  return Promise.all(
+  const members = await Promise.all(
     agents.map(async (agent) => {
       const local = await ensureAgentLocalConfig({
         agentId: agent.id,
@@ -17486,8 +17481,16 @@ async function getPartyMembers() {
         defaultsWorkspace,
         defaultsSandbox,
       })
+      // Complete missing roster fields in the same recovery write. Waiting
+      // until first send changes the registry under the Gateway's startup readers.
+      if (recovered.length && isValidAgentId(agent.id)) {
+        const projection = agentEntryFromLocalConfig(agent.id, local, defaultsWorkspace)
+        agent.agentDir ??= projection.agentDir
+        agent.identity ??= projection.identity
+        agent.skills ??= projection.skills
+      }
       const profile = sanitizeProfile(local.profile)
-    const activeMission = listMissions().find((mission) => mission.status === 'active' && mission.party.includes(agent.id))
+      const activeMission = listMissions().find((mission) => mission.status === 'active' && mission.party.includes(agent.id))
       const licenseStatus = licenseService.getStatus()
       const effectiveModel = licenseStatus.active && licenseStatus.usagePriority
         ? applyAutomniaBillingModelOrder(
@@ -17534,6 +17537,8 @@ async function getPartyMembers() {
       }
     }),
   )
+  if (recovered.length) await writeOpenclawConfig(config).catch(() => undefined)
+  return members
 }
 
 async function resolveShiftLeadAgent(requestedAgent?: string): Promise<string> {

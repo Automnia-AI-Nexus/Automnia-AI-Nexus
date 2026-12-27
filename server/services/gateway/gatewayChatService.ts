@@ -202,6 +202,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   beginAgentTurnExecution?: () => () => void
   ensureOpenclawAgentRunConfigDefaults: (agentId?: string) => Promise<void>
   gatewayChatAttachmentsFromTurnAttachments: (attachments: unknown[] | undefined, signal?: AbortSignal) => Promise<Record<string, unknown>[]>
+  hasConsoleSummaries?: () => boolean
   normalizeFastMode: (value: GatewayChatFastModePreference | undefined) => GatewayChatOpenClawFastMode | null
   beginGatewayChatRun: (params: {
     runId: string
@@ -705,6 +706,8 @@ function isRetryableGatewayAdmissionRejection(error: unknown) {
   return code === 'UNAVAILABLE'
     && error.gatewayResponseRejected === true
     && (/^AbortError:\s*This operation was aborted\b/iu.test(message)
+      // Startup config publication can invalidate a prepared send before admission.
+      || /^(?:Error:\s*)?Session preparation changed; retry\.$/iu.test(message)
       // A cold sessions.patch may settle while chat.send is acquiring
       // session access. Only retry an explicit pre-dispatch rejection.
       || /^(?:SessionMutationFactsUnavailableError:\s*)?Session access facts are unavailable; retry after session storage is ready\./iu.test(message))
@@ -2362,7 +2365,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         gatewaySessionKey: sessionKey,
       })
     }
-    if (streamObserver(params.streamObserverId) && !reasoningSessions.get(state.client)?.has(sessionKey)
+    const nativeSummaries = options.hasConsoleSummaries?.() && /^agent:[^:]+:control-center:console(?::|$)/i.test(sessionKey)
+    if (!nativeSummaries && streamObserver(params.streamObserverId) && !reasoningSessions.get(state.client)?.has(sessionKey)
       && supportsOptionalMethod(state.lastHello, 'sessions.patch')) {
       try {
         // Some native providers request a reasoning summary only when session

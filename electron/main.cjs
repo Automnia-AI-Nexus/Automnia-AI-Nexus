@@ -1651,8 +1651,8 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
   // App releases can ship patched gateway code without changing the upstream
   // OpenClaw package version or its preserved package.json timestamp.
   const appVersion = app.getVersion()
-  // Refresh cached runtimes prepared before live-turn protection was added.
-  const runtimeSchema = 2
+  // Refresh cached runtimes prepared before inline console summaries were added.
+  const runtimeSchema = 3
   // Junctions and symlinks point into a specific installation. Rebuild them
   // on relocation even when the old installation is still on disk.
   const source = bundledRoot

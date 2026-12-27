@@ -63,3 +63,18 @@ export function mergeConfigEdit(base: unknown, desired: unknown, current: unknow
   // Scalars and unkeyed arrays are indivisible edits; guessing would lose data.
   throw new ConfigEditConflict()
 }
+
+/** Ignore volatile metadata but preserve the ordering of the agent roster. */
+export function samePersistedConfig(current: string, next: string): boolean {
+  if (current === next) return true
+  function parse(text: string) {
+    const config: unknown = JSON.parse(text.replace(/^\uFEFF/, ''))
+    if (object(config) && object(config.meta)) {
+      for (const key of ['lastTouchedAt', 'lastTouchedVersion', 'lastTouchedBy', 'updatedAt', 'createdAt']) delete config.meta[key]
+      if (!Object.keys(config.meta).length) delete config.meta
+    }
+    const entries = object(config) && object(config.agents) && object(config.agents.entries) ? config.agents.entries : {}
+    return { config, roster: Object.keys(entries) }
+  }
+  return isDeepStrictEqual(parse(current), parse(next))
+}

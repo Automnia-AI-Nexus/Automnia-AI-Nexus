@@ -985,6 +985,8 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     }
   }
 
+  let managedConsoleSummaries = false
+
   function spawnGateway(providerEnv: Record<string, string>): Promise<{ pid: number }> {
     return new Promise((resolve, reject) => {
       if (!options.isOpenClawRuntimeAvailable()) {
@@ -994,7 +996,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       const spec = options.openClawSpawnSpec(buildGatewayRunArgs(options.gatewayHttpPort))
       const cwd = options.openClawRuntimeCwd()
       const preload = path.join(cwd, 'dist', 'automnia-gateway-node-preload.cjs')
-      const nodeOptions = process.platform === 'win32' && existsSync(preload)
+      const nodeOptions = (process.platform === 'win32' || process.platform === 'darwin') && existsSync(preload)
         ? [process.env.NODE_OPTIONS, `--require "${preload.replaceAll('\\', '/')}"`].filter(Boolean).join(' ')
         : process.env.NODE_OPTIONS
       const env = options.openClawProcessEnv({
@@ -1217,6 +1219,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       child.once('close', (code, signal) => onExit(code, signal ?? null))
       clearPendingAgentDatabaseAdmission()
       gatewayProcess = child
+      managedConsoleSummaries = existsSync(path.join(cwd, 'dist', 'automnia-console-summaries.cjs'))
       gatewayProcessOwnedByControlCenter = true
       gatewayProcessHasBeenHealthy = false
       gatewayProcessHealthySinceMs = null
@@ -2312,6 +2315,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     gatewayStatusSnapshot,
     isGatewayHealthy,
     lifecycleSnapshot,
+    hasConsoleSummaries: () => Boolean(gatewayProcess && gatewayProcessOwnedByControlCenter && managedConsoleSummaries),
     recentlyAdmitted: () => gatewayProcessHealthySinceMs !== null && Date.now() - gatewayProcessHealthySinceMs < 90_000,
     markGatewayHealthy,
     pauseAutoRestart,

@@ -87,6 +87,10 @@ function applyDecemberRuntime(dist) {
   const post = find('server-startup-post-attach-', 'const startSidecars=')
   edit(post, 'return l}):setImmediate$1().then(async()=>{',
     'return l}):(e.sidecarStartup==="defer"?setTimeout(500):Promise.resolve()).then(()=>setImmediate$1()).then(async()=>{')
+  // The upstream history warmup bypasses its idle scheduler. During a cold
+  // send it competes with the same agents' database and transcript workers.
+  edit(post, 'name:`session-history-worker`,requiresControlUi:true,waitForIdle:false,',
+    'name:`session-history-worker`,requiresControlUi:true,waitForIdle:' + managed + ',')
   const warm = 'gateway-prewarm.js'
   edit(warm, '!De.dispatchReady||!De.sidecarsReady||Oe.size>0',
     '!De.dispatchReady||(Pe!=="defer"&&!De.sidecarsReady)||Oe.size>0')
@@ -100,6 +104,12 @@ function applyDecemberRuntime(dist) {
   const owned = 'process.env.AUTOMNIA_MANAGED_GATEWAY_RESTART_ON_CONFIG_RELOAD==="0"'
   edit(reload, 'if(X.restartGateway){await e.onConfigChange', 'if(X.restartGateway){if(' + owned + ')return acceptSourceOnly("Config saved. Restart Gateway from Monitor to apply changes.");await e.onConfigChange')
   edit(reload, 'if(!r||!e.requestRecoveryRestart){', 'if(!r||!e.requestRecoveryRestart||' + owned + '){')
+  // Resolve console summaries during the authorized turn. A separate sessions.patch
+  // can hold the same SQLite session lock after its client timeout has elapsed.
+  const reply = find('get-reply-', 'async function resolveReplyDirectives(')
+  edit(reply, 'const Te=E?.reasoningDefault??i?.reasoningDefault;',
+    'const Te=E?.reasoningDefault??i?.reasoningDefault??(' + managed + '&&/^agent:[^:]+:control-center:console(?::|$)/i.test(l)?"on":undefined);')
+  edits.set('automnia-console-summaries.cjs', 'module.exports = true\n')
   const dispatch = find('dispatch-from-config-', 'reply.load_runtime_plugins')
   edit(dispatch, 'const{loadAgentRuntimePluginRegistryHandle:e}=await traceReplyPhase(`reply.load_runtime_plugins`,loadRuntimePlugins);',
     'const loaders=await traceReplyPhase(`reply.load_runtime_plugins`,loadRuntimePlugins);const e=' + managed + '?loaders.loadAgentRuntimePluginRegistryHandleAsync:loaders.loadAgentRuntimePluginRegistryHandle;')

@@ -272,8 +272,17 @@ export function PartySelector({ externalWork, unreadActions }: {
     [filtered, pageSize, safePage],
   )
 
+  // Entering the registry shouldn't synchronously write storage or broadcast
+  // a preference change to the rest of the UI.
+  const savedPreferences = useRef(prefs)
   useEffect(() => {
-    saveRegistryPreferences({ displayMode, overlayPreset, rarityColorsEnabled, rarityFilter, sortKey, pinnedAgentIds })
+    const saved = savedPreferences.current
+    if (saved.displayMode === displayMode && saved.overlayPreset === overlayPreset &&
+      saved.rarityColorsEnabled === rarityColorsEnabled && saved.rarityFilter === rarityFilter &&
+      saved.sortKey === sortKey && sameIds(saved.pinnedAgentIds, pinnedAgentIds)) return
+    const next = { displayMode, overlayPreset, rarityColorsEnabled, rarityFilter, sortKey, pinnedAgentIds }
+    savedPreferences.current = next
+    saveRegistryPreferences(next)
   }, [displayMode, overlayPreset, pinnedAgentIds, rarityColorsEnabled, rarityFilter, sortKey])
 
   const togglePinnedAgent = useCallback((agentId: string) => {

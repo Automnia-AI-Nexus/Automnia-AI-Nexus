@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot } from '../server/services/filesystem/configMerge'
+import { ConfigEditConflict, configSnapshot, mergeConfigEdit, rememberConfigSnapshot, samePersistedConfig } from '../server/services/filesystem/configMerge'
 
 test('concurrent settings changes preserve an intervening external edit', () => {
   const base = { models: { primary: 'original' }, plugins: { enabled: false }, gateway: { port: 18789 } }
@@ -44,4 +44,14 @@ test('snapshots are detached and prototype-shaped keys never affect the object p
   assert.equal(Object.hasOwn(result, '__proto__'), true)
   assert.equal(result.a, 1)
   assert.equal(result.b, 2)
+})
+
+test('runtime writes ignore volatile metadata and retain schema changes and agent order', () => {
+  const disk = '\uFEFF{"agents":{"entries":{"a":{"name":"A","skills":[]},"b":{}}},"meta":{"lastTouchedAt":"yesterday"}}'
+  const next = JSON.stringify({ agents: { entries: { a: { skills: [], name: 'A' }, b: {} } } }, null, 2)
+  assert.equal(samePersistedConfig(disk, next), true)
+  assert.equal(samePersistedConfig(disk, next.replace('"A"', '"B"')), false)
+  assert.equal(samePersistedConfig(disk, '{"agents":{"entries":{"b":{},"a":{"name":"A","skills":[]}}}}'), false)
+  assert.equal(samePersistedConfig(disk, '{"agents":{"list":[{"id":"a","name":"A","skills":[]},{"id":"b"}]}}'), false)
+  assert.equal(samePersistedConfig(disk.replace('lastTouchedAt', 'custom'), next), false)
 })

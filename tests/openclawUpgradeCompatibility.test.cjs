@@ -7,11 +7,12 @@ const { DatabaseSync } = require('node:sqlite')
 const source = fs.readFileSync(require('node:path').join(__dirname, '../server/controlPlane.ts'), 'utf8')
 function load(name, context = {}) {
   if (name === 'projectConfigForBundledOpenClaw') context.stripRetiredCompactionSettings = load('stripRetiredCompactionSettings', context)
-  const start = source.indexOf(`function ${name}(`)
+  const location = source.indexOf(`function ${name}(`)
+  const start = source.slice(location - 6, location) === 'async ' ? location - 6 : location
   const closing = /\r?\n}\r?\n/.exec(source.slice(start))
   if (start < 0 || !closing) throw new Error(`Unable to extract ${name} from controlPlane.ts`)
   const end = start + closing.index + closing[0].indexOf('}') + 1
-  return vm.runInNewContext(ts.transpile(source.slice(start, end)) + `\n${name}`, context)
+  return vm.runInNewContext(ts.transpile(source.slice(start, end), { target: ts.ScriptTarget.ES2022 }) + `\n${name}`, context)
 }
 test('billing route handles keyed and legacy agent rosters without replacing user-owned settings', () => {
   const context = {
@@ -394,4 +395,83 @@ test('deferred restart recovery leaves new turns alone at discovery and before w
   assert.equal(hooks.select({ lifecycleRunId: 'legacy' }), true)
   env.AUTOMNIA_MANAGED_GATEWAY_STARTUP = 'start'
   assert.equal(hooks.select(current), true)
+})
+
+test('inline console summaries respect authorization, session settings and agent defaults', () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => /^get-reply-[^.]+\.mjs$/.test(name)
+    && fs.readFileSync(path.join(dist, name), 'utf8').includes('async function resolveReplyDirectives('))
+  assert.ok(bundle)
+  assert.ok(fs.existsSync(path.join(dist, 'automnia-console-summaries.cjs')))
+  const source = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const snippet = source.match(/const Te=E\?\.reasoningDefault[^;]*;const Ee=[^;]*;const De=D\.reasoningLevel;const Oe=[^;]*;/)?.[0]
+  assert.ok(snippet)
+  const evaluate = (context = {}) => vm.runInNewContext(snippet + 'Oe', {
+    process: { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer' } },
+    E: {}, i: {}, A: { isAuthorizedSender: true }, t: {}, D: {}, U: {},
+    l: 'agent:arya:control-center:console:thread', ...context,
+  })
+  assert.equal(evaluate(), 'on')
+  assert.equal(evaluate({ A: {} }), 'off')
+  assert.equal(evaluate({ D: { reasoningLevel: 'off' } }), 'off')
+  assert.equal(evaluate({ E: { reasoningDefault: 'off' } }), 'off')
+  assert.equal(evaluate({ l: 'agent:arya:control-center:console-other' }), 'off')
+  assert.equal(evaluate({ process: { env: {} } }), 'off')
+})
+
+test('parallel first turns share setup and only prepare providers needed by the usage route', async () => {
+  for (const [priority, credentials, includeProvider] of [
+    ['automnia_only', {}, false], ['provider_first', {}, true], ['automnia_only', null, true],
+  ]) {
+    const ids = ['automnia-cloud/swift', 'openai/other']
+    const prepared = []
+    let checks = 0
+    const prepare = load('ensureOpenclawAgentRunConfigDefaults', {
+      openclawAgentRunDefaultsReady: false, openclawAgentRunDefaultsPending: null, openclawConfigRevision: 1,
+      agentRuntimeModelIdsForConfig: () => ids, effectiveHostedUsagePriority: () => priority,
+      licenseService: { getActiveRelayCredentials: () => credentials }, isAutomniaOpenClawModel: id => id.startsWith('automnia-cloud/'),
+      readOpenclawConfig: async () => ({}), ensureConfiguredModelAllowlist: (_, models) => prepared.push(models),
+      synchronizeOpenClawBillingRouteForAgentRun: async () => { checks++ },
+      runtimePreflightFailureMessage: () => '', agentToolchainChecks: async () => ({}),
+    })
+    await Promise.all([prepare(), prepare()])
+    assert.deepEqual(prepared, [includeProvider ? ids : ids.slice(0, 1)])
+    assert.equal(checks, 1)
+  }
+})
+
+test('bounded profile reads preserve maximum timeouts across batches', async () => {
+  let active = 0, peak = 0
+  const sync = load('syncModelProviderTimeoutsFromAgentSettings', {
+    isRetiredAgentId: () => false, normalizeWorkTimeoutSeconds: n => n ?? null,
+    readAgentLocalConfigIfPresent: async id => {
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      if (id === '3') throw new Error('missing')
+      return { runtime: { timeoutSeconds: Number(id) + 100 } }
+    },
+    OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS: 60, normalizeModelWithFallback: () => ({ primary: 'swift', fallbacks: [] }),
+    splitModelId: () => ({ provider: 'hosted' }), isCompleteModelProviderConfig: Boolean,
+  })
+  const config = { agents: { list: Array.from({ length: 19 }, (_, i) => ({ id: String(i) })), defaults: {} }, models: { providers: { hosted: {} } } }
+  await sync(config)
+  assert.equal(peak, 8)
+  assert.equal(config.agents.defaults.timeoutSeconds, 118)
+  assert.equal(config.models.providers.hosted.timeoutSeconds, 118)
+})
+
+test('managed session history warmup yields to active work', () => {
+  const path = require('node:path')
+  const dist = path.join(__dirname, '../vendor/openclaw/dist')
+  const bundle = fs.readdirSync(dist).find(name => name.startsWith('server-startup-post-attach-') && name.endsWith('.mjs'))
+  const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
+  const expression = code.match(/name:`session-history-worker`,requiresControlUi:true,waitForIdle:([^,]+),/)?.[1]
+  assert.ok(expression)
+  for (const mode of ['defer', undefined]) {
+    const process = { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: mode } }
+    assert.equal(vm.runInNewContext(expression, { process }), mode === 'defer')
+  }
+  assert.match(code, /waitForIdle!==false&&getActiveGatewayRootWorkCount/)
 })

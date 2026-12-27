@@ -48,6 +48,7 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
   if (typeof modules.registerHooks !== 'function') return
   const canonical = fs.realpathSync(directory)
   const base = pathToFileURL(canonical).href + '/'
+  const codexSetup = base + 'extensions/codex/dist/.setup/'
   const chunks = new Map()
   for (const file of fs.readdirSync(canonical, { withFileTypes: true })) {
     if (!file.isFile() || !/^[A-Za-z0-9_.-]+\.mjs$/u.test(file.name)) continue
@@ -58,6 +59,11 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
   return modules.registerHooks({
     resolve(specifier, context, next) {
       const parent = context.parentURL
+      // The bundled Codex cleanup entry has its own package boundary, but
+      // shares the host's SDK. Let Node enforce the host's package exports.
+      if (parent?.startsWith(codexSetup) && /^openclaw\/plugin-sdk\/[a-z0-9-]+$/u.test(specifier)) {
+        return next(specifier, { ...context, parentURL: base + 'entry.js' })
+      }
       const url = chunks.get(specifier)
       if (url && parent?.startsWith(base) && parent.lastIndexOf('/') === base.length - 1 &&
           !context.importAttributes?.type && !context.conditions?.includes('require')) {
@@ -81,9 +87,10 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
 
 module.exports = { installGatewayChunkLoader }
 
-// Some Windows OpenClaw workers generate this warning thousands of times
-// during startup. Limit it before Node formats and forwards it to the host.
-if (process.platform === 'win32' && process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP === 'defer') {
+// On macOS limit the directory scan to the main isolate. Many short-lived
+// workers load only a handful of modules and don't amortize a full index.
+if (process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP === 'defer' &&
+    (process.platform === 'win32' || (process.platform === 'darwin' && require('node:worker_threads').isMainThread))) {
   if (process.env.AUTOMNIA_GATEWAY_CHUNK_LOADER !== '0') {
     try {
       installGatewayChunkLoader(__dirname)
@@ -91,6 +98,11 @@ if (process.platform === 'win32' && process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP
       // A read-only or unavailable directory must never block regular boot.
     }
   }
+}
+
+// Some Windows OpenClaw workers generate this warning thousands of times
+// during startup. Limit it before Node formats and forwards it to the host.
+if (process.platform === 'win32' && process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP === 'defer') {
   const emitWarning = process.emitWarning
   let reportedFileDescriptorWarning = false
   process.emitWarning = function (warning, ...args) {
