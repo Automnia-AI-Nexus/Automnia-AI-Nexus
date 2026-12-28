@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.39
+
+- Keeps agent scheduling permissions through busy sessions and gives each turn a clear view of its available tools.
+- Refreshes OpenAI account routing after sign-in changes and keeps the agent reply visible when a model fallback notice follows it.
+- Repairs OpenAI and Codex tool discovery during Gateway startup.
+
 ## 1.0.38
 
 - Opens Quick Links as a complete dropdown beneath its trigger, including from Calendar.
