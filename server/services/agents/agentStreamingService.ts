@@ -1,6 +1,7 @@
 import { CONVERSATION_TRUNCATION_MARKER } from './conversationBudgetService'
 import { randomUUID } from 'node:crypto'
 import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from './promptEfficiencyPolicy'
+import { privateTurn } from './agentContinuity'
 import type { ProviderRequestAuth } from '../providers/providerSetupService'
 import type { AgentTurnStreamEmitter } from './gatewayAgentTurnService'
 import type { BufferedRuntimeReason } from './agentTurnService'
@@ -487,7 +488,7 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       const agentName = context.agentName || (await options.getPartyMembers().catch(() => [])).find(member => member.id === input.agent)?.name
       const fresh = wantsFreshSession || !previousSessionId || !options.providerConversationMessageCount(sessionId)
       const promptForSession = async (loadProfile: boolean) => {
-        const identity = await turnIdentity(context, agentName, loadProfile, input.priorWork)
+        const identity = await turnIdentity(context, agentName, loadProfile, input.priorWork, input.intentMessage || cleanedMessage)
         const message = composeAgentRequest(input.agent, identity, effectiveMessage)
         return options.composeDirectProviderPrompt(input.agent, message, context.executionWorkspace)
       }
@@ -568,7 +569,7 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
         }
         if (failure) {
           const failureKind = options.classifyFailureKind(failure, 'failed') || 'unknown'
-          await options.appendAgentDailyMemory(
+          if (!privateTurn.test(input.intentMessage || input.message)) await options.appendAgentDailyMemory(
             input.agent,
             `[turn] failed streaming | prompt: ${options.trimTask(input.message, 120)} | outcome: ${options.trimTask(failure, 220)}`,
           ).catch(() => undefined)
@@ -607,8 +608,11 @@ export function createAgentStreamingService(options: AgentStreamingServiceOption
       await options.cleanupDoctrineMirrorsAfterRun(input.agent, context.executionWorkspace)
         .catch((error) => recordMaintenanceIssue('doctrine-cleanup', error))
 
+      if (!signal.aborted && !input.attachments?.length && streamedReply.content.trim()) {
+        await context.rememberFact?.(input.intentMessage || cleanedMessage).catch(error => recordMaintenanceIssue('agent-memory', error))
+      }
       const [, doctrineSync] = await Promise.all([
-        options.appendAgentDailyMemory(
+        privateTurn.test(input.intentMessage || input.message) ? undefined : options.appendAgentDailyMemory(
           input.agent,
           `[turn] completed streaming | prompt: ${options.trimTask(input.message, 120)}${
             filenameResolution.notes.length ? ` | resolved: ${options.trimTask(filenameResolution.notes.join('; '), 120)}` : ''

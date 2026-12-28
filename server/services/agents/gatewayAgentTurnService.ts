@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { gatewayJournalEntry } from './agentContinuity'
 import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from './promptEfficiencyPolicy'
 import { buildContextOverflowContinuationPrompt, isContextOverflowResult } from './contextOverflowRecovery'
 import { gatewayChatAbortError } from '../gateway/gatewayChatService'
@@ -20,6 +21,8 @@ export type GatewayAgentTurnResult = {
 }
 
 export type GatewayAgentTurnServiceOptions = {
+  appendAgentDailyMemory?: (agent: string, entry: string) => Promise<void>
+  redactMemory?: (text: string) => string
   gatewayHttpPort: number
   openClawAgentTurnTimeoutFloorSeconds: number
   trafficGate?: () => {
@@ -351,13 +354,13 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const wantsFreshSession = explicitFreshSession
     const cleanedMessage = explicitFreshSession ? rawMessage.replace(/^\s*\/new\b\s*/i, '') : rawMessage
     // Workspace indexing, profile reads and roster lookup are independent.
-    // Continue to avoid opening profile files on ordinary follow-ups.
+    // Follow-ups read only the current agent's compact memory.
     const [filenameResolution, configuredAgentName, initialProfile] = await Promise.all([
       options.resolveFilenameHintsForMessage(cleanedMessage, context.executionWorkspace),
       context.agentName?.trim() || options.getPartyMembers?.()
         .then(party => party.find(member => member.id === agent)?.name?.trim())
         .catch(() => undefined),
-      wantsFreshSession || !options.agentTurnSessions.has(sessionScope) ? context.loadProfile?.() : undefined,
+      wantsFreshSession || !options.agentTurnSessions.has(sessionScope) ? context.loadProfile?.(intentText) : undefined,
     ])
     if (signal.aborted) throw gatewayChatAbortError('gateway agent run aborted during workspace preparation')
     let effectiveMessage = filenameResolution.message
@@ -372,7 +375,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const identity = initialProfile ? { ...context, profileFiles: initialProfile } : context
     const agentName = configuredAgentName || agent
     const requestForSession = async (fresh: boolean) => composeAgentRequest(
-      agent, await turnIdentity(identity, agentName, fresh, body.priorWork), effectiveMessage, true,
+      agent, await turnIdentity(identity, agentName, fresh, body.priorWork, intentText), effectiveMessage, true,
     )
     // A continuation can become a fresh session during recovery. Load the
     // current profile once on that path, just as on a new chat.
@@ -691,8 +694,24 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const contextOverflow = isContextOverflowResult(result, reply)
     const ok = result.code === 0 && !contextOverflow && !incompleteToolAction
     const missingFinalAnswer = result.code !== 0 && /without a visible assistant transcript/i.test(result.stderr)
+    // Journal once, after retries settle, using the user's message only.
+    // Never store the assembled prompt, attached files or hidden tool output.
+    let memoryFailed = false
+    if (ok && !signal.aborted && reply.trim() && !requestedAttachments?.length) {
+      try {
+        await context.rememberFact?.(intentText)
+        if (options.appendAgentDailyMemory && options.redactMemory) {
+          const entry = gatewayJournalEntry(intentText, reply, options.redactMemory)
+          if (entry) await options.appendAgentDailyMemory(agent, entry)
+        }
+      } catch {
+        // A successful tool action must never be retried due to a failed note.
+        memoryFailed = true
+      }
+    }
     return {
       ok,
+      ...(memoryFailed ? { maintenance: { ok: false, issues: [{ step: 'daily-memory', message: 'Agent memory could not be saved.' }] } } : {}),
       reply: missingFinalAnswer
         ? 'The agent finished without returning a final answer. Review its activity before retrying.'
         : reply || (ok ? 'No response returned.' : result.stderr || 'Agent turn failed.'),

@@ -239,7 +239,7 @@ import { createGatewayAgentTurnService } from './services/agents/gatewayAgentTur
 import { createAgentRuntimeService } from './services/agents/agentRuntimeService'
 import { createAgentStreamingService } from './services/agents/agentStreamingService'
 import { SessionCache } from './services/agents/sessionCache'
-import { appendJournalEntry, configuredChannels, readAgentContinuity } from './services/agents/agentContinuity'
+import { appendJournalEntry, configuredChannels, readAgentContinuity, readAgentMemory, rememberAgentFact } from './services/agents/agentContinuity'
 import type { AgentPromptIdentity } from './services/agents/promptEfficiencyPolicy'
 import { AUTOMNIA_PRODUCT_IDENTITY, AUTOMNIA_TASK_EXECUTION_POLICY, composeAutomniaRuntimePrompt, composeAutomniaTextPrompt } from './services/agents/promptEfficiencyPolicy'
 import {
@@ -5311,7 +5311,7 @@ function applyExecutionWorkspaceToLocalConfig(local: AgentLocalConfig, workspace
   local.identity.avatar = configSafeAgentAvatar(local.identity.avatar, workspace, local.agent.id)
   local.memory = {
     ...(local.memory || { retentionDays: 180 }),
-    journalDir: path.join(workspace, 'memory'),
+    journalDir: path.join(canonicalDoctrineRoot(local.agent.id), 'memory'),
     retentionDays: local.memory?.retentionDays ?? 180,
   }
   local.sandbox = normalizeSandboxConfig({
@@ -15581,7 +15581,7 @@ function buildDefaultAgentLocalConfig(params: {
       },
     },
     memory: {
-      journalDir: path.join(workspace, 'memory'),
+      journalDir: path.join(canonicalDoctrineRoot(params.agentId), 'memory'),
       retentionDays: params.existing?.memory?.retentionDays ?? 180,
     },
     runtime: {
@@ -16162,7 +16162,9 @@ async function resolveAgentRunContextUnshared(agentId: string): Promise<Resolved
       profile: tools?.profile, allow: tools?.allow, alsoAllow: tools?.alsoAllow,
       deny: tools?.deny, selected: local?.profile?.tools,
     } : undefined,
-    loadProfile: () => readAgentContinuity(canonicalDoctrine, redactHiddenReasoningAndSecrets),
+    loadProfile: query => readAgentContinuity(canonicalDoctrine, redactHiddenReasoningAndSecrets, query),
+    loadMemory: query => readAgentMemory(canonicalDoctrine, redactHiddenReasoningAndSecrets, query, true),
+    rememberFact: message => rememberAgentFact(canonicalDoctrine, message, redactHiddenReasoningAndSecrets),
   }
 }
 
@@ -19300,6 +19302,8 @@ registerWorkboardRoutes(app, {
 })
 
 const gatewayAgentTurnService = createGatewayAgentTurnService({
+  appendAgentDailyMemory,
+  redactMemory: redactHiddenReasoningAndSecrets,
   gatewayHttpPort: GATEWAY_HTTP_PORT,
   openClawAgentTurnTimeoutFloorSeconds: OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS,
   trafficGate: () => licenseService.getTrafficGate(),

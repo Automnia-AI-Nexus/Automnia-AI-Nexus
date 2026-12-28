@@ -40,12 +40,16 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   let healthMonitorStarts = 0
   let runtimeConfigChecks = 0
   let profileReads = 0
+  const recorded: string[] = []
+  const saved: string[] = []
   let indexing = false
   const deletedSessionIds: string[] = []
   const continuationFlags: boolean[] = []
   const sessions = new Map<string, string>()
 
   const service = createGatewayAgentTurnService({
+    redactMemory: text => text,
+    appendAgentDailyMemory: async (id, entry) => { recorded.push(id + ' ' + entry) },
     gatewayHttpPort: 18789,
     openClawAgentTurnTimeoutFloorSeconds: 60,
     isValidAgentId: (agentId) => agentId === 'agent-alpha',
@@ -72,6 +76,8 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
     resolveAgentRunContext: async () => ({
       channels: ['telegram'],
       enabledSkills: ['review'],
+      loadMemory: async query => ({ 'MEMORY.md': 'Managed channel: Orchard. Topic: ' + query }),
+      rememberFact: async message => { saved.push(message) },
       loadProfile: async () => {
         assert.ok(indexing, 'profile and workspace lookups should overlap')
         profileReads++
@@ -149,6 +155,11 @@ test(`gateway agent turn service preserves ${modelId} conversation until explici
   }, 'observer-1', createAbortSignal(), { route: 'test', note: 'continuity regression' })
 
   await runFollowup('go ahead')
+  assert.match(String(capturedGatewayTurn?.message), /Managed channel: Orchard\. Topic: go ahead/)
+  assert.deepEqual(saved, ['go ahead'], 'do not retain attachment turns or wrapped prompts')
+  assert.equal(recorded.length, 1)
+  assert.match(recorded[0], /agent-alpha .*prompt: go ahead .*outcome: reply from gateway stdout/)
+  assert.doesNotMatch(recorded[0], /project brief|Orchard|prior release|resolved/)
   assert.equal(profileReads, 1, 'a continuation should reuse its context')
   assert.equal(sessions.get('agent-alpha:console'), initialSessionId)
   assert.equal(capturedGatewayTurn?.freshSession, false)

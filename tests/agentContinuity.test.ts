@@ -3,13 +3,71 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { appendJournalEntry, configuredChannels, readAgentContinuity } from '../server/services/agents/agentContinuity'
+import { agentFact, appendJournalEntry, configuredChannels, gatewayJournalEntry, readAgentContinuity, readAgentMemory, rememberAgentFact } from '../server/services/agents/agentContinuity'
 import { composeAgentRequest, turnIdentity } from '../server/services/agents/promptEfficiencyPolicy'
 import { SessionCache } from '../server/services/agents/sessionCache'
 import { savedReply } from '../src/store/chatThreads'
 import { prepareRecall, takeRecall, threadRecall, recallCandidates, recallSnippet, previousWork } from '../src/store/chatRecall'
 import { moveHistoryItem, orderedHistory } from '../src/store/historyOrder'
 import { performanceReport, type RunSample } from '../src/store/runMetrics'
+
+test('durable assignments, topical notes and later corrections survive new and continuing chats without shared workspace leakage', async t => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'automnia-assignments-'))
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  const root = path.join(workspace, 'a')
+  await mkdir(root)
+  await mkdir(path.join(workspace, 'b'))
+  await writeFile(path.join(workspace, 'MEMORY.md'), 'Other project')
+  await writeFile(path.join(workspace, 'b', 'MEMORY.md'), 'Other agent')
+  await writeFile(path.join(root, 'MEMORY.md'), [
+    '# Assignment', 'I manage the YouTube channel Orchard (@Orchard).', 'x'.repeat(6000),
+    'Cobalt release date is Friday. secret-value', 'z'.repeat(6000), 'Latest correction: Monday instead.',
+  ].join('\n'))
+  const redact = (s: string) => s.replace('secret-value', '[redacted]')
+  const context = {
+    loadProfile: (query?: string) => readAgentContinuity(root, redact, query),
+    loadMemory: (query: string) => readAgentMemory(root, redact, query, true),
+  }
+  for (const fresh of [true, false]) {
+    const question = 'Which channel do you manage and what is the cobalt release date?'
+    const turn = await turnIdentity(context, 'Ada', fresh, 'Earlier unverified answer', question)
+    const message = composeAgentRequest('a', turn, question)
+    assert.match(message, /@Orchard/)
+    assert.match(message, /Cobalt release date is Friday/)
+    assert.match(message, /Monday instead/)
+    assert.doesNotMatch(message, /Other agent|Other project|secret-value/)
+    assert.ok(turn.profileFiles!['MEMORY.md'].length <= (fresh ? 1050 : 720))
+    assert.ok(message.endsWith(question))
+  }
+  await writeFile(path.join(root, 'MEMORY.md'), 'New assignment: Elm')
+  const turn = await turnIdentity(context, 'Ada', false, '', 'Which channel?')
+  assert.deepEqual(turn.profileFiles, { 'MEMORY.md': 'New assignment: Elm' })
+})
+
+test('only direct user facts become editable memory, concurrent writes preserve existing notes and sensitive turns stay out of the journal', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-facts-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const redact = (text: string) => text.replace('private-value', '[redacted]')
+  await writeFile(path.join(root, 'MEMORY.md'), 'Original notes\n')
+  const inputs = ['Remember that our launch is Tuesday.', 'You manage the YouTube channel Orchard.']
+  await Promise.all(inputs.map(message => rememberAgentFact(root, message, redact)))
+  for (const text of ['What YouTube channel do you manage?', 'Remember what we said', 'You manage X?', 'Remember this:\nquoted example', 'Remember my API key is abc']) {
+    assert.equal(agentFact(text), undefined)
+  }
+  for (const text of ['Please remember my password is abc', 'Do not save this', 'Remember private-value']) {
+    await rememberAgentFact(root, text, redact)
+    assert.equal(gatewayJournalEntry(text, 'OK', redact), undefined)
+  }
+  for (let i = 0; i < 2; i++) await rememberAgentFact(root, 'Your assigned project is Elm.', redact)
+  const memory = (await readAgentContinuity(root, redact))['MEMORY.md']
+  assert.match(memory, /Original notes/)
+  assert.match(memory, /launch is Tuesday/)
+  assert.match(memory, /channel Orchard/)
+  assert.equal(memory.match(/project is Elm/g)?.length, 1)
+  assert.doesNotMatch(memory, /private-value|password|abc|Do not save/)
+  assert.equal(gatewayJournalEntry('check launch', 'secret: abc', redact), undefined)
+  assert.match(gatewayJournalEntry('check launch', 'Confirmed Friday', redact)!, /Confirmed Friday/)
+})
 
 test('new chats get current profile, recent dated memory and binding names only', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-profile-'))
@@ -95,6 +153,17 @@ test('concurrent journal writes persist with the agent and do not follow symlink
     await symlink(path.join(root, 'memory/2026-01-23.md'), path.join(root, 'memory/2026-01-24.md'))
     await assert.rejects(appendJournalEntry(root, 'rejected', new Date('2026-01-24T01:02:03Z')))
   }
+})
+
+test('a relevant older journal entry survives unrelated recent work within the two-excerpt limit', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-topics-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const [index, value] of ['Our Orchard launch is Friday', 'Different topic', 'Latest update'].entries()) {
+    await appendJournalEntry(root, value, new Date(Date.UTC(2026, 0, index + 1)))
+  }
+  const notes = await readAgentContinuity(root, text => text, 'When does Orchard launch?')
+  assert.deepEqual(Object.keys(notes), ['memory/2026-01-01.md', 'memory/2026-01-03.md'])
+  assert.match(notes['memory/2026-01-01.md'], /Friday/)
 })
 
 test('long chats recall original scope, topical corrections, recent progress and interrupted requests across model changes', async () => {
