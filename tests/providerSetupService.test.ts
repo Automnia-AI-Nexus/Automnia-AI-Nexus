@@ -677,6 +677,7 @@ test('Vertex detection, refresh and runtime requests use the same project', asyn
 test('ambient runtime environment does not probe gcloud and Vertex launches share async discovery', async t => {
   const calls: string[] = []
   const harness = await createHarness({
+    platform: 'linux',
     spawnSync: () => assert.fail('runtime environment discovery must not block the API'),
     runCommand: async (_command, args) => {
       calls.push(args.join(' '))

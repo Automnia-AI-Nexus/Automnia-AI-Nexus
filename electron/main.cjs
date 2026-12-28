@@ -4448,7 +4448,7 @@ async function runElectronE2eRendererJourney(win) {
           () => button.getAttribute('aria-current') === 'page',
           label + ' navigation state',
         );
-        const expectedWorkspaceTitle = label === 'Agents' ? 'Agent Operations' : label;
+        const expectedWorkspaceTitle = 'Automnia — ' + label;
         await waitFor(
           () => document.querySelector('#automnia-workspace-title')?.textContent?.trim() === expectedWorkspaceTitle,
           label + ' workspace title',
@@ -4461,7 +4461,7 @@ async function runElectronE2eRendererJourney(win) {
       }
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '6', altKey: true, bubbles: true }));
       await waitFor(
-        () => document.querySelector('#automnia-workspace-title')?.textContent?.trim() === 'Calendar',
+        () => document.querySelector('#automnia-workspace-title')?.textContent?.trim() === 'Automnia — Calendar',
         'Calendar keyboard shortcut',
       );
       await waitFor(
