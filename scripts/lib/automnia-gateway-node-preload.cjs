@@ -48,7 +48,9 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
   if (typeof modules.registerHooks !== 'function') return
   const canonical = fs.realpathSync(directory)
   const base = pathToFileURL(canonical).href + '/'
-  const codexSetup = base + 'extensions/codex/dist/.setup/'
+  const codexRoot = base + 'extensions/codex/dist/'
+  const codexSetup = codexRoot + '.setup/'
+  const codexContracts = new Set([codexRoot + 'tool-profile-api.js', codexRoot + 'doctor-contract-api.js'])
   const chunks = new Map()
   for (const file of fs.readdirSync(canonical, { withFileTypes: true })) {
     if (!file.isFile() || !/^[A-Za-z0-9_.-]+\.mjs$/u.test(file.name)) continue
@@ -59,9 +61,9 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
   return modules.registerHooks({
     resolve(specifier, context, next) {
       const parent = context.parentURL
-      // The bundled Codex cleanup entry has its own package boundary, but
-      // shares the host's SDK. Let Node enforce the host's package exports.
-      if (parent?.startsWith(codexSetup) && /^openclaw\/plugin-sdk\/[a-z0-9-]+$/u.test(specifier)) {
+      // Before plugins finish loading, the tool catalog and doctor import
+      // these contracts directly. Resolve only the bundled host SDK exports.
+      if ((parent?.startsWith(codexSetup) || codexContracts.has(parent)) && /^openclaw\/plugin-sdk\/[a-z0-9-]+$/u.test(specifier)) {
         return next(specifier, { ...context, parentURL: base + 'entry.js' })
       }
       const url = chunks.get(specifier)

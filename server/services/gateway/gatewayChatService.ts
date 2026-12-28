@@ -762,6 +762,17 @@ function gatewayPayloadRunId(payload: unknown): string {
   return typeof clientRunId === 'string' && clientRunId.trim() ? clientRunId.trim() : ''
 }
 
+// Delivery mirrors can follow the actual assistant response on fallback and
+// recovery. Older chat events carry just the generated line, without metadata.
+function isGatewayModelNotice(message: unknown) {
+  if (isLooseRecord(message)) {
+    if (isLooseRecord(message.openclawDeliveryMirror) && message.openclawDeliveryMirror.kind === 'model-fallback') return true
+    if (message.model && message.model !== 'delivery-mirror') return false
+  }
+  const text = gatewayChatMessageText(message)
+  return /^(?:Model switched from \S+\/\S+ to \S+\/\S+(?: \([\w-]+\))?|Selected model \S+\/\S+ restored \(was \S+\/\S+\))\.$/u.test(text)
+}
+
 function gatewayChatMessageText(message: unknown): string {
   if (typeof message === 'string') return message.trim()
   if (!isLooseRecord(message)) return ''
@@ -834,9 +845,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   const requestTimeoutMs = options.requestTimeoutMs ?? 30_000
   const finalExtraTimeoutMs = options.finalExtraTimeoutMs ?? 20_000
   // A terminal chat event normally already carries the visible reply. When it
-  // does not, the last two transcript entries are enough to recover the final
-  // assistant message without serializing the whole recent conversation.
-  const historyLimit = options.historyLimit ?? 2
+  // does not, leave room for trailing delivery mirrors and the user boundary.
+  const historyLimit = options.historyLimit ?? 6
   const historyMaxChars = options.historyMaxChars ?? 12_000
   const messageGetMaxChars = options.messageGetMaxChars ?? 1_000_000
 
@@ -1297,6 +1307,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   function captureGatewayChatSnapshot(waiter: GatewayChatRunWaiter, payload: Record<string, unknown>) {
+    if (isGatewayModelNotice(payload.message) || isGatewayModelNotice(payload.deltaText)) return
     // Gateway chat snapshots combine intermediate assistant messages across
     // tool calls. Keep them for progress projection/recovery, but never send
     // that cumulative transcript to the answer body. The settled run below
@@ -1539,6 +1550,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     for (const message of [...messages].reverse()) {
       if (!isLooseRecord(message) || String(message.role || '').toLowerCase() !== 'assistant') continue
       if (gatewayHistoryRunId(message) !== runId) continue
+      if (isGatewayModelNotice(message)) continue
       const metadata = isLooseRecord(message.__openclaw) ? message.__openclaw : {}
       const stopReason = String(message.stopReason || message.stop_reason || metadata.stopReason || metadata.phase || '').toLowerCase()
       if (/^tool[_-]?(?:use|calls?)$/.test(stopReason)) continue
@@ -1803,7 +1815,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       mode: 'backend',
       role: 'operator',
       scopes: [...AUTOMNIA_OPERATOR_SCOPES],
-      caps: ['tool-events', 'exec-approvals', 'automnia-operator-chat'],
+      caps: ['tool-events', 'exec-approvals', 'automnia-operator-chat', 'automnia-direct-turn'],
       deviceIdentity: null,
       instanceId: randomUUID(),
       minProtocol: 4,
@@ -2091,6 +2103,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const role = typeof message.role === 'string' ? message.role.trim().toLowerCase() : ''
       if (role === 'user') break
       if (role !== 'assistant') continue
+      if (isGatewayModelNotice(message)) continue
       if (/^tool[_-]?(?:use|calls?)$/i.test(String(message.stopReason || message.stop_reason || ''))) continue
       const text = gatewayChatMessageText(message)
       if (isVisibleGatewayAssistantText(text)) {
@@ -2447,7 +2460,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         : `${agentName} is sending a message through Gateway chat.`,
       { preparationTimingsMs },
     )
-    const startupDeadline = nowMs() + GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS
+    let startupDeadline = nowMs() + GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS
+    const turnDeadline = nowMs() + params.timeoutMs
     async function sendWhenReady(client: GatewayClientLike) {
       let retryDelayMs = 250
       while (true) {
@@ -2464,16 +2478,21 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           const startupRejected = error instanceof Error
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
           const retryableAdmission = isRetryableGatewayAdmissionError(error)
+          const sessionBusy = retryableAdmission && isLooseRecord(error) && isLooseRecord(error.details)
+            && error.details.reason === 'automnia-session-busy'
           const retryableRejection = isRetryableGatewayAdmissionRejection(error)
           const sessionChanged = isSessionChangedBeforeChatSend(error)
-          const nextRetryDelayMs = retryableAdmission || retryableRejection || sessionChanged
+          const nextRetryDelayMs = sessionBusy ? Math.max(retryDelayMs, gatewayAdmissionRetryDelayMs(error, retryDelayMs))
+            : retryableAdmission || retryableRejection || sessionChanged
             ? gatewayAdmissionRetryDelayMs(error, retryDelayMs)
             : retryDelayMs
+          if (sessionBusy) startupDeadline = Math.min(turnDeadline, startupDeadline + nextRetryDelayMs)
           if ((!startupRejected && !retryableAdmission && !retryableRejection && !sessionChanged)
             || nowMs() + nextRetryDelayMs >= startupDeadline
             || !gatewayChatRunWaiters.has(runId)) throw error
           if (retryDelayMs === 250) {
-            emitTurnPhase('gateway-startup-admission', sessionChanged ? 'Session changed while preparing the request. Retrying.' : 'Gateway is starting. Waiting to submit this turn.', {
+            emitTurnPhase('gateway-startup-admission', sessionBusy ? 'Waiting for the current task in this chat to finish.'
+              : sessionChanged ? 'Session changed while preparing the request. Retrying.' : 'Gateway is starting. Waiting to submit this turn.', {
               preparationTimingsMs,
             })
           }
@@ -2579,7 +2598,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
           'warning',
         )
       }
-      const finalText = options.sanitizeUserVisibleRuntimeText(gatewayChatMessageText(finalPayload.message))
+      const modelNotice = isGatewayModelNotice(finalPayload.message)
+      const finalText = modelNotice ? '' : options.sanitizeUserVisibleRuntimeText(gatewayChatMessageText(finalPayload.message))
       const finalTextIsVisible = isVisibleGatewayAssistantText(finalText) && !isGatewayProtocolStatusText(finalText)
       // The Gateway's terminal event is the fastest authoritative reply when
       // present. Keep chat.history as a bounded recovery path for older or
@@ -2595,7 +2615,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             maxChars: historyMaxChars,
           }, { timeoutMs: finalTextIsVisible ? 2_000 : 10_000 }).catch(() => null)
         : null
-      const historyReply = gatewayChatHistoryReply(history, finalTextIsVisible ? [runId, gatewayPayloadRunId(finalPayload)].filter(Boolean) : [])
+      const historyReply = gatewayChatHistoryReply(history, finalTextIsVisible || modelNotice ? [runId, gatewayPayloadRunId(finalPayload)].filter(Boolean) : [])
       const fullHistoryText = historyReply.placeholder || !historyReply.text
         ? await readGatewayChatMessageText({
             client: state.client,
@@ -2609,7 +2629,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       const finalTextLooksLikeStatus = !historyText && isGatewayProtocolStatusText(finalText)
       const finalReplyText = finalTextLooksLikeStatus || !isVisibleGatewayAssistantText(finalText) ? '' : finalText
       const errorMessage = typeof finalPayload.errorMessage === 'string' ? options.redactSensitiveText(finalPayload.errorMessage) : ''
-      const streamedReply = finalState === 'final' && isVisibleGatewayAssistantText(final.streamedText) && !isGatewayProtocolStatusText(final.streamedText)
+      const streamedReply = finalState === 'final' && isVisibleGatewayAssistantText(final.streamedText) && !isGatewayProtocolStatusText(final.streamedText) && !isGatewayModelNotice(final.streamedText)
         ? final.streamedText : ''
       // A stored terminal assistant message is already separate from its tool
       // preambles. Preserve it even when a finding repeats an earlier update;

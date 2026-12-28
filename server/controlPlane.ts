@@ -170,6 +170,7 @@ import {
 } from './services/providers/openAiModelPolicy'
 import {
   createGatewayAuthUpdate,
+  refreshGatewayProviderAuth,
   createProviderAuthService,
   isOAuthCredentialUsable,
   type ProviderAuthOpenClawConfig,
@@ -2231,12 +2232,12 @@ const resolveOpenAICodexOAuthForRequest = providerSetupService.resolveOpenAICode
 
 const providerAuthService = createProviderAuthService({
   updateGatewayAuth: createGatewayAuthUpdate(openClawRuntimeCwd(), OPENCLAW_STATE_ROOT),
-  refreshGatewayAuth: async () => {
-    // Refresh the account and usage snapshot without starting a stopped Gateway
-    // or rebuilding the entire model catalog on the login callback.
+  refreshGatewayAuth: async operation => {
+    // authStatus refreshes usage, but inference can still hold the old
+    // credentials and quota snapshot until authRefresh publishes the change.
     try {
       const gateway = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(5_000))
-      await gateway?.client.request('models.authStatus', { refresh: true, refreshUsage: true }, { timeoutMs: 15_000 })
+      if (gateway) await refreshGatewayProviderAuth(gateway.client, operation)
     } catch {
       console.warn('[provider-auth] OpenAI credentials saved, but the live Gateway refresh did not complete.')
     }

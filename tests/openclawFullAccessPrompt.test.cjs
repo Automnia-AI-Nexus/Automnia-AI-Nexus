@@ -1,11 +1,37 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { automniaFullAccessInstruction, patchOpenClawFullAccessPrompt } = require('../scripts/lib/openclaw-full-access-prompt.cjs')
+const { automniaFullAccessInstruction, automniaTurnPermissions, patchOpenClawFullAccessPrompt } = require('../scripts/lib/openclaw-full-access-prompt.cjs')
 
 const full = {
   profile: 'full',
   exec: { host: 'gateway', security: 'full', ask: 'off' },
 }
+
+test('the live permission summary follows the current agent, effective tools and turn grant', () => {
+  const config = { agents: { entries: {
+    editor: { tools: full },
+    viewer: { tools: { profile: 'full', allow: ['read'] } },
+    modern: { tools: { profile: 'full', exec: { host: 'gateway', mode: 'full' }, deny: ['computer'] } },
+  } } }
+  const surface = { setup: { sessionAgentId: 'editor' }, capabilityToolNames: new Set(['read', 'exec', 'browser', 'automations']) }
+  for (const sessionAgentId of ['editor', 'modern']) {
+    const summary = automniaTurnPermissions({ config }, { ...surface, setup: { sessionAgentId } })
+    assert.match(summary, /Full Access is configured for host commands/)
+    assert.match(summary, /Available common tools include read, exec, browser, automations/)
+    assert.match(summary, /Unavailable common tools include .*computer/)
+    assert.match(summary, /plan all names first/)
+  }
+  const limited = automniaTurnPermissions({ config }, { setup: { sessionAgentId: 'viewer' }, capabilityToolNames: new Set(['read']) })
+  assert.match(limited, /Available common tools include read\./)
+  assert.match(limited, /Unavailable common tools include .*exec.*automations/)
+  assert.doesNotMatch(limited, /Full Access|plan all names/)
+  const personal = automniaTurnPermissions({ config, cronCreatorAuthorityCapability: { personalEditsOnly: true } }, surface)
+  assert.match(personal, /personal schedule edits only/)
+  assert.doesNotMatch(personal, /plan all names/)
+  assert.doesNotMatch(automniaTurnPermissions({ config, permissionMode: 'guarded' }, surface), /Full Access/)
+  assert.doesNotMatch(automniaTurnPermissions({ config }, { ...surface, modelToolsEnabled: false }), /Full Access|plan all names/)
+  assert.equal(automniaTurnPermissions({ config }, { ...surface, isRawModelRun: true }), undefined)
+})
 
 test('Automnia explains Full Access for the selected agent and respects narrower policies', () => {
   const config = {

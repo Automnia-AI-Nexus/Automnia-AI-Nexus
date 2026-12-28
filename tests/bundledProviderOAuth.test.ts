@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { AUTH_PROVIDER_CATALOG, OPENAI_CODEX_OAUTH_REDIRECT_URI, OPENAI_CODEX_OAUTH_SCOPES } from '../server/catalogs/providerCatalog'
 import { createProviderSetupService } from '../server/services/providers/providerSetupService'
@@ -21,6 +24,25 @@ const service = createProviderSetupService({
   persistProviderOAuth: unused,
   refreshGoogleOAuthCredential: unused,
   refreshOpenAICodexOAuthCredential: unused,
+})
+
+test('OpenAI discovery resolves its account and catalog SDK in a plain worker without a host loader', async () => {
+  const setup = path.resolve('vendor/openclaw/dist/extensions/openai/.setup')
+  const chunks = readdirSync(setup)
+  const chunk = (prefix: string) => path.join(setup, chunks.find(name => name.startsWith(prefix) && name.endsWith('.mjs'))!)
+  const endpointFile = chunk('base-url-')
+  const source = readFileSync(endpointFile, 'utf8')
+  const alias = source.match(/resolveOpenAICodexModelsEndpoint as (\w+)/)?.[1]
+  assert.ok(alias)
+  const endpoint = new URL(await (await import(pathToFileURL(endpointFile).href))[alias]())
+  assert.equal(endpoint.hostname, 'chatgpt.com')
+  assert.equal(endpoint.pathname, '/backend-api/codex/models')
+  const catalog = readFileSync(chunk('openai-provider-catalog-'), 'utf8')
+  for (const name of ['provider-auth-runtime', 'provider-catalog-shared', 'provider-catalog-live-runtime']) {
+    const specifier = '../../../plugin-sdk/' + name + '.js'
+    assert.ok(catalog.includes(specifier))
+    assert.ok(await import(pathToFileURL(path.resolve(setup, specifier)).href))
+  }
 })
 
 test('all catalog API keys resolve independently of browser sign-in', async () => {

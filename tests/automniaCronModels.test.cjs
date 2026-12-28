@@ -89,6 +89,41 @@ test('pinned OpenClaw advances to configured Swift on billing, quota and authent
   }
 })
 
+test('a new OpenAI login retries the requested model in the same session after a sticky rate limit', {
+  skip: !runner && 'requires prepared OpenClaw vendor',
+}, async () => {
+  const file = path.join(dist, runner)
+  const source = fs.readFileSync(file, 'utf8')
+  const [, alias, modulePath] = source.match(/(\w+) as FailoverError\b[^}]*\}\s*from\s*"([^"]+)"/)
+  const { t: runWithModelFallback } = await import(pathToFileURL(file).href)
+  const FailoverError = (await import(pathToFileURL(path.resolve(dist, modulePath)).href))[alias]
+  const { automniaAccountRefreshed, automniaFallbackSession } = await import(pathToFileURL(path.join(dist, 'automnia-openai-session.mjs')).href)
+  const client = { internal: { isLocalClient: true }, connect: { client: { mode: 'backend' }, caps: ['automnia-operator-chat'] } }
+  const turn = {
+    cfg: {}, skipAuthProfileRuntime: true, provider: 'openai', model: 'gpt-6-luna',
+    sessionId: 'same-chat', stickyRateLimitFallback: true, requestedRouteResolution: 'resolved', fallbacksOverride: [swift],
+  }
+  async function ask(limited) {
+    const attempts = []
+    await runWithModelFallback({ ...turn, run: async (provider, model) => {
+      attempts.push(provider + '/' + model)
+      if (limited && provider === 'openai') throw new FailoverError('fixture', { provider, model, reason: 'rate_limit' })
+      return 'success'
+    } })
+    return attempts
+  }
+  assert.deepEqual(await ask(true), [primary, swift])
+  assert.deepEqual(await ask(false), [swift])
+  automniaAccountRefreshed(client, 'refresh')
+  automniaAccountRefreshed({}, 'login')
+  assert.deepEqual(await ask(false), [swift])
+  automniaAccountRefreshed(client, 'login')
+  assert.deepEqual(await ask(false), [primary])
+  assert.deepEqual(await ask(true), [primary, swift])
+  assert.equal(automniaFallbackSession({ ...turn, userLockedAuthProfileId: 'openai:other' }), 'same-chat')
+  assert.equal(automniaFallbackSession({ ...turn, provider: 'other' }), 'same-chat')
+})
+
 test('vendor hook fails on unknown bundles and is repeatable', () => {
   assert.throws(() => patchCronModelSource('unknown', 'executor'), /Unexpected cron model hook/)
   const source = 'function resolveCronFallbacksOverride(e) { return [] }'
