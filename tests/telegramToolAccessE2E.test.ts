@@ -99,6 +99,11 @@ test('Telegram main agent approval grants Full access and exposes the full tool 
       && call.params.agentId === 'finance-investment-researcher'
       && call.params.includePlugins === true))
 
+    // A settings change alone does not decide a still-live Telegram command.
+    const live = await fetch(base + '/api/tool-approvals').then((response) => response.json())
+    assert.deepEqual(live.data.pending, [{ ...pending, fullAccessSaved: true }])
+    assert.equal(calls.some(call => call.method.endsWith('exec.approval.resolve')), false)
+    pending.expiresAtMs = Date.now() - 1
     const stale = await fetch(base + '/api/tool-approvals').then((response) => response.json())
     assert.deepEqual(stale.data.pending, [])
     assert.ok(calls.some((call) => call.method === 'passive:exec.approval.resolve'

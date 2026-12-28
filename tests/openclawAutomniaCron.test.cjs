@@ -3,7 +3,34 @@ const test = require('node:test')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { applyAutomniaCronManagement, bindAutomniaCronManagement } = require('../scripts/lib/openclaw-automnia-cron.cjs')
+const { applyAutomniaCronManagement, bindAutomniaCronManagement, waitForAutomniaDirectTurn } = require('../scripts/lib/openclaw-automnia-cron.cjs')
+
+test('busy desktop sends wait for a fresh turn without changing steering, channel or participant authority', () => {
+  const { client } = fixture()
+  const request = { turnKind: 'main', p: {} }
+  const session = { storePath: 'store', sessionKey: 'chat', backingSessionId: 'id', activeRunScopeKey: 'scope', agentId: 'alpha' }
+  const send = { client, request, session }
+  const busy = () => true
+  const idle = () => false
+  assert.equal(waitForAutomniaDirectTurn(send, busy, busy), false)
+  client.connect.caps.push('automnia-direct-turn')
+  assert.equal(waitForAutomniaDirectTurn(send, idle, idle), false)
+  assert.equal(waitForAutomniaDirectTurn(send, (store, keys, agent) => {
+    assert.deepEqual([store, keys, agent], ['store', ['chat', 'id'], 'alpha'])
+    return true
+  }, idle), true)
+  assert.equal(waitForAutomniaDirectTurn(send, idle, (keys, owner) => {
+    assert.deepEqual(keys, ['chat', 'id', 'scope'])
+    assert.deepEqual(owner, { storeScope: 'store', agentId: 'alpha' })
+    return true
+  }), true)
+  for (const override of [{ activeSteer: true }, { p: { queueMode: 'steer' } }, { p: { queueMode: 'interrupt' } },
+    { systemInputProvenance: {} }, { participating: true }, { humanAddressed: true }, { turnKind: 'subagent' }]) {
+    assert.equal(waitForAutomniaDirectTurn({ ...send, request: { ...request, ...override } }, busy, busy), false)
+  }
+  client.internal.isLocalClient = false
+  assert.equal(waitForAutomniaDirectTurn(send, busy, busy), false)
+})
 
 test('vendor preparation binds only the external chat hook, is repeatable and detects bundle changes', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'automnia-cron-hook-'))

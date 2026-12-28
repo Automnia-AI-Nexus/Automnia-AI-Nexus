@@ -139,7 +139,7 @@ export type ProviderAuthServiceOptions = {
   googleVertexGcloudStatus: (options?: ProviderAuthStatusOptions) => unknown
   homeDir: string
   updateGatewayAuth?: GatewayAuthUpdate
-  refreshGatewayAuth?: () => Promise<void>
+  refreshGatewayAuth?: (operation: 'login' | 'logout') => Promise<void>
   invalidateAvailableModelsForAuthChange: () => void
   isGoogleVertexConfigured: (options?: ProviderAuthStatusOptions) => boolean
   isGoogleVertexLocalOAuthConfigured: (env?: Record<string, string>, options?: ProviderAuthStatusOptions) => boolean
@@ -528,6 +528,18 @@ export function createGatewayAuthUpdate(packageRoot: string, stateDir: string): 
   }
 }
 
+export async function refreshGatewayProviderAuth(client: {
+  request(method: string, params: unknown, options: { timeoutMs: number }): Promise<unknown>
+}, operation: 'login' | 'logout') {
+  // The managed Gateway clears runtime stores globally and re-reads the
+  // shared owner. Do not pin "main" on installations with a named owner.
+  const result = await client.request('models.authRefresh', { operation }, { timeoutMs: 30_000 })
+  if (!result || typeof result !== 'object' || !('refreshed' in result) || result.refreshed !== true) {
+    throw new Error('The Gateway did not confirm the provider account refresh.')
+  }
+  await client.request('models.authStatus', { refresh: true, refreshUsage: true }, { timeoutMs: 15_000 })
+}
+
 function openAiIdentityChanged(previous: LocalOAuthCredential | null | undefined, next: LocalOAuthCredential) {
   if (!previous) return true
   if (previous.accountId && next.accountId) return previous.accountId !== next.accountId
@@ -718,7 +730,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
       // Token rotations still need to be saved, even when the owner is unchanged.
       return changed || credential !== null
     })
-    if (changed) await options.refreshGatewayAuth?.()
+    if (changed) await options.refreshGatewayAuth?.(credential ? 'login' : 'logout')
   }
 
   async function writeProviderOAuthAuthProfiles(agentDir: string, provider: string, oauth: LocalOAuthCredential) {

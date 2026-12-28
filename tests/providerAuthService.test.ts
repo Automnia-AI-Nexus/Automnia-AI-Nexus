@@ -7,6 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {
   createProviderAuthService,
+  refreshGatewayProviderAuth,
   type ProviderAuthOpenClawConfig,
   type GatewayStore,
   type ProviderAuthServiceOptions,
@@ -23,7 +24,7 @@ test('Google account sign-in requests only email identity scopes', () => {
 
 type HarnessOptions = {
   updateGatewayAuth?: ProviderAuthServiceOptions['updateGatewayAuth']
-  refreshGatewayAuth?: () => Promise<void>
+  refreshGatewayAuth?: ProviderAuthServiceOptions['refreshGatewayAuth']
   authEnvMap?: Record<string, string[]>
   authProviderCatalog?: typeof AUTH_PROVIDER_CATALOG
   config?: ProviderAuthOpenClawConfig
@@ -168,6 +169,19 @@ test('persists API keys to local auth and agent auth profiles without exposing k
   }
 })
 
+test('account changes invalidate live inference credentials before refreshing usage', async () => {
+  const requests: unknown[] = []
+  await refreshGatewayProviderAuth({ request: async (method, params) => {
+    requests.push([method, params])
+    return { refreshed: true }
+  } }, 'login')
+  assert.deepEqual(requests, [
+    ['models.authRefresh', { operation: 'login' }],
+    ['models.authStatus', { refresh: true, refreshUsage: true }],
+  ])
+  await assert.rejects(refreshGatewayProviderAuth({ request: async () => ({ refreshed: false }) }, 'logout'), /did not confirm/)
+})
+
 test('switching OpenAI accounts replaces the blocked Gateway login and only its usage state', async () => {
   const id = 'openai:chatgpt-default'
   const key = 'openai:default'
@@ -180,11 +194,11 @@ test('switching OpenAI accounts replaces the blocked Gateway login and only its 
     order: { openai: [key] },
   }
   let updates = 0
-  let refreshes = 0
+  const refreshes: string[] = []
   const harness = await createHarness({
     config: { agents: { list: [{ id: 'main' }, { id: 'worker' }] } },
     updateGatewayAuth: async (apply) => { updates++; apply(shared) },
-    refreshGatewayAuth: async () => { refreshes++ },
+    refreshGatewayAuth: async operation => { refreshes.push(operation) },
   })
   try {
     await harness.service.persistProviderAuth('openai', 'separate')
@@ -206,7 +220,7 @@ test('switching OpenAI accounts replaces the blocked Gateway login and only its 
 
     await harness.service.persistProviderOAuth('openai', { accountId: 'b', accessToken: 'new' })
     assert.equal(updates, 3)
-    assert.equal(refreshes, 2)
+    assert.deepEqual(refreshes, ['login', 'login'])
     const current = harness.service.getLocalProviderOAuth('openai')!
     assert.equal(current.email, undefined)
     assert.equal(current.idToken, undefined)
@@ -224,7 +238,7 @@ test('switching OpenAI accounts replaces the blocked Gateway login and only its 
     await harness.service.getAgentAuthEnv('worker')
     assert.equal(existsSync(path.join(dirs[1], 'codex-home', 'auth.json')), false)
     await harness.service.removeProviderAuth('openai')
-    assert.equal(refreshes, 3)
+    assert.deepEqual(refreshes, ['login', 'login', 'logout'])
     assert.equal(shared.profiles[id], undefined)
     assert.deepEqual(shared.order?.openai, [key])
     assert.equal(shared.profiles[key].type, 'api_key')

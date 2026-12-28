@@ -894,6 +894,32 @@ test('runTurn waits through Gateway startup and retries with the same run identi
   assert.equal(reports.filter((text) => text.includes('Gateway accepted the live chat run')).length, 1)
 })
 
+test('busy sessions retry a direct user turn with the same identity and report why it is waiting', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => attempts++ === 0 ? Object.assign(new Error('Busy'), {
+      gatewayCode: 'UNAVAILABLE', retryable: true, retryAfterMs: 250,
+      details: { reason: 'automnia-session-busy' }, gatewayResponseRejected: true,
+    }) : undefined,
+    finalPayload: runId => ({ runId, state: 'final', message: { text: 'Schedule confirmed.' } }),
+  })
+  const reports: string[] = []
+  const stream = harness.service.registerStreamObserver((_event, data) => reports.push(String(data.text || '')))
+  const result = await harness.service.runTurn({
+    agentId: 'worker', message: 'Schedule a follow-up', sessionId: 'busy', timeoutMs: 3_000,
+    cwd: process.cwd(), streamObserverId: stream.observer.id,
+  })
+  assert.ok(harness.clientOptions?.caps.includes('automnia-direct-turn'))
+  const sends = harness.requests.filter(request => request.method === 'chat.send')
+  assert.equal(sends.length, 2)
+  assert.deepEqual(sends[0].params, sends[1].params)
+  assert.equal(JSON.parse(result.stdout).text, 'Schedule confirmed.')
+  assert.equal(reports.filter(text => text.includes('current task in this chat')).length, 1)
+  assert.equal(harness.finishes.length, 1)
+  stream.dispose()
+  harness.service.stopClient('test complete')
+})
+
 test('runTurn retries retryable per-agent database admission using the Gateway delay hint', async () => {
   let attempts = 0
   const harness = createHarness({
@@ -2479,6 +2505,30 @@ test('tool activity verifies the owned final message even when all public progre
   assert.equal(harness.finishes.at(-1)?.output.stdout,answer)
   assert.deepEqual(events.filter(event=>event.event==='delta').map(event=>event.data.text),[answer])
   stream.dispose();harness.service.stopClient('test complete')
+})
+
+test('model fallback and restoration notices never replace the answer from the same run', async () => {
+  for (const text of [
+    'Model switched from openai/gpt-6-luna to automnia-cloud/gemini-3.8-flash (rate_limit).',
+    'Selected model openai/gpt-6-luna restored (was automnia-cloud/gemini-3.8-flash).',
+  ]) {
+    let runId = ''
+    const harness = createHarness({
+      finalPayload: id => {
+        runId = id
+        return { runId, state: 'final', message: { text } }
+      },
+      history: () => ({ messages: [
+        { role: 'assistant', text: 'Other run', __openclaw: { runId: 'other' } },
+        { role: 'assistant', text: 'Hello!', __openclaw: { runId } },
+        { role: 'assistant', model: 'delivery-mirror', text, openclawDeliveryMirror: { kind: 'model-fallback', runId }, __openclaw: { runId } },
+        { role: 'assistant', text: 'Newer run', __openclaw: { runId: 'newer' } },
+      ] }),
+    })
+    const result = await harness.service.runTurn({ agentId: 'demo', message: 'hello', sessionId: 'switch', timeoutMs: 1000, cwd: process.cwd() })
+    assert.equal(JSON.parse(result.stdout).text, 'Hello!')
+    harness.service.stopClient('test complete')
+  }
 })
 
 test('a text-only final answer settles without an unnecessary history lookup', async () => {

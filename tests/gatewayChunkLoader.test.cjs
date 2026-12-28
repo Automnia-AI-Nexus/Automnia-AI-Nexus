@@ -94,10 +94,14 @@ test('bundled Codex setup can import the host SDK across its nested package boun
   const setupDir = path.join(dir, 'extensions/codex/dist/.setup')
   fs.mkdirSync(setupDir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'openclaw', exports: { './plugin-sdk/sample': './part.mjs' } }))
-  fs.writeFileSync(path.join(dir, 'extensions/codex/package.json'), '{"name":"bundled-codex"}')
+  fs.writeFileSync(path.join(dir, 'extensions/codex/package.json'), '{"name":"bundled-codex","type":"module"}')
   fs.writeFileSync(path.join(setupDir, 'cleanup.mjs'), 'export { value } from "openclaw/plugin-sdk/sample"')
   const registration = installGatewayChunkLoader(dir)
   if (!registration) return t.skip('Older Node without synchronous hooks')
   t.after(() => registration.deregister())
   assert.equal((await import(new URL('./extensions/codex/dist/.setup/cleanup.mjs', url))).value, 42)
+  for (const entry of ['tool-profile-api.js', 'doctor-contract-api.js']) {
+    fs.writeFileSync(path.join(setupDir, '..', entry), 'export { value } from "openclaw/plugin-sdk/sample"')
+    assert.equal((await import(new URL('./extensions/codex/dist/' + entry, url))).value, 42)
+  }
 })

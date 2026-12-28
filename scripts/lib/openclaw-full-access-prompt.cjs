@@ -3,6 +3,47 @@ const path = require('node:path')
 
 const PROMPT_HOOK = /async function prepareAttemptSystemPromptAdditions\(([\w$]+)\) \{\n\tlet ([\w$]+) = \1\.extraSystemPrompt;/
 
+// The December runner supplies the post-policy capability set, including
+// deferred tools, and the separate authority for this specific invocation.
+function automniaTurnPermissions(attempt, surface) {
+  if (surface.isRawModelRun) return
+  const roster = attempt.config?.agents
+  const agentId = surface.setup.sessionAgentId
+  const entry = roster?.entries?.[agentId] ?? roster?.list?.find(item => item.id === agentId)
+  const shared = attempt.config?.tools
+  const local = entry?.tools
+  const exec = local?.exec ?? shared?.exec
+  const sandboxed = surface.sandboxInfo?.enabled === true || (entry?.sandbox?.mode ?? roster?.defaults?.sandbox?.mode ?? 'off') !== 'off'
+  const mode = exec?.mode ?? (exec?.security === 'full' && exec.ask === 'off' ? 'full' : 'ask')
+  const names = new Set(surface.modelToolsEnabled === false ? [] : surface.capabilityToolNames)
+  const selected = ['read', 'write', 'edit', 'apply_patch', 'exec', 'process', 'browser', 'computer', 'web_search', 'web_fetch', 'automations', 'message', 'sessions_spawn']
+  const available = selected.filter(name => names.has(name))
+  const lines = [
+    'Automnia permissions for this turn. Use the current catalog and tool results over earlier replies or saved notes.',
+    'Available common tools include ' + (available.join(', ') || 'none') + '.',
+    'Unavailable common tools include ' + (selected.filter(name => !names.has(name)).join(', ') || 'none') + '.',
+    'Discover deferred tools with Tool Search when provided. Respect session limits, approvals and credentials. Never work around a denial.',
+  ]
+  if (names.has('exec')) {
+    const full = mode === 'full' && exec?.host === 'gateway' && !sandboxed && (local?.profile ?? shared?.profile) === 'full'
+      && (!attempt.permissionMode || attempt.permissionMode === 'full')
+    lines.push(full ? 'Automnia Full Access is configured for host commands. Carry out authorized work directly and verify results.'
+      : sandboxed ? 'Command execution is subject to sandbox isolation.' : 'Follow the live command approval policy. Request approval when required.')
+  }
+  if (names.has('automations')) {
+    const grant = attempt.cronCreatorAuthorityCapability
+    const personal = grant?.personalEditsOnly && !grant.callerScopedCreation
+    if (personal) {
+      lines.push('This turn permits personal schedule edits only. A new schedule requires a fresh direct owner request after current work finishes.')
+    } else {
+      lines.push('For requested schedules use automations. To create, plan all names first, add each job, then verify the job ID and next run. The Gateway checks each action separately.')
+    }
+    lines.push('For existing jobs list with includeDisabled:true, follow nextOffset, get by jobId and update only requested fields. Never replace an inaccessible job. Verify changes with get.')
+    if (shared?.gatewayPolicy?.automations?.scope === 'caller') lines.push('Only caller-scoped jobs are visible.')
+  }
+  return lines.join('\n')
+}
+
 // This function is copied into the OpenClaw prompt preparation bundle.
 function automniaFullAccessInstruction({ config, agentId, toolsAllow }) {
   const roster = config?.agents
@@ -52,4 +93,4 @@ function applyOpenClawFullAccessPrompt(distRoot) {
   if (source !== patched) fs.writeFileSync(file, patched)
 }
 
-module.exports = { automniaFullAccessInstruction, patchOpenClawFullAccessPrompt, applyOpenClawFullAccessPrompt }
+module.exports = { automniaTurnPermissions, automniaFullAccessInstruction, patchOpenClawFullAccessPrompt, applyOpenClawFullAccessPrompt }

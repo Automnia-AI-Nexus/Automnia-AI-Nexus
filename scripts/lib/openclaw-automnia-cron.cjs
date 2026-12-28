@@ -1,6 +1,20 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
+// A deferred local message is converted into a personal editor by the
+// December runner. Keep ordinary desktop messages on the caller side until
+// they can be admitted as fresh turns. Do not forward a grant across runs.
+function waitForAutomniaDirectTurn({ client, request, session }, active, pending) {
+  if (!client?.internal?.isLocalClient || client.connect?.client?.id !== 'gateway-client'
+    || client.connect.client.mode !== 'backend' || !client.connect.caps?.includes('automnia-direct-turn')
+    || request.turnKind !== 'main' || request.activeSteer || request.goalContinuation
+    || request.systemInputProvenance || request.participating || request.humanAddressed
+    || ['steer', 'interrupt'].includes(request.p.queueMode)) return false
+  const { storePath, sessionKey, backingSessionId, activeRunScopeKey, agentId } = session
+  return active(storePath, [sessionKey, backingSessionId], agentId)
+    || pending([sessionKey, backingSessionId, activeRunScopeKey], { storeScope: storePath, agentId })
+}
+
 // Copied into the managed Gateway. Only the ordinary external chat.send path
 // has a freshly admitted local operator scope. Never synthesize one from an
 // agent id, a tool argument, a client capability, or a stored session.
@@ -87,4 +101,4 @@ function applyAutomniaCronManagement(distRoot) {
   if (patched !== source) fs.writeFileSync(file, patched)
 }
 
-module.exports = { applyAutomniaCronManagement, bindAutomniaCronManagement }
+module.exports = { applyAutomniaCronManagement, bindAutomniaCronManagement, waitForAutomniaDirectTurn }

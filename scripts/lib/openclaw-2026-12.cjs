@@ -3,7 +3,8 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { bindAutomniaBrowser, prioritizeAutomationSchema } = require('./openclaw-agent-browser.cjs')
-const { automniaFullAccessInstruction } = require('./openclaw-full-access-prompt.cjs')
+const { automniaTurnPermissions } = require('./openclaw-full-access-prompt.cjs')
+const { waitForAutomniaDirectTurn } = require('./openclaw-automnia-cron.cjs')
 const { AUTH_STARTUP_PROGRESS_PHASES } = require('./openclaw-startup-trace-auth-phases-patch.cjs')
 const { automniaCronFallbacks, automniaCronSwiftRoute } = require('./openclaw-automnia-cron-models.cjs')
 const { prepareGoogleGeminiManifest, GOOGLE_GEMINI_MODELS } = require('./google-gemini-model-catalog.cjs')
@@ -75,6 +76,28 @@ function applyDecemberRuntime(dist) {
   // its own listener. Automnia already owns the callback and manual flow.
   edits.set('extensions/openai/openai-chatgpt-oauth-authorization.runtime.js',
     fs.readFileSync(path.join(__dirname, 'openai-chatgpt-oauth-authorization.runtime.mjs'), 'utf8'))
+
+  // The bundled OpenAI catalog has a nested package boundary. Its lazy
+  // account discovery runs in workers which may not install the host loader.
+  const setup = 'extensions/openai/.setup/'
+  const chunks = fs.readdirSync(path.join(dist, setup))
+  for (const [prefix, dependencies] of [
+    ['openai-provider-catalog-', ['provider-auth-runtime', 'provider-catalog-live-runtime', 'provider-catalog-shared']],
+    ['base-url-', ['provider-http']],
+  ]) {
+    const matches = chunks.filter(name => name.startsWith(prefix) && name.endsWith('.mjs'))
+    if (matches.length !== 1) throw new Error('Expected one bundled OpenAI discovery chunk for ' + prefix)
+    const file = setup + matches[0]
+    let source = read(file)
+    for (const sdk of dependencies) {
+      const relative = 'import(`../../../plugin-sdk/' + sdk + '.js`)'
+      source = source.replaceAll('import(`openclaw/plugin-sdk/' + sdk + '`)', relative)
+      if (!source.includes(relative) || !fs.existsSync(path.join(dist, 'plugin-sdk', sdk + '.js'))) {
+        throw new Error('Missing bundled OpenAI catalog dependency ' + sdk)
+      }
+    }
+    edits.set(file, source)
+  }
 
   // Expose the bundled registry under a stable name without pinning a
   // chunk hash or assuming which minified symbol means getOAuthProviders.
@@ -218,8 +241,11 @@ function applyDecemberRuntime(dist) {
   const prompt = find('attempt-system-prompt-', 'const N=joinPresentTextSegments(')
   edit(prompt, 'const h=!isHostSystemTurn(n)&&toolPolicyRestrictsTools({allow:n.toolsAllow})?`minimal`:p;',
     'const h=isHostSystemTurn(n)||p==="none"?p:"minimal";')
-  edit(prompt, 'const N=joinPresentTextSegments([await withSubagentStandingInstructions(',
-    automniaFullAccessInstruction.toString() + '\nconst N=joinPresentTextSegments([e.isRawModelRun?undefined:automniaFullAccessInstruction({...n,agentId:e.setup.sessionAgentId}),await withSubagentStandingInstructions(')
+  const promptHook = 'const N=joinPresentTextSegments([await withSubagentStandingInstructions('
+  // Upgrade already prepared desktop bundles as well as clean packages.
+  const prior = (edits.get(prompt) ?? read(prompt)).match(/function automnia(?:FullAccessInstruction|TurnPermissions)\([\s\S]*?\n\}\r?\nconst N=joinPresentTextSegments\(\[[^\n]*?await withSubagentStandingInstructions\(/)
+  edit(prompt, prior?.[0] ?? promptHook,
+    automniaTurnPermissions.toString() + '\nconst N=joinPresentTextSegments([automniaTurnPermissions(n,e),await withSubagentStandingInstructions(')
   const truncation = find('tool-result-truncation-', 'function resolveLiveToolResultAggregateMaxChars(')
   edit(truncation, 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=4;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.5;', 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=2;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.05;')
 
@@ -232,7 +258,28 @@ function applyDecemberRuntime(dist) {
   // OpenClaw now scopes profile selection by provider, and handles operator
   // grants and incognito restrictions in its native cron authority check.
   find('cron-creator-authority-admission-', 'managementEntitlement:{source:`operator`}')
+  // Check after the Gateway's duplicate-request handling, before reserving
+  // the input or accepting uploads. The caller retries the same request ID.
+  const admit = find('chat-send-handler-', 'async function admitChatSend(e,t)')
+  const beforeUploads = 'const r=admitChatSendUploads({params:c,client:o,context:a,respond:i});'
+  edit(admit, beforeUploads, [
+    waitForAutomniaDirectTurn.toString(),
+    'if(waitForAutomniaDirectTurn(e,isCompetingSessionControllerWorkActive,hasPendingFollowupQueueWork)){',
+    'i(false,void 0,errorShape(ErrorCodes.UNAVAILABLE,"Waiting for the current session turn to finish.",{retryable:true,retryAfterMs:750,details:{reason:"automnia-session-busy"}}));return}',
+    beforeUploads,
+  ].join('\n'))
   find('run-executor.runtime-', 'const resolveLiveAuth=t=>resolveProviderIdForAuth(')
+  const runner = find('model-fallback-runner-', 'function takeStickyRateLimitFallback(e,t)')
+  const refresh = find('models-auth-status-', 'const modelsAuthRefreshHandlers=')
+  edits.set('automnia-openai-session.mjs', fs.readFileSync(path.join(__dirname, 'automnia-openai-session.mjs'), 'utf8'))
+  edit(runner, 'function takeStickyRateLimitFallback(e,t){const n=e.sessionId;',
+    'import {automniaFallbackSession} from "./automnia-openai-session.mjs";function takeStickyRateLimitFallback(e,t){const n=automniaFallbackSession(e);')
+  edit(refresh, 'const modelsAuthRefreshHandlers=',
+    'import {automniaAccountRefreshed} from "./automnia-openai-session.mjs";const modelsAuthRefreshHandlers=')
+  edit(refresh, 'validateModelsAuthRefreshParams,async({params:e,respond:t,context:n})=>',
+    'validateModelsAuthRefreshParams,async({params:e,respond:t,context:n,client:automniaClient})=>')
+  edit(refresh, 'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId);t(true,{refreshed:true}',
+    'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId);automniaAccountRefreshed(automniaClient,e.operation);t(true,{refreshed:true}')
   const fallback = find('run-fallback-policy-', 'function resolveCronFallbacksOverride(')
   edit(fallback, 'function resolveCronFallbacksOverride(e){', [automniaCronSwiftRoute.toString(), automniaCronFallbacks.toString(),
     'function resolveCronFallbacksOverride(e){return automniaCronFallbacks(e,originalCronFallbacks(e))}',
