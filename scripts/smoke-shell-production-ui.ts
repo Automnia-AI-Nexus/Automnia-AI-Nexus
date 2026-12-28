@@ -87,7 +87,7 @@ assert.match(shell, /Loading \{workspaceLabel\}…/, 'lazy workspace loading sho
 assert.match(shell, /function isLazyImportFailure\(error: unknown\): boolean[\s\S]*error instanceof Error[\s\S]*unable to preload css/i, 'lazy imports should recover from Vite CSS preload failures')
 assert.match(shell, /className="dy-workspace-context" data-workspace=\{tab\}/, 'shell should expose a contextual workspace header')
 assert.match(shell, /id="automnia-workspace-title"[\s\S]*activeTab\.label/, 'workspace context should expose the active page title')
-assert.match(shell, /aria-label=\{`Automnia — /, 'workspace title should retain its accessible app context')
+assert.match(shell, /aria-labelledby="automnia-workspace-title"/, 'workspace landmark should reference its accessible page title')
 
 assert.match(shell, /className="dy-workspace-context__meta"/, 'workspace context should host the static status controls')
 assert.match(shell, /aria-label="Workspace status summary"/, 'workspace status chips should remain named')
