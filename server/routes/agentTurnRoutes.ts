@@ -1,6 +1,7 @@
 import type { Express, Response } from 'express'
 import { randomUUID } from 'node:crypto'
 import { composeAgentRequest, turnIdentity, type AgentPromptIdentity } from '../services/agents/promptEfficiencyPolicy'
+import { privateTurn } from '../services/agents/agentContinuity'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
@@ -1033,7 +1034,7 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
     agentTurnSessions.set(sessionScope, sessionId)
     const agentName = context.agentName || (await getPartyMembers().catch(() => [])).find(member => member.id === agent)?.name
     const requestForSession = async (fresh: boolean) => composeAgentRequest(
-      agent, await turnIdentity(context, agentName, fresh, parsed.data.priorWork), effectiveMessage,
+      agent, await turnIdentity(context, agentName, fresh, parsed.data.priorWork, intentText), effectiveMessage,
     )
     // A continuation can become a fresh session during recovery. Load the
     // current profile once on that path, just as on a new chat.
@@ -1251,7 +1252,10 @@ export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOp
 
     await cleanupDoctrineMirrorsAfterRun(agent, context.executionWorkspace)
 
-    await appendAgentDailyMemory(
+    if (result.code === 0 && reply.trim() && !requestAbortController.signal.aborted && !parsed.data.attachments?.length) {
+      await context.rememberFact?.(intentText).catch(() => console.warn('[agent-turn] Failed to save agent memory'))
+    }
+    if (!privateTurn.test(intentText)) await appendAgentDailyMemory(
       agent,
       `[turn] ${result.code === 0 ? 'completed' : 'failed'} | prompt: ${trimTask(message, 120)}${
         filenameResolution.notes.length ? ` | resolved: ${trimTask(filenameResolution.notes.join('; '), 120)}` : ''
