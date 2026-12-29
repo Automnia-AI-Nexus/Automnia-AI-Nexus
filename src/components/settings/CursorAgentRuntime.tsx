@@ -34,9 +34,9 @@ async function prepareQuickAttachment(input: { name: string; mimeType: string; s
   const uploadFile = await compressAttachmentImage(file, signal)
   signal.throwIfAborted()
   if (uploadFile.type.startsWith('image/') && uploadFile.size > 6 * 1024 * 1024) {
-    throw new Error(`${input.name} is too large to send as an image. Resize it and try again.`)
+    throw new Error(`${input.name} exceeds 6 MB. Resize the image and retry.`)
   }
-  if (uploadFile.size > 18 * 1024 * 1024) throw new Error(`${input.name} is too large to send. Choose a file under 18 MB.`)
+  if (uploadFile.size > 18 * 1024 * 1024) throw new Error(`${input.name} exceeds the 18 MB file limit.`)
   return uploadFile
 }
 
