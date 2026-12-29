@@ -238,7 +238,8 @@ export async function launch(signal, service = 'computer', options = {}) {
           }
           signal?.throwIfAborted()
           await rm(key, { force: true })
-          return { call, stop, get closed() { return closed } }
+          return { call, stop, browserName: browser ? path.basename(browser) : undefined,
+            browserEndpoint: env.BROWSER_CDP_URL, get closed() { return closed } }
         }
         const { data } = await call('/health/ready', undefined, signal, 1500)
         if (!data.ready) {
@@ -250,7 +251,7 @@ export async function launch(signal, service = 'computer', options = {}) {
         }
         signal?.throwIfAborted()
         await rm(key, { force: true })
-        return { call, stop, browserName: browser ? path.basename(browser) : undefined, get closed() { return closed } }
+        return { call, stop, get closed() { return closed } }
       } catch (error) {
         signal?.throwIfAborted()
         if (!error.message.startsWith('NOCA timed out') && !['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes(error.code)

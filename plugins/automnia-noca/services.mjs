@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import { host } from './platform.mjs'
+import { frameDrift, observePage, pageAction, recoverPage } from './top-page.mjs'
 
 const string = { type: 'string' }
 const integer = { type: 'integer' }
@@ -83,6 +85,8 @@ const browser = {
     createHash('sha256').update(context.agentId).digest('hex').slice(0, 32) + (mode === 'default' ? '' : '-' + mode)) }),
   async perform({ current, params, call, check, signal, context }) {
     const { action, index, state_id, target_id } = params
+    if (current.needsState && action !== 'state') throw new Error('Get state and verify the previous action before continuing.')
+    if (current.chooseTab && !['state', 'switch'].includes(action)) throw new Error('Switch to the intended tab first.')
     if (action !== 'state' && !Object.hasOwn(routes, action)) throw new Error('Unknown browser action.')
     const body = {}
     if (action === 'open' || action === 'tab') {
@@ -115,22 +119,71 @@ const browser = {
     let message
     if (action !== 'state') {
       await check()
+      if (last?.target && !current.top && body.index !== undefined) {
+        const { result: fresh } = await call('/state/get_current_state', session, signal)
+        if (fresh?.current_target_id !== last.target || fresh.url !== last.url ||
+            fresh.interactive_elements?.split('\n').find(line => line.includes('[' + index + ']<')) !== last.lines.get(index)) {
+          current.last = undefined
+          throw new Error('Tab or element changed. No input sent. Get state again.')
+        }
+        await check()
+      }
       const readOnly = ['read', 'downloads', 'options'].includes(action)
       if (!readOnly) context.assertInputCommitAllowed?.()
       current.last = undefined
       current.uncertain = !readOnly
-      const response = await call(routes[action], { ...session, ...body }, signal)
+      if (current.top && ['switch', 'close', 'tab'].includes(action)) {
+        await current.top.connection.close()
+        current.top = undefined
+        await check()
+      }
+      const response = current.top && action !== 'downloads'
+        ? { result: await pageAction(current.top, action, body) }
+        : await call(routes[action], { ...session, ...body }, signal)
       if (response.error || response.success === false) throw new Error('Browser action failed. Check the page.')
       message = typeof response.result === 'string' ? response.result : JSON.stringify(response.result ?? response)
       await check()
     }
-    const { result: page, screenshot } = await call('/state/get_current_state', session, signal)
+    if (current.top?.page.isClosed()) {
+      await current.top.connection.close().catch(() => {})
+      current.top = undefined
+    }
+    let observed
+    current.chooseTab = false
+    if (!current.top) {
+      observed = await call('/state/get_current_state', session, signal)
+      // Navigation can return before the tab commits. Retry the observation only.
+      for (const ms of [300, 800, 1500]) {
+        if (!body.url || (observed.result?.url && observed.result.url !== 'about:blank')) break
+        await delay(ms, undefined, { signal })
+        await check()
+        observed = await call('/state/get_current_state', session, signal)
+      }
+      if (frameDrift(observed.result)) {
+        await check()
+        if (action === 'switch') current.tabId = target_id
+        current.top = await recoverPage(current, observed.result)
+        if (!current.top) {
+          current.chooseTab = true
+          observed = { result: { tabs: observed.result.tabs, interactive_elements: 'Select the intended tab with switch.' } }
+        }
+      }
+    }
+    if (current.top) observed = await observePage(current.top, params.screenshot)
+    const { result: page, screenshot } = observed
     if (typeof page?.interactive_elements !== 'string') throw new Error('Browser state unavailable.')
     const elements = clip(page.interactive_elements)
     const tabs = (page.tabs || []).slice(0, 32).map(t => ({ target_id: t.target_id, title: clip(t.title, 128), url: clip(t.url, 384) }))
+    const lines = new Map()
+    for (const line of elements.split('\n')) {
+      const match = line.match(/\[(\d+)\]</)
+      if (match) lines.set(Number(match[1]), line)
+    }
     current.last = { id: randomUUID(), expires: Date.now() + 60_000, tabs: new Set(tabs.map(t => t.target_id)),
-      indices: new Set([...elements.matchAll(/\[(\d+)\]</g)].map(match => Number(match[1]))) }
+      target: page.current_target_id, url: page.url, lines, indices: new Set(lines.keys()) }
     current.uncertain = false
+    current.needsState = false
+    current.tabId = tabs.find(tab => (current.top?.id ?? page.current_target_id)?.endsWith(tab.target_id))?.target_id
     return result({ browser: current.controller.browserName, headless: current.mode === 'default',
       state_id: current.last.id, url: clip(page.url, 2048), title: clip(page.title, 512), tabs,
       scroll: page.scroll_info, elements, result: action === 'type' ? 'Text entered' : clip(message, action === 'read' ? 16000 : 2000) },
