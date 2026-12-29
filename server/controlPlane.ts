@@ -396,7 +396,7 @@ const CODEX_LEGACY_AGENT_PROFILE_ROOT = path.join(HOME_DIR, '.codex', 'agent-pro
 const LOCAL_AUTH_PATH = path.join(OPENCLAW_STATE_ROOT, 'local-auth.json')
 const CONTROL_CENTER_LEDGER_PATHS = runtimeLedgerPathsForStateRoot(OPENCLAW_STATE_ROOT)
 const RUNTIME_MONITOR_CLEAR_MARKER_PATH = runtimeMonitorClearMarkerPath(CONTROL_CENTER_LEDGER_PATHS)
-const RECOMMENDED_OPENCLAW_VERSION = '2026.12.17'
+const RECOMMENDED_OPENCLAW_VERSION = '2026.12.23'
 const DEFAULT_OPENCLAW_FAST_MODE = 'auto'
 const DEFAULT_OPENCLAW_FAST_AUTO_ON_SECONDS = 60
 const FAST_MODE_MODEL_PARAM_PROVIDERS = new Set(['openai', 'openai-codex', 'anthropic', 'xai', 'minimax'])
@@ -11499,8 +11499,8 @@ function patchedTelegramBotRuntimeSource(source: string) {
     const inboundParamsAlias = /^function resolveTelegramInboundBody\(([\w$]+)\)/u.exec(inboundBodySource)?.[1]
     if (textPartsMatch && configAlias && routeAgentAlias && inboundParamsAlias) {
       const intentLine = `const automniaAgentRouteIntent = ${inboundParamsAlias}.automniaRouteIntent ?? resolveTelegramAgentRouteIntent(${textPartsMatch[1]}.text, ${configAlias}, ${routeAgentAlias});`
-      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?hasControlCommand\\(\\s*(?=${textPartsMatch[1]}\\.text|projectChannelCommandText\\()`, 'u')
-      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?resolveTelegramNativeCommandBody\(\{/u
+      const hasControlCommandPattern = new RegExp(`(const\\s+[\\w$]+\\s*=\\s*)(?:!automniaAgentRouteCommand && )?((?:![\\w$]+ && )?hasControlCommand\\(\\s*)(?=${textPartsMatch[1]}\\.text|projectChannelCommandText\\()`, 'u')
+      const nativeCommandPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?((?:[\w$]+ \? void 0 : )?resolveTelegramNativeCommandBody\(\{)/u
       const commandSourcePattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \? void 0 : )?([\w$]+\?\.commandSource\s*\?\?)/u
       const forceWasMentionedPattern = /(const\s+[\w$]+\s*=\s*)(?:automniaAgentRouteCommand \|\| )?([\w$]+\?\.forceWasMentioned\s*===\s*true\s*\|\|)/u
       if (!inboundBodySource.includes(intentLine)) {
@@ -11512,8 +11512,8 @@ function patchedTelegramBotRuntimeSource(source: string) {
           let patchedInboundBody = inboundBodySource.replace(/\n\tconst automniaAgentRouteCommand = isTelegramAgentRouteCommand\([^\n]+\);/u, '')
           const textPartsMarker = textPartsMatch[0]
           patchedInboundBody = patchedInboundBody.replace(textPartsMarker, `${textPartsMarker}\n\t${intentLine}\n\tconst automniaAgentRouteCommand = automniaAgentRouteIntent.kind !== "none";`)
-          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1isTelegramExplicitAgentRoute(automniaAgentRouteIntent) || hasControlCommand(')
-          patchedInboundBody = patchedInboundBody.replace(nativeCommandPattern, '$1automniaAgentRouteCommand ? void 0 : resolveTelegramNativeCommandBody({')
+          patchedInboundBody = patchedInboundBody.replace(hasControlCommandPattern, '$1isTelegramExplicitAgentRoute(automniaAgentRouteIntent) || $2')
+          patchedInboundBody = patchedInboundBody.replace(nativeCommandPattern, '$1automniaAgentRouteCommand ? void 0 : $2')
           patchedInboundBody = patchedInboundBody.replace(commandSourcePattern, '$1automniaAgentRouteCommand ? void 0 : $2')
           patchedInboundBody = patchedInboundBody.replace(forceWasMentionedPattern, '$1automniaAgentRouteCommand || $2')
           next = next.slice(0, inboundBodyStart) + patchedInboundBody + next.slice(inboundBodyEnd)
@@ -11630,6 +11630,8 @@ function patchedTelegramBotRuntimeSource(source: string) {
       const currentResolvedThreadAlias = baseAlias('resolvedThreadId')
       const currentSenderAlias = baseAlias('senderId')
       const currentMessageAlias = baseAlias('msg')
+      const bufferedOptions = /msg:\s*([\w$]+)\?\.bufferedMessages\?\.find\([^\n]*forward_origin/u.exec(messageContext)?.[1]
+      const forwarded = bufferedOptions ? `${currentMessageAlias}.forward_origin || ${bufferedOptions}?.bufferedMessages?.some(item => item.forward_origin)` : `${currentMessageAlias}.forward_origin`
       const currentNativeAdmissionMatch = /(const\s+[\w$]+\s*=\s*)await resolveTelegramNativeCommandAdmission\(/u.exec(messageContext)
       const currentApplyTargetSessionMatch = /([\w$]+)\s*=\s*applyTelegramTargetSession\(\{\s*cfg:\s*([\w$]+),\s*route:\s*([\w$]+),\s*(?:bindingMode:\s*[\w$]+,\s*)?chatId:\s*([\w$]+),\s*isGroup:\s*([\w$]+),\s*senderId:\s*([\w$]+),\s*dmThreadId:\s*([\w$]+),\s*botHasTopicsEnabled:/u.exec(messageContext)
       const currentProcessorResult = /if \(!([\w$]+)\) return \{ kind: "skipped" \};(?=\n\t\tif \(isTelegramForumTopicTitleUpdate)/u.exec(next)
@@ -11677,7 +11679,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
           ].join('\n\t')
           const patchedContext = messageContext
             .replace(currentNativeAdmissionMatch[0], () => [
-              `const automniaTelegramRouteText = getTelegramTextParts(${currentMessageAlias}).text;`,
+              `const automniaTelegramRouteText = ${forwarded} ? "" : getTelegramTextParts(${currentMessageAlias}).text;`,
               `const automniaTelegramRouteIntent = resolveTelegramAgentRouteIntent(automniaTelegramRouteText, ${currentConfigAlias}, ${currentRouteAlias}.agentId);`,
               `${currentNativeAdmissionMatch[1]}!isTelegramExplicitAgentRoute(automniaTelegramRouteIntent) && await resolveTelegramNativeCommandAdmission(`,
             ].join('\n\t'))
@@ -12068,7 +12070,7 @@ function patchedTelegramBotRuntimeSource(source: string) {
         next = next.replace(loopMarker, updatedNativeLoop)
         const nativeSpecsAlias = /const\s+([\w$]+)\s*=\s*[\w$]+\s*\?\s*listNativeCommandSpecsForConfig\(/u.exec(currentNativeCommandRegion)?.[1]
         const nativeEnabledAlias = nativeParameterAlias('nativeEnabled')
-        const selectedPluginCommandLoopPattern = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\.selectedCommands\)\s+([\w$]+)\.command\(\1\.command,\s*async\s*\(([\w$]+)\)\s*=>\s*\{/u
+        const selectedPluginCommandLoopPattern = /for\s*\(const\s+([\w$]+)\s+of\s+([\w$]+)\.selectedCommands\)\s+([\w$]+)\.command\(\1\.command,\s*async\s*\(([\w$]+)(?:,\s*[\w$]+)?\)\s*=>\s*\{/u
         const selectedPluginCommandLoopMatch = selectedPluginCommandLoopPattern.exec(currentNativeCommandRegion)
         if (selectedPluginCommandLoopMatch && nativeSpecsAlias && nativeEnabledAlias) {
           const [selectedPluginCommandLoop] = selectedPluginCommandLoopMatch
@@ -20319,34 +20321,37 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
     console.log(`Generated local Control Center login token: ${AUTH_TOKEN}`)
     console.log('Set CONTROL_CENTER_TOKEN before startup to choose a stable local token.')
   }
-  // Keep historical ledger migration out of the readiness path. It is safe to
-  // resume in the background once the local desktop API is available.
-  scheduleLegacyRuntimeLedgerImport()
-  scheduleGatewayLogMaintenance(() => {
-    const gatewayChat = gatewayChatRuntimeSnapshot()
-    const hasActiveOrQueuedGatewayWork = isAgentTurnExecuting()
-      || activeOpenClawRuns.size > 0
-      || gatewayChat.activeRuns > 0
-    if (!shuttingDown && !hasActiveOrQueuedGatewayWork) return { idle: true }
-    return {
-      idle: false,
-      reason: shuttingDown ? 'Control Center shutdown is in progress' : 'active or queued Gateway turns are still settling',
-    }
-  })
-  void (async () => {
-    try {
-      await hydrateRecentOpenClawRunsFromLedger()
-      await hydrateMissionRecordsFromLedger()
-      rehydrateControlCenterShiftRuntimeStateFromCronDb()
-    } catch (error) {
-      console.warn('[startup-recovery] runtime, mission, or shift hydration skipped:', error)
-    } finally {
-      if (controlServer && !controlServerClosing) {
-        startMissionCronExpirySweep()
-        agentJobConsole.start()
+  // Run history and maintenance after the first connection attempt settles.
+  // Failed and lazy starts must still recover jobs and scheduled work.
+  function startBackgroundServices() {
+    if (shuttingDown || controlServerClosing) return
+    scheduleLegacyRuntimeLedgerImport()
+    scheduleGatewayLogMaintenance(() => {
+      const gatewayChat = gatewayChatRuntimeSnapshot()
+      const hasActiveOrQueuedGatewayWork = isAgentTurnExecuting()
+        || activeOpenClawRuns.size > 0
+        || gatewayChat.activeRuns > 0
+      if (!shuttingDown && !hasActiveOrQueuedGatewayWork) return { idle: true }
+      return {
+        idle: false,
+        reason: shuttingDown ? 'Control Center shutdown is in progress' : 'active or queued Gateway turns are still settling',
       }
-    }
-  })()
+    })
+    void (async () => {
+      try {
+        await hydrateRecentOpenClawRunsFromLedger()
+        await hydrateMissionRecordsFromLedger()
+        rehydrateControlCenterShiftRuntimeStateFromCronDb()
+      } catch (error) {
+        console.warn('[startup-recovery] runtime, mission, or shift hydration skipped:', error)
+      } finally {
+        if (controlServer && !controlServerClosing) {
+          startMissionCronExpirySweep()
+          agentJobConsole.start()
+        }
+      }
+    })()
+  }
   const startupAgentConfigSync = ensureLocalAuthStoreLoaded()
     .then(async (store) => {
       if (!STARTUP_AUTH_PROFILE_SYNC) {
@@ -20391,7 +20396,7 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       startGatewayHealthMonitor()
       if (CONTROL_CENTER_GATEWAY_PREWARM_ON_STARTUP && CONTROL_CENTER_GATEWAY_CHAT_CLIENT
         && CONTROL_CENTER_GATEWAY_AGENT_SESSIONS && !FORCE_LOCAL_AGENT_RUNTIME) {
-        void prewarmControlCenterGatewayAgentRuntime('startup')
+        void prewarmControlCenterGatewayAgentRuntime('startup').finally(startBackgroundServices)
       } else {
         gatewayAutostartTimer = setTimeout(() => {
           gatewayAutostartTimer = null
@@ -20405,11 +20410,11 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
             // readiness path immediately before connecting the standby client.
             void ensureControlCenterGatewayClient().catch((error) => {
               pushGatewayLog('lifecycle', `Gateway standby connection failed: ${redactSensitiveText(String(error))}`, 'warning')
-            })
+            }).finally(startBackgroundServices)
           } else {
             void ensureGatewayRunning().catch((error) => {
               pushGatewayLog('lifecycle', `Gateway autostart failed: ${redactSensitiveText(String(error))}`, 'warning')
-            })
+            }).finally(startBackgroundServices)
           }
         }, 0)
         gatewayAutostartTimer.unref?.()
@@ -20419,6 +20424,7 @@ controlServer = app.listen(PORT, '127.0.0.1', () => {
       }
     })
   } else {
+    startBackgroundServices()
     console.log('[gateway] auto-start disabled; gateway will start lazily for browser turns.')
   }
 })

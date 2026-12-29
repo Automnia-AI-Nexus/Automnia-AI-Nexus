@@ -1,4 +1,4 @@
-// OpenClaw 2026.12.17 ships compact ESM chunks. Match the verified package
+// OpenClaw 2026.12.23 ships compact ESM chunks. Match the verified package
 // exactly and validate every edit before writing any of them.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -133,8 +133,6 @@ function applyDecemberRuntime(dist) {
   edit(profile, 'function resolveProfile(e,t){if(e!==`auto`)',
     'function resolveProfile(e,t){if(e==="auto"&&' + managed + ')e="lean";if(e!==`auto`)')
   const post = find('server-startup-post-attach-', 'const startSidecars=')
-  edit(post, 'return l}):setImmediate$1().then(async()=>{',
-    'return l}):(e.sidecarStartup==="defer"?setTimeout(500):Promise.resolve()).then(()=>setImmediate$1()).then(async()=>{')
   // The upstream history warmup bypasses its idle scheduler. During a cold
   // send it competes with the same agents' database and transcript workers.
   edit(post, 'name:`session-history-worker`,requiresControlUi:true,waitForIdle:false,',
@@ -144,12 +142,18 @@ function applyDecemberRuntime(dist) {
   edit(post, 'const r=gatewayPrewarmItems(e.getConfig);',
     'const r=gatewayPrewarmItems(e.getConfig).filter(item=>!(' + managed + ')||!["memory-search","plugins"].includes(item.name));')
   const warm = 'gateway-prewarm.js'
-  edit(warm, '!De.dispatchReady||!De.sidecarsReady||Oe.size>0',
-    '!De.dispatchReady||(Pe!=="defer"&&!De.sidecarsReady)||Oe.size>0')
+  edit(warm, '!Ce.dispatchReady||!Ce.sidecarsReady||we.size>0',
+    '!Ce.dispatchReady||(Ae!=="defer"&&!Ce.sidecarsReady)||we.size>0')
   edit(warm, 'areSidecarsReady:()=>D.sidecarsReady,', 'areSidecarsReady:()=>D.sidecarsReady||' + managed + ',')
-  edit(warm, 'm.setDispatchReady(true);', 'm.setDispatchReady(true);if(G==="defer"&&!r.updateCanary&&!E.closePreludeStarted){m.unlockStartupMethods();fe.resolve()}')
-  edit(warm, 'await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());',
-    'if(!(' + managed + '&&!t.opts.updateCanary))await s.measure(`sessions.materialize`,()=>r.ensureMaterialized());')
+  // Start per-agent preparation alongside plugin loading. Only publish chat
+  // after the tool registry commits, before optional discovery and channels.
+  const dispatchBarrier = 'const _e=Promise.all([t.ensureRequestRuntimeReady(),ge])'
+  edit(warm, dispatchBarrier, 'const automniaDesktopStartup=()=>' + managed + '&&G==="defer"&&!r.updateCanary&&!E.closePreludeStarted;' + dispatchBarrier)
+  edit(warm, 'm.setDispatchReady(true);', 'm.setDispatchReady(true);if(automniaDesktopStartup())$.resolve();')
+  const pluginCommit = 'r.afterCommit();const n=indexPluginNodeCapabilitySurfaces(de());'
+  edit(warm, pluginCommit, pluginCommit + 'if(automniaDesktopStartup())m.unlockStartupMethods();')
+  edit(warm, 'await s.measure(`sessions.materialize`,()=>o.ensureMaterialized());',
+    'if(!(' + managed + '&&!t.opts.updateCanary))await s.measure(`sessions.materialize`,()=>o.ensureMaterialized());')
   // The desktop has its own conversation directory. Do not render an
   // unused web sidebar page on startup. Explicit list calls still work.
   edit(warm, 'if(t.opts.controlUiEnabled??readRuntimeConfig().gateway?.controlUi?.enabled??true)t.connectionWork.track(',
@@ -158,7 +162,7 @@ function applyDecemberRuntime(dist) {
   edit(trace, '`config.auth`,`post-ready.startup-maintenance`', '`config.auth`,' + AUTH_STARTUP_PROGRESS_PHASES.map(x => JSON.stringify(x)).join(',') + ',`post-ready.startup-maintenance`')
   const reload = find('server-reload-managed-', 'const acceptSourceOnly=')
   const owned = 'process.env.AUTOMNIA_MANAGED_GATEWAY_RESTART_ON_CONFIG_RELOAD==="0"'
-  edit(reload, 'if(X.restartGateway){await e.onConfigChange', 'if(X.restartGateway){if(' + owned + ')return acceptSourceOnly("Config saved. Restart Gateway from Monitor to apply changes.");await e.onConfigChange')
+  edit(reload, 'if(Z.restartGateway){await e.onConfigChange', 'if(Z.restartGateway){if(' + owned + ')return acceptSourceOnly("Config saved. Restart Gateway from Monitor to apply changes.");await e.onConfigChange')
   edit(reload, 'if(!r||!e.requestRecoveryRestart){', 'if(!r||!e.requestRecoveryRestart||' + owned + '){')
   // Resolve console summaries during the authorized turn. A separate sessions.patch
   // can hold the same SQLite session lock after its client timeout has elapsed.
@@ -174,11 +178,12 @@ function applyDecemberRuntime(dist) {
   const maintenance = find('maintenance-', 'function startCronMaintenance(')
   const admission = find('gateway-work-admission-', 'getActiveGatewayRootWorkCount as ')
   const alias = read(admission).match(/\bgetActiveGatewayRootWorkCount as (\w+)/)[1]
-  const trial = find('gateway-trial-', 'function schedulePluginMaintenance()')
-  const pluginCheck = 'function schedulePluginMaintenance(){wakeUpdateRunWatcher(void 0,()=>withCommandProcessScope(async()=>{'
-  edit(trial, pluginCheck, 'import {setTimeout as automniaDelay} from "node:timers/promises";\nimport {' +
-    alias + ' as automniaActiveWork} from "./' + admission + '";\n' + automniaWaitForPluginMaintenance.toString() + '\n' +
-    pluginCheck + 'if(' + managed + '&&!await automniaWaitForPluginMaintenance(getAsyncWorkSignal(),automniaActiveWork,automniaDelay))return;')
+  const trial = find('gateway-trial-', 'function schedulePluginMaintenance(e)')
+  const pluginCheck = 'e.pluginMaintenanceRunning=true;await withCommandProcessScope(async()=>{'
+  const schedulePlugin = 'function schedulePluginMaintenance(e){'
+  edit(trial, schedulePlugin, 'import {setTimeout as automniaDelay} from "node:timers/promises";\nimport {' +
+    alias + ' as automniaActiveWork} from "./' + admission + '";\n' + automniaWaitForPluginMaintenance.toString() + '\n' + schedulePlugin)
+  edit(trial, pluginCheck, pluginCheck + 'if(' + managed + '&&!await automniaWaitForPluginMaintenance(getAsyncWorkSignal(),automniaActiveWork,automniaDelay))return;')
   edit(maintenance, 'let scope;', 'import {createGatewayMaintenanceSchedule} from "./automnia-gateway-maintenance.cjs";\nimport {' + alias + ' as automniaActiveWork} from "./' + admission + '";\nlet schedule,scope;')
   edit(maintenance, 'scope=e.scope();', 'scope=e.scope();schedule=process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR?createGatewayMaintenanceSchedule(process.env.AUTOMNIA_GATEWAY_MAINTENANCE_STATE_DIR):undefined;')
   edit(maintenance, 'startPromptCacheKeepWarm(e);if(isMemoryPressureHigh())', 'startPromptCacheKeepWarm(e);if(schedule){const next=Math.max(schedule.nextAt(),automniaActiveWork()?Date.now()+60000:0);nextHistorySweepAtMs=Math.max(next,nextHistorySweepAtMs);nextRegistrySweepAtMs=Math.max(next,nextRegistrySweepAtMs);if(Math.min(nextHistorySweepAtMs,nextRegistrySweepAtMs)>Date.now())return}if(isMemoryPressureHigh())')
@@ -188,19 +193,25 @@ function applyDecemberRuntime(dist) {
   find('refresh-', 'publishRegisteredSource(await registerSource(')
   find('plugin-state-migration-readiness-', 'readDeferredPluginMigrationsAsync(')
   const resume = find('session-restart-resume-', 'mainRestartRecovery')
-  const select = 'if(n.resumeAfterRestart||n.mainRestartRecovery||n.lifecycleRunId&&n.status===void 0)return true;'
-  const update = 'if(!n)return{result:void 0};const o=restartResumeSkipReason(i,n);'
+  const select = 'return Boolean(n.resumeAfterRestart||n.mainRestartRecovery||n.lifecycleRunId&&n.status===void 0||hasPendingRequesterChild(t))'
+  const update = 'if(!n)return{result:void 0};const i=restartResumeSkipReason(r,n);'
   edit(resume, 'async function prepareRestartStore(e,t){',
     automniaCurrentGatewayTurn.toString() + '\nasync function prepareRestartStore(e,t){')
   edit(resume, select, 'if(automniaCurrentGatewayTurn(n))return false;' + select)
   // A new turn can also win the session between discovery and the write.
-  edit(resume, update, 'if(!n||automniaCurrentGatewayTurn(n))return{result:void 0};const o=restartResumeSkipReason(i,n);')
+  edit(resume, update, 'if(!n||automniaCurrentGatewayTurn(n))return{result:void 0};const i=restartResumeSkipReason(r,n);')
+  // Live preparation otherwise imports every compatible bundled provider
+  // for every workspace. Use the same discovery and configured provider sets
+  // as the native static preparation above it. Preserve discovery on empty config.
+  const facts = find('prepared-model-runtime.facts-', 'reportStage(`configured model projection`)')
+  const catalogLoad = 'await loadBundledProviderStaticCatalogContextModels({cfg:s.config,env:c,metadataSnapshot:f,registeredProviders:y?.providers,'
+  edit(facts, catalogLoad, catalogLoad + '...(' + managed + '&&(_.length||b.length)?{providerIds:[...new Set([..._,...b])]}:{}),')
   const startup = find('agent-database-startup-', 'waitForAgentPreparation(')
   const refusal = find('agent-database-admission-', 'function createAgentDatabaseInspectionRefusal(')
   // Retry publication once inside the native loop, preserving cancellation,
   // deletion checks, backoff and the original limit on total attempts.
-  const publicationRetry = 'if(!n&&!_.shouldRetry(e)||t>=_.attempts)'
-  edit(startup, publicationRetry, 'if(!n&&!_.shouldRetry(e)&&!(t===1&&(' + isWorkspacePublicationTimeout.toString() + ')(e))||t>=_.attempts)')
+  const publicationRetry = 'if(!n&&!g.shouldRetry(e)||t>=g.attempts)'
+  edit(startup, publicationRetry, 'if(!n&&!g.shouldRetry(e)&&!(t===1&&(' + isWorkspacePublicationTimeout.toString() + ')(e))||t>=g.attempts)')
   const hint = 'repairHint:!e.pending&&isAgentDatabasePreparationRetryable(e.cause)?'
   edit(refusal, hint, 'repairHint:!e.pending&&(' + isWorkspacePublicationTimeout.toString() +
     ')(e.cause)?`Workspace plugins took too long to load. Restart the Gateway from Monitor to retry this agent.`:' + hint.slice('repairHint:'.length))
@@ -222,8 +233,8 @@ function applyDecemberRuntime(dist) {
     }
     return{hash:e.sha256`)
 
-  const browser = find('plugin-registration-', 'createLazyBrowserTool({...createBrowserToolOptions(t)')
-  const factory = 'createLazyBrowserTool({...createBrowserToolOptions(t),decisions:e.runtime.decisions},n)'
+  const browser = find('plugin-registration-', 'createLazyBrowserTool(r,{...createBrowserToolOptions(t)')
+  const factory = 'createLazyBrowserTool(r,{...createBrowserToolOptions(t),decisions:e.runtime.decisions},n)'
   edit(browser, 'return ' + factory, 'return bindAutomniaBrowser(' + factory + ',t,n)')
   edit(browser, '//!extensions/browser/plugin-registration.ts', [
     'import {createHash as automniaHash} from "node:crypto";',
@@ -231,21 +242,21 @@ function applyDecemberRuntime(dist) {
   ].join('\n'))
   const chrome = find('chrome-', 'function launchOpenClawChromeLocked(')
   edit(chrome, 'if(o.headless){c.push(`--headless=new`)', 'if(a==="win32"&&t.name.startsWith("automnia-")&&path.basename(u.path).toLowerCase()==="msedge.exe")c.push("--edge-skip-compat-layer-relaunch");if(o.headless){c.push(`--headless=new`)')
-  const computer = find('computer-tool-', 'function buildComputerToolSchema(')
+  const computer = find('installed-skill-tools-', 'function buildComputerToolSchema(')
   edit(computer, 'const cachedComputerToolSchema=', prioritizeAutomationSchema.toString() + '\nconst cachedComputerToolSchema=')
   edit(computer, '=>buildComputerToolSchema(e,t)', '=>prioritizeAutomationSchema(buildComputerToolSchema(e,t),true)')
   edit(find('progress-draft-preview-', 'nativeCommandNames?.get('), 'e.nativeCommandNames?.get(i)', 'e.nativeCommandNames?.get(i==="elevate"||i==="elev"?"elevated":i)')
-  edit(find('commands-registry.data-', 'textAliases:[`/elevated`'), 'textAliases:[`/elevated`,`/elev`]', 'textAliases:[`/elevated`,`/elev`,`/elevate`]')
-  edit(find('reply-source-binding-', 'createLevelDirectiveExtractor([`elevated`'), 'createLevelDirectiveExtractor([`elevated`,`elev`]', 'createLevelDirectiveExtractor([`elevated`,`elev`,`elevate`]')
+  edit(find('commands-registry', 'textAliases:[`/elevated`'), 'textAliases:[`/elevated`,`/elev`]', 'textAliases:[`/elevated`,`/elev`,`/elevate`]')
+  edit(find('directive-handling.parse-', 'createLevelDirectiveExtractor([`elevated`'), 'createLevelDirectiveExtractor([`elevated`,`elev`]', 'createLevelDirectiveExtractor([`elevated`,`elev`,`elevate`]')
 
-  const prompt = find('attempt-system-prompt-', 'const N=joinPresentTextSegments(')
-  edit(prompt, 'const h=!isHostSystemTurn(n)&&toolPolicyRestrictsTools({allow:n.toolsAllow})?`minimal`:p;',
-    'const h=isHostSystemTurn(n)||p==="none"?p:"minimal";')
-  const promptHook = 'const N=joinPresentTextSegments([await withSubagentStandingInstructions('
+  const prompt = find('attempt-', 'const R=joinPresentTextSegments(')
+  edit(prompt, 'const g=!isHostSystemTurn(n)&&toolPolicyRestrictsTools(toolGrantPolicy(readToolGrant(n)))?`minimal`:m;',
+    'const g=isHostSystemTurn(n)||m==="none"?m:"minimal";')
+  const promptHook = 'const R=joinPresentTextSegments([await withSubagentStandingInstructions('
   // Upgrade already prepared desktop bundles as well as clean packages.
-  const prior = (edits.get(prompt) ?? read(prompt)).match(/function automnia(?:FullAccessInstruction|TurnPermissions)\([\s\S]*?\n\}\r?\nconst N=joinPresentTextSegments\(\[[^\n]*?await withSubagentStandingInstructions\(/)
+  const prior = (edits.get(prompt) ?? read(prompt)).match(/function automnia(?:FullAccessInstruction|TurnPermissions)\([\s\S]*?\n\}\r?\nconst R=joinPresentTextSegments\(\[[^\n]*?await withSubagentStandingInstructions\(/)
   edit(prompt, prior?.[0] ?? promptHook,
-    automniaTurnPermissions.toString() + '\nconst N=joinPresentTextSegments([automniaTurnPermissions(n,e),await withSubagentStandingInstructions(')
+    automniaTurnPermissions.toString() + '\nconst R=joinPresentTextSegments([automniaTurnPermissions(n,e),await withSubagentStandingInstructions(')
   const truncation = find('tool-result-truncation-', 'function resolveLiveToolResultAggregateMaxChars(')
   edit(truncation, 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=4;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.5;', 'PROMPT_TOOL_RESULT_AGGREGATE_CAP_MULTIPLIER=2;const AGGREGATE_TOOL_RESULT_CONTEXT_SHARE=.05;')
 
@@ -269,11 +280,11 @@ function applyDecemberRuntime(dist) {
     beforeUploads,
   ].join('\n'))
   find('run-executor.runtime-', 'const resolveLiveAuth=t=>resolveProviderIdForAuth(')
-  const runner = find('model-fallback-runner-', 'function takeStickyRateLimitFallback(e,t)')
+  const runner = find('model-fallback', 'function planStickySessionFallback(e,t)')
   const refresh = find('models-auth-status-', 'const modelsAuthRefreshHandlers=')
   edits.set('automnia-openai-session.mjs', fs.readFileSync(path.join(__dirname, 'automnia-openai-session.mjs'), 'utf8'))
-  edit(runner, 'function takeStickyRateLimitFallback(e,t){const n=e.sessionId;',
-    'import {automniaFallbackSession} from "./automnia-openai-session.mjs";function takeStickyRateLimitFallback(e,t){const n=automniaFallbackSession(e);')
+  edit(runner, 'function planStickySessionFallback(e,t){const n=e.sessionId;',
+    'import {automniaFallbackSession} from "./automnia-openai-session.mjs";function planStickySessionFallback(e,t){const n=automniaFallbackSession(e);')
   edit(refresh, 'const modelsAuthRefreshHandlers=',
     'import {automniaAccountRefreshed} from "./automnia-openai-session.mjs";const modelsAuthRefreshHandlers=')
   edit(refresh, 'validateModelsAuthRefreshParams,async({params:e,respond:t,context:n})=>',
@@ -316,17 +327,25 @@ function applyDecemberRuntime(dist) {
   const manifestName = google + 'openclaw.plugin.json'
   const { manifest, changed } = prepareGoogleGeminiManifest(JSON.parse(read(manifestName)))
   if (changed) edits.set(manifestName, JSON.stringify(manifest, null, 2) + '\n')
-  const catalog = google + '.setup/provider-catalog-DmWJsLgX.mjs'
+  const catalog = google + '.setup/provider-catalog-BpGFBmkF.mjs'
   const modalities = Object.fromEntries(GOOGLE_GEMINI_MODELS.map(row => [row.id, row.input]))
   edit(catalog, 'const GOOGLE_GEMINI_TEXT_MODELS=GOOGLE_GEMINI_MANIFEST_PROVIDER.models;',
     'const automniaInputs=' + JSON.stringify(modalities) + ';const GOOGLE_GEMINI_TEXT_MODELS=GOOGLE_GEMINI_MANIFEST_PROVIDER.models.map(e=>automniaInputs[e.id]?{...e,input:automniaInputs[e.id]}:e);')
   edit(catalog, 'input:[...e.input,`video`]', 'input:automniaInputs[e.id]??[...e.input,`video`]')
   const onboarding = find('onboard-', 'const GOOGLE_GEMINI_DEFAULT_MODEL=')
-  edit(onboarding, 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-argon`', 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-hydrogen`')
-  edit(onboarding, 'defaults?.model)===`google/gemini-4-argon`', 'defaults?.model)===GOOGLE_GEMINI_DEFAULT_MODEL')
+  edit(onboarding, 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-carbon`', 'const GOOGLE_GEMINI_DEFAULT_MODEL=`google/gemini-4-hydrogen`')
+  edit(onboarding, 'defaults?.model)===`google/gemini-4-carbon`', 'defaults?.model)===GOOGLE_GEMINI_DEFAULT_MODEL')
 
   for (const name of ['automnia-gateway-maintenance.cjs', 'automnia-gateway-node-preload.cjs']) {
     edits.set(name, fs.readFileSync(path.join(__dirname, name), 'utf8'))
+  }
+  // A relocated import can break just a lazy worker without failing /readyz.
+  // Parse every transformed module before publishing any of the edits.
+  const { parseSync } = require('rolldown/experimental')
+  for (const [name, source] of edits) {
+    if (!/\.[cm]?js$/.test(name)) continue
+    const [error] = parseSync(name, source).errors
+    if (error) throw new Error('Invalid patched OpenClaw module ' + name + ': ' + error.message)
   }
   for (const [name, source] of edits) {
     const file = path.join(dist, name)

@@ -58,3 +58,13 @@ test('new restricted agents receive only the basic tool surface', () => {
   assert.deepEqual(restrictedToolDefaults({ profile: 'full', allow: ['web_search'] }).allow, ['web_search'])
   assert.deepEqual(restrictedToolDefaults({ profile: 'full', deny: ['browser'] }).deny, ['browser'])
 })
+
+test('restricted defaults consolidate legacy device grants without losing denials', () => {
+  const grants = ['browser', 'computer']
+  assert.deepEqual(restrictedToolDefaults({ alsoAllow: grants }), {
+    profile: 'full', allow: [...BASIC_RESTRICTED_TOOLS, ...grants],
+  })
+  const policy = { allow: ['read', 'browser'], alsoAllow: grants, deny: ['exec'] }
+  assert.deepEqual(restrictedToolDefaults(policy), { allow: ['read', ...grants], deny: ['exec'] })
+  assert.deepEqual(policy.alsoAllow, grants)
+})

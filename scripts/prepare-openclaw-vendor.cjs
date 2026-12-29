@@ -40,9 +40,9 @@ function isJavaScriptBundle(name) {
   return name.endsWith('.js') || name.endsWith('.mjs')
 }
 
-const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.12.17'
-const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.12.17.tgz'
-const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg=='
+const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.12.23'
+const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.12.23.tgz'
+const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-pe7nYzwt6gX6HQkdnpGkoNvZHdKCOkT8RFunWt+8f1MReLhNHRLS9pnDCDddYovMa8p2Hbl/WqSrpLoZb9uARA=='
 
 const installArgs = [
   'ci',
@@ -1131,7 +1131,7 @@ function ensureAutomniaSettledTurnFinalizationSupport() {
   const currentContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "The previous assistant turn completed its tool calls but did not produce a user-visible answer. Continue from the current transcript and produce the final user-visible answer now. Do not repeat completed tool calls or restart from scratch. Tools are unavailable in this step: it is a text-only pass, so reply with plain text and do not attempt any tool call.";'
   const latestContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "Your turn ended without a final reply. If the user still needs a reply, write it now. If your completed actions already answered the request, answer exactly NO_REPLY. Continue from the current transcript. Do not repeat completed tool calls or restart from scratch. Do not call tools in this step. Summarize the recorded results in plain text.";'
   const patchedContinuationInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION = "Your turn ended without a final reply. If the user still needs a reply, write it now. If your completed actions already answered the request, answer exactly NO_REPLY. Continue from the current transcript. Do not repeat completed tool calls or restart from scratch. This is a tool-disabled recovery pass: return plain user-visible text only; never emit tool calls, exec, tool_call, or any new action. Use only evidence already present in the transcript.";'
-  const compactInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION=`Your turn ended without a final reply. Give results, not progress. Note unfinished work. If already answered, answer exactly NO_REPLY. Do not repeat completed tool calls or restart from scratch. Do not call tools in this step.`;'
+  const compactInstruction = 'const SETTLED_TOOL_TERMINAL_CONTINUATION_INSTRUCTION=`Your turn ended without a final reply. Give results, not progress. Note unfinished work. If already answered, answer exactly NO_REPLY. Do not repeat completed tool calls or restart from scratch. Answer from the results already recorded.`;'
   let continuationPatched = false
   for (const name of fs.readdirSync(distRoot)) {
     if (!isJavaScriptBundle(name)) continue
@@ -1436,7 +1436,7 @@ async function main() {
   // then apply the narrow nonblocking admission policy below. Per-agent
   // integrity checks remain active for an actual database operation.
   const distRoot = path.join(vendorRoot, 'dist')
-  if (packageJson.version === '2026.12.17') {
+  if (packageJson.version === '2026.12.23') {
     require('./lib/openclaw-2026-12.cjs').applyDecemberRuntime(distRoot)
     ensureAutomniaSettledTurnFinalizationSupport()
   } else {

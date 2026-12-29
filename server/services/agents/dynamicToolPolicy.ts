@@ -64,9 +64,14 @@ export function isImplicitMainAgentId(agentId: string) {
   return agentId === 'main'
 }
 
-export function restrictedToolDefaults<T extends { allow?: string[]; deny?: string[]; profile?: string }>(policy: T): T {
-  if ((policy.allow?.length || 0) > 0 || (policy.deny?.length || 0) > 0) return policy
-  return { ...policy, profile: policy.profile || 'full', allow: [...BASIC_RESTRICTED_TOOLS] }
+export function restrictedToolDefaults<T extends { allow?: string[]; alsoAllow?: string[]; deny?: string[]; profile?: string }>(policy: T): T {
+  const next = policy.allow?.length || policy.deny?.length
+    ? policy : { ...policy, profile: policy.profile || 'full', allow: [...BASIC_RESTRICTED_TOOLS] }
+  // OpenClaw 2026.12.23 requires a single allow list per scope.
+  if (!next.allow?.length || !next.alsoAllow?.length) return next
+  const combined = { ...next, allow: [...new Set([...next.allow, ...next.alsoAllow])] }
+  delete combined.alsoAllow
+  return combined
 }
 
 export function fullAccessToolPolicy<T extends { exec?: { security?: string; ask?: string }; profile?: string; allow?: string[]; alsoAllow?: string[]; deny?: string[]; byProvider?: unknown; sandbox?: unknown }>(policy: T): T {

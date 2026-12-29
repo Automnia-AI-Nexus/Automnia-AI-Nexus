@@ -71,3 +71,18 @@ test('system prompt preparation adds the Full Access instruction once and preser
   assert.match(result.extraSystemPrompt, /^Existing instructions\.\n\nAutomnia Full Access is enabled/)
   assert.equal((await prepare({ config: {}, agentId: 'main', extraSystemPrompt: 'Existing instructions.' })).extraSystemPrompt, 'Existing instructions.')
 })
+
+test('NOCA examples follow the actual tool grant and use distinct targeting modes', () => {
+  const summary = (...capabilityToolNames) => automniaTurnPermissions({ config: {} }, {
+    setup: { sessionAgentId: 'swift' }, capabilityToolNames,
+  })
+  const desktop = summary('noca_computer')
+  assert.match(desktop, /"op":"hotkey"/)
+  assert.match(desktop, /set_text with a snapshot ref/)
+  assert.doesNotMatch(desktop, /"action":"type"/)
+  const web = summary('noca_browser')
+  assert.match(web, /"action":"type".*"index":7/)
+  assert.match(web, /options then select.*option_index/)
+  assert.doesNotMatch(web, /"op":"hotkey"/)
+  assert.doesNotMatch(summary('read'), /"action":"type"|"op":"hotkey"/)
+})

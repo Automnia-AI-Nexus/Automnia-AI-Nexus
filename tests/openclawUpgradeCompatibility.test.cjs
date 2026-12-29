@@ -314,7 +314,7 @@ test('Telegram runtime repair produces a declaration in the actual bundled dispa
 })
 test('OpenClaw exposes native thinking-level controls for Telegram sessions', () => {
   const dist = require('node:path').join(__dirname, '../vendor/openclaw/dist')
-  const commandRegistry = fs.readdirSync(dist).find(name => /^commands-registry\.data-[^/]+\.mjs$/.test(name))
+  const commandRegistry = fs.readdirSync(dist).find(name => /^commands-registry\.shared-[^/]+\.mjs$/.test(name))
   const statusCommands = fs.readdirSync(dist).find(name => /^command-status-builders-[^/]+\.mjs$/.test(name))
   assert.ok(commandRegistry, 'bundled command registry exists')
   assert.ok(statusCommands, 'bundled command status metadata exists')
@@ -378,11 +378,11 @@ test('deferred restart recovery leaves new turns alone at discovery and before w
   const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
   const guard = code.match(/function automniaCurrentGatewayTurn\(entry\) \{[^}]+\}/)?.[0]
   assert.ok(guard, 'the packaged gateway must protect current turns')
-  const select = code.match(/if\(automniaCurrentGatewayTurn\(n\)\)return false;if\(n\.resumeAfterRestart[^;]+;/)?.[0]
-  const update = code.match(/if\(!n\|\|automniaCurrentGatewayTurn\(n\)\)return\{result:void 0\};(?=const o=restartResumeSkipReason)/)?.[0]
+  const select = code.match(/if\(automniaCurrentGatewayTurn\(n\)\)return false;return Boolean\(n\.resumeAfterRestart[^;]+?Child\(t\)\)/)?.[0]
+  const update = code.match(/if\(!n\|\|automniaCurrentGatewayTurn\(n\)\)return\{result:void 0\};(?=const i=restartResumeSkipReason)/)?.[0]
   assert.ok(select && update, 'both the scan and the atomic write must check ownership')
   const env = { AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer' }
-  const hooks = vm.runInNewContext(guard + '\n({select(n){' + select + 'return false}, update(n){' + update + 'return {result:true}}})',
+  const hooks = vm.runInNewContext(guard + '\n({select(n,t){const hasPendingRequesterChild=()=>false;' + select + ';}, update(n){' + update + 'return {result:true}}})',
     { process: { env }, performance: { timeOrigin: 1000.5 } })
   const prior = { lifecycleRunId: 'previous', startedAt: 999 }
   const current = { lifecycleRunId: 'first', startedAt: 1001, resumeAfterRestart: { sourceRunId: 'first' } }
@@ -405,11 +405,11 @@ test('inline console summaries respect authorization, session settings and agent
   assert.ok(bundle)
   assert.ok(fs.existsSync(path.join(dist, 'automnia-console-summaries.cjs')))
   const source = fs.readFileSync(path.join(dist, bundle), 'utf8')
-  const snippet = source.match(/const Te=E\?\.reasoningDefault[^;]*;const Ee=[^;]*;const De=D\.reasoningLevel;const Oe=[^;]*;/)?.[0]
+  const snippet = source.match(/const Te=E\?\.reasoningDefault[^;]*;const Ee=[^;]*;const X=D\.reasoningLevel;const De=[^;]*;/)?.[0]
   assert.ok(snippet)
-  const evaluate = (context = {}) => vm.runInNewContext(snippet + 'Oe', {
+  const evaluate = (context = {}) => vm.runInNewContext(snippet + 'De', {
     process: { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer' } },
-    E: {}, i: {}, A: { isAuthorizedSender: true }, t: {}, D: {}, U: {},
+    E: {}, i: {}, A: { isAuthorizedSender: true }, t: {}, D: {}, W: {},
     l: 'agent:arya:control-center:console:thread', ...context,
   })
   assert.equal(evaluate(), 'on')
@@ -517,7 +517,7 @@ test('plugin maintenance yields to first turns, respects shutdown and has a boun
   const code = fs.readFileSync(path.join(dist, bundle), 'utf8')
   const start = code.indexOf('async function automniaWaitForPluginMaintenance(')
   assert.ok(start >= 0)
-  const wait = vm.runInNewContext(code.slice(start, code.indexOf('function schedulePluginMaintenance()', start)) + '; automniaWaitForPluginMaintenance')
+  const wait = vm.runInNewContext(code.slice(start, code.indexOf('function schedulePluginMaintenance(e)', start)) + '; automniaWaitForPluginMaintenance')
   const controller = new AbortController()
   let elapsed = 0
   const sleep = async (delay, _, options) => {

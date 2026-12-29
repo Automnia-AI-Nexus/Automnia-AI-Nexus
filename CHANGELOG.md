@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Defers history recovery and maintenance until the first Gateway connection attempt finishes. Managed startup limits model catalog work to configured and discovered providers.
+- Gives Swift the NOCA desktop commands and browser targeting instructions that were lost when tool descriptions were shortened.
+- Bundles provider icons with Agent Settings and shows initials while images decode.
+
+### Gateway improvements from [OpenClaw 2026.12.23](https://github.com/openclaw/openclaw/releases/tag/v2026.12.23)
+
+The bundled runtime includes the following changes. Channel and automation features apply when their corresponding integrations are enabled.
+
+- Keeps a new message sent as the previous reply finishes (#231138, #233841).
+- Holds offline messages until a busy session is free and retries failed queue reads on restart.
+- Uses configured fallback models when chat summarization hits rate limits (#233035).
+- Reports enabled plugins that fail to load after an update (#232163).
+- Keeps conversations active when a plugin reload fails (#233937).
+- Retains approval reactions through plugin reloads and restarts (#233967).
+- Enforces conversation access for plugin hooks during compaction and reset (#233786).
+- Suggests checking the page before repeating a browser action after a timeout (#233058).
+- Returns the current result when reusing a helper session (#233313).
+- Clears stopped helpers without restarting the Gateway (#233386).
+- Keeps child sessions accessible after isolated scheduled runs finish (#232384).
+- Preserves retry settings when rescheduling a one-time reminder (#233453).
+- Refreshes routes for new agent-to-agent requests without a restart (#232605).
+- Recovers from a Gateway crash even after another process takes the old process ID (#233732).
+
 ## 1.0.39
 
 - Keeps agent scheduling permissions through busy sessions and gives each turn a clear view of its available tools.

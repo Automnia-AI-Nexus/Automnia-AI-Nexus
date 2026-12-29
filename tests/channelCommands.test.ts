@@ -6,10 +6,10 @@ import test from 'node:test'
 import { buildOpenClawPreferencesPatch, readOpenClawPreferences } from '../server/services/agents/openClawPreferences'
 
 const dist = resolve('vendor/openclaw/dist')
-const bundle = (prefix: string) => readdirSync(dist).find(name => name.startsWith(prefix) && name.endsWith('.mjs'))!
+const bundle = (prefix: string, symbol = '') => readdirSync(dist).find(name => name.startsWith(prefix) && name.endsWith('.mjs') && (!symbol || readFileSync(join(dist, name), 'utf8').includes(symbol)))!
 test('the packaged command registry and directive parser both support /elevate', () => {
-  const sources = ['commands-registry.data-', 'progress-draft-preview-', 'reply-source-binding-']
-    .map(prefix => readFileSync(join(dist, bundle(prefix)), 'utf8')).join('\n')
+  const sources = ['commands-registry.shared-', 'progress-draft-preview-', 'directive-handling.parse-']
+    .map(prefix => readFileSync(join(dist, bundle(prefix, prefix === 'directive-handling.parse-' ? 'function createLevelDirectiveExtractor' : '')), 'utf8')).join('\n')
   assert.equal(sources.split('textAliases:[`/elevated`,`/elev`,`/elevate`]').length, 2)
   const native = sources.match(/function resolveTelegramNativeCommandBody[\s\S]*?\}(?=function |const |\/\/!|\n)/)?.[0]
   assert.ok(native)
@@ -47,7 +47,7 @@ test('new channel controls round-trip through the bundled OpenClaw schema and se
   assert.equal(config.agents.defaults.elevatedDefault, 'off')
   const fields = readOpenClawPreferences(config)
   for (const [path, value] of Object.entries(changes)) assert.equal(fields.find(item => item.path === path)?.value, value, path)
-  const { t: resolvePermissions } = await import(pathToFileURL(join(dist, bundle('reply-elevated-'))).href)
+  const { S: resolvePermissions } = await import(pathToFileURL(join(dist, bundle('session-event-target-', 'function resolveElevatedPermissions'))).href)
   const check = (provider: string, sender: string) => resolvePermissions({
     cfg: config, agentId: 'main', provider, ctx: { SenderId: sender, From: '123', ChatType: 'group' },
   }).allowed

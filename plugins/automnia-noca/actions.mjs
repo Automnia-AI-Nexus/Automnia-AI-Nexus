@@ -11,12 +11,12 @@ const operations = ['click', 'move_pointer', 'drag', 'scroll', 'scroll_delta', '
 export const parameters = {
   type: 'object', additionalProperties: false, required: ['action'],
   properties: {
-    action: { ...string, enum: ['windows', 'screenshot', 'snapshot', 'act', 'search', 'inspect', 'expand', 'read_text', 'roots', 'screen', 'status', 'stop'] },
-    state_id: { ...string, description: 'Keyboard, typing and pixel actions require a screenshot state_id. Only element refs and accessibility reads use a snapshot state_id.' },
+    action: { ...string, description: 'screenshot then act for pixels/keys. snapshot for UI refs.', enum: ['windows', 'screenshot', 'snapshot', 'act', 'search', 'inspect', 'expand', 'read_text', 'roots', 'screen', 'status', 'stop'] },
+    state_id: { ...string, description: 'Copy once from screenshot (keys/pixels) or snapshot (ref).' },
     op: { ...string, description: 'For act: ' + operations.join(', ') },
-    root_id: { ...string, description: 'Omit for a desktop screenshot. For a window, screenshot needs visual_observe and snapshot needs semantic_observe.' },
+    root_id: { ...string, description: 'Omit for desktop. Window needs visual_observe for screenshot.' },
     ref: { ...string, description: 'Element from this semantic snapshot.' },
-    x: integer, y: integer, text: string, key: { ...string, description: 'Key name or chord, e.g. ctrl+c.' },
+    x: integer, y: integer, text: { ...string, description: 'type_text for focused input. set_text with editable ref.' }, key: { ...string, description: 'Key name or chord, e.g. ctrl+c.' },
     query: string, button: { ...string, enum: ['left', 'right', 'middle'] }, count: integer,
     direction: { ...string, enum: ['up', 'down', 'left', 'right'] }, amount: integer, display_id: string,
     options: { ...string, description: 'JSON string. Drag {"x2":300,"y2":150} or draw lines with op drag {"paths":[[[10,20],[50,60],[90,20]]]} up to 100 segments on a focused window screenshot. Also hold_key {"duration_ms":500}, snapshot {"view":"tree"}, paging {"cursor":"..."}, paired mouse down/up in batch {"actions":[...]}, windows {"wait_ms":3000,"focused":true}, snapshot {"interactive_only":true}.' },
@@ -282,7 +282,7 @@ export async function toolResult(call, operation, response, signal, request) {
     if (!['image/jpeg', 'image/png'].includes(image.media_type) || bytes.length !== image.decoded_bytes
         || createHash('sha256').update(bytes).digest('hex') !== image.sha256) throw new Error('NOCA image integrity check failed.')
     content.push({ type: 'image', data: bytes.toString('base64'), mimeType: image.media_type })
-    result = { ...header, geometry, cursor, coordinates: 'Use capture pixels at image_width_px × image_height_px. Use this state_id for keyboard and pixel input.' }
+    result = { ...header, geometry, cursor, next: 'act with this state_id and op click (x,y), hotkey (key), or type_text (text) if focused. Then screenshot to verify.', coordinates: 'Use capture pixels at image_width_px × image_height_px. Use this state_id for keyboard and pixel input.' }
   } else if (operation === 'snapshot') {
     result = { ...state.header, input: 'Only use this state_id with semantic refs. For keyboard shortcuts or pixels call screenshot without root_id first.', counts: state.counts, truncation: state.truncation,
       nodes: state.outline.filter(node => !request?.interactiveOnly || node.actions?.length).map(node => ({
@@ -295,7 +295,7 @@ export async function toolResult(call, operation, response, signal, request) {
       || (!!request && request.actions.length !== data.results.length)
     result = {
       outcome: failed ? 'Incomplete. Inspect the target before any retry.' : 'Dispatched. Observe again to verify the result.',
-      successor_state_id: data.final_successor_state_id,
+      next: 'Get a new screenshot or snapshot before acting again. Never replay uncertain input.',
       stopped_after: data.stopped_after, stop_reason: data.stop_reason,
       first_incomplete: failed ? (firstIncomplete >= 0 ? firstIncomplete : data.results?.length || 0) + 1 : undefined,
       requested_count: request?.actions?.length,

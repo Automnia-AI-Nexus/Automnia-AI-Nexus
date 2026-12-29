@@ -59,26 +59,31 @@ function providerInitial(label: string) {
 const modelProviderKey = (model: ModelPickerModel) =>
   (model.provider?.trim() || model.id.split('/')[0] || '').toLowerCase()
 
+const fieldLabelClass = 'mb-1.5 block px-0.5 text-[10px] font-semibold tracking-normal text-cyan-200/75'
+const fieldRowClass = 'flex min-h-11 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.025] px-2'
+const fieldSelectClass = 'min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50'
 const isAutomniaProviderKey = (provider: string) => provider.trim().toLowerCase() === 'automnia-cloud'
 
 export function ProviderLogo({ provider, label, size = 'sm' }: { provider: string; label: string; size?: 'sm' | 'md' }) {
-  const [failedSrc, setFailedSrc] = useState('')
+  const [loadedSrc, setLoadedSrc] = useState('')
   const logoKey = providerLogoKey(provider)
   const src = providerLogoSrc(provider)
   const sizeClass = size === 'md' ? 'h-7 w-7 rounded-lg' : 'h-6 w-6 rounded-md'
 
   return (
     <span aria-hidden="true" data-provider-logo={logoKey || 'fallback'} className={`relative grid shrink-0 place-items-center border border-cyan-200/15 bg-cyan-300/[0.07] shadow-[inset_0_0_0_1px_rgba(255,255,255,.025)] ${sizeClass}`}>
-      {src && failedSrc !== src ? (
+      {(!src || loadedSrc !== src) && (
+        <span className="text-xs font-black text-cyan-200">{providerInitial(label)}</span>
+      )}
+      {src && (
         <img
           src={src}
           alt=""
-          className={`h-full w-full object-contain p-1 ${logoKey === 'automnia-cloud' ? 'drop-shadow-[0_0_5px_rgba(103,232,249,.5)]' : 'mix-blend-screen [filter:invert(1)_grayscale(1)_brightness(1.5)]'}`}
+          className={`absolute inset-0 h-full w-full object-contain p-1 ${loadedSrc === src ? "" : "invisible"} ${logoKey === 'automnia-cloud' ? 'drop-shadow-[0_0_5px_rgba(103,232,249,.5)]' : 'mix-blend-screen [filter:invert(1)_grayscale(1)_brightness(1.5)]'}`}
           draggable={false}
-          onError={() => setFailedSrc(src)}
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setLoadedSrc('')}
         />
-      ) : (
-        <span className="text-xs font-black text-cyan-200">{providerInitial(label)}</span>
       )}
     </span>
   )
@@ -262,8 +267,8 @@ export function ModelPicker({
       <div ref={modelMenuRef} data-model-picker-instance={pickerId} className={['space-y-2.5', className].filter(Boolean).join(' ')} data-model-picker="primary">
         <ModelShortcuts models={selectableModels} selected={primaryModelId} disabled={disabled || loading} onSelect={onSelect} />
         <label className="block">
-          <span className="mb-1.5 block px-0.5 text-[10px] font-semibold tracking-normal text-cyan-200/75">Primary provider</span>
-          <span className="flex min-h-11 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.025] px-2">
+          <span className={fieldLabelClass}>Primary provider</span>
+          <span className={fieldRowClass}>
             <ProviderLogo provider={activePrimaryGroup?.key || 'model'} label={browseProviderLabel} />
             <select
               aria-label="Primary provider"
@@ -280,7 +285,7 @@ export function ModelPicker({
                   onSelect(defaultAutomniaModel?.id || AUTOMNIA_DEFAULT_MODEL_ID)
                 }
               }}
-              className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className={fieldSelectClass}
             >
               {!groups.length ? <option value="">Choose a provider</option> : null}
               {groups.map((group) => (
@@ -314,8 +319,8 @@ export function ModelPicker({
         {activePrimaryGroup && primaryModels.length ? (
           <div data-model-primary-models>
             <label className="block">
-              <span className="mb-1.5 block px-0.5 text-[10px] font-semibold tracking-normal text-cyan-200/75">Primary model</span>
-              <span className="flex min-h-11 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.025] px-2">
+              <span className={fieldLabelClass}>Primary model</span>
+              <span className={fieldRowClass}>
                 <ProviderLogo provider={activePrimaryGroup.key} label={browseProviderLabel} />
                 <select
                   aria-label={browseProviderLabel + ' primary model'}
@@ -326,7 +331,7 @@ export function ModelPicker({
                     setPrimaryProviderKey(activePrimaryGroup.key)
                     onSelect(event.currentTarget.value)
                   }}
-                  className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className={fieldSelectClass}
                 >
                   <option value="">{emptyOption?.label || 'Choose a ' + browseProviderLabel + ' model'}</option>
                   {primaryModels.map((model) => (
@@ -341,8 +346,8 @@ export function ModelPicker({
         {onToggleFallback && activeFallbackGroup ? (
           <div data-model-fallbacks className="space-y-2.5">
             <label className="block">
-              <span className="mb-1.5 block px-0.5 text-[10px] font-semibold tracking-normal text-cyan-200/75">Fallback provider</span>
-              <span className="flex min-h-11 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.025] px-2">
+              <span className={fieldLabelClass}>Fallback provider</span>
+              <span className={fieldRowClass}>
                 <ProviderLogo provider={activeFallbackGroup.key} label={activeFallbackGroup.label} />
                 <select
                   aria-label="Fallback provider"
@@ -356,7 +361,7 @@ export function ModelPicker({
                       onToggleFallback(AUTOMNIA_DEFAULT_MODEL_ID)
                     }
                   }}
-                  className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className={fieldSelectClass}
                 >
                   {groups.map((group) => (
                     <option key={group.key} value={group.key}>{group.label}</option>
@@ -367,8 +372,8 @@ export function ModelPicker({
 
             <div data-model-fallback-models>
               <label className="block">
-                <span className="mb-1.5 block px-0.5 text-[10px] font-semibold tracking-normal text-cyan-200/75">Fallback model</span>
-                <span className="flex min-h-11 items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.025] px-2">
+                <span className={fieldLabelClass}>Fallback model</span>
+                <span className={fieldRowClass}>
                   <ProviderLogo provider={activeFallbackGroup.key} label={activeFallbackGroup.label} />
                   <select
                     aria-label={activeFallbackGroup.label + ' fallback model'}
@@ -378,7 +383,7 @@ export function ModelPicker({
                     onChange={(event) => {
                       if (event.currentTarget.value) onToggleFallback(event.currentTarget.value)
                     }}
-                    className="min-h-10 min-w-0 flex-1 bg-transparent px-1 text-[11px] font-semibold text-slate-100 outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className={fieldSelectClass}
                   >
                     <option value="">{availableFallbackModels.length ? 'Choose a fallback model' : 'No more models for this provider'}</option>
                     {availableFallbackModels.map((model) => (
