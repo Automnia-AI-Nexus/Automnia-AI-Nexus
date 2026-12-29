@@ -114,10 +114,10 @@ test('a new OpenAI login retries the requested model in the same session after a
   }
   assert.deepEqual(await ask(true), [primary, swift])
   assert.deepEqual(await ask(false), [swift])
-  automniaAccountRefreshed(client, 'refresh')
-  automniaAccountRefreshed({}, 'login')
+  assert.equal(automniaAccountRefreshed(client, 'refresh'), false)
+  assert.equal(automniaAccountRefreshed({}, 'login'), false)
   assert.deepEqual(await ask(false), [swift])
-  automniaAccountRefreshed(client, 'login')
+  assert.equal(automniaAccountRefreshed(client, 'login'), true)
   assert.deepEqual(await ask(false), [primary])
   assert.deepEqual(await ask(true), [primary, swift])
   assert.equal(automniaFallbackSession({ ...turn, userLockedAuthProfileId: 'openai:other' }), 'same-chat')

@@ -1122,7 +1122,7 @@ export const useNexusStore = create<NexusState>()(
         if (timedOut || /\b(timeout|timed out|deadline exceeded|aborterror)\b/.test(value)) return 'timeout'
         if (/\b(aborted|cancelled|canceled)\b/.test(value)) return 'aborted'
         if (/\bcredit(?:s)?\b.*\b(?:exhausted|unavailable|depleted)\b/.test(value)) return 'insufficient_credits'
-        if (/\b(rate limit|too many requests|quota|429)\b/.test(value)) return 'rate_limit'
+        if (/\b(rate[ _-]limit|ai service needs a short break|asking us to slow down|too many requests|quota|429)\b/.test(value)) return 'rate_limit'
         if (/\b(oauth|token expired|refresh token|invalid_grant)\b/.test(value)) return 'auth_expired'
         if (/\b(missing auth|no usable|unauthorized|forbidden|api key|credential)\b/.test(value)) return 'auth_missing'
         if (/\b(gateway closed|no close frame|gateway|socket hang up|econnrefused|connection refused)\b/.test(value)) return 'gateway_disconnect'

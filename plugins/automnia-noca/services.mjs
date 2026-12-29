@@ -65,7 +65,7 @@ const browser = {
     url: string, state_id: string, index: integer, text: string, option_index: integer,
     target_id: string, y: integer, screenshot: { type: 'boolean' },
   }),
-  options: context => ({ profile: path.join(host.installDir, '..', 'profiles',
+  options: context => ({ profile: path.join(process.env.AUTOMNIA_NOCA_PROFILE_ROOT || path.join(host.installDir, '..', 'profiles'),
     createHash('sha256').update(context.agentId).digest('hex').slice(0, 32)) }),
   async perform({ current, params, call, check, signal, context }) {
     const { action, index, state_id, target_id } = params

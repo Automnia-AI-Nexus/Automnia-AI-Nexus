@@ -64,3 +64,9 @@ test('unknown future failure kinds do not show generic recovery guidance', () =>
   assert.equal(failureRecoveryForKind('future_failure_kind'), null)
   assert.equal(failureRecoveryForKind('  '), null)
 })
+
+test('the generic provider break message offers account recovery even for existing runs', () => {
+  const result = failureRecoveryForKind(undefined, '⚠️ The AI service needs a short break. Please try again in a few minutes.')
+  assert.equal(result?.action, 'open-settings')
+  assert.match(result?.label || '', /account/i)
+})

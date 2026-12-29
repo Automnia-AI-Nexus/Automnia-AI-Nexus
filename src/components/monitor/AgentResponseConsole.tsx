@@ -506,7 +506,7 @@ function responseCta(entry: AgentResponse, staleQueueAgeMs: number | null = null
   if (!entry.ok && entry.failureKind === 'team_blocked') {
     return { label: 'Command stopped', detail: 'This step was blocked or unconfirmed. Check the result before retrying.' }
   }
-  if (!entry.ok && entry.failureKind) {
+  if (!entry.ok) {
     const recovery = failureRecoveryForKind(entry.failureKind, entry.response)
     if (recovery) return recovery
   }

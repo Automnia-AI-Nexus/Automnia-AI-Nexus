@@ -107,6 +107,7 @@ export type ProviderAuthCatalogEntry = {
 export type ProviderAuthOpenClawConfig = {
   agents?: {
     list?: Array<{ id?: string; [key: string]: unknown }>
+    entries?: Record<string, unknown>
   }
   plugins?: {
     entries?: Record<string, { enabled?: boolean; [key: string]: unknown }>
@@ -530,20 +531,28 @@ export function createGatewayAuthUpdate(packageRoot: string, stateDir: string): 
 
 export async function refreshGatewayProviderAuth(client: {
   request(method: string, params: unknown, options: { timeoutMs: number }): Promise<unknown>
-}, operation: 'login' | 'logout') {
+}, operation: 'login' | 'logout', refreshUsage = true) {
   // The managed Gateway clears runtime stores globally and re-reads the
   // shared owner. Do not pin "main" on installations with a named owner.
   const result = await client.request('models.authRefresh', { operation }, { timeoutMs: 30_000 })
   if (!result || typeof result !== 'object' || !('refreshed' in result) || result.refreshed !== true) {
     throw new Error('The Gateway did not confirm the provider account refresh.')
   }
-  await client.request('models.authStatus', { refresh: true, refreshUsage: true }, { timeoutMs: 15_000 })
+  // Usage is advisory. Never fail or stall a confirmed login because the usage endpoint is slow.
+  if (refreshUsage) void Promise.resolve().then(() => client.request('models.authStatus', { refresh: true, refreshUsage: true }, { timeoutMs: 15_000 })).catch(() => {})
+}
+
+function providerAgents(config: ProviderAuthOpenClawConfig | null | undefined) {
+  return [...new Set([...(config?.agents?.list || []).map(a => a.id), ...Object.keys(config?.agents?.entries || {})])]
+    .map(id => ({ id }))
 }
 
 function openAiIdentityChanged(previous: LocalOAuthCredential | null | undefined, next: LocalOAuthCredential) {
   if (!previous) return true
-  if (previous.accountId && next.accountId) return previous.accountId !== next.accountId
-  if (previous.email && next.email) return previous.email.toLowerCase() !== next.email.toLowerCase()
+  if (previous.accountId && next.accountId && previous.accountId !== next.accountId) return true
+  if (previous.email && next.email && previous.email.toLowerCase() !== next.email.toLowerCase()) return true
+  if (previous.accountId && next.accountId) return false
+  if (previous.email && next.email) return false
   // Opaque credentials cannot safely inherit identity fields from a different login.
   return previous.accessToken !== next.accessToken && (!previous.refreshToken || previous.refreshToken !== next.refreshToken)
 }
@@ -722,7 +731,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     await writeAuthProfileSqlite(agentDir, store, state, provider === 'openai')
   }
 
-  async function updateGatewayOpenAi(credential: AuthProfileOAuthCredential | null) {
+  async function updateGatewayOpenAi(credential: AuthProfileOAuthCredential | null, reconnect = false) {
     if (!options.updateGatewayAuth) return
     let changed = false
     await options.updateGatewayAuth((store) => {
@@ -730,10 +739,10 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
       // Token rotations still need to be saved, even when the owner is unchanged.
       return changed || credential !== null
     })
-    if (changed) await options.refreshGatewayAuth?.(credential ? 'login' : 'logout')
+    if (changed || reconnect) await options.refreshGatewayAuth?.(credential ? 'login' : 'logout')
   }
 
-  async function writeProviderOAuthAuthProfiles(agentDir: string, provider: string, oauth: LocalOAuthCredential) {
+  async function writeProviderOAuthAuthProfiles(agentDir: string, provider: string, oauth: LocalOAuthCredential, reconnect = false) {
     const access = oauth.accessToken?.trim()
     const refresh = oauth.refreshToken?.trim()
     if (!access && !refresh) return
@@ -755,7 +764,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
       }
       if (provider === 'openai') {
         if (agentDir === options.openclawAgentFolder('main')) {
-          await updateGatewayOpenAi(credential)
+          await updateGatewayOpenAi(credential, reconnect)
         }
         setOpenAiProfile(store, credential, state.usageStats)
       } else {
@@ -798,7 +807,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
 
     await writeProviderApiKeyAuthProfiles(options.openclawAgentFolder('main'), provider, apiKey)
     const config = await options.readOpenclawConfig().catch(() => null)
-    for (const entry of config?.agents?.list || []) {
+    for (const entry of providerAgents(config)) {
       const agentId = entry.id
       if (!agentId || !options.isValidAgentId(agentId)) continue
       await writeProviderApiKeyAuthProfiles(options.openclawAgentFolder(agentId), provider, apiKey)
@@ -817,7 +826,25 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     options.invalidateAvailableModelsForAuthChange()
   }
 
-  async function persistProviderOAuth(provider: string, oauth: LocalOAuthCredential) {
+  // Serialize login, refresh and logout writes. A token refresh queued behind
+  // a new sign-in must never restore the superseded account.
+  let openAiWrites: Promise<void> = Promise.resolve()
+  function serializeOpenAi(write: () => Promise<void>) {
+    const next = openAiWrites.then(write)
+    openAiWrites = next.catch(() => {})
+    return next
+  }
+
+  async function persistProviderOAuth(provider: string, oauth: LocalOAuthCredential, source: 'login' | 'refresh' | 'save' = 'save') {
+    if (provider !== 'openai') return saveProviderOAuth(provider, oauth)
+    const previous = localAuthStore.providers.openai?.oauth
+    return serializeOpenAi(async () => {
+      if (source === 'refresh' && previous !== localAuthStore.providers.openai?.oauth) return
+      await saveProviderOAuth(provider, oauth, source === 'login')
+    })
+  }
+
+  async function saveProviderOAuth(provider: string, oauth: LocalOAuthCredential, reconnect = false) {
     await ensureLocalAuthStoreLoaded()
     const now = new Date().toISOString()
     const previous = localAuthStore.providers[provider] || {}
@@ -828,11 +855,11 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
       createdAt: prior?.createdAt || oauth.createdAt || now,
       updatedAt: now,
     }
-    await writeProviderOAuthAuthProfiles(options.openclawAgentFolder('main'), provider, next)
+    await writeProviderOAuthAuthProfiles(options.openclawAgentFolder('main'), provider, next, reconnect)
     localAuthStore.providers[provider] = { ...previous, mode: 'oauth', oauth: next }
     await saveLocalAuthStore(localAuthStore)
     const config = await options.readOpenclawConfig().catch(() => null)
-    for (const entry of config?.agents?.list || []) {
+    for (const entry of providerAgents(config)) {
       const agentId = entry.id
       if (!agentId || agentId === 'main' || !options.isValidAgentId(agentId)) continue
       await writeProviderOAuthAuthProfiles(options.openclawAgentFolder(agentId), provider, next)
@@ -873,7 +900,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     }
 
     const openclawConfig = await options.readOpenclawConfig().catch(() => null)
-    for (const entry of openclawConfig?.agents?.list || []) {
+    for (const entry of providerAgents(openclawConfig)) {
       const agentId = entry.id
       if (!agentId || agentId === 'main' || !options.isValidAgentId(agentId)) continue
       if (config.apiKey?.trim()) {
@@ -885,7 +912,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
     }
     if (provider === 'openai') {
       await syncUserCodexAuthToAgentHome(options.openclawAgentFolder('main')).catch(() => undefined)
-      for (const entry of openclawConfig?.agents?.list || []) {
+      for (const entry of providerAgents(openclawConfig)) {
         const agentId = entry.id
         if (!agentId || !options.isValidAgentId(agentId)) continue
         await syncUserCodexAuthToAgentHome(options.openclawAgentFolder(agentId)).catch(() => undefined)
@@ -938,6 +965,10 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
   }
 
   async function removeProviderAuth(provider: string) {
+    return provider === 'openai' ? serializeOpenAi(() => deleteProviderAuth(provider)) : deleteProviderAuth(provider)
+  }
+
+  async function deleteProviderAuth(provider: string) {
     await ensureLocalAuthStoreLoaded()
     if (provider === 'openai' && localAuthStore.providers.openai?.oauth) {
       await updateGatewayOpenAi(null)
@@ -947,7 +978,7 @@ export function createProviderAuthService(options: ProviderAuthServiceOptions) {
 
     await removeProviderAuthProfiles(options.openclawAgentFolder('main'), provider)
     const config = await options.readOpenclawConfig().catch(() => null)
-    for (const entry of config?.agents?.list || []) {
+    for (const entry of providerAgents(config)) {
       const agentId = entry.id
       if (!agentId || !options.isValidAgentId(agentId)) continue
       await removeProviderAuthProfiles(options.openclawAgentFolder(agentId), provider)
