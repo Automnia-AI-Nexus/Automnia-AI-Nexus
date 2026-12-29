@@ -1,3 +1,4 @@
+import { conversationParts } from '../../store/chatDirections'
 import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
@@ -525,6 +526,7 @@ function portraitFailureKey(agentId: string, src: string) {
 }
 
 const ResponseMessage = memo(function ResponseMessage({
+  past,
   entry,
   index,
   meta,
@@ -537,6 +539,7 @@ const ResponseMessage = memo(function ResponseMessage({
   hostedCreditsFirst,
 }: {
   entry: AgentResponse
+  past: boolean
   index: number
   meta?: AgentMessageMeta
   avatarFailed: boolean
@@ -576,7 +579,7 @@ const ResponseMessage = memo(function ResponseMessage({
   const displayAvatar = avatar
   const rarity = meta?.rarity || 'common'
   const avatarRing = RARITY_RING[rarity] ?? RARITY_RING.common
-  const restoredActivity = useMemo(() => readChatActivity(entry.id, entry.agentId), [entry.id, entry.agentId])
+  const restoredActivity = useMemo(() => past || entry.steerPoints?.length ? [] : readChatActivity(entry.id, entry.agentId), [entry.id, entry.agentId, entry.steerPoints, past])
   const activity = entry.activity?.length ? entry.activity : restoredActivity
   const replyText = useMemo(() => withoutPublicProgress(entry.response, activity
     .filter((event) => event.type === 'message.block' || event.type === 'message.preview')
@@ -611,14 +614,14 @@ const ResponseMessage = memo(function ResponseMessage({
   const visibleReplyText = entry.streaming ? withoutGatewayStartupNarrative(filteredReply) : filteredReply
   const startupStatusOnly = !!replyText.trim() && !visibleReplyText
   const showAcceptedWork = entry.streaming && (startupStatusOnly || Boolean(entry.runtimeNoticeActive && !entry.firstTokenAt))
-  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming || stopped ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Couldn’t complete this request.'
+  const displayText = showAcceptedWork ? '' : hasContent ? visibleReplyText : entry.streaming || stopped || past ? '' : entry.ok ? (activity.some(event => event.type === 'message.block') ? '' : 'No output') : 'Couldn’t complete this request.'
   const showInlineThinking = showAcceptedWork || (entry.streaming && entry.transport === 'command-console-queue' && !hasContent && !hasActivity && !entry.progressLines?.length)
   const bodyState = showInlineThinking ? 'thinking' : hasContent ? 'response' : entry.ok ? 'empty' : 'blocked'
   // eslint-disable-next-line react-hooks/purity -- Limit entrance motion to newly arrived messages.
   const renderNow = Date.now()
   const cascadeIndex = Math.min(index, 5)
 
-  const responseDetails = entry.streaming ? null : (
+  const responseDetails = entry.streaming || past ? null : (
     <div className="dy-chat-response-details" role="group" aria-label="Response details">
       {meta?.model && <AgentResponseModelDetails model={meta.model} />}
       <div className="dy-command-message-meta">
@@ -739,20 +742,17 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       </div>
 
-      {entry.steers?.map((text, i) => (
-        <div className="dy-chat-steer" key={i}><strong>Direction sent</strong> {text}</div>
-      ))}
       {activity.length ? <AgentResponseCodeChanges events={activity} streaming={entry.streaming === true} agentId={entry.agentId} /> : null}
       <AgentConversationWork
         details={responseDetails}
-        responseId={entry.id}
+        responseId={past ? undefined : entry.id}
         agentId={entry.agentId}
         events={entry.activity}
         restoredEvents={restoredActivity}
         progressLines={entry.progressLines}
         streaming={entry.streaming === true}
         writing={Boolean(entry.streaming && displayText)}
-        elapsed={workedMs}
+        elapsed={past ? 0 : workedMs}
         agentName={displayName}
       />
 
@@ -785,7 +785,7 @@ const ResponseMessage = memo(function ResponseMessage({
         onEditOpenChange={setQueueEditorOpen}
       />}
 
-      {cta && (
+      {!past && cta && (
         <div className={entry.streaming ? 'dy-command-response-cta' : 'dy-command-response-cta au-recovery'}>
           {entry.streaming ? <div className="min-w-0"><p>{cta.label}</p><span>{cta.detail}</span></div>
             : <details><summary>{cta.label}</summary>{cta.detail}</details>}
@@ -1012,12 +1012,16 @@ const ResponseMessages = memo(function ResponseMessages({
       {startsDay && <div className="dy-chat-day"><time dateTime={turn.timestamp}>{turnDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</time></div>}
       <div className="dy-chat-turn">
         {turn.prompt.trim() && <UserPromptMessage prompt={turn.prompt} job={turn.entries[0].entry.job} files={turn.entries.find(({ entry }) => entry.files?.length)?.entry.files} timestamp={turn.timestamp} targetIds={targetIds} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />}
-        {orderedEntries.map(({ entry, index }) => {
+        {conversationParts(orderedEntries).map(part => {
+          if (part.kind === 'user') return <UserPromptMessage key={'direction:' + part.id} prompt={part.text}
+            timestamp={part.timestamp} targetIds={part.targets} avatarSrc={userAvatar} avatarName={userAvatarName} onResend={onResendPrompt} />
+          const { entry, index } = part.row
           const meta = agentMetaById.get(entry.agentId)
           const avatar = meta?.portrait || ''
           const avatarFailed = avatar ? failedPortraitKeys.has(portraitFailureKey(entry.agentId, avatar)) : false
           return (
             <ResponseMessage
+              past={part.past}
               key={entry.id}
               entry={entry}
               index={index}

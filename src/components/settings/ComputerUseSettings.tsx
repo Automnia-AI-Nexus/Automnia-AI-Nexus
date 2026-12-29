@@ -1,17 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ControllerSetup } from './ControllerSetup'
 import { useControllerSetup } from './useControllerSetup'
 
 import { useNexusStore } from '../../store/nexusStore'
-import { readBar, saveBar, type BarPreference } from './commandBar'
+import { barKey, readBar, saveBar, type BarPreference } from './commandBar'
+
+function useBarPreference() {
+  const [pref, setPref] = useState(readBar)
+  useEffect(() => {
+    const sync = () => setPref(readBar())
+    window.addEventListener(barKey, sync)
+    sync()
+    return () => window.removeEventListener(barKey, sync)
+  }, [])
+  return pref
+}
+
+export function AgentCommandBar({ agentId }: { agentId: string }) {
+  const pref = useBarPreference()
+  const other = useNexusStore(s => s.agents.find(agent => agent.id === pref.agentId)?.name)
+  if (!window.automniaDesktop?.commandBar) return null
+  const enabled = pref.enabled && pref.agentId === agentId
+  return <div className="device-row">
+    <label>
+      <span><strong>Desktop command bar</strong><small>{!enabled && pref.enabled && other
+        ? 'Switch the bar from ' + other + ' to this agent when Automnia is minimized.'
+        : 'Send commands and answer questions at the top of your screen when Automnia is minimized.'}</small></span>
+      <input type="checkbox" role="switch" checked={enabled}
+        onChange={event => saveBar({ ...pref, agentId, enabled: event.target.checked })} />
+    </label>
+  </div>
+}
 
 export function CommandBarSettings() {
-  const [pref, setPref] = useState(readBar)
+  const pref = useBarPreference()
   const agents = useNexusStore(s => s.agents)
   const selected = agents.find(a => a.id === pref.agentId)
   const update = (patch: Partial<BarPreference>) => {
     const next = { ...pref, ...patch }
-    setPref(next)
     saveBar(next)
   }
   if (!window.automniaDesktop?.commandBar) return <p>Open the updated desktop app to use the command bar.</p>

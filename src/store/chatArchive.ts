@@ -138,7 +138,7 @@ export function saveOpenRequest(db: IDBDatabase, thread: ChatThread, row: AgentR
         ...row, ok: false, activity: undefined, transport: 'chat-checkpoint', failureKind: 'interrupted',
         response: 'No final reply was received. Check progress before continuing.',
       })
-      messages.put({ ...saved, thread: thread.id, steers: saved.steers ?? previous?.steers })
+      messages.put({ ...saved, thread: thread.id, steers: saved.steers ?? previous?.steers, steerPoints: saved.steerPoints ?? previous?.steerPoints })
       tx.objectStore('threads').put(storedThread(thread))
     }
   })
@@ -164,7 +164,7 @@ export function saveChats(db: IDBDatabase, threads: ChatThread[], replies: Agent
         if (previous?.userTurnId && !recovered.userTurnId) return
         const saved = savedReply(recovered)
         if (previous?.response?.trim() && !saved.response?.trim() && previous.transport !== 'chat-checkpoint') return
-        messages.put({ ...saved, thread, steers: saved.steers ?? previous?.steers, files: saved.files ?? previous?.files, activity: saved.activity ?? previous?.activity })
+        messages.put({ ...saved, thread, steers: saved.steers ?? previous?.steers, steerPoints: saved.steerPoints ?? previous?.steerPoints, files: saved.files ?? previous?.files, activity: saved.activity ?? previous?.activity })
         runs.put(makeRunSample(row, thread, metadata.ids.length > 1))
       }
     }

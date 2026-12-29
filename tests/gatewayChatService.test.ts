@@ -47,6 +47,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 2_000) {
 }
 
 function createHarness(options: {
+  pendingQuestions?: unknown[]
   hasConsoleSummaries?: boolean
   channelWork?: ReturnType<typeof createChannelWork>
   history?: unknown
@@ -219,6 +220,8 @@ function createHarness(options: {
               : options.messageGet ?? { ok: true, message: { text: 'Full final' } }
           }
           if (method === 'chat.abort') return { ok: true }
+          if (method === 'question.list') return { questions: options.pendingQuestions }
+          if (method === 'question.resolve') return { status: 'answered' }
           if (method === 'exec.approval.list') return options.pendingApprovals ?? []
           throw new Error(`unexpected method ${method}`)
         },
@@ -2592,4 +2595,34 @@ test('steering binds to a live request and preserves its fresh session generatio
   await turn
   await assert.rejects(harness.service.steerTurn(controller.signal, 'late', 'late'))
   assert.equal(harness.requests.filter(req => req.method === 'chat.send').length, 2)
+})
+
+test('command bar only answers ordinary questions from the admitted run and session', async t => {
+  const pendingQuestions: unknown[] = []
+  const harness = createHarness({ suppressFinal: true, pendingQuestions })
+  const controller = new AbortController()
+  t.after(() => harness.service.stopClient('test complete'))
+  const turn = harness.service.runTurn({
+    agentId: 'mira', message: 'start', sessionId: 'one', freshSession: true,
+    requestedSessionKey: 'agent:mira:control-center:console:first',
+    timeoutMs: 5000, cwd: process.cwd(), signal: controller.signal,
+  })
+  await waitUntil(() => harness.requests.some(req => req.method === 'chat.send'))
+  const send = harness.requests.find(req => req.method === 'chat.send')!.params as Record<string, unknown>
+  const item = { questionId: 'month', question: 'Which month?', options: [] }
+  const q = { id: 'ask_1', questions: [item], sessionKey: send.sessionKey, runId: send.idempotencyKey,
+    agentId: 'mira', status: 'pending', expiresAtMs: Date.now() + 60000 }
+  pendingQuestions.push({ ...q, runId: 'other' }, { ...q, agentId: 'other' }, { ...q, sessionKey: 'other' },
+    { ...q, questions: [{ ...item, isSecret: true }] }, { ...q, expiresAtMs: 1 })
+  const read = () => harness.service.commandQuestion(controller.signal)
+  assert.equal(await read(), null)
+  pendingQuestions.push(q)
+  assert.equal((await read())?.items[0].text, 'Which month?')
+  await assert.rejects(harness.service.commandQuestion(controller.signal, { id: 'wrong', values: [['May']] }))
+  await harness.service.commandQuestion(controller.signal, { id: 'ask_1', values: [['May']] })
+  assert.deepEqual(harness.requests.filter(req => req.method === 'question.resolve').map(req => req.params),
+    [{ id: 'ask_1', answers: { answers: { month: ['May'] } } }])
+  harness.clientOptions?.onEvent?.({ event: 'chat', payload: { runId: send.idempotencyKey, state: 'final', message: { text: 'Done' } } })
+  await turn
+  await assert.rejects(read())
 })

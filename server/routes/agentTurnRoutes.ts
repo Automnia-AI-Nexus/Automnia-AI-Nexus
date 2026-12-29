@@ -142,6 +142,7 @@ type FilenameResolution = {
 }
 
 type AgentTurnRoutesOptions = {
+  commandQuestion?: (signal: AbortSignal, answer?: import('../services/gateway/turnQuestion').BarAnswer) => Promise<unknown>
   steerTurn?: (signal: AbortSignal, message: string, inputId: string, files?: unknown[]) => Promise<void>
   AUTH_TOKEN: string
   CONTROL_CENTER_AGENT_TURN_STREAM_SMOKE_MOCK: boolean
@@ -240,6 +241,23 @@ type AgentTurnRoutesOptions = {
 
 export function registerAgentTurnRoutes(app: Express, options: AgentTurnRoutesOptions) {
   const recoverableTurns = new Map<string, AbortController>()
+  app.post('/api/openclaw/agent-turn/:responseId/question', async (req, res) => {
+    const parsed = z.object({ answer: z.object({
+      id: z.string().min(1).max(512),
+      values: z.array(z.array(z.string().trim().min(1).max(8000)).min(1).max(16)).min(1).max(20),
+    }).strict().optional() }).strict().safeParse(req.body)
+    if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid question response.')
+    const controller = recoverableTurns.get(String(req.params.responseId))
+    if (!controller || controller.signal.aborted || !options.commandQuestion) {
+      return apiFailure(res, 409, 'resource_conflict', 'This turn is no longer active.')
+    }
+    try {
+      const question = await options.commandQuestion(controller.signal, parsed.data.answer)
+      return apiSuccess(res, { question, accepted: !!parsed.data.answer })
+    } catch {
+      return apiFailure(res, 409, 'resource_conflict', 'Question unavailable. Check Agent Chat.')
+    }
+  })
   app.post('/api/openclaw/agent-turn/:responseId/steer', async (req, res) => {
     const parsed = z.object({
       inputId: z.string().uuid(), message: z.string().trim().min(1).max(100_000),

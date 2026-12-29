@@ -1088,23 +1088,6 @@ html.dui-pro-overhaul.dui-cohesive-ui :is(#automnia-main #nexus-workspace-chat .
   }
 }
 
-.dy-chat-steer {
-  width: fit-content;
-  max-width: 92%;
-  margin: 8px 0 8px auto;
-  padding: 7px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, currentColor 6%, transparent);
-  color: var(--text-primary);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.dy-chat-steer strong {
-  margin-inline-end: 6px;
-  font-size: 12px;
-}
-
 /* Follow the current turn near the composer. Reopened histories start at the top. */
 @layer workspace-finish {
   .dy-chat-transcript .dy-command-messages[data-empty=false] {
