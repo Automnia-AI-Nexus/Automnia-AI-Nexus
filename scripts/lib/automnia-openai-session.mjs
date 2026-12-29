@@ -13,5 +13,7 @@ export function automniaAccountRefreshed(client, operation) {
   if (client?.internal?.isLocalClient && client.connect?.client?.mode === 'backend'
     && client.connect.caps?.includes('automnia-operator-chat') && ['login', 'logout'].includes(operation)) {
     loginGeneration++
+    return true
   }
+  return false
 }

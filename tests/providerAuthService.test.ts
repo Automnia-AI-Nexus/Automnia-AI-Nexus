@@ -640,3 +640,28 @@ test('saves an ADC project across restarts without creating a Google login', asy
     } finally { await restarted.cleanup() }
   } finally { await harness.cleanup() }
 })
+
+test('reconnecting republishes the selected account and a queued refresh cannot restore a stale login', async () => {
+  const shared: GatewayStore = { version: 1, profiles: {} }
+  const published: string[] = []
+  const harness = await createHarness({
+    config: { agents: { entries: { alpha: {}, beta: {} } } },
+    updateGatewayAuth: async apply => { apply(shared) },
+    refreshGatewayAuth: async operation => { published.push(operation) },
+  })
+  try {
+    const persist = harness.service.persistProviderOAuth
+    await persist('openai', { accountId: 'a', accessToken: 'one' }, 'login')
+    await persist('openai', { accountId: 'a', accessToken: 'two' }, 'login')
+    await Promise.all([
+      persist('openai', { accountId: 'b', accessToken: 'three' }, 'login'),
+      persist('openai', { accountId: 'a', accessToken: 'late' }, 'refresh'),
+    ])
+    assert.deepEqual(published, ['login', 'login', 'login'])
+    assert.equal(harness.service.getLocalProviderOAuth('openai')?.accountId, 'b')
+    for (const agent of ['main', 'alpha', 'beta']) {
+      const saved = readSavedProfiles<GatewayStore>(path.join(harness.agentsRoot, agent, 'agent'))
+      assert.deepEqual(saved.profiles['openai:chatgpt-default'], shared.profiles['openai:chatgpt-default'])
+    }
+  } finally { await harness.cleanup() }
+})

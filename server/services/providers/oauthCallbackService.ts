@@ -690,6 +690,7 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
       const result = await options.exchangeOpenAICodexAuthorizationCode(code, session.verifier, session.redirectUri || options.openAiCodexOAuthRedirectUri)
       if (result.type !== 'success') throw new Error(result.message || 'OpenAI Codex token exchange failed.')
 
+      if (session.status !== 'pending' || options.isShuttingDown()) throw new Error('This OpenAI sign-in is no longer active.')
       const accountId = resolveOpenAICodexAccountIdFromAccessToken(result.access)
       const credential: LocalOAuthCredential = {
         accessToken: result.access,
@@ -782,14 +783,22 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
     return openAICodexOAuthCallbackServerStarting
   }
 
+  let openAiLoginGeneration = 0
   async function startOpenAICodexOAuthSession(): Promise<OAuthStartResult> {
     if (options.isShuttingDown()) throw new Error('Control Center is shutting down.')
     pruneOAuthSessions()
     const id = randomUUID()
+    const generation = ++openAiLoginGeneration
+    for (const pending of oauthSessions.values()) {
+      if (pending.provider === 'openai' && pending.status === 'pending') {
+        cancelOAuthSession(pending, 'A newer OpenAI sign-in was started. Continue in the latest browser window.')
+      }
+    }
     // Supply the same loopback callback URI that this service owns. Newer
     // OpenClaw OAuth modules expose the PKCE helper directly rather than the
     // old private testing adapter, and require the redirect URI explicitly.
     const flow = await options.createOpenAICodexAuthorizationFlow('automnia', options.openAiCodexOAuthRedirectUri)
+    if (generation !== openAiLoginGeneration) throw new Error('A newer OpenAI sign-in was started.')
     const session: ProviderOAuthSession = {
       id,
       provider: 'openai',

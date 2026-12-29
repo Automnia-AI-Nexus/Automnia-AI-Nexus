@@ -204,7 +204,8 @@ Choose each service separately under **Agent Settings → Permissions**.
   interactive processes use the usual OpenClaw approval and execution tools.
 - The packaged browser and terminal controllers require free ports 8001
   and 8002 respectively. They listen on all interfaces with authenticated
-  HTTPS. Keep inbound traffic blocked at the firewall. Each service supports
+  HTTPS. On Windows, decline the firewall prompt to keep inbound network access blocked.
+  Automnia connects locally and reuses the same verified installation. Each service supports
   one owner at a time and releases its session after 90 seconds idle.
 
 For window discovery the agent can pass a title query and options such as

@@ -2,12 +2,11 @@
 // Run the real OpenClaw tool resolver with isolated, permission-only copies.
 // No live agent changes, messages, screen capture, desktop input or model calls.
 import { createServer } from 'node:http'
-import { host, platformInfo } from '../plugins/automnia-noca/platform.mjs'
 import { terminalAllowed } from '../plugins/automnia-noca/policy.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -48,17 +47,12 @@ const dir = process.env.AUTOMNIA_NOCA_TEST_DIR
 const dist = path.resolve('vendor/openclaw/dist')
 const file = path.join(dir, 'openclaw.json')
 Object.assign(process.env, {
-  LOCALAPPDATA: dir, XDG_DATA_HOME: dir, HOME: dir,
+  // Keep the verified binary path stable. Windows Firewall remembers consent by executable path.
+  AUTOMNIA_NOCA_PROFILE_ROOT: path.join(dir, 'profiles'),
   OPENCLAW_HOME: dir, OPENCLAW_STATE_DIR: dir, OPENCLAW_CONFIG_PATH: file,
   OPENCLAW_BUNDLED_PLUGINS_DIR: path.join(dist, 'extensions'),
 })
 try {
-  const isolated = platformInfo(process.platform, process.arch, process.env, dir)
-  await mkdir(isolated.installDir, { recursive: true })
-  for (const key of Object.keys(host.hashes)) {
-    const binary = host.executable.replace('computer', key)
-    await copyFile(path.join(host.installDir, binary), path.join(isolated.installDir, binary))
-  }
   const configured = process.argv.includes('--as-configured')
   const list = roster.map(([id, { tools = {} }]) => {
     const { profile, allow, alsoAllow, deny, exec } = tools

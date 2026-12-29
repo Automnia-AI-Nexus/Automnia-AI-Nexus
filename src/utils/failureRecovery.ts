@@ -53,8 +53,9 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
     action: 'restart-gateway',
   },
   rate_limit: {
-    label: 'Wait for provider quota',
-    detail: 'The provider is rate limiting requests. Wait briefly, then start a new turn.',
+    label: 'Check provider account',
+    detail: 'Review the connected account in Settings. After switching, retry the turn. If this account is also limited, wait for its quota to reset.',
+    action: 'open-settings',
   },
   timeout: {
     label: 'Check run before retrying',
@@ -112,6 +113,7 @@ const FAILURE_RECOVERY: Record<string, FailureRecovery> = {
 
 export function failureRecoveryForKind(failureKind?: string, response = ''): FailureRecovery | null {
   const kind = failureKind?.trim().toLowerCase()
+  if (/the AI service needs a short break\b/i.test(response)) return FAILURE_RECOVERY.rate_limit
   if (!kind) return null
   if (kind === 'plugin_loader_error' && /owner plugin ["']codex["'] is absent from this prepared plugin generation/i.test(response)) {
     return {

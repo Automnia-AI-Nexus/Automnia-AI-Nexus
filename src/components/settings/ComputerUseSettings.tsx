@@ -106,7 +106,7 @@ export function ComputerUseSettings() {
         </> : <button type="button" disabled={!!busy} onClick={() => void run('install')}>Install NOCA</button>)}
       </div>
     </div>
-    <p>Enable controllers separately in each agent’s Permissions. NVIDIA Browser and Terminal use authenticated HTTPS on ports 8001 and 8002 on all network interfaces. Terminal runs with your account’s permissions.</p>
+    <p>Enable controllers separately in each agent’s Permissions. NVIDIA Browser and Terminal use authenticated HTTPS on ports 8001 and 8002 on all network interfaces. Terminal runs with your account’s permissions. On Windows, you can decline network access for both controllers. Automnia connects locally.</p>
     {busy === 'install' && <progress aria-label="NOCA download" max={100} value={status?.progress} className="w-full" />}
     <div role="status" className="text-xs">
       {busy ? (busy === 'install' && status?.progress === 100 ? 'Verifying the controller…' : work[busy]) : status && message}

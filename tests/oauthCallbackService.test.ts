@@ -368,3 +368,27 @@ test('shutdown closes callback listeners and fails pending sessions', async () =
   assert.equal(session.error, 'OAuth cancelled during desktop quit.')
   assert.equal(service.callbackServerSnapshot().google.listening, false)
 })
+
+test('a later OpenAI login supersedes an earlier browser callback even during token exchange', async () => {
+  let finish!: () => void
+  const paused = new Promise<void>(resolve => { finish = resolve })
+  const { service, state } = createHarness({
+    exchangeOpenAICodexAuthorizationCode: async code => {
+      if (code === 'old') await paused
+      return { type: 'success', access: makeJwt(code), refresh: 'test', expires: Date.now() + 100000 }
+    },
+  })
+  try {
+    const first = await service.startOpenAICodexOAuthSession()
+    const stale = service.completeOpenAICodexOAuthSession(first.session, 'old', first.session.state)
+    const second = await service.startOpenAICodexOAuthSession()
+    await service.completeOpenAICodexOAuthSession(second.session, 'chosen', second.session.state)
+    finish()
+    await assert.rejects(stale, /no longer active|newer OpenAI/)
+    assert.equal(state.persisted.length, 1)
+    assert.equal(second.session.result?.accountId, 'chosen')
+  } finally {
+    finish()
+    await service.closeOAuthCallbackServersForShutdown('test cleanup')
+  }
+})

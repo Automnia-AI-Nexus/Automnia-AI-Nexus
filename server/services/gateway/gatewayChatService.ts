@@ -195,6 +195,7 @@ export type GatewayChatServiceOptions<RunRecord> = {
   getGatewayAuthEnv: () => Record<string, string>
   isShuttingDown: () => boolean
   ensureGatewayReady: (initialHealthCheckResult?: boolean) => Promise<boolean>
+  beforeProviderTurn?: (client: GatewayClientLike, agentId: string, signal?: AbortSignal) => Promise<void>
   waitForGatewayAdmission?: (signal?: AbortSignal) => Promise<void>
   startGatewayHealthMonitor: () => void
   isGatewayHealthy: () => Promise<boolean>
@@ -2351,6 +2352,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         state = await ensureClient(params.signal)
         params.signal?.throwIfAborted()
         await options.waitForGatewayAdmission?.(params.signal)
+        params.signal?.throwIfAborted()
+        await options.beforeProviderTurn?.(state.client, params.agentId, params.signal)
         params.signal?.throwIfAborted()
         // A restart during connection can replace the client. Reconnect and
         // pass admission again before recording or dispatching the turn.

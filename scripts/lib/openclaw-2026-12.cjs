@@ -278,8 +278,19 @@ function applyDecemberRuntime(dist) {
     'import {automniaAccountRefreshed} from "./automnia-openai-session.mjs";const modelsAuthRefreshHandlers=')
   edit(refresh, 'validateModelsAuthRefreshParams,async({params:e,respond:t,context:n})=>',
     'validateModelsAuthRefreshParams,async({params:e,respond:t,context:n,client:automniaClient})=>')
-  edit(refresh, 'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId);t(true,{refreshed:true}',
-    'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId);automniaAccountRefreshed(automniaClient,e.operation);t(true,{refreshed:true}')
+  // The provider snapshot is already active at this boundary. Rebuilding
+  // the entire catalog here races concurrent preparation and can reject
+  // an otherwise successful login. Only Automnia's local account changes
+  // take the fast path. All other clients retain native eager preparation.
+  const authMutation = find('model-auth-refresh-', 'function refreshModelAuthStateAfterMutation(')
+  edit(authMutation, 'function refreshModelAuthStateAfterMutation(e,t){',
+    'function refreshModelAuthStateAfterMutation(e,t,afterActivation){')
+  edit(authMutation, 'await refreshActiveProviderAuthRuntimeSnapshot();const n=e();',
+    'await refreshActiveProviderAuthRuntimeSnapshot();if(afterActivation?.()===true)return;const n=e();')
+  const originalActivation = 'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId);'
+  const previousActivation = originalActivation + 'automniaAccountRefreshed(automniaClient,e.operation);'
+  edit(refresh, (read(refresh).includes(previousActivation) ? previousActivation : originalActivation) + 't(true,{refreshed:true}',
+    'await refreshModelAuthStateAfterMutation(n.getRuntimeConfig,a.agentId,()=>automniaAccountRefreshed(automniaClient,e.operation));t(true,{refreshed:true}')
   const fallback = find('run-fallback-policy-', 'function resolveCronFallbacksOverride(')
   edit(fallback, 'function resolveCronFallbacksOverride(e){', [automniaCronSwiftRoute.toString(), automniaCronFallbacks.toString(),
     'function resolveCronFallbacksOverride(e){return automniaCronFallbacks(e,originalCronFallbacks(e))}',

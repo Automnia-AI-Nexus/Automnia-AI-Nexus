@@ -168,9 +168,9 @@ import {
   openAiResponsesReasoningPatch,
   openAiThinkingForRuntime,
 } from './services/providers/openAiModelPolicy'
+import { createGatewayAccountRefresh } from './services/providers/gatewayAccountRefresh'
 import {
   createGatewayAuthUpdate,
-  refreshGatewayProviderAuth,
   createProviderAuthService,
   isOAuthCredentialUsable,
   type ProviderAuthOpenClawConfig,
@@ -765,7 +765,7 @@ function classifyFailureKind(text: string, status?: OpenClawRunStatus | null): F
   if (status === 'timeout' || /\b(timeout|timed out|deadline exceeded|abortsignal\.timeout)\b/.test(clean)) return 'timeout'
   if (status === 'aborted' || /\b(aborted|aborterror|signal is aborted|operation was aborted)\b/.test(clean)) return 'aborted'
   if (status === 'interrupted' || /\b(control center restarted|observer interrupted|runtime observer lost)\b/.test(clean)) return 'interrupted'
-  if (/\b(rate limit|too many requests|quota exceeded|http 429|status 429|429)\b/.test(clean)) return 'rate_limit'
+  if (/\b(rate[ _-]limit|ai service needs a short break|asking us to slow down|too many requests|quota exceeded|http 429|status 429|429)\b/.test(clean)) return 'rate_limit'
   if (/hosted_model_access_denied|hosted_billing_eligibility|eligible paid billing account in a supported region|\b424\b.{0,240}\bautomnia cloud cannot access the upstream model\b|\bautomnia cloud cannot access the upstream model\b/.test(clean)) return 'provider_forbidden'
   if (/\b(openclaw runtime is unavailable|openclaw cli is unavailable|spawn openclaw enoent|openclaw.*enoent|openclaw.*not recognized|not recognized as an internal or external command|openclaw: command not found|command not found: openclaw)\b/.test(clean)) return 'runtime_unavailable'
   if (/\b(auth expired|token expired|expired credential|refresh token|oauth.*expired|invalid_grant)\b/.test(clean)) return 'auth_expired'
@@ -2202,7 +2202,7 @@ const providerSetupService = createProviderSetupService({
   localOAuthFromMainAuthProfile: (provider) => providerAuthServiceRef.current?.localOAuthFromMainAuthProfile(provider) || null,
   openClawBin: openclawBin,
   openClawStateRoot: OPENCLAW_STATE_ROOT,
-  persistProviderOAuth: async (provider, oauth) => await providerAuthServiceRef.current?.persistProviderOAuth(provider, oauth),
+  persistProviderOAuth: async (provider, oauth) => await providerAuthServiceRef.current?.persistProviderOAuth(provider, oauth, 'refresh'),
   refreshGoogleOAuthCredential: async (oauth) => {
     const service = oauthCallbackServiceRef.current
     if (!service) throw new Error('OAuth callback service is not initialized.')
@@ -2230,18 +2230,13 @@ const resolveGoogleVertexRequestAuth = providerSetupService.resolveGoogleVertexR
 const resolveProviderRequestAuth = providerSetupService.resolveProviderRequestAuth
 const resolveOpenAICodexOAuthForRequest = providerSetupService.resolveOpenAICodexOAuthForRequest
 
+const accountRefresh = createGatewayAccountRefresh(
+  async () => (await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(5_000)))?.client,
+  { warn: () => console.warn('[provider-auth] OpenAI sign-in saved. Retrying live Gateway account refresh.') },
+)
 const providerAuthService = createProviderAuthService({
   updateGatewayAuth: createGatewayAuthUpdate(openClawRuntimeCwd(), OPENCLAW_STATE_ROOT),
-  refreshGatewayAuth: async operation => {
-    // authStatus refreshes usage, but inference can still hold the old
-    // credentials and quota snapshot until authRefresh publishes the change.
-    try {
-      const gateway = await connectControlCenterGatewayClientIfHealthy(AbortSignal.timeout(5_000))
-      if (gateway) await refreshGatewayProviderAuth(gateway.client, operation)
-    } catch {
-      console.warn('[provider-auth] OpenAI credentials saved, but the live Gateway refresh did not complete.')
-    }
-  },
+  refreshGatewayAuth: accountRefresh.changed,
   authEnvMap: AUTH_ENV_MAP,
   authProviderCatalog: AUTH_PROVIDER_CATALOG,
   canonicalAgentModelId,
@@ -2301,7 +2296,7 @@ const oauthCallbackService = createOAuthCallbackService({
   openAiCodexOAuthRedirectUri: OPENAI_CODEX_OAUTH_REDIRECT_URI,
   openAiCodexOAuthScopes: OPENAI_CODEX_OAUTH_SCOPES,
   openExternalAuthUrl,
-  persistProviderOAuth,
+  persistProviderOAuth: (provider, oauth) => persistProviderOAuth(provider, oauth, 'login'),
   redactSensitiveText,
   refreshOpenAICodexToken: providerSetupService.refreshOpenAICodexToken,
   refreshAnthropicOAuthToken: providerSetupService.refreshAnthropicOAuthToken,
@@ -3899,6 +3894,14 @@ const gatewayChatService = createGatewayChatService({
   getGatewayAuthEnv,
   isShuttingDown: () => shuttingDown,
   ensureGatewayReady,
+  beforeProviderTurn: async (client, agentId, signal) => {
+    if (!accountRefresh.pending()) return
+    const config = await readOpenclawConfig()
+    const model = config.agents?.list?.find(agent => agent.id === agentId)?.model ?? config.agents?.defaults?.model
+    const routes = typeof model === 'string' ? [model] : [model?.primary, ...(model?.fallbacks || [])]
+    if (routes[0] && !routes.some(route => /^openai(?:-codex)?\//i.test(route || ''))) return
+    await accountRefresh.beforeTurn(client, signal)
+  },
   waitForGatewayAdmission: (signal) => gatewayLifecycleRef.current?.waitForGatewayAdmission(signal) || Promise.resolve(),
   startGatewayHealthMonitor,
   isGatewayHealthy,
