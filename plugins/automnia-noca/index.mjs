@@ -39,12 +39,16 @@ const unavailable = () => new Error('NOCA access is unavailable. Check Agent Set
 
 
 export function createDesktop(start = launch, permitted = currentGrant, pollMs = 3000, service) {
-  const occupied = () => new Error('Another NOCA operation or session owns this ' + (service?.id || 'desktop') + '. Wait for it to stop or expire.')
+  const browser = service?.id === 'browser'
+  const occupied = () => new Error(browser
+    ? 'Another conversation owns this browser. Resume in that conversation or stop its browser there first.'
+    : 'Another NOCA operation or session owns this ' + (service?.id || 'desktop') + '. Wait for it to stop or expire.')
   let session
   let busy = false
   let owner
   let pending
   let stopping
+  let queue
   function stop(current) {
     if (!current || current !== session) return stopping
     session = undefined
@@ -58,12 +62,42 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
     if (current.checking || current !== session) return
     current.checking = true
     try {
-      if (current.controller.closed || !await permitted(current.agentId, service?.name)) await stop(current)
+      if (current.controller.closed || !await permitted(current.agentId, service?.name)) return await stop(current)
+      if (current.controller.browserGone && !busy && current.ready) {
+        const gone = await current.controller.browserGone()
+        if (busy || current !== session) return
+        current.missing = gone ? (current.missing || 0) + 1 : 0
+        if (current.missing >= 3) await stop(current)
+      }
     } finally {
       current.checking = false
     }
   }
   async function execute(context, callId, params, signal) {
+    if (!browser) return dispatch(context, callId, params, signal)
+    const key = sessionKey(context)
+    if (blocked(context) || !context.agentId || !(context.sessionKey || context.sessionId)) throw unavailable()
+    if (queue && queue.key !== key) throw occupied()
+    if (params.action === 'stop') {
+      queue?.cancel.abort()
+      return dispatch(context, callId, params, signal)
+    }
+    // Serialize overlapping calls from the same conversation. Stop and release
+    // invalidate pending requests so they cannot reopen a cancelled session.
+    queue ??= { key, cancel: new AbortController(), tail: Promise.resolve() }
+    const lane = queue
+    const active = signal ? AbortSignal.any([signal, lane.cancel.signal]) : lane.cancel.signal
+    const result = lane.tail.then(() => {
+      active.throwIfAborted()
+      return dispatch(context, callId, params, active)
+    })
+    const tail = result.catch(() => {})
+    lane.tail = tail
+    try { return await result } finally {
+      if (lane.tail === tail && queue === lane) queue = undefined
+    }
+  }
+  async function dispatch(context, callId, params, signal) {
     const { agentId } = context
     const key = sessionKey(context)
     if (!agentId || !(context.sessionKey || context.sessionId)) throw unavailable()
@@ -189,6 +223,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
     }
   }
   execute.release = async context => {
+    if (queue?.key === sessionKey(context)) queue.cancel.abort()
     if (busy && owner === sessionKey(context)) pending.abort()
     if (!session || session.key !== sessionKey(context)) return
     if (busy) session.ended = true
