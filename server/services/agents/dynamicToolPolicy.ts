@@ -75,7 +75,7 @@ export function fullAccessToolPolicy<T extends { exec?: { security?: string; ask
   const deviceTool = (id: string) => id === 'browser' || id === 'computer' || id === 'noca_computer' || id === 'noca_browser' || id === 'noca_terminal'
   const automationGrants = next.allow?.filter(deviceTool) || []
   if (automationGrants.length) next.alsoAllow = [...new Set([...(next.alsoAllow || []), ...automationGrants])]
-  const automationDenials = next.deny?.filter(deviceTool)
+  const automationDenials = next.deny?.map(id => id.trim().toLowerCase()).filter(deviceTool)
   delete next.allow
   if (automationDenials?.length) next.deny = automationDenials
   else delete next.deny
@@ -92,12 +92,20 @@ export function namedAgentToolPolicyForAccess<T extends { exec?: { security?: st
   // non-command capabilities granted by the prior Full setting.
   const wasFull = policy.exec?.security === 'full' && policy.exec.ask === 'off'
   const isFull = access.security === 'full' && access.ask === 'off'
-  // Changing command access must not turn a disabled browser into an enabled one.
-  const browserRestricted = policy.deny?.some(id => ['*', 'group:ui', 'browser'].includes(id))
-    || (policy.allow?.length && !policy.allow.some(id => ['*', 'group:ui', 'browser'].includes(id)))
+  // Full access drops broad rules. Preserve their device restrictions explicitly.
+  const denied = new Set(policy.deny?.map(id => id.trim().toLowerCase()))
+  const allowed = policy.allow?.map(id => id.trim().toLowerCase())
+  const blocked = (group: string) => denied.has('*') || denied.has(group)
+  const devices = new Set(policy.deny)
+  if (blocked('group:ui') || denied.has('browser')
+    || (allowed?.length && !allowed.some(id => ['*', 'group:ui', 'browser'].includes(id)))) devices.add('browser')
+  if (blocked('group:nodes')) devices.add('computer')
+  for (const [tool, group] of [['noca_browser', 'group:ui'], ['noca_computer', 'group:nodes'], ['noca_terminal', 'group:runtime']]) {
+    if (blocked(group) || denied.has('group:plugins') || denied.has('automnia-noca')) devices.add(tool)
+  }
   return {
     ...policy,
-    ...(isFull && browserRestricted ? { deny: [...new Set([...(policy.deny || []), 'browser'])] } : {}),
+    ...(isFull && devices.size ? { deny: [...devices] } : {}),
     ...(!isFull && wasFull && !policy.allow?.length ? { allow: ['*', ...(policy.alsoAllow || [])], alsoAllow: undefined } : {}),
     profile: 'full',
     exec: access,

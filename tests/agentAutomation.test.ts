@@ -148,3 +148,11 @@ test('Permissions API persists independent switches, reloads the editor, and res
     assert.ok(!local.tools.allow.includes('noca_browser'))
   }
 })
+
+test('switching command access cannot reactivate group-blocked device grants', () => {
+  const policy = { allow: ['browser', 'computer', 'noca_browser', 'noca_computer', 'noca_terminal'], deny: ['group:nodes', 'group:ui', 'group:runtime'] }
+  const full = namedAgentToolPolicyForAccess(policy, { host: 'gateway', security: 'full', ask: 'off' })
+  assert.deepEqual(agentAutomation(fullAccessToolPolicy(full)), neither)
+  assert.deepEqual(agentAutomation(setAgentAutomation({ allow: [' Computer ', 'read'] }, neither)), neither)
+  assert.deepEqual(agentAutomation(setAgentAutomation({ deny: [' * '] }, both)), both)
+})
