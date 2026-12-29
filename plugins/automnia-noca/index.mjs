@@ -34,6 +34,15 @@ async function currentGrant(agentId, tool) {
 }
 
 const sessionKey = ({ agentId, sessionKey, sessionId }) => JSON.stringify([agentId, sessionKey || sessionId])
+// Only desktop console keys belong to the local operator. Never hand a signed-in
+// profile to a channel, scheduled job, subagent or sessionId-only caller.
+function localConsole({ agentId, sessionKey }) {
+  const base = 'agent:' + agentId + ':control-center:console'
+  if (typeof sessionKey !== 'string' || !sessionKey.startsWith(base)) return false
+  const suffix = sessionKey.slice(base.length)
+  const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+  return new RegExp('^(?::' + uuid + ')?(?::fresh:' + uuid + ')?$').test(suffix)
+}
 const blocked = context => context.sandboxed || context.readOnly || context.browser?.allowHostControl === false
 const unavailable = () => new Error('NOCA access is unavailable. Check Agent Settings → Permissions.')
 
@@ -77,7 +86,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
     if (!browser) return dispatch(context, callId, params, signal)
     const key = sessionKey(context)
     if (blocked(context) || !context.agentId || !(context.sessionKey || context.sessionId)) throw unavailable()
-    if (queue && queue.key !== key) throw occupied()
+    if (queue && queue.key !== key) throw new Error('Another conversation owns an active browser call. Wait for it to finish, then retry state.')
     if (params.action === 'stop') {
       queue?.cancel.abort()
       return dispatch(context, callId, params, signal)
@@ -116,8 +125,23 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       await stopping
       if (session?.controller.closed) await stop(session)
       if (session && session.key !== key) {
-        await monitor(session)
-        if (session) throw occupied()
+        const previous = session
+        await monitor(previous)
+        // The browser lane is exclusive here. Rebind only between calls, after
+        // checking live permissions, and never reuse another turn's element IDs.
+        if (browser && session === previous && !previous.ended && previous.agentId === agentId
+          && previous.local && localConsole(context)) {
+          if (!['state', 'open', 'stop'].includes(params.action)) throw new Error('Resume this agent’s browser with state before acting.')
+          if (params.action === 'open') service.mode(params, previous)
+          if (!await permitted(agentId, service.name)) throw unavailable()
+          signal.throwIfAborted()
+          context.assertInvocationCurrent?.()
+          context.assertInputCommitAllowed?.()
+          if (previous !== session || previous.ended) throw unavailable()
+          previous.key = key
+          previous.last = undefined
+        }
+        if (session && session.key !== key) throw occupied()
       }
       current = session
       clearTimeout(current?.idle)
@@ -154,7 +178,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       if (!current) {
         if (service?.id === 'browser' && !['open', 'state'].includes(params.action)) throw new Error('Browser session expired. Open the page again.')
         const controller = await start(signal, service?.id, service?.options(context, browserMode))
-        session = current = { key, agentId, controller, mode: browserMode, observations: new Map(), abort: new AbortController() }
+        session = current = { key, agentId, local: browser && localConsole(context), controller, mode: browserMode, observations: new Map(), abort: new AbortController() }
         current.watch = setInterval(() => { void monitor(current).catch(() => stop(current)).catch(() => {}) }, pollMs)
         current.watch.unref()
         await check()
