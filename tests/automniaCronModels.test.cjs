@@ -101,7 +101,7 @@ test('a new OpenAI login retries the requested model in the same session after a
   const client = { internal: { isLocalClient: true }, connect: { client: { mode: 'backend' }, caps: ['automnia-operator-chat'] } }
   const turn = {
     cfg: {}, skipAuthProfileRuntime: true, provider: 'openai', model: 'gpt-6-luna',
-    sessionId: 'same-chat', stickyRateLimitFallback: true, requestedRouteResolution: 'resolved', fallbacksOverride: [swift],
+    sessionId: 'same-chat', stickySessionFallback: true, requestedRouteResolution: 'resolved', fallbacksOverride: [swift],
   }
   async function ask(limited) {
     const attempts = []
