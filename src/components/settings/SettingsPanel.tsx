@@ -1105,7 +1105,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           <SettingsCard title="Desktop command bar" description="Steer one active chat or start a new task. Device access follows the selected agent’s Permissions.">
             <CommandBarSettings />
           </SettingsCard>
-          <SettingsCard title="Computer use" description="Install once for this desktop. Each agent needs permission to see your screen and control signed-in apps.">
+          <SettingsCard title="Browser and computer use" description="Choose controllers in Agent Settings → Permissions. Built-in controls work without NVIDIA NOCA.">
             <ComputerUseSettings />
           </SettingsCard>
         </PreferencePage>

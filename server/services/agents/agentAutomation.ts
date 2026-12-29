@@ -44,10 +44,10 @@ export function agentAutomation(policy: Policy = {}): Automation {
 // Removing the last grant must not turn an empty allowlist into unrestricted access.
 export function setAgentAutomation<T extends Policy>(policy: T, desired: Automation): T {
   const next = { ...policy }
-  const other = (list: string[] = []) => list.filter(item => !names.some(name => name === item.toLowerCase()))
+  const other = (list: string[] = []) => list.filter(item => !names.some(name => name === item.trim().toLowerCase()))
   const grants = names.filter(name => desired[name])
   const wasDisabled = includes(policy.deny, '*')
-  const deny = other(policy.deny).filter(item => item !== '*')
+  const deny = other(policy.deny).filter(item => item.trim() !== '*')
   const add = (list: string[], items: string[]) => [...new Set([...list, ...items])]
   if (wasDisabled || policy.allow?.length) {
     const allow = add(wasDisabled ? [] : other([...(policy.allow || []), ...(policy.alsoAllow || [])]), grants)

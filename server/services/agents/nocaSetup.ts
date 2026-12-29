@@ -133,6 +133,7 @@ export async function nocaSetup(action: 'status' | Operation) {
   const builtin = process.platform === 'win32' || process.platform === 'linux'
     || (process.platform === 'darwin' && Boolean(process.env.OPENCLAW_CUA_DRIVER_ENDPOINT))
   if (action === 'test' && issue) throw new Error(issue)
+  if (!host.supported && action !== 'status') throw new Error('NVIDIA NOCA is unavailable on this computer.')
   if (!host.supported) return { supported, installed: false, version, issue, builtin }
   const runtime = await controller()
   if (action !== 'status') {
