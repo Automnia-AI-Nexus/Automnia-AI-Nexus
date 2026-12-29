@@ -13,9 +13,82 @@ function validCatalog(groups: unknown): groups is Group[] {
 
 const deviceTools = [
   { id: 'browser', label: 'Browser use', description: 'Use a dedicated browser with saved sign-ins.' },
-  { id: 'computer', label: 'Computer use', description: 'Control your desktop and signed-in apps. Screenshots go to the model.' },
+  { id: 'computer', label: 'Computer use', description: 'Windows, Linux and macOS desktops, signed-in apps, screenshots, built-in controller, NVIDIA NOCA' },
 ] as const
-type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean>
+type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean> & { noca_computer?: boolean }
+type NocaStatus = {
+  installed: boolean; supported: boolean; version: string; builtin: boolean
+  label?: string; hint?: string; issue?: string; downloadMB?: number
+}
+
+function ComputerAccess({ agentId, automation, onAutomation }: {
+  agentId: string
+  automation?: DeviceAccess
+  onAutomation: (name: keyof DeviceAccess, enabled: boolean) => void
+}) {
+  const [status, setStatus] = useState<NocaStatus>()
+  const [pending, setPending] = useState('')
+  const [message, setMessage] = useState('')
+  const url = '/api/party/agent/' + encodeURIComponent(agentId) + '/noca'
+  useEffect(() => {
+    const controller = new AbortController()
+    void apiRequest<NocaStatus>(url, { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      if (result.ok) setStatus(result.data)
+      else setMessage(apiErrorMessage(result.error))
+    })
+    return () => controller.abort()
+  }, [url])
+  const setup = async (action: 'install' | 'test' | 'status') => {
+    setMessage('')
+    setPending(action === 'install' ? 'Downloading and verifying NOCA…' : 'Checking NOCA…')
+    try {
+      const result = await apiRequest<NocaStatus>(url, action === 'status' ? {} : {
+        method: 'POST', body: { action }, timeoutMs: 520_000,
+      })
+      if (result.ok) {
+        setStatus(result.data)
+        if (result.data.installed && action === 'test') setMessage('NOCA passed its connection test.')
+        if (action === 'install') setMessage('Installed. Choose NVIDIA NOCA above to grant access.')
+      } else {
+        setMessage(apiErrorMessage(result.error))
+        if (action !== 'status') {
+          const latest = await apiRequest<NocaStatus>(url)
+          if (latest.ok) setStatus(latest.data)
+        }
+      }
+    } finally { setPending('') }
+  }
+  const selected = automation?.noca_computer ? 'noca_computer' : automation?.computer ? 'computer' : 'off'
+  return <div className="space-y-1 rounded p-2 text-xs">
+    <label className="flex flex-wrap items-center justify-between gap-2">
+      <strong>Computer use</strong>
+      <select className="rounded bg-slate-900 px-2 py-1 text-xs" value={selected} disabled={!!pending && selected === 'off'}
+        onChange={event => {
+          const value = event.target.value
+          if (value === 'off') onAutomation(selected === 'noca_computer' ? 'noca_computer' : 'computer', false)
+          else onAutomation(value === 'computer' ? 'computer' : 'noca_computer', true)
+        }}>
+        <option value="off">Off</option>
+        <option value="computer" disabled={status?.builtin === false}>Built-in controller</option>
+        {(status?.supported || automation?.noca_computer) && <option value="noca_computer" disabled={!status?.installed || !!status.issue}>NVIDIA NOCA</option>}
+      </select>
+    </label>
+    <span className="block">Controls this desktop and signed-in apps. Your selected model receives screenshots and app content.</span>
+    {(status || message || pending) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-slate-400">
+      <span role="status">{pending || message || status?.issue || (status?.installed ? 'NVIDIA NOCA ' + status.version + ' installed' : 'Optional NVIDIA controller for ' + status?.label)}</span>
+      {!pending && !status?.issue && <button type="button" className="text-slate-200 underline underline-offset-2"
+        onClick={() => void setup(!status ? 'status' : status.installed ? 'test' : 'install')}>
+        {!status ? 'Retry' : status.installed ? 'Test NOCA' : 'Install NOCA (' + status.downloadMB + ' MB)'}
+      </button>}
+      {status?.hint && !status.issue && status.label !== 'Windows' && !message.includes(status.hint) && <details className="basis-full">
+        <summary className="cursor-pointer text-slate-300">{status.label} setup</summary>
+        <p>{status.hint}</p>
+        {status.builtin === false && <p>The built-in controller requires a connected CUA driver.</p>}
+      </details>}
+    </div>}
+  </div>
+}
 
 export function AgentToolPicker({ automation, automationBusy, onAutomation, agentId, allow, deny, fullAccess = false, disabled = false, onChange }: {
   automation?: DeviceAccess
@@ -118,7 +191,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   const selected = (id: string) => (!allowSet.size || allowSet.has('*') || allowSet.has(id)) && !denySet.has('*') && !denySet.has(id)
   const visibleGroups = useMemo(() => {
     const merged = new Map<string, Group>()
-    const seen = new Set(['browser', 'computer'])
+    const seen = new Set(['browser', 'computer', 'noca_computer'])
     for (const group of [...groups, ...(pluginGroups ?? [])]) {
       const bucket = merged.get(group.id) ?? { ...group, tools: [] as Tool[] }
       for (const tool of group.tools) {
@@ -142,7 +215,9 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
     {devices.length > 0 && <fieldset disabled={!automation || disabled || automationBusy} className="space-y-1">
       <legend className="text-xs font-semibold">Device access</legend>
-      {devices.map(tool => <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
+      {devices.map(tool => tool.id === 'computer'
+        ? <ComputerAccess key={tool.id} agentId={agentId} automation={automation} onAutomation={onAutomation} />
+        : <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
         <input type="checkbox" checked={Boolean(automation?.[tool.id])} onChange={e => onAutomation(tool.id, e.target.checked)} />
         <span><strong>{tool.label}</strong><span className="block">{tool.description}</span></span>
       </label>)}

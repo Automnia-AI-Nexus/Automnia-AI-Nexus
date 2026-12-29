@@ -1,0 +1,314 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+import { host, platformInfo } from '../plugins/automnia-noca/platform.mjs'
+import { compactOpenAiTools } from '../infra/gcloud/service/tokenOptimization.js'
+import plugin, { createDesktop, granted } from '../plugins/automnia-noca/index.mjs'
+import { drawPaths, observation, parameters, planRequest, toolResult } from '../plugins/automnia-noca/actions.mjs'
+import { installNocaArchive, nocaPluginPath, removeNocaInstallation } from '../server/services/agents/nocaSetup.ts'
+import { agentAutomation, automationBlocker, ensureAutomationRuntime, setAgentAutomation } from '../server/services/agents/agentAutomation.ts'
+import { fullAccessToolPolicy } from '../server/services/agents/dynamicToolPolicy.ts'
+
+const name = 'noca_computer'
+const id = 'automnia-noca'
+const onlyNoca = { browser: false, computer: false, noca_computer: true }
+const ctx = { agentId: 'alpha', sessionKey: 'agent:alpha:main' }
+
+test('NOCA needs an explicit grant, switches controllers and respects deployment policy', () => {
+  const initial = { allow: ['read', 'computer'], deny: ['exec'] }
+  const enabled = setAgentAutomation(initial, onlyNoca)
+  assert.deepEqual(enabled.allow, ['read', name])
+  assert.ok(enabled.deny.includes('computer'))
+  assert.deepEqual(agentAutomation(enabled), onlyNoca)
+  assert.deepEqual(agentAutomation(fullAccessToolPolicy({ ...enabled, exec: { security: 'full', ask: 'off' } })), onlyNoca)
+  const disabled = setAgentAutomation(enabled, { ...onlyNoca, noca_computer: false, computer: true })
+  assert.deepEqual(disabled.allow, ['read', 'computer'])
+  assert.ok(disabled.deny.includes(name))
+  const config = { agents: { list: [{ id: 'alpha', tools: enabled }] }, tools: { profile: 'coding' } }
+  ensureAutomationRuntime(config)
+  if (host.supported) {
+    assert.deepEqual(config.plugins.load.paths, [nocaPluginPath()])
+    assert.ok(config.tools.alsoAllow.includes(name))
+    const copy = structuredClone(config)
+    ensureAutomationRuntime(config)
+    assert.deepEqual(config, copy)
+  }
+  for (const blocked of [{ plugins: { deny: [id] } }, { tools: { allow: ['read'] } }, { tools: { deny: ['computer'] } }]) {
+    assert.ok(automationBlocker(blocked, name))
+  }
+})
+
+test('OpenClaw tool factory filters other agents and wildcard or sandbox access', () => {
+  const config = { plugins: { entries: { [id]: { enabled: true } } }, agents: { entries: {
+    alpha: { tools: { alsoAllow: [name] } }, beta: { tools: { profile: 'full', allow: ['*'] } },
+  } } }
+  plugin.register({ config, registerTool(factory, options) {
+    assert.ok(options.optional)
+    assert.equal(factory(ctx).name, name)
+    assert.equal(factory({ ...ctx, agentId: 'beta' }), null)
+    assert.equal(factory({ ...ctx, sandboxed: true }), null)
+    assert.equal(factory({ ...ctx, readOnly: true }), null)
+    assert.equal(factory({ ...ctx, browser: { allowHostControl: false } }), null)
+    assert.equal(factory({}), null)
+  } })
+  for (const deny of ['*', name, 'computer', 'group:nodes']) assert.equal(granted({ ...config, tools: { deny: [deny] } }, 'alpha'), false)
+})
+
+test('NOCA schema survives hosted relay budgets with every input intact', () => {
+  const tools = ['read', name].map(name => ({ type: 'function', function: { name, parameters } }))
+  const result = compactOpenAiTools(tools, { maxTools: 1, maxToolTokens: 1024 })
+  const schema = result.tools.find(tool => tool.function.name === name).function.parameters
+  assert.deepEqual(Object.keys(schema.properties), Object.keys(parameters.properties))
+  assert.deepEqual(schema.properties.action.enum, parameters.properties.action.enum)
+})
+
+test('NOCA uses fixed routes, native coordinates and state-bound transactions', () => {
+  const act = params => planRequest({ action: 'act', state_id: 'obs', ...params }, 'call')
+  assert.throws(() => planRequest({ action: 'act', op: 'click' }), /Observe/)
+  assert.throws(() => act({ op: 'drag', x: 1, y: 2 }), /Supply/)
+  assert.throws(() => act({ options: '{"actions":[{"action":"browser_javascript"}]}' }), /supported/)
+  const [route, request] = act({ op: 'click', x: 23, y: 4, count: 2 })
+  assert.equal(route, '/actions')
+  assert.deepEqual(request.actions[0].target.point, { space: 'capture_px', x: 23, y: 4 })
+  assert.equal(request.state_id, 'obs')
+  assert.equal(request.idempotency_key, act({ op: 'click', x: 23, y: 4, count: 2 })[1].idempotency_key)
+  assert.deepEqual(act({ op: 'hotkey', key: 'ctrl+c' })[1].actions[0].keys, ['ctrl', 'c'])
+  assert.deepEqual(act({ op: 'set_text', ref: 'r', text: 'value' })[1].actions[0].target, { ref: 'r' })
+  assert.match(planRequest({ action: 'windows', query: 'a&pid=10' })[0], /query=a%26pid%3D10/)
+})
+
+test('NOCA session refuses interleaving, stops on revocation and never retries an uncertain action', async () => {
+  let allowed = true, calls = 0, stops = 0
+  const execute = createDesktop(async () => ({
+    stop: async () => { stops++ },
+    call: async route => { calls++; if (route === '/actions') throw new Error('timeout'); return { data: {} } },
+  }), async () => allowed)
+  await execute(ctx, 'a', { action: 'status' })
+  await assert.rejects(execute({ ...ctx, sessionKey: 'other' }, 'b', { action: 'status' }), /owns/)
+  await assert.rejects(execute(ctx, 'c', { action: 'act', state_id: 'obs', op: 'click', x: 1, y: 1 }), /Observe again/)
+  allowed = false
+  await assert.rejects(execute(ctx, 'd', { action: 'status' }), /unavailable/)
+  assert.equal(calls, 2)
+  assert.equal(stops, 1)
+})
+
+test('NOCA checks archive and image integrity, returns actual images and marks partial dispatch', async () => {
+  await assert.rejects(installNocaArchive(Buffer.from('invalid'), ''), /integrity/)
+  const bytes = Buffer.from('image')
+  const image = { disposition: 'artifact', artifact_id: 'foo', media_type: 'image/png', decoded_bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex') }
+  const result = () => toolResult(async route => { assert.equal(route, '/artifacts/foo'); return bytes }, 'screenshot', { data: { state: { image } } })
+  assert.equal((await result()).content[1].data, bytes.toString('base64'))
+  image.sha256 = 'damaged'
+  await assert.rejects(result(), /integrity/)
+  const action = { dispatched: true, execution: { status: 'dispatched' }, cleanup: { status: 'completed' } }
+  const failure = await toolResult(null, 'act', { data: { results: [action, { ...action, dispatched: false }] } })
+  assert.ok(failure.isError)
+})
+
+
+test('NOCA chooses a pinned native build and rejects unavailable desktops', () => {
+  const win = platformInfo('win32', 'x64', { LOCALAPPDATA: 'C:\\Local' })
+  assert.equal(win.installDir, 'C:\\Local\\Automnia\\NOCA\\0.0.2')
+  assert.match(win.release, /windows-v0\.0\.2\.zip$/)
+  const mac = platformInfo('darwin', 'arm64', {}, '/Users/a')
+  assert.equal(mac.installDir, '/Users/a/Library/Application Support/Automnia/NOCA/0.0.2')
+  assert.match(mac.hint, /Screen Recording and Accessibility/)
+  assert.match(platformInfo('darwin', 'arm64', {}, '/Users/a', '22.6.0').issue, /macOS 14/)
+  assert.equal(platformInfo('darwin', 'arm64', {}, '/Users/a', '23.0.0').issue, undefined)
+  const linux = platformInfo('linux', 'x64', { DISPLAY: ':1', XDG_DATA_HOME: '/data' }, '/home/a')
+  assert.equal(linux.installDir, '/data/automnia/noca/0.0.2')
+  assert.equal(linux.issue, undefined)
+  const arm = platformInfo('linux', 'arm64', { DISPLAY: ':1', XDG_DATA_HOME: 'relative' }, '/home/a')
+  assert.equal(arm.installDir, '/home/a/.local/share/automnia/noca/0.0.2')
+  assert.match(arm.release, /linux-arm64/)
+  for (const build of [win, mac, linux, arm]) {
+    assert.ok(build.supported)
+    assert.match(build.archiveHash, /^[0-9a-f]{64}$/)
+    assert.match(build.executableHash, /^[0-9a-f]{64}$/)
+    assert.equal(new URL(build.release).origin, 'https://github.com')
+  }
+  assert.match(platformInfo('linux', 'x64', { DISPLAY: ':0', XDG_SESSION_TYPE: 'wayland' }).issue, /Xorg/)
+  assert.match(platformInfo('linux', 'arm64', {}).issue, /X11 display/)
+  assert.equal(platformInfo('darwin', 'x64').supported, false)
+  assert.equal(platformInfo('linux', 'ia32').supported, false)
+})
+
+test('NOCA requires explicit agent grants in each supported policy shape and respects revocation', () => {
+  for (const policy of [{ allow: ['read'] }, { profile: 'minimal' }, { profile: 'coding' }, { profile: 'full' },
+    { allow: ['*'] }, { deny: ['*'] }, { alsoAllow: ['browser', 'computer'] }]) {
+    const tools = setAgentAutomation(policy, onlyNoca)
+    const a = { id: 'alpha', tools }
+    for (const agents of [{ list: [a] }, { entries: { alpha: a } }]) {
+      const config = { agents, plugins: { allow: [id], entries: { [id]: { enabled: true } } } }
+      assert.ok(granted(config, 'alpha'))
+      assert.equal(granted(config, 'beta'), false)
+      for (const deny of [id, 'group:plugins', 'group:nodes', name]) {
+        a.tools = { ...tools, deny: [deny] }
+        assert.equal(granted(config, 'alpha'), false)
+        assert.equal(Boolean(agentAutomation(a.tools).noca_computer), false)
+      }
+      a.tools = setAgentAutomation(tools, { ...onlyNoca, noca_computer: false })
+      assert.equal(granted(config, 'alpha'), false)
+      a.tools = tools
+    }
+  }
+})
+
+test('NOCA releases only the owning agent at turn end and recovers from a crashed controller', async () => {
+  let starts = 0, stops = 0, current
+  const other = { agentId: 'beta', sessionId: 'beta-session' }
+  const execute = createDesktop(async () => {
+    starts++
+    current = { call: async () => ({ data: { ready: true } }), stop: async () => { stops++ } }
+    return current
+  }, async () => true)
+  await execute(ctx, 'a', { action: 'status' })
+  await execute.release(other)
+  await assert.rejects(execute(other, 'b', { action: 'stop' }), /owns/)
+  await execute.release(ctx)
+  await execute(other, 'c', { action: 'status' })
+  current.closed = true
+  await execute(ctx, 'd', { action: 'status' })
+  await execute.release(ctx)
+  assert.equal(starts, 3)
+  assert.equal(stops, 3)
+})
+
+test('NOCA revocation cancels in-flight reads without returning desktop content', async () => {
+  let allowed = true, stopped = false
+  const execute = createDesktop(async () => ({
+    stop: async () => { stopped = true },
+    call: async (_route, _body, signal) => {
+      allowed = false
+      await delay(1000, undefined, { signal })
+      return { data: { private: true } }
+    },
+  }), async () => allowed, 10)
+  await assert.rejects(execute(ctx, 'a', { action: 'windows' }), { name: 'AbortError' })
+  assert.equal(stopped, true)
+})
+
+test('NOCA oversized observations preserve valid JSON, whole elements and usable state IDs', async () => {
+  const outline = Array.from({ length: 200 }, (_, i) => ({ ref: 'ref-' + i, name: { value: 'x'.repeat(500) } }))
+  outline[0].name.value = 'x'.repeat(30_000)
+  const reply = await toolResult(null, 'snapshot', { data: { state: { header: { state_id: 'retain-me' }, outline } } })
+  assert.ok(reply.content[0].text.length <= 24_000)
+  const { data, truncated } = JSON.parse(reply.content[0].text)
+  assert.equal(truncated, true)
+  assert.equal(data.state_id, 'retain-me')
+  assert.ok(data.nodes.length && data.nodes.length < outline.length)
+  assert.equal(data.nodes[0].name.length, 500)
+  assert.equal((await toolResult(null, 'act', { data: {} })).isError, true)
+})
+
+
+test('NOCA prevents keyboard dispatch from a semantic state and accepts a fresh screenshot for the shortcut', async () => {
+  let inputs = 0
+  const bytes = Buffer.from('test capture')
+  const image = { disposition: 'inline', base64: bytes.toString('base64'), media_type: 'image/png', decoded_bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex') }
+  const execute = createDesktop(async () => ({
+    stop: async () => {},
+    call: async (route, body) => {
+      if (route.startsWith('/accessibility/roots')) return { data: { roots: [{ focused: true, kind: 'dialog', title: 'Run' }] } }
+      if (route === '/accessibility/snapshot') return { data: { state: { header: { state_id: 'semantic' }, outline: [] } } }
+      if (route.startsWith('/screenshot/')) return { data: { state: { header: { state_id: 'visual' }, image } } }
+      inputs++
+      assert.equal(body.state_id, 'visual')
+      assert.equal(body.actions[0].key, 'Win')
+      return { data: { results: [{ dispatched: true, execution: { status: 'dispatched' }, cleanup: { status: 'completed' } }] } }
+    },
+  }), async () => true)
+  try {
+    await execute(ctx, 'observe', { action: 'snapshot' })
+    for (const [op, key] of [['key_press', 'Win'], ['hotkey', 'win+r']]) {
+      await assert.rejects(execute(ctx, op, { action: 'act', state_id: 'semantic', op, key }), /No input sent.*screenshot WITHOUT root_id/)
+    }
+    assert.equal(inputs, 0)
+    await execute(ctx, 'capture', { action: 'screenshot' })
+    const result = await execute(ctx, 'launch', { action: 'act', state_id: 'visual', op: 'key_press', key: 'Win' })
+    assert.equal(result.details.failed, false)
+    assert.equal(JSON.parse(result.content[0].text).data.focused_after_input[0].title, 'Run')
+    assert.equal(inputs, 1)
+  } finally { await execute.release(ctx) }
+})
+
+test('NOCA paths generate only bounded, state-scoped native drags', () => {
+  const draw = paths => planRequest({ action: 'act', op: 'drag', state_id: 'fresh', options: JSON.stringify({paths}) }, 'drawing')[1]
+  const request = draw([[[2, 5], [6, 9], [12, 4]], [[20, 9], [30, 2]]])
+  assert.equal(request.state_id, 'fresh')
+  assert.equal(request.actions.length, 3)
+  assert.deepEqual(request.actions[1].from, request.actions[0].to)
+  assert.deepEqual(request.actions[2].from.point, { space: 'capture_px', x: 20, y: 9 })
+  assert.throws(() => draw([Array(102).fill([1, 2])]), /100 line segments/)
+  assert.throws(() => draw([[[1, 2], ['x', 3]]]), /Supply/)
+})
+
+test('NOCA uninstall removes only known files in the selected version directory', async t => {
+  const installDir = await mkdtemp(path.join(tmpdir(), 'automnia-noca-test-'))
+  t.after(() => rm(installDir, { recursive: true, force: true }))
+  const build = { ...platformInfo('linux', 'x64'), installDir }
+  for (const name of [build.executable, 'NOTICE', 'LICENSE', 'THIRD-PARTY.txt', 'THIRD_PARTY_NOTICES.md', 'user-data.txt']) {
+    await writeFile(path.join(installDir, name), 'keep')
+  }
+  await removeNocaInstallation(build)
+  assert.deepEqual(await readdir(installDir), ['user-data.txt'])
+  assert.equal(await readFile(path.join(installDir, 'user-data.txt'), 'utf8'), 'keep')
+})
+
+
+test('NOCA exposes native dialogs for application launch without requiring special filters', async () => {
+  const [route] = planRequest({ action: 'windows', query: 'Run' })
+  assert.match(route, /^\/accessibility\/roots\?/)
+  assert.match(route, /include_transient=true/)
+  const reply = await toolResult(null, 'windows', { data: { roots: [
+    { kind: 'desktop' }, { kind: 'window', title: 'Other' }, { kind: 'dialog', title: 'Run', focused: true },
+  ] } })
+  assert.deepEqual(JSON.parse(reply.content[0].text).data.roots.map(r => r.title), ['Run', 'Other'])
+})
+
+test('NOCA splits long drawings at native limits and stops on lost focus, moved targets or partial dispatch', async () => {
+  const path = Array.from({length: 68}, (_, i) => [i, 200 - i])
+  const [, request, mode] = planRequest({ action: 'act', op: 'drag', state_id: 'original', options: JSON.stringify({paths:[path]}) }, 'draw')
+  assert.equal(mode, 'drawing')
+  const state = { header: { root_id: 'canvas', root_generation: 3, lane: 'visual' }, geometry: { image_width_px: 500, image_height_px: 400 } }
+  const target = observation(state)
+  let calls = []
+  let fault
+  const call = async (route, body) => {
+    if (route.startsWith('/accessibility/roots')) {
+      return { data: { roots: [{ root_id: 'canvas', root_generation: 3, kind: 'window', active: true,
+        focused: !(fault === 'focus' && calls.length), capabilities: ['visual_action'] }] } }
+    }
+    if (route.startsWith('/screenshot/')) {
+      const next = structuredClone(state)
+      next.header.state_id = 'fresh-' + calls.length
+      if (fault === 'move') next.geometry.image_width_px++
+      return { data: { state: next } }
+    }
+    assert.equal(route, '/actions')
+    calls.push(body)
+    return { data: { results: body.actions.map(() => ({ dispatched: fault !== 'refuse', execution: { status: 'dispatched' }, cleanup: { status: 'completed' } })) } }
+  }
+  const draw = () => drawPaths(call, request, target, async () => {})
+  const result = await draw()
+  assert.equal(result.data.results.length, 67)
+  assert.deepEqual(calls.map(b => b.actions.length), [20, 20, 20, 7])
+  assert.deepEqual(calls.map(b => b.state_id), ['original', 'fresh-1', 'fresh-2', 'fresh-3'])
+  assert.equal(new Set(calls.map(b => b.idempotency_key)).size, 4)
+  assert.deepEqual(calls.flatMap(b => b.actions), request.actions)
+  for (fault of ['focus', 'move', 'refuse']) {
+    calls = []
+    if (fault === 'refuse') assert.ok((await toolResult(null, 'act', await draw(), undefined, request)).isError)
+    else await assert.rejects(draw(), /Drawing stopped after 20/)
+    assert.equal(calls.length, 1)
+  }
+  calls = []
+  await assert.rejects(drawPaths(call, request, { ...target, width: 5 }, async () => {}), /No input sent/)
+  assert.equal(calls.length, 0)
+})

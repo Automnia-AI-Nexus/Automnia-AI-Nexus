@@ -1,0 +1,272 @@
+import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const string = { type: 'string' }
+const integer = { type: 'integer' }
+const operations = ['click', 'move_pointer', 'drag', 'scroll', 'scroll_delta', 'mouse_down', 'mouse_up',
+  'type_text', 'key_press', 'hotkey', 'hold_key', 'press', 'focus', 'set_text', 'set_value', 'increment',
+  'decrement', 'select', 'expand', 'collapse', 'invoke']
+
+// Keep the entire surface within the hosted model relay's enum and field limits.
+export const parameters = {
+  type: 'object', additionalProperties: false, required: ['action'],
+  properties: {
+    action: { ...string, enum: ['windows', 'screenshot', 'snapshot', 'act', 'search', 'inspect', 'expand', 'read_text', 'roots', 'screen', 'status', 'stop'] },
+    state_id: { ...string, description: 'Keyboard, typing and pixel actions require a screenshot state_id. Only element refs and accessibility reads use a snapshot state_id.' },
+    op: { ...string, description: 'For act: ' + operations.join(', ') },
+    root_id: { ...string, description: 'Omit for a desktop screenshot. For a window, screenshot needs visual_observe and snapshot needs semantic_observe.' },
+    ref: { ...string, description: 'Element from this semantic snapshot.' },
+    x: integer, y: integer, text: string, key: { ...string, description: 'Key name or chord, e.g. ctrl+c.' },
+    query: string, button: { ...string, enum: ['left', 'right', 'middle'] }, count: integer,
+    direction: { ...string, enum: ['up', 'down', 'left', 'right'] }, amount: integer, display_id: string,
+    options: { ...string, description: 'JSON string. Drag {"x2":300,"y2":150} or draw lines with op drag {"paths":[[[10,20],[50,60],[90,20]]]} up to 100 segments on a focused window screenshot. Also hold_key {"duration_ms":500}, snapshot {"view":"tree"}, paging {"cursor":"..."}, native batch {"actions":[...]}.' },
+  },
+}
+
+function point(x, y) {
+  if (!Number.isInteger(x) || !Number.isInteger(y)) throw new Error('Supply x and y from the current screenshot.')
+  return { point: { space: 'capture_px', x, y } }
+}
+
+function transaction(p, extra, callId) {
+  const { op, ref, key, text, x, y, button, count, direction, amount } = p
+  const { x2, y2, actions: batch, paths, ...fields } = extra
+  let actions = batch
+  if (paths !== undefined) {
+    if (op !== 'drag' || batch || !Array.isArray(paths) || !paths.length || paths.length > 100) {
+      throw new Error('Use op drag with paths containing at most 100 line segments.')
+    }
+    actions = []
+    for (const stroke of paths) {
+      if (!Array.isArray(stroke) || stroke.length < 2 || stroke.length - 1 + actions.length > 100) {
+        throw new Error('Each path needs at least two points. Use at most 100 line segments per observation.')
+      }
+      const points = stroke.map(pair => {
+        if (!Array.isArray(pair) || pair.length !== 2 || pair.some(v => !Number.isSafeInteger(v) || v < 0)) throw new Error('Supply each point as [x,y] in screenshot pixels.')
+        return point(pair[0], pair[1])
+      })
+      for (let i = 1; i < points.length; i++) {
+        actions.push({ action: 'drag', from: points[i - 1], to: points[i], button,
+          duration_ms: fields.duration_ms ?? 150, steps: fields.steps ?? 12 })
+      }
+    }
+  }
+  if (!actions) {
+    const action = { ...fields, action: op }
+    const semantic = ref ? { ref } : undefined
+    switch (op) {
+      case 'click': Object.assign(action, { target: semantic || point(x, y), button, count }); break
+      case 'drag': Object.assign(action, { from: point(x, y), to: point(x2, y2), button }); break
+      case 'mouse_down': Object.assign(action, { target: point(x, y), button }); break
+      case 'mouse_up': action.button = button; break
+      case 'scroll': Object.assign(action, { target: semantic || point(x, y), direction, amount: amount ?? 3 }); break
+      case 'scroll_delta': case 'move_pointer': action.target = point(x, y); break
+      case 'type_text':
+        if (semantic) throw new Error('Use set_text with an editable snapshot ref, or type_text without ref using a focused screenshot.')
+        Object.assign(action, { target: { focused: true }, text }); break
+      case 'key_press': case 'hold_key': Object.assign(action, { target: { focused: true }, key }); break
+      case 'hotkey': Object.assign(action, { target: { focused: true }, keys: key?.split('+') || fields.keys }); break
+      default:
+        if (!semantic) throw new Error('Supply a semantic ref and an advertised operation.')
+        action.target = semantic
+        if (op === 'set_text') action.text = text
+        if (op === 'set_value') action.value = fields.value ?? text
+        if (op === 'increment' || op === 'decrement') action.amount = amount
+    }
+    actions = [action]
+  }
+  if (!Array.isArray(actions) || !actions.length || actions.length > (paths ? 100 : 20) || actions.some(a => !operations.includes(a?.action))) {
+    throw new Error('Choose 1–20 supported NOCA desktop actions.')
+  }
+  const request = { state_id: p.state_id, idempotency_key: createHash('sha256').update(callId).digest('hex'), actions }
+  return paths ? ['/actions', request, 'drawing'] : ['/actions', request]
+}
+
+const incomplete = r => !r.dispatched || r.execution?.status !== 'dispatched'
+  || !['not_needed', 'completed'].includes(r.cleanup?.status)
+
+export function observation(state) {
+  const { header, geometry } = state
+  return {
+    lane: header.lane, root: header.root_id, generation: header.root_generation,
+    geometry: JSON.stringify(geometry), width: geometry?.image_width_px, height: geometry?.image_height_px,
+  }
+}
+
+// Each native transaction has a 20-action ceiling. Never replay input or
+// redirect a stroke to a different window after a move, close or focus change.
+export async function drawPaths(call, body, target, check, signal) {
+  if (target?.lane !== 'visual' || !target.root || !target.width || !target.height) {
+    throw new Error('No input sent. Take a fresh screenshot of the focused drawing window using its visual root_id.')
+  }
+  for (const { from, to } of body.actions) {
+    if ([from, to].some(p => p.point.x >= target.width || p.point.y >= target.height)) {
+      throw new Error('No input sent. Keep all points inside the window screenshot in capture pixels.')
+    }
+  }
+  const results = []
+  let state_id = body.state_id
+  let response
+  for (let start = 0; start < body.actions.length; start += 20) {
+    await check()
+    const roots = (await call('/accessibility/roots?include_transient=true&limit=100', undefined, signal)).data.roots
+    if (!roots.some(r => r.root_id === target.root && r.root_generation === target.generation
+      && r.kind === 'window' && r.active && r.focused && r.capabilities.includes('visual_action'))) {
+      throw new Error('Drawing stopped after ' + results.length + ' segments. The original window is no longer focused. Reobserve before continuing.')
+    }
+    if (start) {
+      const route = planRequest({ action: 'screenshot', root_id: target.root })[0]
+      const state = (await call(route, undefined, signal)).data.state
+      const next = observation(state)
+      if (next.root !== target.root || next.generation !== target.generation || next.geometry !== target.geometry) {
+        throw new Error('Drawing stopped after ' + results.length + ' segments because the window changed. Take a new screenshot.')
+      }
+      state_id = state.header.state_id
+    }
+    await check()
+    const actions = body.actions.slice(start, start + 20)
+    const idempotency_key = createHash('sha256').update(body.idempotency_key + ':' + start).digest('hex')
+    response = await call('/actions', { state_id, idempotency_key, actions }, signal)
+    const batch = response.data.results || []
+    results.push(...batch)
+    if (batch.length !== actions.length || batch.some(incomplete)) break
+  }
+  return { ...response, data: { ...response.data, results } }
+}
+
+export function validateObservation(state, body) {
+  if (!state) return
+  for (const item of body.actions) {
+    const keyboard = ['type_text', 'key_press', 'hotkey', 'hold_key'].includes(item.action)
+    const semantic = !keyboard && item.target?.ref
+    if (state === 'semantic' && !semantic) {
+      throw new Error('No input sent. A snapshot only targets element refs. Call screenshot WITHOUT root_id for the desktop, verify focus, then use its new visual state_id for ' + item.action + '.')
+    }
+    if (state === 'visual' && semantic) {
+      throw new Error('No input sent. Use snapshot on a semantic_observe root, then use that snapshot’s state_id and ref.')
+    }
+  }
+}
+
+export function planRequest(p, callId) {
+  const { action, root_id, display_id, state_id, ref, query } = p
+  const extra = p.options ? JSON.parse(p.options) : {}
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) throw new Error('options must encode a JSON object.')
+  const params = obj => new URLSearchParams(Object.entries(obj).filter(([, value]) => value != null)).toString()
+  switch (action) {
+    case 'status': return ['/health/ready']
+    case 'screen': return ['/screenshot/screen']
+    case 'windows': case 'roots':
+      // The vendor's /windows endpoint forces kind=window and drops native
+      // dialogs even with include_transient. Filter the broader roots list below.
+      return ['/accessibility/roots?' + params({ limit: 40, include_transient: true, ...extra, query })]
+    case 'screenshot':
+      return ['/screenshot/?' + params({ media_type: 'image/jpeg', ...extra, root_id, display_id })]
+    case 'snapshot':
+      return ['/accessibility/snapshot', {
+        max_nodes: 200, ...extra, retain: true,
+        scope: root_id ? { type: 'root', root_id } : extra.scope || { type: 'active_window' },
+      }]
+  }
+  if (!state_id) throw new Error('Observe the target first. Supply its current state_id.')
+  switch (action) {
+    case 'search': return ['/accessibility/search', { ...extra, state_id, query }]
+    case 'expand': return ['/accessibility/expand', { ...extra, state_id, ref }]
+    case 'inspect': return ['/accessibility/inspect', { fields: ['name', 'role', 'value', 'text', 'actions', 'states'], ...extra, state_id, ref }]
+    case 'read_text': return ['/accessibility/read-text', { ...extra, state_id, ref }]
+    case 'act': return transaction(p, extra, callId)
+    default: throw new Error('Unknown NOCA action.')
+  }
+}
+
+function message(payload) {
+  const limit = 24_000
+  const text = JSON.stringify(payload)
+  if (text.length <= limit) return { type: 'text', text }
+  // Preserve state IDs and complete references. Never cut JSON in the middle
+  // of a node, or silently present part of an element value as its full value.
+  const result = { data: {}, truncated: true, guidance: 'Narrow the query, page the results or use search and read_text.' }
+  let remaining = limit - JSON.stringify(result).length - 8
+  const fields = Object.entries(payload.data)
+  for (const [key, value] of fields) {
+    if (value === undefined || Array.isArray(value)) continue
+    const cost = JSON.stringify({ [key]: value }).length
+    if (cost > remaining) continue
+    result.data[key] = value
+    remaining -= cost
+  }
+  for (const [key, value] of fields) {
+    if (!Array.isArray(value)) continue
+    remaining -= JSON.stringify({ [key]: [] }).length
+    if (remaining <= 0) break
+    result.data[key] = []
+    for (const item of value) {
+      const cost = JSON.stringify(item).length + 1
+      if (cost > remaining) continue
+      result.data[key].push(item)
+      remaining -= cost
+    }
+  }
+  return { type: 'text', text: JSON.stringify(result) }
+}
+
+const windowKinds = new Set(['window', 'dialog', 'sheet', 'popover', 'menu'])
+
+function focusedFirst(roots) {
+  return roots.slice().sort((a, b) => Number(!!b.focused) - Number(!!a.focused))
+}
+
+async function observeFocus(call, signal) {
+  // Window activation is asynchronous. An observation is safe to repeat, a
+  // keyboard action is not. A failed probe must not mark the input as failed.
+  try {
+    await delay(450, undefined, { signal })
+    const { data } = await call('/accessibility/roots?include_transient=true&limit=40', undefined, signal, 2500)
+    return data.roots.filter(root => root.focused && windowKinds.has(root.kind)).slice(0, 4)
+  } catch {
+    signal?.throwIfAborted()
+    return []
+  }
+}
+
+export async function toolResult(call, operation, response, signal, request) {
+  const { data, warnings } = response
+  const state = data.state
+  let result = data
+  const content = []
+  let failed = operation === 'status' && data.ready === false
+  if ((operation === 'windows' || operation === 'roots') && data.roots) {
+    const roots = operation === 'windows' ? data.roots.filter(root => windowKinds.has(root.kind)) : data.roots
+    result = { ...data, roots: focusedFirst(roots) }
+  } else if (operation === 'screenshot') {
+    const { image, geometry, cursor, header } = state
+    const bytes = image.disposition === 'inline' ? Buffer.from(image.base64, 'base64')
+      : await call('/artifacts/' + encodeURIComponent(image.artifact_id), undefined, signal)
+    if (!['image/jpeg', 'image/png'].includes(image.media_type) || bytes.length !== image.decoded_bytes
+        || createHash('sha256').update(bytes).digest('hex') !== image.sha256) throw new Error('NOCA image integrity check failed.')
+    content.push({ type: 'image', data: bytes.toString('base64'), mimeType: image.media_type })
+    result = { ...header, geometry, cursor, coordinates: 'Use capture pixels at image_width_px × image_height_px. Use this state_id for keyboard and pixel input.' }
+  } else if (operation === 'snapshot') {
+    result = { ...state.header, input: 'Only use this state_id with semantic refs. For keyboard shortcuts or pixels call screenshot without root_id first.', counts: state.counts, truncation: state.truncation,
+      nodes: state.outline.map(node => ({
+        ref: node.ref, parent: node.parent_ref, role: node.role, name: node.name?.value, actions: node.actions,
+        states: node.states, value: node.value?.value, text: node.text?.value,
+      })) }
+  } else if (operation === 'act') {
+    failed = !data.results?.length || data.results.some(incomplete)
+      || (!!request && request.actions.length !== data.results.length)
+    result = {
+      outcome: failed ? 'Incomplete. Inspect the target before any retry.' : 'Dispatched. Observe again to verify the result.',
+      successor_state_id: data.final_successor_state_id,
+      stopped_after: data.stopped_after, stop_reason: data.stop_reason,
+      dispatched_count: data.results?.filter(r => !incomplete(r)).length || 0,
+      results: (data.results || []).map(r => ({ action: r.action, dispatched: r.dispatched, execution: r.execution?.status, cleanup: r.cleanup?.status, error: r.error })),
+    }
+    if (!failed && request?.actions?.some(a => ['hotkey', 'key_press'].includes(a.action))) {
+      result.focused_after_input = await observeFocus(call, signal)
+      result.next = 'Check focused_after_input for a new window or dialog. Verify it via a fresh screenshot of its visual root or snapshot of its semantic root before acting. If focus is unclear, check roots again.'
+    }
+  }
+  content.unshift(message({ data: result, warnings }))
+  return { content, details: { action: operation, failed }, ...(failed ? { isError: true } : {}) }
+}

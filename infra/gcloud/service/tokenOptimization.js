@@ -453,7 +453,7 @@ export function compactOpenAiTools(tools, overrides = {}) {
     'automations', 'cron', 'session_status', 'sessions_list',
     'sessions_history', 'sessions_send', 'sessions_spawn', 'subagents',
     'agents_list', 'memory_search', 'memory_get', 'message',
-    'ask_user', 'computer', 'terminal', 'gateway', 'openclaw',
+    'ask_user', 'computer', 'noca_computer', 'terminal', 'gateway', 'openclaw',
     'nodes', 'mobile_ui', 'portal', 'secrets', 'skill_workshop',
     'conversations_send', 'conversations_turn', 'conversations_list',
     'sessions', 'sessions_search', 'sessions_yield', 'agents_wait',

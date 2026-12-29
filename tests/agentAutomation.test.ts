@@ -71,6 +71,7 @@ test('Permissions API persists independent switches, reloads the editor, and res
   const app = express()
   app.use(express.json())
   registerAgentConfigRoutes(app, {
+    readOpenclawConfig: async () => structuredClone(runtime),
     getAgentById: async () => {
       const config = structuredClone(runtime)
       return { config, target: config.agents?.list?.[0] }
@@ -107,4 +108,32 @@ test('Permissions API persists independent switches, reloads the editor, and res
     assert.ok(local.tools.allow.includes('read'))
   }
   assert.equal(resets, 3)
+  const setup = url.replace(/config$/, 'noca')
+  const status = await fetch(setup).then(response => response.json())
+  const settings = new URL('/api/settings/noca', url)
+  const shared = await fetch(settings).then(response => response.json())
+  assert.equal(shared.data.grants, 0)
+  assert.equal(shared.data.installed, status.data.installed)
+  const postSettings = (action: string) => fetch(settings, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
+  assert.equal((await postSettings('execute')).status, 400)
+  assert.equal(typeof status.data.installed, 'boolean')
+  assert.equal(typeof status.data.supported, 'boolean')
+  assert.equal(status.data.version, '0.0.2')
+  assert.equal((await fetch(setup, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"start"}' })).status, 400)
+  assert.equal((await save({ ...both, noca_computer: true })).status, 400)
+  const noca = { ...neither, noca_computer: true }
+  runtime.plugins = { deny: ['automnia-noca'] }
+  assert.equal((await save(noca)).status, 409)
+  runtime.plugins = {}
+  if (!status.data.installed || status.data.issue) {
+    assert.equal((await save(noca)).status, 409)
+    assert.equal(resets, 3)
+  } else {
+    assert.equal((await save(noca)).status, 200)
+    assert.equal((await fetch(url).then(response => response.json())).data.config.automation.noca_computer, true)
+    assert.equal((await save(neither)).status, 200)
+    assert.ok(local.tools.allow.includes('noca_computer'), 'legacy editors must preserve an existing grant')
+    assert.equal((await save({ ...neither, noca_computer: false })).status, 200)
+    assert.ok(!local.tools.allow.includes('noca_computer'))
+  }
 })
