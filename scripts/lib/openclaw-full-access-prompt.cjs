@@ -31,13 +31,13 @@ function automniaTurnPermissions(attempt, surface) {
   }
   if (web) {
     lines.push('Managed browser profiles are separate from personal windows. A window title alone proves neither visibility nor page access. Inspect the page after navigation. Do not loop on unchanged errors, bypass access controls, or repeat an uncertain submission. Pause for credentials or human verification.')
-    if (names.has('noca_browser')) lines.push('Use noca_browser open with url and browser="edge", "chrome" or "chromium" for that visible browser even when closed, or "visible" for an unspecified visible browser. Omit browser to continue the session. Use fresh indices. Switching closes the previous managed session. Stop closes the window, so leave it running for handoff and explain the 90s idle timeout.')
+    if (names.has('noca_browser')) lines.push('Use noca_browser open with url and browser="edge", "chrome" or "chromium" for that visible browser even when closed, or "visible" for any visible Chromium browser. Prefer visible for interactive sign-in or checkout. Switching modes or stop closes the window. Leave it open for follow-ups and human checks (30 minutes idle). Resume with state, verify the check cleared and inspect prior changes before continuing. Use fresh indices.')
     else lines.push('The browser tool uses a fixed managed profile and cannot select a named application.')
   }
   if (desktop) {
     lines.push('For desktop requests locate the exact window, restore or focus it, and verify focus before input. If closed, launch the requested app via OS app search, wait for its window and inspect it. If capture fails, refresh windows and inspect the full desktop. Avoid blind Alt+Tab.')
     lines.push(web
-      ? 'Prefer browser tools for web work. For an explicitly requested desktop session or browser they cannot target, use desktop controls within granted permissions. Respect profile isolation and network restrictions. Never use desktop input to bypass a tool denial or shell policy.'
+      ? 'Prefer browser tools for web work. For Firefox or a requested desktop session they cannot target, use desktop controls within granted permissions. Reacquire the same window after pauses. Keep it open unless asked to close it. Respect profile isolation and network restrictions. Never use desktop input to bypass a tool denial or shell policy.'
       : 'Do not substitute desktop input for missing browser or shell access. Explain the required permission.')
   }
   if (names.has('noca_terminal')) lines.push('Use noca_terminal for shell commands. Reserve exec for interactive processes and approval workflows.')

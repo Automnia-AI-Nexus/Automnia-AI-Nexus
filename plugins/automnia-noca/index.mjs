@@ -134,8 +134,13 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
           await check()
           return result
         } catch (error) {
-          if (current.uncertain || !current.ready || active.aborted || current.controller.closed) await stop(current)
-          if (current.uncertain) throw new Error(error.message + ' The operation may have run. Verify before retrying.')
+          if (service.id === 'browser' && current.uncertain) {
+            current.last = undefined
+            current.needsState = true
+          }
+          if ((current.uncertain && service.id !== 'browser') || !current.ready || active.aborted || current.controller.closed) await stop(current)
+          if (current.uncertain) throw new Error(error.message + ' The operation may have run. Verify before retrying.' +
+            (current.needsState ? ' Use state to inspect the existing browser first.' : ''))
           throw error
         }
       }
@@ -172,7 +177,8 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
         if (current && current === session) {
           if (signal.aborted || current.ended || current.controller.closed) await stop(current)
           else {
-            current.idle = setTimeout(() => { void stop(current)?.catch(() => {}) }, 90_000)
+            const idleMs = service?.id === 'browser' ? 30 * 60_000 : 90_000
+            current.idle = setTimeout(() => { void stop(current)?.catch(() => {}) }, idleMs)
             current.idle.unref()
           }
         }

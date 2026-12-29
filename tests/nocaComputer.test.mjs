@@ -416,6 +416,56 @@ test('browser validates URLs and fresh single-use indices and returns optional i
   await run.release(ctx)
 })
 
+test('browser survives a handoff longer than 90 seconds and resets idle time on resume', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let stops = 0
+  const run = createDesktop(async () => ({ call: async route => route === '/session/initiate'
+    ? { session_id: 'active' } : { result: { url: 'https://example.org/', interactive_elements: '' } },
+  stop() { stops++ } }), async () => true, 3000, browser)
+  await run(ctx, 'open', { action: 'open', browser: 'edge', url: 'https://example.org/' })
+  t.mock.timers.tick(120_000)
+  await run(ctx, 'resume', { action: 'state' })
+  t.mock.timers.tick(29 * 60_000)
+  await Promise.resolve()
+  assert.equal(stops, 0)
+  t.mock.timers.tick(60_000)
+  await Promise.resolve()
+  assert.equal(stops, 1)
+})
+
+test('browser keeps the session through a failed observation and requires fresh state before more input', async () => {
+  let clicks = 0, stops = 0, fail = false
+  const run = createDesktop(async () => ({ call: async route => {
+    if (route === '/session/initiate') return { session_id: 'store' }
+    if (route === '/interaction/click_element') { clicks++; fail = true; return { result: 'OK' } }
+    if (fail) { fail = false; throw new Error('State timeout') }
+    return { result: { url: 'https://example.org/', interactive_elements: '[1]<button>Add' } }
+  }, stop() { stops++ } }), async () => true, 3000, browser)
+  const first = await run(ctx, 'open', { action: 'open', browser: 'edge', url: 'https://example.org/' })
+  const click = { action: 'click', state_id: first.details.state_id, index: 1 }
+  await assert.rejects(run(ctx, 'add', click), /may have run/)
+  await assert.rejects(run(ctx, 'retry', click), /Get state/)
+  await run(ctx, 'inspect', { action: 'state' })
+  assert.equal(clicks, 1)
+  assert.equal(stops, 0)
+  await run.release(ctx)
+  assert.equal(stops, 1)
+})
+
+test('browser does not send input when the selected target changes to an ad frame', async () => {
+  let reads = 0
+  const run = createDesktop(async () => ({ call: async route => {
+    if (route === '/session/initiate') return { session_id: 'store' }
+    if (route === '/navigation/go_to_url') return { result: 'OK' }
+    assert.equal(route, '/state/get_current_state')
+    return { result: { url: 'https://example.org/', tabs: [{ target_id: 'ABCD' }],
+      current_target_id: reads++ ? 'frame' : 'pageABCD', interactive_elements: '[2]<input>' } }
+  }, stop() {} }), async () => true, 3000, browser)
+  const first = await run(ctx, 'open', { action: 'open', browser: 'chrome', url: 'https://example.org/' })
+  await assert.rejects(run(ctx, 'type', { action: 'type', state_id: first.details.state_id, index: 2, text: 'rice' }), /No input sent/)
+  await run.release(ctx)
+})
+
 test('terminal reports failed commands over HTTP 200, limits output and never retries unknown outcomes', async () => {
   let calls = 0, stops = 0
   const run = createDesktop(async () => ({ call: async () => {
