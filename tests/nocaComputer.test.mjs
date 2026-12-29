@@ -559,3 +559,17 @@ test('hosted relay preserves all browser and terminal actions including stop', (
     assert.deepEqual(Object.keys(schema.properties), Object.keys(parameters.properties))
   }
 })
+
+test('Swift keeps actionable field help even under the short trial tool budget', () => {
+  const browser = definitions.find(tool => tool.name === 'noca_browser')
+  const tools = [browser, { name: 'noca_computer', parameters }].map(({ name, description, parameters }) =>
+    ({ type: 'function', function: { name, description, parameters } }))
+  const { tools: compact } = compactOpenAiTools(tools, { maxToolTokens: 1600, maxToolDescriptionChars: 80 })
+  const [web, desktop] = compact.map(t => t.function.parameters.properties)
+  assert.match(compact[0].function.description, /state_id and index/)
+  assert.match(web.option_index.description, /options first/)
+  assert.match(web.target_id.description, /tabs/)
+  assert.match(desktop.op.description, /hotkey.*set_text.*invoke/)
+  assert.match(desktop.options.description, /interactive_only/)
+  assert.match(desktop.state_id.description, /screenshot.*snapshot/)
+})

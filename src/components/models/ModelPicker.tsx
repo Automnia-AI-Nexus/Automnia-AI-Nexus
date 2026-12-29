@@ -62,23 +62,25 @@ const modelProviderKey = (model: ModelPickerModel) =>
 const isAutomniaProviderKey = (provider: string) => provider.trim().toLowerCase() === 'automnia-cloud'
 
 export function ProviderLogo({ provider, label, size = 'sm' }: { provider: string; label: string; size?: 'sm' | 'md' }) {
-  const [failedSrc, setFailedSrc] = useState('')
+  const [loadedSrc, setLoadedSrc] = useState('')
   const logoKey = providerLogoKey(provider)
   const src = providerLogoSrc(provider)
   const sizeClass = size === 'md' ? 'h-7 w-7 rounded-lg' : 'h-6 w-6 rounded-md'
 
   return (
     <span aria-hidden="true" data-provider-logo={logoKey || 'fallback'} className={`relative grid shrink-0 place-items-center border border-cyan-200/15 bg-cyan-300/[0.07] shadow-[inset_0_0_0_1px_rgba(255,255,255,.025)] ${sizeClass}`}>
-      {src && failedSrc !== src ? (
+      {(!src || loadedSrc !== src) && (
+        <span className="text-xs font-black text-cyan-200">{providerInitial(label)}</span>
+      )}
+      {src && (
         <img
           src={src}
           alt=""
-          className={`h-full w-full object-contain p-1 ${logoKey === 'automnia-cloud' ? 'drop-shadow-[0_0_5px_rgba(103,232,249,.5)]' : 'mix-blend-screen [filter:invert(1)_grayscale(1)_brightness(1.5)]'}`}
+          className={`absolute inset-0 h-full w-full object-contain p-1 ${loadedSrc === src ? "" : "invisible"} ${logoKey === 'automnia-cloud' ? 'drop-shadow-[0_0_5px_rgba(103,232,249,.5)]' : 'mix-blend-screen [filter:invert(1)_grayscale(1)_brightness(1.5)]'}`}
           draggable={false}
-          onError={() => setFailedSrc(src)}
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setLoadedSrc('')}
         />
-      ) : (
-        <span className="text-xs font-black text-cyan-200">{providerInitial(label)}</span>
       )}
     </span>
   )

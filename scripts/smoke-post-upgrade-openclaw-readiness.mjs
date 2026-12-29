@@ -10,7 +10,7 @@ import {
   verifyLocalRuntimeBundles,
 } from './post-upgrade-openclaw-readiness.mjs'
 
-assert.equal(OPENCLAW_VERSION, '2026.12.17')
+assert.equal(OPENCLAW_VERSION, '2026.12.23')
 assert.equal(CODEX_PLUGIN_VERSION, '2026.12.17')
 assert.equal(CODEX_HARNESS_VERSION, '0.179.0')
 

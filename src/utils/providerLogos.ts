@@ -1,4 +1,6 @@
-const PROVIDER_LOGO_ASSETS: Record<string, string> = {
+declare const __PROVIDER_ICONS__: Record<string, string>
+
+export const PROVIDER_LOGO_ASSETS: Record<string, string> = {
   'automnia-cloud': '/brand/automnia-ai-nexus-emblem-v2.png',
   openai: '/icons/providers/openai.png',
   anthropic: '/icons/providers/anthropic.png',
@@ -49,5 +51,6 @@ export function providerLogoKey(providerOrGroupKey: string): string {
 
 export function providerLogoSrc(providerOrGroupKey: string): string {
   const key = providerLogoKey(providerOrGroupKey)
-  return key ? PROVIDER_LOGO_ASSETS[key] : ''
+  const path = key ? PROVIDER_LOGO_ASSETS[key] : ''
+  return typeof __PROVIDER_ICONS__ === 'undefined' ? path : __PROVIDER_ICONS__[path] ?? path
 }

@@ -96,7 +96,7 @@ assert(
   'OpenClaw optimization scorecard should cite the current adoption guide',
 )
 assert(
-  openClawScorecard.source.targetOpenClawVersion === '2026.12.17',
+  openClawScorecard.source.targetOpenClawVersion === '2026.12.23',
   'OpenClaw optimization scorecard should target the documented stable OpenClaw version',
 )
 assert(openClawScorecard.categories.length >= 10, 'OpenClaw optimization scorecard should cover the major guide themes')

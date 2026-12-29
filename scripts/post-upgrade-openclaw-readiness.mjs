@@ -6,8 +6,8 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const OPENCLAW_VERSION = '2026.12.17'
-export const OPENCLAW_INTEGRITY = 'sha512-UnEfFQuaYms7DV8h7JqOp11KeHwE+UB/4SQ9OhVjkpTs9ENOcRTYL5CMfA9urCJ8zCv7ymj174O63U52RzyXJg=='
+export const OPENCLAW_VERSION = '2026.12.23'
+export const OPENCLAW_INTEGRITY = 'sha512-pe7nYzwt6gX6HQkdnpGkoNvZHdKCOkT8RFunWt+8f1MReLhNHRLS9pnDCDddYovMa8p2Hbl/WqSrpLoZb9uARA=='
 export const CODEX_PLUGIN_VERSION = '2026.12.17'
 export const CODEX_PLUGIN_INTEGRITY = 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg=='
 export const CODEX_HARNESS_VERSION = '0.179.0'
@@ -66,7 +66,7 @@ export function verifyLocalRuntimeBundles(root = ROOT) {
   }
 
   check('OpenClaw vendor', () => {
-    const vendorRoot = path.join(root, 'vendor', 'openclaw')
+    const vendorRoot = path.resolve(process.env.AUTOMNIA_OPENCLAW_VENDOR_ROOT || path.join(root, 'vendor', 'openclaw'))
     const packageJson = readJson(path.join(vendorRoot, 'package.json'))
     const shrinkwrapPath = path.join(vendorRoot, 'npm-shrinkwrap.json')
     const shrinkwrap = readJson(shrinkwrapPath)

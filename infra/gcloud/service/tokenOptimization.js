@@ -465,13 +465,19 @@ export function compactOpenAiTools(tools, overrides = {}) {
     if (!name) return [];
     const nextFunction = { name };
     if (typeof tool.function.description === 'string' && tool.function.description.trim()) {
-      nextFunction.description = shortenText(tool.function.description, limits.maxToolDescriptionChars).value;
+      // The generic middle truncation marker costs most of a short tool
+      // budget. NOCA puts a complete usage example in the opening sentence.
+      nextFunction.description = name === 'noca_browser' || name === 'noca_computer'
+        ? tool.function.description.slice(0, limits.maxToolDescriptionChars).trimEnd()
+        : shortenText(tool.function.description, limits.maxToolDescriptionChars).value;
     }
     if (tool.function.parameters && typeof tool.function.parameters === 'object' && !Array.isArray(tool.function.parameters)) {
       // The browser has more than twelve actions, including stop. Truncating
       // its enum makes session cleanup unreachable for strict tool callers.
-      const schemaLimits = name === 'noca_browser' && !overrides.maxSchemaEnumValues
-        ? { ...limits, maxSchemaEnumValues: 24 } : limits;
+      const schemaLimits = { ...limits };
+      if (name === 'noca_browser' && !overrides.maxSchemaEnumValues) schemaLimits.maxSchemaEnumValues = 24;
+      // Preserve the desktop op list and JSON options for strict Swift callers.
+      if (name === 'noca_computer' && !overrides.maxSchemaDescriptionChars) schemaLimits.maxSchemaDescriptionChars = 384;
       const parameters = compactJsonSchema(tool.function.parameters, 0, schemaLimits);
       if (parameters && Object.keys(parameters).length) nextFunction.parameters = parameters;
     }
