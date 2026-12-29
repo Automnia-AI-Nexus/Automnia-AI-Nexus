@@ -8,6 +8,7 @@ import { buildAgentAttachmentMessage } from '../../utils/agentAttachmentMessage'
 import { CURSOR_AGENT_SETTINGS_EVENT, publishCursorAgentStatus, readCursorAgentSettings } from './cursorAgentSettings'
 import { readUiSettings, UI_SETTINGS_APPLIED_EVENT } from './uiSettings'
 
+import { CommandBarRuntime } from './CommandBarRuntime'
 import { CursorLive } from '../nuance/cursorLive'
 import { useLiveProfile } from '../nuance/profile'
 import { agentPortraitSrc } from '../../utils/portrait'
@@ -57,6 +58,9 @@ async function uploadQuickAttachment(uploadFile: File, signal: AbortSignal): Pro
 }
 
 export function CursorAgentRuntime() {
+  return <><CommandBarRuntime /><CursorRuntime /></>
+}
+function CursorRuntime() {
   const agents = useNexusStore((state) => state.agents)
   const sendPromptToAgent = useNexusStore((state) => state.sendPromptToAgent)
   const [settings, setSettings] = useState(readCursorAgentSettings)

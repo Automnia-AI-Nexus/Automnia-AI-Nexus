@@ -59,16 +59,16 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
 
   const desktopGrants = async () => {
     const config = await options.readOpenclawConfig()
-    return (config.agents?.list || []).filter(agent => agentAutomation(agent.tools).noca_computer).length
+    return (config.agents?.list || []).filter(agent => agentAutomation(agent.tools).noca_computer).map(agent => agent.id)
   }
   app.get('/api/settings/noca', async (_req, res) => {
-    const status = await nocaSetup('status')
-    return apiSuccess(res, { ...status, grants: await desktopGrants() })
+    const [status, agentIds] = await Promise.all([nocaSetup('status'), desktopGrants()])
+    return apiSuccess(res, { ...status, grants: agentIds.length, agentIds })
   })
   app.post('/api/settings/noca', async (req, res) => {
     const action = z.enum(['install', 'test', 'uninstall']).safeParse(req.body?.action)
     if (!action.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Install, Test or Uninstall.')
-    const grants = await desktopGrants()
+    const grants = (await desktopGrants()).length
     if (action.data === 'uninstall' && grants) {
       return apiFailure(res, 409, 'shared_tool_policy_conflict', 'Turn off NVIDIA NOCA in each agent’s Permissions before uninstalling.')
     }

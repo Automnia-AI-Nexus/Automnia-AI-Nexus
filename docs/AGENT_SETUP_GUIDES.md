@@ -137,6 +137,27 @@ agent. A change does not stop a running job.
   desktop available, avoid overlapping desktop jobs, and stop the agent
   before entering credentials.
 
+#### Desktop command bar
+
+In **Settings → Agent Behavior → Computer use**, select an agent and enable
+**Show when minimized**. Minimize the workspace or hide it in the tray. The
+command bar appears at the top of that display and follows the workspace theme.
+Choose an agent separately from Cursor Agent. Selecting a recipient does not
+give it any extra tools.
+
+- Press Enter or the up arrow to start a chat. When the placeholder says
+  **Steer**, a follow-up goes to that active response. If several chats are
+  running for that agent, choose one in Agent Chat.
+- Tap the microphone, speak, then tap it again or wait for your configured
+  pause. Voice uses the selected local or online transcription settings.
+  Turn off **Send after speaking** to review the text first. Escape cancels
+  recording or clears a draft. Restoring the workspace ends recording.
+- Press the square to request cancellation of the current chat. It cannot
+  undo actions already dispatched. Click the status below the bar to return
+  to the conversation. Check the chat if delivery was uncertain.
+- Changing agents resets the bar. It leaves already submitted work running
+  with its original agent.
+
 #### NVIDIA NOCA
 
 Open **Settings → Agent Behavior → Computer use** on the machine running
@@ -169,6 +190,18 @@ create a VM, start a terminal service, or require an NVIDIA model key.
 Automnia checks the executable before launch, uses authenticated HTTPS on
 loopback and releases the controller on stop, revocation, session end
 or 90 seconds of inactivity.
+In **Agent Settings → Permissions → Browser control**, agents with NOCA
+can use the visible desktop browser or a dedicated agent browser. The first
+uses your signed-in apps through the desktop controller. The dedicated browser
+keeps a separate profile for web work and can run in the background. Switching
+it on preserves the agent’s explicit desktop grant.
+
+For window discovery the agent can pass a title query and options such as
+`{"wait_ms":3000,"focused":true}` to wait for a dialog in one call. A snapshot
+with `{"interactive_only":true}` reduces output to controls with actions.
+A fresh screenshot is needed for keyboard and pixel input. One transaction
+can include up to 20 actions. Pair mouse down and up in the same batch.
+
 Only one NOCA session controls this desktop at once. A change in window,
 focus or screen state may invalidate an observation. Ask the agent to
 observe again before retrying any input whose outcome is uncertain.

@@ -705,7 +705,8 @@ function isRetryableGatewayAdmissionRejection(error: unknown) {
   const message = typeof error.message === 'string' ? error.message.trim() : ''
   return code === 'UNAVAILABLE'
     && error.gatewayResponseRejected === true
-    && (/^AbortError:\s*This operation was aborted\b/iu.test(message)
+    && (/^Chat input is being admitted; retry the same request\.?$/iu.test(message)
+      || /^AbortError:\s*This operation was aborted\b/iu.test(message)
       // Startup config publication can invalidate a prepared send before admission.
       || /^(?:Error:\s*)?Session preparation changed; retry\.$/iu.test(message)
       // A cold sessions.patch may settle while chat.send is acquiring

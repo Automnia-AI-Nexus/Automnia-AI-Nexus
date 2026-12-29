@@ -25,6 +25,7 @@ function automniaTurnPermissions(attempt, surface) {
     'Discover deferred tools with Tool Search when provided. Respect session limits, approvals and credentials. Never work around a denial.',
   ]
   if (names.has('noca_computer')) {
+    lines.push(names.has('browser') ? 'Prefer the dedicated browser for ordinary web tasks. Use NOCA for a requested visible or signed-in desktop window.' : 'For visible browser tasks use noca_computer. Find the browser window and prefer snapshot, search and read_text. Never assume a tab is focused.')
     lines.push('Use noca_computer for desktop tasks. For app launch or shortcuts start with screenshot without root_id. Keyboard and pixel actions require the fresh screenshot state_id. Snapshot state_id is for element refs only. Verify focus before input and reobserve after changes. For drawing use op drag with paths. Verify results and stop when done.')
   }
   if (names.has('exec')) {

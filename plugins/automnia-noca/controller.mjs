@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
 import { access, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { request } from 'node:https'
+import { Agent, request } from 'node:https'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -39,10 +39,11 @@ async function availablePort() {
 
 // Only the adapter supplies routes. Never follow redirects or disable TLS verification.
 function client(port, ca, token) {
-  return (route, body, signal, timeout = 40_000) => new Promise((resolve, reject) => {
+  const agent = new Agent({ keepAlive: true, maxSockets: 2, maxFreeSockets: 1, timeout: 5000 })
+  const call = (route, body, signal, timeout = 40_000) => new Promise((resolve, reject) => {
     const deadline = AbortSignal.timeout(timeout)
     const req = request({
-      hostname: '127.0.0.1', port, ca, agent: false, path: route,
+      hostname: '127.0.0.1', port, ca, agent, path: route,
       method: body ? 'POST' : 'GET',
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -74,9 +75,14 @@ function client(port, ca, token) {
         } else resolve(result)
       })
     })
-    req.on('error', reject)
+    req.on('error', error => {
+      if (deadline.aborted && !signal?.aborted) reject(new Error('NOCA timed out waiting for the controller.'))
+      else reject(error)
+    })
     req.end(body ? JSON.stringify(body) : undefined)
   })
+  call.close = () => agent.destroy()
+  return call
 }
 
 async function supervisor(env, cwd, signal) {
@@ -118,6 +124,7 @@ export async function launch(signal) {
   signal?.throwIfAborted()
   if (host.issue) throw new Error(host.issue)
   if (!await installed()) throw new Error('Set up NVIDIA NOCA in Agent Settings → Permissions first.')
+  signal?.throwIfAborted()
   const port = await availablePort()
   const dir = await mkdtemp(path.join(tmpdir(), 'automnia-noca-'))
   const token = randomBytes(32).toString('hex')
@@ -145,17 +152,18 @@ export async function launch(signal) {
     child.on('error', () => { closed = true })
     child.once('close', () => { closed = true; resolve(cleanup()) })
   })
+  let call
   const stop = async () => {
+    call?.close()
     child.stdin.end()
     const deadline = setTimeout(() => { if (!closed) child.kill() }, 3000)
     try { await done } finally { clearTimeout(deadline) }
   }
   try {
     const end = Date.now() + 35_000
-    let call
     let unavailable = ''
     while (Date.now() < end && !closed) {
-      await delay(250, undefined, { signal })
+      await delay(call ? 150 : 100, undefined, { signal })
       try {
         if (!call) {
           const pem = await readFile(cert, 'utf8')
@@ -174,7 +182,8 @@ export async function launch(signal) {
         await rm(key, { force: true })
         return { call, stop, get closed() { return closed } }
       } catch (error) {
-        if (!['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes(error.code)
+        signal?.throwIfAborted()
+        if (!error.message.startsWith('NOCA timed out') && !['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes(error.code)
           && error.name !== 'AbortError' && !error.message.startsWith('NOCA 503')) throw error
       }
     }

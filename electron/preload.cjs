@@ -49,6 +49,14 @@ contextBridge.exposeInMainWorld('automniaDesktop', {
     end: ticket => ipcRenderer.invoke('nuance:end', ticket),
     open: page => ipcRenderer.invoke('nuance:open', page),
   },
+  commandBar: {
+    update: state => ipcRenderer.send('command-bar:state', state),
+    listen: handler => {
+      const listener = (_event, data) => handler(data)
+      ipcRenderer.on('command-bar:input', listener)
+      return () => ipcRenderer.removeListener('command-bar:input', listener)
+    },
+  },
   showNotificationWindow: () => ipcRenderer.send('automnia:show-notification-window'),
   requestMicrophoneAccess: () => ipcRenderer.invoke('automnia:microphone-request'),
   openCameraSettings: () => ipcRenderer.invoke('automnia:camera-settings'),

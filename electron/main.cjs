@@ -1383,6 +1383,7 @@ ipcMain.handle('automnia:open-artifact', async (event, input = {}) => {
   return openArtifact(input, shell)
 })
 
+const bindCommandBar = require('./command-bar.cjs')(isTrustedRendererSender, () => mainWindow)
 const closeAgentTerminal = require('./agent-terminal.cjs').registerAgentTerminal(ipcMain, isTrustedRendererSender, resolveOpenClawHomeDir)
 app.on('before-quit', closeAgentTerminal)
 const nuanceCalls = require('./nuance-live.cjs').registerNuanceLive(isTrustedRendererSender, cameraPermissions)
@@ -3501,6 +3502,7 @@ function createMainWindow() {
   bindWindowFocus(win)
   if (process.platform === 'darwin') bindThermalRendering(win, powerMonitor)
   mainWindow = win
+  bindCommandBar(win)
   if (process.platform === 'win32') {
     win.webContents.ipc.on('automnia:titlebar-theme', (event, white) => {
       if (win.isDestroyed() || event.senderFrame !== win.webContents.mainFrame) return

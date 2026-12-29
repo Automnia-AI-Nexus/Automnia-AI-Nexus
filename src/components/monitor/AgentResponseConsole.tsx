@@ -59,6 +59,7 @@ import { withoutPublicProgress } from '../../utils/publicAgentProgress'
 import { AgentResponseCodeChanges } from './AgentResponseCodeChanges'
 import { AgentResponseModelDetails } from './AgentResponseModelDetails'
 import { QueuedFollowupControls } from './QueuedFollowupControls'
+import { takeBarChat } from '../settings/commandBar'
 import { cancelRecoverableAgentTurn } from '../../api/agentTurns'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 import { isUploadResponse } from '../../api/responseValidation'
@@ -3067,6 +3068,21 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     setCompactPanel(null)
     requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
   }, [closeHistorySearch, openThread, selectChatRecipients])
+  useEffect(() => {
+    const reveal = () => {
+      const target = takeBarChat()
+      if (!target || !agentById.has(target.agentId)) return
+      const thread = chatHistory.threads.find(t => t.id === target.threadId)
+      if (thread) openConversation(thread.ids, thread)
+      else {
+        selectChatRecipients([target.agentId])
+        openThread([target.agentId], target.threadId)
+      }
+    }
+    reveal()
+    window.addEventListener('automnia:bar-chat', reveal)
+    return () => window.removeEventListener('automnia:bar-chat', reveal)
+  }, [agentById, chatHistory.threads, openConversation, openThread, selectChatRecipients])
   const unreadByAgent = useMemo(() => latestUnreadByAgent(chatHistory.threads), [chatHistory.threads])
   useEffect(() => {
     if (!onUnreadChange) return
