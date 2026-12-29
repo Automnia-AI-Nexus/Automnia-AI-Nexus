@@ -1,6 +1,7 @@
 import { MediaButton, RemotePlayer } from './MediaPreview'
 import { mediaKind } from '../../utils/chatMedia'
-import { memo } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
+import { stabilizeStreamingReply } from './chatScroll'
 import type { ReactNode } from 'react'
 import { safeMarkdownUrl } from '../../utils/markdownUrl'
 import { ResponseCodeBlock } from './ResponseCodeBlock'
@@ -217,5 +218,9 @@ export const StreamedResponseMarkdown = memo(function StreamedResponseMarkdown({
   agentId?: string
 }) {
   const visibleText = useStreamedReplyText(text, streaming)
-  return <div className="dy-command-response-markdown" data-streaming={streaming} data-revealing={streaming && visibleText !== text}><ResponseMarkdown text={visibleText} agentId={agentId} /></div>
+  const host = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (streaming && host.current) return stabilizeStreamingReply(host.current)
+  }, [streaming])
+  return <div ref={host} className="dy-command-response-markdown" data-streaming={streaming} data-revealing={streaming && visibleText !== text}><ResponseMarkdown text={visibleText} agentId={agentId} /></div>
 })

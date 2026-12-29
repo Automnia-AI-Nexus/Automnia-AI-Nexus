@@ -49,6 +49,7 @@ import { readTeams, watchTeams } from '../../store/savedTeams'
 import { rosterKey } from '../../store/chatThreads'
 import { FormattedPrompt } from './ComposerFormatting'
 import { applyFormat, type Format } from './chatFormatting'
+import { followsAfterScroll } from './chatScroll'
 import { StreamedResponseMarkdown } from './ResponseMarkdown'
 import { AgentConversationWork } from './AgentConversationWork'
 import { DraftMedia } from './MediaPreview'
@@ -1712,9 +1713,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       previousFrameAt = now
       const easedDistance = distance * (1 - Math.exp(-elapsed / 80))
       const nextScrollTop = Math.min(target, currentList.scrollTop + Math.max(0.75, easedDistance))
-      programmaticScrollTopRef.current = nextScrollTop
       currentList.scrollTop = nextScrollTop
-      lastMessageScrollTopRef.current = currentList.scrollTop
+      programmaticScrollTopRef.current = lastMessageScrollTopRef.current = currentList.scrollTop
       smoothFollowFrameRef.current = window.requestAnimationFrame(followFrame)
     }
 
@@ -2027,6 +2027,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   useEffect(() => () => {
     if (userScrollIdleTimerRef.current !== null) window.clearTimeout(userScrollIdleTimerRef.current)
     if (smoothFollowFrameRef.current !== null) window.cancelAnimationFrame(smoothFollowFrameRef.current)
+    smoothFollowFrameRef.current = null
   }, [])
 
   const handleMessageScroll = useCallback(() => {
@@ -2053,9 +2054,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     const movingUp = previousScrollTop !== null && list.scrollTop < previousScrollTop - 1
     const moved = previousScrollTop !== null && Math.abs(list.scrollTop - previousScrollTop) > 1
     lastMessageScrollTopRef.current = list.scrollTop
-    if (!moved && distanceFromBottom > 1) return
-    if (moved) noteUserScrollActivity(movingUp)
-    stickToBottomRef.current = !movingUp && distanceFromBottom < 64
+    if (!moved && !(previousScrollTop !== null && list.scrollTop > previousScrollTop && distanceFromBottom <= 1)) return
+    noteUserScrollActivity(movingUp)
+    stickToBottomRef.current = followsAfterScroll(movingUp, distanceFromBottom)
     setFollowingLatest(stickToBottomRef.current)
     if (stickToBottomRef.current) {
       lastReadResponseId.current = latestVisibleId.current
