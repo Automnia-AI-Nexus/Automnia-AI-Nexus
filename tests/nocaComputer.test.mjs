@@ -438,6 +438,42 @@ test('overlapping browser observations wait for the owner without exposing its s
   await run.release(ctx)
 })
 
+test('local console can resume its agent’s idle profile across chats and fresh generations', async () => {
+  const base = 'agent:alpha:control-center:console:12345678-1234-4321-abcd-123456789012'
+  const a = { ...ctx, sessionKey: base + ':fresh:11111111-1111-4111-8111-111111111111' }
+  const b = { ...ctx, sessionKey: base.replace('12345678-', '87654321-') + ':fresh:22222222-2222-4222-8222-222222222222' }
+  let launches = 0, stops = 0
+  const gate = Promise.withResolvers()
+  const run = createDesktop(async () => {
+    launches++
+    return { call: async route => {
+      if (route === '/session/initiate') return { session_id: 'one' }
+      await gate.promise
+      return { result: { interactive_elements: '[23]<button />' } }
+    }, stop() { stops++ } }
+  }, async () => true, 3000, browser)
+  const state = { action: 'state' }
+  const first = run(a, 'first', state)
+  await assert.rejects(run(b, 'busy', { action: 'stop' }), /owns/)
+  gate.resolve()
+  const old = await first
+  for (const other of [ctx, { ...b, agentId: 'beta', sessionKey: b.sessionKey.replace('alpha', 'beta') },
+    { ...b, sessionKey: b.sessionKey + ':subagent' }, { agentId: 'alpha', sessionId: b.sessionKey }]) {
+    await assert.rejects(run(other, 'blocked', state), /owns/)
+    await assert.rejects(run(other, 'blocked', { action: 'stop' }), /owns/)
+  }
+  const click = { action: 'click', state_id: old.details.state_id, index: 23 }
+  await assert.rejects(run(b, 'old', click), /resume/i)
+  await assert.rejects(run({ ...b, assertInvocationCurrent() { throw new Error('expired') } }, 'invalid', state), /expired/)
+  await run(b, 'resume', state)
+  await run.release(a)
+  await assert.rejects(run(b, 'stale', click), /Stale/)
+  assert.equal(launches, 1)
+  assert.equal(stops, 0)
+  await run({ ...ctx, sessionKey: base }, 'stop', { action: 'stop' })
+  assert.equal(stops, 1)
+})
+
 test('browser stop cancels queued work without a new launch', async () => {
   const started = Promise.withResolvers()
   let launches = 0
