@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react'
+import { apiErrorMessage, apiRequest } from '../../api/client'
+
+type Action = 'install' | 'uninstall' | 'test'
+type Status = {
+  supported: boolean
+  installed: boolean
+  grants: number
+  version: string
+  label?: string
+  hint?: string
+  issue?: string
+  downloadMB?: number
+  operation?: Action
+  progress?: number
+}
+const url = '/api/settings/noca'
+const work = { install: 'Downloading and verifying…', uninstall: 'Uninstalling…', test: 'Checking desktop access…' }
+
+export function ComputerUseSettings() {
+  const [status, setStatus] = useState<Status>()
+  const [pending, setPending] = useState<Action>()
+  const [message, setMessage] = useState('')
+  const [revision, setRevision] = useState(0)
+  const busy = pending || status?.operation
+  useEffect(() => {
+    const abort = new AbortController()
+    let timer: number | undefined
+    const refresh = async () => {
+      const reply = await apiRequest<Status>(url, { cache: 'no-store', signal: abort.signal })
+      if (abort.signal.aborted) return
+      if (reply.ok) {
+        setStatus(reply.data)
+        if (reply.data.operation || pending) timer = window.setTimeout(refresh, 1200)
+      } else if (!pending) setMessage(apiErrorMessage(reply.error))
+    }
+    void refresh()
+    return () => { abort.abort(); window.clearTimeout(timer) }
+  }, [pending, revision])
+
+  const run = async (action: Action) => {
+    if (busy) return
+    setPending(action)
+    setMessage('')
+    try {
+      const result = await apiRequest<Status>(url, { method: 'POST', body: { action }, timeoutMs: 520_000 })
+      if (!result.ok) return setMessage(apiErrorMessage(result.error))
+      setStatus(result.data)
+      setMessage(action === 'test' ? 'Desktop connection verified.' : action === 'uninstall'
+        ? 'NOCA removed from this computer.' : 'Installed. Choose NVIDIA NOCA in a trusted agent’s Permissions to use it.')
+    } finally { setPending(undefined) }
+  }
+
+  const count = status?.grants ?? 0
+  return <>
+    <div className="dui-settings-field">
+      <span><strong>NVIDIA NOCA{status?.installed ? ' ' + status.version : ''}</strong>
+        <small>{!status ? (message || 'Checking installation…') : status.installed
+          ? 'Installed on ' + status.label + ' · ' + count + (count === 1 ? ' agent enabled' : ' agents enabled')
+          : status.supported ? 'Optional download from NVIDIA · ' + status.downloadMB + ' MB' : 'Unavailable on this computer'}</small>
+      </span>
+      <div className="dui-settings-actions">
+        {!status && message && <button type="button" onClick={() => { setMessage(''); setRevision(value => value + 1) }}>Retry</button>}
+        {status?.supported && (status.installed ? <>
+          <button type="button" disabled={!!busy || !!status.issue} onClick={() => void run('test')}>Test connection</button>
+          <button type="button" disabled={!!busy || count > 0} onClick={() => void run('uninstall')}>Uninstall</button>
+        </> : <button type="button" disabled={!!busy} onClick={() => void run('install')}>Install NOCA</button>)}
+      </div>
+    </div>
+    {busy === 'install' && <progress aria-label="NOCA download" max={100} value={status?.progress} className="w-full" />}
+    <div role="status" className="text-xs">
+      {busy ? (busy === 'install' && status?.progress === 100 ? 'Verifying the controller…' : work[busy]) : status && message}
+    </div>
+    {status?.issue ? <p>{status.issue}</p> : status?.label !== 'Windows' && status?.hint && <p>{status.hint}</p>}
+    {status?.installed && count > 0 && <p>To uninstall, first turn off NOCA in each enabled agent’s Permissions.</p>}
+  </>
+}

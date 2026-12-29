@@ -7,6 +7,7 @@ import { CREDITS_ONLY_MODEL_ACCESS_MESSAGE } from '../services/license/creditsOn
 import { explainModelFallback } from '../services/providers/modelCenterService'
 import { agentAutomation, automationSettings, automationBlocker, setAgentAutomation, ensureAutomationRuntime, agentBrowserProfile } from '../services/agents/agentAutomation'
 import type { AgentConfigRoutesContext } from '../controlPlane'
+import { nocaSetup } from '../services/agents/nocaSetup'
 
 /**
  * Registers agent configuration and model routes. Domain behavior is supplied
@@ -55,6 +56,47 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
     writePartyProfiles,
     writeTextFileWithLockRetry,
   } = options
+
+  const desktopGrants = async () => {
+    const config = await options.readOpenclawConfig()
+    return (config.agents?.list || []).filter(agent => agentAutomation(agent.tools).noca_computer).length
+  }
+  app.get('/api/settings/noca', async (_req, res) => {
+    const status = await nocaSetup('status')
+    return apiSuccess(res, { ...status, grants: await desktopGrants() })
+  })
+  app.post('/api/settings/noca', async (req, res) => {
+    const action = z.enum(['install', 'test', 'uninstall']).safeParse(req.body?.action)
+    if (!action.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Install, Test or Uninstall.')
+    const grants = await desktopGrants()
+    if (action.data === 'uninstall' && grants) {
+      return apiFailure(res, 409, 'shared_tool_policy_conflict', 'Turn off NVIDIA NOCA in each agent’s Permissions before uninstalling.')
+    }
+    try {
+      return apiSuccess(res, { ...await nocaSetup(action.data), grants })
+    } catch (error) {
+      const message = error instanceof Error && /^(NOCA |NVIDIA NOCA )/.test(error.message) ? error.message
+        : 'NOCA setup failed. Check the connection, available disk space and desktop permissions, then retry.'
+      return apiFailure(res, 503, 'plugin_capability_unavailable', message)
+    }
+  })
+
+  app.get('/api/party/agent/:agentId/noca', async (req, res) => {
+    if (!(await getAgentById(req.params.agentId)).target) return apiFailure(res, 404, 'agent_not_found', 'Agent not found')
+    return apiSuccess(res, await nocaSetup('status'))
+  })
+
+  app.post('/api/party/agent/:agentId/noca', async (req, res) => {
+    if (!(await getAgentById(req.params.agentId)).target) return apiFailure(res, 404, 'agent_not_found', 'Agent not found')
+    const action = z.enum(['install', 'test']).safeParse(req.body?.action)
+    if (!action.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Install or Test.')
+    try {
+      return apiSuccess(res, await nocaSetup(action.data))
+    } catch (error) {
+      const message = error instanceof Error && /^(NOCA |NVIDIA NOCA )/.test(error.message) ? error.message : 'NOCA setup failed. Check the connection, available disk space and desktop permissions, then retry.'
+      return apiFailure(res, 503, 'plugin_capability_unavailable', message)
+    }
+  })
 
   app.get('/api/party/agent/:agentId/config', async (req, res) => {
     const requestedAgent = req.params.agentId
@@ -227,7 +269,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
           prune: z.record(z.string(), z.unknown()).optional(),
         })
         .optional(),
-      automation: z.object({ browser: z.boolean(), computer: z.boolean(), showBrowser: z.boolean().optional() }).optional(),
+      automation: z.object({ browser: z.boolean(), computer: z.boolean(), noca_computer: z.boolean().optional(), showBrowser: z.boolean().optional() }).optional(),
       tools: z
         .object({
           profile: z.string().optional(),
@@ -410,14 +452,22 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       })
     }
     if (patch.automation) {
-      const desired = patch.automation
       const previous = agentAutomation(target.tools)
+      const desired = { ...patch.automation }
+      if (desired.computer && desired.noca_computer) return apiFailure(res, 400, 'invalid_payload', 'Choose one computer controller.')
+      if (!desired.computer && previous.noca_computer && desired.noca_computer === undefined) desired.noca_computer = true
       const tools = setAgentAutomation(local.tools, desired)
       const effective = agentAutomation(tools)
-      for (const name of ['browser', 'computer'] as const) {
+      for (const name of ['browser', 'computer', 'noca_computer'] as const) {
         if (!desired[name] || previous[name]) continue
         const blocker = automationBlocker(config, name)
         if (blocker || !effective[name]) return apiFailure(res, 409, 'shared_tool_policy_conflict', blocker || `An agent tool group denies ${name}.`)
+        if (name === 'noca_computer') {
+          const status = await nocaSetup('status')
+          if (status.issue || !status.installed || ('operation' in status && status.operation === 'uninstall')) {
+            return apiFailure(res, 409, 'plugin_configuration_required', status.issue || 'Install NVIDIA NOCA in Settings → Agent Behavior → Computer use first.')
+          }
+        }
       }
       local.tools = normalizeAgentToolsConfig(tools)
       target.tools = local.tools

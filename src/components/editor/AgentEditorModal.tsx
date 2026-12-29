@@ -82,7 +82,7 @@ type AgentConfigPatch = {
 }
 type AgentConfigDirtySection = 'profile'|'model'|'runtime'|'heartbeat'|'policy'
 type ApplyAgentConfigOptions = { skipDirty?: boolean }
-type AutomationAccess = { browser:boolean; computer:boolean; showBrowser:boolean }
+type AutomationAccess = { browser:boolean; computer:boolean; noca_computer?:boolean; showBrowser:boolean }
 type PolicyDraft = { allow:string; deny:string; automation?:AutomationAccess }
 type EditorAutosavePhase = 'saved'|'saving'|'attention'|'error'
 type FolderListPayload = { base?:string; folders?:string[] }
@@ -994,7 +994,7 @@ export function AgentEditorModal() {
         timeoutMs: 18000,
         body: draft.automation ? { automation:draft.automation } : {
           tools: { profile: 'full', allow: csv(draft.allow), deny: csv(draft.deny), alsoAllow: [] },
-          ...(automation && draft.deny.trim() !== '*' ? {automation} : {}),
+          ...(automation ? {automation} : {}),
         },
       })
       if (result.ok) {
@@ -1036,7 +1036,10 @@ export function AgentEditorModal() {
       await flushPolicySave()
     } catch { return }
     try {
-      await SvP({allow:tAllow,deny:tDeny,automation:{...automation,[name]:enabled}})
+      const next = { ...automation, [name]:enabled }
+      if (enabled && name === 'noca_computer') next.computer = false
+      if (enabled && name === 'computer') next.noca_computer = false
+      await SvP({allow:tAllow,deny:tDeny,automation:next})
     } catch {
       // The save handler displays the server error. Leave the last saved switches in place.
       policySaveQueueRef.current = Promise.resolve()

@@ -19415,7 +19415,7 @@ const agentStreamingService = createAgentStreamingService({
     const entry = (await readOpenclawConfig()).agents?.list?.find(item => item.id === agentId)
     if (!entry?.tools) return false
     const access = agentAutomation(entry.tools)
-    return access.browser || access.computer
+    return access.browser || access.computer || Boolean(access.noca_computer)
   },
   resolveAgentPrimaryModelId,
   openAiCodexEmbeddedRuntimeReason,
@@ -20176,6 +20176,7 @@ registerSkillRoutes(app, {
 })
 
 export type AgentConfigRoutesContext = {
+  readOpenclawConfig: typeof readOpenclawConfig
   KNOWN_UNAVAILABLE_MODEL_IDS: typeof KNOWN_UNAVAILABLE_MODEL_IDS
   agentLocalConfigPath: typeof agentLocalConfigPath
   applyExecutionWorkspaceToLocalConfig: typeof applyExecutionWorkspaceToLocalConfig
@@ -20218,6 +20219,7 @@ export type AgentConfigRoutesContext = {
 }
 
 const agentConfigRoutesContext: AgentConfigRoutesContext = {
+  readOpenclawConfig,
   KNOWN_UNAVAILABLE_MODEL_IDS,
   agentLocalConfigPath,
   applyExecutionWorkspaceToLocalConfig,

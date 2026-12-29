@@ -210,6 +210,10 @@
       "!node_modules/sharp/**"
     ],
     "extraResources": [
+        {
+          "from": "plugins/automnia-noca",
+          "to": "plugins/automnia-noca"
+        },
       {
         "from": "dist-server",
         "to": "dist-server"
@@ -353,6 +357,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.92.0",
+    "tar": "8.1.9",
     "uiohook-napi": "^1.5.5",
     "vaul": "^1.1.2",
     "zod": "^4.3.6",

@@ -51,6 +51,7 @@ import {
 import { patchTelegramSettings, runOpenClawPluginCommand } from '../../api/plugins'
 import { apiRequest } from '../../api/client'
 import { OpenClawPreferences } from './OpenClawPreferences'
+import { ComputerUseSettings } from './ComputerUseSettings'
 import type {
   FastModeDefault,
   OpenClawAgent,
@@ -177,7 +178,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'workspace', label: 'Workspace', description: 'Layout and notifications', keywords: 'agents registry cards grid list sort filter console width drafts layout' },
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
-  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
+  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'computer use desktop NVIDIA NOCA install uninstall download agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'memory dreaming promotion account automated jobs cron scheduled schedule scheduler openclaw active running next run' },
   { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'elevate elevated shell bash owner trusted slash sender queue reply reset conversation telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
@@ -1098,6 +1099,11 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </fieldset>
           <SettingsCard title="Teamwork and memory" description="Independent requests run together automatically. Use team modes in chat for ordered handoffs and reviews.">
             <p className="au-behavior-note">New chats use the agent’s saved profile and relevant history for the same participants on this device. Archive a conversation to exclude it from chat recall.</p>
+          </SettingsCard>
+        </PreferencePage>
+        <PreferencePage label="Computer use" independent>
+          <SettingsCard title="Computer use" description="Install once for this desktop. Each agent needs permission to see your screen and control signed-in apps.">
+            <ComputerUseSettings />
           </SettingsCard>
         </PreferencePage>
         <PreferencePage label="Defaults" independent>

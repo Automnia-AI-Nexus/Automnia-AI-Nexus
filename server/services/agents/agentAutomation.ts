@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto'
+import { nocaSupported, nocaPluginPath } from './nocaSetup'
 
 type Policy = { profile?: string; allow?: string[]; alsoAllow?: string[]; deny?: string[] }
-export type Automation = { browser: boolean; computer: boolean }
+export type Automation = { browser: boolean; computer: boolean; noca_computer?: boolean }
 type Profile = { cdpPort?: number; cdpUrl?: string; attachOnly?: boolean; headless?: boolean; driver?: string; userDataDir?: string }
 export type BrowserConfig = { enabled?: boolean; profiles?: Record<string, Profile> }
 type Runtime = {
   gateway?: Record<string, unknown>
   browser?: BrowserConfig
   tools?: Policy
-  plugins?: { enabled?: boolean; deny?: string[]; allow?: string[]; entries?: Record<string, { enabled?: boolean }> }
-  agents?: { list?: { id: string; tools?: Policy }[] }
+  plugins?: { enabled?: boolean; deny?: string[]; allow?: string[]; entries?: Record<string, { enabled?: boolean }>; load?: { paths?: string[] } }
+  agents?: { list?: { id: string; tools?: Policy }[]; entries?: Record<string, { tools?: Policy }> }
 }
 
 export function agentBrowserProfile(agentId: string) {
@@ -17,7 +18,8 @@ export function agentBrowserProfile(agentId: string) {
 }
 
 const group = (tool: keyof Automation) => tool === 'browser' ? 'group:ui' : 'group:nodes'
-const names = ['browser', 'computer'] as const
+const names = ['browser', 'computer', 'noca_computer'] as const
+const nocaId = 'automnia-noca'
 const includes = (rules: string[] | undefined, name: string) =>
   rules?.some(rule => rule.trim().toLowerCase() === name) ?? false
 
@@ -29,6 +31,8 @@ export function agentAutomation(policy: Policy = {}): Automation {
     browser: !denied('browser') && (explicit('browser') || includes(policy.allow, '*') || includes(policy.allow, 'group:ui')
       || (!policy.allow?.length && (!policy.profile || policy.profile === 'full'))),
     computer: !denied('computer') && explicit('computer'),
+    ...(!denied('noca_computer') && !includes(policy.deny, nocaId) && !includes(policy.deny, 'group:plugins')
+      && explicit('noca_computer') ? { noca_computer: true } : {}),
   }
 }
 
@@ -55,7 +59,7 @@ export function setAgentAutomation<T extends Policy>(policy: T, desired: Automat
     if (extra.length) next.alsoAllow = extra
     else delete next.alsoAllow
   }
-  next.deny = add(deny, names.filter(name => !desired[name]))
+  next.deny = add(deny, names.filter(name => !desired[name] && (name !== 'noca_computer' || desired[name] === false || includes(policy.deny, name))))
   if (!next.deny.length) delete next.deny
   return next
 }
@@ -66,18 +70,34 @@ export function automationSettings(config: Runtime, id: string, tools: Policy) {
 }
 
 export function automationBlocker(config: Runtime, tool: keyof Automation) {
-  const id = tool === 'browser' ? 'browser' : 'cua-computer'
+  const id = tool === 'browser' ? 'browser' : tool === 'noca_computer' ? nocaId : 'cua-computer'
   if (config.plugins?.enabled === false || config.plugins?.deny?.includes(id) || config.plugins?.entries?.[id]?.enabled === false
     || (tool === 'browser' && config.browser?.enabled === false)) return `Enable ${id} in the shared OpenClaw settings first.`
   const { deny, allow } = config.tools || {}
   if (includes(deny, '*') || includes(deny, tool) || includes(deny, group(tool))
-    || (allow?.length && !includes(allow, '*') && !includes(allow, tool) && !includes(allow, group(tool)))) {
+    || (tool === 'noca_computer' && ['computer', 'group:plugins', nocaId].some(id => includes(deny, id)))
+    || (allow?.length && !includes(allow, '*') && !includes(allow, tool) && (tool === 'noca_computer' || !includes(allow, group(tool))))) {
     return `Shared OpenClaw tool policy blocks ${tool}.`
   }
   return ''
 }
 
 export function ensureAutomationRuntime(config: Runtime) {
+  const agents = config.agents?.list ?? Object.entries(config.agents?.entries ?? {}).map(([id, agent]) => ({ id, tools: agent.tools }))
+  const usesNoca = agents.some(agent => agentAutomation(agent.tools).noca_computer)
+  // Register the bundled tool factory during startup. It exposes no tool or
+  // controller process until an agent has its own explicit grant.
+  if (nocaSupported && !automationBlocker(config, 'noca_computer')) {
+    config.plugins ??= {}
+    config.plugins.entries ??= {}
+    config.plugins.entries[nocaId] = { ...config.plugins.entries[nocaId], enabled: true }
+    config.plugins.load ??= {}
+    const paths = config.plugins.load.paths || []
+    config.plugins.load.paths = [...paths.filter(p => !/[\\/]plugins[\\/]automnia-noca[\\/]?$/i.test(p)), nocaPluginPath()]
+    if (usesNoca && config.tools?.profile && config.tools.profile !== 'full' && !config.tools.allow?.length && !includes(config.tools.alsoAllow, 'noca_computer')) {
+      config.tools.alsoAllow = [...(config.tools.alsoAllow || []), 'noca_computer']
+    }
+  }
   const profiles = config.browser?.profiles || {}
   const gatewayPort = Number(config.gateway?.port)
   const start = gatewayPort > 0 && gatewayPort <= 65425 ? gatewayPort + 11 : 18800
@@ -88,13 +108,13 @@ export function ensureAutomationRuntime(config: Runtime) {
       try { ports.add(Number(new URL(profile.cdpUrl).port)) } catch { /* OpenClaw validates custom URLs. */ }
     }
   }
-  for (const agent of config.agents?.list || []) {
+  for (const agent of agents) {
     if (!agent.tools) continue
     const { browser, computer } = agentAutomation(agent.tools)
     if (!computer && !includes(agent.tools.deny, '*') && !includes(agent.tools.deny, 'computer')) {
       agent.tools.deny = [...(agent.tools.deny || []), 'computer']
     }
-    if (computer && !automationBlocker(config, 'computer') && ['win32', 'linux'].includes(process.platform)) {
+    if (computer && !automationBlocker(config, 'computer') && ['win32', 'linux', 'darwin'].includes(process.platform)) {
       config.plugins ??= {}
       config.plugins.entries ??= {}
       config.plugins.entries['cua-computer'] = { ...config.plugins.entries['cua-computer'], enabled: true }

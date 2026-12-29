@@ -15,6 +15,12 @@ By default, Automnia AI keeps operator configuration, agent doctrine, runtime le
 
 Local-first does not mean every enabled workflow is offline. External providers, plugins, channels, browser actions, and diagnostics can cross the local boundary when the operator configures them to do so.
 
+## Desktop control
+
+An agent with **Computer use** can interact with signed-in apps. Window titles, accessibility data, screenshots and input may enter the agent's conversation history and go to its selected model provider. Close sensitive windows before granting access. Select **Off** under the agent's **Permissions** to revoke desktop tool access. Host command permissions are separate.
+
+The optional NVIDIA NOCA setup downloads a verified release from GitHub for Windows x64, Linux x64 or ARM64, or Apple Silicon macOS. Automnia runs the computer controller locally with a session-specific token and certificate. **Test NOCA** checks readiness without requesting a screenshot. Each agent needs its own explicit grant and uses its selected model on the shared desktop.
+
 ## Live calls and Cursor Agent
 
 Nuance receives the agent name, live instructions, a device identifier, time zone and conversation. Microphone and camera sharing start off. Each requires permission and an in-call action. Enter a Nuance key only in the dedicated field.

@@ -16,7 +16,7 @@ function automniaTurnPermissions(attempt, surface) {
   const sandboxed = surface.sandboxInfo?.enabled === true || (entry?.sandbox?.mode ?? roster?.defaults?.sandbox?.mode ?? 'off') !== 'off'
   const mode = exec?.mode ?? (exec?.security === 'full' && exec.ask === 'off' ? 'full' : 'ask')
   const names = new Set(surface.modelToolsEnabled === false ? [] : surface.capabilityToolNames)
-  const selected = ['read', 'write', 'edit', 'apply_patch', 'exec', 'process', 'browser', 'computer', 'web_search', 'web_fetch', 'automations', 'message', 'sessions_spawn']
+  const selected = ['read', 'write', 'edit', 'apply_patch', 'exec', 'process', 'browser', 'computer', 'noca_computer', 'web_search', 'web_fetch', 'automations', 'message', 'sessions_spawn']
   const available = selected.filter(name => names.has(name))
   const lines = [
     'Automnia permissions for this turn. Use the current catalog and tool results over earlier replies or saved notes.',
@@ -24,6 +24,9 @@ function automniaTurnPermissions(attempt, surface) {
     'Unavailable common tools include ' + (selected.filter(name => !names.has(name)).join(', ') || 'none') + '.',
     'Discover deferred tools with Tool Search when provided. Respect session limits, approvals and credentials. Never work around a denial.',
   ]
+  if (names.has('noca_computer')) {
+    lines.push('Use noca_computer for desktop tasks. For app launch or shortcuts start with screenshot without root_id. Keyboard and pixel actions require the fresh screenshot state_id. Snapshot state_id is for element refs only. Verify focus before input and reobserve after changes. For drawing use op drag with paths. Verify results and stop when done.')
+  }
   if (names.has('exec')) {
     const full = mode === 'full' && exec?.host === 'gateway' && !sandboxed && (local?.profile ?? shared?.profile) === 'full'
       && (!attempt.permissionMode || attempt.permissionMode === 'full')

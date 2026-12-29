@@ -118,7 +118,7 @@ Return sources and a draft for my approval.
 
 ### Give an agent its own browser or desktop control
 
-Open **Agents → Edit → Permissions → Automation**. Wait for the save to finish.
+Open **Agents → Edit → Permissions → Device access**. Wait for the save to finish.
 The choices apply to new turns, including scheduled jobs assigned to this
 agent. A change does not stop a running job.
 
@@ -130,10 +130,48 @@ agent. A change does not stop a running job.
   already running, finish current work and have the agent stop its managed
   browser before starting it again. Turning off Browser use keeps site data.
 - **Computer use** lets a trusted agent see and operate the shared desktop.
-  Use a model that supports images and tool calls. Screen captures can go to
-  the selected provider. On Windows the Gateway uses the bundled experimental
-  CUA driver. Keep the desktop available, avoid overlapping desktop jobs,
-  and pause the agent before entering credentials.
+  **Off** disables both desktop tools for this agent. **Built-in controller**
+  uses OpenClaw's CUA driver. On macOS it requires a connected CUA endpoint.
+  **NVIDIA NOCA** is available on supported Windows, Linux and macOS hosts.
+  Screen captures and app contents can go to the selected provider. Keep the
+  desktop available, avoid overlapping desktop jobs, and stop the agent
+  before entering credentials.
+
+#### NVIDIA NOCA
+
+Open **Settings → Agent Behavior → Computer use** on the machine running
+Automnia. The controller is an optional download shared by agents on this
+user account. Check the desktop requirements before enabling an agent.
+
+| Desktop | Requirements | Default controller folder |
+| --- | --- | --- |
+| Windows x64 | Unlocked interactive session. Elevated apps and secure prompts may block input. | `%LOCALAPPDATA%\Automnia\NOCA\0.0.2` |
+| Linux x64 or ARM64 | X11 session with a window manager and OpenSSL. Use a desktop D-Bus session and AT-SPI for accessibility. Sign into Xorg if using Wayland. | `~/.local/share/automnia/noca/0.0.2` or under `$XDG_DATA_HOME` |
+| macOS 14+ on Apple Silicon | Use the ARM64 app in an unlocked desktop session. Grant Screen Recording and Accessibility for `computer_controller` in System Settings → Privacy & Security. Use Command-Shift-G in the file picker to enter the folder. | `~/Library/Application Support/Automnia/NOCA/0.0.2` |
+
+1. Select **Install NOCA**. Automnia verifies the [NVIDIA v0.0.2 release](https://github.com/NVIDIA/NOCA/releases/tag/v0.0.2)
+   and installs only the computer controller and notices. Installation grants
+   no agent access. **Test connection** checks readiness without requesting a
+   screenshot or sending input. After changing OS permissions, run it again.
+2. In **Agent Settings → Permissions → Computer use**, choose **NVIDIA NOCA**
+   for a trusted agent. The agent uses its existing
+   tool-calling model. Use a vision model for screenshots. A text model can
+   work with accessible controls in apps that expose accessibility data.
+3. Open a blank test document and try “Use NOCA to find the blank document.
+   Type 'Hello from Automnia', read it back and stop NOCA. Leave it unsaved.”
+   Select **Off** to revoke access. Once all grants are off, **Uninstall** in
+   Settings removes the controller and its notices. If the Gateway requests a restart after
+   installation, let active jobs finish and use **Monitor → Restart Gateway**.
+
+The [standalone computer controller](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/computer_controller/README.md)
+runs on the interactive desktop with your user permissions. It does not
+create a VM, start a terminal service, or require an NVIDIA model key.
+Automnia checks the executable before launch, uses authenticated HTTPS on
+loopback and releases the controller on stop, revocation, session end
+or 90 seconds of inactivity.
+Only one NOCA session controls this desktop at once. A change in window,
+focus or screen state may invalidate an observation. Ask the agent to
+observe again before retrying any input whose outcome is uncertain.
 
 For a first test, ask the agent to open a page, click a harmless control and
 report the visible result. For scheduled work, specify what to do if the site
