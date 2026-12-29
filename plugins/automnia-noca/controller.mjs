@@ -162,6 +162,19 @@ async function chromePath(mode = 'default') {
   throw new Error('No supported installation found for browser mode ' + mode + '. No browser was launched.')
 }
 
+// A user can close the last window while the controller and supervisor stay alive.
+// A timeout or a transient controller error is not evidence of a closed browser.
+async function browserGone(endpoint) {
+  try {
+    const response = await fetch(endpoint + '/json/list', { redirect: 'error', signal: AbortSignal.timeout(1500) })
+    if (!response.ok) return false
+    const targets = await response.json()
+    return Array.isArray(targets) && !targets.some(target => target.type === 'page')
+  } catch (error) {
+    return error.cause?.code === 'ECONNREFUSED'
+  }
+}
+
 export async function launch(signal, service = 'computer', options = {}) {
   signal?.throwIfAborted()
   if (service === 'computer' && host.issue) throw new Error(host.issue)
@@ -239,7 +252,8 @@ export async function launch(signal, service = 'computer', options = {}) {
           signal?.throwIfAborted()
           await rm(key, { force: true })
           return { call, stop, browserName: browser ? path.basename(browser) : undefined,
-            browserEndpoint: env.BROWSER_CDP_URL, get closed() { return closed } }
+            browserEndpoint: env.BROWSER_CDP_URL, browserGone: browser ? () => browserGone(env.BROWSER_CDP_URL) : undefined,
+            get closed() { return closed } }
         }
         const { data } = await call('/health/ready', undefined, signal, 1500)
         if (!data.ready) {

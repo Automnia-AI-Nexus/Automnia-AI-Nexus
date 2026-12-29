@@ -416,6 +416,65 @@ test('browser validates URLs and fresh single-use indices and returns optional i
   await run.release(ctx)
 })
 
+test('overlapping browser observations wait for the owner without exposing its session to another chat', async () => {
+  const gate = Promise.withResolvers()
+  let reads = 0, launches = 0
+  const run = createDesktop(async () => {
+    launches++
+    return { call: async route => {
+      if (route === '/session/initiate') return { session_id: 'one' }
+      if (++reads === 1) await gate.promise
+      return { result: { interactive_elements: '' } }
+    }, stop() {} }
+  }, async () => true, 3000, browser)
+  const state = { action: 'state' }
+  const first = run(ctx, 'first', state)
+  const second = run(ctx, 'second', state)
+  await assert.rejects(run({ ...ctx, sessionKey: 'different' }, 'third', state), /Another conversation owns/)
+  gate.resolve()
+  await Promise.all([first, second])
+  assert.equal(launches, 1)
+  assert.equal(reads, 2)
+  await run.release(ctx)
+})
+
+test('browser stop cancels queued work without a new launch', async () => {
+  const started = Promise.withResolvers()
+  let launches = 0
+  const run = createDesktop(async () => {
+    launches++
+    return { call: async (route, body, signal) => {
+      started.resolve()
+      await delay(5000, undefined, { signal })
+    }, stop() {} }
+  }, async () => true, 3000, browser)
+  const first = assert.rejects(run(ctx, 'first', { action: 'state' }), /abort/i)
+  await started.promise
+  const queued = assert.rejects(run(ctx, 'second', { action: 'state' }), /abort/i)
+  await run(ctx, 'cancel', { action: 'stop' })
+  await Promise.all([first, queued])
+  assert.equal(launches, 1)
+})
+
+test('browser releases an abandoned controller only after repeated missing-window observations', async () => {
+  let probes = 0
+  const stopped = Promise.withResolvers()
+  const run = createDesktop(async () => ({
+    call: async route => route === '/session/initiate' ? { session_id: 's' } : { result: { interactive_elements: '' } },
+    browserGone: async () => ++probes !== 3,
+    stop() { stopped.resolve(probes) },
+  }), async () => true, 5, browser)
+  await run(ctx, 'state', { action: 'state' })
+  const keepAlive = new AbortController()
+  try {
+    assert.equal(await Promise.race([stopped.promise, delay(2000, 0, { signal: keepAlive.signal })]), 6)
+    await run({ ...ctx, sessionKey: 'next' }, 'resume', { action: 'state' })
+  } finally {
+    keepAlive.abort()
+    await run.release({ ...ctx, sessionKey: 'next' })
+  }
+})
+
 test('browser survives a handoff longer than 90 seconds and resets idle time on resume', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let stops = 0
