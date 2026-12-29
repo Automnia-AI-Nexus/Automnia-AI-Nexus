@@ -324,3 +324,8 @@ html[data-dui-motion="reduced"] .dy-command-response-markdown[data-streaming="tr
 .dy-reply-table th { font-weight: 600; color: var(--text-primary); }
 .dy-reply-table tr:last-child td { border-block-end: 0; }
 .dy-reply-table-wrap:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Include first and last paragraph margins in the measured reply height. */
+.dy-command-response-markdown > .dy-reply-markdown {
+  display: flow-root;
+}
