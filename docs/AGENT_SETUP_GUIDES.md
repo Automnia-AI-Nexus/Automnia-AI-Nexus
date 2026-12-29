@@ -122,7 +122,7 @@ Open **Agents → Edit → Permissions → Device access**. Wait for the save to
 The choices apply to new turns, including scheduled jobs assigned to this
 agent. A change does not stop a running job.
 
-- **Browser use** gives the agent a dedicated OpenClaw browser profile with
+- **Browser control → Built-in browser** gives the agent a dedicated OpenClaw browser profile with
   its own site data. For a site that needs a login, select **Show browser
   window for sign-in** before launching it. Ask the agent to open the site and
   wait. Sign in yourself, then ask the agent to verify the account name.
@@ -171,8 +171,8 @@ user account. Check the desktop requirements before enabling an agent.
 | macOS 14+ on Apple Silicon | Use the ARM64 app in an unlocked desktop session. Grant Screen Recording and Accessibility for `computer_controller` in System Settings → Privacy & Security. Use Command-Shift-G in the file picker to enter the folder. | `~/Library/Application Support/Automnia/NOCA/0.0.2` |
 
 1. Select **Install NOCA**. Automnia verifies the [NVIDIA v0.0.2 release](https://github.com/NVIDIA/NOCA/releases/tag/v0.0.2)
-   and installs only the computer controller and notices. Installation grants
-   no agent access. **Test connection** checks readiness without requesting a
+   and installs desktop, browser and terminal controllers plus notices. Installation grants
+   no agent access. **Test desktop** checks readiness without requesting a
    screenshot or sending input. After changing OS permissions, run it again.
 2. In **Agent Settings → Permissions → Computer use**, choose **NVIDIA NOCA**
    for a trusted agent. The agent uses its existing
@@ -181,7 +181,7 @@ user account. Check the desktop requirements before enabling an agent.
 3. Open a blank test document and try “Use NOCA to find the blank document.
    Type 'Hello from Automnia', read it back and stop NOCA. Leave it unsaved.”
    Select **Off** to revoke access. Once all grants are off, **Uninstall** in
-   Settings removes the controller and its notices. If the Gateway requests a restart after
+   Settings removes the controllers and notices. Browser profiles remain on disk. If the Gateway requests a restart after
    installation, let active jobs finish and use **Monitor → Restart Gateway**.
 
 The [standalone computer controller](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/computer_controller/README.md)
@@ -190,11 +190,22 @@ create a VM, start a terminal service, or require an NVIDIA model key.
 Automnia checks the executable before launch, uses authenticated HTTPS on
 loopback and releases the controller on stop, revocation, session end
 or 90 seconds of inactivity.
-In **Agent Settings → Permissions → Browser control**, agents with NOCA
-can use the visible desktop browser or a dedicated agent browser. The first
-uses your signed-in apps through the desktop controller. The dedicated browser
-keeps a separate profile for web work and can run in the background. Switching
-it on preserves the agent’s explicit desktop grant.
+For an older desktop-only installation, click **Add browser and terminal**.
+Choose each service separately under **Agent Settings → Permissions**.
+
+- **Browser control → NVIDIA Browser** opens a dedicated headless Chrome,
+  Chromium or Windows Edge profile for the agent. This is the preferred tool
+  for navigation, tabs, form entry, reading pages and checking downloads.
+  Select **Built-in browser** for interactive sign-in or a custom network policy.
+  Keep desktop control off when the agent only needs the browser.
+- **NVIDIA Terminal** uses PowerShell on Windows and Bash on macOS or Linux.
+  It starts in the agent workspace with your user account’s permissions.
+  It requires unrestricted Gateway execution. Restricted commands and
+  interactive processes use the usual OpenClaw approval and execution tools.
+- The packaged browser and terminal controllers require free ports 8001
+  and 8002 respectively. They listen on all interfaces with authenticated
+  HTTPS. Keep inbound traffic blocked at the firewall. Each service supports
+  one owner at a time and releases its session after 90 seconds idle.
 
 For window discovery the agent can pass a title query and options such as
 `{"wait_ms":3000,"focused":true}` to wait for a dialog in one call. A snapshot

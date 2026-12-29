@@ -19,7 +19,9 @@ Local-first does not mean every enabled workflow is offline. External providers,
 
 An agent with **Computer use** can interact with signed-in apps. Window titles, accessibility data, screenshots and input may enter the agent's conversation history and go to its selected model provider. Close sensitive windows before granting access. Select **Off** under the agent's **Permissions** to revoke desktop tool access. Host command permissions are separate.
 
-The optional NVIDIA NOCA setup downloads a verified release from GitHub for Windows x64, Linux x64 or ARM64, or Apple Silicon macOS. Automnia runs the computer controller locally with a session-specific token and certificate. **Test NOCA** checks readiness without requesting a screenshot. Each agent needs its own explicit grant and uses its selected model on the shared desktop.
+The optional NVIDIA NOCA setup downloads a verified release from GitHub for Windows x64, Linux x64 or ARM64, or Apple Silicon macOS. Automnia runs the chosen controllers locally with a session-specific token and certificate. **Test desktop** checks readiness without requesting a screenshot. Each agent needs its own explicit grant and uses its selected model on the shared desktop.
+
+**NVIDIA Browser** uses a separate headless profile per agent. Site data and downloads can remain under the NOCA profiles directory after uninstall. **NVIDIA Terminal** runs commands with your user permissions and requires unrestricted Gateway execution. Page text, optional screenshots, commands and output may go to the selected model. NVIDIA’s packaged browser and terminal listen on all network interfaces over authenticated HTTPS on ports 8001 and 8002 while running. Automnia connects over loopback and does not open the firewall.
 
 ## Live calls and Cursor Agent
 

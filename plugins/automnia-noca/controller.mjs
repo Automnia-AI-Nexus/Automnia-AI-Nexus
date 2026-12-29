@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, createReadStream } from 'node:fs'
-import { access, lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { Agent, request } from 'node:https'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -13,24 +13,36 @@ import { promisify } from 'node:util'
 import { host } from './platform.mjs'
 
 export const { supported, version, installDir } = host
-const executable = supported && path.join(installDir, host.executable)
+export const services = ['computer', 'browser', 'terminal']
+export function binary(service) {
+  if (!services.includes(service)) throw new Error('Unknown NVIDIA controller.')
+  return host.executable.replace('computer', service)
+}
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-export async function installed() {
-  if (!executable) return false
+// Setting panels may poll during installation. Always rehash on launch.
+const verified = new Map()
+export async function installed(service = 'computer', forDisplay = false) {
+  if (!supported || !host.hashes[service]) return false
+  const executable = path.join(installDir, binary(service))
   try {
-    if (!(await lstat(executable)).isFile()) return false
+    const stat = await lstat(executable)
+    if (!stat.isFile()) return false
+    const signature = [stat.ino, stat.size, stat.ctimeMs, stat.mtimeMs, stat.mode].join('/')
+    if (forDisplay && verified.get(service) === signature) return true
     await access(executable, constants.X_OK)
     const digest = createHash('sha256')
     for await (const bytes of createReadStream(executable)) digest.update(bytes)
-    return digest.digest('hex') === host.executableHash
+    if (digest.digest('hex') !== host.hashes[service]) return false
+    verified.set(service, signature)
+    return true
   } catch { return false }
 }
 
-async function availablePort() {
+async function availablePort(port = 0) {
   const server = createServer()
   return new Promise((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(port, '127.0.0.1', () => {
       const port = server.address().port
       server.close(() => resolve(port))
     })
@@ -38,13 +50,13 @@ async function availablePort() {
 }
 
 // Only the adapter supplies routes. Never follow redirects or disable TLS verification.
-function client(port, ca, token) {
+function client(port, ca, token, service) {
   const agent = new Agent({ keepAlive: true, maxSockets: 2, maxFreeSockets: 1, timeout: 5000 })
-  const call = (route, body, signal, timeout = 40_000) => new Promise((resolve, reject) => {
+  const call = (route, body, signal, timeout = 40_000, method = body ? 'POST' : 'GET') => new Promise((resolve, reject) => {
     const deadline = AbortSignal.timeout(timeout)
     const req = request({
       hostname: '127.0.0.1', port, ca, agent, path: route,
-      method: body ? 'POST' : 'GET',
+      method,
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     }, response => {
@@ -53,7 +65,7 @@ function client(port, ca, token) {
       response.on('error', reject)
       response.on('data', bytes => {
         length += bytes.length
-        if (length > 32 * 1024 * 1024) response.destroy(new Error('NOCA response exceeded 32 MB. Select a smaller window.'))
+        if (length > 32 * 1024 * 1024) response.destroy(new Error('NOCA response exceeded 32 MB. Request less output.'))
         else parts.push(bytes)
       })
       response.on('end', () => {
@@ -61,6 +73,13 @@ function client(port, ca, token) {
         if (route.startsWith('/artifacts/') && response.statusCode === 200) return resolve(bytes)
         let result
         try { result = JSON.parse(bytes.toString()) } catch { /* No raw response in error messages. */ }
+        if (service !== 'computer') {
+          if (response.statusCode === 200 && result && typeof result === 'object') return resolve(result)
+          const failure = new Error('NOCA ' + service + ' HTTP ' + response.statusCode + ' on ' + route.split('?')[0] +
+            (response.statusCode === 422 ? '. Check the action parameters.' : response.statusCode === 404 ? '. Session or target expired.' : '. Check the controller and target.'))
+          failure.code = response.statusCode
+          return reject(failure)
+        }
         if (response.statusCode === 503 && route === '/health/ready' && result?.data?.ready === false) {
           resolve(result)
         } else if (response.statusCode !== 200 || result?.ok !== true) {
@@ -94,7 +113,7 @@ async function supervisor(env, cwd, signal) {
     const script = await readFile(new URL('./host.ps1', import.meta.url), 'utf8')
     const inherited = inherit(['SystemRoot', 'WINDIR', 'SystemDrive', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'ProgramFiles', 'COMSPEC', 'USERNAME'])
     return spawn(path.join(ps, 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script], {
-      ...options, env: { ...env, ...inherited, PATH: [system, ps, process.env.SystemRoot].join(';'), TEMP: cwd, TMP: cwd },
+      ...options, env: { ...env, ...inherited, PATH: env.TERMINAL_HOST ? process.env.PATH : [system, ps, process.env.SystemRoot].join(';'), TEMP: cwd, TMP: cwd },
     })
   }
   // A config file works with both OpenSSL and the LibreSSL shipped on macOS.
@@ -103,7 +122,7 @@ async function supervisor(env, cwd, signal) {
     '[req]', 'distinguished_name=dn', 'prompt=no', 'x509_extensions=extensions',
     '[dn]', 'CN=localhost', '[extensions]', 'subjectAltName=IP:127.0.0.1', 'extendedKeyUsage=serverAuth',
   ].join('\n') + '\n', { mode: 0o600 })
-  const base = { PATH: '/usr/bin:/bin', TMPDIR: cwd }
+  const base = { PATH: env.TERMINAL_HOST ? process.env.PATH : '/usr/bin:/bin', TMPDIR: cwd }
   try {
     await promisify(execFile)('/usr/bin/openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
       '-sha256', '-config', config, '-keyout', env.NOCA_SERVICE_TLS_KEY_FILE, '-out', env.NOCA_SERVICE_TLS_CERT_FILE],
@@ -120,19 +139,46 @@ async function supervisor(env, cwd, signal) {
   })
 }
 
-export async function launch(signal) {
+async function chromePath() {
+  const candidates = process.platform === 'win32' ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
+    .filter(Boolean).flatMap(base => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(file => path.join(base, file)))
+    : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium']
+      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+  for (const file of candidates) {
+    try { await access(file, constants.X_OK); return file } catch { /* try another installed browser */ }
+  }
+  throw new Error('NOCA browser needs Chrome or Chromium installed on this device.')
+}
+
+export async function launch(signal, service = 'computer', options = {}) {
   signal?.throwIfAborted()
-  if (host.issue) throw new Error(host.issue)
-  if (!await installed()) throw new Error('Set up NVIDIA NOCA in Agent Settings → Permissions first.')
+  if (service === 'computer' && host.issue) throw new Error(host.issue)
+  if (!await installed(service)) throw new Error('Install NVIDIA NOCA ' + service + ' in Settings → Computer use.')
+  const executable = path.join(installDir, binary(service))
   signal?.throwIfAborted()
-  const port = await availablePort()
+  const port = service === 'computer' ? await availablePort() : service === 'browser' ? 8001 : 8002
+  if (service !== 'computer') {
+    try { await availablePort(port) } catch { throw new Error('NOCA ' + service + ' needs free port ' + port + '. Close the other session first.') }
+  }
+  const browser = service === 'browser' ? await chromePath() : null
+  const cdp = browser ? await availablePort() : null
   const dir = await mkdtemp(path.join(tmpdir(), 'automnia-noca-'))
   const token = randomBytes(32).toString('hex')
   const cert = path.join(dir, 'session.crt')
   const key = path.join(dir, 'session.key')
   const auth = path.join(dir, 'access')
   const env = {
-    AUTOMNIA_NOCA_EXECUTABLE: executable,
+    AUTOMNIA_NOCA_EXECUTABLE: executable, AUTOMNIA_NOCA_SERVICE: service,
+    NOCA_SERVICE_AUTH_PUBLIC_DOCS: 'false',
+    ...(service === 'terminal' ? { TERMINAL_HOST: '127.0.0.1', TERMINAL_PORT: String(port),
+      TERMINAL_USE_RELOAD: 'false', TERMINAL_USE_HIDE_CONSOLE: 'true',
+      TERMINAL_WORKING_DIRECTORY: options.workspaceDir || dir } : {}),
+    ...(browser ? { AUTOMNIA_CHROME: browser, AUTOMNIA_CDP_PORT: String(cdp),
+      BROWSER_CDP_URL: 'http://127.0.0.1:' + cdp, BROWSER_HEADLESS: 'true',
+      BROWSER_DISABLE_SECURITY: 'false', BROWSER_BYPASS_CSP: 'false', MAX_SESSIONS: '1',
+      ANONYMIZED_TELEMETRY: 'false', BROWSER_USE_HIDE_CONSOLE: 'true',
+      NOCA_BROWSER_ROOT: dir, BROWSER_USER_DATA_DIR: options.profile || path.join(dir, 'profile'),
+      BROWSER_DOWNLOADS_PATH: path.join(options.profile || dir, 'downloads') } : {}),
     COMPUTER_INTERACTION_HOST: '127.0.0.1', COMPUTER_INTERACTION_PORT: String(port),
     NOCA_SERVICE_TLS_CERT_FILE: cert, NOCA_SERVICE_TLS_KEY_FILE: key,
     NOCA_SERVICE_AUTH_TOKEN_FILE: auth, NOCA_SERVICE_CREDENTIAL_FORMAT: 'sha256-v1',
@@ -140,6 +186,7 @@ export async function launch(signal) {
   const cleanup = () => rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }).catch(() => {})
   let child
   try {
+    if (browser) await mkdir(env.BROWSER_DOWNLOADS_PATH, { recursive: true, mode: 0o700 })
     await writeFile(auth, 'sha256:' + hash(token), { mode: 0o600 })
     child = await supervisor(env, dir, signal)
   } catch (error) {
@@ -168,7 +215,18 @@ export async function launch(signal) {
         if (!call) {
           const pem = await readFile(cert, 'utf8')
           if (!pem.includes('-----END CERTIFICATE-----')) continue
-          call = client(port, pem, token)
+          call = client(port, pem, token, service)
+        }
+        if (service !== 'computer') {
+          const health = await call('/health', undefined, signal, 1500)
+          if (health.status !== 'healthy' && health.status !== 'ok') throw new Error('NOCA ' + service + ' health check failed.')
+          if (browser) {
+            const ready = await fetch(env.BROWSER_CDP_URL + '/json/version', { redirect: 'error', signal: AbortSignal.timeout(1200) }).catch(() => null)
+            if (!ready?.ok || !(await ready.json()).webSocketDebuggerUrl) continue
+          }
+          signal?.throwIfAborted()
+          await rm(key, { force: true })
+          return { call, stop, get closed() { return closed } }
         }
         const { data } = await call('/health/ready', undefined, signal, 1500)
         if (!data.ready) {
@@ -187,7 +245,8 @@ export async function launch(signal) {
           && error.name !== 'AbortError' && !error.message.startsWith('NOCA 503')) throw error
       }
     }
-    if (child.exitCode === 22) throw new Error('NOCA is already controlling this desktop. Close the other session or wait for it to expire.')
+    if (child.exitCode === 22) throw new Error('NOCA ' + service + ' is busy. Close the other session or wait for it to expire.')
+    if (service !== 'computer') throw new Error('NOCA ' + service + ' failed to start. Check port ' + port + (browser ? ' and the Chrome installation.' : ' and shell availability.'))
     throw new Error((unavailable || 'NOCA could not start. ') + host.hint)
   } catch (error) {
     await stop()

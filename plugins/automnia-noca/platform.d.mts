@@ -4,6 +4,7 @@ export type Build = {
   size: number
   archiveHash: string
   executableHash: string
+  hashes: Record<'computer' | 'browser' | 'terminal', string>
   executable: string
   installDir: string
   release: string

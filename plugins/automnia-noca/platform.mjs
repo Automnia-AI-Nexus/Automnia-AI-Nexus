@@ -2,7 +2,7 @@ import { homedir, release } from 'node:os'
 import path from 'node:path'
 
 export const version = '0.0.2'
-// NVIDIA release asset digests and the extracted computer controller digests.
+// NVIDIA release asset digests and the extracted controller digests.
 const builds = {
   'win32-x64': ['windows', 82_556_425,
     '73fd1a38102a38001b18d332de8462431d3c8d9b6a5e16d65efc35ea933c7843',
@@ -18,12 +18,21 @@ const builds = {
     '17303041cbd6e11c41427e374f4edacb5d7bff22dbdfe52ab838786e2a1f8d0a'],
 }
 
+const serviceHashes = {
+  'darwin-arm64': ['922766b4928063e93c34d7fc5e0517298bb1801c57400fff76a7b24045f00ee5', '8e4649922c963c9fe5f8addb1fcfad21fdedc87cf490ed0700efe61b79055dfd'],
+  'linux-x64': ['9762fe8b90344f905da5ce0423bffcd5d092e147dbfcbda1b2c98b5a7d38a234', 'ed5269c945a91e4f1064375ff4cdde10e73111acf52ef169e4a67b6d742f7d14'],
+  'linux-arm64': ['f66e25366a2d5875290f40eedae9fc0b9cc6aec54daa2396fa83b3228531c42d', '2e6d2a36a5ed6e7688b30524f83a5558f29a3f6088b06a36a63b872f1fbaedbd'],
+  'win32-x64': ['d5a6a113b0f13f74dfd4ad1977f09f670dec885deaac793ee5421379b62abfcf', '3b2e28f363d2bf7123e371b3de660141e8187a363c77ca34ccfa71eab5ddc818'],
+}
+
 export function platformInfo(platform = process.platform, arch = process.arch, env = process.env, home = homedir(), kernel = '') {
   const windows = platform === 'win32'
   const mac = platform === 'darwin'
   const build = builds[platform + '-' + arch]
   if (!build) return { supported: false, version, issue: 'NVIDIA NOCA requires Windows x64, Linux x64 or ARM64, or the Apple Silicon build on macOS.' }
   const [target, size, archiveHash, executableHash] = build
+  const extra = serviceHashes[platform + '-' + arch] || []
+  const hashes = { computer: executableHash, browser: extra[0], terminal: extra[1] }
   const join = windows ? path.win32.join : path.posix.join
   const base = windows ? join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'Automnia', 'NOCA')
     : mac ? join(home, 'Library', 'Application Support', 'Automnia', 'NOCA')
@@ -43,7 +52,7 @@ export function platformInfo(platform = process.platform, arch = process.arch, e
     } else if (!env.DISPLAY) issue = 'NVIDIA NOCA needs an X11 display. Open Automnia from your desktop session.'
   }
   return {
-    supported: true, version, size, archiveHash, executableHash, executable, installDir: join(base, version),
+    supported: true, version, hashes, size, archiveHash, executableHash, executable, installDir: join(base, version),
     release: 'https://github.com/NVIDIA/NOCA/releases/download/v' + version + '/' + archive,
     label: windows ? 'Windows' : mac ? 'macOS' : 'Linux', hint, issue,
   }

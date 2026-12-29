@@ -1,8 +1,8 @@
 {
   "id": "automnia-noca",
   "name": "Automnia · NVIDIA NOCA",
-  "description": "Use NVIDIA's local desktop controller with your current agent model on Windows, Linux or macOS.",
+  "description": "Use NVIDIA's desktop, browser and terminal controllers with your current agent model on Windows, Linux or macOS.",
   "activation": { "onStartup": true },
-  "contracts": { "tools": ["noca_computer"] },
+  "contracts": { "tools": ["noca_computer", "noca_browser", "noca_terminal"] },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }

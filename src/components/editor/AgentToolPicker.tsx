@@ -12,12 +12,13 @@ function validCatalog(groups: unknown): groups is Group[] {
 }
 
 const deviceTools = [
-  { id: 'browser', label: 'Browser use', description: 'Use a dedicated browser with saved sign-ins. NVIDIA NOCA can also operate a visible browser.' },
+  { id: 'browser', label: 'Browser use', description: 'NVIDIA Browser or built-in browser' },
+  { id: 'noca_terminal', label: 'NVIDIA Terminal', description: 'Use a persistent shell for commands. Requires Full Access on this computer.' },
   { id: 'computer', label: 'Computer use', description: 'Windows, Linux and macOS desktops, signed-in apps, screenshots, built-in controller, NVIDIA NOCA' },
 ] as const
-type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean> & { noca_computer?: boolean }
+type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean> & { noca_computer?: boolean; noca_browser?: boolean; noca_terminal?: boolean }
 type NocaStatus = {
-  installed: boolean; supported: boolean; version: string; builtin: boolean
+  browserInstalled?: boolean; terminalInstalled?: boolean; installed: boolean; supported: boolean; version: string; builtin: boolean
   label?: string; hint?: string; issue?: string; downloadMB?: number
 }
 
@@ -44,7 +45,7 @@ function ComputerAccess({ agentId, automation, onAutomation }: {
     if (operating.current) return
     operating.current = true
     setMessage('')
-    setPending(action === 'install' ? 'Downloading and verifying NOCA…' : 'Checking NOCA…')
+    setPending(action === 'install' ? 'Downloading and verifying NOCAâ€¦' : 'Checking NOCAâ€¦')
     try {
       const result = await apiRequest<NocaStatus>(url, action === 'status' ? {} : {
         method: 'POST', body: { action }, timeoutMs: 520_000,
@@ -62,6 +63,7 @@ function ComputerAccess({ agentId, automation, onAutomation }: {
       }
     } finally { operating.current = false; setPending('') }
   }
+  const complete = status?.installed && status.browserInstalled && status.terminalInstalled
   const selected = automation?.noca_computer ? 'noca_computer' : automation?.computer ? 'computer' : 'off'
   return <div className="space-y-1 rounded p-2 text-xs">
     <label className="flex flex-wrap items-center justify-between gap-2">
@@ -80,9 +82,9 @@ function ComputerAccess({ agentId, automation, onAutomation }: {
     <span className="block">Controls this desktop and signed-in apps. Your selected model receives screenshots and app content.</span>
     {(status || message || pending) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 break-words text-slate-400">
       <span role="status">{pending || message || status?.issue || (status?.installed ? 'NVIDIA NOCA ' + status.version + ' installed' : 'Optional NVIDIA controller for ' + status?.label)}</span>
-      {!pending && !status?.issue && <button type="button" className="text-slate-200 underline underline-offset-2"
-        onClick={() => void setup(!status ? 'status' : status.installed ? 'test' : 'install')}>
-        {!status ? 'Retry' : status.installed ? 'Test NOCA' : 'Install NOCA (' + status.downloadMB + ' MB)'}
+      {!pending && status?.supported !== false && (!complete || !status?.issue) && <button type="button" className="text-slate-200 underline underline-offset-2"
+        onClick={() => void setup(!status ? 'status' : complete ? 'test' : 'install')}>
+        {!status ? 'Retry' : complete ? 'Test desktop' : 'Install NOCA (' + status.downloadMB + ' MB)'}
       </button>}
       {status?.hint && !status.issue && status.label !== 'Windows' && !message.includes(status.hint) && <details className="basis-full">
         <summary className="cursor-pointer text-slate-300">{status.label} setup</summary>
@@ -102,7 +104,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   onChange: (allow: string, deny: string) => void
 }) {
   const [groups, setGroups] = useState<Group[]>([])
-  const [status, setStatus] = useState('Loading available tools…')
+  const [status, setStatus] = useState('Loading available toolsâ€¦')
   const [query, setQuery] = useState('')
   const [retry, setRetry] = useState(0)
   const [pluginGroups, setPluginGroups] = useState<Group[] | null>(null)
@@ -139,7 +141,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     let firstRequestSettled = false
     let loadCatalog: () => Promise<void> = async () => undefined
     const slowLoadTimer = window.setTimeout(() => {
-      if (!cancelled && !firstRequestSettled) setStatus('Loading tools…')
+      if (!cancelled && !firstRequestSettled) setStatus('Loading toolsâ€¦')
     }, 4_000)
     const scheduleRetry = (message: string) => {
       if (retryCount >= retryDelays.length) {
@@ -147,7 +149,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
         return
       }
       const nextRetry = retryCount + 1
-      setStatus(`Loading tools… Checking again (${nextRetry}/${retryDelays.length})`)
+      setStatus(`Loading toolsâ€¦ Checking again (${nextRetry}/${retryDelays.length})`)
       retryTimer = window.setTimeout(() => {
         retryCount = nextRetry
         void loadCatalog()
@@ -194,7 +196,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   const selected = (id: string) => (!allowSet.size || allowSet.has('*') || allowSet.has(id)) && !denySet.has('*') && !denySet.has(id)
   const visibleGroups = useMemo(() => {
     const merged = new Map<string, Group>()
-    const seen = new Set(['browser', 'computer', 'noca_computer'])
+    const seen = new Set(['browser', 'computer', 'noca_computer', 'noca_browser', 'noca_terminal'])
     for (const group of [...groups, ...(pluginGroups ?? [])]) {
       const bucket = merged.get(group.id) ?? { ...group, tools: [] as Tool[] }
       for (const tool of group.tools) {
@@ -215,21 +217,25 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   const tools = [...new Map(visibleGroups.flatMap(group => group.tools).map(tool => [tool.id, tool])).values()]
   const select = (ids: string[]) => onChange(ids.join(', '), ids.length ? '' : '*')
   return <section className="space-y-3" aria-label="Agent tools">
-    <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
+    <input aria-label="Search tools" placeholder="Search toolsâ€¦" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
     {devices.length > 0 && <fieldset disabled={!automation || disabled || automationBusy} className="space-y-1">
       <legend className="text-xs font-semibold">Device access</legend>
       {devices.map(tool => tool.id === 'computer'
         ? <ComputerAccess key={agentId + tool.id} agentId={agentId} automation={automation} onAutomation={onAutomation} />
-        : automation?.noca_computer ? <label key={tool.id} className="flex flex-wrap items-center justify-between gap-2 rounded p-2 text-xs">
+        : tool.id === 'browser' ? <label key={tool.id} className="flex flex-wrap items-center justify-between gap-2 rounded p-2 text-xs">
           <strong>Browser control</strong>
-          <select aria-label="Browser control" className="rounded bg-slate-900 px-2 py-1" value={automation.browser ? 'managed' : 'desktop'}
-            onChange={e => onAutomation('browser', e.target.value === 'managed')}>
-            <option value="desktop">NVIDIA NOCA · visible browser</option>
-            <option value="managed">Dedicated agent browser</option>
+          <select aria-label="Browser control" className="rounded bg-slate-900 px-2 py-1"
+            value={automation?.noca_browser ? 'noca_browser' : automation?.browser ? 'browser' : 'off'}
+            onChange={e => e.target.value === 'off'
+              ? onAutomation(automation?.noca_browser ? 'noca_browser' : 'browser', false)
+              : onAutomation(e.target.value === 'browser' ? 'browser' : 'noca_browser', true)}>
+            <option value="off">Off</option>
+            <option value="noca_browser">NVIDIA Browser</option>
+            <option value="browser">Built-in browser</option>
           </select>
-          <span className="basis-full">{automation.browser ? 'Prefer the agent’s isolated profile. NOCA can still use desktop windows.' : 'Uses your visible browser and signed-in tabs. The dedicated browser tool is off.'}</span>
+          <span className="basis-full">Each controller uses its own agent profile. NVIDIA requires Chrome or Chromium.</span>
         </label> : <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
-        <input type="checkbox" checked={Boolean(automation?.[tool.id])} onChange={e => onAutomation(tool.id, e.target.checked)} />
+        <input type="checkbox" disabled={!fullAccess && !automation?.noca_terminal} checked={Boolean(automation?.[tool.id])} onChange={e => onAutomation(tool.id, e.target.checked)} />
         <span><strong>{tool.label}</strong><span className="block">{tool.description}</span></span>
       </label>)}
       {automation?.browser && devices.some(tool => tool.id === 'browser') && <label className="flex gap-2 p-2 text-xs">
@@ -241,14 +247,14 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     {!fullAccess && <div className="flex flex-wrap items-center gap-2 text-xs">
         <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => onChange('*', '')}>Enable all other tools</button>
         <button type="button" disabled={disabled || toolsLoading || !tools.length} onClick={() => select([])}>Disable all other tools</button>
-      <span role="status">{toolsLoading ? 'Loading tools…' : status ? 'Tool catalog unavailable' : tools.length ? advanced ? 'Advanced rules active' : `${tools.filter(t => selected(t.id)).length} / ${tools.length} selected` : 'No tools available'}</span>
+      <span role="status">{toolsLoading ? 'Loading toolsâ€¦' : status ? 'Tool catalog unavailable' : tools.length ? advanced ? 'Advanced rules active' : `${tools.filter(t => selected(t.id)).length} / ${tools.length} selected` : 'No tools available'}</span>
     </div>}
     {!fullAccess && advanced && <p className="text-xs text-amber-300">Group or wildcard rules are configured below. Choose Enable all or Disable all to switch to individual selection.</p>}
     {fullAccess && !status && !tools.length && <p role="status" className="text-xs">No tools available</p>}
     {!status && term && !devices.length && !filtered.some(group => group.tools.length) && <p role="status">No matching tools.</p>}
-    {status && <p role="status" className="flex items-center flex-wrap gap-2 text-xs">{status} {!toolsLoading && <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available tools…');setRetry(v => v + 1)}}>Retry</button>}</p>}
+    {status && <p role="status" className="flex items-center flex-wrap gap-2 text-xs">{status} {!toolsLoading && <button type="button" disabled={toolsLoading} onClick={() => {setStatus('Loading available toolsâ€¦');setRetry(v => v + 1)}}>Retry</button>}</p>}
     {!status && <div className="text-xs">
-      <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin tools…' : pluginGroups ? 'Refresh plugin tools' : 'Load plugin tools'}</button>
+      <button type="button" className="underline" disabled={disabled || pluginLoading} onClick={() => void loadPluginTools()}>{pluginLoading ? 'Loading plugin toolsâ€¦' : pluginGroups ? 'Refresh plugin tools' : 'Load plugin tools'}</button>
       {pluginError && <p role="status">{pluginError}</p>}
     </div>}
     <div className="permission-groups">

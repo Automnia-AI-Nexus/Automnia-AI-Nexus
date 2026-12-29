@@ -121,6 +121,8 @@ test('Permissions API persists independent switches, reloads the editor, and res
   assert.equal(status.data.version, '0.0.2')
   assert.equal((await fetch(setup, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"action":"start"}' })).status, 400)
   assert.equal((await save({ ...both, noca_computer: true })).status, 400)
+  assert.equal((await save({ ...both, noca_browser: true })).status, 400)
+  assert.equal((await save({ ...neither, noca_terminal: true })).status, 409)
   const noca = { ...neither, noca_computer: true }
   runtime.plugins = { deny: ['automnia-noca'] }
   assert.equal((await save(noca)).status, 409)
@@ -135,5 +137,14 @@ test('Permissions API persists independent switches, reloads the editor, and res
     assert.ok(local.tools.allow.includes('noca_computer'), 'legacy editors must preserve an existing grant')
     assert.equal((await save({ ...neither, noca_computer: false })).status, 200)
     assert.ok(!local.tools.allow.includes('noca_computer'))
+  }
+  if (status.data.browserInstalled) {
+    assert.equal((await save({ ...neither, noca_browser: true })).status, 200)
+    assert.deepEqual((await fetch(settings).then(response => response.json())).data.agentIds, ['alpha'])
+    assert.ok(local.tools.allow.includes('noca_browser'))
+    assert.equal((await save(neither)).status, 200)
+    assert.ok(local.tools.allow.includes('noca_browser'))
+    assert.equal((await save({ ...neither, noca_browser: false })).status, 200)
+    assert.ok(!local.tools.allow.includes('noca_browser'))
   }
 })
