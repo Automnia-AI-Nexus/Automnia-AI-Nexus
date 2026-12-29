@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const OPENCLAW_VERSION = '2026.12.23'
 export const OPENCLAW_INTEGRITY = 'sha512-pe7nYzwt6gX6HQkdnpGkoNvZHdKCOkT8RFunWt+8f1MReLhNHRLS9pnDCDddYovMa8p2Hbl/WqSrpLoZb9uARA=='
-export const CODEX_PLUGIN_VERSION = '2026.12.17'
-export const CODEX_PLUGIN_INTEGRITY = 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg=='
-export const CODEX_HARNESS_VERSION = '0.179.0'
+export const CODEX_PLUGIN_VERSION = '2026.12.23'
+export const CODEX_PLUGIN_INTEGRITY = 'sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg=='
+export const CODEX_HARNESS_VERSION = '0.180.0'
 const SMOKE_BUDGET_MS = 180_000
 const PER_SMOKE_TIMEOUT_MS = 60_000
 

@@ -58,19 +58,19 @@ writeFileSync(path.join(codexRuntimeDir, '.automnia-runtime-bundle.json'), `${JS
   generatedAt: '2026-06-24T00:00:00.000Z',
   codex: {
     package: '@openclaw/codex',
-    spec: '@openclaw/codex@2026.12.17',
-    version: '2026.12.17',
-    integrity: 'sha512-bxKGf3+cjXqIZGvd/XNYFxcuGHo6TGlfBGjG3pY92giJjBT7yptgbeZE2Yvjjh3M+elhZtXlWmOnNAXggC8uGg==',
-    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.17.tgz',
+    spec: '@openclaw/codex@2026.12.23',
+    version: '2026.12.23',
+    integrity: 'sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg==',
+    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.23.tgz',
     lockfile: '.automnia-runtime-package-lock.json',
     dependencies: {
       '@openai/codex': {
-        version: '0.179.0',
-        integrity: 'sha512-KhzYlkKPxoNssR8CEm45IjqnFWn7UtlF4CiD3tOJPea51xBs7MaHy0UQG9GSbCqk6Lrjn5QdJDV0QD1/FgWlGw==',
+        version: '0.180.0',
+        integrity: 'sha512-zzTQhaseqFwVMeOSQmZEsNfdB/WfNwntpu2AQ9LBpolgdCPJswsdPSbjqT4e4jzrUjM/bcNyCtzoVEfk3UUNXA==',
       },
       '@openai/codex-win32-x64': {
-        version: '0.179.0-win32-x64',
-        integrity: 'sha512-nC+McFU8xRNL9tk3IhxcKdhcyOElwF/HhPO+gzSQCY7yjh3XdzSajX+MYWcHUVHWRHajfwn3/WgJYJK2wS+XWg==',
+        version: '0.180.0-win32-x64',
+        integrity: 'sha512-d2lvL89PG2IqUOoF66EeGOUP9swhXcXDrjcEUqf0oEwa6jUWbGGpi6pnZWugr4UsqsHNcPgMlA5JnHINRH6g0Q==',
       },
     },
   },
@@ -114,7 +114,7 @@ assert.equal(sbom.bomFormat, 'CycloneDX')
 assert.equal(sbom.specVersion, '1.5')
 assert.ok(sbom.components.some((component) => component.name === 'react'), 'SBOM must include lockfile dependencies')
 assert.ok(sbom.components.some((component) => component.name === 'node' && component.hashes?.some((hash) => hash.alg === 'SHA-256')), 'SBOM must include hashed Node runtime metadata')
-assert.ok(sbom.components.some((component) => component.name === '@openclaw/codex' && component.version === '2026.12.17'), 'SBOM must include bundled Codex runtime metadata')
+assert.ok(sbom.components.some((component) => component.name === '@openclaw/codex' && component.version === '2026.12.23'), 'SBOM must include bundled Codex runtime metadata')
 assert.ok(sbom.components.some((component) => component.name === '@openai/codex-win32-x64'), 'SBOM must include native Codex runtime dependency metadata')
 assert.match(checksums, /Automnia-test-artifact\.txt/, 'checksum manifest must include release artifacts')
 assert.match(checksums, /automnia-sbom\.cdx\.json/, 'checksum manifest must include the generated SBOM')

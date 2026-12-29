@@ -11,8 +11,8 @@ import {
 } from './post-upgrade-openclaw-readiness.mjs'
 
 assert.equal(OPENCLAW_VERSION, '2026.12.23')
-assert.equal(CODEX_PLUGIN_VERSION, '2026.12.17')
-assert.equal(CODEX_HARNESS_VERSION, '0.179.0')
+assert.equal(CODEX_PLUGIN_VERSION, '2026.12.23')
+assert.equal(CODEX_HARNESS_VERSION, '0.180.0')
 
 const localChecks = verifyLocalRuntimeBundles()
 assert.equal(localChecks.length, 2, 'readiness must validate both OpenClaw and Codex runtime bundles')

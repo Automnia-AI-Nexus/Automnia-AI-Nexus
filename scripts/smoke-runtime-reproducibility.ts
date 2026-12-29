@@ -21,7 +21,7 @@ assert.match(
 )
 assert.match(
   prepareRuntimeBundles,
-  /const DEFAULT_BUNDLED_CODEX_VERSION = '2026\.12\.17'/,
+  /const DEFAULT_BUNDLED_CODEX_VERSION = '2026\.12\.23'/,
   'bundled Codex plugin must default to an exact version',
 )
 assert.match(
