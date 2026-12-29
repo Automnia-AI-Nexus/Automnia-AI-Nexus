@@ -42,7 +42,7 @@ const privateSession = /^automnia-noca-[a-zA-Z0-9]{6}$/.test(path.basename(work)
   && process.env.NOCA_SERVICE_AUTH_TOKEN_FILE === path.join(process.env.TMPDIR, 'access')
   && await realpath(process.env.TMPDIR) === work && (await lstat(work)).uid === process.getuid()
 const browser = process.env.AUTOMNIA_CHROME && spawn(process.env.AUTOMNIA_CHROME, [
-  '--headless=new', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + process.env.AUTOMNIA_CDP_PORT,
+  process.env.BROWSER_HEADLESS === 'false' ? '--new-window' : '--headless=new', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + process.env.AUTOMNIA_CDP_PORT,
   '--user-data-dir=' + process.env.BROWSER_USER_DATA_DIR, '--no-first-run', '--no-default-browser-check', '--disable-sync', 'about:blank',
 ], { detached: true, stdio: 'ignore' })
 const child = spawn(process.env.AUTOMNIA_NOCA_EXECUTABLE, [], { detached: true, stdio: 'ignore' })

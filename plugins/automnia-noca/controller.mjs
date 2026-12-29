@@ -139,15 +139,27 @@ async function supervisor(env, cwd, signal) {
   })
 }
 
-async function chromePath() {
-  const candidates = process.platform === 'win32' ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
-    .filter(Boolean).flatMap(base => ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map(file => path.join(base, file)))
-    : process.platform === 'darwin' ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium']
-      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser']
-  for (const file of candidates) {
-    try { await access(file, constants.X_OK); return file } catch { /* try another installed browser */ }
+async function chromePath(mode = 'default') {
+  const win = process.platform === 'win32'
+  const mac = process.platform === 'darwin'
+  const paths = win ? {
+    chrome: ['Google/Chrome/Application/chrome.exe'], edge: ['Microsoft/Edge/Application/msedge.exe'],
+  } : mac ? {
+    chrome: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+    chromium: ['/Applications/Chromium.app/Contents/MacOS/Chromium'],
+    edge: ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'],
+  } : {
+    chrome: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'],
+    chromium: ['/usr/bin/chromium', '/usr/bin/chromium-browser'],
+    edge: ['/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable'],
   }
-  throw new Error('NOCA browser needs Chrome or Chromium installed on this device.')
+  const files = ['default', 'visible'].includes(mode) ? Object.values(paths).flat() : paths[mode] || []
+  const candidates = win ? [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
+    .filter(Boolean).flatMap(base => files.map(file => path.join(base, file))) : files
+  for (const file of candidates) {
+    try { await access(file, constants.X_OK); return file } catch { /* try next installation */ }
+  }
+  throw new Error('No supported installation found for browser mode ' + mode + '. No browser was launched.')
 }
 
 export async function launch(signal, service = 'computer', options = {}) {
@@ -160,7 +172,7 @@ export async function launch(signal, service = 'computer', options = {}) {
   if (service !== 'computer') {
     try { await availablePort(port) } catch { throw new Error('NOCA ' + service + ' needs free port ' + port + '. Close the other session first.') }
   }
-  const browser = service === 'browser' ? await chromePath() : null
+  const browser = service === 'browser' ? await chromePath(options.mode) : null
   const cdp = browser ? await availablePort() : null
   const dir = await mkdtemp(path.join(tmpdir(), 'automnia-noca-'))
   const token = randomBytes(32).toString('hex')
@@ -174,7 +186,7 @@ export async function launch(signal, service = 'computer', options = {}) {
       TERMINAL_USE_RELOAD: 'false', TERMINAL_USE_HIDE_CONSOLE: 'true',
       TERMINAL_WORKING_DIRECTORY: options.workspaceDir || dir } : {}),
     ...(browser ? { AUTOMNIA_CHROME: browser, AUTOMNIA_CDP_PORT: String(cdp),
-      BROWSER_CDP_URL: 'http://127.0.0.1:' + cdp, BROWSER_HEADLESS: 'true',
+      BROWSER_CDP_URL: 'http://127.0.0.1:' + cdp, BROWSER_HEADLESS: options.mode && options.mode !== 'default' ? 'false' : 'true',
       BROWSER_DISABLE_SECURITY: 'false', BROWSER_BYPASS_CSP: 'false', MAX_SESSIONS: '1',
       ANONYMIZED_TELEMETRY: 'false', BROWSER_USE_HIDE_CONSOLE: 'true',
       NOCA_BROWSER_ROOT: dir, BROWSER_USER_DATA_DIR: options.profile || path.join(dir, 'profile'),
@@ -238,7 +250,7 @@ export async function launch(signal, service = 'computer', options = {}) {
         }
         signal?.throwIfAborted()
         await rm(key, { force: true })
-        return { call, stop, get closed() { return closed } }
+        return { call, stop, browserName: browser ? path.basename(browser) : undefined, get closed() { return closed } }
       } catch (error) {
         signal?.throwIfAborted()
         if (!error.message.startsWith('NOCA timed out') && !['ENOENT', 'ECONNREFUSED', 'ECONNRESET'].includes(error.code)
@@ -246,7 +258,7 @@ export async function launch(signal, service = 'computer', options = {}) {
       }
     }
     if (child.exitCode === 22) throw new Error('NOCA ' + service + ' is busy. Close the other session or wait for it to expire.')
-    if (service !== 'computer') throw new Error('NOCA ' + service + ' failed to start. Check port ' + port + (browser ? ' and the Chrome installation.' : ' and shell availability.'))
+    if (service !== 'computer') throw new Error('NOCA ' + service + ' failed to start. Check port ' + port + (browser ? ' and the installation of ' + path.basename(browser) + '.' : ' and shell availability.'))
     throw new Error((unavailable || 'NOCA could not start. ') + host.hint)
   } catch (error) {
     await stop()

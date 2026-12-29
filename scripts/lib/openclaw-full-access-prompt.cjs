@@ -24,10 +24,24 @@ function automniaTurnPermissions(attempt, surface) {
     'Unavailable common tools include ' + (selected.filter(name => !names.has(name)).join(', ') || 'none') + '.',
     'Discover deferred tools with Tool Search when provided. Respect session limits, approvals and credentials. Never work around a denial.',
   ]
-  if (names.has('noca_browser')) lines.push('Use noca_browser for browser automation. Start with open, use fresh element indices, verify the result and stop.')
+  const desktop = names.has('noca_computer') || names.has('computer')
+  const web = names.has('noca_browser') || names.has('browser')
+  if (desktop || web) {
+    lines.push('Honor the latest requested app, browser, visibility, profile and settings across follow-ups. Never silently substitute another. Verify each requested outcome from fresh state. Report partial completion and the specific blocker for anything unfinished.')
+  }
+  if (web) {
+    lines.push('Managed browser profiles are separate from personal windows. A window title alone proves neither visibility nor page access. Inspect the page after navigation. Do not loop on unchanged errors, bypass access controls, or repeat an uncertain submission. Pause for credentials or human verification.')
+    if (names.has('noca_browser')) lines.push('Use noca_browser open with url and browser="edge", "chrome" or "chromium" for that visible browser even when closed, or "visible" for an unspecified visible browser. Omit browser to continue the session. Use fresh indices. Switching closes the previous managed session. Stop closes the window, so leave it running for handoff and explain the 90s idle timeout.')
+    else lines.push('The browser tool uses a fixed managed profile and cannot select a named application.')
+  }
+  if (desktop) {
+    lines.push('For desktop requests locate the exact window, restore or focus it, and verify focus before input. If closed, launch the requested app via OS app search, wait for its window and inspect it. If capture fails, refresh windows and inspect the full desktop. Avoid blind Alt+Tab.')
+    lines.push(web
+      ? 'Prefer browser tools for web work. For an explicitly requested desktop session or browser they cannot target, use desktop controls within granted permissions. Respect profile isolation and network restrictions. Never use desktop input to bypass a tool denial or shell policy.'
+      : 'Do not substitute desktop input for missing browser or shell access. Explain the required permission.')
+  }
   if (names.has('noca_terminal')) lines.push('Use noca_terminal for shell commands. Reserve exec for interactive processes and approval workflows.')
   if (names.has('noca_computer')) {
-    lines.push('Never substitute desktop clicks or typing for browser or shell tools. If access is missing, explain which permission is needed.')
     lines.push('Use noca_computer for desktop tasks. For app launch or shortcuts start with screenshot without root_id. Keyboard and pixel actions require the fresh screenshot state_id. Snapshot state_id is for element refs only. Verify focus before input and reobserve after changes. For drawing use op drag with paths. Verify results and stop when done.')
   }
   if (names.has('exec')) {

@@ -52,9 +52,18 @@ Write-SessionPem $env:NOCA_SERVICE_TLS_KEY_FILE 'PRIVATE KEY' ($rsa.Key.Export([
 $rsa.Dispose()
 $cert.Dispose()
 if ($env:AUTOMNIA_CHROME) {
-    $arguments = @('--headless=new', '--remote-debugging-address=127.0.0.1', ('--remote-debugging-port=' + $env:AUTOMNIA_CDP_PORT),
+    $arguments = @('--remote-debugging-address=127.0.0.1', ('--remote-debugging-port=' + $env:AUTOMNIA_CDP_PORT),
         ('--user-data-dir="' + $env:BROWSER_USER_DATA_DIR + '"'), '--no-first-run', '--no-default-browser-check', '--disable-sync', 'about:blank')
-    $browser = Start-Process -FilePath $env:AUTOMNIA_CHROME -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    if ($env:BROWSER_HEADLESS -eq 'false') {
+        $arguments = @('--new-window') + $arguments
+        if ([IO.Path]::GetFileName($env:AUTOMNIA_CHROME) -eq 'msedge.exe') {
+            $arguments = @('--edge-skip-compat-layer-relaunch') + $arguments
+        }
+        $browser = Start-Process -FilePath $env:AUTOMNIA_CHROME -ArgumentList $arguments -WindowStyle Normal -PassThru
+    } else {
+        $arguments = @('--headless=new') + $arguments
+        $browser = Start-Process -FilePath $env:AUTOMNIA_CHROME -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    }
 }
 $child = Start-Process -FilePath $env:AUTOMNIA_NOCA_EXECUTABLE -WindowStyle Hidden -PassThru
 try {
