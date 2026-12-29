@@ -1,11 +1,43 @@
 import { useEffect, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 
+import { useNexusStore } from '../../store/nexusStore'
+import { readBar, saveBar, type BarPreference } from './commandBar'
+
+export function CommandBarSettings() {
+  const [pref, setPref] = useState(readBar)
+  const agents = useNexusStore(s => s.agents)
+  const selected = agents.find(a => a.id === pref.agentId)
+  const update = (patch: Partial<BarPreference>) => {
+    const next = { ...pref, ...patch }
+    setPref(next)
+    saveBar(next)
+  }
+  if (!window.automniaDesktop?.commandBar) return <p>Open the updated desktop app to use the command bar.</p>
+  return <>
+    <label className="dui-settings-field"><span><strong>Agent</strong><small>New commands and live directions go to this agent.</small></span>
+      <select aria-label="Command bar agent" value={selected?.id || ''} onChange={e => update({ agentId: e.target.value })}>
+        <option disabled value="">Choose an agent</option>
+        {agents.map(a => <option value={a.id} key={a.id}>{a.name}{agents.some(other => other.id !== a.id && other.name === a.name) ? " · " + a.id : ""}</option>)}
+      </select>
+    </label>
+    <label className="dui-settings-toggle" data-disabled={!selected}>
+      <span><strong>Show when minimized</strong><small>Type or speak at the top of your desktop. Restore Automnia to hide the bar.</small></span>
+      <input type="checkbox" disabled={!selected} checked={!!selected && pref.enabled} onChange={e => update({ enabled: e.target.checked })}/><i aria-hidden="true"/>
+    </label>
+    {pref.enabled && <label className="dui-settings-toggle">
+      <span><strong>Send after speaking</strong><small>Tap the mic to start. Turn this off to edit the transcript before sending. Uses your Voice settings.</small></span>
+      <input type="checkbox" checked={pref.autoSend} onChange={e => update({ autoSend: e.target.checked })}/><i aria-hidden="true"/>
+    </label>}
+  </>
+}
+
 type Action = 'install' | 'uninstall' | 'test'
 type Status = {
   supported: boolean
   installed: boolean
   grants: number
+  agentIds?: string[]
   version: string
   label?: string
   hint?: string
@@ -18,6 +50,7 @@ const url = '/api/settings/noca'
 const work = { install: 'Downloading and verifying…', uninstall: 'Uninstalling…', test: 'Checking desktop access…' }
 
 export function ComputerUseSettings() {
+  const agents = useNexusStore(s => s.agents)
   const [status, setStatus] = useState<Status>()
   const [pending, setPending] = useState<Action>()
   const [message, setMessage] = useState('')
@@ -32,7 +65,10 @@ export function ComputerUseSettings() {
       if (reply.ok) {
         setStatus(reply.data)
         if (reply.data.operation || pending) timer = window.setTimeout(refresh, 1200)
-      } else if (!pending) setMessage(apiErrorMessage(reply.error))
+      } else if (!pending) {
+        setStatus(undefined)
+        setMessage(apiErrorMessage(reply.error))
+      }
     }
     void refresh()
     return () => { abort.abort(); window.clearTimeout(timer) }
@@ -48,7 +84,7 @@ export function ComputerUseSettings() {
       setStatus(result.data)
       setMessage(action === 'test' ? 'Desktop connection verified.' : action === 'uninstall'
         ? 'NOCA removed from this computer.' : 'Installed. Choose NVIDIA NOCA in a trusted agent’s Permissions to use it.')
-    } finally { setPending(undefined) }
+    } finally { setPending(undefined); setRevision(i => i + 1) }
   }
 
   const count = status?.grants ?? 0
@@ -72,6 +108,6 @@ export function ComputerUseSettings() {
       {busy ? (busy === 'install' && status?.progress === 100 ? 'Verifying the controller…' : work[busy]) : status && message}
     </div>
     {status?.issue ? <p>{status.issue}</p> : status?.label !== 'Windows' && status?.hint && <p>{status.hint}</p>}
-    {status?.installed && count > 0 && <p>To uninstall, first turn off NOCA in each enabled agent’s Permissions.</p>}
+    {status?.installed && count > 0 && <p>{status.agentIds?.map(id => agents.find(a => a.id === id)?.name || id).join(', ')} · Turn off NOCA in each agent’s Permissions before uninstalling.</p>}
   </>
 }

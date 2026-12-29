@@ -51,7 +51,7 @@ import {
 import { patchTelegramSettings, runOpenClawPluginCommand } from '../../api/plugins'
 import { apiRequest } from '../../api/client'
 import { OpenClawPreferences } from './OpenClawPreferences'
-import { ComputerUseSettings } from './ComputerUseSettings'
+import { CommandBarSettings, ComputerUseSettings } from './ComputerUseSettings'
 import type {
   FastModeDefault,
   OpenClawAgent,
@@ -1102,6 +1102,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           </SettingsCard>
         </PreferencePage>
         <PreferencePage label="Computer use" independent>
+          <SettingsCard title="Desktop command bar" description="Steer one active chat or start a new task. Device access follows the selected agent’s Permissions.">
+            <CommandBarSettings />
+          </SettingsCard>
           <SettingsCard title="Computer use" description="Install once for this desktop. Each agent needs permission to see your screen and control signed-in apps.">
             <ComputerUseSettings />
           </SettingsCard>

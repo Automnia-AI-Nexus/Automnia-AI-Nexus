@@ -80,6 +80,8 @@ export async function installNocaArchive(bytes: Buffer, dir: string, build = hos
     throw new Error('NOCA controller failed integrity verification.')
   }
   await mkdir(dir, { recursive: true, mode: 0o700 })
+  const info = await lstat(dir)
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('NOCA installation path is not a regular directory.')
   for (const name of names) {
     const dest = path.join(dir, name)
     const temp = dest + '.' + randomUUID()
@@ -112,8 +114,9 @@ let pending: { action: Operation; done: Promise<void> } | undefined
 
 async function perform(action: Operation, build: Build, runtime: Controller) {
   if (action === 'uninstall') return removeNocaInstallation(build)
-  if (action === 'install' && !await runtime.installed()) {
-    await installNocaArchive(await download(build), build.installDir, build)
+  if (action === 'install') {
+    if (!await runtime.installed()) await installNocaArchive(await download(build), build.installDir, build)
+    return
   }
   if (!await runtime.installed()) throw new Error('NVIDIA NOCA is missing or damaged. Install it again in Settings.')
   if (action === 'test') {
@@ -137,7 +140,7 @@ export async function nocaSetup(action: 'status' | Operation) {
     }
     await pending.done
   }
-  const installed = await runtime.installed()
+  const installed = pending?.action === 'install' ? false : await runtime.installed()
   return {
     supported, installed, version, issue, builtin, label: host.label, hint: host.hint, downloadMB: Math.ceil(host.size / 1_000_000),
     operation: pending?.action, progress: pending?.action === 'install' ? Math.floor(downloaded * 100 / host.size) : undefined,

@@ -85,16 +85,17 @@ export function automationBlocker(config: Runtime, tool: keyof Automation) {
 export function ensureAutomationRuntime(config: Runtime) {
   const agents = config.agents?.list ?? Object.entries(config.agents?.entries ?? {}).map(([id, agent]) => ({ id, tools: agent.tools }))
   const usesNoca = agents.some(agent => agentAutomation(agent.tools).noca_computer)
-  // Register the bundled tool factory during startup. It exposes no tool or
-  // controller process until an agent has its own explicit grant.
-  if (nocaSupported && !automationBlocker(config, 'noca_computer')) {
+  // Load the adapter only when an agent needs it. Enabling the first grant
+  // also passes through this function and updates the trusted plugin list.
+  if (usesNoca && nocaSupported && !automationBlocker(config, 'noca_computer')) {
     config.plugins ??= {}
     config.plugins.entries ??= {}
     config.plugins.entries[nocaId] = { ...config.plugins.entries[nocaId], enabled: true }
+    if (config.plugins.allow?.length && !includes(config.plugins.allow, nocaId)) config.plugins.allow.push(nocaId)
     config.plugins.load ??= {}
     const paths = config.plugins.load.paths || []
     config.plugins.load.paths = [...paths.filter(p => !/[\\/]plugins[\\/]automnia-noca[\\/]?$/i.test(p)), nocaPluginPath()]
-    if (usesNoca && config.tools?.profile && config.tools.profile !== 'full' && !config.tools.allow?.length && !includes(config.tools.alsoAllow, 'noca_computer')) {
+    if (config.tools?.profile && config.tools.profile !== 'full' && !config.tools.allow?.length && !includes(config.tools.alsoAllow, 'noca_computer')) {
       config.tools.alsoAllow = [...(config.tools.alsoAllow || []), 'noca_computer']
     }
   }

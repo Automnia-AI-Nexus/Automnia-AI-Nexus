@@ -12,7 +12,7 @@ function validCatalog(groups: unknown): groups is Group[] {
 }
 
 const deviceTools = [
-  { id: 'browser', label: 'Browser use', description: 'Use a dedicated browser with saved sign-ins.' },
+  { id: 'browser', label: 'Browser use', description: 'Use a dedicated browser with saved sign-ins. NVIDIA NOCA can also operate a visible browser.' },
   { id: 'computer', label: 'Computer use', description: 'Windows, Linux and macOS desktops, signed-in apps, screenshots, built-in controller, NVIDIA NOCA' },
 ] as const
 type DeviceAccess = Record<'browser' | 'computer' | 'showBrowser', boolean> & { noca_computer?: boolean }
@@ -29,17 +29,20 @@ function ComputerAccess({ agentId, automation, onAutomation }: {
   const [status, setStatus] = useState<NocaStatus>()
   const [pending, setPending] = useState('')
   const [message, setMessage] = useState('')
+  const operating = useRef(false)
   const url = '/api/party/agent/' + encodeURIComponent(agentId) + '/noca'
   useEffect(() => {
     const controller = new AbortController()
     void apiRequest<NocaStatus>(url, { signal: controller.signal }).then(result => {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted || operating.current) return
       if (result.ok) setStatus(result.data)
       else setMessage(apiErrorMessage(result.error))
     })
     return () => controller.abort()
   }, [url])
   const setup = async (action: 'install' | 'test' | 'status') => {
+    if (operating.current) return
+    operating.current = true
     setMessage('')
     setPending(action === 'install' ? 'Downloading and verifying NOCA…' : 'Checking NOCA…')
     try {
@@ -57,20 +60,20 @@ function ComputerAccess({ agentId, automation, onAutomation }: {
           if (latest.ok) setStatus(latest.data)
         }
       }
-    } finally { setPending('') }
+    } finally { operating.current = false; setPending('') }
   }
   const selected = automation?.noca_computer ? 'noca_computer' : automation?.computer ? 'computer' : 'off'
   return <div className="space-y-1 rounded p-2 text-xs">
     <label className="flex flex-wrap items-center justify-between gap-2">
       <strong>Computer use</strong>
-      <select className="rounded bg-slate-900 px-2 py-1 text-xs" value={selected} disabled={!!pending && selected === 'off'}
+      <select className="rounded bg-slate-900 px-2 py-1 text-xs" value={selected} disabled={!!pending}
         onChange={event => {
           const value = event.target.value
           if (value === 'off') onAutomation(selected === 'noca_computer' ? 'noca_computer' : 'computer', false)
           else onAutomation(value === 'computer' ? 'computer' : 'noca_computer', true)
         }}>
         <option value="off">Off</option>
-        <option value="computer" disabled={status?.builtin === false}>Built-in controller</option>
+        <option value="computer" disabled={!status || status.builtin === false}>Built-in controller</option>
         {(status?.supported || automation?.noca_computer) && <option value="noca_computer" disabled={!status?.installed || !!status.issue}>NVIDIA NOCA</option>}
       </select>
     </label>
@@ -216,8 +219,16 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     {devices.length > 0 && <fieldset disabled={!automation || disabled || automationBusy} className="space-y-1">
       <legend className="text-xs font-semibold">Device access</legend>
       {devices.map(tool => tool.id === 'computer'
-        ? <ComputerAccess key={tool.id} agentId={agentId} automation={automation} onAutomation={onAutomation} />
-        : <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
+        ? <ComputerAccess key={agentId + tool.id} agentId={agentId} automation={automation} onAutomation={onAutomation} />
+        : automation?.noca_computer ? <label key={tool.id} className="flex flex-wrap items-center justify-between gap-2 rounded p-2 text-xs">
+          <strong>Browser control</strong>
+          <select aria-label="Browser control" className="rounded bg-slate-900 px-2 py-1" value={automation.browser ? 'managed' : 'desktop'}
+            onChange={e => onAutomation('browser', e.target.value === 'managed')}>
+            <option value="desktop">NVIDIA NOCA · visible browser</option>
+            <option value="managed">Dedicated agent browser</option>
+          </select>
+          <span className="basis-full">{automation.browser ? 'Prefer the agent’s isolated profile. NOCA can still use desktop windows.' : 'Uses your visible browser and signed-in tabs. The dedicated browser tool is off.'}</span>
+        </label> : <label key={tool.id} className="flex gap-2 rounded p-2 text-xs">
         <input type="checkbox" checked={Boolean(automation?.[tool.id])} onChange={e => onAutomation(tool.id, e.target.checked)} />
         <span><strong>{tool.label}</strong><span className="block">{tool.description}</span></span>
       </label>)}

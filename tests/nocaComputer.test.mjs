@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { host, platformInfo } from '../plugins/automnia-noca/platform.mjs'
 import { compactOpenAiTools } from '../infra/gcloud/service/tokenOptimization.js'
 import plugin, { createDesktop, granted } from '../plugins/automnia-noca/index.mjs'
-import { drawPaths, observation, parameters, planRequest, toolResult } from '../plugins/automnia-noca/actions.mjs'
+import { discover, drawPaths, observation, parameters, planRequest, toolResult } from '../plugins/automnia-noca/actions.mjs'
 import { installNocaArchive, nocaPluginPath, removeNocaInstallation } from '../server/services/agents/nocaSetup.ts'
 import { agentAutomation, automationBlocker, ensureAutomationRuntime, setAgentAutomation } from '../server/services/agents/agentAutomation.ts'
 import { fullAccessToolPolicy } from '../server/services/agents/dynamicToolPolicy.ts'
@@ -85,11 +85,12 @@ test('NOCA session refuses interleaving, stops on revocation and never retries a
   let allowed = true, calls = 0, stops = 0
   const execute = createDesktop(async () => ({
     stop: async () => { stops++ },
-    call: async route => { calls++; if (route === '/actions') throw new Error('timeout'); return { data: {} } },
+    call: async route => { calls++; if (route === '/actions') throw new Error('timeout'); return { data: { state: { header: { state_id: 'obs' }, outline: [] } } } },
   }), async () => allowed)
-  await execute(ctx, 'a', { action: 'status' })
+  await execute(ctx, 'a', { action: 'snapshot' })
   await assert.rejects(execute({ ...ctx, sessionKey: 'other' }, 'b', { action: 'status' }), /owns/)
-  await assert.rejects(execute(ctx, 'c', { action: 'act', state_id: 'obs', op: 'click', x: 1, y: 1 }), /Observe again/)
+  await assert.rejects(execute(ctx, 'c', { action: 'act', state_id: 'obs', op: 'invoke', ref: 'field' }), /Observe again/)
+  await assert.rejects(execute(ctx, 'retry', { action: 'act', state_id: 'obs', op: 'invoke', ref: 'field' }), /unknown or expired/)
   allowed = false
   await assert.rejects(execute(ctx, 'd', { action: 'status' }), /unavailable/)
   assert.equal(calls, 2)
@@ -311,4 +312,43 @@ test('NOCA splits long drawings at native limits and stops on lost focus, moved 
   calls = []
   await assert.rejects(drawPaths(call, request, { ...target, width: 5 }, async () => {}), /No input sent/)
   assert.equal(calls.length, 0)
+})
+
+test('NOCA rejects ambiguous or invalid input before native dispatch', () => {
+  const act = p => planRequest({ action: 'act', state_id: 'id', ...p }, 'call')
+  for (const p of [{ op: 'mouse_down', x: 0, y: 1 }, { op: 'mouse_up' }, { op: 'hotkey', key: 'ctrl+' },
+    { op: 'key_press', ref: 'r', key: 'a' }, { op: 'click', x: -1, y: 0 }, { op: 'type_text' },
+    { options: 'bad' }, { options: '{"actions":null}' }]) assert.throws(() => act(p))
+  assert.throws(() => planRequest({ action: 'screenshot', display_id: 'a', root_id: 'b' }))
+  assert.deepEqual(act({ op: 'hotkey', key: 'ctrl + c' })[1].actions[0].keys, ['ctrl', 'c'])
+  const untouched = { agents: { list: [] }, plugins: { allow: ['browser'] } }
+  ensureAutomationRuntime(untouched)
+  assert.deepEqual(untouched.plugins, { allow: ['browser'] })
+  untouched.agents.list.push({ id: 'alpha', tools: { allow: [name] } })
+  ensureAutomationRuntime(untouched)
+  if (host.supported) assert.ok(granted(untouched, 'alpha'))
+})
+
+test('NOCA waits only for matching focused surfaces and strips local options', async () => {
+  const [route,, filter] = planRequest({ action: 'windows', query: 'fixture', options: '{"focused":true,"wait_ms":1000}' })
+  assert.doesNotMatch(route, /wait_ms|focused/)
+  let calls = 0
+  const result = await discover(async () => ({ data: { roots: [{ kind: 'dialog', focused: ++calls > 1 }] } }), route, 'windows', filter, new AbortController().signal)
+  assert.equal(result.data.roots[0].focused, true)
+  assert.equal(calls, 2)
+  const snapshot = await toolResult(null, 'snapshot', { data: { state: { header: {}, outline: [{ ref: 'a' }, { ref: 'b', actions: ['press'] }] } } }, undefined, { interactiveOnly: true })
+  assert.deepEqual(JSON.parse(snapshot.content[0].text).data.nodes.map(n => n.ref), ['b'])
+})
+
+test('NOCA stop cancels a running call only for the owner and releases the desktop', async () => {
+  const entered = Promise.withResolvers()
+  const run = createDesktop(async () => ({
+    stop: async () => {},
+    call: async (_, __, signal) => { entered.resolve(); await delay(2000, undefined, { signal }) },
+  }), async () => true)
+  const work = assert.rejects(run(ctx, 'call', { action: 'status' }), { name: 'AbortError' })
+  await entered.promise
+  await assert.rejects(run({ ...ctx, sessionKey: 'other' }, 'stop', { action: 'stop' }), /owns/)
+  await run(ctx, 'stop', { action: 'stop' })
+  await work
 })
