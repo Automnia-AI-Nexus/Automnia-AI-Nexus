@@ -1,3 +1,4 @@
+import { turnQuestion, questionResolution, type BarAnswer } from './turnQuestion'
 import { SessionCache } from '../agents/sessionCache'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -2701,6 +2702,18 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
   }
 
   return {
+    async commandQuestion(signal: AbortSignal, answer?: BarAnswer) {
+      const waiter = [...gatewayChatRunWaiters.values()].find(run => run.signal === signal)
+      if (!waiter?.admitted || signal.aborted || waiter.recoveryPending) throw new Error('No confirmed live turn')
+      const { client } = await ensureClient(signal)
+      const pending = await client.request('question.list', {}, { timeoutMs: 5000, signal })
+      if (signal.aborted || gatewayChatRunWaiters.get(waiter.runId) !== waiter || waiter.recoveryPending) throw new Error('Turn changed')
+      const question = turnQuestion(pending, waiter)
+      if (!answer) return question
+      const result = await client.request('question.resolve', questionResolution(question, answer), { timeoutMs: 10000, signal })
+      if (!isLooseRecord(result) || result.status !== 'answered') throw new Error('Answer unconfirmed')
+      return null
+    },
     async steerTurn(signal: AbortSignal, message: string, inputId: string, files?: unknown[]) {
       // Bind to the original HTTP turn, including its exact Gateway generation.
       // A renderer cannot redirect a steer by supplying another agent or session.

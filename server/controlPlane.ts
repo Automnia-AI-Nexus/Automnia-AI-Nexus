@@ -19648,6 +19648,7 @@ registerToolApprovalRoutes(app, {
 })
 
 registerAgentTurnRoutes(app, {
+  commandQuestion: gatewayChatService.commandQuestion,
   steerTurn: gatewayChatService.steerTurn,
   generateChatTitle: createChatTitleService({
     primary: async id => {

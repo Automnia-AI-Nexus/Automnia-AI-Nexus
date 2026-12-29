@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
+import { AgentCommandBar } from '../settings/ComputerUseSettings'
 import { ControllerSetup } from '../settings/ControllerSetup'
 import { useControllerSetup } from '../settings/useControllerSetup'
 
@@ -136,6 +137,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
     return [...merged.values()]
   }, [groups, pluginGroups])
   const term = query.trim().toLowerCase()
+  const showBar = !!window.automniaDesktop?.commandBar && 'desktop command bar device access computer use noca questions microphone'.includes(term)
   const devices = deviceTools.filter(tool => ('device access automation ' + tool.id + ' ' + tool.label + ' ' + tool.description).toLowerCase().includes(term))
   const filtered = term ? visibleGroups.map(group => ({
     ...group, tools: group.tools.filter(t => `${group.label} ${t.id} ${t.label} ${t.description || ''}`.toLowerCase().includes(term)),
@@ -145,7 +147,7 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
   const select = (ids: string[]) => onChange(ids.join(', '), ids.length ? '' : '*')
   return <section className="space-y-3" aria-label="Agent tools">
     <input aria-label="Search tools" placeholder="Search tools…" value={query} onChange={e => setQuery(e.target.value)} className="w-full rounded bg-slate-900 p-2 text-xs" />
-    {devices.length > 0 && <fieldset disabled={!automation || disabled || automationBusy} className="device-access">
+    {(devices.length > 0 || showBar) && <fieldset disabled={!automation || disabled || automationBusy} className="device-access">
       <legend>Device access</legend>
       {devices.some(t => t.id === 'browser') && <div className="device-row">
         <label>
@@ -185,7 +187,8 @@ export function AgentToolPicker({ automation, automationBusy, onAutomation, agen
             checked={!!automation?.noca_terminal} onChange={e => onAutomation('noca_terminal', e.target.checked)} />
         </label>
       </div>}
-      <ControllerSetup setup={setup} />
+      {showBar && <AgentCommandBar agentId={agentId} />}
+      {devices.length > 0 && <ControllerSetup setup={setup} />}
     </fieldset>}
     <h3 className="text-sm font-bold">Other tools</h3>
     {!fullAccess && <div className="flex flex-wrap items-center gap-2 text-xs">

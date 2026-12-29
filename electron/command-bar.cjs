@@ -3,6 +3,7 @@ const { BrowserWindow, ipcMain, screen, app, powerMonitor } = require('electron'
 
 // Only the authenticated workspace knows the agent, the current turn and the microphone.
 module.exports = function registerCommandBar(trusted, workspace) {
+  let height = 56
   let bar, state, ready = false, shown = false, locked = false
   const emit = data => {
     const win = workspace()
@@ -14,6 +15,7 @@ module.exports = function registerCommandBar(trusted, workspace) {
     if (bar && !bar.isDestroyed()) bar.hide()
   }
   function reset() {
+    height = 56
     state = undefined
     hide()
     if (bar && !bar.isDestroyed()) bar.destroy()
@@ -48,15 +50,20 @@ module.exports = function registerCommandBar(trusted, workspace) {
       void win.loadFile(path.join(__dirname, 'command-bar.html')).catch(() => { if (!win.isDestroyed()) win.destroy() })
     }
     if (!ready) return
-    const area = screen.getDisplayMatching(main.getNormalBounds()).workArea
-    const width = Math.min(560, area.width)
-    const height = state.status || state.voice || state.target || state.transcript || state.ack ? 82 : 62
-    const bounds = { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height }
+    const { workArea: area, scaleFactor } = screen.getDisplayMatching(main.getNormalBounds())
+    // Keep the compact bar near its reference size on 125% Windows displays.
+    const zoom = state.textSize === 'extra-large' ? 1 : 1 / Math.min(1.25, scaleFactor)
+    if (Math.abs(bar.webContents.getZoomFactor() - zoom) > 0.001) bar.webContents.setZoomFactor(zoom)
+    const width = Math.min(Math.ceil((state.textSize === 'extra-large' ? 394 : 348) * zoom), area.width)
+    const bounds = { x: area.x + Math.round((area.width - width) / 2), y: area.y + 12, width, height: Math.min(Math.ceil(height * zoom), area.height - 12) }
     const current = bar.getBounds()
-    if (current.x !== bounds.x || current.y !== bounds.y || current.width !== width || current.height !== height) bar.setBounds(bounds)
+    if (Math.abs(current.x - bounds.x) > 1 || current.y !== bounds.y || Math.abs(current.width - width) > 1 || Math.abs(current.height - bounds.height) > 1) bar.setBounds(bounds)
     bar.webContents.send('command-bar:state', state)
-    if (!shown) bar.showInactive()
-    shown = true
+    if (!shown) {
+      shown = true
+      bar.showInactive()
+      emit({ kind: 'show', agentId: state.agentId })
+    }
   }
   ipcMain.on('command-bar:state', (event, next) => {
     if (!trusted(event)) return
@@ -68,7 +75,17 @@ module.exports = function registerCommandBar(trusted, workspace) {
   })
   ipcMain.on('command-bar:action', (event, action) => {
     if (!shown || !state || !bar || event.sender !== bar.webContents || event.senderFrame !== event.sender.mainFrame) return
-    if (!['send', 'stop', 'voice', 'discard', 'open'].includes(action?.kind) || action.agentId !== state.agentId) return
+    if (action?.agentId !== state.agentId) return
+    if (action.kind === 'resize' && Number.isFinite(action.height)) {
+      const next = Math.max(56, Math.min(390, Math.ceil(action.height)))
+      if (next !== height) { height = next; refresh() }
+      return
+    }
+    if (!['send', 'stop', 'voice', 'discard', 'open', 'disable'].includes(action.kind)) return
+    if (action.kind === 'disable') {
+      emit({ kind: 'disable', agentId: state.agentId })
+      return reset()
+    }
     if (action.kind === 'open') {
       const main = workspace()
       emit({ kind: 'open', agentId: state.agentId })
@@ -79,7 +96,7 @@ module.exports = function registerCommandBar(trusted, workspace) {
     }
     if (action.kind === 'send' && (typeof action.text !== 'string' || !action.text.trim() || action.text.length > 8000)) return
     if (action.kind === 'send' || (action.kind === 'voice' && state.recording)) bar.blur()
-    emit({ kind: action.kind, agentId: state.agentId, target: action.target, text: action.text, serial: action.serial })
+    emit({ kind: action.kind, agentId: state.agentId, target: action.target, text: action.text, serial: action.serial, answer: action.answer, questionId: action.questionId })
   })
   app.whenReady().then(() => {
     screen.on('display-added', refresh)

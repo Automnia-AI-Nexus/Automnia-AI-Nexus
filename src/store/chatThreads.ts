@@ -72,7 +72,7 @@ export function recoverRequest(row: AgentResponse, previous?: AgentResponse) {
   if (previous?.transport !== 'chat-checkpoint' || previous.agentId !== row.agentId) return row
   return {
     ...row, prompt: previous.prompt, userTurnId: previous.userTurnId,
-    steers: row.steers ?? previous.steers, files: row.files ?? previous.files,
+    steers: row.steers ?? previous.steers, steerPoints: row.steerPoints ?? previous.steerPoints, files: row.files ?? previous.files,
   }
 }
 
@@ -85,6 +85,7 @@ export function savedReply(entry: AgentResponse) {
   return { id, agentId, prompt, response, timestamp, ok, durationMs, userTurnId, job, missionId,
     ...(activity ? { activity } : {}),
     ...(entry.steers?.length ? { steers: entry.steers } : {}),
+    ...(entry.steerPoints?.length ? { steerPoints: entry.steerPoints } : {}),
     ...(entry.files?.length ? { files: entry.files.map(({ id, name, size }) => ({ id, name, size })) } : {}),
     completedAt, startedAt, queuedAt, firstTokenAt, modelId, billingRoute, tokenCountEstimate, failureKind, fallbackUsed, transport, buffered }
 }

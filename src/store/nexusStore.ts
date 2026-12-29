@@ -1,3 +1,4 @@
+import { recordDirection, steerPoint } from './chatDirections'
 import { buildSchedule } from '../config/buildSchedule'
 import { isMemoryDreamingJob } from '../utils/memoryDreaming'
 import { chatThreadId } from './chatThreads'
@@ -1740,7 +1741,7 @@ export const useNexusStore = create<NexusState>()(
             )
             const next: AgentResponse = {
               ...turnIdentity,
-              gatewayRunId, steers: existing?.steers,
+              gatewayRunId, steers: existing?.steers, steerPoints: existing?.steerPoints,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -1838,7 +1839,7 @@ export const useNexusStore = create<NexusState>()(
             const finalFailureKind = existing?.failureKind || failureKind
             const next: AgentResponse = {
               ...turnIdentity,
-              gatewayRunId, steers: existing?.steers,
+              gatewayRunId, steers: existing?.steers, steerPoints: existing?.steerPoints,
               ...(options.userTurnId ? { userTurnId: options.userTurnId } : existing?.userTurnId ? { userTurnId: existing.userTurnId } : {}),
               ...(missionId ? { missionId } : {}),
               agentId: aid,
@@ -3316,7 +3317,10 @@ export const useNexusStore = create<NexusState>()(
         steerChat: async (rows, message, attachments, display) => {
           const notified = new Set<string>()
           const update = promptWithAttachmentNames(display || message, attachments)
+          const directionId = crypto.randomUUID()
+          const sentAt = new Date().toISOString()
           const outcomes = await Promise.allSettled(rows.map(async row => {
+            const point = steerPoint(get().agentResponses.find(r => r.id === row.id) ?? row, directionId, sentAt)
             const result = await steerAgentTurn(row.id, message, attachments)
             if (!result.ok) throw new Error(apiErrorMessage(result.error))
             if (!result.data.accepted) throw new Error('Steering not confirmed.')
@@ -3326,9 +3330,7 @@ export const useNexusStore = create<NexusState>()(
                 if (team.userTurnId === row.userTurnId && team.ids.includes(row.agentId)) team.updates.push(update)
               }
             }
-            set(state => ({ agentResponses: state.agentResponses.map(entry => entry.id !== row.id ? entry : {
-              ...entry, steers: [...(entry.steers || []), update],
-            }) }))
+            set(state => ({ agentResponses: recordDirection(state.agentResponses, row.id, update, point) }))
           }))
           const errors = outcomes.flatMap((outcome, i) => outcome.status === 'rejected'
             ? [(get().agents.find(a => a.id === rows[i].agentId)?.name || rows[i].agentId) + ': ' + outcome.reason.message] : [])

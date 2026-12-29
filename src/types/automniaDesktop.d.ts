@@ -30,7 +30,7 @@ declare global {
     automniaDesktop?: {
       commandBar?: {
         update(state: Record<string, unknown> | null): void
-        listen(handler: (input: { kind: string; text?: string; serial?: number; agentId: string; target: string }) => void): () => void
+        listen(handler: (input: { kind: string; text?: string; serial?: number; agentId: string; target: string; answer?: { id: string; values: string[][] }; questionId?: string }) => void): () => void
       }
       setTitleBarTheme?: (white: boolean) => void
       openWindowMenu?: (index: number, left: number, bottom: number) => Promise<void>
