@@ -58,7 +58,9 @@ function onDemandChunk(pattern, { optional = false } = {}) {
 }
 const liveJs = onDemandChunk(/^live-[^.]+\.js$/)
 const graphJs = onDemandChunk(/^WorkboardDependencyGraph-[^.]+\.js$/, { optional: true })
-const deferred = new Set([...deferredSpeechJs, ...deferredPdfAssets, ...liveJs, ...graphJs])
+// Cursor Agent and the command bar load only on desktop after opt-in.
+const desktopJs = onDemandChunk(/^CursorAgentRuntime-[^.]+\.js$/)
+const deferred = new Set([...desktopJs, ...deferredSpeechJs, ...deferredPdfAssets, ...liveJs, ...graphJs])
 const interactiveJs = allJs.filter(file => !deferred.has(file))
 const entryJs = scriptUrls.map(assetPath)
 const entryCss = styleUrls.map(assetPath)
@@ -79,6 +81,8 @@ const metrics = {
   totalCssGzipBytes: sum(allCss, gzipBytes),
   totalJsBytes: sum(interactiveJs, rawBytes),
   totalJsGzipBytes: sum(interactiveJs, gzipBytes),
+  desktopJsBytes: sum(desktopJs, rawBytes),
+  desktopJsGzipBytes: sum(desktopJs, gzipBytes),
   liveJsBytes: sum(liveJs, rawBytes),
   liveJsGzipBytes: sum(liveJs, gzipBytes),
   graphJsBytes: sum(graphJs, rawBytes),
@@ -109,6 +113,8 @@ const budgets = {
   // individually capped on-demand libraries.
   totalJsBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_BYTES', 2_480_000),
   totalJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_TOTAL_JS_GZIP_BYTES', 770_000),
+  desktopJsBytes: numberEnv('AUTOMNIA_BUDGET_DESKTOP_JS_BYTES', 15_500),
+  desktopJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_DESKTOP_JS_GZIP_BYTES', 6_000),
   liveJsBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_BYTES', 595_000),
   liveJsGzipBytes: numberEnv('AUTOMNIA_BUDGET_LIVE_JS_GZIP_BYTES', 158_000),
   graphJsBytes: numberEnv('AUTOMNIA_BUDGET_GRAPH_JS_BYTES', 250_000),
@@ -132,6 +138,7 @@ console.log(JSON.stringify({
   totalStylesheets: allCss.length,
   packagedJsBytes: sum(allJs, rawBytes),
   packagedJsGzipBytes: sum(allJs, gzipBytes),
+  deferredDesktopScripts: desktopJs.map((filePath) => '/' + path.relative(distDir, filePath)),
   deferredSpeechScripts: deferredSpeechJs.map((filePath) => `/${path.relative(distDir, filePath)}`),
   deferredPdfAssets: deferredPdfAssets.map((filePath) => `/${path.relative(distDir, filePath)}`),
   metrics,

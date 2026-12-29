@@ -16,6 +16,9 @@ export function saveBar(p: BarPreference) {
 export function barTarget(id: string, rows: AgentResponse[], busy: string[]) {
   const live = rows.filter(row => row.agentId === id && row.streaming && !row.job && (!row.missionId || !!row.userTurnId) && row.transport !== 'command-console-queue')
   if (live.length > 1) return { blocked: true, target: '', status: 'Several tasks running · Choose one in Agent Chat' }
+  if (live.length === 1 && !live[0].gatewayRunId) return {
+    blocked: true, target: live[0].id, row: live[0], status: 'Connecting · You can draft a direction now',
+  }
   if (live.length === 1) return { blocked: false, target: live[0].id, row: live[0] }
   if (busy.includes(id)) return { blocked: true, target: '', status: 'Waiting for an active chat…' }
   return { blocked: false, target: '' }
