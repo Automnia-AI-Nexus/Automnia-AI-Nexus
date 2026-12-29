@@ -19415,7 +19415,7 @@ const agentStreamingService = createAgentStreamingService({
     const entry = (await readOpenclawConfig()).agents?.list?.find(item => item.id === agentId)
     if (!entry?.tools) return false
     const access = agentAutomation(entry.tools)
-    return access.browser || access.computer || Boolean(access.noca_computer)
+    return access.browser || access.computer || Boolean(access.noca_computer || access.noca_browser || access.noca_terminal)
   },
   resolveAgentPrimaryModelId,
   openAiCodexEmbeddedRuntimeReason,

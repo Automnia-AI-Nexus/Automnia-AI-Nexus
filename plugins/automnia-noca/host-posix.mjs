@@ -7,7 +7,8 @@ import { once } from 'node:events'
 // One controller across Gateway, Control Center and checkout processes.
 // Abstract sockets disappear on exit. Darwin uses a user-owned filesystem socket.
 const mac = process.platform === 'darwin'
-const address = (mac ? '/tmp/' : '\0') + 'automnia-noca-' + process.getuid() + '.sock'
+const suffix = process.env.AUTOMNIA_NOCA_SERVICE === 'computer' ? '' : '-' + process.env.AUTOMNIA_NOCA_SERVICE
+const address = (mac ? '/tmp/' : '\0') + 'automnia-noca-' + process.getuid() + suffix + '.sock'
 const lock = createServer(socket => socket.destroy())
 async function acquire() {
   try {
@@ -40,10 +41,16 @@ const work = process.cwd()
 const privateSession = /^automnia-noca-[a-zA-Z0-9]{6}$/.test(path.basename(work))
   && process.env.NOCA_SERVICE_AUTH_TOKEN_FILE === path.join(process.env.TMPDIR, 'access')
   && await realpath(process.env.TMPDIR) === work && (await lstat(work)).uid === process.getuid()
+const browser = process.env.AUTOMNIA_CHROME && spawn(process.env.AUTOMNIA_CHROME, [
+  '--headless=new', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=' + process.env.AUTOMNIA_CDP_PORT,
+  '--user-data-dir=' + process.env.BROWSER_USER_DATA_DIR, '--no-first-run', '--no-default-browser-check', '--disable-sync', 'about:blank',
+], { detached: true, stdio: 'ignore' })
 const child = spawn(process.env.AUTOMNIA_NOCA_EXECUTABLE, [], { detached: true, stdio: 'ignore' })
 function signalGroup(signal) {
-  if (!child.pid) return
-  try { process.kill(-child.pid, signal) } catch (error) { if (error.code !== 'ESRCH') throw error }
+  for (const proc of [child, browser]) {
+    if (!proc?.pid) continue
+    try { process.kill(-proc.pid, signal) } catch (error) { if (error.code !== 'ESRCH') throw error }
+  }
 }
 let closing
 function stop() {
@@ -53,6 +60,7 @@ function stop() {
 }
 // EOF also covers an unexpected Gateway exit. The PyInstaller bootloader
 // and its workers all belong to the detached process group.
+if (browser) browser.once('error', stop)
 process.stdin.once('end', stop).resume()
 process.stdin.once('error', stop)
 for (const signal of ['SIGINT', 'SIGHUP', 'SIGTERM']) process.once(signal, stop)

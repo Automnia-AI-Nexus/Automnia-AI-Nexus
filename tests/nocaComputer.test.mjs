@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { host, platformInfo } from '../plugins/automnia-noca/platform.mjs'
 import { compactOpenAiTools } from '../infra/gcloud/service/tokenOptimization.js'
+import { definitions } from '../plugins/automnia-noca/services.mjs'
 import plugin, { createDesktop, granted } from '../plugins/automnia-noca/index.mjs'
 import { discover, drawPaths, observation, parameters, planRequest, toolResult } from '../plugins/automnia-noca/actions.mjs'
 import { installNocaArchive, nocaPluginPath, removeNocaInstallation } from '../server/services/agents/nocaSetup.ts'
@@ -48,6 +49,11 @@ test('OpenClaw tool factory filters other agents and wildcard or sandbox access'
   } } }
   plugin.register({ config, registerTool(factory, options) {
     assert.ok(options.optional)
+    if (options.name !== name) {
+      assert.ok(['noca_browser', 'noca_terminal'].includes(options.name))
+      assert.equal(factory(ctx), null)
+      return
+    }
     assert.equal(factory(ctx).name, name)
     assert.equal(factory({ ...ctx, agentId: 'beta' }), null)
     assert.equal(factory({ ...ctx, sandboxed: true }), null)
@@ -254,7 +260,7 @@ test('NOCA uninstall removes only known files in the selected version directory'
   const installDir = await mkdtemp(path.join(tmpdir(), 'automnia-noca-test-'))
   t.after(() => rm(installDir, { recursive: true, force: true }))
   const build = { ...platformInfo('linux', 'x64'), installDir }
-  for (const name of [build.executable, 'NOTICE', 'LICENSE', 'THIRD-PARTY.txt', 'THIRD_PARTY_NOTICES.md', 'user-data.txt']) {
+  for (const name of [build.executable, 'browser_controller', 'terminal_controller', 'NOTICE', 'LICENSE', 'THIRD-PARTY.txt', 'THIRD_PARTY_NOTICES.md', 'user-data.txt']) {
     await writeFile(path.join(installDir, name), 'keep')
   }
   await removeNocaInstallation(build)
@@ -351,4 +357,96 @@ test('NOCA stop cancels a running call only for the owner and releases the deskt
   await assert.rejects(run({ ...ctx, sessionKey: 'other' }, 'stop', { action: 'stop' }), /owns/)
   await run(ctx, 'stop', { action: 'stop' })
   await work
+})
+
+const [browser, terminal] = definitions
+const access = { browser: false, computer: false, noca_browser: true, noca_terminal: true }
+const full = { host: 'gateway', security: 'full', ask: 'off' }
+const serviceConfig = tools => ({ agents: { entries: { alpha: { tools } } }, plugins: { entries: { [id]: { enabled: true } } } })
+
+test('dedicated controllers survive full access normalization and can load without desktop', () => {
+  const policy = setAgentAutomation({ allow: ['exec'], exec: full }, access)
+  const normalized = fullAccessToolPolicy(policy)
+  assert.deepEqual(agentAutomation(normalized), access)
+  const config = serviceConfig(normalized)
+  config.tools = { profile: 'coding' }
+  ensureAutomationRuntime(config)
+  assert.deepEqual(config.tools.alsoAllow, ['noca_browser', 'noca_terminal'])
+  assert.equal(granted(config, 'alpha'), false)
+  assert.equal(granted(config, 'alpha', terminal.name), true)
+  assert.equal(granted(config, 'alpha', browser.name), true)
+  assert.equal(granted({ ...config, browser: { enabled: false } }, 'alpha', browser.name), false)
+  assert.equal(granted({ ...config, browser: { ssrfPolicy: {} } }, 'alpha', browser.name), false)
+  for (const deny of ['browser', 'group:ui', 'group:plugins', browser.name]) {
+    assert.equal(granted({ ...config, tools: { deny: [deny] } }, 'alpha', browser.name), false)
+  }
+})
+
+test('NVIDIA Terminal cannot bypass approval mode, runtime denial, or a restricted allowlist', () => {
+  const allowed = { exec: full, alsoAllow: [terminal.name] }
+  for (const restricted of [{ exec: { ...full, ask: 'on-miss' } }, { exec: { ...full, host: 'sandbox' } },
+    { exec: { ...full, security: 'allowlist' } }, { allow: [terminal.name] }, { deny: ['exec'] },
+    { deny: ['group:runtime'] }, { byProvider: { test: { deny: ['exec'] } } }]) {
+    assert.equal(granted(serviceConfig({ ...allowed, ...restricted }), 'alpha', terminal.name), false)
+    assert.equal(granted({ ...serviceConfig(allowed), tools: restricted }, 'alpha', terminal.name), false)
+  }
+})
+
+test('browser validates URLs and fresh single-use indices and returns optional images', async () => {
+  const calls = []
+  const run = createDesktop(async () => ({ call: async (route, data) => {
+    calls.push([route, data])
+    if (route === '/session/initiate') return { session_id: 'test' }
+    if (route === '/state/get_current_state') return { result: { interactive_elements: '[23]<button />' }, screenshot: '/9j/abc' }
+    return { result: 'OK' }
+  }, stop() {} }), async () => true, 3000, browser)
+  for (const url of ['file:///etc/hosts', 'javascript:alert(1)', 'https://user:pass@test.invalid']) {
+    await assert.rejects(run(ctx, 'id', { action: 'open', url }), /HTTP/)
+  }
+  assert.equal(calls.length, 0)
+  const first = await run(ctx, 'id', { action: 'open', url: 'https://example.org/' })
+  assert.equal(first.content.length, 1)
+  const click = { action: 'click', state_id: first.details.state_id, index: 23, screenshot: true }
+  await assert.rejects(run(ctx, 'id', { ...click, index: 0 }), /Stale/)
+  const second = await run(ctx, 'id', click)
+  assert.equal(second.content[1].mimeType, 'image/jpeg')
+  await assert.rejects(run(ctx, 'id', click), /Stale/)
+  await assert.rejects(run({ ...ctx, sessionKey: 'beta' }, 'id', { action: 'state' }), /owns/)
+  assert.equal(calls.filter(([route]) => route === '/interaction/click_element').length, 1)
+  await run.release(ctx)
+})
+
+test('terminal reports failed commands over HTTP 200, limits output and never retries unknown outcomes', async () => {
+  let calls = 0, stops = 0
+  const run = createDesktop(async () => ({ call: async () => {
+    if (++calls > 1) throw new Error('Connection lost.')
+    return { success: true, output: 'a'.repeat(100000), return_code: 1 }
+  }, stop() { stops++ } }), async () => true, 3000, terminal)
+  const exec = params => run({ ...ctx, workspaceDir: tmpdir() }, 'id', { action: 'run', command: 'echo test', ...params })
+  await assert.rejects(exec({ timeout: 500 }), /timeout/)
+  const failure = await exec()
+  assert.equal(failure.isError, true)
+  assert.equal(failure.details.success, false)
+  assert.ok(failure.details.output.length < 17000)
+  await assert.rejects(exec(), /Verify before retrying/)
+  assert.equal(calls, 2)
+  assert.equal(stops, 2)
+})
+
+test('all four verified release targets have distinct SHA-256 pins per service', () => {
+  for (const [os, arch] of [['win32', 'x64'], ['darwin', 'arm64'], ['linux', 'arm64'], ['linux', 'x64']]) {
+    const build = platformInfo(os, arch)
+    assert.equal(new Set(Object.values(build.hashes)).size, 3)
+    for (const hash of Object.values(build.hashes)) assert.match(hash, /^[0-9a-f]{64}$/)
+  }
+})
+
+test('hosted relay preserves all browser and terminal actions including stop', () => {
+  const tools = definitions.map(({ name, parameters }) => ({ type: 'function', function: { name, parameters } }))
+  const result = compactOpenAiTools(tools, { maxTools: 1, maxToolTokens: 1024 })
+  for (const { name, parameters } of definitions) {
+    const schema = result.tools.find(t => t.function.name === name).function.parameters
+    assert.deepEqual(schema.properties.action.enum, parameters.properties.action.enum)
+    assert.deepEqual(Object.keys(schema.properties), Object.keys(parameters.properties))
+  }
 })

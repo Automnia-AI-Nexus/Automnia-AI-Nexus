@@ -11,15 +11,24 @@ the response selected when dictation began or the user started typing. A
 changed or ambiguous target requires review. Automnia does not dispatch
 partial speech. Recording starts on a microphone press.
 
-NVIDIA documents independent [computer](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/computer.md)
-and [browser](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/browser.md)
-services. The desktop controller can interact with Chromium accessibility
-controls in a visible window. It shares the user's focus and session. For
-isolated web work, Automnia already has a per-agent browser profile with
-background execution. Keep that route preferred when enabled. NOCA is the
-visible browser route when only desktop access is enabled. The optional
-download installs the computer controller. It does not run NVIDIA’s browser
-or terminal service.
+NVIDIA provides separate [computer](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/computer.md),
+[browser](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/browser.md)
+and [terminal](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/terminal.md)
+services. The optional installer verifies all three binaries. Each service
+starts on first use and holds its own exclusive session. Browser actions
+return fresh element indices with a single-use state ID. Screenshots are
+optional. The terminal checks both success and exit status, bounds output
+and closes on uncertain transport errors without replaying the command.
+
+The [packaged listeners](https://github.com/NVIDIA/NOCA/blob/v0.0.2/controllers/docs/configuration.md)
+for browser and terminal bind all interfaces on fixed ports 8001 and 8002.
+Automnia uses a private certificate and per-launch token, checks for an
+occupied port, and does not change the firewall. A browser uses a separately
+launched headless Chromium process with a per-agent data directory. The
+profile persists across sessions. Only grant this to an agent trusted to
+access pages on your network. Use the built-in browser for custom network
+policy and interactive sign-in. Desktop automation can still see any
+visible application, so keep desktop access off for browser-only agents.
 
 ## Controller defects addressed
 

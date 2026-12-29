@@ -82,7 +82,7 @@ type AgentConfigPatch = {
 }
 type AgentConfigDirtySection = 'profile'|'model'|'runtime'|'heartbeat'|'policy'
 type ApplyAgentConfigOptions = { skipDirty?: boolean }
-type AutomationAccess = { browser:boolean; computer:boolean; noca_computer?:boolean; showBrowser:boolean }
+type AutomationAccess = { browser:boolean; computer:boolean; noca_computer?:boolean; noca_browser?:boolean; noca_terminal?:boolean; showBrowser:boolean }
 type PolicyDraft = { allow:string; deny:string; automation?:AutomationAccess }
 type EditorAutosavePhase = 'saved'|'saving'|'attention'|'error'
 type FolderListPayload = { base?:string; folders?:string[] }
@@ -1039,6 +1039,8 @@ export function AgentEditorModal() {
       const next = { ...automation, [name]:enabled }
       if (enabled && name === 'noca_computer') next.computer = false
       if (enabled && name === 'computer') next.noca_computer = false
+      if (enabled && name === 'noca_browser') next.browser = false
+      if (enabled && name === 'browser') next.noca_browser = false
       await SvP({allow:tAllow,deny:tDeny,automation:next})
     } catch {
       // The save handler displays the server error. Leave the last saved switches in place.

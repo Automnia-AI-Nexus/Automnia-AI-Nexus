@@ -1,6 +1,7 @@
 # Run under Windows PowerShell with a private working directory and minimal environment.
 $ErrorActionPreference = 'Stop'
-$mutex = [Threading.Mutex]::new($false, 'Local\AutomniaNocaDesktop')
+$service = if ($env:AUTOMNIA_NOCA_SERVICE -eq 'computer') { 'Desktop' } else { $env:AUTOMNIA_NOCA_SERVICE }
+$mutex = [Threading.Mutex]::new($false, ('Local\AutomniaNoca' + $service))
 try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
 if (-not $owned) { exit 22 }
 
@@ -50,6 +51,11 @@ Write-SessionPem $env:NOCA_SERVICE_TLS_CERT_FILE 'CERTIFICATE' $cert.RawData
 Write-SessionPem $env:NOCA_SERVICE_TLS_KEY_FILE 'PRIVATE KEY' ($rsa.Key.Export([Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob))
 $rsa.Dispose()
 $cert.Dispose()
+if ($env:AUTOMNIA_CHROME) {
+    $arguments = @('--headless=new', '--remote-debugging-address=127.0.0.1', ('--remote-debugging-port=' + $env:AUTOMNIA_CDP_PORT),
+        ('--user-data-dir="' + $env:BROWSER_USER_DATA_DIR + '"'), '--no-first-run', '--no-default-browser-check', '--disable-sync', 'about:blank')
+    $browser = Start-Process -FilePath $env:AUTOMNIA_CHROME -ArgumentList $arguments -WindowStyle Hidden -PassThru
+}
 $child = Start-Process -FilePath $env:AUTOMNIA_NOCA_EXECUTABLE -WindowStyle Hidden -PassThru
 try {
     # EOF also covers an unexpected Gateway exit.

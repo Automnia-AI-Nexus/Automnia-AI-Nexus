@@ -453,7 +453,7 @@ export function compactOpenAiTools(tools, overrides = {}) {
     'automations', 'cron', 'session_status', 'sessions_list',
     'sessions_history', 'sessions_send', 'sessions_spawn', 'subagents',
     'agents_list', 'memory_search', 'memory_get', 'message',
-    'ask_user', 'computer', 'noca_computer', 'terminal', 'gateway', 'openclaw',
+    'ask_user', 'computer', 'noca_computer', 'noca_browser', 'noca_terminal', 'terminal', 'gateway', 'openclaw',
     'nodes', 'mobile_ui', 'portal', 'secrets', 'skill_workshop',
     'conversations_send', 'conversations_turn', 'conversations_list',
     'sessions', 'sessions_search', 'sessions_yield', 'agents_wait',
@@ -468,7 +468,11 @@ export function compactOpenAiTools(tools, overrides = {}) {
       nextFunction.description = shortenText(tool.function.description, limits.maxToolDescriptionChars).value;
     }
     if (tool.function.parameters && typeof tool.function.parameters === 'object' && !Array.isArray(tool.function.parameters)) {
-      const parameters = compactJsonSchema(tool.function.parameters, 0, limits);
+      // The browser has more than twelve actions, including stop. Truncating
+      // its enum makes session cleanup unreachable for strict tool callers.
+      const schemaLimits = name === 'noca_browser' && !overrides.maxSchemaEnumValues
+        ? { ...limits, maxSchemaEnumValues: 24 } : limits;
+      const parameters = compactJsonSchema(tool.function.parameters, 0, schemaLimits);
       if (parameters && Object.keys(parameters).length) nextFunction.parameters = parameters;
     }
     return [{ type: 'function', function: nextFunction }];

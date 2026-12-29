@@ -36,6 +36,8 @@ type Action = 'install' | 'uninstall' | 'test'
 type Status = {
   supported: boolean
   installed: boolean
+  browserInstalled?: boolean
+  terminalInstalled?: boolean
   grants: number
   agentIds?: string[]
   version: string
@@ -98,11 +100,13 @@ export function ComputerUseSettings() {
       <div className="dui-settings-actions">
         {!status && message && <button type="button" onClick={() => { setMessage(''); setRevision(value => value + 1) }}>Retry</button>}
         {status?.supported && (status.installed ? <>
-          <button type="button" disabled={!!busy || !!status.issue} onClick={() => void run('test')}>Test connection</button>
+          {(!status.browserInstalled || !status.terminalInstalled) && <button type="button" disabled={!!busy} onClick={() => void run('install')}>Add browser and terminal</button>}
+          <button type="button" disabled={!!busy || !!status.issue} onClick={() => void run('test')}>Test desktop</button>
           <button type="button" disabled={!!busy || count > 0} onClick={() => void run('uninstall')}>Uninstall</button>
         </> : <button type="button" disabled={!!busy} onClick={() => void run('install')}>Install NOCA</button>)}
       </div>
     </div>
+    <p>Enable controllers separately in each agent’s Permissions. NVIDIA Browser and Terminal use authenticated HTTPS on ports 8001 and 8002 on all network interfaces. Terminal runs with your account’s permissions.</p>
     {busy === 'install' && <progress aria-label="NOCA download" max={100} value={status?.progress} className="w-full" />}
     <div role="status" className="text-xs">
       {busy ? (busy === 'install' && status?.progress === 100 ? 'Verifying the controller…' : work[busy]) : status && message}

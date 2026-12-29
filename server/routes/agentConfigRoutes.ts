@@ -5,7 +5,8 @@ import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
 import { CREDITS_ONLY_MODEL_ACCESS_MESSAGE } from '../services/license/creditsOnlyModelPolicy'
 import { explainModelFallback } from '../services/providers/modelCenterService'
-import { agentAutomation, automationSettings, automationBlocker, setAgentAutomation, ensureAutomationRuntime, agentBrowserProfile } from '../services/agents/agentAutomation'
+import { terminalAllowed } from '../../plugins/automnia-noca/policy.mjs'
+import { names as automationNames, agentAutomation, automationSettings, automationBlocker, setAgentAutomation, ensureAutomationRuntime, agentBrowserProfile } from '../services/agents/agentAutomation'
 import type { AgentConfigRoutesContext } from '../controlPlane'
 import { nocaSetup } from '../services/agents/nocaSetup'
 
@@ -59,7 +60,10 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
 
   const desktopGrants = async () => {
     const config = await options.readOpenclawConfig()
-    return (config.agents?.list || []).filter(agent => agentAutomation(agent.tools).noca_computer).map(agent => agent.id)
+    return (config.agents?.list || []).filter(agent => {
+      const access = agentAutomation(agent.tools)
+      return access.noca_computer || access.noca_browser || access.noca_terminal
+    }).map(agent => agent.id)
   }
   app.get('/api/settings/noca', async (_req, res) => {
     const [status, agentIds] = await Promise.all([nocaSetup('status'), desktopGrants()])
@@ -269,7 +273,7 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
           prune: z.record(z.string(), z.unknown()).optional(),
         })
         .optional(),
-      automation: z.object({ browser: z.boolean(), computer: z.boolean(), noca_computer: z.boolean().optional(), showBrowser: z.boolean().optional() }).optional(),
+      automation: z.object({ browser: z.boolean(), computer: z.boolean(), noca_computer: z.boolean().optional(), noca_browser: z.boolean().optional(), noca_terminal: z.boolean().optional(), showBrowser: z.boolean().optional() }).optional(),
       tools: z
         .object({
           profile: z.string().optional(),
@@ -456,16 +460,24 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       const desired = { ...patch.automation }
       if (desired.computer && desired.noca_computer) return apiFailure(res, 400, 'invalid_payload', 'Choose one computer controller.')
       if (!desired.computer && previous.noca_computer && desired.noca_computer === undefined) desired.noca_computer = true
+      if (desired.browser && desired.noca_browser) return apiFailure(res, 400, 'invalid_payload', 'Choose one browser controller.')
+      if (!desired.browser && previous.noca_browser && desired.noca_browser === undefined) desired.noca_browser = true
+      if (previous.noca_terminal && desired.noca_terminal === undefined) desired.noca_terminal = true
       const tools = setAgentAutomation(local.tools, desired)
+      if (desired.noca_terminal && !previous.noca_terminal && !terminalAllowed(tools, config.tools)) {
+        return apiFailure(res, 409, 'shared_tool_policy_conflict', 'NVIDIA Terminal requires unrestricted Gateway exec. Restricted agents use the approval-aware shell.')
+      }
       const effective = agentAutomation(tools)
-      for (const name of ['browser', 'computer', 'noca_computer'] as const) {
+      for (const name of automationNames) {
         if (!desired[name] || previous[name]) continue
         const blocker = automationBlocker(config, name)
         if (blocker || !effective[name]) return apiFailure(res, 409, 'shared_tool_policy_conflict', blocker || `An agent tool group denies ${name}.`)
-        if (name === 'noca_computer') {
+        if (name.startsWith('noca_')) {
           const status = await nocaSetup('status')
-          if (status.issue || !status.installed || ('operation' in status && status.operation === 'uninstall')) {
-            return apiFailure(res, 409, 'plugin_configuration_required', status.issue || 'Install NVIDIA NOCA in Settings → Agent Behavior → Computer use first.')
+          const ready = name === 'noca_computer' ? status.installed && !status.issue
+            : name === 'noca_browser' ? 'browserInstalled' in status && status.browserInstalled : 'terminalInstalled' in status && status.terminalInstalled
+          if (!ready || ('operation' in status && status.operation === 'uninstall')) {
+            return apiFailure(res, 409, 'plugin_configuration_required', (name === 'noca_computer' && status.issue) || 'Install NVIDIA NOCA in Settings → Agent Behavior → Computer use first.')
           }
         }
       }
