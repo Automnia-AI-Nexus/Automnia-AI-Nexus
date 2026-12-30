@@ -4,6 +4,7 @@ import test from 'node:test'
 import express from 'express'
 import { createModelCenterService, type ModelCapabilityStoreState } from '../server/services/providers/modelCenterService'
 import { registerProviderAuthRoutes } from '../server/routes/providerAuthRoutes'
+import { resolveLicenseTrafficGate, type LicenseStatus } from '../server/services/license/licenseService'
 
 async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) => Promise<T>, probePermissionFailure = false,
   overrides: Partial<Parameters<typeof registerProviderAuthRoutes>[1]> = {}) {
@@ -69,6 +70,42 @@ async function withProviderRoutes<T>(run: (baseUrl: string, calls: string[][]) =
     await once(server, 'close')
   }
 }
+
+test('active Pro can connect a provider while Automnia Credits is selected', async () => {
+  const license: LicenseStatus = {
+    active: true,
+    mode: 'hosted_credits',
+    tier: 'pro',
+    email: 'customer@example.test',
+    planPriceCents: 4999,
+    byokAllowed: true,
+    permanentAccess: false,
+    subscriptionStatus: 'active',
+    usagePriority: 'automnia_only',
+    creditBalance: 0,
+    creditBalanceUpdatedAt: null,
+    activatedAt: null,
+    verifiedAt: null,
+  }
+  const gate = resolveLicenseTrafficGate(license)
+  const persisted: string[] = []
+  await withProviderRoutes(async (baseUrl) => {
+    for (const provider of ['openai', 'anthropic']) {
+      const response = await fetch(`${baseUrl}/api/auth/providers/${provider}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: 'test-api-key' }),
+      })
+      assert.equal(response.status, 200)
+    }
+    assert.deepEqual(persisted, ['openai', 'anthropic'])
+  }, false, {
+    authEnvMap: { openai: ['OPENAI_API_KEY'], anthropic: ['ANTHROPIC_API_KEY'] },
+    isCreditsOnlyEntitlement: () => gate.creditsOnly,
+    providerAccessAllowed: () => gate.providerAccessAllowed,
+    persistProviderAuth: async (provider) => { persisted.push(provider) },
+  })
+})
 
 test('provider and model routes suppress missing-module diagnostics across the catalog', async () => {
   const missing = async (): Promise<never> => { throw new Error("Cannot find module '/private/vendor/openclaw/dist/provider.js'") }
