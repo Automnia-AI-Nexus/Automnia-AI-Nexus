@@ -91,6 +91,7 @@ test('fallback catalog exposes current pinned models and suppresses unavailable 
   const vertexGemini4Argon = fallback.find((model) => model.id === 'google-vertex/gemini-4-argon')
   const vertexGemini4Hydrogen = fallback.find((model) => model.id === 'google-vertex/gemini-4-hydrogen')
   const vertexGemini38Flash = fallback.find((model) => model.id === 'google-vertex/gemini-3.8-flash')
+  const astra63 = fallback.find((model) => model.id === 'openai/gpt-6.3-astra')
   const astra = fallback.find((model) => model.id === 'openai/gpt-6.2-astra')
   const sol = fallback.find((model) => model.id === 'openai/gpt-6.2-sol')
   const sol61 = fallback.find((model) => model.id === 'openai/gpt-6.1-sol')
@@ -120,6 +121,10 @@ test('fallback catalog exposes current pinned models and suppresses unavailable 
   const automniaFrontier = fallback.find((model) => model.id === 'automnia-cloud/gemini-4-carbon')
 
   assert.equal(canonicalAgentModelId('gpt-6.2-astra'), 'openai/gpt-6.2-astra')
+  assert.equal(canonicalAgentModelId('openai-codex/gpt-6.3-astra'), 'openai/gpt-6.3-astra')
+  assert.equal(astra63?.alias, 'GPT-6.3 Astra (frontier)')
+  assert.equal(astra63?.streaming.provider, 'openai')
+  assert.equal(isModelSafeForOpenClawConfig('openai/gpt-6.3-astra'), true)
   assert.equal(astra?.provider, 'openai')
   assert.equal(fallback.some((model) => model.id === 'openai/gpt-5.3-chat-latest'), false)
   assert.equal(isModelSafeForOpenClawConfig('openai/gpt-5.3-chat-latest'), false)
@@ -373,6 +378,7 @@ test('configured model allowlist normalizes provider entries and skips unsafe mo
     'deepseek/deepseek-flash',
     'anthropic/claude-sonnet-5-5',
     'anthropic/claude-fable-5-2',
+    'openai/gpt-6.3-astra',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.2-sol',
     'xai/grok-4.7',
@@ -395,6 +401,7 @@ test('configured model allowlist normalizes provider entries and skips unsafe mo
   assert.equal(typeof config.agents?.defaults?.models?.['anthropic/claude-sonnet-5-5'], 'object')
   assert.equal(typeof config.agents?.defaults?.models?.['anthropic/claude-fable-5-2'], 'object')
   assert.equal(typeof config.agents?.defaults?.models?.['openai/gpt-6.2-astra'], 'object')
+  assert.equal(typeof config.agents?.defaults?.models?.['openai/gpt-6.3-astra'], 'object')
   assert.equal(typeof config.agents?.defaults?.models?.['openai/gpt-6.2-sol'], 'object')
   assert.equal(typeof config.agents?.defaults?.models?.['xai/grok-4.7'], 'object')
   assert.equal(typeof config.agents?.defaults?.models?.['mistral/mistral-large-4-0'], 'object')
@@ -438,6 +445,7 @@ test('configured model allowlist normalizes provider entries and skips unsafe mo
     'deepseek/deepseek-flash',
     'anthropic/claude-fable-5-2',
     'anthropic/claude-sonnet-5-5',
+    'openai/gpt-6.3-astra',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.2-sol',
     'xai/grok-4.7',

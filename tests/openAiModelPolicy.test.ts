@@ -15,6 +15,7 @@ test('GPT-6 Astra is recognized across provider-qualified model IDs', () => {
   assert.equal(isOpenAiAstraModel('gpt-6-astra'), true)
   assert.equal(isOpenAiAstraModel('openai/gpt-6-astra'), true)
   assert.equal(isOpenAiAstraModel('openai/gpt-6.2-astra'), true)
+  assert.equal(isOpenAiAstraModel('openai/gpt-6.3-astra'), true)
   assert.equal(isOpenAiAstraModel('gpt-5.6-sol'), false)
   assert.equal(isOpenAiReasoningModel('openai/gpt-6.2-astra'), true)
   assert.equal(isOpenAiReasoningModel('openai/gpt-6.2-sol'), true)
@@ -28,13 +29,14 @@ test('GPT-6 Astra is recognized across provider-qualified model IDs', () => {
 })
 
 test('GPT-6 Astra, GPT-6.2, and GPT-6.1 Sol map broad app thinking choices to supported reasoning efforts', () => {
-  for (const modelId of ['gpt-6-astra', 'openai/gpt-6.2-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6.1-sol']) {
+  for (const modelId of ['gpt-6-astra', 'openai/gpt-6.3-astra', 'openai/gpt-6.2-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6.1-sol']) {
     assert.equal(openAiReasoningEffortForModel(modelId, 'off'), 'low')
     assert.equal(openAiReasoningEffortForModel(modelId, 'minimal'), 'low')
     assert.equal(openAiReasoningEffortForModel(modelId, 'medium'), 'medium')
     assert.equal(openAiReasoningEffortForModel(modelId, 'xhigh'), 'xhigh')
     assert.equal(openAiThinkingForRuntime(modelId, 'off'), 'low')
     assert.equal(openAiThinkingForRuntime(modelId, 'minimal'), 'low')
+    assert.equal(openAiReasoningEffortForModel(modelId, 'max'), 'max')
   }
   assert.deepEqual(openAiResponsesReasoningPatch('openai/gpt-6-astra', 'minimal'), {
     reasoning: { effort: 'low' },
