@@ -89,7 +89,7 @@ export function registerLicenseRoutes(app: Express, options: {
     if (options.licenseService.isUsagePriorityLocked() && parsed.data.usagePriority !== 'automnia_only') {
       return apiFailure(res, 409, 'invalid_payload', 'Starter and credit-refill access stay on Automnia credits. Upgrade to Pro to choose another usage priority.')
     }
-    if (parsed.data.usagePriority === 'byok_only' && !currentStatus.byokAllowed) {
+    if (parsed.data.usagePriority !== 'automnia_only' && !currentStatus.byokAllowed) {
       return apiFailure(res, 403, 'byok_not_allowed', 'This plan does not include access to your own providers.')
     }
     if (parsed.data.preferredProviderModel && /^automnia-cloud\//i.test(parsed.data.preferredProviderModel)) {

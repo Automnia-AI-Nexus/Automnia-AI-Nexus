@@ -275,12 +275,10 @@ export function resolveLicenseTrafficGate(status: LicenseStatus): LicenseTraffic
   }
 
   const creditsOnly = creditsOnlyEntitlement(status)
-  // This flag is derived from the provisioner-verified license record. It is
-  // intentionally the only permanent bypass for hosted-credit enforcement.
-  // Starter/refill records are normalized to false before reaching this gate.
   const permanentAccess = !creditsOnly && status.permanentAccess === true
-  const providerOnly = !creditsOnly && status.byokAllowed && status.usagePriority === 'byok_only'
-  const providerAccessAllowed = !creditsOnly && (permanentAccess || providerOnly)
+  // Pro subscribers need access to provider setup even while using credits.
+  const providerAccessAllowed = !creditsOnly && (permanentAccess || status.byokAllowed)
+  const providerOnly = providerAccessAllowed && status.usagePriority === 'byok_only'
   const localAiAllowed = !creditsOnly
   const requiresCredits = !permanentAccess && !providerOnly && status.mode === 'hosted_credits'
   const creditState: LicenseTrafficGate['creditState'] = !requiresCredits

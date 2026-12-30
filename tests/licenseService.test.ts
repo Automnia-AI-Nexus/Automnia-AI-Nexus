@@ -176,6 +176,10 @@ test('persists provider-only routing across refresh without exposing hosted rela
   const provisioner = { ok: true, active: true, tier: 'pro', mode: 'hosted_credits', planPriceCents: 4999, creditBalance: 0, usagePriority: 'automnia_only' }
   const harness = createHarness({ responses: [provisioner, provisioner] })
   await harness.service.activate({ email: 'customer@example.test', licenseKey: 'AUT-TEST-PRIORITY' })
+  assert.equal(harness.service.getStatus().permanentAccess, false)
+  assert.equal(harness.service.getStatus().usagePriority, 'automnia_only')
+  assert.equal(harness.service.getTrafficGate().providerAccessAllowed, true)
+  assert.equal(harness.service.getTrafficGate().blocked, true)
   assert.equal(harness.service.setUsagePriority('byok_only').usagePriority, 'byok_only')
   assert.equal((await harness.service.refresh()).usagePriority, 'byok_only')
   assert.equal(harness.service.getActiveRelayCredentials(), null)

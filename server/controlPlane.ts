@@ -10322,11 +10322,6 @@ async function synchronizeOpenClawBillingRoute(configInput?: OpenClawConfigFile)
     ...Array.from(localModels.values()).flatMap((selection) => nonAutomniaOpenClawModels(selection)),
   )
   const licenseStatus = licenseService.getStatus()
-  const requestedPriority = licenseStatus.usagePriority
-  if ((requestedPriority === 'provider_first' || requestedPriority === 'automnia_first_with_provider_fallback') && !allProviderModels.length) {
-    throw new Error('The selected provider-plus-Automnia route has no configured provider model. Connect a provider before switching usage priority.')
-  }
-
   const hosted = licenseService.getActiveRelayCredentials()
   if (!hosted) {
     delete config.models.providers[AUTOMNIA_OPENCLAW_PROVIDER_ID]
