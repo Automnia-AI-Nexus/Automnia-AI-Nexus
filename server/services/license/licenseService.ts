@@ -197,12 +197,7 @@ function creditsOnlyEntitlement(record: {
 
 function effectiveUsagePriority(record: StoredLicense, mode = effectiveMode(record)): HostedUsagePriority {
   if (creditsOnlyEntitlement(record)) return 'automnia_only'
-  // Migrate the two removed labels without allowing an old desktop setting
-  // to re-enable silent provider substitution. The old Automnia-first label
-  // is now credits-only; the old provider-only label becomes the supported
-  // provider-plus-Automnia route.
   if (record.usagePriority === 'automnia_first') return 'automnia_only'
-  if (record.usagePriority === 'byok_only') return 'provider_first'
   return validUsagePriority(record.usagePriority)
     ? record.usagePriority
     : mode === 'byok' && !(validCreditBalance(record.creditBalance) && record.creditBalance > 0) ? 'provider_first' : 'automnia_only'
@@ -284,9 +279,10 @@ export function resolveLicenseTrafficGate(status: LicenseStatus): LicenseTraffic
   // intentionally the only permanent bypass for hosted-credit enforcement.
   // Starter/refill records are normalized to false before reaching this gate.
   const permanentAccess = !creditsOnly && status.permanentAccess === true
-  const providerAccessAllowed = !creditsOnly && permanentAccess
+  const providerOnly = !creditsOnly && status.byokAllowed && status.usagePriority === 'byok_only'
+  const providerAccessAllowed = !creditsOnly && (permanentAccess || providerOnly)
   const localAiAllowed = !creditsOnly
-  const requiresCredits = !permanentAccess && status.mode === 'hosted_credits'
+  const requiresCredits = !permanentAccess && !providerOnly && status.mode === 'hosted_credits'
   const creditState: LicenseTrafficGate['creditState'] = !requiresCredits
     ? 'not_required'
     : status.creditBalance === null
@@ -595,6 +591,7 @@ export function createLicenseService(options: LicenseServiceOptions) {
       const record = current()
       if (!record?.active || !record.email || !record.licenseKey) return null
       const usagePriority = effectiveUsagePriority(record)
+      if (usagePriority === 'byok_only') return null
       // BYOK and higher tiers use this same hosted relay when the combined
       // provider-plus-Automnia route is selected. The route order is explicit
       // in usagePriority; it must not be inferred from the account mode.

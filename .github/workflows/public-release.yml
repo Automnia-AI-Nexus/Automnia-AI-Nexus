@@ -97,6 +97,8 @@ jobs:
 
       - name: Build NSIS installer
         env:
+          AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON: ${{ secrets.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON }}
+          AUTOMNIA_GOOGLE_ACCOUNT_REQUIRE_EMBEDDED_CLIENT: '1'
           AUTOMNIA_SKIP_PLATFORM_SIGNING: ${{ (github.event_name == 'workflow_dispatch' || ((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true'))) && '1' || '0' }}
           AUTOMNIA_PLATFORM_SIGNING_REQUIRED: ${{ github.event_name == 'push' && !((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true')) && '1' || '0' }}
           AUTOMNIA_UPDATE_REQUIRE_EMBEDDED_CONFIG: '1'
@@ -241,6 +243,8 @@ jobs:
       - name: Build Intel Mac DMG and ZIP
         shell: bash
         env:
+          AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON: ${{ secrets.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON }}
+          AUTOMNIA_GOOGLE_ACCOUNT_REQUIRE_EMBEDDED_CLIENT: '1'
           AUTOMNIA_SKIP_PLATFORM_SIGNING: ${{ (github.event_name == 'workflow_dispatch' || ((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true'))) && '1' || '0' }}
           AUTOMNIA_PLATFORM_SIGNING_REQUIRED: ${{ github.event_name == 'push' && !((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true')) && '1' || '0' }}
           AUTOMNIA_UPDATE_REQUIRE_EMBEDDED_CONFIG: '1'
@@ -374,6 +378,8 @@ jobs:
       - name: Build Apple silicon Mac DMG and ZIP
         shell: bash
         env:
+          AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON: ${{ secrets.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON }}
+          AUTOMNIA_GOOGLE_ACCOUNT_REQUIRE_EMBEDDED_CLIENT: '1'
           AUTOMNIA_SKIP_PLATFORM_SIGNING: ${{ (github.event_name == 'workflow_dispatch' || ((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true'))) && '1' || '0' }}
           AUTOMNIA_PLATFORM_SIGNING_REQUIRED: ${{ github.event_name == 'push' && !((github.ref == 'refs/tags/v1.0.28' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_28 == 'true') || (github.ref == 'refs/tags/v1.0.29' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_29 == 'true') || (github.ref == 'refs/tags/v1.0.30' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_30 == 'true') || (github.ref == 'refs/tags/v1.0.31' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_31 == 'true') || (github.ref == 'refs/tags/v1.0.32' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_32 == 'true') || (github.ref == 'refs/tags/v1.0.34' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_34 == 'true') || (github.ref == 'refs/tags/v1.0.35' && vars.AUTOMNIA_ALLOW_UNSIGNED_V1_0_35 == 'true')) && '1' || '0' }}
           AUTOMNIA_UPDATE_REQUIRE_EMBEDDED_CONFIG: '1'
@@ -473,6 +479,8 @@ jobs:
 
       - name: Build Linux packages
         env:
+          AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON: ${{ secrets.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON }}
+          AUTOMNIA_GOOGLE_ACCOUNT_REQUIRE_EMBEDDED_CLIENT: '1'
           AUTOMNIA_UPDATE_REQUIRE_EMBEDDED_CONFIG: '1'
         run: npm run dist:linux
 

@@ -2582,7 +2582,7 @@ function isProcessAlive(pid) {
   }
 }
 
-function killProcessTree(pid, reason) {
+function killProcessTree(pid, reason, signal = 'SIGTERM') {
   const id = Number(pid)
   if (!Number.isFinite(id) || id <= 0 || id === process.pid) return false
   console.log(`[automnia] stopping app-owned process pid=${id}: ${reason}`)
@@ -2596,14 +2596,14 @@ function killProcessTree(pid, reason) {
   }
 
   try {
-    process.kill(-id, 'SIGTERM')
+    process.kill(-id, signal)
   } catch {
-    try { process.kill(id, 'SIGTERM') } catch { return false }
+    try { process.kill(id, signal) } catch { return false }
   }
   return true
 }
 
-async function cleanupAppOwnedHelpers(reason, capturedProcesses = []) {
+async function cleanupAppOwnedHelpers(reason, capturedProcesses = [], signal = 'SIGTERM') {
   const helpers = listManagedHelperProcesses()
     .filter((entry) => entry.pid !== process.pid)
     .filter((entry) => isAppOwnedCommand(entry.commandLine) && isManagedHelperCommand(entry.commandLine))
@@ -2628,7 +2628,7 @@ async function cleanupAppOwnedHelpers(reason, capturedProcesses = []) {
 
   let stopped = 0
   for (const target of targets) {
-    if (killProcessTree(target.pid, reason)) stopped += 1
+    if (killProcessTree(target.pid, reason, signal)) stopped += 1
   }
   if (targets.length) await sleep(1200)
   return {
@@ -3227,6 +3227,7 @@ async function stopRuntimeCompletelyForQuit() {
   } catch (err) {
     appendGatewayLog('lifecycle', `runtime shutdown API failed; stopping owned processes directly: ${err?.message || err}`)
   }
+  await forceKillSpawnedGateway()
   await stopControlServerProcess('desktop quit')
 }
 
@@ -3263,7 +3264,7 @@ async function performQuitCleanup() {
     try {
       cleanupResults.push(await cleanupAppOwnedHelpers('quit cleanup', capturedProcesses))
       await sleep(500)
-      cleanupResults.push(await cleanupAppOwnedHelpers('quit cleanup final sweep', capturedProcesses))
+      cleanupResults.push(await cleanupAppOwnedHelpers('quit cleanup final sweep', capturedProcesses, 'SIGKILL'))
     } catch (err) {
       console.warn('[automnia] helper cleanup failed:', err?.message || err)
     }
@@ -3871,11 +3872,9 @@ function createMainWindow() {
   win.webContents.on('will-redirect', handleWillNavigate)
 
   win.on('close', (event) => {
-    if (!TRAY_ENABLED) return
     if (isQuitting) return
     event.preventDefault()
-    hideWindow(win)
-    updateTrayMenu()
+    app.quit()
   })
   win.on('show', () => {
     win.setSkipTaskbar(false)
@@ -3893,7 +3892,6 @@ function createMainWindow() {
     rendererRecoveryTimer = null
     updateTrayMenu()
     updateQuickAgentSurface()
-    if (!TRAY_ENABLED) app.quit()
   })
   win.once('ready-to-show', () => {
     // did-finish-load is the normal presentation path. Keep this fallback
@@ -3981,21 +3979,7 @@ function updateTrayMenu() {
     {
       label: exitLabel,
       enabled: !isQuitting,
-      click: () => {
-        if (isQuitting) return
-        isQuitting = true
-        updateTrayMenu()
-        void performQuitCleanup()
-          .catch((err) => {
-            console.warn('[automnia] desktop quit cleanup failed:', err?.message || err)
-          })
-          .finally(() => {
-            for (const win of BrowserWindow.getAllWindows()) {
-              if (!win.isDestroyed()) win.close()
-            }
-            app.exit(0)
-          })
-      },
+      click: () => app.quit(),
     },
   ]
   lastTrayMenuSnapshot = template
@@ -4717,14 +4701,14 @@ async function runElectronE2eTraySelfTest(win) {
   assertElectronE2e(menuHas('Hide UI'), 'visible window tray menu must offer Hide UI')
   logE2e('tray-visible-state-ok')
 
-  win.close()
-  await waitForElectronE2e(() => !win.isDestroyed() && !win.isVisible(), 'main window to hide after close')
+  hideWindow(win)
+  await waitForElectronE2e(() => !win.isDestroyed() && !win.isVisible(), 'main window to hide')
   if (process.platform === 'darwin') {
     await waitForElectronE2e(() => app.dock.isVisible(), 'Dock icon to remain visible while the main window is hidden')
   }
   updateTrayMenu()
   assertElectronE2e(menuHas('Show UI'), 'hidden window tray menu must offer Show UI')
-  logE2e('tray-hide-on-close-ok')
+  logE2e('tray-hide-ui-ok')
 
   tray.emit('click')
   await waitForElectronE2e(() => !win.isDestroyed() && win.isVisible(), 'tray click to restore main window')
@@ -4750,7 +4734,7 @@ async function runElectronE2eTraySelfTest(win) {
     logE2e('tray-gateway-recovery-ok')
   }
 
-  if (process.env.AUTOMNIA_ELECTRON_E2E_QUIT_AFTER_TRAY_ASSERTIONS === '1') app.quit()
+  if (process.env.AUTOMNIA_ELECTRON_E2E_QUIT_AFTER_TRAY_ASSERTIONS === '1') win.close()
 }
 
 app.whenReady().then(async () => {

@@ -140,6 +140,19 @@ test('completes Google OAuth through a loopback-only callback listener without e
 
 test('opens a minimal Google account OAuth flow and verifies the subscriber before storing provider credentials', async () => {
   const { service, state } = createHarness({
+    exchangeGoogleOAuthCodeForTokens: undefined,
+    resolveGoogleAccountOAuthClientConfig: () => ({ clientId: 'account-desktop-client', clientSecret: 'account-desktop-secret' }),
+    fetch: async (url, init) => {
+      if (String(url) === 'https://oauth2.googleapis.com/token') {
+        const body = new URLSearchParams(String(init?.body))
+        assert.equal(body.get('client_id'), 'account-desktop-client')
+        assert.equal(body.get('client_secret'), 'account-desktop-secret')
+        assert.ok(body.get('code_verifier'))
+        return Response.json({ access_token: 'google-access-secret' })
+      }
+      assert.match(String(url), /^https:\/\/www\.googleapis\.com\/oauth2\/v1\/userinfo/)
+      return Response.json({ email: 'operator@example.test' })
+    },
     authenticateGoogleAccount: async (accessToken) => {
       assert.equal(accessToken, 'google-access-secret')
       return {
@@ -156,6 +169,7 @@ test('opens a minimal Google account OAuth flow and verifies the subscriber befo
   try {
     const { session, launched } = await service.startGoogleAccountOAuthSession()
     assert.equal(launched.ok, true)
+    assert.equal(new URL(session.authorizationUrl).searchParams.get('client_id'), 'account-desktop-client')
     assert.deepEqual(new URL(state.openUrls[0]).searchParams.get('scope')?.split(' '), ['openid', 'email'])
 
     const snapshot = service.callbackServerSnapshot()

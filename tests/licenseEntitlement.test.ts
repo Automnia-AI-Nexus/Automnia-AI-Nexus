@@ -100,10 +100,10 @@ test('shows the connected provider when a BYOK-capable Automnia balance is exhau
   assert.equal(route.managedRoute, false)
 })
 
-test('migrates legacy provider-only settings to the combined provider-plus-Automnia route', () => {
-  const entitlement = resolveLicenseEntitlement(license({ tier: 'pro', usagePriority: 'byok_only' }))
-  assert.equal(entitlement.defaultRouteLabel, 'My connected provider → Automnia credits fallback')
-  assert.equal(resolveAgentRoutePresentation(license({ tier: 'pro', usagePriority: 'byok_only' })).providerFirst, true)
+test('presents provider-only settings without an Automnia fallback', () => {
+  const providerOnly = license({ tier: 'pro', usagePriority: 'byok_only' })
+  assert.equal(resolveLicenseEntitlement(providerOnly).defaultRouteLabel, 'Your connected providers only')
+  assert.equal(resolveAgentRoutePresentation(providerOnly).providerOnly, true)
 })
 
 test('keeps Starter subscription hosted and without BYOK while higher tiers allow it', () => {

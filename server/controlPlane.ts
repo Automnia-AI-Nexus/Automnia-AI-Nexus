@@ -2301,6 +2301,15 @@ const oauthCallbackService = createOAuthCallbackService({
   refreshOpenAICodexToken: providerSetupService.refreshOpenAICodexToken,
   refreshAnthropicOAuthToken: providerSetupService.refreshAnthropicOAuthToken,
   resolveGoogleOAuthClientConfig: providerSetupService.resolveGoogleOAuthClientConfig,
+  resolveGoogleAccountOAuthClientConfig: () => {
+    const resources = getElectronResourcesPath()
+    const clientFile = resources && path.join(resources, 'dist-server', 'google-account-desktop-client.json')
+    if (clientFile && existsSync(clientFile)) {
+      const client = JSON.parse(readFileSync(clientFile, 'utf-8'))
+      return { clientId: client.clientId, clientSecret: client.clientSecret }
+    }
+    return providerSetupService.resolveGoogleOAuthClientConfig()
+  },
   resolveGoogleProjectId,
 })
 oauthCallbackServiceRef.current = oauthCallbackService
@@ -10185,7 +10194,6 @@ function effectiveHostedUsagePriority() {
   const status = licenseService.getStatus()
   const priority = status.usagePriority
   if (priority === 'automnia_first') return 'automnia_only' as const
-  if (priority === 'byok_only') return 'provider_first' as const
   return priority
 }
 
@@ -10315,7 +10323,7 @@ async function synchronizeOpenClawBillingRoute(configInput?: OpenClawConfigFile)
   )
   const licenseStatus = licenseService.getStatus()
   const requestedPriority = licenseStatus.usagePriority
-  if ((requestedPriority === 'provider_first' || requestedPriority === 'automnia_first_with_provider_fallback' || requestedPriority === 'byok_only') && !allProviderModels.length) {
+  if ((requestedPriority === 'provider_first' || requestedPriority === 'automnia_first_with_provider_fallback') && !allProviderModels.length) {
     throw new Error('The selected provider-plus-Automnia route has no configured provider model. Connect a provider before switching usage priority.')
   }
 

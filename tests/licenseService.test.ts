@@ -172,6 +172,17 @@ test('persists hosted usage priority across balance updates and provisioner refr
   assert.equal(harness.service.getStatus().creditBalance, 700)
 })
 
+test('persists provider-only routing across refresh without exposing hosted relay credentials', async () => {
+  const provisioner = { ok: true, active: true, tier: 'pro', mode: 'hosted_credits', planPriceCents: 4999, creditBalance: 0, usagePriority: 'automnia_only' }
+  const harness = createHarness({ responses: [provisioner, provisioner] })
+  await harness.service.activate({ email: 'customer@example.test', licenseKey: 'AUT-TEST-PRIORITY' })
+  assert.equal(harness.service.setUsagePriority('byok_only').usagePriority, 'byok_only')
+  assert.equal((await harness.service.refresh()).usagePriority, 'byok_only')
+  assert.equal(harness.service.getActiveRelayCredentials(), null)
+  assert.equal(harness.service.getTrafficGate().providerAccessAllowed, true)
+  assert.equal(harness.service.getTrafficGate().blocked, false)
+})
+
 test('locks the $19.99 Starter subscription to Automnia credits', async () => {
   const harness = createHarness({
     responses: [{

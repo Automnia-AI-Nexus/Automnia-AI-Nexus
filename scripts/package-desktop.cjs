@@ -463,6 +463,29 @@ runChecked('Bundled provider sign-in checks', command, ['--import', 'tsx', '--te
 
 cleanGeneratedWindowsPackage()
 
+const googleAccountClientFile = path.join(root, 'dist-server', 'google-account-desktop-client.json')
+const googleAccountClientInput = process.env.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON?.trim()
+fs.rmSync(googleAccountClientFile, { force: true })
+if (googleAccountClientInput) {
+  // This file is distributed to end users. Only a Google Desktop app client
+  // is valid here. A web OAuth client credential must stay on the server.
+  let installed
+  try {
+    installed = JSON.parse(googleAccountClientInput).installed
+  } catch {
+    throw new Error('Google account sign-in configuration must be a Google Desktop app client JSON file.')
+  }
+  const clientId = installed?.client_id
+  const clientSecret = installed?.client_secret
+  if (typeof clientId !== 'string' || !clientId.endsWith('.apps.googleusercontent.com')
+    || typeof clientSecret !== 'string' || !clientSecret.trim()) {
+    throw new Error('Google account sign-in requires an installed Desktop app client ID and client secret.')
+  }
+  fs.writeFileSync(googleAccountClientFile, JSON.stringify({ clientId, clientSecret }))
+} else if (process.env.AUTOMNIA_GOOGLE_ACCOUNT_REQUIRE_EMBEDDED_CLIENT === '1') {
+  throw new Error('Set the AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON release secret to enable Google sign-in on new installations.')
+}
+
 const childEnv = {
   ...process.env,
   ...(unsignedDirectoryPackage
@@ -479,6 +502,7 @@ const childEnv = {
   ELECTRON_CACHE: electronCache,
   ELECTRON_BUILDER_CACHE: builderCache,
 }
+delete childEnv.AUTOMNIA_GOOGLE_ACCOUNT_DESKTOP_CLIENT_JSON
 
 if (unsignedDirectoryPackage) {
   for (const variableName of [

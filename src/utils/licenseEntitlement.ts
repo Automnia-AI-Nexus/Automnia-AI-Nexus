@@ -181,9 +181,9 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
     && (license?.permanentAccess === true || isByok || isAutomniaFrontierTier(tier) || tier.includes('enterprise'))
 
   if (isByok) {
-    const providerFirst = license?.usagePriority === 'provider_first' || license?.usagePriority === 'byok_only'
+    const providerFirst = license?.usagePriority === 'provider_first'
     const automniaFirstWithFallback = license?.usagePriority === 'automnia_first_with_provider_fallback'
-    const providerOnly = false
+    const providerOnly = license?.usagePriority === 'byok_only'
     return {
       active,
       mode,
@@ -200,7 +200,7 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
       tierLabel: 'BYOK Access',
       billingLabel: 'Permanent BYOK access — Your Provider Account',
       defaultRouteLabel: providerOnly
-        ? 'Legacy provider-only route — choose My provider + Automnia credits'
+        ? 'Your connected providers only'
         : providerFirst
         ? license?.creditBalance === 0
           ? 'Your connected provider — Automnia credits exhausted'
@@ -209,7 +209,7 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
           ? 'Automnia credits → your connected provider fallback'
             : 'Automnia credits only',
       statusLabel: providerOnly
-        ? 'Legacy route — update Usage Priority'
+        ? 'Provider enabled'
         : providerFirst || automniaFirstWithFallback
           ? 'Provider enabled'
           : 'Credits active',
@@ -223,9 +223,9 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
     const tierLabel = knownLabel || (humanized
       ? /subscription/i.test(humanized) ? humanized : `${humanized} Subscription`
       : 'Cloud Subscription')
-    const providerFirst = !usagePriorityLocked && (license?.usagePriority === 'provider_first' || license?.usagePriority === 'byok_only')
+    const providerFirst = !usagePriorityLocked && license?.usagePriority === 'provider_first'
     const automniaFirstWithFallback = !usagePriorityLocked && license?.usagePriority === 'automnia_first_with_provider_fallback'
-    const providerOnly = false
+    const providerOnly = byokAllowed && license?.usagePriority === 'byok_only'
     return {
       active,
       mode,
@@ -250,13 +250,11 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
         : automniaFirstWithFallback
           ? 'Automnia credits → My connected provider fallback'
           : providerOnly
-            ? 'Legacy provider-only route — choose My provider + Automnia credits'
+            ? 'Your connected providers only'
             : 'Automnia credits only',
-      statusLabel: providerFirst || automniaFirstWithFallback
+      statusLabel: providerFirst || automniaFirstWithFallback || providerOnly
         ? 'Provider enabled'
-        : providerOnly
-          ? 'Legacy route — update Usage Priority'
-          : 'Credits active',
+        : 'Credits active',
     }
   }
 
@@ -287,16 +285,16 @@ export function resolveLicenseEntitlement(license: LicenseInfo | null | undefine
  */
 export function resolveAgentRoutePresentation(license: LicenseInfo | null | undefined): AgentRoutePresentation {
   const entitlement = resolveLicenseEntitlement(license)
-  const selectedProviderFirst = (entitlement.isHosted || entitlement.isByok) && !entitlement.usagePriorityLocked && (license?.usagePriority === 'provider_first' || license?.usagePriority === 'byok_only')
+  const selectedProviderFirst = (entitlement.isHosted || entitlement.isByok) && !entitlement.usagePriorityLocked && license?.usagePriority === 'provider_first'
   const selectedAutomniaFirstWithFallback = (entitlement.isHosted || entitlement.isByok) && !entitlement.usagePriorityLocked && license?.usagePriority === 'automnia_first_with_provider_fallback'
   const automniaCreditsExhausted = license?.creditBalance === 0
   const providerFirst = selectedProviderFirst
-  const providerOnly = false
+  const providerOnly = entitlement.byokAllowed && license?.usagePriority === 'byok_only'
 
   if (entitlement.isHosted || entitlement.isByok) {
     return {
       routeLabel: providerOnly
-        ? 'Legacy provider-only'
+        ? 'My providers only'
         : providerFirst && automniaCreditsExhausted
           ? 'My Provider — credits exhausted'
           : providerFirst
