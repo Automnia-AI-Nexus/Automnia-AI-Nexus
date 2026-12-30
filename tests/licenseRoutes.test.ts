@@ -67,7 +67,7 @@ test('usage priority does not acknowledge until Gateway route synchronization co
     const responsePromise = fetch(`${baseUrl}/api/license/usage-priority`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ usagePriority: 'provider_first' }),
+      body: JSON.stringify({ usagePriority: 'byok_only' }),
     }).then((response) => {
       responseSettled = true
       return response
@@ -82,7 +82,7 @@ test('usage priority does not acknowledge until Gateway route synchronization co
     const payload = await response.json() as { ok: boolean; data: LicenseStatus }
     assert.equal(response.status, 200)
     assert.equal(payload.ok, true)
-    assert.equal(payload.data.usagePriority, 'provider_first')
+    assert.equal(payload.data.usagePriority, 'byok_only')
   })
 })
 

@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from 'express'
-import { createReadStream, promises as fs } from 'node:fs'
+import { createReadStream, promises as fs, type Stats } from 'node:fs'
 import path from 'node:path'
 import { setStaticSecurityHeaders } from './controlPlaneHttp'
 
@@ -11,7 +11,7 @@ type StaticUiOptions = {
 
 type SafeStaticFile = {
   filePath: string
-  stat: Awaited<ReturnType<Awaited<ReturnType<typeof fs.open>>['stat']>>
+  stat: Stats
 }
 
 export function registerStaticUi(app: Express, options: StaticUiOptions) {

@@ -131,6 +131,7 @@ export type OAuthCallbackServiceOptions = {
   redactSensitiveText?: (value: string) => string
   refreshOpenAICodexToken: (refreshToken: string) => Promise<OpenAICodexRefreshResult>
   resolveGoogleOAuthClientConfig: () => GoogleOAuthClientConfig
+  resolveGoogleAccountOAuthClientConfig?: () => GoogleOAuthClientConfig
   resolveGoogleProjectId: (input?: string) => string
   sessionTimeoutMs?: number
   warn?: (message: string, error: unknown) => void
@@ -360,8 +361,15 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
     return failed
   }
 
-  function buildGoogleOAuthAuthorizationUrl(challenge: string, state: string, scopes = options.googleOAuthScopes) {
-    const { clientId } = options.resolveGoogleOAuthClientConfig()
+  function resolveGoogleClient(purpose?: ProviderOAuthSession['purpose']) {
+    const resolve = purpose === 'account' && options.resolveGoogleAccountOAuthClientConfig
+      ? options.resolveGoogleAccountOAuthClientConfig
+      : options.resolveGoogleOAuthClientConfig
+    return resolve()
+  }
+
+  function buildGoogleOAuthAuthorizationUrl(challenge: string, state: string, scopes: string[], purpose: ProviderOAuthSession['purpose']) {
+    const { clientId } = resolveGoogleClient(purpose)
     return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
       client_id: clientId,
       response_type: 'code',
@@ -384,12 +392,14 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
     return { ...(data.email ? { email: data.email } : {}) }
   }
 
-  async function exchangeGoogleOAuthCodeForTokens(code: string, verifier: string, projectId?: string): Promise<LocalOAuthCredential> {
+  async function exchangeGoogleOAuthCodeForTokens(code: string, session: ProviderOAuthSession): Promise<LocalOAuthCredential> {
+    const { verifier, projectId } = session
+    if (!verifier) throw new Error('Google OAuth verifier missing. Restart the connection.')
     if (options.exchangeGoogleOAuthCodeForTokens) {
       return options.exchangeGoogleOAuthCodeForTokens(code, verifier, projectId)
     }
 
-    const { clientId, clientSecret } = options.resolveGoogleOAuthClientConfig()
+    const { clientId, clientSecret } = resolveGoogleClient(session.purpose)
     const body = new URLSearchParams({
       client_id: clientId,
       code,
@@ -533,9 +543,7 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
 
           if (error) throw new Error(error)
           if (!code) throw new Error('Google did not return an authorization code.')
-          if (!session.verifier) throw new Error('Google OAuth verifier missing. Restart the connection.')
-
-          const credential = await exchangeGoogleOAuthCodeForTokens(code, session.verifier, session.projectId)
+          const credential = await exchangeGoogleOAuthCodeForTokens(code, session)
           if (session.purpose === 'account') {
             if (!options.authenticateGoogleAccount) {
               throw new Error('Google account sign-in is not configured in this build.')
@@ -600,7 +608,7 @@ export function createOAuthCallbackService(options: OAuthCallbackServiceOptions)
     const id = randomUUID()
     const state = randomBytes(24).toString('base64url')
     const { verifier, challenge } = generatePkcePair()
-    const authorizationUrl = buildGoogleOAuthAuthorizationUrl(challenge, state, scopes)
+    const authorizationUrl = buildGoogleOAuthAuthorizationUrl(challenge, state, scopes, purpose)
     const resolvedProjectId = purpose === 'provider' ? options.resolveGoogleProjectId(projectId) : ''
     const session: ProviderOAuthSession = {
       id,

@@ -331,7 +331,7 @@ await runElectronCase({
     /\[automnia-e2e\] server-ready/,
     /\[automnia-e2e\] renderer-load:1/,
     /\[automnia-e2e\] tray-visible-state-ok/,
-    /\[automnia-e2e\] tray-hide-on-close-ok/,
+    /\[automnia-e2e\] tray-hide-ui-ok/,
     /\[automnia-e2e\] tray-click-restore-ok/,
     /\[automnia-e2e\] quit-owned-processes-captured:[1-9]\d*/,
     /\[automnia-e2e\] quit-owned-processes-remaining:0/,

@@ -78,16 +78,19 @@ export function registerLicenseRoutes(app: Express, options: {
 
   app.post('/api/license/usage-priority', async (req, res) => {
     const parsed = z.object({
-      usagePriority: z.enum(['automnia_only', 'provider_first', 'automnia_first_with_provider_fallback']),
+      usagePriority: z.enum(['automnia_only', 'byok_only', 'provider_first', 'automnia_first_with_provider_fallback']),
       preferredProviderModel: z.string().trim().min(3).max(180).nullable().optional(),
     }).safeParse(req.body)
-    if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Automnia credits only, or My provider + Automnia credits with a fallback order.')
+    if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Automnia credits, your own provider, or a fallback order.')
     const currentStatus = options.licenseService.getStatus()
     if (!currentStatus.active) {
       return apiFailure(res, 409, 'invalid_payload', 'Activate an Automnia license before choosing a usage priority.')
     }
     if (options.licenseService.isUsagePriorityLocked() && parsed.data.usagePriority !== 'automnia_only') {
       return apiFailure(res, 409, 'invalid_payload', 'Starter and credit-refill access stay on Automnia credits. Upgrade to Pro to choose another usage priority.')
+    }
+    if (parsed.data.usagePriority === 'byok_only' && !currentStatus.byokAllowed) {
+      return apiFailure(res, 403, 'byok_not_allowed', 'This plan does not include access to your own providers.')
     }
     if (parsed.data.preferredProviderModel && /^automnia-cloud\//i.test(parsed.data.preferredProviderModel)) {
       return apiFailure(res, 400, 'invalid_payload', 'Choose a connected provider model, not an Automnia hosted model, for the provider-first preference.')

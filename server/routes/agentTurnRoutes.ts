@@ -199,7 +199,7 @@ type AgentTurnRoutesOptions = {
   isClawTalkIntentMessage(message: string): boolean
   isClawTalkSetupIntentMessage(message: string): boolean
   isHostedCreditsActive?: () => boolean
-  hostedUsagePriority?: () => 'automnia_only' | 'provider_first' | 'automnia_first_with_provider_fallback' | null
+  hostedUsagePriority?: () => 'automnia_only' | 'provider_first' | 'automnia_first_with_provider_fallback' | 'byok_only' | null
   hostedCreditsOnlyBlocker?: () => string | null
   awaitBillingRouteReady?: () => Promise<void>
   billingRoutePresentation?: () => {

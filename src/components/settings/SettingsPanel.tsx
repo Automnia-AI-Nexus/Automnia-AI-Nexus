@@ -1453,7 +1453,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
     const byokAllowed = entitlement.byokAllowed
     const usagePriorityLocked = entitlement.usagePriorityLocked
     const usagePriorityManaged = (hostedCredits || isByok) && !usagePriorityLocked
-    const usagePriority = license?.usagePriority === 'provider_first'
+    const usagePriority = byokAllowed && license?.usagePriority === 'byok_only' ? 'byok_only' : license?.usagePriority === 'provider_first'
       ? byokAllowed ? 'provider_first' : 'automnia_only'
       : license?.usagePriority === 'automnia_first_with_provider_fallback'
         ? byokAllowed ? 'automnia_first_with_provider_fallback' : 'automnia_only'
@@ -1488,7 +1488,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
       }
     }
     const saveUsagePriority = async (
-      nextPriority: 'automnia_only' | 'provider_first' | 'automnia_first_with_provider_fallback',
+      nextPriority: 'automnia_only' | 'byok_only' | 'provider_first' | 'automnia_first_with_provider_fallback',
     ) => {
       const priorityChanged = nextPriority !== usagePriority
       if (!usagePriorityManaged || usagePriorityBusy || !priorityChanged) return
@@ -1509,7 +1509,9 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
         await setUsagePriority(nextPriority, null)
         setNotice({
           tone: 'success',
-          text: nextPriority === 'provider_first'
+          text: nextPriority === 'byok_only'
+            ? 'Preference saved. Automnia will use your connected providers.'
+            : nextPriority === 'provider_first'
             ? 'Preference saved. Your provider will be used first, with Automnia credits as backup.'
             : nextPriority === 'automnia_first_with_provider_fallback'
               ? 'Preference saved. Automnia credits will be used first, with your provider as backup.'
@@ -1691,14 +1693,18 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
               <div className="dui-settings-account-fields">
                 <Field label="AI service" hint={usagePriorityLocked ? 'Starter uses Automnia credits.' : hostedCredits || isByok ? 'Choose Automnia credits, or add your connected provider.' : 'Choose a plan to start using Automnia.'}>
                   <select
-                    value={usagePriorityManaged ? (usagePriority === 'automnia_only' ? 'automnia_only' : 'provider_plus_automnia') : 'automnia_only'}
+                    value={usagePriority === 'provider_first' || usagePriority === 'automnia_first_with_provider_fallback' ? 'provider_plus_automnia' : usagePriority}
                     disabled={!usagePriorityManaged || usagePriorityBusy || usagePriorityLocked}
-                    onChange={(event) => void saveUsagePriority(event.target.value === 'automnia_only' ? 'automnia_only' : 'provider_first')}
+                    onChange={(event) => {
+                      const route = event.target.value
+                      void saveUsagePriority(route === 'provider_plus_automnia' ? 'provider_first' : route === 'byok_only' ? 'byok_only' : 'automnia_only')
+                    }}
                   >
                     <option value="automnia_only">Automnia credits</option>
+                    <option value="byok_only" disabled={!byokAllowed}>My providers only</option>
                     <option value="provider_plus_automnia" disabled={!byokAllowed}>My provider + Automnia credits{byokAllowed ? '' : ' — available with Pro'}</option>
                   </select>
-                  {usagePriority !== 'automnia_only' && <div style={{ marginTop: '0.6rem' }}>
+                  {(usagePriority === 'provider_first' || usagePriority === 'automnia_first_with_provider_fallback') && <div style={{ marginTop: '0.6rem' }}>
                     <label style={{ display: 'block', fontSize: '0.78rem', color: '#cbd5e1' }}>
                       Use first
                       <select
