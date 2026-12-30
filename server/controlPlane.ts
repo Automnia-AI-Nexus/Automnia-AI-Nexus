@@ -1860,6 +1860,10 @@ const OPENCLAW_AGENT_TURN_TIMEOUT_FLOOR_SECONDS = 10 * 60
 const OPENCLAW_TIMEOUT_RECOVERY_SECONDS = 15 * 60
 const MODEL_RESILIENCE_FALLBACKS: Record<string, string[]> = {
   [AUTOMNIA_CREDITS_MODEL_ID]: [...AUTOMNIA_CREDITS_FALLBACK_MODEL_IDS],
+  'openai/gpt-6.3-astra': [
+    'openai/gpt-6.2-astra',
+    'openai/gpt-6.2-sol',
+  ],
   'openai/gpt-6.2-astra': [
     'openai/gpt-6.2-sol',
   ],

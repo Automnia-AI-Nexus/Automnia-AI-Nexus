@@ -38,8 +38,9 @@ test('current Astra, Fable, and Hydrogen models retain their provider grouping',
   assert.equal(groups.every((group) => group.models.length === 1), true)
 })
 
-test('all OpenAI 5.6 through 6.2 models group together under OpenAI / Codex', () => {
+test('all OpenAI 5.6 through 6.3 models group together under OpenAI / Codex', () => {
   const openAiIds = [
+    'openai/gpt-6.3-astra',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.2-sol',
     'openai/gpt-6.1-sol',

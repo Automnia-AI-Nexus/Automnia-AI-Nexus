@@ -61,7 +61,7 @@ function openAiSupportsMinimalReasoning(model: string) {
 }
 
 /**
- * GPT-6 Astra, GPT-6.2 Astra, GPT-6.2 Sol, and GPT-6.1 Sol accept low through
+ * GPT-6 Astra models, GPT-6.2 Sol, and GPT-6.1 Sol accept low through
  * max reasoning effort, but not none or minimal. The product-wide selector
  * intentionally retains those choices for other providers, so map them to the
  * lowest valid effort for these models.

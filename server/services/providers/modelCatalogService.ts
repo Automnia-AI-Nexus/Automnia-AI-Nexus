@@ -113,6 +113,7 @@ export const OPENCLAW_VERIFIED_ANTHROPIC_MODEL_IDS = new Set([
 export const FALLBACK_MODELS: Array<{ id: string; alias?: string }> = [
   // This is an offline/startup hint only. Authenticated provider discovery
   // remains authoritative for account and deployment availability.
+  { id: 'openai/gpt-6.3-astra', alias: 'GPT-6.3 Astra (frontier)' },
   { id: 'openai/gpt-6.2-astra', alias: 'GPT-6.2 Astra (frontier)' },
   { id: 'openai/gpt-6.2-sol', alias: 'GPT-6.2 Sol (balanced)' },
   { id: 'openai/gpt-6.1-sol', alias: 'GPT-6.1 Sol' },

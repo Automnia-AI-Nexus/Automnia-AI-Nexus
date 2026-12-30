@@ -53,6 +53,9 @@ function modelBrief(modelId: string): { title: string; description: string; tone
   if (normalized.includes('automnia-cloud/gemini-3.8-flash')) {
     return { title: 'Automnia Swift execution', description: 'Automnia Swift uses Google Gemini 3.8 Flash, the default for fast, efficient hosted tasks.', tone: 'amber' }
   }
+  if (normalized.includes('gpt-6.3-astra')) {
+    return { title: 'Frontier reasoning and coding', description: 'OpenAI’s GPT-6.3 Astra model for complex coding, visual design, research, and tool-assisted agent projects.', tone: 'cyan' }
+  }
   if (normalized.includes('gpt-6.2-astra')) {
     return { title: 'Frontier reasoning and coding', description: 'OpenAI’s most capable GPT-6.2 flagship model for complex reasoning, coding, computer use, and agent projects.', tone: 'cyan' }
   }
