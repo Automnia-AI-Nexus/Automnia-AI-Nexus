@@ -1040,7 +1040,13 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         CLAWTALK_CONTROL_CENTER_AGENT_TURN_STREAM_URL: `http://127.0.0.1:${options.controlCenterPort}/api/openclaw/agent-turn/stream`,
         CLAWTALK_CONTROL_CENTER_CONSOLE_FINAL_URL: `http://127.0.0.1:${options.controlCenterPort}/api/openclaw/clawtalk-console/final`,
       })
-      const child = spawnProcess(spec.command, spec.args, {
+      // On Linux preload only for the managed Node launcher. CLI arguments
+      // avoid exporting the hook to unrelated tools through NODE_OPTIONS.
+      const args = process.platform === 'linux' && !spec.shell && path.isAbsolute(cwd)
+        && spec.args[0] === path.join(cwd, 'openclaw.mjs')
+        && process.env.AUTOMNIA_GATEWAY_CHUNK_LOADER !== '0' && existsSync(preload)
+        ? ['--require', preload, ...spec.args] : spec.args
+      const child = spawnProcess(spec.command, args, {
         cwd,
         env,
         shell: spec.shell,
