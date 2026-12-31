@@ -264,12 +264,12 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
         stdout: '',
         stderr: 'OpenClaw state at /tmp/openclaw.sqlite is undergoing offline maintenance by sqlite-maintenance process 63767 (ownerKind=process); retry when it finishes.',
       },
-      { code: 0, stdout: 'installed codex 2026.12.23', stderr: '' },
+      { code: 0, stdout: 'installed codex 2026.12.25', stderr: '' },
     ],
   })
 
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.12.23',
+    spec: 'npm:@openclaw/codex@2026.12.25',
     pluginId: 'codex',
     pin: true,
     enable: false,
@@ -289,7 +289,7 @@ test('Codex bundle install retries after the Gateway is stopped while SQLite mai
 })
 
 test('freshly loaded Codex needs no second enable or duplicate Gateway restart', async () => {
-  const loaded = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.23' }])
+  const loaded = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.25' }])
   loaded.cache.refreshedAt = Date.now() + 1000
   const restart = { scheduled: true, restarted: false, detail: 'waiting for active turns' }
   const { service, state } = createHarness({
@@ -297,9 +297,9 @@ test('freshly loaded Codex needs no second enable or duplicate Gateway restart',
     repairCodexPluginPostInstallState: async () => ({ applied: true, reason: 'verified', actions: [], restart }),
   })
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.12.23', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+    spec: 'npm:@openclaw/codex@2026.12.25', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
   })
-  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@openclaw/codex@2026.12.23', '--pin']])
+  assert.deepEqual(state.runs.map(run => run.args), [['plugins', 'install', 'npm:@openclaw/codex@2026.12.25', '--pin']])
   assert.equal(state.codexRepairCalls.length, 1)
   assert.equal(state.restartCount, 0)
   assert.deepEqual(result.restart, restart)
@@ -308,11 +308,11 @@ test('freshly loaded Codex needs no second enable or duplicate Gateway restart',
 })
 
 test('a stale Codex inventory cannot suppress activation', async () => {
-  const stale = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.23' }])
+  const stale = controlsPayload([{ ...pluginEntry('codex'), installed: true, status: 'loaded', version: '2026.12.25' }])
   stale.cache.refreshedAt = 0
   const { service, state } = createHarness({ controls: [controlsPayload([]), stale] })
   await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.12.23', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
+    spec: 'npm:@openclaw/codex@2026.12.25', pluginId: 'codex', pin: true, enable: true, force: false, restart: true,
   })
   assert.deepEqual(state.runs[1].args, ['plugins', 'enable', 'codex'])
   assert.equal(state.restartCount, 1)
@@ -341,7 +341,7 @@ test('plugin install retries activation offline after an ownership refusal and r
   })
 
   const result = await service.installOpenClawPlugin({
-    spec: 'npm:@openclaw/codex@2026.12.23',
+    spec: 'npm:@openclaw/codex@2026.12.25',
     pluginId: 'codex',
     pin: true,
     enable: true,
@@ -350,7 +350,7 @@ test('plugin install retries activation offline after an ownership refusal and r
   })
 
   assert.deepEqual(state.runs.map((run) => run.args), [
-    ['plugins', 'install', 'npm:@openclaw/codex@2026.12.23', '--pin'],
+    ['plugins', 'install', 'npm:@openclaw/codex@2026.12.25', '--pin'],
     ['plugins', 'enable', 'codex'],
     ['plugins', 'enable', 'codex'],
   ])

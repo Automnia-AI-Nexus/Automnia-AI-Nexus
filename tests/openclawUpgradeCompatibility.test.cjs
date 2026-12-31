@@ -405,15 +405,15 @@ test('inline console summaries respect authorization, session settings and agent
   assert.ok(bundle)
   assert.ok(fs.existsSync(path.join(dist, 'automnia-console-summaries.cjs')))
   const source = fs.readFileSync(path.join(dist, bundle), 'utf8')
-  const snippet = source.match(/const Te=E\?\.reasoningDefault[^;]*;const Ee=[^;]*;const X=D\.reasoningLevel;const De=[^;]*;/)?.[0]
+  const snippet = source.match(/const we=E\?\.reasoningDefault[^;]*;const Te=[^;]*;const Z=D\.reasoningLevel;const Ee=[^;]*;/)?.[0]
   assert.ok(snippet)
-  const evaluate = (context = {}) => vm.runInNewContext(snippet + 'De', {
+  const evaluate = (context = {}) => vm.runInNewContext(snippet + 'Ee', {
     process: { env: { AUTOMNIA_MANAGED_GATEWAY_STARTUP: 'defer' } },
-    E: {}, i: {}, A: { isAuthorizedSender: true }, t: {}, D: {}, W: {},
+    E: {}, i: {}, j: { isAuthorizedSender: true }, t: {}, D: {}, K: {},
     l: 'agent:arya:control-center:console:thread', ...context,
   })
   assert.equal(evaluate(), 'on')
-  assert.equal(evaluate({ A: {} }), 'off')
+  assert.equal(evaluate({ j: {} }), 'off')
   assert.equal(evaluate({ D: { reasoningLevel: 'off' } }), 'off')
   assert.equal(evaluate({ E: { reasoningDefault: 'off' } }), 'off')
   assert.equal(evaluate({ l: 'agent:arya:control-center:console-other' }), 'off')

@@ -62,7 +62,7 @@ function describeControls(nodes) {
       type: el.type, name: el.name, disabled: el.disabled || el.getAttribute('aria-disabled') === 'true',
       checked: el.checked, pressed: el.getAttribute('aria-pressed'), selected: el.selectedIndex,
       destination: el.getAttribute('formaction') == null ? el.form?.action : el.formAction,
-      choices: el.localName === 'select' ? Array.from(el.options, o => [o.label, o.value, o.disabled]) : undefined,
+      choices: el.localName === 'select' ? Array.from(el.options, o => [o.label, o.value, o.disabled || Boolean(o.closest?.('optgroup[disabled]'))]) : undefined,
     }
   })
 }
@@ -75,7 +75,11 @@ export async function observePage(target, screenshot) {
   target.handles = handles
   target.controls = await page.evaluate(describeControls, handles)
   const labels = target.controls.map((control, i) => control
-    ? '[' + i + ']<' + control.tag + '> ' + control.label.slice(0, 180) : '').filter(Boolean).join('\n')
+    ? '[' + i + ']<' + control.tag + '> ' + [control.label.slice(0, 180),
+      control.disabled && '(disabled)', control.type && control.tag === 'input' && '(' + control.type + ')',
+      ['radio', 'checkbox'].includes(control.type) && (control.checked ? '(checked)' : '(unchecked)'),
+      control.selected !== undefined && '(selected index ' + control.selected + ')',
+    ].filter(Boolean).join(' ') : '').filter(Boolean).join('\n')
   const [title, image] = await Promise.all([
     page.title(),
     screenshot ? page.screenshot({ type: 'jpeg', timeout: 5000 }) : null,
@@ -117,7 +121,11 @@ export async function pageAction(target, action, body, beforeInput) {
       const fragment = href && href.includes('#') && href.split('#')[0] === url.split('#')[0]
       return handle.click(fragment ? { ...options, noWaitAfter: true } : options)
     }
-    case 'options': return handle.evaluate(el => Array.from(el.options, o => o.label))
+    case 'options': {
+      const choices = target.controls[body.index].choices
+      if (!choices) throw new Error('This control is not a select. Inspect its visible options instead.')
+      return choices.map(([label, , disabled], option_index) => ({ option_index, label, disabled }))
+    }
     case 'select': return handle.selectOption({ index: body.option_index }, options)
     case 'scroll': return page.mouse.wheel(0, body.y)
     case 'read': return page.locator('body').innerText(options)

@@ -1,4 +1,4 @@
-// OpenClaw 2026.12.23 ships compact ESM chunks. Match the verified package
+// OpenClaw 2026.12.25 ships compact ESM chunks. Match the verified package
 // exactly and validate every edit before writing any of them.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -167,8 +167,8 @@ function applyDecemberRuntime(dist) {
   // Resolve console summaries during the authorized turn. A separate sessions.patch
   // can hold the same SQLite session lock after its client timeout has elapsed.
   const reply = find('get-reply-', 'async function resolveReplyDirectives(')
-  edit(reply, 'const Te=E?.reasoningDefault??i?.reasoningDefault;',
-    'const Te=E?.reasoningDefault??i?.reasoningDefault??(' + managed + '&&/^agent:[^:]+:control-center:console(?::|$)/i.test(l)?"on":undefined);')
+  edit(reply, 'const we=E?.reasoningDefault??i?.reasoningDefault;',
+    'const we=E?.reasoningDefault??i?.reasoningDefault??(' + managed + '&&/^agent:[^:]+:control-center:console(?::|$)/i.test(l)?"on":undefined);')
   edits.set('automnia-console-summaries.cjs', 'module.exports = true\n')
   const dispatch = find('dispatch-from-config-', 'reply.load_runtime_plugins')
   edit(dispatch, 'const{loadAgentRuntimePluginRegistryHandle:e}=await traceReplyPhase(`reply.load_runtime_plugins`,loadRuntimePlugins);',

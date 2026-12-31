@@ -67,3 +67,32 @@ test('commands are standalone, cover the catalog and operate only on the active 
   await assert.rejects(run('/name ' + 'x'.repeat(101)))
   assert.deepEqual(events, ['elena', 'html', 'jsonl', 'stop', 'new', 'New title'])
 })
+
+test('focus and run lookup reject ambiguous matches, archived chats and unrelated runs', async () => {
+  let selected = ''
+  const threads = ['abcd-1', 'abcd-2', 'hidden'].map(key => ({
+    id: key, title: 'Brief', ids: ['elena'], updated: '', archived: key === 'hidden',
+  }))
+  const runs = ['task-1', 'task-2', 'foreign'].map(key => ({
+    id: key, command: 'private command', cwd: 'private directory', timeoutMs: 100, startedAt: 'today',
+    status: 'failed' as const, exitCode: 1, stderrPreview: 'Stopped',
+  }))
+  const run = (s: string) => runShortcut(parseShortcut(s)!, {
+    active: id, threads, agents: [], focus: t => { selected = t.id }, runs, running: 0, queued: 0,
+    rows: runs.slice(0, 2).map(r => ({ ...row, ok: false, failureKind: 'auth_missing', gatewayRunId: r.id })),
+    lastExitCode: 78, stop() {}, fresh() {}, openModel() {}, async rename() {}, download() {},
+  })
+  await assert.rejects(run('/focus Brief'), /unique/)
+  await assert.rejects(run('/focus abcd'), /unique/)
+  await assert.rejects(run('/focus hidden'), /unique/)
+  await run('/focus abcd-2')
+  assert.equal(selected, 'abcd-2')
+  assert.doesNotMatch(await run('/sessions'), /hidden/)
+  await assert.rejects(run('/run task'), /unique/)
+  await assert.rejects(run('/run foreign'), /unique/)
+  assert.match(await run('/run task-1'), /exit 1[\s\S]*Stopped/)
+  assert.doesNotMatch(await run('/runs'), /foreign|private/)
+  assert.match(await run('/failures'), /Connect the provider/)
+  assert.match(await run('/handoff'), /needs review/)
+  assert.match(await run('/status'), /Doctor/)
+})

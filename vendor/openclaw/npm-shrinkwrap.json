@@ -1,12 +1,12 @@
 {
   "name": "openclaw",
-  "version": "2026.12.23",
+  "version": "2026.12.25",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "openclaw",
-      "version": "2026.12.23",
+      "version": "2026.12.25",
       "bundleDependencies": [
         "@homebridge/ciao",
         "acorn",
@@ -34,7 +34,7 @@
         "@modelcontextprotocol/sdk": "1.32.2",
         "@modelcontextprotocol/server": "2.4.0",
         "@mozilla/readability": "0.6.0",
-        "@openclaw/ai": "2026.12.23",
+        "@openclaw/ai": "2026.12.25",
         "@openclaw/fs-safe": "0.29.1",
         "@openclaw/proc-safe": "0.7.0",
         "@openclaw/proxyline": "0.4.3",
@@ -1173,9 +1173,9 @@
       }
     },
     "node_modules/@openclaw/ai": {
-      "version": "2026.12.23",
-      "resolved": "https://registry.npmjs.org/@openclaw/ai/-/ai-2026.12.23.tgz",
-      "integrity": "sha512-faXHlQFyICl+4mls+b/XoQfWQzSFzh4zm2PgdZPlFhQKGO98wFHrQY+PzN9OGqCFN31XoeHwXjoQ6P5DPecLLA==",
+      "version": "2026.12.25",
+      "resolved": "https://registry.npmjs.org/@openclaw/ai/-/ai-2026.12.25.tgz",
+      "integrity": "sha512-1Lz2DIpuNsVgJ6WUUUQbZg8ri9sDZWDda75h6335VDoeClVTPocUr3RCB6wkA2c2AQjS2LS/gZit/ZtIlWcu0g==",
       "license": "MIT",
       "dependencies": {
         "@anthropic-ai/sdk": "0.137.0",

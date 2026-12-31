@@ -3,10 +3,17 @@ import { applyDiagnosticRedactions } from '../../utils/diagnosticRedaction'
 import { threadFor } from '../../store/chatThreads'
 import { displayTitle } from '../../store/conversationDirectory'
 import type { ChatThread } from '../../store/chatThreads'
+import type { RuntimeRun } from '../../hooks/useRuntimeStatus'
 
 export const shortcuts = {
   help: 'List local commands',
   status: 'Check the gateway and current runs',
+  sessions: 'List chats or search by title or agent',
+  focus: 'Open a chat by title or ID',
+  runs: 'Show active and recent runs in this chat',
+  run: 'Inspect a run by its ID or unique prefix',
+  failures: 'Review unfinished replies and recovery steps',
+  handoff: 'Summarize the last reply from each teammate',
   agents: 'Show recipients and roles',
   tools: 'Inspect configured tool policies',
   model: 'Show model routes and fallbacks',
@@ -61,6 +68,8 @@ export function portableTranscript(rows: AgentResponse[], html: boolean) {
 
 type Context = {
   agents: OpenClawAgent[]; active: string; thread?: ChatThread; rows: AgentResponse[]
+  threads?: ChatThread[]; focus?: (thread: ChatThread) => void
+  runs?: RuntimeRun[]; lastExitCode?: number | null
   gateway?: string; running: number; queued: number; account?: string
   rename: (id: string, name: string) => Promise<void>; stop: () => void
   openModel: (id: string) => void; fresh: () => void
@@ -68,14 +77,61 @@ type Context = {
 }
 export async function runShortcut({ command, argument }: NonNullable<ReturnType<typeof parseShortcut>>, ctx: Context) {
   const { agents, active, thread } = ctx
-  if (argument && command !== 'name' && !(command === 'model' && argument === 'status')) {
+  if (argument && !['name', 'sessions', 'focus', 'run'].includes(command) && !(command === 'model' && argument === 'status')) {
     throw new Error('Use /' + command + ' on its own. Type /help for available commands.')
   }
   const rows = active ? ctx.rows.filter(row => threadFor(row) === active) : []
   const describe = (fn: (agent: OpenClawAgent) => string) => agents.map(a => a.name + ' · ' + fn(a)).join('\n')
   switch (command) {
     case 'help': return Object.entries(shortcuts).map(([key, value]) => '/' + key + '   ' + value).join('\n')
-    case 'status': return 'Gateway ' + (ctx.gateway || 'unknown') + ' · ' + ctx.running + ' active · ' + ctx.queued + ' queued'
+    case 'status': return 'Gateway ' + (ctx.gateway || 'unknown') + ' · ' + ctx.running + ' active · ' + ctx.queued + ' queued' +
+      (ctx.lastExitCode === 78 ? '\nStartup stopped with code 78. Open Monitor → Doctor to check configuration and database compatibility.' : '')
+    case 'sessions':
+    case 'focus': {
+      const q = argument.toLowerCase()
+      const threads = (ctx.threads || []).filter(t => !t.archived)
+      const title = (t: ChatThread) => t.customTitle || t.title
+      if (command === 'sessions' || !q) {
+        const found = threads.filter(t => [title(t), t.id, ...t.ids].some(s => s.toLowerCase().includes(q)))
+        return found.length ? 'Use /focus with a title or ID.\n' + found.slice(0, 15).map(t =>
+          (t.id === active ? '• ' : '') + applyDiagnosticRedactions(title(t)) + ' · ' + t.ids.join(', ') + ' · ' + t.id
+        ).join('\n') : 'No matching chats.'
+      }
+      const exact = threads.filter(t => t.id.toLowerCase() === q)
+      const found = exact.length ? exact : threads.filter(t => title(t).toLowerCase() === q || (q.length >= 4 && t.id.toLowerCase().startsWith(q)))
+      if (found.length !== 1 || !ctx.focus) throw new Error('Use /sessions to find a unique chat title or ID.')
+      ctx.focus(found[0])
+      return ''
+    }
+    case 'runs':
+    case 'run': {
+      const ids = new Set(rows.map(r => r.gatewayRunId).filter(Boolean))
+      const runs = [...new Map((ctx.runs || []).filter(r => ids.has(r.id)).map(r => [r.id, r])).values()]
+      const line = (r: RuntimeRun) => [r.id, r.agentId, r.status, r.exitCode != null && 'exit ' + r.exitCode,
+        r.elapsedMs != null && (r.elapsedMs / 1000).toFixed(1) + ' s', r.failureKind].filter(Boolean).join(' · ')
+      if (!argument) return runs.slice(0, 20).map(line).join('\n') || 'No recent runtime records for this chat.'
+      const exact = runs.find(r => r.id === argument)
+      const found = exact ? [exact] : runs.filter(r => argument.length >= 4 && r.id.startsWith(argument))
+      if (found.length !== 1) throw new Error('Use /runs to find a unique ID or prefix of at least four characters.')
+      const r = found[0]
+      return [line(r), r.startedAt, r.endedAt, r.stderrPreview, r.stdoutPreview].filter(Boolean)
+        .map(value => applyDiagnosticRedactions(value!)).join('\n')
+    }
+    case 'failures':
+      return rows.filter(r => !r.streaming && !r.ok).slice(0, 8).map(r => r.agentId + ' · ' +
+        (r.failureKind || 'unfinished').replaceAll('_', ' ') + '\n' +
+        (r.failureKind === 'auth_missing' ? 'Connect the provider before retrying.' :
+          r.failureKind === 'gateway_disconnect' ? 'Check Monitor and verify any completed work before retrying.' :
+            applyDiagnosticRedactions(r.response || 'Review the last action before retrying.').slice(0, 300))).join('\n\n') || 'No unfinished replies.'
+    case 'handoff': {
+      const newest = new Map<string, AgentResponse>()
+      for (const row of rows) if (!newest.has(row.agentId)) newest.set(row.agentId, row)
+      return [...newest.values()].map(row => {
+        const text = applyDiagnosticRedactions(row.response || '').trim()
+        return row.agentId + ' · ' + (row.streaming ? 'in progress' : row.ok ? 'completed' : 'needs review') +
+          '\n' + (text.length > 700 ? '…' + text.slice(-700) : text)
+      }).join('\n\n') || 'No replies yet.'
+    }
     case 'agents': return describe(a => a.id + ' · ' + a.role)
     case 'tools': return describe(a => {
       const p = a.toolsPolicy

@@ -14,10 +14,10 @@ const installWorkRoot = path.join(bundleRoot, '.work')
 
 const RUNTIME_BUNDLE_METADATA_FILE = '.automnia-runtime-bundle.json'
 const DEFAULT_BUNDLED_NODE_VERSION = 'v24.24.0'
-const DEFAULT_BUNDLED_CODEX_VERSION = '2026.12.23'
+const DEFAULT_BUNDLED_CODEX_VERSION = '2026.12.25'
 const DEFAULT_BUNDLED_CODEX_SPEC = `@openclaw/codex@${DEFAULT_BUNDLED_CODEX_VERSION}`
-const DEFAULT_BUNDLED_CODEX_INTEGRITY = 'sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg=='
-const DEFAULT_BUNDLED_CODEX_TARBALL = 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.23.tgz'
+const DEFAULT_BUNDLED_CODEX_INTEGRITY = 'sha512-SCZkDFJkSC45W6rr/Gdw3eU9/sgpo4EY4PuPnw6cBA5iLKn5bKETyWpO5v10L090KHOs067/drs6hHESHPSIVw=='
+const DEFAULT_BUNDLED_CODEX_TARBALL = 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.25.tgz'
 const DEFAULT_BUNDLED_CODEX_LOCK = path.join(root, 'scripts', 'runtime-locks', `openclaw-codex-${DEFAULT_BUNDLED_CODEX_VERSION}-lock.json`)
 const targetArch = String(process.env.AUTOMNIA_TARGET_ARCH || process.arch).trim().toLowerCase()
 

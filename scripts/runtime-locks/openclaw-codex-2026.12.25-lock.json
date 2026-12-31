@@ -6,7 +6,7 @@
     "": {
       "name": "codex",
       "dependencies": {
-        "@openclaw/codex": "2026.12.23"
+        "@openclaw/codex": "2026.12.25"
       }
     },
     "node_modules/@openai/codex": {
@@ -132,9 +132,9 @@
       }
     },
     "node_modules/@openclaw/codex": {
-      "version": "2026.12.23",
-      "resolved": "https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.23.tgz",
-      "integrity": "sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg==",
+      "version": "2026.12.25",
+      "resolved": "https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.25.tgz",
+      "integrity": "sha512-SCZkDFJkSC45W6rr/Gdw3eU9/sgpo4EY4PuPnw6cBA5iLKn5bKETyWpO5v10L090KHOs067/drs6hHESHPSIVw==",
       "bundleDependencies": [
         "acorn"
       ],
@@ -150,7 +150,7 @@
         "zod": "4.6.7"
       },
       "peerDependencies": {
-        "openclaw": ">=2026.12.23"
+        "openclaw": ">=2026.12.25"
       },
       "peerDependenciesMeta": {
         "openclaw": {

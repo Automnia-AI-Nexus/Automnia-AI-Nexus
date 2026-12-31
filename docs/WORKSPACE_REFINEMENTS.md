@@ -8,6 +8,12 @@ Choose a recipient and type `/` to browse commands. These are desktop adaptation
 | --- | --- |
 | `/help` | List the commands. |
 | `/status` | Check the gateway and counts of active and queued runs. |
+| `/sessions [search]` | Find up to 15 unarchived chats by title, ID or agent ID. |
+| `/focus <title or ID>` | Open one matching chat, including a different agent’s chat. Use the full ID when titles collide. |
+| `/runs` | List recent runtime records linked to replies loaded in this conversation. |
+| `/run <ID or prefix>` | Resolve a unique prefix of four or more characters. Inspect the full ID, status, timing, exit code and available output previews. |
+| `/failures` | Review up to eight unfinished replies and recovery suggestions. |
+| `/handoff` | Compare the most recent reply and completion state from each participant. |
 | `/agents` | See selected agents, IDs and roles. |
 | `/tools` | Inspect configured tool profiles, allowances and denials. |
 | `/model` | Inspect primary and fallback models. |
@@ -23,7 +29,29 @@ Choose a recipient and type `/` to browse commands. These are desktop adaptation
 
 Review downloaded conversations before sharing. The export filters known sensitive patterns and omits raw tool payloads. Free text can still contain private information. To share an agent and its picture, follow the [agent file guide](AGENT_FILES.md).
 
-## Fixes and checks
+## OpenClaw 2026.12.25
+
+The [upstream release](https://github.com/openclaw/openclaw/releases/tag/v2026.12.25) bundles changes to reply recovery after restarts, Codex summary handling, subagent history, sandbox save conflicts, scheduled retries after sleep, owner permission checks and Telegram previews. Automnia pins the core, AI runtime and Codex plugin together. The desktop command picker filters commands as you type.
+
+The commands above use the signed-in workspace’s conversation directory and runtime records. They do not execute shell commands. Browser Talk voice focus, paired-device review, OpenRouter video references and channel-specific features depend on their upstream clients, providers and permissions. They have no new dedicated desktop controls in this update. A successful local readiness check does not verify external channel delivery or a billed model turn.
+
+### Reliability changes in this release
+
+1. Restore the authorized chat summary hook after the upstream bundle changed.
+2. Recognize Gateway exit 78 in Monitor and chat when restarts pause.
+3. Allow the Gateway time to start during upgrades. Retry transient health errors only, for up to 90 seconds.
+4. Accept IPv6 loopback readiness URLs and reject redirects from local probes.
+5. Reject contradictory health responses that report both failure and an OK status.
+6. Filter NOCA browser controls by label before truncating long results. Use `state` with `text` to find a control.
+7. Exclude duplicate indices and clipped control labels from input targets.
+8. Check control identity again even when the controller omits its tab ID.
+9. Recheck tab destinations before switching or closing a tab. Ignore malformed entries.
+10. Keep the active tab visible in long tab lists and identify unchanged pages before repeating an action.
+11. Show disabled and checked states, expose explicit dropdown indices and reject disabled option groups in recovered tabs.
+12. Filter desktop snapshots with `query` and report how to recover when nothing matches.
+13. Reject incomplete hotkey chords before input and invalidate previous desktop observations after dispatch.
+
+## Earlier workspace fixes and checks
 
 ### Recall and teamwork
 

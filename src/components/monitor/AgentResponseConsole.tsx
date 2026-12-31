@@ -1797,6 +1797,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     : ''
   const voiceBusy = voicePhase !== 'idle'
   const hasDraft = Boolean(prompt.trim() || uploadedAttachments.length)
+  const suggestedCommands = /^\/[a-z]*$/i.test(prompt) && !parseShortcut(prompt)
+    ? Object.entries(shortcuts).filter(([name]) => name.startsWith(prompt.slice(1).toLowerCase())) : []
   const canSend = hasDraft && !isUploading && !voiceBusy && !hardBlockedSendReason
   const composerPlaceholder = hardBlockedSendReason || steeringHint || 'Message your agent or type / for commands…'
   const composerModelAgent = armedTargets.length === 1 ? armedTargets[0] : null
@@ -2723,6 +2725,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       try {
         const text = await runShortcut(shortcut, {
           agents: armedTargets, active: activeThread || '', thread: chatHistory.selected, rows: threadResponses,
+          threads: chatHistory.threads, focus: thread => {
+            if (!thread.ids.length || thread.ids.some(id => !agentById.has(id))) throw new Error('An agent in that chat is no longer available.')
+            setPrompt('')
+            openConversation(thread.ids, thread)
+          },
+          runs: [...runtimeSummaryStatus?.activeRuns ?? [], ...runtimeSummaryStatus?.recentRuns ?? []],
+          lastExitCode: runtimeSummaryStatus?.gateway.autoRestartPaused ? runtimeSummaryStatus.gateway.lastExitCode : null,
           gateway: runtimeSummaryStatus?.gateway.state, running: runningSurfaceCount, queued: queuedResponseCount,
           account: account?.accountId ?? undefined, stop: handleStopRunning, openModel: setModelSelectorAgentId,
           rename: (id, customTitle) => chatHistory.patch(id, { customTitle }),
@@ -3772,9 +3781,9 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           {messageActionError}
         </div>
       )}
-      {prompt === '/' ? <div className="chat-shortcuts" aria-label="Local chat commands">
-        {Object.entries(shortcuts).map(([name, description]) => <button key={name} type="button" onClick={() => {
-          setPrompt('/' + name + (name === 'name' ? ' ' : ''))
+      {suggestedCommands.length > 0 ? <div className="chat-shortcuts" aria-label="Local chat commands">
+        {suggestedCommands.map(([name, description]) => <button key={name} type="button" onClick={() => {
+          setPrompt('/' + name + (['focus', 'run', 'name'].includes(name) ? ' ' : ''))
           textareaRef.current?.focus()
         }}><strong>/{name}</strong> {description}</button>)}
       </div> : commandNote?.route === draftRouteKey && <div className="chat-command-result">
@@ -3884,10 +3893,10 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 // Enter can commit an input-method composition; it must not
                 // submit the message while the user is still choosing text.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                if (e.key === 'Escape' && (promptRef.current === '/' || commandNote?.route === draftRouteKey)) {
+                if (e.key === 'Escape' && (suggestedCommands.length > 0 || commandNote?.route === draftRouteKey)) {
                   e.preventDefault()
                   e.stopPropagation()
-                  if (promptRef.current === '/') setPrompt('')
+                  if (suggestedCommands.length) setPrompt('')
                   setCommandNote(undefined)
                   return
                 }

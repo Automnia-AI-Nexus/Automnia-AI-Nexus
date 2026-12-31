@@ -47,12 +47,12 @@ test('marks degraded Codex entries for automatic repair', () => {
 
 test('repairs a loaded Codex plugin when the installed release is older than the pin', () => {
   assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.11.4' })), true)
-  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.23' })), false)
-  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.24' })), false)
-  assert.equal(codexPluginVersionNeedsUpdate('unrecognized', '2026.12.23'), false)
-  assert.equal(codexProjectsNeedUpdate(['2026.11.4'], '2026.12.23'), true)
-  assert.equal(codexProjectsNeedUpdate(['2026.11.4', '2026.12.23'], '2026.12.23'), false)
-  assert.equal(codexProjectsNeedUpdate(['unrecognized'], '2026.12.23'), false)
+  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.25' })), false)
+  assert.equal(codexPluginNeedsRepair(plugin({ version: '2026.12.26' })), false)
+  assert.equal(codexPluginVersionNeedsUpdate('unrecognized', '2026.12.25'), false)
+  assert.equal(codexProjectsNeedUpdate(['2026.11.4'], '2026.12.25'), true)
+  assert.equal(codexProjectsNeedUpdate(['2026.11.4', '2026.12.25'], '2026.12.25'), false)
+  assert.equal(codexProjectsNeedUpdate(['unrecognized'], '2026.12.25'), false)
 })
 
 test('waits for Gateway startup before inspecting or repairing Codex', async () => {
@@ -79,10 +79,10 @@ test('does not wait when the Gateway is already healthy', async () => {
 })
 
 test('protects a newer or unrecognized installed version from automatic downgrade', () => {
-  assert.equal(newerInstalledCodexVersion(['2026.12.24'], '2026.12.23'), '2026.12.24')
-  assert.equal(newerInstalledCodexVersion(['2026.12.23', '2026.9.2'], '2026.12.23'), undefined)
-  assert.equal(newerInstalledCodexVersion(['2026.12.24-rc.1'], '2026.12.23'), '2026.12.24-rc.1')
-  assert.equal(newerInstalledCodexVersion(['2026.12.23'], ''), '2026.12.23')
+  assert.equal(newerInstalledCodexVersion(['2026.12.26'], '2026.12.25'), '2026.12.26')
+  assert.equal(newerInstalledCodexVersion(['2026.12.25', '2026.9.2'], '2026.12.25'), undefined)
+  assert.equal(newerInstalledCodexVersion(['2026.12.26-rc.1'], '2026.12.25'), '2026.12.26-rc.1')
+  assert.equal(newerInstalledCodexVersion(['2026.12.25'], ''), '2026.12.25')
 })
 
 test('does not treat a degraded installed entry as runtime-ready', () => {
@@ -92,7 +92,7 @@ test('does not treat a degraded installed entry as runtime-ready', () => {
 })
 
 test('reuses an installed Codex package only when its files and dependencies are complete', () => {
-  const target = '2026.12.23'
+  const target = '2026.12.25'
   const unloaded = plugin({ version: target, status: 'error', runtimeLoaded: false })
   assert.equal(codexPluginCanReuseInstalledPackage(unloaded, [target], target), true)
   assert.equal(codexPluginCanReuseInstalledPackage(plugin({ ...unloaded, missingDependencies: ['ws'] }), [target], target), false)

@@ -818,6 +818,12 @@ const RuntimeGatewayPanel = memo(function RuntimeGatewayPanel({
   }, [onRefresh, refreshCronJobs])
   return (
     <div className="dy-gateway-panel gw-gateway-panel grid gap-3">
+      {gateway?.lastExitCode === 78 && gateway.autoRestartPaused && !gateway.processRunning && (
+        <div className="dy-monitor-alert rounded-lg border px-4 py-3 text-sm" role="alert">
+          <strong>Gateway startup paused</strong>
+          <p>Open Doctor to check configuration and database compatibility. Resolve the reported issue before restarting the Gateway. Exit code 78.</p>
+        </div>
+      )}
       {error && (
         <div
           className="dy-monitor-alert rounded-none border border-rose-400/15 bg-rose-400/[0.04] px-4 py-3 text-[11px] leading-relaxed text-rose-200/90"
