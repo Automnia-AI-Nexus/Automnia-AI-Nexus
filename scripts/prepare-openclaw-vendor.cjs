@@ -40,9 +40,9 @@ function isJavaScriptBundle(name) {
   return name.endsWith('.js') || name.endsWith('.mjs')
 }
 
-const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.12.23'
-const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.12.23.tgz'
-const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-pe7nYzwt6gX6HQkdnpGkoNvZHdKCOkT8RFunWt+8f1MReLhNHRLS9pnDCDddYovMa8p2Hbl/WqSrpLoZb9uARA=='
+const DEFAULT_OPENCLAW_PACKAGE_VERSION = '2026.12.25'
+const DEFAULT_OPENCLAW_PACKAGE_TARBALL = 'https://registry.npmjs.org/openclaw/-/openclaw-2026.12.25.tgz'
+const DEFAULT_OPENCLAW_PACKAGE_INTEGRITY = 'sha512-ee43rIE/8Y2i7SP9sDfQApC+tcDQXkEySC51j8cZb/dvYUbN8v7OrlkMc139bPit+aNM1CVFzGUKYEjojl54Sw=='
 
 const installArgs = [
   'ci',
@@ -1436,7 +1436,7 @@ async function main() {
   // then apply the narrow nonblocking admission policy below. Per-agent
   // integrity checks remain active for an actual database operation.
   const distRoot = path.join(vendorRoot, 'dist')
-  if (packageJson.version === '2026.12.23') {
+  if (packageJson.version === '2026.12.25') {
     require('./lib/openclaw-2026-12.cjs').applyDecemberRuntime(distRoot)
     ensureAutomniaSettledTurnFinalizationSupport()
   } else {

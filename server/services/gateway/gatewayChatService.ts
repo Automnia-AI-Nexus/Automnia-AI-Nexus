@@ -1,5 +1,6 @@
 import { turnQuestion, questionResolution, type BarAnswer } from './turnQuestion'
 import { SessionCache } from '../agents/sessionCache'
+import { nearestThinkingLevel } from '../../../src/utils/modelThinking'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { GatewayNarrativeStream } from './gatewayNarrativeStream'
@@ -2437,7 +2438,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     void finalPromise.catch(() => undefined)
     let ack: unknown
     const fastMode = options.normalizeFastMode(params.fastMode)
-    const chatSendParams = {
+    let chatSendParams = {
       sessionKey,
       // The Gateway owns the physical session id for this key. `params.sessionId`
       // is Automnia's local generation id, so sending it as an OpenClaw
@@ -2467,6 +2468,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     )
     let startupDeadline = nowMs() + GATEWAY_STARTUP_ADMISSION_TIMEOUT_MS
     const turnDeadline = nowMs() + params.timeoutMs
+    let correctedThinking = false
     async function sendWhenReady(client: GatewayClientLike) {
       let retryDelayMs = 250
       while (true) {
@@ -2480,6 +2482,20 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             signal: params.signal,
           })
         } catch (error) {
+          // A session override may select a different model at admission.
+          // Only retry a rejected RPC, never a run that already started.
+          if (!correctedThinking && error instanceof Error && 'gatewayResponseRejected' in error
+            && error.gatewayResponseRejected === true && gatewayChatRunWaiters.has(runId)) {
+            const rejection = /^Thinking level "([^"]+)" is not supported for .+?\. Use one of: ([a-z, ]+)\.?$/i.exec(error.message)
+            if (rejection && rejection[1] === chatSendParams.thinking) {
+              const level = nearestThinkingLevel(chatSendParams.thinking, rejection[2].split(',').map(value => value.trim()))
+              if (level && level !== chatSendParams.thinking) {
+                correctedThinking = true
+                chatSendParams = { ...chatSendParams, thinking: level }
+                continue
+              }
+            }
+          }
           const startupRejected = error instanceof Error
             && /^chat\.send unavailable during gateway startup\b/iu.test(error.message)
           const retryableAdmission = isRetryableGatewayAdmissionError(error)

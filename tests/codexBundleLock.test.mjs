@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 test('the bundled Codex lock pins the plugin, TOML parser, harness and all supported native platforms', () => {
-  const lock = JSON.parse(readFileSync('scripts/runtime-locks/openclaw-codex-2026.12.23-lock.json', 'utf8'))
+  const lock = JSON.parse(readFileSync('scripts/runtime-locks/openclaw-codex-2026.12.25-lock.json', 'utf8'))
   const entry = (name) => lock.packages[`node_modules/${name}`]
-  assert.equal(lock.packages[''].dependencies['@openclaw/codex'], '2026.12.23')
-  assert.equal(entry('@openclaw/codex').version, '2026.12.23')
+  assert.equal(lock.packages[''].dependencies['@openclaw/codex'], '2026.12.25')
+  assert.equal(entry('@openclaw/codex').version, '2026.12.25')
   assert.equal(entry('@openai/codex').version, '0.180.0')
   assert.equal(entry('smol-toml').version, '1.9.1')
   for (const platform of ['win32', 'darwin', 'linux']) {

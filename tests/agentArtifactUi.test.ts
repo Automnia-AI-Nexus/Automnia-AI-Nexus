@@ -125,3 +125,10 @@ test('bare document names and HTML section links open a sandboxed preview and a 
   fireEvent.click(view.getByRole('button', { name: 'Open on computer' }))
   await waitFor(() => assert.equal(opened[0]?.path, '/workspace/report.html'))
 })
+
+test('response headings, CR line endings and trailing escaped table pipes render cleanly', () => {
+  const ui = render(React.createElement(ResponseMarkdown, { text: '## Update ##\rA | B\r--- | ---\r1 | escaped \\|' }))
+  assert.equal(ui.getByRole('heading').textContent, 'Update')
+  assert.equal(ui.getAllByRole('cell')[1].textContent, 'escaped |')
+  cleanup()
+})

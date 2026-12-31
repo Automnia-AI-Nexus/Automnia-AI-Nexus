@@ -250,7 +250,7 @@ test('plugin inventory falls back to bundled manifests and redacts CLI warnings'
     await mkdir(pluginRoot, { recursive: true })
     await writeFile(
       path.join(workspaceRoot, 'vendor', 'openclaw', 'package.json'),
-      `${JSON.stringify({ version: '2026.12.23' })}\n`,
+      `${JSON.stringify({ version: '2026.12.25' })}\n`,
       'utf-8',
     )
     await writeFile(

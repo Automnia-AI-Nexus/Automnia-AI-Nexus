@@ -84,6 +84,7 @@ import { useNexusStore } from '../../store/nexusStore'
 import type { AgentResponse, AgentTurnAttachment, OpenClawAgent } from '../../types/nexus'
 import { apiUrl } from '../../utils/apiUrl'
 import { fetchControlCenterWithAuth } from '../../api/authenticatedFetch'
+import { parseShortcut, runShortcut, shortcuts } from './chatCommands'
 import { useLicense } from '../../context/useLicense'
 import { useAuth } from '../../context/useAuth'
 import { useUserProfileAvatar } from '../../hooks/useUserProfileAvatar'
@@ -701,6 +702,7 @@ const ResponseMessage = memo(function ResponseMessage({
       key={entry.id}
       data-agent-rarity={rarity}
       data-message-state={status}
+      data-failure-kind={entry.failureKind || undefined}
       data-agent-active={entry.streaming && !queuePositionLabel ? 'true' : undefined}
       data-message-transport={entry.transport || ''}
       data-cascade-enter={renderNow - timestampMs(entry.timestamp) < 2500 ? 'true' : 'false'}
@@ -1385,7 +1387,6 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       setMessageActionError('This message no longer has an available agent recipient.')
       return false
     }
-    const userTurnId = beginChatTurn(recipients, teamChoice, cleanPrompt)
     setMessageActionError('')
     if (teamChoice && recipients.length > 1) {
       const members = teamMembers(armedTargets, teamChoice)
@@ -1393,10 +1394,12 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         setMessageActionError('The team has changed. Select the original recipients before resending.')
         return false
       }
+      const userTurnId = beginChatTurn(recipients, teamChoice, cleanPrompt)
       void useNexusStore.getState().sendTeamChat(armedTargets.map(a => a.id), teamChoice, cleanPrompt, [], userTurnId, cleanPrompt)
         .catch(error => setMessageActionError(String(error)))
       return true
     }
+    const userTurnId = beginChatTurn(recipients, teamChoice, cleanPrompt)
     for (const agentId of recipients) {
       void sendPromptToAgent(agentId, cleanPrompt, undefined, userTurnId).catch((error: unknown) => {
         setMessageActionError(String(error))
@@ -1432,6 +1435,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   }))
   const storedPromptDraft = useMemo(() => readCommandConsoleDraft(draftStorageKey), [draftStorageKey])
   const prompt = promptDraft.storageKey === draftStorageKey ? promptDraft.value : storedPromptDraft
+  const [commandNote, setCommandNote] = useState<{ route: string; text: string }>()
   const [storedPromptHistory, setStoredPromptHistory] = useState<string[]>(readPromptHistory)
   useEffect(() => {
     const cleared = (event: Event) => {
@@ -1785,7 +1789,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
   const hardBlockedSendReason = useMemo(() => {
     if (chatHistory.loading) return 'Loading conversation…'
     return targetCount === 0
-      ? 'Choose an agent to start chatting.'
+      ? 'Select a recipient.'
       : ''
   }, [targetCount, chatHistory.loading])
   const steeringHint = chatBusyAgents.length
@@ -1793,8 +1797,10 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     : ''
   const voiceBusy = voicePhase !== 'idle'
   const hasDraft = Boolean(prompt.trim() || uploadedAttachments.length)
+  const suggestedCommands = /^\/[a-z]*$/i.test(prompt) && !parseShortcut(prompt)
+    ? Object.entries(shortcuts).filter(([name]) => name.startsWith(prompt.slice(1).toLowerCase())) : []
   const canSend = hasDraft && !isUploading && !voiceBusy && !hardBlockedSendReason
-  const composerPlaceholder = hardBlockedSendReason || steeringHint || 'Message your agent…'
+  const composerPlaceholder = hardBlockedSendReason || steeringHint || 'Message your agent or type / for commands…'
   const composerModelAgent = armedTargets.length === 1 ? armedTargets[0] : null
   const modelSelectorOpen = Boolean(composerModelAgent && modelSelectorAgentId === composerModelAgent.id)
   const activeModelId = composerModelAgent?.effectiveModel?.primary || composerModelAgent?.model?.primary
@@ -2708,6 +2714,46 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
       return
     }
 
+    setCommandNote(undefined)
+    const shortcut = parseShortcut(draftPrompt === '/' ? '/help' : draftPrompt)
+    if (shortcut) {
+      if (uploadedAttachments.length) {
+        setMessageActionError('Remove attachments before running a local command.')
+        return
+      }
+      const route = draftRouteKey
+      try {
+        const text = await runShortcut(shortcut, {
+          agents: armedTargets, active: activeThread || '', thread: chatHistory.selected, rows: threadResponses,
+          threads: chatHistory.threads, focus: thread => {
+            if (!thread.ids.length || thread.ids.some(id => !agentById.has(id))) throw new Error('An agent in that chat is no longer available.')
+            setPrompt('')
+            openConversation(thread.ids, thread)
+          },
+          runs: [...runtimeSummaryStatus?.activeRuns ?? [], ...runtimeSummaryStatus?.recentRuns ?? []],
+          lastExitCode: runtimeSummaryStatus?.gateway.autoRestartPaused ? runtimeSummaryStatus.gateway.lastExitCode : null,
+          gateway: runtimeSummaryStatus?.gateway.state, running: runningSurfaceCount, queued: queuedResponseCount,
+          account: account?.accountId ?? undefined, stop: handleStopRunning, openModel: setModelSelectorAgentId,
+          rename: (id, customTitle) => chatHistory.patch(id, { customTitle }),
+          fresh: () => { setPrompt(''); openThread(armedTargets.map(agent => agent.id)) },
+          download: (content, extension) => {
+            const link = document.createElement('a')
+            link.href = URL.createObjectURL(new Blob([content], { type: extension === 'html' ? 'text/html;charset=utf-8' : 'application/x-ndjson' }))
+            link.download = 'automnia-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + extension
+            link.click()
+            window.setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+          },
+        })
+        if (activeDraftRoute.current !== route) return
+        if (promptRef.current === draftPrompt) setPrompt('')
+        promptHistoryRef.current = null
+        if (text) setCommandNote({ route, text })
+      } catch (error) {
+        if (activeDraftRoute.current === route) setMessageActionError(error instanceof Error ? error.message : 'Command failed.')
+      }
+      return
+    }
+
     const steering = liveChatRows.length > 0 && !/^\s*\/new\b/i.test(draftPrompt)
     if (teamChoice && !steering) {
       const issue = teamReadiness(armedTargets, teamChoice, [])
@@ -2906,8 +2952,8 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         .finally(() => setActiveRunActionId((current) => current === '__all__' ? '' : current))
     }
     if (localStopped === 0 && remoteRunIds.length === 0) {
-      void Promise.all(liveChatRows.map(row => cancelRecoverableAgentTurn(row.id))).then(results => {
-        if (results.some(result => !result.ok || !result.data.stopped)) setMessageActionError('Some runs were already finished or unavailable to stop.')
+      void Promise.allSettled(liveChatRows.map(row => cancelRecoverableAgentTurn(row.id))).then(results => {
+        if (results.some(result => result.status === 'rejected' || !result.value.ok || !result.value.data.stopped)) setMessageActionError('Some runs were already finished or unavailable to stop.')
         refreshRuntimeSummary()
       })
     }
@@ -3037,7 +3083,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     setCompactPanel(null)
     requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
   }
-  const mobileTitle = namedTeam?.name || chatSettingsAgent?.name || (targetCount ? `${selectedTargets.length ? 'Group' : 'Active party'} · ${targetCount}` : 'Choose an agent')
+  const mobileTitle = namedTeam?.name || chatSettingsAgent?.name || (targetCount ? `${selectedTargets.length ? 'Group' : 'Active party'} · ${targetCount}` : 'Agent Chat')
   const openComposer = () => {
     setCompactPanel(null)
     textareaRef.current?.focus({ preventScroll: true })
@@ -3710,7 +3756,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 setCompactPanel('agents')
                 window.requestAnimationFrame(() => firstProfile.focus({ preventScroll: true }))
               } else useNexusStore.getState().setTab('agents')
-            }}>Choose an agent</Button>}
+            }}>Browse agents</Button>}
           </div>
         )}
         <ResponseMessages visibleDisplayedResponses={visibleDisplayedResponses} agentMetaById={agentMetaById} failedPortraitKeys={failedPortraitKeys}
@@ -3735,6 +3781,15 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
           {messageActionError}
         </div>
       )}
+      {suggestedCommands.length > 0 ? <div className="chat-shortcuts" aria-label="Local chat commands">
+        {suggestedCommands.map(([name, description]) => <button key={name} type="button" onClick={() => {
+          setPrompt('/' + name + (['focus', 'run', 'name'].includes(name) ? ' ' : ''))
+          textareaRef.current?.focus()
+        }}><strong>/{name}</strong> {description}</button>)}
+      </div> : commandNote?.route === draftRouteKey && <div className="chat-command-result">
+        <span role="status">{commandNote.text}</span>
+        <button type="button" onClick={() => setCommandNote(undefined)}>Dismiss</button>
+      </div>}
       {/* Input area */}
       <div className="dy-command-composer shrink-0"
         data-file-drag-active={fileDragActive ? 'true' : 'false'}
@@ -3814,11 +3869,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
               aria-label="Command console message"
               aria-describedby={composerHintId}
               aria-keyshortcuts="Enter ArrowUp ArrowDown"
+              title="Type / for local commands"
               onChange={(e) => {
                 promptHistoryRef.current = null
                 pendingPromptCaret.current = null
                 const value = e.currentTarget.value
                 const draftPresenceChanged = Boolean(promptRef.current.trim()) !== Boolean(value.trim())
+                  || (value === '/') !== (promptRef.current === '/')
                 promptRef.current = value
                 if (pendingDraftWrite.current?.key !== draftStorageKey) flushDraftWrite()
                 pendingDraftWrite.current = { key: draftStorageKey, value }
@@ -3836,6 +3893,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
                 // Enter can commit an input-method composition; it must not
                 // submit the message while the user is still choosing text.
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                if (e.key === 'Escape' && (suggestedCommands.length > 0 || commandNote?.route === draftRouteKey)) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (suggestedCommands.length) setPrompt('')
+                  setCommandNote(undefined)
+                  return
+                }
                 if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
                   const key = e.key.toLowerCase()
                   if (key === 'b' || key === 'i' || key === 'e') {

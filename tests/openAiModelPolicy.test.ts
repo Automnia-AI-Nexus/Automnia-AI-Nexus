@@ -1,5 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { thinkingForOpenClawRuntimeModel, thinkingLevels } from '../src/utils/modelThinking'
+
+test('Gateway preserves supported thinking levels and maps incompatible saved choices', () => {
+  for (const model of ['openai/gpt-6.3-astra', 'openai-codex/gpt-6.3-astra', 'codex/gpt-6.2-astra']) {
+    assert.deepEqual(thinkingLevels.map(level => thinkingForOpenClawRuntimeModel(model, level)),
+      ['low', 'low', 'low', 'medium', 'high', 'xhigh', 'max'])
+  }
+  assert.equal(thinkingForOpenClawRuntimeModel('openai/gpt-5.6-luna', 'high'), 'off')
+  assert.equal(thinkingForOpenClawRuntimeModel('google-vertex/gemini-4-carbon', 'max'), 'high')
+  assert.equal(thinkingForOpenClawRuntimeModel('automnia-cloud/gemini-4-hydrogen', 'max'), 'xhigh')
+  assert.equal(thinkingForOpenClawRuntimeModel('xai/grok-4.7', 'off'), 'low')
+  assert.equal(thinkingForOpenClawRuntimeModel('xai/grok-4.7', 'max'), 'xhigh')
+})
 
 import {
   isOpenAiAstraModel,

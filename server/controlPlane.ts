@@ -156,8 +156,8 @@ import {
   AUTOMNIA_GEMINI_4_HYDROGEN_OPENCLAW_THINKING_LEVEL_MAP,
   AUTOMNIA_GEMINI_4_OPENAI_REASONING_COMPAT,
   AUTOMNIA_GEMINI_4_OPENCLAW_THINKING_LEVEL_MAP,
-  thinkingForAutomniaGeminiRuntimeModel,
 } from './services/providers/automniaGeminiThinking'
+import { thinkingForOpenClawRuntimeModel } from '../src/utils/modelThinking'
 import { applyGoogleVertexModelLimits } from './services/providers/googleVertexModelPolicy'
 import {
   googleGeminiThinkingForModel,
@@ -166,7 +166,7 @@ import {
   isOpenAiAstraModel,
   openAiChatCompletionsReasoningPatch,
   openAiResponsesReasoningPatch,
-  openAiThinkingForRuntime,
+  openAiReasoningEffortForModel,
 } from './services/providers/openAiModelPolicy'
 import { createGatewayAccountRefresh } from './services/providers/gatewayAccountRefresh'
 import {
@@ -396,7 +396,7 @@ const CODEX_LEGACY_AGENT_PROFILE_ROOT = path.join(HOME_DIR, '.codex', 'agent-pro
 const LOCAL_AUTH_PATH = path.join(OPENCLAW_STATE_ROOT, 'local-auth.json')
 const CONTROL_CENTER_LEDGER_PATHS = runtimeLedgerPathsForStateRoot(OPENCLAW_STATE_ROOT)
 const RUNTIME_MONITOR_CLEAR_MARKER_PATH = runtimeMonitorClearMarkerPath(CONTROL_CENTER_LEDGER_PATHS)
-const RECOMMENDED_OPENCLAW_VERSION = '2026.12.23'
+const RECOMMENDED_OPENCLAW_VERSION = '2026.12.25'
 const DEFAULT_OPENCLAW_FAST_MODE = 'auto'
 const DEFAULT_OPENCLAW_FAST_AUTO_ON_SECONDS = 60
 const FAST_MODE_MODEL_PARAM_PROVIDERS = new Set(['openai', 'openai-codex', 'anthropic', 'xai', 'minimax'])
@@ -1971,14 +1971,6 @@ function updateOpenclawConfigCache(entry: JsonFileCacheEntry<OpenClawConfigFile>
   openclawConfigRevision += 1
 }
 
-function thinkingForOpenClawRuntimeModel(modelId: string, thinking: ThinkingLevel): ThinkingLevel {
-  if (isOpenAiCodexSubscriptionModel(modelId)) return 'off'
-  return thinkingForAutomniaGeminiRuntimeModel(
-    modelId,
-    googleGeminiThinkingForModel(modelId, openAiThinkingForRuntime(modelId, thinking)),
-  )
-}
-
 function primaryModelForOpenClawConfig(modelId: string | undefined) {
   const canonicalModelId = canonicalAgentModelId(modelId)
   if (canonicalModelId && isModelSafeForOpenClawConfig(canonicalModelId)) return canonicalModelId
@@ -2645,7 +2637,7 @@ async function resolveMissionCronRuntimeDefaultsForAgent(agentId: string): Promi
 
   return {
     model,
-    thinking: localThinking || heartbeatDefaults.thinking || 'medium',
+    thinking: thinkingForOpenClawRuntimeModel(model || '', localThinking || heartbeatDefaults.thinking || 'medium'),
     timeoutSeconds,
   }
 }
@@ -6876,11 +6868,6 @@ function toOpenAICodexContext(
   }
 }
 
-function openAICodexReasoningEffort(thinking: ThinkingLevel): 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' {
-  if (thinking === 'off') return 'none'
-  return thinking
-}
-
 function textFromPiAiAssistantMessage(message?: PiAiAssistantMessage) {
   return (message?.content || [])
     .map((block) => (block.type === 'text' ? block.text || '' : ''))
@@ -6945,7 +6932,7 @@ async function streamOpenAICodexResponsesCompletion(params: {
     signal: directProviderRequestSignal(params.signal),
     sessionId: params.sessionId,
     transport: 'sse',
-    reasoningEffort: openAICodexReasoningEffort(params.thinking),
+    reasoningEffort: openAiReasoningEffortForModel(params.model, params.thinking),
     reasoningSummary: 'auto',
     textVerbosity: 'low',
     ...(params.maxTokens && { maxTokens: params.maxTokens }),
@@ -19257,6 +19244,7 @@ const partyManagementRoutesContext: PartyManagementRoutesContext = {
 registerPartyManagementRoutes(app, partyManagementRoutesContext)
 
 registerFilesystemRoutes(app, {
+  defaultAgentWorkspace,
   agentLocalConfigPath,
   applyLocalConfigToGlobal: (agentId, local, config) => applyLocalConfigToGlobal(agentId, local as AgentLocalConfig, config),
   canonicalResourcePath,
@@ -19916,7 +19904,7 @@ async function prepareShiftFromPayload(input: StartShiftPayload): Promise<Prepar
     blocked.statusCode = 403
     throw blocked
   }
-  const resolvedThinking = input.thinking || mergedDefaults.thinking
+  const resolvedThinking = thinkingForOpenClawRuntimeModel(resolvedModel || readAgentPrimaryModelIdSync(resolvedAgent), input.thinking || mergedDefaults.thinking)
   const resolvedTimeoutSeconds = await resolveEffectiveAgentWorkTimeoutSeconds(
     resolvedAgent,
     input.timeoutSeconds ?? mergedDefaults.timeoutSeconds,

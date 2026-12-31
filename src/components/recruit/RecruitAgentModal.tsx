@@ -1,3 +1,4 @@
+import { packagePortrait } from '../../utils/packagePortrait'
 import { parseAgentFile, agentFileLimit, type AgentPackage } from '../../shared/agentPackage'
 import { NuanceFields } from '../nuance/NuanceSettings'
 import { blankSetup, liveError, updateProfile } from '../nuance/profile'
@@ -1504,6 +1505,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setTemplatesError('')
 
     if (!nextTemplateId) {
+      if (storeSkills) setAvatarFile(null)
       setStoreSkills(undefined)
       setSelectedTemplate(null)
       setTemplateToolAccess([])
@@ -1530,13 +1532,14 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       if (templateRequestIdRef.current !== requestId) return
       setSelectedTemplateId(template.id)
       setSelectedTemplate(template)
+      if (storeSkills) setAvatarFile(null)
       setStoreSkills(undefined)
       applyRecruitTemplate(template)
     } catch (error) {
       if (templateRequestIdRef.current !== requestId) return
       const message = error instanceof Error ? error.message : String(error)
       setSelectedTemplate(selectedTemplate)
-      setSelectedTemplateId(selectedTemplate?.id || '')
+      setSelectedTemplateId(selectedTemplateId)
       setTemplatesError(message)
       setStatusTone('error')
       setStatus(message)
@@ -1752,7 +1755,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setTemplateApplying(true)
     try {
       if (!/\.agent$/i.test(file.name) || file.size > agentFileLimit) throw new Error('Choose a .agent file up to 256 KiB.')
-      const pkg = parseAgentFile(await file.text())
+      const pkg = parseAgentFile(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
+      const picture = await packagePortrait(pkg.name, pkg.portrait)
       if (request !== templateRequestIdRef.current) return
       const id = uniqueRecruitAgentId('store-' + pkg.name, existingIds)
       const files = markdownDefaults({
@@ -1763,7 +1767,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       files['AGENTS.md'] = '# Assignment\n\n' + pkg.instructions
       files['MISSION_PROMPT.md'] = '# Mission\n\n' + pkg.role
       files['USER.md'] = '# User preferences\n\nAsk before assuming preferences.'
-      if (pkg.memory) files['MEMORY.md'] += '\n## Starting knowledge\n' + pkg.memory
+      if (pkg.memory) files['MEMORY.md'] = pkg.memory
       files['TOOLS.md'] = '# Tool guidance\n\nUse only authorized tools.\n' + (pkg.tools || '')
       setNuance(blankSetup())
       setSelectedTemplate(null)
@@ -1780,7 +1784,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       setPolicy({ mode: 'ask', allow: 'read, session_status', deny: '' })
       setLevel(18)
       setAddToParty(false)
-      setAvatarFile(null)
+      setAvatarFile(picture)
       setPickedAvatarSrc('')
       setFileOrder(DEFAULT_MD_FILES)
       setResourceFiles(files)
@@ -2067,9 +2071,9 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                               event.currentTarget.value = ''
                               if (file) void importAgent(file)
                             }} />
-                            <button type="button" className="dui-recruit-template-card" data-active={!!storeSkills} disabled={templateApplying || submitting || autoForging} onClick={() => agentFileInput.current?.click()}>
+                            <button type="button" className="dui-recruit-template-card" data-active={!!storeSkills} aria-pressed={!!storeSkills} disabled={templateApplying || submitting || autoForging} onClick={() => agentFileInput.current?.click()}>
                               <strong>Import .agent</strong>
-                              <small>{storeSkills ? name + ' · ' + storeSkills.length + ' skills' : 'Load an agent from the store'}</small>
+                              <small>{storeSkills ? name + ' · ' + storeSkills.length + ' skills' : 'Open a saved agent file'}</small>
                             </button>
                             {templatesError ? <p className="dui-recruit-template-empty" data-tone="error">{templatesError}</p> : null}
                             {!templatesError && templatesLoading ? <p className="dui-recruit-template-empty">Loading templates...</p> : null}

@@ -332,7 +332,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     const clawTalkSetupIntent = options.isClawTalkSetupIntentMessage(intentText)
     const clawTalkIntent = clawTalkSetupIntent || options.isClawTalkIntentMessage(intentText)
     let agentPrimaryModelId = options.readAgentPrimaryModelIdSync(agent)
-    const effectiveThinking = options.thinkingForOpenClawRuntimeModel(
+    let effectiveThinking = options.thinkingForOpenClawRuntimeModel(
       agentPrimaryModelId,
       clawTalkIntent ? 'off' : requestedThinking,
     )
@@ -504,6 +504,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
         const staleSessionId = sessionId
         sessionId = randomUUID()
         agentPrimaryModelId = options.readAgentPrimaryModelIdSync(agent)
+        effectiveThinking = options.thinkingForOpenClawRuntimeModel(agentPrimaryModelId, clawTalkIntent ? 'off' : requestedThinking)
         emitGatewayStage('Retrying your message on the refreshed billing route.', 'recovery', { sessionId, retry: 'billing-access-recovery' })
         await queuePromptDump({
           route: routeOptions.route,

@@ -669,3 +669,86 @@ test('NOCA fragment links skip full navigation waits only for the same document'
     assert.equal(dispatched, 1)
   }
 })
+
+test('NOCA never replaces an explicitly selected closed tab or guesses between ambiguous IDs', async () => {
+  const { selectRecoveredTab, frameDrift } = await import('../plugins/automnia-noca/top-page.mjs')
+  const tab = { id: 'a1234', page: { url: () => 'same' } }
+  assert.equal(selectRecoveredTab([tab], '9999', 'same'), undefined)
+  assert.equal(selectRecoveredTab([tab, { ...tab, id: 'b1234' }], '1234', 'same'), undefined)
+  assert.equal(selectRecoveredTab([tab], '1234', 'other'), tab)
+  assert.equal(frameDrift({ current_target_id: 42, tabs: [null] }), false)
+})
+
+test('NOCA locates hidden middle matches without making clipped or duplicate labels actionable', async () => {
+  const { browserControls } = await import('../plugins/automnia-noca/services.mjs')
+  const page = ['[1]<button>First', 'x'.repeat(20000), '[10]<button>Confirm order', '[21]<input>City', '[21]<input>Other'].join('\r\n')
+  const controls = browserControls(page, 'order CONFIRM')
+  assert.deepEqual([...controls.lines.keys()], [10])
+  assert.equal(controls.elements, '[10]<button>Confirm order')
+  assert.equal(browserControls(page).lines.has(21), false)
+  assert.equal(browserControls('[8]<input>' + 'x'.repeat(18000)).lines.size, 0)
+  assert.equal(browserControls(page, 'missing').lines.size, 0)
+})
+
+test('NOCA filters a long state before acting and reports unchanged controls without repeating the click', async () => {
+  let clicks = 0
+  const run = createDesktop(async () => ({ call: async route => {
+    if (route === '/session/initiate') return { session_id: 'one' }
+    if (route === '/interaction/click_element') { clicks++; return { result: 'ok' } }
+    return { result: { interactive_elements: '[0]<input>Find\n[2]<button>Search' } }
+  }, stop() {} }), async () => true, 3000, browser)
+  try {
+    const found = await run(ctx, 'query', { action: 'state', text: 'Search' })
+    assert.equal(found.details.controls_shown, 1)
+    const click = { action: 'click', index: 2, state_id: found.details.state_id }
+    await assert.rejects(run(ctx, 'bad', { ...click, index: 0 }), /Stale/)
+    const result = await run(ctx, 'valid', click)
+    assert.match(result.details.verification, /unchanged/)
+    assert.equal(clicks, 1)
+  } finally { await run.release(ctx) }
+})
+
+test('NOCA verifies tab identity and handles malformed tab entries without closing a changed target', async () => {
+  let url = 'https://example.org/a'
+  let closes = 0
+  const run = createDesktop(async () => ({ call: async route => {
+    if (route === '/session/initiate') return { session_id: 'one' }
+    if (route === '/navigation/close_tab') closes++
+    return { result: { tabs: [null, { target_id: 'ABCD', url }], current_target_id: 42, interactive_elements: '' } }
+  }, stop() {} }), async () => true, 3000, browser)
+  try {
+    await run(ctx, 'observe', { action: 'state' })
+    url = 'https://example.org/b'
+    await assert.rejects(run(ctx, 'close', { action: 'close', target_id: 'ABCD' }), /Tab changed/)
+    assert.equal(closes, 0)
+  } finally { await run.release(ctx) }
+})
+
+test('NOCA desktop finds semantic controls by label and rejects incomplete keyboard chords', async () => {
+  const state = { header: { state_id: 'semantic' }, outline: [
+    { ref: 'a', role: 'button', name: { value: 'Save File' }, actions: ['press'] },
+    { ref: 'b', role: 'button', name: { value: 'Close' }, actions: ['press'] },
+  ] }
+  const result = await toolResult(null, 'snapshot', { data: { state } }, undefined, { query: 'button SAVE' })
+  assert.deepEqual(JSON.parse(result.content[0].text).data.nodes.map(n => n.ref), ['a'])
+  assert.throws(() => planRequest({ action: 'act', state_id: 'visual', op: 'hotkey', key: 'ctrl+' }, 'id'), /hotkey/)
+})
+
+test('NOCA checks the target again after input approval and rejects disabled or stale options', async () => {
+  const { pageAction } = await import('../plugins/automnia-noca/top-page.mjs')
+  const button = { localName: 'button', isConnected: true, innerText: 'Review', getAttribute: () => '',
+    getClientRects: () => [1], click: () => assert.fail('Unexpected click') }
+  const page = { url: () => 'same', evaluate: (fn, handles) => fn(handles) }
+  const target = { page, handles: [button], url: 'same', controls: [{ tag: 'button', label: 'Review', disabled: false, pressed: '' }] }
+  await assert.rejects(pageAction(target, 'click', { index: 0 }, async () => { button.innerText = 'Submit' }), /Control changed/)
+  button.innerText = 'Review'
+  await assert.rejects(pageAction(target, 'select', { index: 0, option_index: 2 }), /Option unavailable/)
+  button.form = { action: 'https://example.org/review' }
+  button.formAction = 'https://example.org/'
+  button.getAttribute = key => key === 'formaction' ? null : ''
+  target.controls[0].destination = button.form.action
+  await assert.rejects(pageAction(target, 'click', { index: 0 }, async () => { button.form.action = 'https://example.org/submit' }), /Control changed/)
+  target.controls[0].destination = button.form.action
+  button.disabled = target.controls[0].disabled = true
+  await assert.rejects(pageAction(target, 'click', { index: 0 }), /disabled/)
+})

@@ -1,6 +1,6 @@
 import type { PluginControlEntry } from './pluginInventoryService'
 
-export const OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC = 'npm:@openclaw/codex@2026.12.23'
+export const OFFICIAL_CODEX_PLUGIN_INSTALL_SPEC = 'npm:@openclaw/codex@2026.12.25'
 
 export type CodexDoctorCommandResult = {
   code: number

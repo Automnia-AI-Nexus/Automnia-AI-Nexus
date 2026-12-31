@@ -17,7 +17,7 @@ export const parameters = {
     root_id: { ...string, description: 'Omit for desktop. Window needs visual_observe for screenshot.' },
     ref: { ...string, description: 'Element from this semantic snapshot.' },
     x: integer, y: integer, text: { ...string, description: 'type_text for focused input. set_text with editable ref.' }, key: { ...string, description: 'Key name or chord, e.g. ctrl+c.' },
-    query: string, button: { ...string, enum: ['left', 'right', 'middle'] }, count: integer,
+    query: { ...string, description: 'windows or snapshot: filter by name. search: retained state.' }, button: { ...string, enum: ['left', 'right', 'middle'] }, count: integer,
     direction: { ...string, enum: ['up', 'down', 'left', 'right'] }, amount: integer, display_id: string,
     options: { ...string, description: 'JSON string. Drag {"x2":300,"y2":150} or draw lines with op drag {"paths":[[[10,20],[50,60],[90,20]]]} up to 100 segments on a focused window screenshot. Also hold_key {"duration_ms":500}, snapshot {"view":"tree"}, paging {"cursor":"..."}, paired mouse down/up in batch {"actions":[...]}, windows {"wait_ms":3000,"focused":true}, snapshot {"interactive_only":true}.' },
   },
@@ -67,7 +67,14 @@ function transaction(p, extra, callId) {
         if (semantic) throw new Error('Use set_text with an editable snapshot ref, or type_text without ref using a focused screenshot.')
         Object.assign(action, { target: { focused: true }, text }); break
       case 'key_press': case 'hold_key': Object.assign(action, { target: { focused: true }, key }); break
-      case 'hotkey': Object.assign(action, { target: { focused: true }, keys: key?.split('+').map(k => k.trim()) || fields.keys }); break
+      case 'hotkey': {
+        const keys = key?.split('+').map(k => k.trim()) || fields.keys
+        if (!Array.isArray(keys) || keys.length < 2 || keys.some(k => typeof k !== 'string' || !k.trim())) {
+          throw new Error('No input sent. Use hotkey with a chord such as ctrl+l, or key_press for a single key.')
+        }
+        Object.assign(action, { target: { focused: true }, keys })
+        break
+      }
       default:
         if (!semantic) throw new Error('Supply a semantic ref and an advertised operation.')
         action.target = semantic
@@ -284,8 +291,17 @@ export async function toolResult(call, operation, response, signal, request, fas
     content.push({ type: 'image', data: bytes.toString('base64'), mimeType: image.media_type })
     result = { ...header, geometry, cursor, next: 'act with this state_id and op click (x,y), hotkey (key), or type_text (text) if focused. Then screenshot to verify.', coordinates: 'Use capture pixels at image_width_px × image_height_px. Use this state_id for keyboard and pixel input.' }
   } else if (operation === 'snapshot') {
+    const words = (request?.query || '').trim().normalize('NFKC').toLowerCase().split(/\s+/).filter(Boolean)
+    const nodes = state.outline.filter(node => {
+      if (request?.interactiveOnly && !node.actions?.length) return false
+      if (!words.length) return true
+      const label = [node.role, node.name?.value, node.text?.value].join(' ').normalize('NFKC').toLowerCase()
+      return words.every(word => label.includes(word))
+    })
     result = { ...state.header, input: 'Only use this state_id with semantic refs. For keyboard shortcuts or pixels call screenshot without root_id first.', counts: state.counts, truncation: state.truncation,
-      nodes: state.outline.filter(node => !request?.interactiveOnly || node.actions?.length).map(node => ({
+      next: !nodes.length ? 'No matches in the outline. Use search with this state_id and a shorter query or verify the active window.'
+        : 'Pick a matching ref and an action listed on that node. Use inspect to resolve ambiguity. Verify with a fresh observation.',
+      nodes: nodes.map(node => ({
         ref: node.ref, parent: node.parent_ref, role: node.role, name: node.name?.value, actions: node.actions,
         states: node.states, value: node.value?.value, text: node.text?.value,
       })) }

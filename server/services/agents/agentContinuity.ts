@@ -1,9 +1,10 @@
+import { privateTurn } from '../../../src/shared/recallPolicy'
 import { constants, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { ControlFileConflict, controlFileRevision, writeAtomicControlFile } from '../filesystem/atomicControlFile'
 
 const sensitive = /\b(?:pass(?:word|code|phrase)|api[-_ ]?key|access[-_ ]?key|secret|token|bearer|authorization|cookie|private key|recovery code|credit card|ssn|otp)\b|\[redacted|-----BEGIN |[\w-]{40,}/i
-export const privateTurn = /\b(?:do not|don't|don’t|never)\s+(?:save|store|remember|record|retain|log)|\boff the record\b|\bforget (?:this|that)\b/i
+export { privateTurn } from '../../../src/shared/recallPolicy'
 
 function canJournalTurn(message: string, reply: string) {
   return !privateTurn.test(message) && !sensitive.test(message) && !sensitive.test(reply)
@@ -59,6 +60,7 @@ export function gatewayJournalEntry(message: string, reply: string, redact: (tex
 // Keep entries with the agent even when it changes execution workspaces.
 // Append in one write so simultaneous runs cannot truncate one another.
 export async function appendJournalEntry(root: string, entry: string, now = new Date()) {
+  if (!(await fs.lstat(root)).isDirectory()) throw new Error('Invalid agent directory')
   const journal = path.join(root, 'memory')
   await fs.mkdir(journal, { recursive: true, mode: 0o700 })
   if (!(await fs.lstat(journal)).isDirectory()) throw new Error('Invalid memory directory')

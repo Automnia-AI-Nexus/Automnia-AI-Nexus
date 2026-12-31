@@ -1,3 +1,4 @@
+import { privateTurn, topicIndex } from '../shared/recallPolicy'
 import type { AgentResponse } from '../types/nexus'
 import { applyDiagnosticRedactions } from '../utils/diagnosticRedaction'
 
@@ -6,7 +7,7 @@ export function userText(row: AgentResponse) {
 }
 
 export function recallSnippet(row: AgentResponse, words: string[] = []) {
-  if (!row.ok || row.streaming || (row.job && row.job.source !== 'Teamwork') || !row.response?.trim()) return ''
+  if (!row.ok || row.streaming || privateTurn.test(userText(row)) || row.progressLabel === 'Released' || (row.job && row.job.source !== 'Teamwork') || !row.response?.trim()) return ''
   const clean = (text: string) => applyDiagnosticRedactions(text).replace(/\s+/g, ' ').trim()
   // Redact before clipping. Splitting a credential at the excerpt boundary
   // can otherwise separate a value from the key that identified it.
@@ -50,7 +51,7 @@ function recentWork(index: IDBIndex, thread: string, agent: string, words: strin
         const snippet = recallSnippet(row.value, words)
         if (snippet) {
           const text = snippet.slice(snippet.indexOf('\n') + 1).replace(/^(?:Topic|Prior answer): /gm, '').toLowerCase()
-          samples.push({ snippet, score: words.filter(w => text.includes(w)).length })
+          samples.push({ snippet, score: words.filter(w => topicIndex(text, w) !== -1).length })
         }
         if (++inspected < 8 && (words.length || samples.length < 2)) return row.continue()
       }
@@ -65,9 +66,10 @@ function recentWork(index: IDBIndex, thread: string, agent: string, words: strin
 // send, even if the provider silently discarded its session. Only retain a
 // bounded text digest while a turn waits for admission, never the transcript.
 export function excerpt(text: string, limit: number, words: string[]) {
+  if (limit < 6) return text.slice(0, Math.max(0, limit))
   if (text.length <= limit) return text
   const lower = words.length ? text.toLowerCase() : ''
-  const hit = words.map(word => lower.indexOf(word)).find(index => index >= limit / 2 && index < text.length - limit / 2)
+  const hit = words.map(word => topicIndex(lower, word, Math.floor(limit / 2))).find(index => index >= 0 && index < text.length - limit / 2)
   if (hit !== undefined) {
     const start = Math.max(0, hit - Math.floor(limit / 3))
     return '…' + text.slice(start, start + limit - 2) + '…'

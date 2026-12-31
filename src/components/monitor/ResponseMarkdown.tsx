@@ -124,9 +124,10 @@ function tableCells(line: string): string[] | null {
     else cell += char
   }
   if (!pipes || cells.length > 64) return null
+  const trailingDelimiter = !cell.trim()
   cells.push(cell.trim())
   if (line.trimStart().startsWith('|')) cells.shift()
-  if (line.trimEnd().endsWith('|')) cells.pop()
+  if (trailingDelimiter) cells.pop()
   return cells
 }
 
@@ -148,7 +149,7 @@ const MarkdownLine = memo(function MarkdownLine({ text, separator }: { text: str
 })
 
 export const ResponseMarkdown = memo(function ResponseMarkdown({ text, agentId }: { text: string; agentId?: string }) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
   if (lines.length > 2000) return <div className="whitespace-pre-wrap break-words">{text}</div>
   const blocks: ReactNode[] = []
   for (let index = 0; index < lines.length;) {
@@ -170,7 +171,7 @@ export const ResponseMarkdown = memo(function ResponseMarkdown({ text, agentId }
       continue
     }
     const heading = line.match(headingPattern)
-    if (heading) { blocks.push(<div key={key} role="heading" aria-level={Math.min(6, heading[1].length + 2)} className="mb-2 mt-4 font-semibold text-slate-100">{inline(heading[2])}</div>); index += 1; continue }
+    if (heading) { blocks.push(<div key={key} role="heading" aria-level={Math.min(6, heading[1].length + 2)} className="mb-2 mt-4 font-semibold text-slate-100">{inline(heading[2].replace(/\s+#+\s*$/, ''))}</div>); index += 1; continue }
     if (rulePattern.test(line)) { blocks.push(<hr key={key} className="dy-reply-divider" />); index++; continue }
     const table = tableHeader(lines, index)
     if (table) {

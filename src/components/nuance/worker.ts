@@ -6,6 +6,7 @@ import type { AgentResponse } from '../../types/nexus'
 import { cardActivityStatus, type CardWork } from '../../store/agentActivitySelector'
 import { commandConsoleSessionKey } from '../../store/commandConsoleState'
 import { applyDiagnosticRedactions } from '../../utils/diagnosticRedaction'
+import { teamStepIssue, commandResult } from '../../store/teamChat'
 
 type Agent = { id: string; name: string; className: string; role?: string; workspace?: string; toolsPolicy?: { profile?: string; allow?: string[]; deny?: string[] }; unlockedSkills?: string[]; model?: { primary?: string }; effectiveModel?: { primary?: string } }
 type Store = {
@@ -38,8 +39,8 @@ export type WorkerView = {
 
 const sensitive = /\b(?:nk_|st_|sk-|ghp_|xox[baprs]-)[\w-]{8,}|\bBearer\s+\S+|-----BEGIN [^-]*PRIVATE KEY|\b(?:password|secret|api[_ -]?key)\s*[:=]/i
 const unsafeText = (text: string, multiline = false) =>
-  /[\u202a-\u202e\u2066-\u2069]/.test(text) || Array.from(text).some(char =>
-    (char.charCodeAt(0) < 32 && !(multiline && '\t\n\r'.includes(char))) || char.charCodeAt(0) === 127)
+  /[\u202a-\u202e\u2066-\u2069]/.test(text) || (multiline
+    ? /[\p{Cc}]/u.test(text.replace(/[\t\n\r]/g, '')) : /\p{Cc}/u.test(text))
 const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ')
 // The queue briefly marks a row complete before Agent Chat starts its real
 // response under the same ID. That handoff is never the worker's answer.
@@ -98,7 +99,7 @@ export class WorkerTeam {
   private async liveActivity() {
     if (!this.view.activity) return
     if (this.activityRequest) return this.activityRequest
-    const request = this.view.activity().catch(() => undefined)
+    const request = Promise.resolve().then(() => this.view.activity!()).catch(() => undefined)
     this.activityRequest = request
     try { return await request }
     finally { if (this.activityRequest === request) this.activityRequest = undefined }
@@ -248,7 +249,14 @@ export class WorkerTeam {
         this.publish(agent, { state: 'No text reply', detail: 'Check Agent Chat for files or activity' }, { terminal: true, assignment })
         continue
       }
-      const result = this.view.share && answer && !sensitive.test(answer) ? boundedResult(applyDiagnosticRedactions(answer, true)) : undefined
+      const issue = (ours || submitted) && teamStepIssue('work', answer, false)
+      if (issue) {
+        if (ours) this.lastTask.delete(agent.id)
+        this.publish(agent, { state: 'Assignment incomplete', detail: agent.name + ' ' + issue + '. Check Agent Chat.' }, { terminal: true, assignment })
+        continue
+      }
+      const result = this.view.share && !sensitive.test(answer) && !unsafeText(answer, true)
+        ? boundedResult(applyDiagnosticRedactions(commandResult(answer), true)) : undefined
       const assigned = agent.id === this.view.coordinator
         ? (ours || submitted) && !!this.latestTurn && r.userTurnId === this.latestTurn
         : ours
@@ -500,7 +508,8 @@ export class WorkerTeam {
       if (!automatic && !await this.review(agent, proposal)) return { id, state: 'Not approved. Do not retry.' }
       const available = id === this.view.coordinator ? this.view.store.getState().agents : this.roster()
       if (this.closed || this.checking.get(id) !== check || !available.some(a => a.id === id)) return { state: 'Worker unavailable' }
-      if (evidence.length && (!this.view.share || evidence.some(e => this.results.get(e.agent) !== e.result))) {
+      if (evidence.length && (!this.view.share || evidence.some(e => this.results.get(e.agent) !== e.result
+        || (e.agent !== this.view.coordinator && !this.roster().some(a => a.id === e.agent))))) {
         return { state: 'Source results changed during review. Check workspace_status and request a new review.' }
       }
       if (scheduling) {

@@ -6,10 +6,10 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const OPENCLAW_VERSION = '2026.12.23'
-export const OPENCLAW_INTEGRITY = 'sha512-pe7nYzwt6gX6HQkdnpGkoNvZHdKCOkT8RFunWt+8f1MReLhNHRLS9pnDCDddYovMa8p2Hbl/WqSrpLoZb9uARA=='
-export const CODEX_PLUGIN_VERSION = '2026.12.23'
-export const CODEX_PLUGIN_INTEGRITY = 'sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg=='
+export const OPENCLAW_VERSION = '2026.12.25'
+export const OPENCLAW_INTEGRITY = 'sha512-ee43rIE/8Y2i7SP9sDfQApC+tcDQXkEySC51j8cZb/dvYUbN8v7OrlkMc139bPit+aNM1CVFzGUKYEjojl54Sw=='
+export const CODEX_PLUGIN_VERSION = '2026.12.25'
+export const CODEX_PLUGIN_INTEGRITY = 'sha512-SCZkDFJkSC45W6rr/Gdw3eU9/sgpo4EY4PuPnw6cBA5iLKn5bKETyWpO5v10L090KHOs067/drs6hHESHPSIVw=='
 export const CODEX_HARNESS_VERSION = '0.180.0'
 const SMOKE_BUDGET_MS = 180_000
 const PER_SMOKE_TIMEOUT_MS = 60_000
@@ -161,7 +161,7 @@ function loadReadinessToken() {
 export function loopbackBaseUrl(raw, label = 'Service') {
   const url = new URL(raw)
   assert(url.protocol === 'http:' || url.protocol === 'https:', `${label} URL must use HTTP or HTTPS`)
-  assert(['127.0.0.1', 'localhost', '::1'].includes(url.hostname), `${label} URL must use a loopback host to protect local credentials`)
+  assert(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname), `${label} URL must use a loopback host to protect local credentials`)
   assert(!url.username && !url.password && !url.search && !url.hash, `${label} URL must not contain credentials, a query, or a fragment`)
   return url.toString().replace(/\/$/, '')
 }
@@ -170,18 +170,44 @@ async function getJson(url, options = {}) {
   let response
   try {
     response = await fetch(url, {
+      redirect: 'error',
       headers: options.token ? { Authorization: `Bearer ${options.token}` } : undefined,
       signal: AbortSignal.timeout(options.timeoutMs || 4_000),
     })
-  } catch {
-    throw new Error(`${options.label || 'request'} did not respond within ${options.timeoutMs || 4_000}ms`)
+  } catch (error) {
+    const reason = error?.name === 'TimeoutError' ? 'timed out' : 'could not connect'
+    throw Object.assign(new Error(`${options.label || 'request'} ${reason}`), {
+      transient: error?.name === 'TimeoutError' || ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT'].includes(error?.cause?.code),
+    })
   }
-  if (!response.ok) throw new Error(`${options.label || 'request'} returned HTTP ${response.status}`)
+  if (!response.ok) throw Object.assign(new Error(`${options.label || 'request'} returned HTTP ${response.status}`), { transient: response.status === 503 })
   try {
     return await response.json()
   } catch {
     throw new Error(`${options.label || 'request'} returned invalid JSON`)
   }
+}
+
+// The API can be ready while a cold Gateway is still migrating its state.
+// Retry only the read-only health probe. Invalid responses fail immediately.
+export async function waitForGatewayHealth(base, request = getJson, budgetMs = 90_000) {
+  const deadline = performance.now() + budgetMs
+  let lastError
+  for (let delay = 250; performance.now() < deadline; delay = Math.min(delay * 2, 3000)) {
+    try {
+      const data = await request(base + '/healthz', {
+        label: 'OpenClaw Gateway /healthz',
+        timeoutMs: Math.max(1, Math.min(4000, Math.floor(deadline - performance.now()))),
+      })
+      assert(data?.ok === true || (data?.ok == null && String(data?.status).toLowerCase() === 'ok'), 'Gateway /healthz did not report healthy')
+      return
+    } catch (error) {
+      if (!error?.transient) throw error
+      lastError = error
+      await new Promise(resolve => setTimeout(resolve, Math.min(delay, Math.max(0, deadline - performance.now()))))
+    }
+  }
+  throw lastError || new Error('Gateway health probe timed out')
 }
 
 function envelopeData(payload, label) {
@@ -281,8 +307,7 @@ export async function runReadiness() {
 
   try {
     const gatewayBase = probeGatewayUrl()
-    const gatewayPayload = await getJson(`${gatewayBase}/healthz`, { label: 'OpenClaw Gateway /healthz' })
-    assert(gatewayPayload?.ok === true || String(gatewayPayload?.status || '').toLowerCase() === 'ok', 'Gateway /healthz did not report healthy')
+    await waitForGatewayHealth(gatewayBase)
     report(true, 'OpenClaw Gateway health', '/healthz healthy')
   } catch (error) {
     report(false, 'OpenClaw Gateway health', error instanceof Error ? error.message : 'probe failed')

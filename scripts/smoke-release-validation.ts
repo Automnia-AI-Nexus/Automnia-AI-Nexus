@@ -90,10 +90,10 @@ writeFileSync(path.join(codexRuntimeDir, '.automnia-runtime-bundle.json'), `${JS
   generatedAt: '2026-06-24T00:00:00.000Z',
   codex: {
     package: '@openclaw/codex',
-    spec: '@openclaw/codex@2026.12.23',
-    version: '2026.12.23',
-    integrity: 'sha512-VSzCJhKKAdriDM3v0f0vn1AyfhvErFuuX+AE9t1dmIj1xikjzBWL3s4ZIGk4D66wN7PeUo2Zn+0el+eIZyr3wg==',
-    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.23.tgz',
+    spec: '@openclaw/codex@2026.12.25',
+    version: '2026.12.25',
+    integrity: 'sha512-SCZkDFJkSC45W6rr/Gdw3eU9/sgpo4EY4PuPnw6cBA5iLKn5bKETyWpO5v10L090KHOs067/drs6hHESHPSIVw==',
+    tarball: 'https://registry.npmjs.org/@openclaw/codex/-/codex-2026.12.25.tgz',
     lockfile: '.automnia-runtime-package-lock.json',
     dependencies: {
       '@openai/codex': {

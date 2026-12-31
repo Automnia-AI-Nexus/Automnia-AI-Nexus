@@ -1,3 +1,4 @@
+import { readStoreSkills } from '../services/recruit/storeSkills'
 import type { Express } from 'express'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -77,6 +78,7 @@ type AgentResourceContext = {
 }
 
 export type FilesystemRoutesOptions = {
+  defaultAgentWorkspace?: (agentId: string) => string
   agentLocalConfigPath: (agentId: string) => string
   applyLocalConfigToGlobal: (agentId: string, local: AgentLocalConfig, config: OpenClawConfigFile) => void
   canonicalResourcePath: (agentId: string, file: string) => string
@@ -279,6 +281,23 @@ export function registerFilesystemRoutes(app: Express, options: FilesystemRoutes
         .filter((entry) => entry.isFile() && isSafeMarkdownResourceName(entry.name, options.isMarkdownResourceFile))
         .map((entry) => entry.name)
         .sort((a, b) => a.localeCompare(b))
+      if (req.query.package === '1') {
+        // Resolve the agent once. Normal resource requests also synchronize
+        // workspaces, so separate parallel requests would repeat those writes.
+        const documents: Record<string, string> = {}
+        for (const file of ['SOUL.md', 'AGENTS.md']) {
+          if (!files.includes(file)) continue
+          const source = options.canonicalResourcePath(agentId, file)
+          await assertCanonicalResourceFileContained(context.canonicalWorkspace, source)
+          if ((await fs.stat(source)).size > 2_000_000) continue
+          documents[file] = await fs.readFile(source, 'utf8')
+          await assertCanonicalResourceFileContained(context.canonicalWorkspace, source)
+        }
+        const root = options.defaultAgentWorkspace?.(agentId)
+        const skills = root && normalizedLockKey(context.executionWorkspace) === normalizedLockKey(root)
+          ? await readStoreSkills(root) : []
+        return apiSuccess(res, { documents, skills })
+      }
       return apiSuccess(res, {
         agentId,
         workspace: context.workspace,

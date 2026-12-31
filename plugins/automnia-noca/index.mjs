@@ -206,7 +206,12 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       }
       let response
       try {
-        if (route === '/actions') current.observations.delete(body.state_id)
+        if (route === '/actions') {
+          // Other saved screenshots and snapshots describe the pre-input UI too.
+          current.observations.clear()
+          await check()
+          context.assertInputCommitAllowed?.()
+        }
         if (mode === 'drawing') response = await drawPaths(call, body, target, check, active)
         else if (mode) response = await discover(call, route, params.action, mode, active, fast)
         else response = await call(route, body, active)
@@ -222,7 +227,9 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
         throw error
       }
       if (params.action === 'screenshot' || params.action === 'act') await check()
-      const outputOptions = params.action === 'snapshot' ? { interactiveOnly: JSON.parse(params.options || '{}').interactive_only === true } : body
+      const outputOptions = params.action === 'snapshot' ? {
+        interactiveOnly: JSON.parse(params.options || '{}').interactive_only === true, query: params.query,
+      } : body
       const result = await toolResult(call, params.action, response, active, outputOptions, fast)
       const header = response.data?.state?.header
       if (header?.state_id && (params.action === 'snapshot' || params.action === 'screenshot')) {

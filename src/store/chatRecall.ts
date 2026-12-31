@@ -1,3 +1,4 @@
+import { privateTurn, topicIndex } from '../shared/recallPolicy'
 import { archiveRecall, excerpt, userText, type ArchiveQuery } from './archiveRecall'
 export { previousWork, recallSnippet } from './archiveRecall'
 import { applyDiagnosticRedactions } from '../utils/diagnosticRedaction'
@@ -18,7 +19,7 @@ export function recallCandidates(threads: Iterable<ChatThread>, targets: string[
   for (const thread of threads) {
     if (thread.archived || thread.id === current || thread.id.includes(':') || rosterKey(thread.ids) !== key) continue
     const title = [thread.customTitle, thread.title, thread.generatedTitle, thread.preview].join(' ').toLowerCase()
-    ranked.push({ id: thread.id, updated: thread.updated, score: words.filter(w => title.includes(w)).length })
+    ranked.push({ id: thread.id, updated: thread.updated, score: words.filter(w => topicIndex(title, w) !== -1).length })
   }
   const recent = ranked.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 2)
   const topical = ranked.filter(row => row.score).sort((a, b) => b.score - a.score)
@@ -48,11 +49,11 @@ export function threadRecall(rows: AgentResponse[], thread: string, agent: strin
   // Avoid sorting a whole transcript for each member of a team.
   for (const [index, row] of rows.entries()) {
     if (row.agentId !== agent || row.streaming || (row.job && row.job.source !== 'Teamwork') ||
-      !row.prompt?.trim() || threadFor(row) !== thread) continue
+      !row.prompt?.trim() || threadFor(row) !== thread || row.progressLabel === 'Released' || privateTurn.test(userText(row))) continue
     let score = 0
     if (words.length) {
       const text = searchable(row)
-      for (const word of words) score += text.question.includes(word) ? 3 : text.answer.includes(word) ? 1 : 0
+      for (const word of words) score += topicIndex(text.question, word) !== -1 ? 3 : topicIndex(text.answer, word) !== -1 ? 1 : 0
     }
     first = { row, score, index }
     if (recent.length < 7) recent.push(first)
@@ -94,7 +95,9 @@ export function prepareRecall(db: IDBDatabase | undefined, turn: string, targets
   const thread = chatThreadId(turn)
   if (!thread || /^\s*\/new\b/i.test(prompt) || (!threads.length && !rows.length)) return
   if (db && threads.length && !readers.has(db)) readers.set(db, createReader(db))
-  const agents = new Map(targets.map(id => [id, threadRecall(rows, thread, id, prompt)]))
+  const grouped = new Map(targets.map(id => [id, [] as AgentResponse[]]))
+  for (const row of rows) grouped.get(row.agentId)?.push(row)
+  const agents = new Map([...grouped].map(([id, replies]) => [id, threadRecall(replies, thread, id, prompt)]))
   pending.set(turn, { db, threads, agents, words: topicWords(prompt) })
   if (pending.size > 64) pending.delete(pending.keys().next().value!)
 }

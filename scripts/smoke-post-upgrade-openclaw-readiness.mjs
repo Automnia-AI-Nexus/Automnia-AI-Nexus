@@ -8,10 +8,11 @@ import {
   parseTokenFileContents,
   summarizeProviderStatuses,
   verifyLocalRuntimeBundles,
+  waitForGatewayHealth,
 } from './post-upgrade-openclaw-readiness.mjs'
 
-assert.equal(OPENCLAW_VERSION, '2026.12.23')
-assert.equal(CODEX_PLUGIN_VERSION, '2026.12.23')
+assert.equal(OPENCLAW_VERSION, '2026.12.25')
+assert.equal(CODEX_PLUGIN_VERSION, '2026.12.25')
 assert.equal(CODEX_HARNESS_VERSION, '0.180.0')
 
 const localChecks = verifyLocalRuntimeBundles()
@@ -53,6 +54,16 @@ assert.equal(parseTokenFileContents('{"token":"json-control-center-token-123456"
 assert.equal(parseTokenFileContents('{"token":"short"}'), '')
 assert.equal(parseTokenFileContents('{broken'), '')
 assert.equal(loopbackBaseUrl('http://127.0.0.1:4050/'), 'http://127.0.0.1:4050')
+assert.equal(loopbackBaseUrl('http://[::1]:4050/'), 'http://[::1]:4050')
+let attempts = 0
+await waitForGatewayHealth('http://localhost', async url => {
+  assert.equal(url, 'http://localhost/healthz')
+  if (++attempts === 1) throw Object.assign(new Error('starting'), { transient: true })
+  return { ok: true }
+})
+assert.equal(attempts, 2)
+await assert.rejects(waitForGatewayHealth('http://localhost', async () => ({ ok: false, status: 'ok' })), /healthy/)
+await assert.rejects(waitForGatewayHealth('http://localhost', async () => { throw new Error('denied') }), /denied/)
 assert.throws(() => loopbackBaseUrl('https://example.com'), /loopback host/)
 assert.throws(() => loopbackBaseUrl('http://user:pass@localhost:4050'), /credentials/)
 

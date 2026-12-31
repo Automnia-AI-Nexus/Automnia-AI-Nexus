@@ -2,6 +2,15 @@
 
 Download [Robin, a morning briefing specialist](examples/briefing.agent) using GitHub’s **Download raw file** button. Keep the `.agent` extension. The file contains two skills and sample knowledge. It requires a version of Automnia with **Import .agent** in Recruit.
 
+## Export an existing agent
+
+1. In the agent’s settings, open **Agent files → Export .agent**. Resolve any unsaved file conflicts before continuing.
+2. Review the profile picture, name, role, personality from `SOUL.md` and instructions from `AGENTS.md`. Remove any personal information or secrets that automatic redaction missed. Preview edits affect only the copy.
+3. Expand each store skill you want to share, read its instructions and check **Include this skill**. Only enabled, standard store skills in the default agent workspace are eligible.
+4. Choose **Download .agent**. The file uses the agent ID as its filename. The exporter leaves out conversation history, `MEMORY.md`, `TOOLS.md`, account settings, credentials and permission grants. Check the actual text before sharing.
+
+Automnia crops and re-encodes the picture as a 256 × 256 JPEG without the original metadata. Missing pictures and older packages without a picture get an initials portrait. If a remote picture cannot be copied, upload a local picture before exporting. Older versions with strict file validation may reject the new `portrait` field.
+
 ## Install and verify
 
 1. Open **Recruit → Import .agent** and choose the downloaded file. Selecting it only prepares a draft.
@@ -22,6 +31,7 @@ Use the [sample file](examples/briefing.agent) as your template. Serve UTF-8 JSO
 | --- | --- | --- |
 | `format` | Yes | Literal `automnia.agent/v1` |
 | `name`, `role` | Yes | Single lines up to 60 and 120 characters |
+| `portrait` | No | Base64 data URI for a PNG, JPEG or WebP image, up to 128 KiB including the prefix, within the 256 KiB file limit |
 | `personality`, `instructions` | Yes | Working style and operating instructions for SOUL.md and AGENTS.md |
 | `memory`, `tools` | No | Initial notes for MEMORY.md and guidance for TOOLS.md |
 | `skills` | No | Up to 12 embedded Markdown skills |

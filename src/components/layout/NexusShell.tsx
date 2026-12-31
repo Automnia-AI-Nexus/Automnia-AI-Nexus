@@ -12,6 +12,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { beginMigrationNotice } from './migrationNotice'
 import { Activity, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
+import type { MonitorTab } from '../monitor/LiveOperationMonitor'
 import type { AppTab } from '../../store/nexusStore'
 import { resolveAgentEditorId, type AgentEditorTab } from '../../store/nexusUiState'
 import { listCronShifts, stopCronShift, useRuntimeSummaryStatus } from '../../hooks/useRuntimeStatus'
@@ -228,6 +229,7 @@ export function NexusShell() {
   })
   const workspaceScrollRoot = useRef<HTMLDivElement>(null)
   useWorkspaceScroll(tab, workspaceScrollRoot)
+  const [monitorTab, setMonitorTab] = useState<MonitorTab>('gateway')
   const setTab = useNexusStore((s) => s.setTab)
   const syncPartyOverview = useNexusStore((s) => s.syncPartyOverview)
   const syncMissionProjection = useNexusStore((s) => s.syncMissionProjection)
@@ -501,6 +503,12 @@ export function NexusShell() {
         return
       }
       const target = event.detail
+      if (target === 'missions') {
+        closeHelp()
+        setMonitorTab('missions')
+        selectTab('monitor')
+        return
+      }
       if (target !== 'command-console' && target !== 'settings-account' && target !== 'settings-telegram' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'calendar' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
@@ -956,7 +964,7 @@ export function NexusShell() {
 
           {tab === 'monitor' && (
             <Suspense key="monitor" fallback={<PanelLoader workspace="monitor" />}>
-              <LiveOperationMonitor status={runtimeStatus} error={runtimeError} onRefresh={refreshRuntimeStatus} />
+              <LiveOperationMonitor tab={monitorTab} setTab={setMonitorTab} status={runtimeStatus} error={runtimeError} onRefresh={refreshRuntimeStatus} />
             </Suspense>
           )}
 
