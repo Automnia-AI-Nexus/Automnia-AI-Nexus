@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="public/brand/automnia-ai-nexus-logo-transparent-cropped.png">
-  <img src="docs/assets/readme/automnia-light.svg" width="388" alt="Automnia">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/public/brand/automnia-ai-nexus-logo-transparent-cropped.png">
+  <img src="https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-light.svg" width="388" alt="Automnia">
 </picture>
 
 # Automnia AI Nexus
@@ -17,7 +17,7 @@ Windows · macOS · Linux
 
 </div>
 
-![Agent Registry showing four specialists and three selected for the active team](docs/assets/readme/automnia-registry.png)
+![Agent Registry showing four specialists and three selected for the active team](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-registry.png)
 
 ## What would you like ready by 9 AM?
 
@@ -46,7 +46,7 @@ Give the team a shared place to save its work. Ask each agent to check that toda
 
 ## Put recurring work on the calendar
 
-![Agent Calendar with scheduled morning briefings](docs/assets/readme/automnia-calendar.png)
+![Agent Calendar with scheduled morning briefings](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-calendar.png)
 
 Start with a task that worked in chat. Open **Quick Links → Open missions**, select the agents for your **Active Party**, and describe what counts as done. Run the mission once with real inputs before setting it to repeat.
 
@@ -78,7 +78,7 @@ Use **Teamwork** in Agent Chat to send a brief to several specialists. An agent 
 
 | Teamwork | Monitor |
 | --- | --- |
-| ![Three team assignments in progress](docs/assets/academy/teamwork.png) | ![Channel traffic and scheduled jobs side by side](docs/assets/readme/automnia-monitor.png) |
+| ![Three team assignments in progress](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/academy/teamwork.png) | ![Channel traffic and scheduled jobs side by side](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-monitor.png) |
 
 Open **Monitor** to check sessions, logs, and Gateway health. In chat, expand a step marked **Attention** to inspect the command or output. Bookmark the conversation to pick it up later.
 
@@ -88,7 +88,7 @@ When plans change mid-task, call Mira in **Nuance**. Speak or type a correction,
 
 In the workshop demo, a team needs seats for 105 people. Two agents subtract stage seating from every venue. One correction changes which room fits the budget.
 
-[![Marcus revises the venue recommendation after a correction, leaving five spare seats and $50 in the budget](docs/assets/readme/automnia-agent-chat.png)](https://automnia.app/#team-stories)
+[![Marcus revises the venue recommendation after a correction, leaving five spare seats and $50 in the budget](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-agent-chat.png)](https://automnia.app/#team-stories)
 
 [Watch the demo · 3:26](https://automnia.app/#team-stories) · [Try the prompts](docs/nuance-live.md) · [Transcript](docs/mira-transcript.md) · [Captions](docs/assets/academy/mira.vtt)
 
@@ -110,7 +110,7 @@ Only one NOCA session can control the desktop at a time. Desktop control require
 
 ## Connect your tools
 
-![Plugin library showing Browser, Telegram, and OpenAI](docs/assets/readme/automnia-plugins.png)
+![Plugin library showing Browser, Telegram, and OpenAI](https://raw.githubusercontent.com/Automnia-AI-Nexus/Automnia-AI-Nexus/main/docs/assets/readme/automnia-plugins.png)
 
 Choose a provider, enable the plugins your team needs, and connect a messaging channel such as Telegram. Test a direct conversation with each agent before routing channel messages or scheduled work to it.
 
