@@ -315,3 +315,17 @@ test('party folders & picker routes block UNC/SMB NTLM leak paths and return sor
     assert.equal(recordedStarts.at(-1), undefined)
   })
 })
+
+test('export sources exclude unrelated documents, paths, private memory and tool configuration', async () => {
+  await withFilesystemServer({}, async ({ baseUrl, canonicalRoot }) => {
+    const root = path.join(canonicalRoot, 'hn-architect')
+    for (const file of ['SOUL.md', 'AGENTS.md', 'MEMORY.md', 'TOOLS.md', 'USER.md']) {
+      await fs.writeFile(path.join(root, file), 'test ' + file)
+    }
+    const response = await fetch(baseUrl + '/api/party/resources/hn-architect?package=1')
+    assert.equal(response.status, 200)
+    assert.deepEqual((await response.json()).data, {
+      documents: { 'SOUL.md': 'test SOUL.md', 'AGENTS.md': 'test AGENTS.md' }, skills: [],
+    })
+  })
+})

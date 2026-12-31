@@ -4,6 +4,7 @@ import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { useLicense } from '../../context/useLicense'
+import { thinkingForOpenClawRuntimeModel } from '../../utils/modelThinking'
 import { CONSOLE_THINKING_LABELS, CONSOLE_THINKING_LEVELS, type ConsoleThinkingLevel } from '../../store/commandConsoleRuntimePolicy'
 import { AUTOMNIA_DEFAULT_MODEL_ID, isAutomniaCreditsModelSelectionRoute, isAutomniaFrontierEligibleTier } from '../../utils/licenseEntitlement'
 import { modelProviderForGrouping, modelProviderLabel } from '../../utils/modelGrouping'
@@ -41,8 +42,10 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
   const filter = query.trim().toLowerCase()
   const models = options.filter((entry) => modelProviderForGrouping(entry) === provider &&
     (!filter || [entry.id, entry.alias, entry.name].some(value => value?.toLowerCase().includes(filter))))
-  const sliderIndex = CONSOLE_THINKING_LEVELS.indexOf(thinking)
-  const max = CONSOLE_THINKING_LEVELS.length - 1
+  const levels = CONSOLE_THINKING_LEVELS.filter(level => level === 'auto' || thinkingForOpenClawRuntimeModel(selected, level) === level)
+  const displayedThinking = thinking === 'auto' ? thinking : thinkingForOpenClawRuntimeModel(selected, thinking)
+  const sliderIndex = levels.indexOf(displayedThinking)
+  const max = levels.length - 1
 
   useLayoutEffect(() => {
     const panel = menuRef.current
@@ -180,15 +183,15 @@ export function ChatModelMenu({ id, anchor, model, effectiveModel, modelLabel, t
       </> : <>
         <div className="dy-chat-model-menu__thinking">
           <label htmlFor={`${id}-thinking`}>Thinking level</label>
-          <output htmlFor={`${id}-thinking`}>{CONSOLE_THINKING_LABELS[thinking]}</output>
-          <input id={`${id}-thinking`} ref={sliderRef} type="range" min={0} max={max} step={1} value={sliderIndex} aria-valuetext={CONSOLE_THINKING_LABELS[thinking]}
+          <output htmlFor={`${id}-thinking`}>{CONSOLE_THINKING_LABELS[displayedThinking]}</output>
+          <input id={`${id}-thinking`} ref={sliderRef} type="range" min={0} max={max} step={1} value={sliderIndex} aria-valuetext={CONSOLE_THINKING_LABELS[displayedThinking]}
             style={{ '--thinking-progress': `${sliderIndex / max * 100}%` } as CSSProperties}
             onChange={(event) => {
               setThinkingChanged(true)
-              onThinkingChange(CONSOLE_THINKING_LEVELS[event.currentTarget.valueAsNumber])
+              onThinkingChange(levels[event.currentTarget.valueAsNumber])
             }} />
           <div className="dy-chat-model-menu__ticks" data-interacted={thinkingChanged} aria-hidden="true">
-            {CONSOLE_THINKING_LEVELS.map((level, index) => <span key={level}
+            {levels.map((level, index) => <span key={level}
               data-state={index === sliderIndex ? 'current' : index < sliderIndex ? 'passed' : 'pending'}
               style={{ '--thinking-dot-scale': 1.08 + index / max * 1.12 } as CSSProperties}><i /></span>)}
           </div>

@@ -1,5 +1,5 @@
 /* Component-owned mission pass: flatter hierarchy, calmer accents, denser controls. */
-html.dui-pro-overhaul.dui-cohesive-ui .app-bg[data-active-workspace="missions"] {
+html.dui-pro-overhaul.dui-cohesive-ui :is(.app-bg[data-active-workspace="missions"], #monitor-panel-missions) {
   --mission-canvas: var(--surface-0);
   --mission-surface: var(--surface-1);
   --mission-surface-2: var(--surface-2);
@@ -226,7 +226,7 @@ html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-missions .dy-mission-tab-
 
 /* Own the full-width contract here as well as in the shared theme: this
    stylesheet loads with the mission workspace, including in desktop builds. */
-html.dui-pro-overhaul.dui-cohesive-ui #nexus-workspace-missions .dui-mission-wrap.dui-missions-polished {
+html.dui-pro-overhaul.dui-cohesive-ui :is(#nexus-workspace-missions, #monitor-panel-missions) .dui-mission-wrap.dui-missions-polished {
   box-sizing: border-box !important;
   width: 100% !important;
   max-width: none !important;

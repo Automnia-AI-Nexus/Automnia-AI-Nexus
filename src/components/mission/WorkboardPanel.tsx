@@ -66,53 +66,58 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerTrigger = useRef<HTMLButtonElement>(null)
 
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const byId = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks])
+  const refreshState = useRef({ version: 0 })
+  const mutationActive = useRef(false)
   const missionNames = useMemo(() => new Map(missions.map((mission) => [mission.id, mission.title])), [missions])
 
   const refresh = useCallback(async () => {
+    const version = ++refreshState.current.version
     const result = await fetchWorkboardTasks()
+    if (version !== refreshState.current.version) return
     if (!result.ok) throw new Error(apiErrorMessage(result.error))
     setTasks(result.data.tasks || [])
   }, [])
 
   useEffect(() => {
-    let active = true
-    void fetchWorkboardTasks().then((result) => {
-      if (!active) return
-      if (!result.ok) setNotice(apiErrorMessage(result.error))
-      else setTasks(result.data.tasks || [])
-    }).catch((error) => { if (active) setNotice(error instanceof Error ? error.message : String(error)) })
-    return () => { active = false }
-  }, [])
+    const state = refreshState.current
+    void refresh().catch(error => setNotice(error instanceof Error ? error.message : String(error)))
+    return () => { state.version++ }
+  }, [refresh])
 
   const runMutation = async (action: () => Promise<ApiResult<unknown>>, success: string): Promise<boolean> => {
+    if (mutationActive.current) return false
+    mutationActive.current = true
     setBusy(true)
     setNotice('')
     try {
       const result = await action()
       if (!result.ok) throw new Error(apiErrorMessage(result.error))
-      await refresh()
-      setNotice(success)
+      try { await refresh(); setNotice(success) }
+      catch { setNotice(success + ' Refresh failed. Reload the board to see the saved change.') }
       return true
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error))
       return false
-    } finally { setBusy(false) }
+    } finally { mutationActive.current = false; setBusy(false) }
   }
 
-  const submitTask = handleSubmit(async ({ title: taskTitle, description, missionId }) => {
+  const submitTask = (event: FormEvent<HTMLFormElement>) => handleSubmit(async ({ title: taskTitle, description, missionId }) => {
     const saved = await runMutation(() => createWorkboardTask({ title: taskTitle.trim(), description, missionId: missionId || null }), 'Task added to Workboard.')
     if (saved) {
       if (getValues('title') === taskTitle) resetField('title')
       if (getValues('description') === description) resetField('description')
     }
-  })
+  })(event)
 
   const submitComment = (event: FormEvent, task: WorkboardTask) => {
     event.preventDefault()
     const draft = commentDrafts[task.id] || { body: '', evidence: '' }
     const evidence = draft.evidence.trim() ? [{ label: draft.evidence.trim(), uri: draft.evidence.trim() }] : []
     void runMutation(() => addWorkboardComment(task.id, { body: draft.body, evidence }), 'Comment and evidence saved.')
-      .then((saved) => { if (saved) setCommentDrafts((current) => ({ ...current, [task.id]: { body: '', evidence: '' } })) })
+      .then((saved) => { if (saved) setCommentDrafts(current => current[task.id] === draft
+        ? { ...current, [task.id]: { body: '', evidence: '' } } : current) })
   }
 
   const activeLeaseActor = (task: WorkboardTask) => {
@@ -174,8 +179,8 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
   return (
     <section className="dui-card mt-5 rounded-2xl border border-white/10 bg-slate-950/45 p-4 sm:p-5" aria-labelledby="openclaw-workboard-title">
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div><span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">Automnia coordination</span><h3 id="openclaw-workboard-title" className="mt-1 text-lg font-semibold text-white">Workboard</h3><p className="mt-1 text-xs text-slate-400">Durable task cards linked to Automnia missions, with renewable agent leases, exclusive file locks, prerequisites, and append-only evidence notes.</p></div>
-        <button type="button" onClick={() => void refresh().catch((error) => setNotice(error instanceof Error ? error.message : String(error)))} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5">Refresh</button>
+        <div><span className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200/70">Automnia coordination</span><h3 id="openclaw-workboard-title" className="mt-1 text-lg font-semibold text-white">Workboard</h3><p className="mt-1 text-xs text-slate-400">Assign tasks, link prerequisites and review evidence. Claim files to prevent teammates from editing the same work.</p></div>
+        <button type="button" disabled={busy} onClick={() => void refresh().catch((error) => setNotice(error instanceof Error ? error.message : String(error)))} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/5">Refresh</button>
       </header>
 
       <form onSubmit={submitTask} className="mb-4 grid gap-2 rounded-xl border border-white/[0.07] bg-black/15 p-3 md:grid-cols-[1fr_1fr_auto]">
@@ -205,9 +210,11 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
       </div>}
       {!tasks.length ? <p className="py-4 text-sm text-slate-400">No Workboard tasks yet.</p> : <ul className="grid gap-3 lg:grid-cols-2">
         {tasks.map((task) => {
-          const prerequisites = task.dependsOn.map((id) => tasks.find((candidate) => candidate.id === id)).filter((candidate): candidate is WorkboardTask => Boolean(candidate))
-          const blockedBy = prerequisites.filter((candidate) => candidate.status !== 'completed')
-          const possibleDependencies = tasks.filter((candidate) => candidate.id !== task.id && !task.dependsOn.includes(candidate.id) && candidate.status !== 'cancelled')
+          const prerequisites = task.dependsOn.map(id => byId.get(id)).filter((candidate): candidate is WorkboardTask => Boolean(candidate))
+          const blockedBy = task.dependsOn.filter(id => byId.get(id)?.status !== 'completed')
+          // Closed cards should not create a full copy of the task list in the DOM.
+          const possibleDependencies = expanded.has(task.id) ? tasks.filter(candidate => candidate.id !== task.id
+            && !candidate.dependsOn.includes(task.id) && !task.dependsOn.includes(candidate.id) && candidate.status !== 'cancelled') : []
           const leaseInfo = leaseStatusSummary(task)
           const claimedFiles = task.claimedFiles || []
           const isTerminal = task.status === 'completed' || task.status === 'cancelled'
@@ -276,7 +283,15 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
               )}
               {!isTerminal && <button type="button" disabled={busy} onClick={() => setStatus(task, 'cancelled')} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-400 disabled:opacity-40">Cancel</button>}
             </div>
-            <details className="mt-3 border-t border-white/[0.06] pt-3">
+            <details className="mt-3 border-t border-white/[0.06] pt-3" onToggle={event => {
+              const open = event.currentTarget.open
+              setExpanded(current => {
+                const next = new Set(current)
+                if (open) next.add(task.id)
+                else next.delete(task.id)
+                return next
+              })
+            }}>
               <summary className="cursor-pointer text-xs font-semibold text-cyan-100">Coordination notes, file locks & prerequisites</summary>
               <form onSubmit={(event) => submitComment(event, task)} className="mt-3 grid gap-2">
                 <textarea aria-label={`Comment on ${task.title}`} value={commentDrafts[task.id]?.body || ''} onChange={(event) => setCommentDrafts((current) => ({ ...current, [task.id]: { ...current[task.id], body: event.target.value, evidence: current[task.id]?.evidence || '' } }))} maxLength={4000} placeholder="Add a coordination note" className="min-h-16 rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm text-white" />
@@ -296,7 +311,7 @@ export function WorkboardPanel({ missions }: WorkboardPanelProps) {
                   <button type="button" disabled={busy || !(fileClaimDrafts[task.id] || '').trim()} onClick={() => addClaimedFile(task)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 disabled:opacity-40">Lock file</button>
                 </div>
               )}
-              {possibleDependencies.length > 0 && <div className="mt-3 flex gap-2"><select aria-label={`Prerequisite for ${task.title}`} value={dependencyDrafts[task.id] || ''} onChange={(event) => setDependencyDrafts((current) => ({ ...current, [task.id]: event.target.value }))} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-950/70 px-2 py-1.5 text-xs text-white"><option value="">Add prerequisite…</option>{possibleDependencies.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select><button type="button" disabled={busy || !dependencyDrafts[task.id]} onClick={() => addDependency(task)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 disabled:opacity-40">Add</button></div>}
+              {!isTerminal && possibleDependencies.length > 0 && <div className="mt-3 flex gap-2"><select aria-label={`Prerequisite for ${task.title}`} value={dependencyDrafts[task.id] || ''} onChange={(event) => setDependencyDrafts((current) => ({ ...current, [task.id]: event.target.value }))} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-950/70 px-2 py-1.5 text-xs text-white"><option value="">Add prerequisite…</option>{possibleDependencies.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select><button type="button" disabled={busy || !possibleDependencies.some(option => option.id === dependencyDrafts[task.id])} onClick={() => addDependency(task)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 disabled:opacity-40">Add</button></div>}
               <ol className="mt-3 grid gap-2">{task.comments.map((comment) => <li key={comment.id} className="rounded-lg bg-white/[0.025] p-2"><p className="whitespace-pre-wrap text-xs text-slate-200">{comment.body}</p><p className="mt-1 text-[10px] text-slate-500">{comment.actor} · {new Date(comment.createdAt).toLocaleString()}</p>{comment.evidence.map((item) => <a key={item.uri} href={item.uri} target="_blank" rel="noreferrer" className="mt-1 block truncate text-[10px] text-cyan-200 underline">{item.label}</a>)}</li>)}</ol>
             </details>
           </li>

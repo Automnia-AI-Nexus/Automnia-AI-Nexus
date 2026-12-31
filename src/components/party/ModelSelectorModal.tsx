@@ -4,6 +4,7 @@ import { Button } from '../ui/Button'
 import { FormFeedback } from '../ui/FormFeedback'
 import { ProviderAuthModal } from '../auth/ProviderAuthModal'
 import type { ThinkingLevel } from '../../types/nexus'
+import { thinkingForOpenClawRuntimeModel, thinkingLevels } from '../../utils/modelThinking'
 import { apiErrorMessage } from '../../api/client'
 import {
   authKindForProvider,
@@ -37,7 +38,6 @@ interface ModelSelectorModalProps {
   onSave: (primary: string, fallbacks: string[], thinking: ThinkingLevel) => Promise<void>
 }
 
-const REASONING_EFFORT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly ThinkingLevel[]
 
 function modelBrief(modelId: string): { title: string; description: string; tone: string } | null {
   const normalized = modelId.toLowerCase()
@@ -240,7 +240,7 @@ export function ModelSelectorModal({
     setSaving(true)
     setStatus('')
     try {
-      await onSave(selectedPrimary, selectedFallbacks, thinkingEnabled ? thinkingLevel : 'off')
+      await onSave(selectedPrimary, selectedFallbacks, selectedThinking)
       setStatusTone('success')
       setStatus('Model configuration saved')
       saveCloseTimerRef.current = setTimeout(onClose, 1200)
@@ -285,7 +285,7 @@ export function ModelSelectorModal({
     primaryProviderStatus?.oauth?.supported,
     fetchAuthProviders,
   ])
-  const selectedThinking: ThinkingLevel = thinkingEnabled ? thinkingLevel : 'off'
+  const selectedThinking = thinkingForOpenClawRuntimeModel(selectedPrimary, thinkingEnabled ? thinkingLevel : 'off')
 
   useDialogFocus({ open: isOpen, rootRef: dialogRootRef, panelRef: dialogPanelRef, onClose, preventClose: saving })
   if (!isOpen) return null
@@ -398,7 +398,7 @@ export function ModelSelectorModal({
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-                  {REASONING_EFFORT_LEVELS.map((level) => (
+                  {thinkingLevels.filter(level => thinkingForOpenClawRuntimeModel(selectedPrimary, level) === level).map((level) => (
                     <button
                       key={level}
                       aria-pressed={selectedThinking === level}

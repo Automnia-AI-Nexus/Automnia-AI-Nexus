@@ -669,3 +669,31 @@ test('NOCA fragment links skip full navigation waits only for the same document'
     assert.equal(dispatched, 1)
   }
 })
+
+test('NOCA never replaces an explicitly selected closed tab or guesses between ambiguous IDs', async () => {
+  const { selectRecoveredTab, frameDrift } = await import('../plugins/automnia-noca/top-page.mjs')
+  const tab = { id: 'a1234', page: { url: () => 'same' } }
+  assert.equal(selectRecoveredTab([tab], '9999', 'same'), undefined)
+  assert.equal(selectRecoveredTab([tab, { ...tab, id: 'b1234' }], '1234', 'same'), undefined)
+  assert.equal(selectRecoveredTab([tab], '1234', 'other'), tab)
+  assert.equal(frameDrift({ current_target_id: 42, tabs: [null] }), false)
+})
+
+test('NOCA checks the target again after input approval and rejects disabled or stale options', async () => {
+  const { pageAction } = await import('../plugins/automnia-noca/top-page.mjs')
+  const button = { localName: 'button', isConnected: true, innerText: 'Review', getAttribute: () => '',
+    getClientRects: () => [1], click: () => assert.fail('Unexpected click') }
+  const page = { url: () => 'same', evaluate: (fn, handles) => fn(handles) }
+  const target = { page, handles: [button], url: 'same', controls: [{ tag: 'button', label: 'Review', disabled: false, pressed: '' }] }
+  await assert.rejects(pageAction(target, 'click', { index: 0 }, async () => { button.innerText = 'Submit' }), /Control changed/)
+  button.innerText = 'Review'
+  await assert.rejects(pageAction(target, 'select', { index: 0, option_index: 2 }), /Option unavailable/)
+  button.form = { action: 'https://example.org/review' }
+  button.formAction = 'https://example.org/'
+  button.getAttribute = key => key === 'formaction' ? null : ''
+  target.controls[0].destination = button.form.action
+  await assert.rejects(pageAction(target, 'click', { index: 0 }, async () => { button.form.action = 'https://example.org/submit' }), /Control changed/)
+  target.controls[0].destination = button.form.action
+  button.disabled = target.controls[0].disabled = true
+  await assert.rejects(pageAction(target, 'click', { index: 0 }), /disabled/)
+})

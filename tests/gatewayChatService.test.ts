@@ -897,6 +897,26 @@ test('runTurn waits through Gateway startup and retries with the same run identi
   assert.equal(reports.filter((text) => text.includes('Gateway accepted the live chat run')).length, 1)
 })
 
+test('a rejected thinking level uses the nearest supported level once with the same turn identity', async () => {
+  let attempts = 0
+  const harness = createHarness({
+    sendError: () => attempts++ === 0 ? Object.assign(new Error('Thinking level "off" is not supported for openai/gpt-6.3-astra. Use one of: low, medium, high, xhigh, max, ultra, persistent.'), {
+      gatewayResponseRejected: true,
+    }) : undefined,
+    finalPayload: runId => ({ runId, state: 'final', message: { text: 'OK' } }),
+  })
+  try {
+    await harness.service.runTurn({
+      agentId: 'worker', message: 'Hello', sessionId: 'thinking', thinking: 'off', timeoutMs: 3000, cwd: process.cwd(),
+    })
+    const sends = harness.requests.filter(request => request.method === 'chat.send')
+    assert.deepEqual(sends.map(send => send.params.thinking), ['off', 'low'])
+    assert.equal(sends[0].params.idempotencyKey, sends[1].params.idempotencyKey)
+  } finally {
+    harness.service.stopClient('test complete')
+  }
+})
+
 test('busy sessions retry a direct user turn with the same identity and report why it is waiting', async () => {
   let attempts = 0
   const harness = createHarness({

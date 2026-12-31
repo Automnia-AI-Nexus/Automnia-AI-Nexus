@@ -1,0 +1,144 @@
+/* Keep action labels legible at enlarged text sizes and in narrow panels. */
+@layer automnia-readability {
+  html body :is(.agent-export, .chat-shortcuts, .chat-command-result) {
+    color: var(--text-primary) !important;
+    background: var(--surface-1) !important;
+    border: 1px solid var(--border-default) !important;
+    border-radius: 12px !important;
+    font: 400 13px/1.55 var(--font-body) !important;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding: 12px;
+    text-align: start;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
+  html body :is(.agent-export, .chat-shortcuts, .chat-command-result) button {
+    padding: 7px 12px !important;
+    font: 500 13px/1.45 var(--font-body) !important;
+    background: var(--surface-2) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-soft) !important;
+    border-radius: 8px !important;
+    min-height: 34px !important;
+    height: auto !important;
+    white-space: normal !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    cursor: pointer;
+  }
+  html body :is(.agent-export, .chat-shortcuts, .chat-command-result) :is(button,summary):is(:hover,:focus-visible) {
+    border-color: var(--accent-primary) !important;
+    background: var(--surface-selected) !important;
+  }
+  .agent-export { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  .agent-export:not(:has(header)) { display: flex; flex-wrap: wrap; align-items: center; }
+  .agent-export :is(header,footer) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .agent-export header img { border-radius: 50%; width: 48px; height: 48px; }
+  .agent-export p, .agent-export footer span { margin: 0; color: var(--text-secondary); }
+  .agent-export summary { cursor: pointer; padding-block: 6px; }
+  .agent-export pre { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
+  html body .agent-export label { display: block !important; color: var(--text-primary) !important; font-size: 13px !important; }
+  html body .agent-export :is(input:not([type=checkbox]),textarea) {
+    display: block; width: 100% !important; margin-top: 5px;
+    color: var(--text-primary) !important; background: var(--surface-field) !important;
+    border: 1px solid var(--border-default) !important; border-radius: 7px !important;
+    padding: 9px !important; font: 400 13px/1.55 var(--font-body) !important;
+  }
+  html body .agent-export textarea { min-height: 7rem !important; height: 9rem !important; resize: vertical; }
+  html body .agent-export footer button:first-child {
+    background: var(--accent-primary) !important; color: var(--accent-primary-ink) !important;
+  }
+  html body :is(.chat-shortcuts, .chat-command-result) {
+    width: min(48rem, calc(100% - 24px));
+    margin: 6px auto;
+    max-height: min(32vh, 17rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    flex: none;
+    gap: 6px;
+  }
+  .chat-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+  html body .chat-shortcuts button {
+    text-align: left !important; display: grid !important; grid-template-columns: 6rem minmax(0,1fr);
+    align-items: baseline; background: transparent !important; color: var(--text-secondary) !important;
+  }
+  html body .chat-shortcuts button strong { color: var(--accent-primary) !important; }
+  .chat-command-result { display: flex; align-items: start; justify-content: space-between; }
+  .chat-command-result span { white-space: pre-wrap; user-select: text; min-width: 0; }
+  .chat-command-result button { position: sticky; top: 0; flex: none; }
+  html body :is(.dy-command-upload-error, .dui-recruit-review-main, .dui-settings-field > span,
+    .dui-settings-toggle > span, .controller-toolbar > div, .nuance-work summary > *,
+    .nuance-transcript, .nuance-review, .nuance-status, .nuance-work p, [data-editor-autosave] span,
+    .dui-recruit-guide__role, .dy-calendar-metadata) {
+    min-width: 0; overflow-wrap: anywhere; word-break: normal;
+  }
+  html body :is(.dy-command-upload-error, .nuance-status, .controller-setup small, .dui-recruit-review-purpose) {
+    white-space: normal !important; line-height: 1.5 !important;
+  }
+  html body .dy-command-upload-error { max-height: 20vh; overflow: auto; }
+  html body :is(.controller-toolbar,.controller-toolbar .dui-settings-actions,.dy-reply-code__header) {
+    flex-wrap: wrap !important; height: auto !important; row-gap: 6px !important;
+  }
+  html body .controller-toolbar > div:first-child { flex: 1 1 13rem; }
+  html body .nuance-work summary b { flex: 1 1 auto; }
+  html body .nuance-work summary span { flex: 0 1 auto; }
+  html body .nuance-work[data-state="Assignment incomplete"] summary span { font-weight: 600; color: var(--glass-ink) !important; }
+  html body .dy-reply-markdown :is(.dy-reply-inline-code, .dy-reply-callout, .dy-reply-task span) {
+    overflow-wrap: anywhere !important; min-width: 0;
+  }
+  html body .dy-reply-markdown .dy-reply-inline-code { white-space: break-spaces !important; color: var(--text-primary) !important; }
+  html body .dy-reply-markdown .dy-reply-code__label { max-width: 100%; text-overflow: ellipsis; overflow: hidden; }
+  html body .dy-reply-markdown :is(strong, [role=heading], th) { color: var(--text-primary) !important; }
+  html body .dy-reply-markdown :is(blockquote,del) { color: var(--text-secondary) !important; }
+  html body .dy-reply-markdown [role=heading]:first-child { margin-top: 0 !important; }
+  html body .dy-reply-markdown :is(p, ul, ol):last-child { margin-bottom: 0 !important; }
+  html body .dy-reply-markdown a { text-underline-offset: .18em; text-decoration-thickness: 1px; }
+  html body :is(.agent-export, .chat-shortcuts, .chat-command-result, .nuance-panel, .controller-setup, .dui-recruit-wizard)
+    :is(button, summary, input, textarea, select):focus-visible {
+      outline: 2px solid var(--focus-ring) !important;
+      outline-offset: -2px !important;
+  }
+  html body :is(#monitor-panel-missions, #monitor-panel-performance) {
+    min-height: 0 !important; overflow-y: auto !important;
+    overflow-wrap: anywhere;
+  }
+  html body #monitor-panel-missions :is(.dui-mission-wrap, .dui-mission-stage, .dui-card, li, select, input, textarea) {
+    min-width: 0; max-width: 100%;
+  }
+  html body #monitor-panel-missions .dui-slider-grid {
+    display: grid !important; grid-template-columns: repeat(auto-fit,minmax(min(100%, 9rem),1fr)) !important;
+  }
+  html body #monitor-panel-missions .dui-range-field > span {
+    white-space: nowrap; letter-spacing: normal !important; font-size: 12px !important;
+    text-transform: none !important;
+  }
+  html body #monitor-panel-missions :is(.dui-template-strip,.dui-type-grid,.dui-segment-grid,.dui-duration-grid) {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr)) !important;
+  }
+  html body #monitor-panel-missions :is(.dui-template-tile,.dui-option) {
+    min-width: 0 !important; height: auto !important; overflow-wrap: normal;
+  }
+  html body #monitor-panel-missions :is(.dui-template-copy, .dui-option-copy) :is(strong,small) {
+    white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important;
+  }
+  html body #monitor-panel-missions .dui-mission-screen { min-height: auto !important; }
+  html body [aria-labelledby="openclaw-workboard-title"] :is(input,select,textarea) {
+    color: var(--text-primary) !important; background: var(--surface-field) !important;
+  }
+  html[data-dui-theme="white"] body :is(#monitor-panel-missions,[data-dui-panel="mission-report"])
+    :is(h2,h3,h4,p,li,summary,label,dt,dd,button,small,span):not(.sr-only) {
+    color: var(--text-primary) !important;
+  }
+  html[data-dui-theme="white"] body :is(#monitor-panel-missions,[data-dui-panel="mission-report"])
+    :is(.dui-card, [class*="bg-slate-9"], [class*="bg-black/"]) {
+    background: var(--surface-1) !important; border-color: var(--border-default) !important;
+  }
+  @media (max-width: 520px) {
+    html body .dy-reply-table :is(th,td) { min-width: 6rem; padding: 7px 9px; }
+    html body .chat-command-result { flex-direction: column-reverse; align-items: stretch; }
+    html body .chat-command-result button { align-self: flex-end; }
+    html body .controller-toolbar .dui-settings-actions { justify-content: start !important; }
+  }
+}

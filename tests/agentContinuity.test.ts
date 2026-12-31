@@ -231,3 +231,19 @@ test('memory ranks whole issue IDs and ignores empty journal days', async t => {
   assert.deepEqual(Object.keys(memory), ['memory/2026-02-01.md', 'memory/2026-02-03.md'])
   assert.match(memory['memory/2026-02-01.md'], /shipped/)
 })
+
+test('chat recall respects private turns, including later corrections, and skips queue markers', () => {
+  const id = crypto.randomUUID()
+  const base = { id: 'a', agentId: 'a', prompt: 'review', response: 'private project', durationMs: 1,
+    ok: true, userTurnId: 'chat:' + id + ':1', timestamp: 'now' }
+  for (const extra of [{ prompt: 'Do not save this' }, { steers: ['off-the-record'] }, { progressLabel: 'Released' }]) {
+    const row = { ...base, ...extra }
+    assert.equal(recallSnippet(row), '')
+    assert.equal(threadRecall([row], id, 'a', 'project'), '')
+  }
+})
+
+test('an exact issue in an older chat outranks similar IDs', () => {
+  const rows = ['PR-12', 'PR-120', 'PR-123', 'PR-124', 'PR-125'].map((title, i) => ({ id: title, title, updated: String(i), ids: ['a'] }))
+  assert.deepEqual(recallCandidates(rows, ['a'], '', 'PR-12'), ['PR-125', 'PR-124', 'PR-12'])
+})

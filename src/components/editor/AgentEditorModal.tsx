@@ -1,5 +1,6 @@
 import { buildSchedule } from '../../config/buildSchedule'
 import { VideoCameraIcon } from '@phosphor-icons/react/dist/csr/VideoCamera'
+import { AgentExport } from './AgentExport'
 import { useLiveProfile } from '../nuance/profile'
 import { NuanceSettings } from '../nuance/NuanceSettings'
 import { durationLabel as formatDuration } from '../settings/durationInput'
@@ -2405,6 +2406,7 @@ export function AgentEditorModal() {
                         <button type="button" disabled={rsaving} className="rounded border border-white/20 px-3 py-2 text-xs" onClick={()=>{setRcontent(resourceConflict.content||'');if(resourceConflict.revision)resourceRevisionsRef.current.set(`${agentId}/${rfile}`,resourceConflict.revision);resourceDirtyRef.current=false;setResourceConflict(null);setRstatus('Using the reviewed version from disk.');setAutosavePhase('saved');setAutosaveMessage('')}}>Discard my draft and use disk version</button>
                       </div>
                     </section>}
+                    <AgentExport key={agent.id} agent={agent} portrait={pSrc} flush={flushResource} />
                     <textarea aria-label={`${rfile} content`} value={rcontent} onChange={(e)=>{const next=e.target.value;setRcontent(next);ScheduleResourceAutosave(next)}} spellCheck readOnly={rloading||rcontentLoading||loadedResource!==`${agentId}/${rfile}`} placeholder={rcontentLoading?`Loading ${rfile}...`:rloading?'Loading agent files...':'Select a markdown file.'} className="h-64 w-full rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 font-mono text-[11px] text-slate-300 leading-relaxed resize-y placeholder:text-slate-600 focus:outline-none focus:border-cyan-400/30"/>
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={()=>void (rfiles.length?LdFC(rfile):LdF())} disabled={rloading||rcontentLoading||rsaving||Boolean(resourceConflict)||rstatus==='Waiting to save…'} title={`Reload ${rfile || 'selected file'}`} className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[9px] font-bold uppercase tracking-[0.12em] text-slate-400 hover:border-white/20 disabled:opacity-40">{rcontentLoading?'Loading...':'Reload'}</button>

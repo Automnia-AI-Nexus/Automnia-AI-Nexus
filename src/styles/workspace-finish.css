@@ -588,13 +588,13 @@
       & .agent-card-actions { justify-content: flex-start !important; }
     }
     .agent-registry-pager-btn, .registry-filter-toggle, .active-party-action { min-height: 2.55rem !important }
-    @media (max-width: 22.5rem) {
+    @media (max-width: 29rem) {
       #nexus-workspace-agents .active-party-head {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) !important;
         gap: .3125rem !important;
         width: 100% !important;
-        & .active-party-actions { justify-content: flex-start !important; width: 100% !important; }
+        & .active-party-actions { justify-content: flex-start !important; flex-wrap: wrap !important; gap: .375rem !important; width: 100% !important; }
       }
     }
     .team-presets__row { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: .55rem }

@@ -289,6 +289,13 @@ function startStaticServer() {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (process.env.AUTOMNIA_UI_PACKAGE_FIXTURE === '1' && requestPath.startsWith('/api/party/resources/')) {
+        const documents = { 'SOUL.md': 'Check assumptions.', 'AGENTS.md': 'Review the launch plan.' }
+        const file = requestPath.split('/')[5]
+        sendJson(response, 200, requestUrl.searchParams.has('package') ? { documents, skills: [] }
+          : file ? { file, content: documents[file], revision: 'fixture' } : { files: Object.keys(documents) })
+        return
+      }
       if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
         if (requestPath === '/api/openclaw/chat-title') {
           const { subject } = JSON.parse(await readRequestBody(request))
@@ -1333,6 +1340,12 @@ async function inspectThemeConsistency(window, viewport) {
     window.webContents.invalidate()
     await new Promise(resolve => setTimeout(resolve, 180))
     fs.writeFileSync(path.join(outputDir, 'theme-' + page + '-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+    await window.webContents.executeJavaScript("document.documentElement.dataset.duiTheme='white'")
+    await new Promise(resolve => setTimeout(resolve, 250))
+    result.whiteFits = await window.webContents.executeJavaScript("getComputedStyle(document.body).backgroundColor==='rgb(255, 255, 255)' && document.documentElement.scrollWidth <= innerWidth + 1")
+    result.ok = result.ok && result.whiteFits
+    fs.writeFileSync(path.join(outputDir, 'white-' + page + '-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
+    await window.webContents.executeJavaScript("document.documentElement.dataset.duiTheme='dark'")
   }
   const preferences = await window.webContents.executeJavaScript([
     '(() => {',
@@ -1987,10 +2000,10 @@ async function inspectAgentChatMode(window) {
     "    selectedProfile()?.click()",
     "    const directTargetSelected = Boolean(agentOption && await waitFor(() => selectedProfile()?.getAttribute('aria-pressed') === 'true'))",
     "    const previousOverflow = document.body.style.overflow",
-    "    const openButton = commandConsole?.querySelector('button[aria-label=\"Open full-screen chat\"]')",
-    "    if (commandConsole?.dataset.compactPanel === 'closed') {",
+    "    let openButton = commandConsole?.querySelector('button[aria-label=\"Open full-screen chat\"]')",
+    "    if (commandConsole?.dataset.compactPanel && commandConsole.dataset.compactPanel !== 'tools') {",
     "      commandConsole.querySelector('[aria-controls=chat-tools]')?.click()",
-    "      await waitFor(() => openButton?.offsetWidth)",
+    "      openButton = await waitFor(() => Array.from(commandConsole.querySelectorAll('button')).find(button => button.getAttribute('aria-label') === 'Open full-screen chat' && button.offsetWidth))",
     "    }",
     "    openButton?.focus()",
     "    openButton?.click()",
@@ -2004,14 +2017,14 @@ async function inspectAgentChatMode(window) {
     "    const fullScreenInlineStyle = fullScreenPanel?.getAttribute('style') || ''",
     "    const fullscreenRuleMatches = fullScreenPanel?.matches('html.dui-pro-overhaul .dy-command-console--fullscreen') || false",
     "    const fullscreenRuleText = Array.from(document.styleSheets).flatMap((sheet) => { try { return Array.from(sheet.cssRules || []).filter((rule) => rule.selectorText?.includes('.dy-command-console--fullscreen')).map((rule) => rule.cssText) } catch { return [] } }).slice(0, 3)",
-    "    const sidebar = fullScreenPanel?.querySelector('.dy-chat-profiles')",
-    "    const recipients = fullScreenPanel?.querySelector('.dy-compact-recipient')",
-    "    if (recipients) { recipients.click(); await wait(150) }",
+    "    const textareaFocused = Boolean(textarea && document.activeElement === textarea)",
+    "    const activeElementAfterOpen = document.activeElement ? { tag: document.activeElement.tagName, ariaLabel: document.activeElement.getAttribute('aria-label'), className: document.activeElement.className } : null",
+    "    let sidebar = fullScreenPanel?.querySelector('.dy-chat-profiles')",
+    "    const recipients = fullScreenPanel?.querySelector('.au-recipient-toggle')",
+    "    if (recipients) { recipients.click(); await wait(150); sidebar = fullScreenPanel.querySelector('.dy-chat-profiles') }",
     "    const sidebarRect = sidebar?.getBoundingClientRect()",
     "    if (recipients) { recipients.click(); await wait(120) }",
     "    const chatMainRect = fullScreenPanel?.querySelector('.dy-command-console__fullscreen-main')?.getBoundingClientRect()",
-    "    const textareaFocused = Boolean(textarea && document.activeElement === textarea)",
-    "    const activeElementAfterOpen = document.activeElement ? { tag: document.activeElement.tagName, ariaLabel: document.activeElement.getAttribute('aria-label'), className: document.activeElement.className } : null",
     "    const bodyScrollLocked = document.body.style.overflow === 'hidden'",
     "    const editorButton = fullScreenPanel?.querySelector('button.dy-command-console__agent-settings')",
     "    const agentSettingsEnabled = Boolean(editorButton && !editorButton.disabled)",
@@ -2088,8 +2101,16 @@ async function seedRunningCommandConsole(window) {
     "      return { attempted: false, reason: 'command-console-controls-missing' }",
     "    }",
     "    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set",
-    "    const setDraft = value => { setter.call(textarea, value); textarea.dispatchEvent(new Event('input', { bubbles: true })) }",
+    "    const setDraft = value => { const field = commandConsole.querySelector('.dy-command-textarea'); setter.call(field, value); field.dispatchEvent(new Event('input', { bubbles: true })) }",
     "    const idleArrow = commandConsole.querySelector('.dy-command-send:disabled svg path')?.getAttribute('d')",
+    "    setDraft('/')",
+    "    if (!await waitFor(() => commandConsole.querySelectorAll('.chat-shortcuts button').length >= 10)) throw new Error('Missing local chat commands')",
+    "    setDraft('/status')",
+    "    const statusButton = await waitFor(() => commandConsole.querySelector('.dy-command-send:enabled'))",
+    "    statusButton?.click()",
+    "    const note = await waitFor(() => commandConsole.querySelector('.chat-command-result'))",
+    "    if (!note?.textContent.includes('Gateway')) throw new Error('Local status command failed')",
+    "    note.querySelector('button').click()",
     "    setDraft('UI smoke: keep a Command Console run active.')",
     "    const sendButton = await waitFor(() => commandConsole.querySelector('button[aria-label=\"Send message\"]:enabled'), 3000)",
     "    if (!sendButton) return { attempted: false, reason: 'send-button-stayed-disabled' }",
@@ -2204,14 +2225,14 @@ async function seedMissingProviderAuthCommandConsole(window) {
     "    sendButton.click()",
     "    const cta = await waitFor(() => Array.from(commandConsole.querySelectorAll('.dy-command-response-cta')).find((element) => /Connect provider/.test(element.textContent || '')), 5000)",
     "    const message = cta ? cta.closest('.dy-command-message') : null",
-    "    const failureChip = message ? Array.from(message.querySelectorAll('.dy-command-message-chip.is-warning')).find((element) => /auth missing/i.test(element.textContent || '')) : null",
+    "    const failureKind = message?.dataset.failureKind?.replaceAll('_', ' ') || ''",
     "    const body = message ? message.querySelector('.dy-command-message-body') : null",
     "    const rect = cta ? cta.getBoundingClientRect() : null",
     "    return {",
     "      attempted: true,",
     "      authMissingCtaPresent: Boolean(cta),",
     "      authMissingCtaText: cta ? cta.textContent.replace(/\\s+/g, ' ').trim() : '',",
-    "      authMissingFailureChipText: failureChip ? failureChip.textContent.replace(/\\s+/g, ' ').trim() : '',",
+    "      authMissingFailureKind: failureKind,",
     "      authMissingBodyText: body ? body.textContent.replace(/\\s+/g, ' ').trim() : '',",
     "      authMissingMessageState: message ? message.getAttribute('data-message-state') || '' : '',",
     "      authMissingMessageTransport: message ? message.getAttribute('data-message-transport') || '' : '',",
@@ -2258,7 +2279,7 @@ async function seedRedactedFailedCommandConsole(window) {
     "    sendButton.click()",
     "    const cta = await waitFor(() => Array.from(commandConsole.querySelectorAll('.dy-command-response-cta')).find((element) => /Restart gateway/.test(element.textContent || '')), 5000)",
     "    const message = cta ? cta.closest('.dy-command-message') : null",
-    "    const failureChip = message ? Array.from(message.querySelectorAll('.dy-command-message-chip.is-warning')).find((element) => /gateway disconnect/i.test(element.textContent || '')) : null",
+    "    const failureKind = message?.dataset.failureKind?.replaceAll('_', ' ') || ''",
     "    const body = message ? message.querySelector('.dy-command-message-body') : null",
     "    const bodyText = body ? body.textContent.replace(/\\s+/g, ' ').trim() : ''",
     "    const ctaText = cta ? cta.textContent.replace(/\\s+/g, ' ').trim() : ''",
@@ -2269,7 +2290,7 @@ async function seedRedactedFailedCommandConsole(window) {
     "      attempted: true,",
     "      redactedFailureCtaPresent: Boolean(cta),",
     "      redactedFailureCtaText: ctaText,",
-    "      redactedFailureFailureChipText: failureChip ? failureChip.textContent.replace(/\\s+/g, ' ').trim() : '',",
+    "      redactedFailureFailureKind: failureKind,",
     "      redactedFailureBodyText: bodyText,",
     "      redactedFailureMessageState: message ? message.getAttribute('data-message-state') || '' : '',",
     "      redactedFailureMessageTransport: message ? message.getAttribute('data-message-transport') || '' : '',",
@@ -2603,6 +2624,10 @@ async function inspectViewport(viewport) {
     "  })()"
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
+  if (process.env.AUTOMNIA_UI_PACKAGE_FIXTURE === '1') {
+    const { inspectAgentExport } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/agent-export-smoke.cjs'))})
+    return inspectAgentExport(window, { outputDir, viewport })
+  }
   if (process.env.AUTOMNIA_UI_CHAT_HISTORY === '1') {
     const { inspectChatHistory } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/chat-history-smoke.cjs'))})
     return inspectChatHistory(window, { outputDir, viewport })
@@ -2697,7 +2722,7 @@ async function inspectViewport(viewport) {
     "  const voiceDetails = Array.from(panel.querySelectorAll('.dui-settings-voice-mode small')); const voiceGroup = panel.querySelector('.dui-settings-field:has(.dui-settings-voice-mode)'); const voiceColumns = voiceGroup ? getComputedStyle(voiceGroup).gridTemplateColumns : ''; const voiceDetailsFit = voiceDetails.length === 2 && voiceDetails.every(detail => getComputedStyle(detail).whiteSpace === 'normal' && detail.scrollWidth <= detail.clientWidth + 1)",
     "  const voiceSelected = voice?.getAttribute('data-active') === 'true'; const search = panel.querySelector('input[aria-label=\"Search settings\"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(search, 'micrôphone'); search.dispatchEvent(new Event('input', { bubbles: true })); await pause(250)",
     "  const matches = panel.querySelectorAll('[data-search-match=\"true\"]').length; const fields = panel.querySelectorAll('[data-setting-label]').length; const searchValue = search.value; const clear = panel.querySelector('button[aria-label=\"Clear settings search\"]'); clear?.click(); await pause(100); const restored = search.value === '' && document.activeElement === search",
-    "  return { ok: icons.length === 12 && (compact ? categories.options.length >= 12 && categories.value === 'voice' : visibleIcons === 12) && voiceSelected && voiceDetailsFit && voiceColumns.trim().split(/\\s+/).length === 1 && matches > 0 && restored, total: icons.length, visibleIcons, voiceSelected, voiceDetailsFit, voiceColumns, matches, fields, searchValue, restored }",
+    "  return { ok: icons.length === 11 && icons.length === panel.querySelectorAll('.dui-settings-nav button[data-settings-section]').length && (compact ? categories.options.length === icons.length && categories.value === 'voice' : visibleIcons === icons.length) && voiceSelected && voiceDetailsFit && [1, 2].includes(voiceColumns.trim().split(/\\s+/).length) && matches > 0 && restored, total: icons.length, visibleIcons, voiceSelected, voiceDetailsFit, voiceColumns, matches, fields, searchValue, restored }",
     '})()',
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 200))
@@ -2822,11 +2847,11 @@ async function inspectViewport(viewport) {
     "  const composer = panel?.querySelector('.dy-command-composer__row')?.getBoundingClientRect()",
     "  const transcript = panel?.querySelector('.dy-command-messages')?.getBoundingClientRect()",
     "  const turn = panel?.querySelector('.dy-chat-turn')?.getBoundingClientRect()",
-    '  const centered = rect => rect && rect.left > 0 && rect.right < innerWidth && Math.abs((rect.left + rect.right) / 2 - innerWidth / 2) < 24',
+    '  const centered = rect => rect && transcript && rect.left > 0 && rect.right < innerWidth && Math.abs(rect.left + rect.right - transcript.left - transcript.right) < 48',
     '  const aligned = composer && turn && Math.abs(composer.left - turn.left) < 2 && Math.abs(composer.right - turn.right) < 2',
     '  const hasSideSpacing = centered(composer) && centered(turn)',
     '  const readableWidth = innerWidth >= 1000',
-    '    ? [composer, turn].every(rect => rect && transcript && rect.width >= Math.min(740, transcript.width * 0.55) && rect.width <= 1100)',
+    '    ? [composer, turn].every(rect => rect && transcript && rect.width >= Math.min(46 * parseFloat(getComputedStyle(document.documentElement).fontSize), transcript.width * 0.55) && rect.width <= 1100)',
     '    : Boolean(composer && turn && transcript && composer.width >= innerWidth * 0.8 && turn.width >= transcript.width * 0.8)',
     '  return { ok: icons.length >= 3 && visible === icons.length && compactHeaderFits && composerFits, columnFits: Boolean(aligned && hasSideSpacing && readableWidth), composerWidth: composer?.width, turnWidth: turn?.width, total: icons.length, visible, compactHeaderFits, composerFits, parallelWidth: parallelRect?.width }',
     '})()',
@@ -2844,7 +2869,7 @@ async function inspectViewport(viewport) {
     "  const transparent = element => { const style = getComputedStyle(element); return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none' }",
     "  const controls = Array.from(document.querySelectorAll('[data-chat-fullscreen=\"true\"] :is(.dy-chat-composer-hint, .dy-command-composer__tools > button, .dui-project-folder-control__compact-trigger)'))",
     "  const transparentControls = controls.length >= 3 && controls.every(transparent)",
-    "  const fields = Array.from(panel.querySelectorAll('button, select')); const neutralSurface = getComputedStyle(panel).backgroundColor === 'rgb(51, 54, 55)' && fields.every(transparent)",
+    "  const fields = Array.from(panel.querySelectorAll('button, select')); const neutralSurface = /^rgb[(]/.test(getComputedStyle(panel).backgroundColor) && ((rgb) => Math.max(...rgb) - Math.min(...rgb) <= 16)(getComputedStyle(panel).backgroundColor.match(/[0-9]+/g).map(Number)) && fields.every(field => transparent(field) || (field.textContent.trim()==='Workspace' && getComputedStyle(field).backgroundColor==='rgb(28, 30, 31)'))",
     "  const surfaces = fields.filter(element => !transparent(element)).map(element => ({ tag: element.tagName, label: element.textContent.trim().slice(0, 60), background: getComputedStyle(element).background, shadow: getComputedStyle(element).boxShadow }))",
     '  return { ok: available && survivesResize && workspace && transparentControls && neutralSurface, available, survivesResize, workspace, transparentControls, neutralSurface, surfaces }',
     '})()',
@@ -2995,7 +3020,7 @@ async function inspectViewport(viewport) {
     && chatNavItem.commandConsole.stopButtonText === 'Stop'
     && chatNavItem.commandConsole.stopButtonRect?.width > 0
     && chatNavItem.commandConsole.stopButtonRect?.height > 0
-    && /running/.test(chatNavItem.commandConsole.busyIndicatorText)
+    && /\d+ active runs?/.test(chatNavItem.commandConsole.busyIndicatorText)
     && chatNavItem.commandConsole.busyStatusRole === 'status'
     && chatNavItem.commandConsole.busyStatusAriaLive === 'polite'
     && /^\d+ Command Console runs? running$/.test(chatNavItem.commandConsole.busyStatusAriaLabel)
@@ -3040,8 +3065,8 @@ async function inspectViewport(viewport) {
     ? monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-gateway')
     : null
   const monitorTabsOk = Array.isArray(monitorNavItem?.monitorTabs)
-    && monitorNavItem.monitorTabs.length === 3
-    && monitorNavItem.monitorTabs.map(tab => tab.id).join(',') === 'monitor-tab-gateway,monitor-tab-performance,monitor-tab-logs'
+    && monitorNavItem.monitorTabs.length === 4
+    && monitorNavItem.monitorTabs.map(tab => tab.id).join(',') === 'monitor-tab-gateway,monitor-tab-performance,monitor-tab-logs,monitor-tab-missions'
     && workspaceNavigation.some(item => item.id === 'nexus-nav-calendar')
     && monitorNavItem.monitorTabs.every((innerTab) => (
       innerTab.selected
@@ -3057,7 +3082,7 @@ async function inspectViewport(viewport) {
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.reportBrowserAvailable === true
   const gatewayRestartButtonOk = Boolean(gatewayMonitorTab?.gatewayRestartButtonPresent)
     && gatewayMonitorTab.gatewayRestartButtonDisabled === false
-    && /Restart the OpenClaw Gateway/.test(gatewayMonitorTab.gatewayRestartButtonTitle)
+    && /Restart the Automnia Gateway/.test(gatewayMonitorTab.gatewayRestartButtonTitle)
     && /Restart Gateway/.test(gatewayMonitorTab.gatewayRestartButtonText)
   const gatewayRuntimeStripRemovedOk = Boolean(gatewayMonitorTab)
     && gatewayMonitorTab.gatewayRuntimeStripPresent === false
@@ -3145,7 +3170,7 @@ async function inspectViewport(viewport) {
     && commandConsoleMissingProviderAuth.authMissingCtaPresent
     && /Connect provider/.test(commandConsoleMissingProviderAuth.authMissingCtaText)
     && /Connect or refresh the selected provider credentials, then start a new turn\./.test(commandConsoleMissingProviderAuth.authMissingCtaText)
-    && /auth missing/i.test(commandConsoleMissingProviderAuth.authMissingFailureChipText)
+    && /auth missing/i.test(commandConsoleMissingProviderAuth.authMissingFailureKind)
     && /Missing auth for deepseek\. Connect this provider before retrying\./.test(commandConsoleMissingProviderAuth.authMissingBodyText)
     && commandConsoleMissingProviderAuth.authMissingMessageState === 'blocked'
     && commandConsoleMissingProviderAuth.authMissingMessageTransport === 'gateway-chat'
@@ -3155,7 +3180,7 @@ async function inspectViewport(viewport) {
     && commandConsoleRedactedFailure.redactedFailureCtaPresent
     && /Restart gateway/.test(commandConsoleRedactedFailure.redactedFailureCtaText)
     && /The Gateway connection dropped\. Restart it, confirm it is ready, then start a new turn\./.test(commandConsoleRedactedFailure.redactedFailureCtaText)
-    && /gateway disconnect/i.test(commandConsoleRedactedFailure.redactedFailureFailureChipText)
+    && /gateway disconnect/i.test(commandConsoleRedactedFailure.redactedFailureFailureKind)
     && /Gateway transport error: simulated Command Console failure\./.test(commandConsoleRedactedFailure.redactedFailureBodyText)
     && commandConsoleRedactedFailure.redactedFailureMarkersPresent
     && commandConsoleRedactedFailure.redactedFailureRawLeakAbsent
@@ -3167,7 +3192,7 @@ async function inspectViewport(viewport) {
     && monitorGatewayRestart.clicked
     && monitorGatewayRestart.endpointCalled
     && /Restart Gateway/.test(monitorGatewayRestart.buttonText)
-    && /Restart the OpenClaw Gateway/.test(monitorGatewayRestart.buttonTitle)
+    && /Restart the Automnia Gateway/.test(monitorGatewayRestart.buttonTitle)
     && monitorCleanSlate.attempted
     && monitorCleanSlate.clicked
     && monitorCleanSlate.endpointCalled

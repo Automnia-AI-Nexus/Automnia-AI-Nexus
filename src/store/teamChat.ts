@@ -25,6 +25,7 @@ export function teamMembers(agents: OpenClawAgent[], choice: TeamChoice) {
 export function teamReadiness(agents: OpenClawAgent[], choice: TeamChoice, busy: readonly string[]) {
   const members = teamMembers(agents, choice)
   if (!members.length) return 'No matching agents. Pick another capability or change the team.'
+  if (new Set(members.map(a => a.id)).size !== members.length) return 'Duplicate teammate. Review the recipients before sending.'
   if (choice.mode === 'hierarchical' && !members[0].mds?.capabilities?.orchestration) {
     return 'Put a coordinator first for Command, or choose another mode.'
   }
@@ -46,7 +47,7 @@ function handoffExcerpt(text: string) {
   if (text.length <= 4000) return text
   const middle = text.slice(1800, -1300).split('\n')
   const evidence = middle.slice(1, -1)
-    .filter(line => /^\s*(?:[-*]\s*)?(?:decision|evidence|verified|checks?|tests?|artifacts?|blockers?|risks?|unresolved|changed files)\b/i.test(line))
+    .filter(line => /^\s*(?:[-*]\s*)?[*_]*(?:decision|evidence|verified|checks?|tests?|artifacts?|blockers?|risks?|unresolved|changed files|next steps?|dependencies|acceptance|verification|owner)\b/i.test(line))
     .map(line => line.trim().slice(0, 280)).join('\n').slice(-800)
   return [text.slice(0, evidence ? 1800 : 2400), evidence, text.slice(evidence ? -1300 : -1500)]
     .filter(Boolean).join('\n… [excerpt] …\n')
@@ -59,12 +60,12 @@ export function commandResult(output: string) {
 // A successful chat response can still be a plan, a blocker or a truncated turn.
 // Use the same gate for the chat status and the decision to start the next agent.
 export function teamStepIssue(phase: TeamPhase, output: string, requireReady: boolean): string | null {
-  const text = output.replace(/[*\x60]/g, '').replace(/^#+\s*/gm, '').trim()
-  if (/^\s*(?:(?:final_verdict|handoff|status|outcome)\s*:\s*(?:fail(?:ed)?|blocked)\b|blocker report|blocked\b)/im.test(text)) {
+  const text = output.replace(/[*\x60]/g, '').replace(/^[ \t]*(?:#+|[-+])[ \t]+/gm, '').trim()
+  if (/^\s*(?:(?:final[_ ]verdict|handoff|status|outcome|verification)\s*:\s*(?:fail(?:ed|ure)?|blocked|incomplete|cancelled|canceled|not ready|aborted)\b|blocker report|blocked(?:[.:!]|[ \t]+(?:by|on|waiting|due to|because)\b|[ \t]*$))/im.test(text)) {
     return 'reported a blocker'
   }
   const result = commandResult(text)
-  if (!result || /^no (?:response|output)\.?$/i.test(result)) return 'returned no result'
+  if (!result || /^(?:no (?:response|output|result)(?: received)?|n\/a|undefined|null)\.?$/i.test(result)) return 'returned no result'
   if (requireReady && phase !== 'plan' && handoffLine.exec(output)?.[1].toLowerCase() !== 'ready') {
     return 'did not confirm the ' + phase + ' result'
   }
@@ -131,8 +132,8 @@ export async function runTeamChat(
   const work = (agent: OpenClawAgent, i: number, prior: Evidence[]) => {
     const instruction = mode === 'sequential'
       ? i === members.length - 1 ? 'Finish the handoff. Verify earlier results and deliver the final answer.' : 'Complete stage ' + (i + 1) + ' of ' + members.length + '. Build on the handoff, then leave a clear next step for ' + members[i + 1].id + '.'
-      : mode === 'swarm' ? 'Explore an independent angle: ' + perspectives[i % perspectives.length] + '. Research only. Do not make changes.'
-      : 'Own part ' + (i + 1) + ' of ' + members.length + ' in team order. Focus on your ' + (mode === 'specialist' ? teamCapabilities[choice.capability] : agent.role) + ' expertise. Respect explicit assignments. Do not duplicate edits.'
+      : mode === 'swarm' && members.length > 1 ? 'Explore an independent angle: ' + perspectives[i % perspectives.length] + '. Research only. Do not make changes.'
+      : 'Own part ' + (i + 1) + ' of ' + members.length + ' in team order. Focus on your ' + (mode === 'specialist' ? teamCapabilities[choice.capability] : agent.role) + ' expertise. Respect explicit assignments. Do not duplicate edits. Without explicit ownership, only the lead may change shared deliverables. Return independent evidence or proposed changes to the lead.'
     return step(agent, 'work', instruction, prior)
   }
   if (mode === 'sequential') {
@@ -154,6 +155,6 @@ export async function runTeamChat(
     const results = settled.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
     await step(lead, 'review', mode === 'swarm'
       ? 'Compare the alternatives and contradictions. Verify the best approach, carry out any authorized work once, and answer the user.'
-      : 'Synthesize a single answer. Check the results against the objective, flag unresolved items and do not repeat completed actions.', results)
+      : 'Synthesize a single answer. Check the results against the objective, apply remaining authorized shared changes once, verify them, flag unresolved items and do not repeat completed actions.', results)
   }
 }

@@ -66,7 +66,7 @@ function optionLabel(value: CapabilityKey): string {
   if (value === 'codeGeneration') return 'Code'
   if (value === 'planning') return 'Plan'
   if (value === 'research') return 'Research'
-  if (value === 'orchestration') return 'Orch'
+  if (value === 'orchestration') return 'Team'
   return 'Memory'
 }
 
@@ -79,19 +79,19 @@ function modeLabel(value: CollaborationMode): string {
 }
 
 const MISSION_TYPES: Array<{ id: CapabilityKey; label: string; hint: string; detail: string; icon: MissionGlyph; accent: MissionAccent }> = [
-  { id: 'codeGeneration', label: 'Build', hint: 'Patch code', detail: 'Implementation lanes claim files, edit, verify, and report exact changes.', icon: 'build', accent: 'code' },
-  { id: 'planning', label: 'Plan', hint: 'Scope work', detail: 'Commander turns objectives into owned lanes, dependencies, risks, and success checks.', icon: 'plan', accent: 'plan' },
-  { id: 'research', label: 'Research', hint: 'Find truth', detail: 'Researchers gather facts, cite constraints, name unknowns, and feed decisions.', icon: 'research', accent: 'research' },
-  { id: 'orchestration', label: 'Command', hint: 'Delegate', detail: '', icon: 'command', accent: 'command' },
+  { id: 'codeGeneration', label: 'Build', hint: 'Patch code', detail: 'Agents claim files, make changes and verify the result.', icon: 'build', accent: 'code' },
+  { id: 'planning', label: 'Plan', hint: 'Scope work', detail: 'The lead assigns tasks, lists dependencies and defines how to check the result.', icon: 'plan', accent: 'plan' },
+  { id: 'research', label: 'Research', hint: 'Check facts', detail: 'Researchers compare sources, cite findings and flag open questions.', icon: 'research', accent: 'research' },
+  { id: 'orchestration', label: 'Command', hint: 'Delegate', detail: 'The lead coordinates assignments and checks each handoff.', icon: 'command', accent: 'command' },
   { id: 'memoryManagement', label: 'Memory', hint: 'Learn', detail: 'Agents update durable notes, skill libraries, and continuity files.', icon: 'memory', accent: 'memory' },
 ]
 
 const COLLAB_MODES: Array<{ id: CollaborationMode; label: string; hint: string; detail: string; icon: MissionGlyph; accent: MissionAccent }> = [
-  { id: 'hierarchical', label: 'Command', hint: 'Slot 1 delegates', detail: 'Best default. Slot 1 commands, teammates execute owned lanes and report back.', icon: 'command', accent: 'command' },
-  { id: 'parallel', label: 'Parallel', hint: 'Fast lanes', detail: 'Everyone starts now with non-overlapping ownership. Good for broad code sweeps.', icon: 'parallel', accent: 'code' },
+  { id: 'hierarchical', label: 'Command', hint: 'Lead assigns', detail: 'The first agent assigns work and reviews the team’s results.', icon: 'command', accent: 'command' },
+  { id: 'parallel', label: 'Parallel', hint: 'Split tasks', detail: 'Agents work at the same time on separate parts of the task.', icon: 'parallel', accent: 'code' },
   { id: 'specialist', label: 'Specialist', hint: 'Capability match', detail: 'Only agents with the mission capability run. Good for precise assignments.', icon: 'specialist', accent: 'plan' },
-  { id: 'sequential', label: 'Relay', hint: 'Ordered handoff', detail: 'Agents work in order, each building on the previous lane.', icon: 'relay', accent: 'relay' },
-  { id: 'swarm', label: 'Swarm', hint: 'Many angles', detail: 'High-variance brainstorming and research. Use when breadth matters.', icon: 'swarm', accent: 'research' },
+  { id: 'sequential', label: 'Relay', hint: 'Ordered handoff', detail: 'Each agent checks the previous result before continuing.', icon: 'relay', accent: 'relay' },
+  { id: 'swarm', label: 'Swarm', hint: 'Many angles', detail: 'Agents explore independent approaches and compare the evidence.', icon: 'swarm', accent: 'research' },
 ]
 
 const DURATION_MODES: Array<{ id: DurationMode; label: string; hint: string; icon: MissionGlyph; accent: MissionAccent }> = [
@@ -322,7 +322,7 @@ export function MissionDeploymentPanel() {
               <div className="dui-section-head">
                 <div>
                   <span>01 / Configuration</span>
-                  <strong>Shape your mission</strong>
+                  <strong>Mission settings</strong>
                 </div>
                 <p>{currentMode.hint}</p>
               </div>

@@ -15,7 +15,8 @@ import { ClockIcon } from '@phosphor-icons/react/dist/csr/Clock'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag'
+import { lazy, Suspense, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
 import type { AgentActivityEvent, AgentResponse, MissionEvent, OpenClawAgent } from '../../types/nexus'
 import { clearRuntimeMonitor, restartGatewayRuntime, runRuntimeDoctor, runRuntimeDoctorRepair, stopCronShift, runCronShift, updateCronShift, useRuntimeCronJobs } from '../../hooks/useRuntimeStatus'
@@ -194,16 +195,19 @@ function LiveText({ text }: { text: string }) {
   )
 }
 
-type MonitorTab = 'gateway' | 'performance' | 'logs'
+const Missions = lazy(() => import('../mission/MissionDeploymentPanel').then(module => ({ default: module.MissionDeploymentPanel })))
+export type MonitorTab = 'gateway' | 'performance' | 'logs' | 'missions'
 
-const monitorTabs: MonitorTab[] = ['gateway', 'performance', 'logs']
+const monitorTabs: MonitorTab[] = ['gateway', 'performance', 'logs', 'missions']
 const MONITOR_TAB_TITLE: Record<MonitorTab, string> = {
+  missions: 'Plan team missions, assign tasks and verify deliverables',
   gateway: 'Runtime status, scheduled runs, and live message flow',
   performance: 'Measured run times, first output, throughput and outcomes',
   logs: 'Unified Gateway Activity for agent runs and Gateway events',
 }
 
 function MonitorTabIcon({ tab }: { tab: MonitorTab }) {
+  if (tab === 'missions') return <FlagIcon className="dy-phosphor" aria-hidden="true" />
   if (tab === 'gateway') return <GraphIcon className="dy-phosphor" aria-hidden="true" />
   if (tab === 'performance') return <ChartBarIcon className="dy-phosphor" aria-hidden="true" />
   return <FileTextIcon className="dy-phosphor" aria-hidden="true" />
@@ -1111,18 +1115,19 @@ const GatewayActivityWorkspace = memo(function GatewayActivityWorkspace({
 })
 
 export const LiveOperationMonitor = memo(function LiveOperationMonitor({
+  tab, setTab,
   status: runtimeStatus,
   error: runtimeError,
   onRefresh: refreshRuntimeStatus,
 }: {
+  tab: MonitorTab
+  setTab: (tab: MonitorTab) => void
   status: RuntimeStatus | null
   error: string
   onRefresh: () => void
 }) {
   const agents = useNexusStore((state) => state.agents)
   const resetSimulation = useNexusStore((state) => state.resetSimulation)
-  const [savedTab, setTab] = useRememberedState<MonitorTab>('monitor-tab', 'gateway')
-  const tab = monitorTabs.includes(savedTab) ? savedTab : 'gateway'
   const [doctorRun, setDoctorRun] = useState<DoctorRun | null>(null)
   const [doctorError, setDoctorError] = useState('')
   const [doctorBusy, setDoctorBusy] = useState(false)
@@ -1348,6 +1353,7 @@ export const LiveOperationMonitor = memo(function LiveOperationMonitor({
         aria-labelledby={`monitor-tab-${tab}`}
       >
 
+        {tab === 'missions' && <Suspense fallback={<p role="status">Loading missions…</p>}><Missions /></Suspense>}
         {tab === 'performance' && <AgentPerformancePanel />}
 
         {tab === 'logs' && <GatewayActivityWorkspace agentById={agentById} gatewayLogs={runtimeStatus?.gateway.logs || []} />}

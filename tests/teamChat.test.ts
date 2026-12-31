@@ -151,3 +151,18 @@ test('short format names and explicit skill IDs rank ahead of unrelated preferen
   assert.match(hints, /- csv:/)
   assert.doesNotMatch(hints, /- disabled:|- writer:/)
 })
+
+test('blocked and placeholder handoffs never start the next stage', async () => {
+  const { teamStepIssue } = await import('../src/store/teamChat')
+  for (const output of ['- **Status:** Incomplete', 'Final verdict: FAILURE', 'Outcome: Canceled', 'HANDOFF: NOT READY', 'No result', 'N/A']) {
+    assert.ok(teamStepIssue('work', output, false), output)
+  }
+  assert.equal(teamStepIssue('work', 'Blocked duplicate requests.\nHANDOFF: READY', true), null)
+})
+
+test('a lone swarm member can complete work without waiting for a nonexistent review', async () => {
+  await runTeamChat([team[0]], { mode: 'swarm', capability: 'research' }, 'Build', async (_, prompt) => {
+    assert.doesNotMatch(prompt, /Research only/)
+    return { ok: true, output: 'Built and checked' }
+  }, () => false)
+})

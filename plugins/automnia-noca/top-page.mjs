@@ -4,8 +4,16 @@ import { fileURLToPath } from 'node:url'
 // NOCA can report a cross-origin iframe as current_target_id even after a
 // successful switch_tab. Bind recovery only to this controller's own CDP port.
 export function frameDrift(page) {
-  return Boolean(page?.current_target_id && page.tabs?.length &&
-    !page.tabs.some(tab => tab.target_id && page.current_target_id.endsWith(tab.target_id)))
+  return Boolean(typeof page?.current_target_id === 'string' && page.current_target_id && Array.isArray(page.tabs) && page.tabs.length &&
+    !page.tabs.some(tab => tab?.target_id && page.current_target_id.endsWith(tab.target_id)))
+}
+
+export function selectRecoveredTab(candidates, tabId, url) {
+  // A tab may close during reconnect. A remaining unrelated tab must never
+  // inherit the previous tab's input, even when only one candidate is left.
+  const matches = candidates.filter(t => tabId ? t.id.endsWith(tabId) : t.page.url() === url)
+  if (matches.length === 1) return matches[0]
+  if (!tabId && candidates.length === 1) return candidates[0]
 }
 
 export async function recoverPage(current, state) {
@@ -21,14 +29,17 @@ export async function recoverPage(current, state) {
     const candidates = []
     for (const page of pages) {
       if (page.isClosed()) continue
-      const session = await page.context().newCDPSession(page)
-      const { targetInfo } = await session.send('Target.getTargetInfo').finally(() => session.detach())
-      if (targetInfo.type === 'page' && state.tabs.some(tab => targetInfo.targetId.endsWith(tab.target_id))) {
-        candidates.push({ page, id: targetInfo.targetId })
+      try {
+        const session = await page.context().newCDPSession(page)
+        const { targetInfo } = await session.send('Target.getTargetInfo').finally(() => session.detach())
+        if (targetInfo.type === 'page' && state.tabs.some(tab => tab?.target_id && targetInfo.targetId.endsWith(tab.target_id))) {
+          candidates.push({ page, id: targetInfo.targetId })
+        }
+      } catch (error) {
+        if (!page.isClosed()) throw error
       }
     }
-    const matches = candidates.filter(t => current.tabId ? t.id.endsWith(current.tabId) : t.page.url() === state.url)
-    const target = candidates.length === 1 ? candidates[0] : matches.length === 1 ? matches[0] : null
+    const target = selectRecoveredTab(candidates, current.tabId, state.url)
     if (!target) {
       await connection.close()
       return undefined
@@ -44,11 +55,13 @@ export async function recoverPage(current, state) {
 // A single-page app can reuse a button or reorder choices without navigating.
 function describeControls(nodes) {
   return nodes.map(el => {
-    if (!el.isConnected || !el.getClientRects().length) return null
-    const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.title || el.name || ''
+    if (!el?.isConnected || !el.getClientRects().length || el.closest?.('[inert]')) return null
+    const label = el.getAttribute('aria-label') || el.labels?.[0]?.innerText || el.getAttribute('placeholder') || el.innerText || el.title || el.name || ''
     return {
       tag: el.localName, label: label.replace(/\s+/g, ' '), href: el.href,
-      type: el.type, name: el.name, disabled: el.disabled,
+      type: el.type, name: el.name, disabled: el.disabled || el.getAttribute('aria-disabled') === 'true',
+      checked: el.checked, pressed: el.getAttribute('aria-pressed'), selected: el.selectedIndex,
+      destination: el.getAttribute('formaction') == null ? el.form?.action : el.formAction,
       choices: el.localName === 'select' ? Array.from(el.options, o => [o.label, o.value, o.disabled]) : undefined,
     }
   })
@@ -83,11 +96,16 @@ export async function pageAction(target, action, body, beforeInput) {
   const handle = handles[body.index]
   if (body.index !== undefined) {
     const expected = target.controls?.[body.index]
+    if (!handle || !expected) throw new Error('Control changed. No input sent. Get state again.')
+    if (action !== 'options') await beforeInput?.()
     const [actual] = await page.evaluate(describeControls, [handle])
-    if (!expected || page.url() !== url || JSON.stringify(actual) !== JSON.stringify(expected)) {
+    if (page.url() !== url || JSON.stringify(actual) !== JSON.stringify(expected)) {
       throw new Error('Control changed. No input sent. Get state again.')
     }
-    if (action !== 'options') await beforeInput?.()
+    if (action !== 'options' && actual.disabled) throw new Error('Control is disabled. Get state again.')
+    if (action === 'select' && (!actual.choices?.[body.option_index] || actual.choices[body.option_index][2])) {
+      throw new Error('Option unavailable. Get options again.')
+    }
   }
   const options = { timeout: 5000 }
   switch (action) {

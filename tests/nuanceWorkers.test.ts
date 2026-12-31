@@ -1047,3 +1047,26 @@ test('Mira cancels a pending file open if the submitted turn changes during appr
   assert.match(JSON.stringify(result), /shared files changed/)
   team.close()
 })
+
+test('Mira rejects incomplete assignment evidence and allows an immediate retry', async () => {
+  const { rows, assign, team, update, reports } = fixture()
+  team.start()
+  await assign('elena')
+  Object.assign(rows[0], { streaming: false, response: 'Partial work\nHANDOFF: BLOCKED' })
+  update()
+  assert.equal(reports[0].state, 'Assignment incomplete')
+  const result = await team.run('delegate_task', JSON.stringify({ agent: 'marcus', task: 'Verify', sources: ['elena'] }))
+  assert.match(JSON.stringify(result), /Wait for shared/)
+  await assign('elena')
+  assert.equal(rows.length, 2)
+  assert.equal(rows[1].agentId, 'elena')
+  team.close()
+})
+
+test('Mira can still show the roster when activity lookup throws synchronously', async () => {
+  const { view, team } = fixture()
+  view.activity = () => { throw new Error('Offline') }
+  const reply = await team.run('list_workers', '{}')
+  assert.ok('workers' in reply && reply.workers.length === 3)
+  team.close()
+})
