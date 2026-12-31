@@ -1,3 +1,4 @@
+import { buildRelevantSkillHints } from './agentSkillHints'
 import { recordDirection, steerPoint } from './chatDirections'
 import { buildSchedule } from '../config/buildSchedule'
 import { isMemoryDreamingJob } from '../utils/memoryDreaming'
@@ -465,45 +466,6 @@ function portraitFromOverview(entry: PartyOverviewAgent, existing: OpenClawAgent
 function inferFilesFromText(text: string): string[] {
   const matches = text.match(/(?:[\w.-]+\/)+[\w .@()[\]-]+\.[a-z0-9]+|[\w .@()[\]-]+\.(?:tsx?|jsx?|css|json|md|html|py|txt|log)/gi) || []
   return Array.from(new Set(matches.map((match) => match.trim().replace(/[),.;:]+$/, '')))).slice(0, 8)
-}
-
-function skillTokens(value: string): Set<string> {
-  return new Set((value.toLowerCase().match(/[a-z0-9]{4,}/g) || []).slice(0, 80))
-}
-
-function buildRelevantSkillHints(agent: OpenClawAgent | undefined, prompt: string): string {
-  const enabledSkillIds = new Set(agent?.unlockedSkills || [])
-  const knownSkills = (agent?.mds.skillLibrary?.knownSkills || []).filter((skill) => enabledSkillIds.has(skill.id))
-  if (!agent || !knownSkills.length) return ''
-  const promptTokens = skillTokens(prompt)
-  const preferred = new Set(agent.mds.skillLibrary?.preferredSkills || [])
-  const scored = knownSkills
-    .map((skill) => {
-      const haystack = skillTokens(`${skill.id} ${skill.name} ${skill.description} ${skill.path || ''}`)
-      let score = preferred.has(skill.id) ? 0.75 : 0
-      for (const token of promptTokens) if (haystack.has(token)) score += 1
-      return { skill, score }
-    })
-    .filter((entry) => entry.score > 0.5)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-
-  const selected = scored.length
-    ? scored.map(({ skill }) => skill)
-    : knownSkills
-        .sort((a, b) => Number(preferred.has(b.id)) - Number(preferred.has(a.id)) || a.name.localeCompare(b.name))
-        .slice(0, 8)
-
-  if (!selected.length) return ''
-  const skillLines = selected.map((skill) => {
-    const exactPath = skill.path?.trim()
-    return `- ${skill.id}: ${exactPath || 'path not indexed; use the Skills panel to resync before reading'}`
-  })
-  return [
-    'Enabled skill files, if relevant. Read the exact SKILL.md path shown; do not rewrite it as ~/skills.',
-    'Automnia shared skills live under the .openclaw skills root when listed there.',
-    ...skillLines,
-  ].join('\n')
 }
 
 function agentCanSpecialize(agent: OpenClawAgent, mission: MissionDraft): boolean {
