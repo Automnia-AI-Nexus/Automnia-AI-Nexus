@@ -292,7 +292,29 @@ Plugins extend what agents can do.
 | Media tools | Supported image, video, audio, or multimodal generation flows. |
 | Service plugins | Store systems, support tooling, internal APIs, publishing tools, automation CLIs. |
 
-Channel commands should stay short and easy to audit:
+### Telegram commands
+
+In a direct chat with your paired bot, type `/help` or `\help`. Use `/commands` to check which commands are available to your account. A backslash works for commands the bot receives as text. Telegram can filter plain messages in groups with privacy mode enabled. Use `/status@YourBot` there.
+
+| Try | Result |
+| --- | --- |
+| `\whoami` | Check which sender the bot sees. |
+| `\agents` | List available agents. |
+| `\agent robin` | Select Robin for the current conversation if installed under that ID. |
+| `@robin summarize the latest report` | Address one agent for a single request. |
+| `\agents reset` | Restore the default agent for this topic. |
+| `\status` | Check the current session. |
+
+Use the exact ID from the roster. Command availability depends on channel settings, installed skills, and sender permissions. Adding a custom menu label alone does not implement a command. Forwarded messages and code examples are not converted into backslash commands.
+
+### Gateway preferences
+
+- Choose whether a model change applies to the current session, one agent or all agents. Set a separate reasoning level for delegated work on supported models.
+- Enable block delivery for compatible channels and choose whether to send at a text or message boundary.
+- Enable idle compaction and set the transcript size in bytes for a memory flush. Memory flushing must be enabled.
+- Label scheduled results. With alerts enabled and a destination configured, set the consecutive failure count, cooldown in milliseconds and whether to include skipped runs.
+
+Channel commands should stay short and easy to audit.
 
 ```text
 status

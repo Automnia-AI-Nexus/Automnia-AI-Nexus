@@ -31,6 +31,11 @@ test('the packaged command registry and directive parser both support /elevate',
 
 test('new channel controls round-trip through the bundled OpenClaw schema and sender checks', async () => {
   const changes = {
+    'agents.defaults.modelSelectionScope': 'session', 'agents.defaults.subagents.thinking': 'medium',
+    'agents.defaults.blockStreamingDefault': 'on', 'agents.defaults.blockStreamingBreak': 'message_end',
+    'agents.defaults.compaction.idle': true, 'agents.defaults.compaction.memoryFlush.forceFlushTranscriptBytes': 1500000,
+    'cron.labelResults': true, 'cron.failureAlert.after': 3, 'cron.failureAlert.cooldownMs': 60000,
+    'cron.failureAlert.includeSkipped': false,
     'messages.queue.mode': 'collect', 'messages.queue.cap': 14, 'messages.queue.drop': 'summarize',
     'messages.inbound.debounceMs': 0, 'messages.statusReactions.enabled': true, 'messages.groupChat.historyLimit': 30,
     'messages.responseUsage': 'tokens', 'messages.groupChat.unmentionedInbound': 'room_event',

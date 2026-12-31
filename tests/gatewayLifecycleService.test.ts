@@ -1747,3 +1747,23 @@ test('a listener announced during a negative readiness probe skips the next poll
   assert.equal(probes, 2)
   assert.equal(sleeps, 0)
 })
+
+test('fast startup overlaps provider discovery with Telegram repair and waits for both', async t => {
+  const repair = deferred()
+  let discovering = false
+  const harness = createHarness({
+    startupMaintenanceMode: 'deferred', healthSequence: [false, false, true],
+    onTelegramRepair: () => repair.promise,
+    prepareProviderEnv: async () => { discovering = true; return {} },
+  })
+  t.after(() => harness.service.stopGatewayHealthMonitor())
+  const launch = harness.service.ensureGatewayRunning()
+  await new Promise(resolve => setImmediate(resolve))
+  try {
+    assert.equal(harness.telegramRepairCalls, 1)
+    assert.equal(discovering, true)
+    assert.equal(harness.spawnCalls, 0)
+  } finally { repair.resolve() }
+  await launch
+  assert.equal(harness.spawnCalls, 1)
+})

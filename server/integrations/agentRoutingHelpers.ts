@@ -1184,6 +1184,25 @@ function escapeTelegramAgentRegExp(value) {
     }
     return out;
 }
+// Telegram emits bot_command entities only for slash commands. Adapt an
+// explicitly typed alias before grammY dispatch, never a caption or a forward.
+function automniaTelegramCommandMiddleware(names) {
+    return function(ctx, next) {
+        var msg = ctx.message;
+        if (!msg || msg.forward_origin || msg.forward_date || msg.via_bot || msg.from?.is_bot || typeof msg.text !== 'string') return next();
+        var match = /^\\([a-z0-9_-]{1,32})(?:@([a-z0-9_]{1,32}))?(?=\s|$)/i.exec(msg.text);
+        if (!match) return next();
+        var name = match[1].toLowerCase();
+        if (match[2] && match[2].toLowerCase() !== ctx.me?.username?.toLowerCase()) return;
+        if (!names.has(name)) return next();
+        var entities = msg.entities || [];
+        if (entities.some(function(entity) { return entity.offset < match[0].length; })) return next();
+        // Keep the original length so Telegram's UTF-16 argument offsets survive.
+        msg.text = '/' + name + match[0].slice(1 + name.length) + msg.text.slice(match[0].length);
+        msg.entities = [{ type: 'bot_command', offset: 0, length: match[0].length }].concat(entities);
+        return next();
+    };
+}
 function parseTelegramAgentRouteReset(prompt) {
     var trimmed = String(prompt == null ? '' : prompt).replace(/^\s+/, '');
     var marker = trimmed.charAt(0);
@@ -1255,10 +1274,12 @@ function parseTelegramAgentRouteAutoStart(prompt, aliases) {
     return null;
 }
 function resolveTelegramAgentRouteIntent(prompt, config, fallbackAgentId) {
+    prompt = String(prompt || '').replace(/^\\(?=[a-z0-9_])/i, '/');
+    if (/^\/agent(?:@[A-Za-z0-9_]+)?\s*$/i.test(prompt.trim())) return { kind: 'agents', prompt: '' };
     var agents = /^\/agents(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i.exec(String(prompt || '').trim());
     if (agents) return { kind: 'agents', prompt: agents[1] || '' };
     // Agent nicknames must not intercept native control directives.
-    if (/^\/(?:elevated|elevate|elev|approve|stop|whoami|id|commands|help|status|exec|bash|config|debug|mcp|plugins|restart|update)(?:@[A-Za-z0-9_]+)?(?:[\s:]|$)/i.test(String(prompt || '').trim())) return { kind: 'none' };
+    if (/^\/(?:elevated|elevate|elev|approve|stop|whoami|id|commands|help|status|exec|bash|config|debug|mcp|plugins|restart|update|model|models|new|compact|context|usage|think|thinking|verbose|reasoning|queue|skill|subagents|session|sessions|tasks|fast|tts|export_session|steer|kill)(?:@[A-Za-z0-9_]+)?(?:[\s:]|$)/i.test(String(prompt || '').trim())) return { kind: 'none' };
     var built = buildTelegramAgentAliases(config, fallbackAgentId);
     var reset = parseTelegramAgentRouteReset(prompt);
     if (reset) return {
@@ -1296,7 +1317,9 @@ function isTelegramExplicitAgentRoute(intent) {
     return intent.kind === 'agents' || intent.kind === 'reset' || (intent.kind === 'route' && intent.parsed.mode !== 'auto');
 }
 function buildTelegramAgentRouteStateKey(params) {
-    var accountId = normalizeAccountId(params.accountId || 'default');
+    // The native command chunk does not import the message chunk's normalizer.
+    // Both callers pass the resolved account ID.
+    var accountId = String(params.accountId || 'default').trim().toLowerCase() || 'default';
     var key = 'telegram:' + accountId + ':' + (params.isGroup ? 'group' : 'direct') + ':' + String(params.chatId);
     if (params.isGroup && params.resolvedThreadId != null) key += ':topic:' + String(params.resolvedThreadId);
     if (!params.isGroup && params.dmThreadId != null) key += ':dm-topic:' + String(params.dmThreadId);

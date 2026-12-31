@@ -219,3 +219,15 @@ test('a topical follow-up retrieves the decision inside a long reply before unre
   assert.equal(previousWork([[latest], [latest]], [], 1000), latest.snippet)
   assert.equal(previousWork([], words, 1000), '')
 })
+
+test('memory ranks whole issue IDs and ignores empty journal days', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'automnia-ids-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const [i, note] of ['PR-12 shipped', 'PR-120 blocked', 'Last session'].entries()) {
+    await appendJournalEntry(root, note, new Date(Date.UTC(2026, 1, i + 1)))
+  }
+  await writeFile(path.join(root, 'memory/2026-02-04.md'), '')
+  const memory = await readAgentMemory(root, text => text, 'PR-12')
+  assert.deepEqual(Object.keys(memory), ['memory/2026-02-01.md', 'memory/2026-02-03.md'])
+  assert.match(memory['memory/2026-02-01.md'], /shipped/)
+})

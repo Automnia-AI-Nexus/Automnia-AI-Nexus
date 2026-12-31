@@ -1689,7 +1689,13 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
 
       const target = Math.max(0, currentList.scrollHeight - currentList.clientHeight)
       const distance = target - currentList.scrollTop
-      if (document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // During streaming, never chase a moving bottom with a second animation.
+      // The text renderer already paces the stream. Pin once per frame instead.
+      if (currentList.dataset.liveTurn === 'true' || document.documentElement.dataset.duiMotion === 'reduced' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (distance <= 1) {
+          smoothFollowFrameRef.current = null
+          return
+        }
         programmaticScrollTopRef.current = target
         currentList.scrollTop = target
         lastMessageScrollTopRef.current = currentList.scrollTop
@@ -2001,6 +2007,17 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
     if (!isActive || !list || typeof ResizeObserver === 'undefined') return
 
     const followRenderedContent = () => {
+      // ResizeObserver runs before paint. Settle live growth before computing
+      // edge fades, so a single new line cannot blink the bottom mask on/off.
+      if (list.dataset.liveTurn === 'true' && stickToBottomRef.current &&
+          !userScrollActiveRef.current && !scrollbarDragActiveRef.current) {
+        if (list.scrollHeight - list.clientHeight - list.scrollTop > 1) {
+          list.scrollTop = list.scrollHeight
+          programmaticScrollTopRef.current = lastMessageScrollTopRef.current = list.scrollTop
+        }
+        updateHistoryEdges(list)
+        return
+      }
       updateHistoryEdges(list)
       followToLatest()
     }
@@ -3663,7 +3680,7 @@ export function AgentResponseConsole({ onUnreadChange, helperDraft, onDraftConsu
         aria-label="Command console responses"
         className="dy-command-messages min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-scroll-surface="chat-history"
-        data-live-turn={!!liveChatRows.length || (chatHistory.liveTurn && !!threadResponses[0]?.ok)}
+        data-live-turn={agentReplyInFlight || !!liveChatRows.length || (chatHistory.liveTurn && !!threadResponses[0]?.ok)}
         data-empty={visibleDisplayedResponses.length === 0 ? 'true' : 'false'}
       >
         {hiddenResponseCount > 0 && <Button size="compact" variant="quiet" onClick={() => {

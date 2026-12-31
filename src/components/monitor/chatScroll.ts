@@ -18,11 +18,14 @@ export function stabilizeStreamingReply(host: HTMLElement) {
     const size = entry.borderBoxSize?.[0]
     const nextWidth = size?.inlineSize ?? entry.contentRect.width
     height = size?.blockSize ?? entry.contentRect.height
+    if (width === nextWidth && height === reserved && release === undefined) return
     if (width !== nextWidth || height >= reserved) {
       width = nextWidth
       reserve()
-    } else if (release === undefined) {
-      // Keep the deadline fixed even if the corrected reply keeps growing.
+    } else {
+      // A sustained Markdown replacement can take many frames to catch up.
+      // Settle only once changes stop, rather than shrinking mid-stream.
+      window.clearTimeout(release)
       release = window.setTimeout(reserve, 350)
     }
   })

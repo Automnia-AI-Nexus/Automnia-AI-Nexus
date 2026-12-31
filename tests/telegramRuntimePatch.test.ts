@@ -380,3 +380,72 @@ test('Telegram command names take precedence over identically named agents', () 
   for (const input of ['/elevate ask', '/elevate@AutomniaBot on', '/stop']) assert.equal(resolve(input, config, 'main').kind, 'none')
   assert.equal(resolve('@elevate prepare', config, 'main').kind, 'route')
 })
+
+test('all bundled Telegram commands normalize before native dispatch and preserve argument entities', async () => {
+  const registry = fs.readdirSync(distRoot).find(file => /^commands-registry\.shared-.*\.mjs$/.test(file))!
+  const { pathToFileURL } = await import('node:url')
+  const { t: builtins } = await import(pathToFileURL(path.join(distRoot, registry)).href)
+  const commands = builtins()
+  const aliases = commands.flatMap((c: { textAliases: string[] }) => c.textAliases.map(a => a.slice(1)))
+  assert.ok(aliases.length >= 50)
+  const registration = patchedTelegramCommandBundle.match(/(\w+)\.use\(automniaTelegramCommandMiddleware\(new Set\(\[[\s\S]*?\]\)\)\);/)?.[0]
+  assert.ok(registration)
+  assert.equal(patchTelegramBundle(patchedTelegramCommandBundle), patchedTelegramCommandBundle)
+  assert.ok(patchedTelegramCommandBundle.indexOf(registration) < patchedTelegramCommandBundle.indexOf('const runAutomniaTelegramAgentsCommand'))
+  assert.match(patchedTelegramCommandBundle, /prepareTelegramCommandDispatch\(\{ \.\.\.\w+, botUser: \w+\.me, msg, requireAuth: true \}\)/)
+  const middleware = new Function('s', 'm', 'v', 'n', 'listChatCommands', 'normalizeTelegramCommandName',
+    TELEGRAM_AGENT_ROUTING_HELPER + '\nlet handler; s.use = fn => { handler = fn };\n' + registration + '\nreturn handler;')(
+    {}, [{ name: 'daily_brief' }], { selectedCommands: [{ command: 'plugin_action' }] }, true, () => commands, (value: string) => value)
+  for (const alias of [...aliases, 'agent', 'daily_brief', 'plugin_action']) {
+    const name = alias.toUpperCase() + '@MyBot'
+    const entity = { type: 'bold', offset: name.length + 2, length: 2 }
+    const message = { text: '\\' + name + ' 🧭 notes', entities: [entity] }
+    let count = 0
+    middleware({ message, me: { username: 'mybot' } }, () => count++)
+    assert.equal(count, 1)
+    assert.equal(message.text, '/' + alias + '@MyBot 🧭 notes')
+    assert.deepEqual(message.entities, [{ type: 'bot_command', offset: 0, length: name.length + 1 }, entity])
+  }
+  for (const message of [{ text: '\\stop', forward_origin: {} }, { text: '\\stop', entities: [{ type: 'code', offset: 0, length: 5 }] },
+    { text: '\\\\server\\share' }, { text: '\\unknown' }, { text: 'say \\stop' }, { text: '/help' }, { caption: '\\help' }]) {
+    const before = structuredClone(message)
+    middleware({ message }, () => {})
+    assert.deepEqual(message, before)
+  }
+  middleware({ message: { text: '\\stop@OtherBot' }, me: { username: 'MyBot' } }, () => assert.fail('wrong bot'))
+})
+
+test('the standalone native command bundle can list, select and reset agents within a single topic', () => {
+  const run = new Function('process', 'globalThis', TELEGRAM_AGENT_ROUTING_HELPER + '\nreturn resolveTelegramAgentsCommandResponse;')(undefined, {})
+  const cfg = { agents: { list: [{ id: 'main', name: 'Main' }, { id: 'robin', name: 'Robin' }] } }
+  const query = (rawText: string, topic = 10) => run({
+    cfg, accountId: 'Sales', chatId: -125, isGroup: true, resolvedThreadId: topic, routeAgentId: 'main', rawText,
+  })
+  assert.match(query(''), /Robin/)
+  assert.match(query('robin'), /agent selected: Robin/)
+  assert.notEqual(query('list'), query('list', 11))
+  assert.match(query('reset'), /agent reset/)
+  assert.equal(query('list'), query('list', 11))
+})
+
+test('grammY dispatches backslash commands exactly once with the same argument as slash commands', async () => {
+  const { createRequire } = await import('node:module')
+  const { Bot } = createRequire(path.join(distRoot, 'index.mjs'))('grammy')
+  const bot = new Bot('123:offline', { botInfo: { id: 123, first_name: 'Test', username: 'TestBot', is_bot: true } })
+  const names = ['agents', 'agent', 'status', 'help', 'export_session', 'daily_brief']
+  const adapt = new Function(TELEGRAM_AGENT_ROUTING_HELPER + '\nreturn automniaTelegramCommandMiddleware;')()
+  bot.use(adapt(new Set(names)))
+  const seen: string[] = []
+  for (const name of names) bot.command(name, (ctx: { match: string }) => { seen.push(name + ':' + ctx.match) })
+  let id = 0
+  for (const name of names) {
+    for (const prefix of ['/', '\\']) {
+      const token = prefix + name + '@TestBot'
+      await bot.handleUpdate({ update_id: ++id, message: {
+        message_id: id, date: 1, from: { id: 7, is_bot: false }, chat: { id: 7, type: 'private' },
+        text: token + ' hello 🧭', entities: prefix === '/' ? [{ type: 'bot_command', offset: 0, length: token.length }] : [],
+      } })
+    }
+  }
+  assert.deepEqual(seen, names.flatMap(name => Array(2).fill(name + ':hello 🧭')))
+})

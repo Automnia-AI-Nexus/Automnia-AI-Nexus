@@ -122,3 +122,13 @@ test('accepted user corrections reach later team stages and the lead review', as
   await assert.rejects(runTeamChat([team[0], team[0]], { mode: 'parallel', capability: 'planning' }, 'Draft',
     async () => assert.fail('duplicate dispatch'), () => false), /Duplicate teammate/)
 })
+
+test('a long handoff retains mid-report verification evidence without credentials', async () => {
+  await runTeamChat(team.slice(0, 2), { mode: 'sequential', capability: 'planning' }, 'Check deployment', async (a, prompt) => {
+    if (a.id === 'writer') return { ok: true, output: 'x'.repeat(4200) + '\nEvidence: build 82 api_key=sample-private-key\nTests: 17 passed\n' + 'y'.repeat(4200) }
+    assert.match(prompt, /Evidence: build 82/)
+    assert.match(prompt, /Tests: 17 passed/)
+    assert.doesNotMatch(prompt, /sample-private-key/)
+    return { ok: true, output: 'Verified' }
+  }, () => false)
+})
