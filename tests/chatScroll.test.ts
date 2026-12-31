@@ -40,7 +40,10 @@ test('stream contractions keep the scroll range until recovery, resize or comple
   assert.equal(release, undefined)
   assert.equal(host.style.minHeight, '2850px')
   resize!(1200)
+  const firstCount = window.setTimeout.mock.callCount()
   resize!(1250)
+  assert.equal(window.setTimeout.mock.callCount(), firstCount + 1)
+  assert.equal(host.style.minHeight, '2850px')
   const settle = release as (() => void) | undefined
   assert.ok(settle)
   settle()

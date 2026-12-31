@@ -1425,24 +1425,32 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     options.pushGatewayLog('lifecycle', `starting requested on port ${options.gatewayHttpPort}`)
 
     const startupMaintenanceMode = options.startupMaintenanceMode ?? 'blocking'
+    // Provider discovery and Telegram bundle repair touch separate files.
+    // Keep the final port/ownership check after both, even on fast startup.
+    let providerEnv: Record<string, string> = {}
     let preparedTelegramRuntimes: string[] | undefined
     if (startupMaintenanceMode !== 'blocking') {
-      try {
-        // Telegram's routing and native-command fixes must be on disk before
-        // OpenClaw loads its bundles. Keep this narrow repair active even when
-        // optional startup maintenance is disabled or deferred for speed.
-        preparedTelegramRuntimes = await options.repairTelegramAgentRoutingRuntime()
-        if (preparedTelegramRuntimes.length) {
-          const detail = `repaired agent-routing runtime in ${preparedTelegramRuntimes.length} install(s) before Gateway spawn`
-          log.info(`[plugins/telegram] ${detail}`)
-          options.pushGatewayLog('lifecycle', detail)
+      const repair = async () => {
+        try {
+          // Telegram's routing and native-command fixes must be on disk before
+          // OpenClaw loads its bundles. Keep this narrow repair active even when
+          // optional startup maintenance is disabled or deferred for speed.
+          preparedTelegramRuntimes = await options.repairTelegramAgentRoutingRuntime()
+          if (preparedTelegramRuntimes.length) {
+            const detail = `repaired agent-routing runtime in ${preparedTelegramRuntimes.length} install(s) before Gateway spawn`
+            log.info(`[plugins/telegram] ${detail}`)
+            options.pushGatewayLog('lifecycle', detail)
+          }
+        } catch (error) {
+          const detail = `pre-spawn agent-routing repair failed: ${String(error)}`
+          log.warn(`[plugins/telegram] ${detail}`)
+          options.pushGatewayLog('lifecycle', detail, 'warning')
         }
-      } catch (error) {
-        const detail = `pre-spawn agent-routing repair failed: ${String(error)}`
-        log.warn(`[plugins/telegram] ${detail}`)
-        options.pushGatewayLog('lifecycle', detail, 'warning')
       }
+      const [discovery] = await Promise.allSettled([Promise.resolve().then(() => options.prepareProviderEnv?.()), repair()])
       if (!isGatewayEnsureCurrent(generation)) return false
+      if (discovery.status === 'rejected') throw discovery.reason
+      providerEnv = discovery.value ?? {}
     }
     let maintenanceResult: GatewayStartupMaintenanceResult | null = null
     if (startupMaintenanceMode === 'blocking') {
@@ -1501,7 +1509,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
 
     // Resolve optional provider credentials before the final ownership
     // check. A stop or a changed traffic gate during discovery cancels spawn.
-    const providerEnv = options.prepareProviderEnv ? await options.prepareProviderEnv() : {}
+    if (startupMaintenanceMode === 'blocking' && options.prepareProviderEnv) providerEnv = await options.prepareProviderEnv()
     if (!isGatewayEnsureCurrent(generation)) return false
     const portBusy = await options.checkTcpPort('127.0.0.1', options.gatewayHttpPort, 700)
     if (!isGatewayEnsureCurrent(generation)) return false

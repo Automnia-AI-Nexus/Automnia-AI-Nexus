@@ -307,6 +307,11 @@ function applyDecemberRuntime(dist) {
     'function resolveCronFallbacksOverride(e){return automniaCronFallbacks(e,originalCronFallbacks(e))}',
     'function originalCronFallbacks(e){'].join('\n'))
 
+  // Reuse the same account, topic and sender authorization as native commands.
+  const telegramBuiltins = find('bot-native-command-builtins-', 'function executeTelegramBuiltinCommand(')
+  edit(telegramBuiltins, 'export{executeTelegramBuiltinCommand};',
+    'export{executeTelegramBuiltinCommand,prepareTelegramCommandDispatch};')
+
   // Only the Telegram transformer relies on the expanded module boundaries.
   // Reprint those chunks with the build tool already locked by Vite.
   for (const [prefix, symbol] of [['bot-message-', 'buildTelegramMessageContext'], ['transport-status-', 'registerTelegramNativeCommands']]) {

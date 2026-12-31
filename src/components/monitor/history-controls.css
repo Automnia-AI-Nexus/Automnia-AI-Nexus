@@ -519,7 +519,7 @@ html.dui-pro-overhaul.dui-cohesive-ui body .au-history-menu button:enabled:is(:h
   @media (forced-colors: none) {
     html:not([data-dui-high-contrast="true"]) .dy-command-console[data-chat-panel] :is(.au-history-list, .dy-chat-profiles, .dy-command-messages) {
       scrollbar-color: transparent transparent !important;
-      &[data-scrolling] { scrollbar-color: rgb(183 198 193 / .48) transparent !important; }
+      &[data-scrolling], &.dy-command-messages[data-live-turn="true"] { scrollbar-color: rgb(183 198 193 / .48) transparent !important; }
       @media (prefers-reduced-motion: no-preference) {
         html:not([data-dui-motion="reduced"]) & {
           transition: scrollbar-color 260ms ease-out !important;

@@ -12111,6 +12111,34 @@ function patchedTelegramBotRuntimeSource(source: string) {
       console.warn('[plugins/telegram] agents command patch skipped: current native-command aliases not found')
     }
   }
+  // Upgrade previously repaired bundles too. Derive names from the registered
+  // catalogs, not the size-limited menu displayed by the Telegram client.
+  if (currentNativeLoopMatch && !next.includes('.use(automniaTelegramCommandMiddleware(')) {
+    const [, , specs, bot, ctx] = currentNativeLoopMatch
+    const catalog = /of ([\w$]+)\.selectedCommands\)/u.exec(currentNativeCommandRegion)?.[1]
+    const rest = /\.\.\.([\w$]+)\s*\}/u.exec(currentNativeFunctionHeader)?.[1]
+    const enabled = nativeParameterAlias('nativeEnabled')
+    const marker = 'const runAutomniaTelegramAgentsCommand = async ('
+    const message = 'const msg = ' + ctx + '.message;'
+    const start = next.indexOf(marker, currentNativeCommandRegionStart)
+    const insertion = next.indexOf(message, start)
+    if (catalog && enabled && rest && start >= 0 && insertion > start && next.includes('loadTelegramBuiltinCommandExecutor')) {
+      const auth = [
+        'if (msg.forward_origin || msg.forward_date || msg.via_bot || msg.from?.is_bot) return;',
+        'const { prepareTelegramCommandDispatch } = await loadTelegramBuiltinCommandExecutor();',
+        'if (!prepareTelegramCommandDispatch || !await prepareTelegramCommandDispatch({ ...' + rest + ', botUser: ' + ctx + '.me, msg, requireAuth: true })) return;',
+      ].join('\n\t\t')
+      next = next.slice(0, insertion + message.length) + '\n\t\t' + auth + next.slice(insertion + message.length)
+      next = next.slice(0, start) + [
+        bot + '.use(automniaTelegramCommandMiddleware(new Set([',
+        '...' + specs + '.map(command => normalizeTelegramCommandName(command.name)),',
+        '...listChatCommands().flatMap(command => command.textAliases.map(alias => alias.slice(1).toLowerCase())),',
+        '...' + catalog + '.selectedCommands.map(command => command.command),',
+        '...(' + enabled + ' ? ["agent", "agents", "elev", "elevate"] : [])',
+        '])));',
+      ].join('\n\t') + '\n\t' + next.slice(start)
+    }
+  }
   const routePatchInserted = next.includes(routeApplicationMarker) || next.includes('const automniaTelegramAgentRoute = resolveTelegramAgentRouteForMessage({')
   const nativeAgentsPatchInserted = next.includes(currentNativeAgentsPatchMarker) || next.includes(currentNativeRoutingMarker)
     || next.includes('const telegramAgentsCommandText = resolveTelegramAgentsCommandResponse({')

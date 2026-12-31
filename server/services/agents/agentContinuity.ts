@@ -33,7 +33,9 @@ export async function rememberAgentFact(root: string, message: string, redact: (
     if (info && (!info.isFile() || info.size > 2_000_000)) throw new Error('Invalid agent memory file')
     const before = info ? await fs.readFile(file, 'utf8') : ''
     const line = '- User note: ' + fact
-    if (before.trimEnd().endsWith('\n' + line)) return
+    // A user may intentionally revert a correction. Compare only the most
+    // recent user note, even if automated content follows it.
+    if (before.split(/\r?\n/).findLast(note => note.startsWith('- User note: '))?.trimEnd() === line) return
     const next = (before.trimEnd() || '# MEMORY.md') + '\n' + line + '\n'
     if (Buffer.byteLength(next) > 2_000_000) throw new Error('Agent memory file is full')
     try {
@@ -109,6 +111,12 @@ function queryTerms(query: string) {
     .slice(0, 12)
 }
 
+// Match identifiers as tokens, not substrings (PR-12 must not match PR-120).
+function matchingTerms(text: string, terms: string[]) {
+  const words = new Set(text.toLowerCase().match(/[\p{L}\d_-]+/gu))
+  return terms.filter(term => words.has(term))
+}
+
 function selectNotes(text: string, limit: number, query: string, durable: boolean) {
   const flat = text.replace(/\s+/g, ' ')
   if (flat.length <= limit) return flat
@@ -119,7 +127,7 @@ function selectNotes(text: string, limit: number, query: string, durable: boolea
   if (terms.length) {
     for (const line of text.split(/\r?\n/)) {
       const lower = line.toLowerCase()
-      const hits = terms.filter(term => lower.includes(term))
+      const hits = matchingTerms(lower, terms)
       if (!hits.length || hits.length < score) continue
       const start = Math.max(0, lower.indexOf(hits[0]) - 90)
       best = line.slice(start, start + Math.floor(limit * 0.34)).replace(/\s+/g, ' ').trim()
@@ -151,15 +159,16 @@ export async function readAgentMemory(root: string, redact: (text: string) => st
   }))
   // Always keep the latest day. Use the other slot for the strongest
   // relevant older day, preferring the more recent one on equal scores.
-  let score = -1
+  let score = terms.length ? 1 : 0
   let match: typeof recent[number] | undefined
-  for (const row of recent.slice(0, -1)) {
+  const available = recent.filter(row => row[1])
+  for (const row of available.slice(0, -1)) {
     if (!row[1]) continue
     const lower = row[1].toLowerCase()
-    const hits = terms.filter(term => lower.includes(term)).length
+    const hits = matchingTerms(lower, terms).length
     if (hits >= score) { score = hits; match = row }
   }
-  for (const row of [match, recent.at(-1)]) if (row?.[1]) result[row[0]] = row[1]
+  for (const row of [match, available.at(-1)]) if (row?.[1]) result[row[0]] = row[1]
   return result
 }
 
