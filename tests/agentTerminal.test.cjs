@@ -18,10 +18,23 @@ test('desktop shell validates the owner, starts at the workspace, accepts cd and
   const event = { sender }
   sender.isDestroyed = () => false
   const packets = []
+  let ready
+  const prompt = new Promise(resolve => { ready = resolve })
+  let buffer = ''
   const exit = new Promise(resolve => {
     sender.send = (name, packet) => {
       assert.equal(name, 'automnia:terminal-output')
       packets.push(packet)
+      if (process.platform === 'win32' && packet.data) {
+        // Mirror the terminal emulator's cursor-position response. ConPTY and
+        // PSReadLine can request it before accepting interactive input.
+        buffer += packet.data
+        if (buffer.includes('\x1b[6n')) {
+          buffer = buffer.replaceAll('\x1b[6n', '')
+          ipc.emit('automnia:terminal-control', event, packet.id, 'input', '\x1b[1;1R')
+        }
+        if (/PS [^\r\n]*>/.test(require('node:util').stripVTControlCharacters(buffer))) ready()
+      }
       if (packet.exitCode !== undefined) resolve(packet.exitCode)
     }
   })
@@ -40,6 +53,7 @@ test('desktop shell validates the owner, starts at the workspace, accepts cd and
   control(event, second.id, 'close')
   control({}, id, 'close')
   control(event, 'wrong', 'close')
+  if (process.platform === 'win32') await prompt
   control(event, id, 'resize', 92, 30)
   control(event, id, 'input', process.platform === 'win32'
     ? "cd child; Write-Output ('PTY_OK_' + (Get-Location | Split-Path -Leaf)); exit 0\r"

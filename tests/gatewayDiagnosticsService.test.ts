@@ -310,3 +310,12 @@ test('Gateway stability diagnostics coalesce matching requests and enforce a bou
   const minimum = await minimumService.readGatewayStabilitySnapshot(-4)
   assert.equal(minimum.events.length, 1)
 })
+
+test('negative or contradictory health checks and rejected readiness cannot admit turns', async () => {
+  for (const text of ['not ok', '<html>ok</html>', '{"ok":false,"status":"ok"}', 'null']) {
+    const service = createService({ fetch: async () => response(200, text) })
+    assert.equal((await service.fetchGatewayHealthPayload()).healthy, false)
+  }
+  const denied = createService({ fetch: async () => response(403, '{"coreReady":true}') })
+  assert.equal((await denied.fetchGatewayReadinessPayload()).coreReady, false)
+})

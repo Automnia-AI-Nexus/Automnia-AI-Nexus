@@ -132,3 +132,22 @@ test('a long handoff retains mid-report verification evidence without credential
     return { ok: true, output: 'Verified' }
   }, () => false)
 })
+
+test('a partial parallel failure identifies completed work to avoid repeating actions', async () => {
+  await assert.rejects(runTeamChat(team, { mode: 'parallel', capability: 'research' }, 'Review',
+    async agent => ({ ok: agent.id !== 'editor', output: 'Done' }), () => false),
+    /Completed: writer, reviewer.*retrying only: editor/)
+})
+
+test('short format names and explicit skill IDs rank ahead of unrelated preferences without unlocking skills', async () => {
+  const { buildRelevantSkillHints } = await import('../src/store/agentSkillHints')
+  const ids = ['writer', 'editor', 'art', 'pdf', 'csv', 'disabled']
+  const agent = { unlockedSkills: ids.slice(0, -1), mds: { skillLibrary: {
+    preferredSkills: ids.slice(0, 3),
+    knownSkills: ids.map(id => ({ id, name: id, path: '/skills/' + id + '/SKILL.md', description: id })),
+  } } } as unknown as OpenClawAgent
+  const hints = buildRelevantSkillHints(agent, '$art compare PDF and CSV with /disabled')
+  assert.ok(hints.indexOf('- art:') < hints.indexOf('- pdf:'))
+  assert.match(hints, /- csv:/)
+  assert.doesNotMatch(hints, /- disabled:|- writer:/)
+})

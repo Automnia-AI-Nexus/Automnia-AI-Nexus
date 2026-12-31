@@ -143,7 +143,13 @@ export async function runTeamChat(
   const settled = await Promise.allSettled(members.map((agent, i) => work(agent, i, [])))
   stopped()
   const failure = settled.find(result => result.status === 'rejected')
-  if (failure) throw failure.reason
+  if (failure) {
+    const completed = members.filter((_, i) => settled[i].status === 'fulfilled').map(a => a.id)
+    if (!completed.length) throw failure.reason
+    const blocked = members.filter((_, i) => settled[i].status === 'rejected').map(a => a.id)
+    const detail = failure.reason instanceof Error ? failure.reason.message : 'A teammate could not finish.'
+    throw new Error(detail + ' Completed: ' + completed.join(', ') + '. Check before retrying only: ' + blocked.join(', ') + '.')
+  }
   if (members.length > 1) {
     const results = settled.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
     await step(lead, 'review', mode === 'swarm'

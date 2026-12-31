@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { host } from './platform.mjs'
+import { host, readNocaSpeed } from './platform.mjs'
 import { definitions } from './services.mjs'
 import { terminalAllowed } from './policy.mjs'
 import { launch } from './controller.mjs'
@@ -158,14 +158,16 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
         signal?.throwIfAborted()
         context.assertInvocationCurrent?.()
       }
-      await check()
+      // Read the local preference alongside the live grant, never cache permissions.
+      const [, speed] = await Promise.all([check(), readNocaSpeed()])
+      const fast = speed === 'fast'
       const [route, body, mode] = service ? [] : planRequest(params, callId)
       const target = route === '/actions' ? current?.observations.get(body.state_id) : undefined
       if (route === '/actions') {
         if (!target || target.expires <= Date.now()) throw new Error('No input sent. Observe again with this session before acting. The state is unknown or expired.')
         validateObservation(target.lane, body)
       }
-      if (!service && ['search', 'inspect', 'expand', 'read_text'].includes(params.action) && current?.observations.get(body.state_id)?.lane !== 'semantic') {
+      if (!service && ['search', 'inspect', 'expand', 'read_text'].includes(params.action) && (current?.observations.get(body.state_id)?.lane !== 'semantic' || current.observations.get(body.state_id).expires <= Date.now())) {
         throw new Error('Use a retained snapshot from this session for accessibility reads.')
       }
       const browserMode = service?.mode?.(params, current)
@@ -188,7 +190,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       const { call } = current.controller
       if (service) {
         try {
-          const result = await service.perform({ current, params, call, check, signal: active, context })
+          const result = await service.perform({ current, params, call, check, signal: active, context, fast })
           await check()
           return result
         } catch (error) {
@@ -206,7 +208,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       try {
         if (route === '/actions') current.observations.delete(body.state_id)
         if (mode === 'drawing') response = await drawPaths(call, body, target, check, active)
-        else if (mode) response = await discover(call, route, params.action, mode, active)
+        else if (mode) response = await discover(call, route, params.action, mode, active, fast)
         else response = await call(route, body, active)
       } catch (error) {
         if (active.aborted || current.controller.closed || ['ECONNRESET', 'ECONNREFUSED', 'EPIPE'].includes(error.code)) await stop(current)
@@ -221,7 +223,7 @@ export function createDesktop(start = launch, permitted = currentGrant, pollMs =
       }
       if (params.action === 'screenshot' || params.action === 'act') await check()
       const outputOptions = params.action === 'snapshot' ? { interactiveOnly: JSON.parse(params.options || '{}').interactive_only === true } : body
-      const result = await toolResult(call, params.action, response, active, outputOptions)
+      const result = await toolResult(call, params.action, response, active, outputOptions, fast)
       const header = response.data?.state?.header
       if (header?.state_id && (params.action === 'snapshot' || params.action === 'screenshot')) {
         const info = observation(response.data.state)

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import path from 'node:path'
 
@@ -59,3 +60,11 @@ export function platformInfo(platform = process.platform, arch = process.arch, e
 }
 
 export const host = platformInfo(process.platform, process.arch, process.env, homedir(), release())
+
+export async function readNocaSpeed(build = host) {
+  if (!build.supported) return 'standard'
+  try {
+    const value = await readFile(path.join(build.installDir, '..', 'speed'), 'utf8')
+    return value.trim() === 'fast' ? 'fast' : 'standard'
+  } catch { return 'standard' }
+}

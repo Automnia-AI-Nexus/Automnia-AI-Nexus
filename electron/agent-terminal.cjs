@@ -13,7 +13,7 @@ function terminalWorkspace(state, id) {
   if (!agent && !(id === 'main' && !Object.keys(entries).length)) throw Error('Agent is no longer configured')
   const configured = agent?.workspace || config.agents?.defaults?.workspace
   const cwd = configured ? configured.replace(/^~(?=[/\\])/, () => os.homedir()) : path.join(state, id === 'main' ? 'workspace' : 'workspace-' + id)
-  if (!path.isAbsolute(cwd) || !fs.statSync(cwd).isDirectory()) throw Error('Choose an existing agent workspace in settings')
+  if (!path.isAbsolute(cwd) || !fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw Error('Choose an existing agent workspace in settings')
   return cwd
 }
 
@@ -69,12 +69,12 @@ function registerAgentTerminal(ipc, trusted, stateDir) {
       if (!sessions.has(id) || owner.isDestroyed()) return
       active.pending += data.length
       if (active.pending > 262144) shell.pause()
-      owner.send('automnia:terminal-output', { id, data })
+      try { owner.send('automnia:terminal-output', { id, data }) } catch { close() }
     })
     shell.onExit(({ exitCode }) => {
       if (!sessions.has(id)) return
       release()
-      if (!owner.isDestroyed()) owner.send('automnia:terminal-output', { id, exitCode })
+      try { if (!owner.isDestroyed()) owner.send('automnia:terminal-output', { id, exitCode }) } catch { /* renderer closed during exit */ }
       try { shell.kill() } catch { /* already exited */ }
     })
     return { id, cwd }

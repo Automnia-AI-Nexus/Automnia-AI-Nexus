@@ -739,15 +739,19 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     if (options.requireOwnedGateway && (!gatewayProcess || !gatewayProcessOwnedByControlCenter)) return false
     const ensureGeneration = gatewayEnsureGeneration
     const child = gatewayProcess
-    const live = initialLivenessCheckResult === undefined
-      ? await isGatewayLivenessHealthy()
-      : initialLivenessCheckResult
+    // For an owned listener the two HTTP endpoints are independent. Neither
+    // endpoint alone admits a turn. Keep unmanaged listener probing sequential.
+    const concurrent = initialLivenessCheckResult === undefined && options.requireOwnedGateway && child
+      ? Promise.resolve().then(() => options.fetchGatewayReadinessPayload()).catch(() => null)
+      : undefined
+    const live = initialLivenessCheckResult ?? await isGatewayLivenessHealthy().catch(() => false)
     if (!live) {
       if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess && !child) clearPendingAgentDatabaseAdmission()
       return false
     }
     try {
-      const readiness = await options.fetchGatewayReadinessPayload()
+      const readiness = concurrent ? await concurrent : await options.fetchGatewayReadinessPayload()
+      if (!readiness) return false
       const ready = readiness.reachable && readiness.coreReady
       if (ensureGeneration === gatewayEnsureGeneration && child === gatewayProcess) {
         rememberPendingAgentDatabaseAdmission(readiness)
@@ -1036,7 +1040,13 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         CLAWTALK_CONTROL_CENTER_AGENT_TURN_STREAM_URL: `http://127.0.0.1:${options.controlCenterPort}/api/openclaw/agent-turn/stream`,
         CLAWTALK_CONTROL_CENTER_CONSOLE_FINAL_URL: `http://127.0.0.1:${options.controlCenterPort}/api/openclaw/clawtalk-console/final`,
       })
-      const child = spawnProcess(spec.command, spec.args, {
+      // On Linux preload only for the managed Node launcher. CLI arguments
+      // avoid exporting the hook to unrelated tools through NODE_OPTIONS.
+      const args = process.platform === 'linux' && !spec.shell && path.isAbsolute(cwd)
+        && spec.args[0] === path.join(cwd, 'openclaw.mjs')
+        && process.env.AUTOMNIA_GATEWAY_CHUNK_LOADER !== '0' && existsSync(preload)
+        ? ['--require', preload, ...spec.args] : spec.args
+      const child = spawnProcess(spec.command, args, {
         cwd,
         env,
         shell: spec.shell,

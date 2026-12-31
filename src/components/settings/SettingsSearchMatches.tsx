@@ -11,6 +11,7 @@ export function SettingsSearchMatches({ query, root }: { query: string; root: Re
     const panel = root.current
     if (!panel) return
     const tokens = query.trim().split(/\s+/).filter(Boolean)
+    if (!tokens.length) return
     let frame = 0
     const fields = () => Array.from(panel.querySelectorAll<HTMLElement>('[data-setting-label]'))
     const sections = () => Array.from(panel.querySelectorAll<HTMLElement>('[data-search-section-name]'))
@@ -50,8 +51,13 @@ export function SettingsSearchMatches({ query, root }: { query: string; root: Re
   return <div className="dui-settings-search-matches" data-settings-search-results aria-label="Matching settings">
     {pending ? <p role="status">Searching settings…</p> : !matches.length && <p>No settings match this phrase. Try “chat panel”, “contrast”, or “microphone”.</p>}
     {matches.map(({ label, field }, index) => <button type="button" key={`${label}-${index}`} onClick={() => {
+      for (let parent = field.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS') parent.setAttribute('open', '')
+      }
       const control = field.querySelector<HTMLElement>('input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)')
-      control?.focus({ preventScroll: true })
+      if (!control && !field.hasAttribute('tabindex')) field.tabIndex = -1
+      const target = control ?? field
+      target.focus({ preventScroll: true })
       field.scrollIntoView({ block: 'center', behavior: 'auto' })
     }}>{label}</button>)}
     <span className="sr-only" role="status">{pending ? '' : `${matches.length} matching settings`}</span>

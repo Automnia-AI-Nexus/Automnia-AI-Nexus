@@ -67,8 +67,11 @@ function ArtifactContents({ agentId, reference, imageUrl, uploadId }: { agentId:
   const [openError, setOpenError] = useState('')
   const [opening, setOpening] = useState(false)
   const name = artifactName(reference.path)
+  const [revision, retry] = useState(0)
   useEffect(() => {
     if (imageUrl) return
+    setError('')
+    setPreview(null)
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
     let url = ''
@@ -87,15 +90,15 @@ function ArtifactContents({ agentId, reference, imageUrl, uploadId }: { agentId:
           url = URL.createObjectURL(blob); next = { type: kind, url }
         }
         else if (mime.startsWith('application/pdf')) next = { type: 'pdf', bytes: await response.arrayBuffer() }
-        else if (mime.startsWith('text/plain')) next = { type: 'text', text: await response.text() }
+        else if (mime.startsWith('text/plain') || (/\.html?$/i.test(name) && mime.startsWith('text/html'))) next = { type: 'text', text: await response.text() }
         else throw new Error('Preview unavailable for this file type.')
         if (!controller.signal.aborted) setPreview(next)
       } catch (reason) {
-        if (!controller.signal.aborted) setError(signal.aborted ? 'Preview timed out. Close and reopen to try again.' : reason instanceof Error ? reason.message : 'Preview unavailable.')
+        if (!controller.signal.aborted) setError(signal.aborted ? 'Preview timed out.' : reason instanceof Error ? reason.message : 'Preview unavailable.')
       }
     })()
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [agentId, reference.path, imageUrl, uploadId, name])
+  }, [agentId, reference.path, imageUrl, uploadId, name, revision])
 
   const open = (mode: 'editor' | 'default') => {
     setOpenError(''); setOpening(true)
@@ -109,7 +112,7 @@ function ArtifactContents({ agentId, reference, imageUrl, uploadId }: { agentId:
         <button type="button" disabled={opening} onClick={() => open('default')}>Open on computer</button>
       </>}
     </div>
-    {error && <p className="dy-artifact-preview__error" role="alert">{error}</p>}
+    {error && <p className="dy-artifact-preview__error" role="alert">{error} <button type="button" onClick={() => retry(i => i + 1)}>Retry preview</button></p>}
     {openError && <p className="dy-artifact-preview__error" role="alert">{openError}</p>}
     {!preview && !error && <p role="status">Loading preview…</p>}
     {preview && 'url' in preview && <MediaStage source={preview.url} name={name} kind={preview.type}/>}

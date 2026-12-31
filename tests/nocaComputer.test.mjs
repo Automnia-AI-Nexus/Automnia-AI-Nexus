@@ -627,3 +627,45 @@ test('recovered browser rejects a reused button when its label changes', async (
   await assert.rejects(pageAction(target, 'click', { index: 0 }), /Control changed/)
   assert.equal(clicks, 1)
 })
+
+test('NOCA speed survives controller upgrades and invalid preferences fall back to Standard', async t => {
+  const { saveNocaSpeed, readNocaSpeed } = await import('../server/services/agents/nocaSetup.ts')
+  const dir = await mkdtemp(path.join(tmpdir(), 'noca-speed-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const build = { supported: true, installDir: path.join(dir, 'v1') }
+  assert.equal(await readNocaSpeed(build), 'standard')
+  await saveNocaSpeed('fast', build)
+  assert.equal(await readNocaSpeed({ ...build, installDir: path.join(dir, 'v2') }), 'fast')
+  await saveNocaSpeed('standard', build)
+  assert.equal(await readNocaSpeed(build), 'standard')
+  await writeFile(path.join(dir, 'speed'), 'invalid')
+  assert.equal(await readNocaSpeed(build), 'standard')
+})
+
+test('Fast mode only repeats read-only window probes and respects cancellation', async () => {
+  const controller = new AbortController()
+  let calls = 0
+  const reply = await discover(async (route, body) => {
+    assert.equal(body, undefined)
+    return { data: { roots: ++calls === 1 ? [] : [{ kind: 'window', focused: true }] } }
+  }, '/accessibility/roots', 'windows', { wait_ms: 2000 }, controller.signal, true)
+  assert.equal(calls, 2)
+  assert.equal(reply.data.roots.length, 1)
+  controller.abort()
+  await assert.rejects(discover(() => assert.fail(), '/', 'windows', { wait_ms: 1000 }, controller.signal, true), /abort/i)
+})
+
+test('NOCA fragment links skip full navigation waits only for the same document', async () => {
+  const { pageAction } = await import('../plugins/automnia-noca/top-page.mjs')
+  for (const [href, expected] of [['https://example.org/start#a', true], ['https://example.org/other#a', undefined]]) {
+    const control = { href }
+    const page = { url: () => 'https://example.org/start', evaluate: async () => [control] }
+    let dispatched = 0
+    const target = { url: page.url(), page, controls: [control], handles: [{ click: opts => {
+      dispatched++
+      assert.equal(opts.noWaitAfter, expected)
+    } }] }
+    await pageAction(target, 'click', { index: 0 })
+    assert.equal(dispatched, 1)
+  }
+})

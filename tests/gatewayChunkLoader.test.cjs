@@ -105,3 +105,22 @@ test('bundled Codex setup can import the host SDK across its nested package boun
     assert.equal((await import(new URL('./extensions/codex/dist/' + entry, url))).value, 42)
   }
 })
+
+test('Linux chunk indexing runs only for the managed main thread and honors opt-out', t => {
+  const { dir } = setup(t)
+  const source = fs.readFileSync(require.resolve('../scripts/lib/automnia-gateway-node-preload.cjs'), 'utf8')
+  for (const [mode, main, optOut, expected] of [
+    ['defer', true, undefined, 1], ['defer', false, undefined, 0],
+    ['defer', true, '0', 0], [undefined, true, undefined, 0],
+  ]) {
+    let calls = 0
+    const localRequire = name => {
+      if (name === 'node:module') return { registerHooks() { calls++ } }
+      if (name === 'node:worker_threads') return { isMainThread: main }
+      return require(name)
+    }
+    const env = { AUTOMNIA_MANAGED_GATEWAY_STARTUP: mode, AUTOMNIA_GATEWAY_CHUNK_LOADER: optOut }
+    new Function('module', 'process', '__dirname', 'require', source)({}, { platform: 'linux', env }, dir, localRequire)
+    assert.equal(calls, expected)
+  }
+})

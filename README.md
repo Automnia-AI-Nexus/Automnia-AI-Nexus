@@ -191,6 +191,8 @@ flowchart TD
 <details>
 <summary><strong>Release validation</strong></summary>
 
+Tagged customer releases ordinarily require Windows Authenticode and macOS Developer ID plus Apple notarization credentials. The historical exceptions for v1.0.28, v1.0.29, v1.0.30, v1.0.31 and v1.0.32 each require a matching version flag, such as `AUTOMNIA_ALLOW_UNSIGNED_V1_0_32`. Even under those exceptions, updater manifests remain signed.
+
 Run `npm run release:validate` to check a packaged release candidate, including its `distribution-signing.json` evidence when platform signing is required. When checksum-evidence signing is enabled, `npm run release:sign` can use `AUTOMNIA_RELEASE_SIGNING_PRIVATE_KEY_FILE` for the signing key. Public release signing rules and the version-specific unsigned exceptions are documented in [Release Governance](docs/RELEASE_GOVERNANCE.md).
 
 </details>

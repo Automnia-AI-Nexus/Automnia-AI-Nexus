@@ -8,7 +8,7 @@ import { explainModelFallback } from '../services/providers/modelCenterService'
 import { terminalAllowed } from '../../plugins/automnia-noca/policy.mjs'
 import { names as automationNames, agentAutomation, automationSettings, automationBlocker, setAgentAutomation, ensureAutomationRuntime, agentBrowserProfile } from '../services/agents/agentAutomation'
 import type { AgentConfigRoutesContext } from '../controlPlane'
-import { nocaSetup } from '../services/agents/nocaSetup'
+import { nocaSetup, readNocaSpeed, saveNocaSpeed } from '../services/agents/nocaSetup'
 
 /**
  * Registers agent configuration and model routes. Domain behavior is supplied
@@ -66,10 +66,20 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
     }).map(agent => agent.id)
   }
   app.get('/api/settings/noca', async (_req, res) => {
-    const [status, agentIds] = await Promise.all([nocaSetup('status'), desktopGrants()])
-    return apiSuccess(res, { ...status, grants: agentIds.length, agentIds })
+    const [status, agentIds, speed] = await Promise.all([nocaSetup('status'), desktopGrants(), readNocaSpeed()])
+    return apiSuccess(res, { ...status, speed, grants: agentIds.length, agentIds })
   })
   app.post('/api/settings/noca', async (req, res) => {
+    if (req.body?.action === 'speed') {
+      const speed = z.enum(['standard', 'fast']).safeParse(req.body.speed)
+      if (!speed.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Standard or Fast.')
+      try {
+        await saveNocaSpeed(speed.data)
+        return apiSuccess(res, { speed: speed.data })
+      } catch {
+        return apiFailure(res, 503, 'plugin_capability_unavailable', 'Could not save NOCA speed. Check folder permissions and retry.')
+      }
+    }
     const action = z.enum(['install', 'test', 'uninstall']).safeParse(req.body?.action)
     if (!action.success) return apiFailure(res, 400, 'invalid_payload', 'Choose Install, Test or Uninstall.')
     const grants = (await desktopGrants()).length
@@ -467,13 +477,14 @@ export function registerAgentConfigRoutes(app: Express, options: AgentConfigRout
       if (desired.noca_terminal && !previous.noca_terminal && !terminalAllowed(tools, config.tools)) {
         return apiFailure(res, 409, 'shared_tool_policy_conflict', 'NVIDIA Terminal requires unrestricted Gateway exec. Restricted agents use the approval-aware shell.')
       }
+      let controllerStatus: Awaited<ReturnType<typeof nocaSetup>> | undefined
       const effective = agentAutomation(tools)
       for (const name of automationNames) {
         if (!desired[name] || previous[name]) continue
         const blocker = automationBlocker(config, name)
         if (blocker || !effective[name]) return apiFailure(res, 409, 'shared_tool_policy_conflict', blocker || `An agent tool group denies ${name}.`)
         if (name.startsWith('noca_')) {
-          const status = await nocaSetup('status')
+          const status = controllerStatus ??= await nocaSetup('status')
           const ready = name === 'noca_computer' ? status.installed && !status.issue
             : name === 'noca_browser' ? 'browserInstalled' in status && status.browserInstalled : 'terminalInstalled' in status && status.terminalInstalled
           if (!ready || ('operation' in status && status.operation === 'uninstall')) {

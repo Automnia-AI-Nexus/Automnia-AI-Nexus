@@ -15,9 +15,12 @@ export function LoginModal() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<'password' | 'google' | null>(null)
   const attempt = useRef(0)
+  const inFlight = useRef(false)
+  const [capsLock, setCapsLock] = useState(false)
 
   function switchMode() {
-    if (busy) return
+    if (inFlight.current) return
+    setCapsLock(false)
     setSetup(!setup)
     setError('')
     setVisible(false)
@@ -27,13 +30,18 @@ export function LoginModal() {
   }
 
   async function authenticate(method: 'password' | 'google') {
-    if (busy) return
+    if (inFlight.current) return
     setError('')
+    if (method === 'password' && password.length > 128) return setError('Passwords can contain up to 128 characters.')
     if (method === 'password' && setup) {
+      if (password.length < 12) return setError('Use at least 12 characters for your password.')
+      if (licenseKey.trim().length > 256) return setError('Paste only the license key from your order email.')
       if (!licenseKey.trim()) return setError('Enter the license key from your Automnia email.')
       if (password !== confirm) return setError('The passwords do not match.')
     }
     const current = ++attempt.current
+    inFlight.current = true
+    setVisible(false)
     setBusy(method)
     try {
       if (method === 'google') await loginWithGoogle()
@@ -42,12 +50,13 @@ export function LoginModal() {
     } catch (err) {
       if (attempt.current === current) setError(err instanceof Error ? err.message : 'Sign-in failed. Please try again.')
     } finally {
-      if (attempt.current === current) setBusy(null)
+      if (attempt.current === current) { inFlight.current = false; setBusy(null) }
     }
   }
 
   function cancel() {
     attempt.current++
+    inFlight.current = false
     cancelGoogleLogin()
     setBusy(null)
     setError('')
@@ -65,7 +74,7 @@ export function LoginModal() {
           </>
         ) : (
           <>
-            <p>{busy === 'google' ? 'Finish signing in with your purchase email in the browser.'
+            <p role="status">{busy === 'google' ? 'Finish signing in with your purchase email in the browser.'
               : setup ? 'Use the key from your order email or sign in with the matching Google account.' : 'Use the email you used at checkout.'}</p>
             <button type="button" disabled={!!busy} onClick={() => void authenticate('google')}>
               <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
@@ -78,27 +87,28 @@ export function LoginModal() {
             </button>
             {busy === 'google' && <button className="text-action" type="button" onClick={cancel}>Cancel and use password</button>}
             <div className="account-divider">or</div>
-            <form onSubmit={event => { event.preventDefault(); void authenticate('password') }}>
+            <form onChange={() => setError('')} onSubmit={event => { event.preventDefault(); void authenticate('password') }}>
               <fieldset disabled={!!busy}>
                 <label htmlFor="account-email">Account email</label>
-                <input id="account-email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                <input id="account-email" type="email" name="email" maxLength={320} autoComplete="username" autoCapitalize="none" spellCheck={false}
                   value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required />
                 {setup && <>
                   <label htmlFor="subscription-key">Automnia license key</label>
-                  <input id="subscription-key" type="password" autoComplete="off" value={licenseKey}
+                  <input id="subscription-key" name="license" type="password" autoComplete="off" value={licenseKey}
                     onChange={e => setLicenseKey(e.target.value)} placeholder="Paste your key" required />
                 </>}
                 <label htmlFor="account-password">{setup ? 'Create password' : 'Password'}</label>
                 <div className="password-field">
-                  <input id="account-password" type={visible ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'}
+                  <input id="account-password" name="password" onKeyUp={event => setCapsLock(event.getModifierState('CapsLock'))} onBlur={() => setCapsLock(false)} type={visible ? 'text' : 'password'} autoComplete={setup ? 'new-password' : 'current-password'}
                     value={password} onChange={e => setPassword(e.target.value)} minLength={setup ? 12 : undefined}
-                    placeholder={setup ? 'At least 12 characters' : 'Enter password'} required />
+                    placeholder={setup ? '12 to 128 characters' : 'Enter password'} required />
                   <button type="button" className="text-action" onClick={() => setVisible(!visible)}
                     aria-label={visible ? 'Hide password' : 'Show password'}>{visible ? 'Hide' : 'Show'}</button>
                 </div>
+                {capsLock && <small role="status">Caps Lock is on.</small>}
                 {setup && <>
                   <label htmlFor="confirm-password">Confirm password</label>
-                  <input id="confirm-password" type="password" autoComplete="new-password" value={confirm}
+                  <input id="confirm-password" name="confirmation" type={visible ? 'text' : 'password'} autoComplete="new-password" value={confirm}
                     onChange={e => setConfirm(e.target.value)} minLength={12} placeholder="Repeat your password" required />
                 </>}
                 {error && <div role="alert">{error}</div>}

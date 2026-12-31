@@ -178,7 +178,7 @@ const SETTINGS_SECTIONS: Array<{
   { id: 'workspace', label: 'Workspace', description: 'Layout and notifications', keywords: 'agents registry cards grid list sort filter console width drafts layout' },
   { id: 'cursorAgent', label: 'Cursor Agent', description: 'Desktop quick access', keywords: 'mouse pointer cursor quick agent context clipboard image screenshot click hold long press system wide desktop overlay' },
   { id: 'voice', label: 'Voice', description: 'Microphone and dictation', keywords: 'speech microphone local cloud online silence pause noise echo gain recording' },
-  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'computer use desktop NVIDIA NOCA install uninstall download agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
+  { id: 'agents', label: 'Agent Behavior', description: 'Timing, reasoning and teamwork', keywords: 'computer use desktop NVIDIA NOCA speed standard fast install uninstall download agent runtime heartbeat timeout thinking fast parallel concurrency simultaneous chat commands sequential recovery continuous openclaw browser headless search fetch web tools context subagents memory compaction skills delegation alert notifications attachments directory image summary pruning index' },
   { id: 'jobs', label: 'Automated jobs', description: 'Scheduled runs', keywords: 'memory dreaming promotion account automated jobs cron scheduled schedule scheduler openclaw active running next run' },
   { id: 'telegram', label: 'Channels & Telegram', description: 'Connections and delivery', keywords: 'elevate elevated shell bash owner trusted slash sender queue reply reset conversation telegram discord slack whatsapp signal sms imessage channels bot commands agents pairing dm group topics streaming reactions polls media history actions settings delivery reliability' },
   { id: 'updates', label: 'Updates', description: 'Version and downloads', keywords: 'update upgrade version release download installer restart automatic security' },
@@ -351,7 +351,7 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
 
   const [rememberedSection, setActiveSection] = useRememberedState<SettingsSectionId>('settings-section', focusSection)
   const activeSection = SETTINGS_SECTIONS.some(item => item.id === rememberedSection) ? rememberedSection : 'account'
-  const [searchQuery, setSearchQuery] = useRememberedState('settings-search', '')
+  const [searchQuery, setSearchQuery] = useState('')
   const [uiSettings, setUiSettings] = useState<AutomniaUiSettings>(() => readUiSettings())
   const [speechSettings, setSpeechSettings] = useState<SpeechSettings>(() => readSpeechSettings())
   const [cursorAgentSettings, setCursorAgentSettings] = useState<CursorAgentSettings>(() => readCursorAgentSettings())
@@ -601,8 +601,8 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   }
 
   useEffect(() => {
-    if (activeSection === 'telegram' && !telegramLoaded && !telegramLoading) void loadTelegramFromGateway()
-  }, [activeSection, telegramLoaded, telegramLoading, loadTelegramFromGateway])
+    if ((activeSection === 'telegram' || normalizedSearch.includes('telegram')) && !telegramLoaded && !telegramLoading) void loadTelegramFromGateway()
+  }, [activeSection, normalizedSearch, telegramLoaded, telegramLoading, loadTelegramFromGateway])
 
   const applyRuntimeToTargets = async (values = activeRuntimeDraft, reset = false) => {
     if (runtimeSaveBusy) return
@@ -1121,11 +1121,11 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
   const renderTelegram = () => (
     <div className="dui-settings-section" id="settings-section-telegram">
       <SectionHeader section="telegram" />
-      <PreferencePages label="Telegram" disabled={telegramLoading || telegramSaving} searching={!!normalizedSearch} actions={
+      <PreferencePages label="Telegram" disabled={!telegramLoaded || telegramLoading || telegramSaving || !!telegramLoadError} searching={!!normalizedSearch} actions={
         <div className="dui-settings-actions">
           <button type="button" onClick={() => void loadTelegramFromGateway()} disabled={telegramLoading || telegramSaving}>{telegramLoading ? 'Refreshing…' : 'Refresh settings'}</button>
-          <button type="button" onClick={() => { const next = normalizeTelegramSettings(DEFAULT_TELEGRAM_SETTINGS); setTelegramSettings(next); saveTelegramSettings(next); void applyTelegramSettings(next) }} disabled={telegramLoading || telegramSaving}>{telegramSaving ? 'Applying…' : 'Restore safe defaults'}</button>
-          <button type="button" className="is-primary" onClick={() => void applyTelegramSettings()} disabled={telegramLoading || telegramSaving}>{telegramSaving ? 'Saving and applying…' : 'Save Telegram settings'}</button>
+          <button type="button" onClick={() => { const next = normalizeTelegramSettings(DEFAULT_TELEGRAM_SETTINGS); void applyTelegramSettings(next) }} disabled={!telegramLoaded || !!telegramLoadError || telegramLoading || telegramSaving}>{telegramSaving ? 'Applying…' : 'Restore safe defaults'}</button>
+          <button type="button" className="is-primary" onClick={() => void applyTelegramSettings()} disabled={!telegramLoaded || !!telegramLoadError || telegramLoading || telegramSaving}>{telegramSaving ? 'Saving and applying…' : 'Save Telegram settings'}</button>
         </div>
       }>
         <PreferencePage group="Connections" label="Reliability" independent>
@@ -1862,7 +1862,13 @@ export function SettingsPanel({ focusSection = 'account', focusRequest = 0 }: { 
           {normalizedSearch && <option value="" disabled>Search results</option>}
           {SETTINGS_SECTIONS.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}
         </select>
-        <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
+        <label className="dui-settings-search"><MagnifyingGlassIcon aria-hidden="true" /><input ref={settingsSearchRef} type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={event => {
+          if (event.key === 'Escape' && searchQuery) {
+            event.preventDefault()
+            event.stopPropagation()
+            setSearchQuery('')
+          }
+        }} placeholder="Search settings…" aria-label="Search settings" />{searchQuery && <button type="button" onClick={() => { setSearchQuery(''); settingsSearchRef.current?.focus() }} aria-label="Clear settings search"><XIcon size={14} weight="bold" aria-hidden="true" /></button>}</label>
       </header>
 
       {notice.text && <div className="dui-settings-status" data-notice-phase={noticePhase} data-tone={notice.tone} role="status" aria-live="polite"><i aria-hidden="true" /><span>{notice.text}</span></div>}

@@ -9,7 +9,10 @@ export function displayArtifactPath(path: string): string {
 export function artifactReference(raw: string): ArtifactReference | null {
   let value = raw.trim().replace(/^<([^<>]+)>$/, '$1')
   if (!value || value.length > 4096 || /[\0\r\n]/.test(value)) return null
+  // A local HTML link may include a section or cache-busting query.
+  // The file resolver needs only the path. Keep other URL schemes rejected.
   value = displayArtifactPath(value)
+  if (!/#L\d+(?:-L\d+)?$/i.test(value)) value = value.replace(/(\.html?)[?#].*$/i, '$1')
   let line: number | undefined
   let column: number | undefined
   const suffix = value.match(/(?:#L(\d+)(?:-L\d+)?|:(\d+)(?::(\d+))?)$/i)

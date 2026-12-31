@@ -241,7 +241,7 @@ function focusedFirst(roots) {
   return roots.slice().sort((a, b) => Number(!!b.focused) - Number(!!a.focused))
 }
 
-export async function discover(call, route, kind, filter, signal) {
+export async function discover(call, route, kind, filter, signal, fast = false) {
   const end = Date.now() + filter.wait_ms
   for (;;) {
     signal.throwIfAborted()
@@ -249,15 +249,15 @@ export async function discover(call, route, kind, filter, signal) {
     const roots = reply.data.roots.filter(r => (kind !== 'windows' || windowKinds.has(r.kind)) && (!filter.focused || r.focused))
     if (roots.length || Date.now() >= end) return { ...reply, data: { ...reply.data, roots,
       ...(filter.wait_ms && !roots.length ? { timed_out: true } : {}) } }
-    await delay(Math.min(200, Math.max(0, end - Date.now())), undefined, { signal })
+    await delay(Math.min(fast ? 80 : 200, Math.max(0, end - Date.now())), undefined, { signal })
   }
 }
 
-async function observeFocus(call, signal) {
+async function observeFocus(call, signal, wait = 180) {
   // Window activation is asynchronous. An observation is safe to repeat, a
   // keyboard action is not. A failed probe must not mark the input as failed.
   try {
-    await delay(180, undefined, { signal })
+    await delay(wait, undefined, { signal })
     const { data } = await call('/accessibility/roots?include_transient=true&limit=40', undefined, signal, 2500)
     return data.roots.filter(root => root.focused && windowKinds.has(root.kind)).slice(0, 4)
   } catch {
@@ -266,7 +266,7 @@ async function observeFocus(call, signal) {
   }
 }
 
-export async function toolResult(call, operation, response, signal, request) {
+export async function toolResult(call, operation, response, signal, request, fast = false) {
   const { data, warnings } = response
   const state = data.state
   let result = data
@@ -303,7 +303,7 @@ export async function toolResult(call, operation, response, signal, request) {
       results: (data.results || []).map(r => ({ action: r.action, dispatched: r.dispatched, execution: r.execution?.status, cleanup: r.cleanup?.status, error: r.error })),
     }
     if (!failed && request?.actions?.some(a => ['hotkey', 'key_press'].includes(a.action))) {
-      result.focused_after_input = await observeFocus(call, signal)
+      result.focused_after_input = await observeFocus(call, signal, fast ? 80 : 180)
       if (!result.focused_after_input.length) result.focused_after_input = await observeFocus(call, signal)
       result.next = 'Check focused_after_input for a new window or dialog. Verify it via a fresh screenshot of its visual root or snapshot of its semantic root before acting. If focus is unclear, check roots again.'
     }

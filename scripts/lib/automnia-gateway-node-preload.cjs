@@ -89,10 +89,10 @@ function installGatewayChunkLoader(directory, modules = require('node:module')) 
 
 module.exports = { installGatewayChunkLoader }
 
-// On macOS limit the directory scan to the main isolate. Many short-lived
+// On macOS and Linux limit the directory scan to the main isolate. Many short-lived
 // workers load only a handful of modules and don't amortize a full index.
 if (process.env.AUTOMNIA_MANAGED_GATEWAY_STARTUP === 'defer' &&
-    (process.platform === 'win32' || (process.platform === 'darwin' && require('node:worker_threads').isMainThread))) {
+    (process.platform === 'win32' || (['darwin', 'linux'].includes(process.platform) && require('node:worker_threads').isMainThread))) {
   if (process.env.AUTOMNIA_GATEWAY_CHUNK_LOADER !== '0') {
     try {
       installGatewayChunkLoader(__dirname)

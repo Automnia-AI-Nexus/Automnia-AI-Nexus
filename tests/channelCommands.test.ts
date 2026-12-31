@@ -36,6 +36,8 @@ test('new channel controls round-trip through the bundled OpenClaw schema and se
     'agents.defaults.compaction.idle': true, 'agents.defaults.compaction.memoryFlush.forceFlushTranscriptBytes': 1500000,
     'cron.labelResults': true, 'cron.failureAlert.after': 3, 'cron.failureAlert.cooldownMs': 60000,
     'cron.failureAlert.includeSkipped': false,
+    'messages.queue.debounceMsByChannel.telegram': 250, 'agents.defaults.blockStreamingCoalesce.idleMs': 450,
+    'memory.search.experimental.sessionMemory': true, 'agents.defaults.blockStreamingCoalesce.minChars': 180,
     'messages.queue.mode': 'collect', 'messages.queue.cap': 14, 'messages.queue.drop': 'summarize',
     'messages.inbound.debounceMs': 0, 'messages.statusReactions.enabled': true, 'messages.groupChat.historyLimit': 30,
     'messages.responseUsage': 'tokens', 'messages.groupChat.unmentionedInbound': 'room_event',

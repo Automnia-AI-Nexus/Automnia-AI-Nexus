@@ -34,7 +34,7 @@ function inline(text: string, depth = 0): ReactNode {
       const href = safeMarkdownUrl(target)
       const playable = ['audio', 'video'].includes(mediaKind(target))
       if (match[3] && !playable && href?.startsWith('https:')) parts.push(<InlineArtifactImage key={`${match.index}:${href}`} path={href} alt={label} />)
-      else if (match[3] && !playable && !href && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={label} />)
+      else if (match[3] && !playable && !href && isImagePath(target) && artifactReference(target)) parts.push(<InlineArtifactImage key={`${match.index}:${target}`} path={target} alt={label} />)
       else if (href) {
         const isImage = /^https:/i.test(href) && mediaKind(href) === 'image'
         parts.push(<span key={match.index}><a href={href} target="_blank" rel="noopener noreferrer" className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2">{label}</a>
@@ -66,7 +66,7 @@ function inline(text: string, depth = 0): ReactNode {
       }
     } else if (match[7] || match[10]) {
       const path = match[7] || match[10]
-      if (match[7] || mediaKind(path)) parts.push(<span key={match.index}><ArtifactLink path={path}>{displayArtifactPath(path)}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage linked key={path} path={path} alt={path} />}</span>)
+      if (match[7] || mediaKind(path) || /\.(?:html?|pdf|docx?|pptx?|xlsx?|csv|tsv|txt|md|rtf|od[stp])$/i.test(path)) parts.push(<span key={match.index}><ArtifactLink path={path}>{displayArtifactPath(path)}</ArtifactLink>{isImagePath(path) && <InlineArtifactImage linked key={path} path={path} alt={path} />}</span>)
       else parts.push(path)
     }
     else if (match[8]) parts.push(<del key={match.index}>{inline(match[8], depth + 1)}</del>)

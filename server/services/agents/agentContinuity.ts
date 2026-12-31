@@ -143,20 +143,24 @@ function selectNotes(text: string, limit: number, query: string, durable: boolea
 export async function readAgentMemory(root: string, redact: (text: string) => string, query = '', compact = false) {
   const journal = path.join(root, 'memory')
   const result: Record<string, string> = {}
-  const durable = await excerpt(root, 'MEMORY.md', compact ? 720 : 1050, true, redact, query)
-  if (durable) result['MEMORY.md'] = durable
-  // Continuations already have the current conversation. Do not replay
-  // unrelated activity or load the full role and tools on each message.
-  if (compact) return result
   const terms = queryTerms(query)
-  const notes = (await fs.lstat(journal).catch(() => null))?.isDirectory()
-    ? (await fs.readdir(journal).catch(() => [] as string[]))
-      .filter(file => /^\d{4}-\d{2}-\d{2}\.md$/.test(file)).sort().slice(terms.length ? -14 : -2)
-    : []
-  const recent = await Promise.all(notes.map(async file => {
-    const name = 'memory/' + file
-    return [name, await excerpt(root, name, 500, true, redact, query)] as const
-  }))
+  async function readJournal() {
+    if (compact) return []
+    const notes = (await fs.lstat(journal).catch(() => null))?.isDirectory()
+      ? (await fs.readdir(journal).catch(() => [] as string[]))
+        .filter(file => /^\d{4}-\d{2}-\d{2}\.md$/.test(file)).sort().slice(terms.length ? -14 : -2)
+      : []
+    return Promise.all(notes.map(async file => {
+      const name = 'memory/' + file
+      return [name, await excerpt(root, name, 500, true, redact, query)] as const
+    }))
+  }
+  const [durable, recent] = await Promise.all([
+    excerpt(root, 'MEMORY.md', compact ? 720 : 1050, true, redact, query),
+    readJournal(),
+  ])
+  if (durable) result['MEMORY.md'] = durable
+  if (compact) return result
   // Always keep the latest day. Use the other slot for the strongest
   // relevant older day, preferring the more recent one on equal scores.
   let score = terms.length ? 1 : 0
