@@ -256,6 +256,7 @@ async function readRequestBody(request) {
 }
 
 function startStaticServer() {
+  let retiredPanelRequests = 0
   let gatewayFixtureJobs = uiSmokeRuntimeStatus().shifts.active
   const gatewayFixtureEdits = []
   const gatewayHistory = Array.from({ length: 150 }, (_, index) => ({
@@ -289,6 +290,9 @@ function startStaticServer() {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (requestPath === '/api/ui-smoke/retired-panels') return sendJson(response, 200, { count: retiredPanelRequests })
+      if (request.method === 'GET' && (requestPath.startsWith('/api/missions/') || requestPath === '/api/workboard/tasks'
+        || /\/(MissionDeploymentPanel|MissionReportPanel|WorkboardPanel)-/.test(requestPath))) retiredPanelRequests++
       if (process.env.AUTOMNIA_UI_PACKAGE_FIXTURE === '1' && requestPath.startsWith('/api/party/resources/')) {
         const documents = { 'SOUL.md': 'Check assumptions.', 'AGENTS.md': 'Review the launch plan.' }
         const file = requestPath.split('/')[5]
@@ -307,13 +311,6 @@ function startStaticServer() {
           agentTurnStreamStats.scheduled = JSON.parse(await readRequestBody(request)).party
           return sendJson(response, 409, { error: 'Fixture captured schedule' })
         }
-      }
-      if (requestPath === '/api/workboard/tasks' && request.method === 'GET') {
-        const fixtureTask = { description: '', status: 'open', missionId: null, assignedAgentId: 'fixture-agent', leaseOwnerAgentId: null, leaseExpiresAt: null, lastHeartbeatAt: null, claimedFiles: [], comments: [], createdAt: '', updatedAt: '' }
-        const tasks = [{ ...fixtureTask, id: 'ui-smoke-task', title: 'Review accessibility', dependsOn: [] }, { ...fixtureTask, id: 'ui-smoke-dependent', title: 'Ship improvements', dependsOn: ['ui-smoke-task'] }]
-        if (process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1') tasks.push(...Array.from({ length: 120 }, (_, index) => ({ ...fixtureTask, id: `ui-many-${index}`, title: `Fixture task ${String(index).padStart(3, '0')}`, dependsOn: [] })))
-        sendJson(response, 200, { tasks })
-        return
       }
       if (process.env.AUTOMNIA_UI_ACTIVITY_FIXTURE === '1' && requestPath === '/api/ui-smoke/activity-progress') {
         if (!activityFixtureStream || activityFixtureStream.destroyed || activityFixtureStream.writableEnded) {
@@ -443,10 +440,6 @@ function startStaticServer() {
           activatedAt: new Date().toISOString(),
           verifiedAt: new Date().toISOString(),
         })
-        return
-      }
-      if (requestPath === '/api/missions/projection') {
-        sendJson(response, 200, { missions: [], reports: [], feed: [] })
         return
       }
       if (requestPath === '/api/party/overview') {
@@ -1931,9 +1924,7 @@ async function inspectWorkspaceNavigation(window) {
     "    const performancePanel = document.getElementById('monitor-panel-performance')",
     "    const performanceOpenAgentsButton = Array.from(performancePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'Open Agents')",
     "    const reportsButton = Array.from(performancePanel?.querySelectorAll('button') || []).find((button) => button.textContent.trim() === 'View mission reports')",
-    "    reportsButton?.click()",
-    "    const report = await waitFor(() => performancePanel?.querySelector('[data-dui-panel=\"mission-report\"]'), 2000)",
-    "    if (performanceTab) { performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton); performanceTab.reportBrowserAvailable = Boolean(report?.querySelector('button[aria-haspopup=\"dialog\"]') && report.textContent.includes('No completed missions yet.')) }",
+    "    if (performanceTab) { performanceTab.emptyStateOpenAgentsPresent = Boolean(performanceOpenAgentsButton); performanceTab.reportsRemoved = !reportsButton && !performancePanel?.querySelector('.dui-mission-report') }",
     "    performanceOpenAgentsButton?.click()",
     "    const agentsNavigationOk = Boolean(await waitFor(() => document.querySelector('#nexus-nav-agents')?.getAttribute('aria-current') === 'page', 3000))",
     "    if (performanceTab) performanceTab.emptyStateOpenAgentsNavigates = agentsNavigationOk",
@@ -2562,6 +2553,8 @@ async function inspectVoiceSettingsPreview(window, viewport) {
 }
 
 async function inspectViewport(viewport) {
+  const panelRequests = async () => (await (await fetch(new URL('/api/ui-smoke/retired-panels', targetUrl))).json()).count
+  const priorPanelRequests = await panelRequests()
   const failures = []
   const consoleErrors = []
   if (process.env.AUTOMNIA_UI_APPROVAL_FIXTURE === '1') {
@@ -2704,9 +2697,9 @@ async function inspectViewport(viewport) {
     '(async () => {',
     '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
     "  document.querySelector('#nexus-nav-monitor')?.click(); let icons = []",
-    "  for (let i = 0; i < 80 && icons.length < 4; i++) { await pause(50); icons = Array.from(document.querySelectorAll('.dy-monitor-tab-list svg.dy-phosphor')) }",
+    "  for (let i = 0; i < 80 && icons.length < 3; i++) { await pause(50); icons = Array.from(document.querySelectorAll('.dy-monitor-tab-list svg.dy-phosphor')) }",
     "  const visible = icons.filter(icon => { const rect = icon.getBoundingClientRect(), path = icon.querySelector('path'); return rect.width > 0 && rect.height > 0 && path && getComputedStyle(path).fill !== 'none' && getComputedStyle(path).stroke === 'none' }).length",
-    '  return { ok: icons.length === 4 && visible === 4, total: icons.length, visible }',
+    '  return { ok: icons.length === 3 && visible === 3, total: icons.length, visible }',
     '})()',
   ].join('\n'))
   const settingsIcons = await window.webContents.executeJavaScript([
@@ -2727,82 +2720,14 @@ async function inspectViewport(viewport) {
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 200))
   fs.writeFileSync(path.join(outputDir, 'ui-settings-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
-  const missionLayout = await window.webContents.executeJavaScript([
-    '(async () => {',
-    "  window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'missions' }))",
-    '  const started = Date.now()',
-    "  while (!document.querySelector('[data-dui-panel=\"missions\"] .dui-mission-stage') && Date.now() - started < 5000) await new Promise(resolve => setTimeout(resolve, 100))",
-    "  const stage = document.querySelector('[data-dui-panel=\"missions\"] .dui-mission-stage')",
-    "  const objective = stage?.querySelector('textarea[aria-label=\"Mission objective\"]')",
-    "  const missionHeader = document.querySelector('.dui-missions-page-head')",
-    "  const missionHeaderActions = missionHeader?.querySelector('.dui-missions-page-actions')",
-    "  const missionHeaderControls = Array.from(missionHeaderActions?.children || [])",
-    '  const missionHeaderRect = missionHeader?.getBoundingClientRect()',
-    '  const missionHeaderActionsVisible = Boolean(missionHeaderRect && missionHeaderControls.length === 2 && missionHeaderControls.every((el) => { const rect = el.getBoundingClientRect(); return rect.width > 0 && rect.left >= -1 && rect.right <= window.innerWidth + 1 && rect.left >= missionHeaderRect.left - 1 && rect.right <= missionHeaderRect.right + 1 && el.scrollWidth <= el.clientWidth + 1 }))',
-    "  const missionTemplateTexts = Array.from(stage?.querySelectorAll('.dui-template-copy strong, .dui-template-copy small') || [])",
-    '  const missionTemplateTextFits = missionTemplateTexts.length >= 10 && missionTemplateTexts.every((el) => el.scrollWidth <= el.clientWidth + 1)',
-    "  const missionTile = stage?.querySelector('.dui-template-tile')",
-    '  const missionTileDurations = missionTile ? getComputedStyle(missionTile).transitionDuration.split(\',\').map(value => parseFloat(value) * (value.includes(\'ms\') ? 1 : 1000)) : []',
-    '  const missionReducedMotion = matchMedia(\'(prefers-reduced-motion: reduce)\').matches || document.documentElement.dataset.duiMotion === \'reduced\'',
-    '  const missionTileMotionOk = Boolean(missionTileDurations.length && (missionReducedMotion ? missionTileDurations.every(value => value <= 1.1) : missionTileDurations.some(value => value >= 120 && value <= 180)))',
-    "  const grids = Array.from(stage?.querySelectorAll('.dui-template-strip, .dui-segment-grid--organized, .dui-type-grid--organized') || [])",
-    "  const sections = Array.from(stage?.querySelectorAll('.dui-mission-main > .dui-card') || []).map(el => el.getBoundingClientRect())",
-    '  return { present: Boolean(stage && objective), headerActionsVisible: missionHeaderActionsVisible, templateTextFits: missionTemplateTextFits, tileTransitionMs: missionTileDurations, reducedMotion: missionReducedMotion, tileMotionOk: missionTileMotionOk, stageWidth: stage?.clientWidth || 0, stageOverflow: stage ? Math.max(0, stage.scrollWidth - stage.clientWidth) : -1, objectiveHeight: objective?.getBoundingClientRect().height || 0, mainStackSeparated: sections.length >= 3 && sections.every((rect, index) => !index || rect.top >= sections[index - 1].bottom - 1), grids: grids.map(grid => ({ width: grid.clientWidth, overflow: Math.max(0, grid.scrollWidth - grid.clientWidth), columns: getComputedStyle(grid).gridTemplateColumns })) }',
-    '})()',
+  const missionsRemoved = await window.webContents.executeJavaScript([
+    "(async () => {",
+    "    window.dispatchEvent(new CustomEvent('automnia:navigate', { detail: 'missions' }))",
+    "    await new Promise(resolve => setTimeout(resolve, 150))",
+    "    return !document.querySelector('#monitor-tab-missions, [data-dui-panel=\"missions\"], [data-dui-panel=\"mission-report\"]')",
+    "      && document.querySelector('#nexus-nav-settings')?.getAttribute('aria-current') === 'page'",
+    "  })()",
   ].join('\n'))
-  window.showInactive()
-  await new Promise((resolve) => setTimeout(resolve, 200))
-  fs.writeFileSync(path.join(outputDir, 'ui-missions-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
-  const workboardGraph = process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1' ? { ok: true, skipped: true } : await window.webContents.executeJavaScript([
-    '(async () => {',
-    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
-    "  const summary = Array.from(document.querySelectorAll('summary')).find(element => element.textContent.trim() === 'Dependency diagram')",
-    '  if (!summary) return { ok: false, reason: "missing diagram toggle" }',
-    '  summary.click()',
-    '  let nodes, edge',
-    "  for (let i = 0; i < 100; i++) { await pause(50); nodes = document.querySelectorAll('.react-flow__node'); edge = document.querySelector('.react-flow__edge'); if (nodes.length >= 2 && edge) break }",
-    '  if (!nodes || nodes.length < 2 || !edge) return { ok: false, reason: "diagram did not render nodes and edge" }',
-    "  const first = document.querySelector('[data-id=\"ui-smoke-task\"]'); const second = document.querySelector('[data-id=\"ui-smoke-dependent\"]')",
-    '  const ordered = Boolean(first && second && first.getBoundingClientRect().left < second.getBoundingClientRect().left)',
-    '  summary.click(); return { ok: ordered, ordered, nodes: nodes.length }',
-    '})()',
-  ].join('\n'))
-  const workboardVirtual = process.env.AUTOMNIA_UI_SMOKE_MANY_TASKS === '1' ? await window.webContents.executeJavaScript([
-    '(async () => {',
-    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
-    "  const summary = Array.from(document.querySelectorAll('summary')).find(element => element.textContent.trim() === 'Task overview'); if (!summary) return { ok: false, reason: 'missing overview' }; summary.click()",
-    '  let region, table',
-    "  for (let i = 0; i < 80 && !table; i++) { await pause(50); region = document.querySelector('[aria-label=\"Scrollable task overview\"]'); table = region?.querySelector('table') }",
-    "  if (!table) return { ok: false, reason: 'missing overview table' }",
-    "  const renderedBefore = table.querySelectorAll('tbody tr[data-index]').length; const total = Number(table.getAttribute('aria-rowcount'))",
-    "  region.scrollTop = region.scrollHeight; region.dispatchEvent(new Event('scroll')); await pause(300)",
-    "  const scrolledToEnd = table.textContent.includes('Fixture task 119')",
-    "  const filter = document.querySelector('[aria-label=\"Filter workboard overview\"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(filter, 'Fixture task 001'); filter.dispatchEvent(new Event('input', { bubbles: true })); await pause(100)",
-    "  const filtered = table.textContent.includes('Fixture task 001') && !table.textContent.includes('Fixture task 119') && region.scrollTop === 0",
-    "  const clear = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear filter'); clear?.click(); await pause(100)",
-    "  const all = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Show all rows'); all?.click(); await pause(100)",
-    "  const allVisible = table.querySelectorAll('tbody tr[data-index]').length === 122",
-    '  summary.click(); return { ok: total === 123 && renderedBefore < 122 && scrolledToEnd && filtered && allVisible, total, renderedBefore, scrolledToEnd, filtered, allVisible }',
-    '})()',
-  ].join('\n')) : { ok: true, skipped: true }
-  const workboardDrawer = viewport.label === 'mobile' ? await window.webContents.executeJavaScript([
-    '(async () => {',
-    '  const pause = ms => new Promise(resolve => setTimeout(resolve, ms))',
-    "  const trigger = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open task overview')",
-    '  if (!trigger) return { ok: false, reason: "missing drawer trigger" }',
-    '  trigger.click()',
-    '  let close',
-    "  for (let i = 0; i < 80 && !close; i++) { await pause(50); close = document.querySelector('button[aria-label=\"Close task overview\"]') }",
-    '  if (!close) return { ok: false, reason: "drawer did not open" }',
-    "  const table = document.querySelector('table'); const hasTask = Boolean(table && table.textContent.includes('Review accessibility'))",
-    "  const region = document.querySelector('[aria-label=\"Scrollable task overview\"]'); const input = document.querySelector('[aria-label=\"Filter workboard overview\"]')",
-    "  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'not-found'); input.dispatchEvent(new Event('input', { bubbles: true })); await pause(100)",
-    "  const empty = document.body.textContent.includes('No tasks match this filter.'); const clear = Array.from(document.querySelectorAll('button')).find(button => button.textContent.trim() === 'Clear filter'); clear?.click(); await pause(100)",
-    "  const filterWorks = Boolean(empty && clear && table.textContent.includes('Review accessibility')); const keyboardScrollable = region?.tabIndex === 0; const cell = table.querySelector('tbody td'); const wrapsLongValues = cell && getComputedStyle(cell).overflowWrap === 'break-word'",
-    '  close.click(); await pause(100)',
-    "  return { ok: hasTask && filterWorks && keyboardScrollable && wrapsLongValues && document.activeElement === trigger, hasTask, filterWorks, keyboardScrollable, wrapsLongValues, focusRestored: document.activeElement === trigger }",
-    '})()',
-  ].join('\n')) : { ok: true, skipped: true }
   await window.webContents.executeJavaScript("document.querySelector('#nexus-nav-chat')?.click()")
   await new Promise((resolve) => setTimeout(resolve, 400))
   fs.writeFileSync(path.join(outputDir, 'ui-agents-' + viewport.label + '.png'), (await window.webContents.capturePage()).toPNG())
@@ -3065,8 +2990,8 @@ async function inspectViewport(viewport) {
     ? monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-gateway')
     : null
   const monitorTabsOk = Array.isArray(monitorNavItem?.monitorTabs)
-    && monitorNavItem.monitorTabs.length === 4
-    && monitorNavItem.monitorTabs.map(tab => tab.id).join(',') === 'monitor-tab-gateway,monitor-tab-performance,monitor-tab-logs,monitor-tab-missions'
+    && monitorNavItem.monitorTabs.length === 3
+    && monitorNavItem.monitorTabs.map(tab => tab.id).join(',') === 'monitor-tab-gateway,monitor-tab-performance,monitor-tab-logs'
     && workspaceNavigation.some(item => item.id === 'nexus-nav-calendar')
     && monitorNavItem.monitorTabs.every((innerTab) => (
       innerTab.selected
@@ -3079,7 +3004,7 @@ async function inspectViewport(viewport) {
     ))
   const monitorEmptyStateNavigationOk = monitorNavItem?.monitorTabs?.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsNavigates === true
     && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.emptyStateOpenAgentsPresent === true
-    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.reportBrowserAvailable === true
+    && monitorNavItem.monitorTabs.find((innerTab) => innerTab.id === 'monitor-tab-performance')?.reportsRemoved === true
   const gatewayRestartButtonOk = Boolean(gatewayMonitorTab?.gatewayRestartButtonPresent)
     && gatewayMonitorTab.gatewayRestartButtonDisabled === false
     && /Restart the Automnia Gateway/.test(gatewayMonitorTab.gatewayRestartButtonTitle)
@@ -3102,9 +3027,8 @@ async function inspectViewport(viewport) {
     && /openclaw plugins inspect sms --json/.test(gatewayMonitorTab.doctorFindingText)
     && /openclaw doctor --fix/i.test(gatewayMonitorTab.doctorFindingText)
   if (!attachmentPicker.ok) failures.push('Attachment picker: ' + attachmentPicker.reason)
-  if (!workboardDrawer.ok) failures.push('Workboard drawer: ' + (workboardDrawer.reason || 'task content or focus restoration failed'))
-  if (!workboardGraph.ok) failures.push('Workboard graph: ' + (workboardGraph.reason || 'dependency order is incorrect'))
-  if (!workboardVirtual.ok) failures.push('Workboard virtual list: ' + (workboardVirtual.reason || 'scrolling, filtering, or show-all failed'))
+  const retiredPanelRequests = await panelRequests()
+  if (!missionsRemoved || retiredPanelRequests !== priorPanelRequests) failures.push('Retired Missions UI or data loaded')
   if (!settingsIcons.ok) failures.push('Settings icons: ' + (settingsIcons.reason || 'icons or category navigation failed'))
   if (!monitorIcons.ok) failures.push('Monitor icons: assets are missing or not rendered')
   if (!chatIcons.ok) failures.push('Agent Chat icons: assets are missing or not rendered')
@@ -3125,15 +3049,6 @@ async function inspectViewport(viewport) {
     && dom.workspaceNavItems.length >= 4
     && workspaceNavigationOk
     && agentLayoutOk
-    && missionLayout.present
-    && missionLayout.headerActionsVisible
-    && missionLayout.templateTextFits
-    && missionLayout.tileMotionOk
-    && missionLayout.stageOverflow <= 1
-    && missionLayout.objectiveHeight >= 48
-    && missionLayout.mainStackSeparated
-    && missionLayout.grids.length >= 3
-    && missionLayout.grids.every((grid) => grid.width > 0 && grid.overflow <= 1)
     && recruitMarkdown.present
     && recruitMarkdown.reviewRequiresExplicitRecruit
     && recruitMarkdown.editsPreserved
@@ -3240,9 +3155,6 @@ async function inspectViewport(viewport) {
     agentChatFullscreenPreview,
     agentChatFullscreenScreenshotPath,
     attachmentPicker,
-    workboardDrawer,
-    workboardGraph,
-    workboardVirtual,
     settingsIcons,
     monitorIcons,
     chatIcons,
@@ -3257,7 +3169,8 @@ async function inspectViewport(viewport) {
     monitorCleanSlate,
     monitorCleanSlateFailure,
     workspaceNavigation,
-    missionLayout,
+    missionsRemoved,
+    retiredPanelRequests: retiredPanelRequests - priorPanelRequests,
     settingsAccessibility,
   }
 }

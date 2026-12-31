@@ -12,7 +12,6 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { beginMigrationNotice } from './migrationNotice'
 import { Activity, lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNexusStore } from '../../store/nexusStore'
-import type { MonitorTab } from '../monitor/LiveOperationMonitor'
 import type { AppTab } from '../../store/nexusStore'
 import { resolveAgentEditorId, type AgentEditorTab } from '../../store/nexusUiState'
 import { listCronShifts, stopCronShift, useRuntimeSummaryStatus } from '../../hooks/useRuntimeStatus'
@@ -229,19 +228,15 @@ export function NexusShell() {
   })
   const workspaceScrollRoot = useRef<HTMLDivElement>(null)
   useWorkspaceScroll(tab, workspaceScrollRoot)
-  const [monitorTab, setMonitorTab] = useState<MonitorTab>('gateway')
   const setTab = useNexusStore((s) => s.setTab)
   const syncPartyOverview = useNexusStore((s) => s.syncPartyOverview)
-  const syncMissionProjection = useNexusStore((s) => s.syncMissionProjection)
   const agents = useNexusStore((s) => s.agents)
   const agentCount = useNexusStore((s) => s.agents.length)
   const activePartyIds = useNexusStore((s) => s.activePartyIds)
   const activePartyCount = useNexusStore((s) => s.activePartyIds.length)
   const busyAgentIds = useNexusStore((s) => s.busyAgentIds)
   const responseCount = useNexusStore((s) => s.agentResponses.length)
-  const activeMission = useNexusStore((s) => s.activeMission)
   const isEditorOpen = useNexusStore((s) => s.isEditorOpen)
-  const missionRunning = activeMission?.status === 'running'
 
   // Warm the settings chunk only after the first paint or when someone reaches
   // a settings trigger. A speculative import failure must never initiate the
@@ -344,7 +339,6 @@ export function NexusShell() {
   const primaryAgent = useMemo(() => {
     const agentsById = new Map(agents.map((agent) => [agent.id, agent]))
     const candidateIds = [
-      missionRunning ? activeMission?.selectedAgents[0] : undefined,
       activePartyIds.find((agentId) => agentsById.get(agentId)?.isDefault),
       agents.find((agent) => agent.isDefault)?.id,
       activePartyIds[0],
@@ -354,7 +348,7 @@ export function NexusShell() {
       .filter((agentId): agentId is string => Boolean(agentId))
       .map((agentId) => agentsById.get(agentId))
       .find((agent) => Boolean(agent))
-  }, [activeMission, activePartyIds, agents, missionRunning])
+  }, [activePartyIds, agents])
   // Startup and reconnect are transient. Keep the workspace header quiet
   // instead of adding a second status message beneath the header metrics.
   const workspaceState = gatewayReconnecting || gatewayStarting
@@ -503,12 +497,6 @@ export function NexusShell() {
         return
       }
       const target = event.detail
-      if (target === 'missions') {
-        closeHelp()
-        setMonitorTab('missions')
-        selectTab('monitor')
-        return
-      }
       if (target !== 'command-console' && target !== 'settings-account' && target !== 'settings-telegram' && target !== 'agents' && target !== 'plugins' && target !== 'plugins-codex' && target !== 'calendar' && target !== 'monitor') return
       if (target === 'settings-account') {
         useNexusStore.getState().closeEditor()
@@ -575,7 +563,6 @@ export function NexusShell() {
     }
   }
   useEffect(() => { void syncPartyOverview().catch(() => undefined) }, [syncPartyOverview])
-  useEffect(() => { void syncMissionProjection().catch(() => undefined) }, [syncMissionProjection])
   useEffect(() => { applyStoredUiSettings() }, [])
   useEffect(() => {
     const handleWorkspaceShortcut = (event: globalThis.KeyboardEvent) => {
@@ -845,16 +832,6 @@ export function NexusShell() {
                 value={responseCount}
                 showDot={false}
               />
-              {activeMission && (
-                <StatusChip
-                  className={`badge dy-status-chip ${missionRunning ? 'badge--warn' : 'badge--success'}`}
-                  data-tone={missionRunning ? 'warn' : 'success'}
-                  label="Mission"
-                  tone={missionRunning ? 'warning' : 'success'}
-                  value={activeMission.status}
-                  showDot={false}
-                />
-              )}
             </div>
             <div className="relative inline-flex" data-quick-links-root>
               <Button
@@ -964,7 +941,7 @@ export function NexusShell() {
 
           {tab === 'monitor' && (
             <Suspense key="monitor" fallback={<PanelLoader workspace="monitor" />}>
-              <LiveOperationMonitor tab={monitorTab} setTab={setMonitorTab} status={runtimeStatus} error={runtimeError} onRefresh={refreshRuntimeStatus} />
+              <LiveOperationMonitor status={runtimeStatus} error={runtimeError} onRefresh={refreshRuntimeStatus} />
             </Suspense>
           )}
 

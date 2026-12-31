@@ -74,7 +74,7 @@ The commands above use the signed-in workspace’s conversation directory and ru
 14. NOCA rejects disabled controls and unavailable options.
 15. Mira withholds incomplete or blocked results and allows another attempt.
 16. Mira rechecks source material after approval and handles activity reporting failures.
-17. Restore access to Missions through Monitor and mission reports through the performance panel.
+17. Keep Monitor limited to Gateway, Performance and Logs. Retire the Missions screen and its startup data request.
 18. Block workboard starts when prerequisites are missing.
 19. Reject stale prerequisite selections and direct dependency cycles.
 20. Prevent duplicate workboard submissions while a write is pending.
@@ -88,4 +88,4 @@ The commands above use the signed-in workspace’s conversation directory and ru
 25. Avoid leaving a stray thread after a failed team edit.
 26. Request cancellation from other agents even if one cancellation fails.
 
-The app groups recall candidates by agent, loads mission views on demand and skips building prerequisite choices for closed task editors. These changes reduce repeated work. No end-to-end speedup has been measured.
+The app groups recall candidates by agent and excludes the retired Missions and report views from the desktop build. These changes reduce repeated work. No end-to-end speedup has been measured.
