@@ -1,3 +1,4 @@
+import { readPluginOffers, type PluginOffer } from '../../../src/shared/pluginOffers'
 import { turnQuestion, questionResolution, type BarAnswer } from './turnQuestion'
 import { SessionCache } from '../agents/sessionCache'
 import { nearestThinkingLevel } from '../../../src/utils/modelThinking'
@@ -33,6 +34,7 @@ export type GatewayChatFastModePreference = 'auto' | 'on' | 'off'
 export type GatewayChatOpenClawFastMode = 'auto' | true
 
 export type GatewayChatTurnResult = {
+  pluginOffers?: PluginOffer[]
   stdout: string
   stderr: string
   code: number
@@ -2083,8 +2085,8 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
     prewarmTimer.unref?.()
   }
 
-  function gatewayChatHistoryReply(history: unknown, currentRunIds: string[] = []): GatewayHistoryReply {
-    if (!isLooseRecord(history) || !Array.isArray(history.messages)) return { text: '', messageId: '', placeholder: false }
+  function ownedHistory(history: unknown, currentRunIds: string[]): unknown[] {
+    if (!isLooseRecord(history) || !Array.isArray(history.messages)) return []
     let messages = history.messages
     if (currentRunIds.length) {
       // Prefer explicit run ownership. Older Gateway histories identify only
@@ -2102,6 +2104,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
         messages = messages.filter(message => !isLooseRecord(message) || !gatewayHistoryRunId(message) || currentRunIds.includes(gatewayHistoryRunId(message)))
       } else messages = messages.filter(message => isLooseRecord(message) && String(message.role).toLowerCase() === 'assistant' && currentRunIds.includes(gatewayHistoryRunId(message)))
     }
+    return messages
+  }
+
+  function gatewayChatHistoryReply(messages: unknown[]): GatewayHistoryReply {
     for (const message of [...messages].reverse()) {
       if (!isLooseRecord(message)) continue
       const role = typeof message.role === 'string' ? message.role.trim().toLowerCase() : ''
@@ -2627,7 +2633,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // partial terminal payloads, where it supplies the display-normalized
       // transcript entry and a possible chat.message.get expansion.
       const verifyFinalMessage = finalState === 'final' && (final.publicProgress.hasUpdates() || final.toolEventCount > 0 || final.possibleActionEventCount > 0)
-      const shouldReadHistory = !finalTextIsVisible || verifyFinalMessage
+      const shouldReadHistory = !finalTextIsVisible || verifyFinalMessage || /install(?:ation)? card/i.test(finalText)
       const history = shouldReadHistory
         ? await state.client.request('chat.history', {
             sessionKey,
@@ -2636,7 +2642,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
             maxChars: historyMaxChars,
           }, { timeoutMs: finalTextIsVisible ? 2_000 : 10_000 }).catch(() => null)
         : null
-      const historyReply = gatewayChatHistoryReply(history, finalTextIsVisible || modelNotice ? [runId, gatewayPayloadRunId(finalPayload)].filter(Boolean) : [])
+      const turnIds = [runId, gatewayPayloadRunId(finalPayload)].filter(Boolean)
+      const scopedMessages = ownedHistory(history, turnIds)
+      const pluginOffers = readPluginOffers(finalPayload.message, finalPayload, ...scopedMessages.filter(m => isLooseRecord(m) && m.role === 'assistant'))
+      const historyReply = gatewayChatHistoryReply(finalTextIsVisible || modelNotice ? scopedMessages : ownedHistory(history, []))
       const fullHistoryText = historyReply.placeholder || !historyReply.text
         ? await readGatewayChatMessageText({
             client: state.client,
@@ -2655,9 +2664,10 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       // A stored terminal assistant message is already separate from its tool
       // preambles. Preserve it even when a finding repeats an earlier update;
       // only the Gateway's cumulative fallback needs prefix cleanup.
-      const reply = historyText
+      const replyText = historyText
         ? options.redactSensitiveText(options.redactHiddenReasoningAndSecrets(historyText))
         : final.publicProgress.finalText(options.redactSensitiveText(options.sanitizeUserVisibleRuntimeText(finalReplyText || streamedReply || (finalState === 'error' ? errorMessage : ''))))
+      const reply = replyText || (pluginOffers.length ? 'Review the plugin request below.' : '')
       const observer = streamObserver(params.streamObserverId)
       if (reply && observer && !observer.closed) {
         observer.textStreamed = true
@@ -2679,6 +2689,7 @@ export function createGatewayChatService<RunRecord>(options: GatewayChatServiceO
       })
 
       return {
+        ...(ok && pluginOffers.length ? { pluginOffers } : {}),
         stdout: JSON.stringify({
           status: ok ? 'ok' : finalState === 'aborted' ? 'aborted' : 'error',
           text: reply,

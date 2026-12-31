@@ -1,4 +1,4 @@
-import { lazy, Suspense, memo, useDeferredValue, useMemo, useState } from 'react'
+import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { useNexusStore } from '../../store/nexusStore'
@@ -179,10 +179,7 @@ function AgentRow({ agent, rank }: { agent: AgentPerformance; rank: number }) {
   </details>
 }
 
-const MissionReports = lazy(() => import('./MissionReportPanel').then(module => ({ default: module.MissionReportPanel })))
-
 export function AgentPerformancePanel() {
-  const [showReports, setShowReports] = useState(false)
   const agents = useNexusStore(s => s.agents)
   const busy = useNexusStore(s => s.busyAgentIds)
   const party = useNexusStore(s => s.activePartyIds)
@@ -229,12 +226,6 @@ export function AgentPerformancePanel() {
         </select>
       </label>
     </header>
-    <div>
-      <Button variant="quiet" size="compact" aria-expanded={showReports} onClick={() => setShowReports(open => !open)}>
-        {showReports ? 'Hide mission reports' : 'View mission reports'}
-      </Button>
-      {showReports && <Suspense fallback={<p role="status">Loading mission reports…</p>}><MissionReports /></Suspense>}
-    </div>
     <div className="au-performance-filters">
       <label className="au-performance-search">
         <MagnifyingGlassIcon size={16} aria-hidden="true"/>

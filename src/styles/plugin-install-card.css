@@ -1,0 +1,73 @@
+@layer install-approval {
+  html body :is(.plugin-card, .plugin-consent) {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px !important;
+    margin-block: 10px !important;
+    width: min(100%, 480px);
+    min-width: 0;
+    border: 1px solid var(--border-default) !important;
+    background: var(--surface-2) !important;
+    color: var(--text-primary) !important;
+    border-radius: 16px !important;
+    padding: clamp(12px, 2vw, 18px) !important;
+    overflow-wrap: anywhere;
+    font: inherit;
+    text-align: start;
+  }
+  html body .plugin-heading { display: flex; gap: 12px !important; align-items: center; }
+  html body .plugin-heading svg {
+    flex: none;
+    padding: 8px !important;
+    width: 40px !important;
+    height: 40px !important;
+    color: var(--accent-primary) !important;
+    border-radius: 12px !important;
+    background: color-mix(in srgb, var(--accent-primary) 12%, transparent) !important;
+  }
+  html body .plugin-heading small { font-size: 12px !important; color: var(--text-secondary) !important; }
+  html body :is(.plugin-card, .plugin-consent) strong { display: block; font-size: 15px !important; font-weight: 650 !important; line-height: 1.4 !important; }
+  html body .plugin-heading strong span { font-size: 12px !important; font-weight: 450 !important; color: var(--text-secondary) !important; margin-inline-start: 8px !important; }
+  html body :is(.plugin-card, .plugin-consent) code {
+    color: var(--text-primary) !important;
+    background: var(--surface-1) !important;
+    font: 12px/1.5 ui-monospace, monospace !important;
+    border-radius: 8px !important;
+    white-space: normal;
+    padding: 6px 9px !important;
+  }
+  html body :is(.plugin-card, .plugin-consent) p {
+    color: var(--text-secondary) !important;
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+    margin: 0 !important;
+  }
+  html body .plugin-card .plugin-consent { border: none !important; margin: 0 !important; padding: 0 !important; }
+  html body .plugin-actions { display: flex; flex-wrap: wrap; gap: 8px !important; justify-content: flex-end; padding-top: 4px !important; }
+  html body .plugin-actions button {
+    cursor: pointer;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 8px 13px !important;
+    font: inherit;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+    white-space: normal !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--border-default) !important;
+    background: var(--surface-1) !important;
+    color: var(--text-primary) !important;
+  }
+  html body .plugin-actions button[data-primary] {
+    background: var(--accent-primary) !important;
+    color: var(--accent-primary-ink) !important;
+    border-color: transparent !important;
+  }
+  html body .plugin-actions button:is(:hover,:focus-visible) { outline: 2px solid var(--accent-primary) !important; outline-offset: 2px; }
+  html body .plugin-actions button:disabled { cursor: wait; opacity: .55; }
+  @media (max-width: 540px) {
+    html body .plugin-actions button { flex: 1 1 100%; min-height: 42px; }
+  }
+}

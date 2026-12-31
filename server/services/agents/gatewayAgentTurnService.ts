@@ -15,6 +15,7 @@ export type GatewayAgentTurnContext = AgentPromptIdentity & {
 }
 
 export type GatewayAgentTurnResult = {
+  pluginOffers?: import('../../../src/shared/pluginOffers').PluginOffer[]
   stdout: string
   stderr: string
   code: number
@@ -712,6 +713,7 @@ export function createGatewayAgentTurnService(options: GatewayAgentTurnServiceOp
     }
     return {
       ok,
+      ...(ok && result.pluginOffers?.length ? { pluginOffers: result.pluginOffers } : {}),
       ...(memoryFailed ? { maintenance: { ok: false, issues: [{ step: 'daily-memory', message: 'Agent memory could not be saved.' }] } } : {}),
       reply: missingFinalAnswer
         ? 'The agent finished without returning a final answer. Review its activity before retrying.'

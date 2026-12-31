@@ -1,3 +1,4 @@
+import { registrySpec } from '../../src/shared/pluginOffers'
 import type { Express, Response } from 'express'
 import { createHash, randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -81,6 +82,7 @@ type PluginRoutesOptions = {
   isCreditsOnlyEntitlement?: () => boolean
   invalidateRuntimeStatusCache: () => void
   installOpenClawPlugin: (params: {
+    acceptCapabilities?: boolean
     custom?: boolean
     spec: string
     pluginId?: string
@@ -296,6 +298,7 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
 
   app.post('/api/plugins/install', async (req, res) => {
     const schema = z.object({
+      acceptCapabilities: z.boolean().optional(),
       custom: z.boolean().optional(),
       trusted: z.boolean().optional(),
       spec: z.string().trim().min(1).max(320),
@@ -309,6 +312,9 @@ export function registerPluginRoutes(app: Express, options: PluginRoutesOptions)
     if (!parsed.success) return apiFailure(res, 400, 'invalid_payload', 'Invalid payload', parsed.error.flatten())
 
     try {
+      if (parsed.data.acceptCapabilities && (parsed.data.custom || parsed.data.force || !registrySpec.test(parsed.data.spec))) {
+        return apiFailure(res, 400, 'invalid_payload', 'Review a single ClawHub package before accepting capabilities.')
+      }
       if (parsed.data.custom) {
         const source = customPluginSource(parsed.data.spec)
         if (!source || !parsed.data.trusted || parsed.data.enable || parsed.data.force || parsed.data.restart ||

@@ -439,6 +439,7 @@ export interface AgentActivityEvent {
 }
 
 export interface AgentResponse {
+  pluginOffers?: import('../shared/pluginOffers').PluginOffer[]
   files?: Pick<AgentTurnAttachment, 'id' | 'name' | 'size'>[]
   steers?: string[]
   steerPoints?: { id: string; timestamp: string; offset: number; mark: number }[]

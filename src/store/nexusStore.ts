@@ -1,3 +1,4 @@
+import { liveInstallOffers } from '../shared/pluginOffers'
 import { buildRelevantSkillHints } from './agentSkillHints'
 import { recordDirection, steerPoint } from './chatDirections'
 import { buildSchedule } from '../config/buildSchedule'
@@ -1116,7 +1117,7 @@ export const useNexusStore = create<NexusState>()(
         ok: boolean,
         dur = 0,
         modelId = '',
-        meta: Partial<Pick<AgentResponse, 'failureKind' | 'transport' | 'buffered' | 'queuedAt' | 'startedAt' | 'firstTokenAt' | 'completedAt' | 'tokenCountEstimate' | 'remainingCredits' | 'usagePriority' | 'billingRoute' | 'fallbackUsed' | 'runtimeFallback'>> = {},
+        meta: Partial<Pick<AgentResponse, 'pluginOffers' | 'failureKind' | 'transport' | 'buffered' | 'queuedAt' | 'startedAt' | 'firstTokenAt' | 'completedAt' | 'tokenCountEstimate' | 'remainingCredits' | 'usagePriority' | 'billingRoute' | 'fallbackUsed' | 'runtimeFallback'>> = {},
       ) => {
         const ts = new Date().toISOString()
         const seconds = Math.round(dur / 1000)
@@ -1146,6 +1147,7 @@ export const useNexusStore = create<NexusState>()(
               timestamp: ts,
               durationMs: dur,
               modelId: responseModelId,
+              ...(meta.pluginOffers?.length ? { pluginOffers: meta.pluginOffers } : {}),
               ...(meta.remainingCredits !== undefined ? { remainingCredits: meta.remainingCredits } : {}),
               ...(meta.usagePriority ? { usagePriority: meta.usagePriority } : {}),
               ...(meta.billingRoute ? { billingRoute: meta.billingRoute } : {}),
@@ -1779,7 +1781,7 @@ export const useNexusStore = create<NexusState>()(
           rawSource: 'control-center.client',
           refresh: false,
         })
-        const finalizeLiveResponse = (response: string, ok: boolean, dur = Date.now() - start, failureKindOverride?: string) => {
+        const finalizeLiveResponse = (response: string, ok: boolean, dur = Date.now() - start, failureKindOverride?: string, pluginOffers?: AgentResponse['pluginOffers']) => {
           if (runSessionGeneration !== commandConsoleSessionGeneration) return
           const ts = new Date().toISOString()
           const seconds = Math.round(dur / 1000)
@@ -1809,6 +1811,7 @@ export const useNexusStore = create<NexusState>()(
               ...(liveSessionKey || existing?.sessionKey ? { sessionKey: liveSessionKey || existing?.sessionKey } : {}),
               prompt: visiblePrompt,
               response: response.slice(0, MAX_LIVE_RESPONSE_TEXT_CHARS),
+              ...(pluginOffers?.length ? { pluginOffers } : {}),
               ok,
               timestamp: existing?.timestamp || ts,
               durationMs: dur,
@@ -2229,6 +2232,9 @@ export const useNexusStore = create<NexusState>()(
           const commandIssue = responseOk && options.teamStep && teamStepIssue(options.teamStep.phase, output, options.teamStep.requireReady)
           const visibleOutput = options.teamStep ? commandResult(output) || output : output
           const ok = responseOk && !commandIssue
+          if (ok && !options.teamStep && payload.pluginOffers?.length === 1) {
+            liveInstallOffers.set(payload.pluginOffers[0], Date.now())
+          }
           const reportedFailure = commandIssue ? 'team_blocked' : payload.failureKind
           if (turn.streamed || liveResponseCreated) {
             liveResponseModelId = modelIdFromTurnPayload(payload) || liveResponseModelId
@@ -2238,11 +2244,11 @@ export const useNexusStore = create<NexusState>()(
             liveUsagePriority = payload.usagePriority || liveUsagePriority
             liveBillingRoute = payload.billingRoute || liveBillingRoute
             liveFallbackUsed = payload.fallbackUsed === true || liveFallbackUsed
-            finalizeLiveResponse(visibleOutput, ok, Date.now() - start, reportedFailure)
+            finalizeLiveResponse(visibleOutput, ok, Date.now() - start, reportedFailure, payload.pluginOffers)
           } else {
             const failureKind = typeof reportedFailure === 'string' ? reportedFailure : (!ok ? inferFailureKind(output) : undefined)
             recordResponse(turnIdentity, aid, visiblePrompt, visibleOutput, ok, Date.now() - start, modelIdFromTurnPayload(payload) || agent?.model?.primary, {
-              failureKind,
+              failureKind, pluginOffers: payload.pluginOffers,
               transport: transportFromTurnPayload(payload) || 'buffered-http',
               buffered: bufferedFromTurnPayload(payload),
               queuedAt,

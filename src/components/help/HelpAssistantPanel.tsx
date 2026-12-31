@@ -99,7 +99,7 @@ const HELP_TOPICS: HelpTopic[] = [
   {
     icon: 'team',
     title: 'Build an advanced agent team',
-    question: 'How do I build an advanced Automnia agent that combines multiple skills, plugins, models, and specialists? Start with an agent-first architecture prompt, then explain Recruit, Agent Editor, active party, dispatch modes, missions, handoffs, policies, approval gates, and verification.',
+    question: 'How do I build an advanced Automnia agent that combines multiple skills, plugins, models, and specialists? Start with an agent-first architecture prompt, then explain Recruit, Agent Editor, active party, dispatch modes, handoffs, policies, approval gates, and verification.',
   },
   {
     icon: 'youtube',
@@ -124,7 +124,7 @@ const HELP_TOPICS: HelpTopic[] = [
   {
     icon: 'console',
     title: 'Explore 100 agent ideas',
-    question: 'What are 100 useful and creative things Automnia agents can do across research, email, content, browser workflows, channels, coding, media, monitoring, business, and missions? For each category, explain the skill/plugin, safe test, approval boundary, agent-first prompt pattern, and manual path.',
+    question: 'What are 100 useful and creative things Automnia agents can do across research, email, content, browser workflows, channels, coding, media, monitoring, business, and teamwork? For each category, explain the skill/plugin, safe test, approval boundary, agent-first prompt pattern, and manual path.',
   },
   {
     icon: 'console',

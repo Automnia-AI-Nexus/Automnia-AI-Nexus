@@ -99,41 +99,9 @@
       outline: 2px solid var(--focus-ring) !important;
       outline-offset: -2px !important;
   }
-  html body :is(#monitor-panel-missions, #monitor-panel-performance) {
+  html body #monitor-panel-performance {
     min-height: 0 !important; overflow-y: auto !important;
     overflow-wrap: anywhere;
-  }
-  html body #monitor-panel-missions :is(.dui-mission-wrap, .dui-mission-stage, .dui-card, li, select, input, textarea) {
-    min-width: 0; max-width: 100%;
-  }
-  html body #monitor-panel-missions .dui-slider-grid {
-    display: grid !important; grid-template-columns: repeat(auto-fit,minmax(min(100%, 9rem),1fr)) !important;
-  }
-  html body #monitor-panel-missions .dui-range-field > span {
-    white-space: nowrap; letter-spacing: normal !important; font-size: 12px !important;
-    text-transform: none !important;
-  }
-  html body #monitor-panel-missions :is(.dui-template-strip,.dui-type-grid,.dui-segment-grid,.dui-duration-grid) {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr)) !important;
-  }
-  html body #monitor-panel-missions :is(.dui-template-tile,.dui-option) {
-    min-width: 0 !important; height: auto !important; overflow-wrap: normal;
-  }
-  html body #monitor-panel-missions :is(.dui-template-copy, .dui-option-copy) :is(strong,small) {
-    white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important;
-  }
-  html body #monitor-panel-missions .dui-mission-screen { min-height: auto !important; }
-  html body [aria-labelledby="openclaw-workboard-title"] :is(input,select,textarea) {
-    color: var(--text-primary) !important; background: var(--surface-field) !important;
-  }
-  html[data-dui-theme="white"] body :is(#monitor-panel-missions,[data-dui-panel="mission-report"])
-    :is(h2,h3,h4,p,li,summary,label,dt,dd,button,small,span):not(.sr-only) {
-    color: var(--text-primary) !important;
-  }
-  html[data-dui-theme="white"] body :is(#monitor-panel-missions,[data-dui-panel="mission-report"])
-    :is(.dui-card, [class*="bg-slate-9"], [class*="bg-black/"]) {
-    background: var(--surface-1) !important; border-color: var(--border-default) !important;
   }
   @media (max-width: 520px) {
     html body .dy-reply-table :is(th,td) { min-width: 6rem; padding: 7px 9px; }

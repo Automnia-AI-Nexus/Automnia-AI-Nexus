@@ -811,3 +811,22 @@ test('ambiguous plugin discovery never enables an unrelated plugin', async () =>
   assert.deepEqual(state.persistedAllowlist, [])
   assert.throws(() => parsePluginInstallInput('--force'), /package name or path/)
 })
+
+test('capability consent is explicit and scoped to one unchanged ClawHub install', async () => {
+  const { service, state } = createHarness({
+    runResults: [
+      { code: 1, stdout: '', stderr: 'Plugin "agntdata-youtube" requires capability consent.' },
+      { code: 0, stdout: 'installed', stderr: '' },
+    ],
+  })
+  const params = { spec: 'clawhub:@agntdata/openclaw-youtube', pin: true, enable: false, force: false, restart: false }
+  await assert.rejects(service.installOpenClawPlugin(params), /requires capability consent/)
+  assert.equal(state.runs.length, 1)
+  assert.deepEqual(state.runs[0].args, ['plugins', 'install', params.spec, '--no-enable'])
+  for (const spec of ['npm:untrusted', 'openclaw plugins install clawhub:foo', 'clawhub:foo --force', './local']) {
+    await assert.rejects(service.installOpenClawPlugin({ ...params, spec, acceptCapabilities: true }))
+  }
+  await service.installOpenClawPlugin({ ...params, acceptCapabilities: true })
+  assert.deepEqual(state.runs[1].args, [...state.runs[0].args, '--accept-capabilities'])
+  assert.equal(state.runs.length, 2)
+})

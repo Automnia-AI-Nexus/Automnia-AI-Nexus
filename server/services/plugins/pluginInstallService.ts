@@ -1,3 +1,4 @@
+import { registrySpec } from '../../../src/shared/pluginOffers'
 import { existsSync, readFileSync, promises as fs } from 'node:fs'
 import path from 'node:path'
 import { codexPluginAvailableForRuntime } from './codexPluginHealth'
@@ -52,6 +53,7 @@ export type PluginPostInstallRepairSummary = {
 }
 
 export type PluginInstallParams = {
+  acceptCapabilities?: boolean
   custom?: boolean
   trusted?: boolean
   spec: string
@@ -616,6 +618,9 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
 
   async function installOpenClawPlugin(params: PluginInstallParams): Promise<PluginInstallResult> {
     const requestedInput = parsePluginInstallInput(params.spec)
+    if (params.acceptCapabilities && (params.custom || params.force || requestedInput.fromCommand || !registrySpec.test(params.spec) || isCodexPluginInstallRequest(requestedInput))) {
+      throw new Error('Capability approval requires a single ClawHub package.')
+    }
     const bundledCodexSource = !params.custom && isCodexPluginInstallRequest(requestedInput)
       ? options.resolveBundledCodexPluginRoot()
       : ''
@@ -641,6 +646,7 @@ export function createPluginInstallService(options: PluginInstallServiceOptions)
       // Keep new installs disabled until required configuration has been checked.
       if ((!enable || !isCodexPluginInstallRequest(requestedInput)) && !args.includes('--no-enable')) args.push('--no-enable')
       if (npmSource && (input.fromCommand ? input.installArgs.includes('--pin') : params.pin)) args.push('--pin')
+      if (params.acceptCapabilities === true) args.push('--accept-capabilities')
       const hasForce = args.includes('--force')
       // This CLI requires --force to confirm non-ClawHub sources in a
       // non-interactive shell. Only the verified bundle or an explicitly
