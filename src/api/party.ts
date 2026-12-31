@@ -58,6 +58,7 @@ export type RecruitAgentProfile = {
 }
 
 export type RecruitAgentRequest = {
+  storeSkills?: import('../shared/agentPackage').AgentPackage['skills']
   agentId: string
   name: string
   workspace?: string

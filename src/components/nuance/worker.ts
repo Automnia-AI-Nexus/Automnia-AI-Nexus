@@ -397,7 +397,7 @@ export class WorkerTeam {
     } catch { return { state: 'Invalid assignment arguments' } }
     if (name === 'get_task_status' && !target) {
       const ids = new Set([...this.reports.keys(), ...this.pending.keys()])
-      const updates: Omit<Report, 'result'>[] = []
+      const updates: (Omit<Report, 'result'> & { resultAvailable: boolean })[] = []
       const awaitingApproval: string[] = []
       let remaining = 23500
       for (const id of [...ids].slice(offset)) {
@@ -405,7 +405,7 @@ export class WorkerTeam {
         const { name, state, detail } = pending
           ? { name: pending.name.slice(0, 80), state: 'Awaiting approval', detail: undefined }
           : (this.assignments.get(id) || this.reports.get(id))!
-        const update = { id, name, state, detail }
+        const update = { id, name, state, detail, resultAvailable: !pending && this.view.share && this.results.has(id) }
         remaining -= JSON.stringify(update).length + 1 + (pending ? JSON.stringify(id).length + 1 : 0)
         if (remaining < 0) return { updates, awaitingApproval, nextOffset: offset + updates.length }
         updates.push(update)

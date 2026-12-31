@@ -1,6 +1,8 @@
 import express, { type ErrorRequestHandler, type Request, type Response } from 'express'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
+import { storeSkills } from '../../src/shared/agentPackage'
+import { installStoreSkills } from '../services/recruit/storeSkills'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { apiFailure, apiSuccess } from '../controlPlaneHttp'
@@ -758,6 +760,7 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
 
   app.post('/api/party/recruit', async (req, res) => {
     const schema = z.object({
+      storeSkills: z.optional(storeSkills),
       agentId: z.string().min(3).max(60).regex(/^[a-z0-9-]+$/),
       name: z.string().trim().min(1).max(80),
       workspace: z.string().optional(),
@@ -927,14 +930,18 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
       ) {
         return apiFailure(res, 400, 'invalid_payload', 'Workspace must be a local folder path.')
       }
-      const workspacePath = trimmedRecruitWorkspace ? path.resolve(trimmedRecruitWorkspace) : WORKSPACE_ROOT
+      if (payload.storeSkills && (trimmedRecruitWorkspace || isRetiredAgentId?.(payload.agentId))) {
+        return apiFailure(res, 409, 'recruit_failed', 'A store agent needs a new ID and its own workspace.')
+      }
+      const workspacePath = payload.storeSkills ? defaultAgentWorkspace(payload.agentId)
+        : trimmedRecruitWorkspace ? path.resolve(trimmedRecruitWorkspace) : WORKSPACE_ROOT
       const avatarCheck = await sanitizeRequestedAvatar(payload.avatar, workspacePath, payload.agentId)
       if (!avatarCheck.ok) {
         return apiFailure(res, 400, 'invalid_payload', avatarCheck.error)
       }
       const identityAvatar = avatarCheck.value || ''
       try {
-        await validateWorkspaceAccess(workspacePath)
+        if (!payload.storeSkills) await validateWorkspaceAccess(workspacePath)
       } catch (error) {
         return apiFailure(
           res,
@@ -955,6 +962,24 @@ export function registerPartyManagementRoutes(app: Express, options: PartyManage
             `Missing auth for ${authProblem.provider}. Connect this provider before recruiting with this model.`,
             { provider: authProblem.provider, providerStatus: authProblem.providerStatus },
           )
+        }
+      }
+
+      if (payload.storeSkills) {
+        // Never merge a download into an existing directory, including a symlink.
+        try {
+          await fs.mkdir(workspacePath, { mode: 0o700 })
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+            return apiFailure(res, 409, 'recruit_failed', 'Workspace already exists. Choose a new agent ID.')
+          }
+          throw error
+        }
+        try {
+          await installStoreSkills(workspacePath, payload.storeSkills)
+        } catch (error) {
+          await fs.rm(workspacePath, { recursive: true, force: true })
+          throw error
         }
       }
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Import [store agents](docs/AGENT_FILES.md) in Recruit. Review their starting memory, tool guidance, and workspace skills before installation. Manual skills stay out of the automatic skill prompt.
+- Mira can see which completed assignments are available for synthesis in team progress reports when sharing is enabled.
+- NOCA checks recovered browser controls again before acting, including changed labels, links, and option lists.
+- Gateway startup retries readiness immediately when the listener announces itself during a failed probe.
+
 - Defers history recovery and maintenance until the first Gateway connection attempt finishes. Managed startup limits model catalog work to configured and discovered providers.
 - Gives Swift the NOCA desktop commands and browser targeting instructions that were lost when tool descriptions were shortened.
 - Bundles provider icons with Agent Settings and shows initials while images decode.

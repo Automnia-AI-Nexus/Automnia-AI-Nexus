@@ -266,7 +266,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
   let gatewayDatabaseRepairAttempted = false
   let gatewayInvalidConfigRecoveryAttempted = false
   let gatewayInvalidConfigRecoverySequence = 0
-  let wakeStartupProbe: (() => void) | undefined
+  let startupSignal = 0
+  const startupWaiters = new Set<() => void>()
+  function wakeStartupProbe() {
+    startupSignal++
+    for (const wake of startupWaiters) wake()
+  }
   let gatewayEnsureInFlight: Promise<boolean> | null = null
   let gatewayEnsureInFlightGeneration: number | null = null
   let gatewayEnsureGeneration = 0
@@ -797,8 +802,12 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
     const startingChild = gatewayProcess
     while (Date.now() <= deadline) {
       if (startingChild && gatewayProcess !== startingChild) return false
+      const beforeProbe = startupSignal
       if (await isGatewayStartupHealthy()) return true
       if (startingChild && (gatewayProcess !== startingChild || (startingChild.pid && !options.isPidAlive(startingChild.pid)))) return false
+      // A listener announcement during the asynchronous probe would otherwise
+      // be lost before registration. Recheck immediately, never trust a log as health.
+      if (beforeProbe !== startupSignal) continue
       const pollMs = gatewayPendingAgentDatabaseIds.length
         ? Math.max(options.startupHealthPollMs, GATEWAY_PENDING_AGENT_DATABASE_READY_POLL_MS)
         : options.startupHealthPollMs
@@ -806,11 +815,11 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
       // Wake only this child's wait. Logs never grant admission.
       let wake!: () => void
       const signal = new Promise<void>(resolve => { wake = resolve })
-      wakeStartupProbe = wake
+      startupWaiters.add(wake)
       try {
         await Promise.race([options.delayMs(pollMs), signal])
       } finally {
-        if (wakeStartupProbe === wake) wakeStartupProbe = undefined
+        startupWaiters.delete(wake)
       }
     }
     return false
@@ -1085,7 +1094,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
         const lowerText = (previousOutput.slice(-64) + text).toLowerCase()
         if (!sawHttpListening && lowerText.includes('http server listening')) {
           sawHttpListening = true
-          wakeStartupProbe?.()
+          wakeStartupProbe()
           recordGatewayStartupEvent('http', 'completed', 'Gateway HTTP server is listening', { pid: child.pid ?? null })
         }
         if (!sawAgentRuntimePrewarm && lowerText.includes('agent runtime plugins pre-warmed')) {
@@ -1141,7 +1150,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           { pid: child.pid ?? null },
         )
         gatewayProcess = null
-        wakeStartupProbe?.()
+        wakeStartupProbe()
         clearPendingAgentDatabaseAdmission()
         gatewayProcessOwnedByControlCenter = false
         gatewayProcessHasBeenHealthy = false
@@ -2026,7 +2035,7 @@ export function createGatewayLifecycleService(options: GatewayLifecycleServiceOp
           }
         }
         gatewayProcess = null
-        wakeStartupProbe?.()
+        wakeStartupProbe()
         clearPendingAgentDatabaseAdmission()
         expectedRestartChild = null
         gatewayProcessOwnedByControlCenter = false
