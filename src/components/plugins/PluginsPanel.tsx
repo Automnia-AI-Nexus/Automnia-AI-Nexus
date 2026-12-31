@@ -1,3 +1,5 @@
+import { CapabilityConsent } from './CapabilityConsent'
+import { registrySpec, requiresCapabilityConsent } from '../../shared/pluginOffers'
 import { ControlGlyph } from '../ui/ControlGlyph'
 import { pluginMarks, monochromeMarks, pluginMarkId } from './pluginMarks'
 import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
@@ -885,6 +887,7 @@ function PluginDiscoveryPanel({
   const [results, setResults] = useState<PluginSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const searchRequest = useRef<AbortController | null>(null)
+  const [consent, setConsent] = useState<{ spec: string; pluginId?: string }>()
   const [installing, setInstalling] = useState('')
   const [localError, setLocalError] = useState('')
   const trimmedQuery = query.trim()
@@ -895,6 +898,7 @@ function PluginDiscoveryPanel({
   useEffect(() => () => searchRequest.current?.abort(), [])
 
   const changeSearch = (value: string) => {
+    setConsent(undefined)
     searchRequest.current?.abort()
     searchRequest.current = null
     setSearching(false)
@@ -937,7 +941,8 @@ function PluginDiscoveryPanel({
     }
   }, [clawHubMode, clawHubQuery, setError, setNotice, visibleCount])
 
-  const installPlugin = useCallback(async (spec: string, pluginId?: string) => {
+  const installPlugin = useCallback(async (spec: string, pluginId?: string, acceptCapabilities = false) => {
+    setConsent(undefined)
     const installSpec = spec.trim()
     if (!installSpec) return
     setInstalling(installSpec)
@@ -945,11 +950,15 @@ function PluginDiscoveryPanel({
     setLocalError('')
     setError('')
     try {
-      const payload = await installOpenClawPlugin({ spec: installSpec, pluginId, pin: true, enable: true, restart: true })
+      const payload = await installOpenClawPlugin({ spec: installSpec, pluginId, acceptCapabilities, pin: true, enable: true, restart: true })
       onInstalled(payload)
       setResults(rows => rows.map(row => row.installSpec === installSpec ? { ...row, installed: true } : row))
       setNotice(installNotice(payload, installSpec))
     } catch (err) {
+      if (!acceptCapabilities && requiresCapabilityConsent(err) && registrySpec.test(installSpec)) {
+        setConsent({ spec: installSpec, pluginId })
+        return
+      }
       setLocalError(pluginRequestError(err))
     } finally {
       setInstalling('')
@@ -997,6 +1006,8 @@ function PluginDiscoveryPanel({
 
       {clawHubMode && <p className="text-xs text-slate-400">ClawHub manages the installed version automatically.</p>}
 
+      {consent && <CapabilityConsent spec={consent.spec} busy={mutationsLocked}
+        onAccept={() => void installPlugin(consent.spec, consent.pluginId, true)} onDecline={() => setConsent(undefined)} />}
       {localError && (
         <div className="mt-3 rounded-md border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2 text-[11px] text-rose-200">
           {localError}
@@ -1193,7 +1204,9 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
     }
   }, [loadPlugins])
 
-  const installCatalogPlugin = useCallback(async (plugin: PluginEntry) => {
+  const [catalogConsent, setCatalogConsent] = useState<PluginEntry>()
+  const installCatalogPlugin = useCallback(async (plugin: PluginEntry, acceptCapabilities = false) => {
+    setCatalogConsent(undefined)
     const installSpec = plugin.installSpec?.trim()
     if (!installSpec) {
       setError(`${plugin.name} does not advertise an install package.`)
@@ -1204,6 +1217,7 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
     setNotice('')
     try {
       const payload = await installOpenClawPlugin({
+        acceptCapabilities,
         spec: installSpec,
         pluginId: plugin.id,
         pin: true,
@@ -1213,6 +1227,10 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
       applyInstalledPayload(payload)
       setNotice(installNotice(payload, plugin.name))
     } catch (err) {
+      if (!acceptCapabilities && requiresCapabilityConsent(err) && registrySpec.test(installSpec)) {
+        setCatalogConsent(plugin)
+        return
+      }
       setError(pluginRequestError(err))
     } finally {
       setBusyPluginAction(null)
@@ -1385,6 +1403,9 @@ export function PluginsPanel({ focusQuery = '' }: { focusQuery?: string }) {
             setError={setError}
           />
         </div>
+
+        {catalogConsent?.installSpec && <CapabilityConsent spec={catalogConsent.installSpec} busy={packageMutationsLocked}
+          onAccept={() => void installCatalogPlugin(catalogConsent, true)} onDecline={() => setCatalogConsent(undefined)} />}
 
         {uninstallConfirmPlugin && (
           <ActionStatusBanner

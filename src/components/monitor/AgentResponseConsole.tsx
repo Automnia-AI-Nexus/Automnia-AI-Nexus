@@ -1,3 +1,4 @@
+import { PluginRequests } from './PluginInstallCard'
 import { conversationParts } from '../../store/chatDirections'
 import { useNoticeExpiry } from '../../hooks/useNoticeExpiry'
 import { ListMagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/ListMagnifyingGlass'
@@ -779,6 +780,7 @@ const ResponseMessage = memo(function ResponseMessage({
         </div>
       )}
 
+      {!entry.streaming && entry.ok && <PluginRequests entry={entry} />}
       {!entry.streaming && <span className="sr-only" role="status">{name}: {statusText}.</span>}
       {(queueEditorOpen || queuePositionLabel) && <QueuedFollowupControls
         id={entry.id}

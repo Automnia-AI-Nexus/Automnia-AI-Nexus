@@ -177,6 +177,7 @@ export type PluginSearchPayload = {
 }
 
 type PluginInstallRequest = {
+  acceptCapabilities?: boolean
   custom?: boolean
   trusted?: boolean
   spec: string
@@ -281,6 +282,7 @@ export function installOpenClawPlugin(request: PluginInstallRequest): Promise<Pl
       method: 'POST',
       body: {
         spec: request.spec,
+        acceptCapabilities: request.acceptCapabilities,
         custom: request.custom,
         trusted: request.trusted,
         pluginId: request.pluginId,

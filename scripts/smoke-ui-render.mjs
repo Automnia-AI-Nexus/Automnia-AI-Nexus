@@ -290,6 +290,32 @@ function startStaticServer() {
     try {
       const requestUrl = new URL(request.url || '/', 'http://127.0.0.1')
       const requestPath = requestUrl.pathname
+      if (process.env.AUTOMNIA_UI_PLUGIN_APPROVAL_FIXTURE === '1') {
+        if (requestPath.startsWith('/api/party/agent/') && requestPath.endsWith('/config')) {
+          return sendJson(response, 200, { agentId: requestPath.split('/')[4], config: { tools: { exec: { security: 'full', ask: 'off' } } } })
+        }
+        const plugin = { id: 'agntdata-youtube', name: 'YouTube API', version: '1.0.15', publisher: 'agntdata',
+          packageName: '@agntdata/openclaw-youtube', installSpec: 'clawhub:@agntdata/openclaw-youtube',
+          description: 'Search videos, explore channels and read comments.' }
+        if (requestPath === '/api/plugins/search') return sendJson(response, 200, { results: [plugin] })
+        if (requestPath === '/api/plugins/install') {
+          const body = JSON.parse(await readRequestBody(request))
+          ;(agentTurnStreamStats.installs ??= []).push(body)
+          if (!body.acceptCapabilities) return sendJson(response, 400, { ok: false, error: { code: 'plugin_command_failed',
+            message: 'Plugin install failed', detail: 'Plugin "agntdata-youtube" requires capability consent. Retry with --accept-capabilities.' } })
+          return sendJson(response, 200, { plugin: { ...plugin, enabled: false, needsSetup: true } })
+        }
+        if (requestPath === '/api/openclaw/agent-turn/stream') {
+          await readRequestBody(request)
+          const legacy = (agentTurnStreamStats.pluginTurns || 0) % 3 === 0
+          agentTurnStreamStats.pluginTurns = (agentTurnStreamStats.pluginTurns || 0) + 1
+          const data = { ok: true, code: 0, reply: legacy ? 'I found a community **YouTube API** plugin. I sent you its install card.' : 'Review this request.',
+            pluginOffers: legacy ? undefined : [{ id: 'ch_fixture', pluginId: plugin.id, name: plugin.name, official: false }] }
+          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
+          response.end('event: final\ndata: ' + JSON.stringify(data) + '\n\n')
+          return
+        }
+      }
       if (requestPath === '/api/ui-smoke/retired-panels') return sendJson(response, 200, { count: retiredPanelRequests })
       if (request.method === 'GET' && (requestPath.startsWith('/api/missions/') || requestPath === '/api/workboard/tasks'
         || /\/(MissionDeploymentPanel|MissionReportPanel|WorkboardPanel)-/.test(requestPath))) retiredPanelRequests++
@@ -2573,7 +2599,7 @@ async function inspectViewport(viewport) {
       nodeIntegration: false,
       // Keep Clean Slate and other persisted preferences local to this viewport.
       partition: 'fixture-' + viewport.label,
-      offscreen: process.env.AUTOMNIA_UI_RESPONSE_POLISH === '1' || process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1' || process.env.AUTOMNIA_UI_CHAT_HISTORY === '1',
+      offscreen: process.env.AUTOMNIA_UI_PLUGIN_APPROVAL_FIXTURE === '1' || process.env.AUTOMNIA_UI_RESPONSE_POLISH === '1' || process.env.AUTOMNIA_UI_THEME_FIXTURE === '1' || process.env.AUTOMNIA_UI_AGENT_CALENDAR === '1' || process.env.AUTOMNIA_UI_CHAT_HISTORY === '1',
       preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
@@ -2617,6 +2643,10 @@ async function inspectViewport(viewport) {
     "  })()"
   ].join('\n'))
   await new Promise((resolve) => setTimeout(resolve, 1200))
+  if (process.env.AUTOMNIA_UI_PLUGIN_APPROVAL_FIXTURE === '1') {
+    const { inspectPluginApproval } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/plugin-approval-smoke.cjs'))})
+    return inspectPluginApproval(window, { outputDir, viewport })
+  }
   if (process.env.AUTOMNIA_UI_PACKAGE_FIXTURE === '1') {
     const { inspectAgentExport } = require(${JSON.stringify(path.join(repoRoot, 'scripts/lib/agent-export-smoke.cjs'))})
     return inspectAgentExport(window, { outputDir, viewport })

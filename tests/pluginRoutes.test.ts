@@ -141,6 +141,7 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
     gatewayRestart: 0,
     clawTalkRestart: null as boolean | null,
     install: 0,
+    consent: undefined as boolean | undefined,
     inspect: 0,
     list: 0,
     terminal: 0,
@@ -161,7 +162,8 @@ function createPluginRoutesHarness(pluginEntries: Array<string | PluginControlEn
   registerPluginRoutes(app, {
     clawTalkPluginId: 'clawtalk',
     invalidateRuntimeStatusCache: () => undefined,
-    installOpenClawPlugin: async () => {
+    installOpenClawPlugin: async (request) => {
+      calls.consent = request.acceptCapabilities
       calls.install += 1
       if (errors.install || options.installError) throw errors.install || options.installError
       throw new Error('install should not run in this harness')
@@ -919,5 +921,20 @@ test('plugin loader repair refuses attempts beyond the durable maximum', async (
     const retry = await requestJson(baseUrl, 'POST', '/api/plugins/codex/repair', { failureClass: 'loader_error', retry: true })
     assert.equal(retry.status, 409)
     assert.equal(calls.repair, 1)
+  })
+})
+
+test('install route forwards explicit ClawHub consent and rejects force, commands and non-boolean consent', async () => {
+  const { app, calls } = createPluginRoutesHarness([], { installError: Object.assign(new Error('test stop'), { code: 1 }) })
+  await withRouteServer(app, async baseUrl => {
+    const payload = { spec: 'clawhub:@agntdata/openclaw-youtube', acceptCapabilities: true }
+    const post = (value: object) => requestJson(baseUrl, 'POST', '/api/plugins/install', value)
+    for (const invalid of [{ force: true }, { custom: true }, { spec: 'npm:bad' }, { spec: 'clawhub:foo --force' }, { acceptCapabilities: 'true' }]) {
+      assert.equal((await post({ ...payload, ...invalid })).status, 400)
+    }
+    assert.equal(calls.install, 0)
+    assert.equal((await post(payload)).status, 502)
+    assert.equal(calls.install, 1)
+    assert.equal(calls.consent, true)
   })
 })

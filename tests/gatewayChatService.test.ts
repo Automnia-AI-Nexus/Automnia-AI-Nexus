@@ -2646,3 +2646,20 @@ test('command bar only answers ordinary questions from the admitted run and sess
   await turn
   await assert.rejects(read())
 })
+
+test('a card-only final preserves ClawHub metadata without borrowing other turns', async () => {
+  const card = { type: 'clawhub', kind: 'plugin', id: 'ch_demo', name: 'YouTube API', pluginId: 'agntdata-youtube', official: false, installed: false }
+  const harness = createHarness({
+    finalPayload: runId => ({ runId, state: 'final', message: { role: 'assistant', displayContent: [card] } }),
+    history: { messages: [{ role: 'assistant', runId: 'other', displayContent: [{ ...card, id: 'ch_old' }] }] },
+  })
+  try {
+    const result = await harness.service.runTurn({
+      agentId: 'worker', message: 'Show the plugin', sessionId: 'plugin', timeoutMs: 3000, cwd: process.cwd(),
+    })
+    assert.equal(result.code, 0)
+    assert.deepEqual(result.pluginOffers, [{ id: 'ch_demo', pluginId: 'agntdata-youtube', name: 'YouTube API', official: false }])
+  } finally {
+    harness.service.stopClient('test complete')
+  }
+})

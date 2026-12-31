@@ -29,6 +29,7 @@ export type AgentTurnSessionClearPayload = {
 }
 
 export type AgentTurnPayload = {
+  pluginOffers?: import('../shared/pluginOffers').PluginOffer[]
   ok: boolean
   reply?: unknown
   stdout?: string
