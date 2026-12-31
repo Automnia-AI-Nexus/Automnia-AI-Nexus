@@ -986,3 +986,20 @@ test('a camera publication that finishes after pause is removed again', async ()
     else Reflect.deleteProperty(navigator, 'mediaDevices')
   }
 })
+
+test('Mira progress exposes reusable evidence only when sharing is enabled', async () => {
+  const { team, view, rows, update, assign } = fixture()
+  team.start()
+  try {
+    await assign('elena')
+    Object.assign(rows[0], { streaming: false, response: 'Private draft' })
+    update()
+    for (const share of [true, false]) {
+      view.share = share
+      const result = await team.run('get_task_status', '{}')
+      assert.ok('updates' in result)
+      assert.equal(result.updates[0].resultAvailable, share)
+      assert.doesNotMatch(JSON.stringify(result), /Private draft/)
+    }
+  } finally { team.close() }
+})

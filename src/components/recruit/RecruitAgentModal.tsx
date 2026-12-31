@@ -1,3 +1,4 @@
+import { parseAgentFile, agentFileLimit, type AgentPackage } from '../../shared/agentPackage'
 import { NuanceFields } from '../nuance/NuanceSettings'
 import { blankSetup, liveError, updateProfile } from '../nuance/profile'
 import '../../styles/automnia-theme/166-recruit-graphite.css'
@@ -388,6 +389,7 @@ type RecruitDraft = {
   name: string; agentId: string; idTouched: boolean; behaviorProfile: BehaviorProfile
   className: string; role: string; level: number; personalityDepth: number; policy: RecruitPolicyDraft
   avatarFile: File | null; primaryModel: string; capabilities: Record<CapabilityKey, boolean>; addToParty: boolean
+  storeSkills?: AgentPackage['skills']
   selectedTemplateId: string; selectedTemplate: RecruitAgentTemplate | null; templateToolAccess: string[]
   fileOrder: string[]; resourceFiles: Record<string, string>; activeFile: string; filesTouched: boolean
   currentStep: RecruitWizardStep; furthestStep: RecruitWizardStep
@@ -953,6 +955,8 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
   const [modelsLoading, setModelsLoading] = useState(false)
   const [templates, setTemplates] = useState<RecruitAgentTemplateSummary[]>([])
   const [templatesLoading, setTemplatesLoading] = useState(false)
+  const [storeSkills, setStoreSkills] = useState<AgentPackage['skills']>()
+  const agentFileInput = useRef<HTMLInputElement>(null)
   const [templatesError, setTemplatesError] = useState('')
   const [selectedTemplateDivision, setSelectedTemplateDivision] = useState(DEFAULT_RECRUIT_TEMPLATE_DIVISION)
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
@@ -1141,7 +1145,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setNuance(blankSetup())
     recruitDraftCache = createdAgent ? null : {
       name, agentId, idTouched, behaviorProfile, className, role, level, personalityDepth, policy,
-      avatarFile, primaryModel, capabilities, addToParty, selectedTemplateId: templateApplying ? selectedTemplate?.id || '' : selectedTemplateId, selectedTemplate, templateToolAccess,
+      storeSkills, avatarFile, primaryModel, capabilities, addToParty, selectedTemplateId: templateApplying ? selectedTemplate?.id || '' : selectedTemplateId, selectedTemplate, templateToolAccess,
       fileOrder, resourceFiles, activeFile, filesTouched, currentStep, furthestStep,
     }
     setTemplateApplying(false)
@@ -1196,6 +1200,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       setLevel(draft.level); setPersonalityDepth(draft.personalityDepth); setPolicy(draft.policy)
       setAvatarFile(draft.avatarFile); setCapabilities(draft.capabilities); setAddToParty(draft.addToParty)
       setPrimaryModel(creditsOnly && !isAutomniaCreditsModelId(draft.primaryModel) ? AUTOMNIA_DEFAULT_MODEL_ID : draft.primaryModel)
+      setStoreSkills(draft.storeSkills)
       setSelectedTemplateId(draft.selectedTemplateId); setSelectedTemplate(draft.selectedTemplate)
       setTemplateToolAccess(draft.templateToolAccess); setFileOrder(draft.fileOrder); setResourceFiles(draft.resourceFiles)
       setActiveFile(draft.activeFile); setFilesTouched(draft.filesTouched); setCurrentStep(draft.currentStep)
@@ -1227,6 +1232,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setCurrentStep(1)
     setFurthestStep(1)
     setAutoForging(false)
+    setStoreSkills(undefined)
     setSelectedTemplateDivision(DEFAULT_RECRUIT_TEMPLATE_DIVISION)
     setSelectedTemplateId('')
     setTemplateSearchQuery('')
@@ -1498,6 +1504,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     setTemplatesError('')
 
     if (!nextTemplateId) {
+      setStoreSkills(undefined)
       setSelectedTemplate(null)
       setTemplateToolAccess([])
       setTemplateApplying(false)
@@ -1523,6 +1530,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
       if (templateRequestIdRef.current !== requestId) return
       setSelectedTemplateId(template.id)
       setSelectedTemplate(template)
+      setStoreSkills(undefined)
       applyRecruitTemplate(template)
     } catch (error) {
       if (templateRequestIdRef.current !== requestId) return
@@ -1739,6 +1747,58 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
     }
   }
 
+  const importAgent = async (file: File) => {
+    const request = ++templateRequestIdRef.current
+    setTemplateApplying(true)
+    try {
+      if (!/\.agent$/i.test(file.name) || file.size > agentFileLimit) throw new Error('Choose a .agent file up to 256 KiB.')
+      const pkg = parseAgentFile(await file.text())
+      if (request !== templateRequestIdRef.current) return
+      const id = uniqueRecruitAgentId('store-' + pkg.name, existingIds)
+      const files = markdownDefaults({
+        name: pkg.name, agentId: id, className: 'Store specialist', role: pkg.role,
+        behaviorLabel: behaviorOption('hybrid').label, capabilities: ['Planning', 'Memory'], files: DEFAULT_MD_FILES,
+      })
+      files['SOUL.md'] = '# Personality\n\n' + pkg.personality
+      files['AGENTS.md'] = '# Assignment\n\n' + pkg.instructions
+      files['MISSION_PROMPT.md'] = '# Mission\n\n' + pkg.role
+      files['USER.md'] = '# User preferences\n\nAsk before assuming preferences.'
+      if (pkg.memory) files['MEMORY.md'] += '\n## Starting knowledge\n' + pkg.memory
+      files['TOOLS.md'] = '# Tool guidance\n\nUse only authorized tools.\n' + (pkg.tools || '')
+      setNuance(blankSetup())
+      setSelectedTemplate(null)
+      setSelectedTemplateId('store-file')
+      setTemplateToolAccess([])
+      setStoreSkills(pkg.skills)
+      setName(pkg.name)
+      setAgentId(id)
+      setIdTouched(true)
+      setClassName('Store specialist')
+      setRole(pkg.role)
+      setBehaviorProfile('hybrid')
+      setCapabilities({ ...DEFAULT_CAPABILITIES, codeGeneration: false })
+      setPolicy({ mode: 'ask', allow: 'read, session_status', deny: '' })
+      setLevel(18)
+      setAddToParty(false)
+      setAvatarFile(null)
+      setPickedAvatarSrc('')
+      setFileOrder(DEFAULT_MD_FILES)
+      setResourceFiles(files)
+      setFilesTouched(true)
+      setActiveFile('AGENTS.md')
+      setStatusTone('success')
+      setStatus('Review the imported instructions and skills before creating this agent.')
+      setFurthestStep(2)
+      setCurrentStep(2)
+    } catch (error) {
+      if (request !== templateRequestIdRef.current) return
+      setStatusTone('error')
+      setStatus(error instanceof Error ? error.message : 'Could not read this agent file.')
+    } finally {
+      if (request === templateRequestIdRef.current) setTemplateApplying(false)
+    }
+  }
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     // The wizard's final action is intentionally gated behind the review
@@ -1771,6 +1831,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
 
     const defaults = buildDefaults(fileOrder, draft)
     const payload: RecruitAgentInput = {
+      storeSkills,
       agentId: submitId,
       name: submitName,
       className: isNuance ? 'Nuance Labs' : className.trim() || selectedBehavior.className,
@@ -2001,6 +2062,15 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                               <strong>Start from scratch</strong>
                               <small>Use starter instructions.</small>
                             </button>
+                            <input hidden ref={agentFileInput} type="file" accept=".agent" aria-label="Choose agent file" onChange={event => {
+                              const file = event.currentTarget.files?.[0]
+                              event.currentTarget.value = ''
+                              if (file) void importAgent(file)
+                            }} />
+                            <button type="button" className="dui-recruit-template-card" data-active={!!storeSkills} disabled={templateApplying || submitting || autoForging} onClick={() => agentFileInput.current?.click()}>
+                              <strong>Import .agent</strong>
+                              <small>{storeSkills ? name + ' · ' + storeSkills.length + ' skills' : 'Load an agent from the store'}</small>
+                            </button>
                             {templatesError ? <p className="dui-recruit-template-empty" data-tone="error">{templatesError}</p> : null}
                             {!templatesError && templatesLoading ? <p className="dui-recruit-template-empty">Loading templates...</p> : null}
                             {!templatesError && !templatesLoading && visibleTemplateSummaries.length === 0 ? <p className="dui-recruit-template-empty">{trimmedTemplateSearch ? 'No matching templates found.' : 'No templates found for this category.'}</p> : null}
@@ -2090,6 +2160,14 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                         <section className="dui-recruit-review-overview" aria-label="Recruit setup summary">
                           <div className="dui-recruit-review-strip"><div className="dui-recruit-review-avatar">{canPreviewAvatar ? <img src={avatarPreviewSrc} alt="" onError={() => setAvatarPreviewFailed(true)} /> : <span>{selectedTemplate?.emoji || '✨'}</span>}</div><div className="dui-recruit-review-main"><span>Ready to recruit</span><strong>{trimmedName || 'Your agent'}</strong><small>{className} · {selectedBehavior.label}</small></div><button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(2)}>Edit profile</button></div>
                           <p className="dui-recruit-review-purpose">{role}</p>
+                          {storeSkills && <details style={{ maxHeight: 180, overflow: 'auto', overflowWrap: 'anywhere' }}>
+                            <summary>Review store package · {storeSkills.length} skills · New workspace</summary>
+                            <p>Only install trusted instructions. Review memory and tool notes below. Grant permissions separately.</p>
+                            {storeSkills.map(skill => <details key={skill.id}>
+                              <summary>store-{skill.id} · {skill.manual ? 'Manual only' : 'Agent can invoke'}</summary>
+                              <p>{skill.description}</p><p style={{ whiteSpace: 'pre-wrap' }}>{skill.instructions}</p>
+                            </details>)}
+                          </details>}
                           <dl className="dui-recruit-review-facts"><div><dt>Model</dt><dd>{modelLabel}</dd></div><div><dt>Command access</dt><dd>{policy.mode === 'full' ? 'Run without prompts' : 'Ask for approval'}</dd></div><div><dt>Abilities</dt><dd>{enabledCapabilities.map(option => option.label).join(', ') || 'None selected'}</dd></div><div><dt>Placement</dt><dd>{joinsParty ? 'Join active party' : partyRoom ? 'Agent roster' : 'Roster · party is full'}</dd></div></dl>
                           <button type="button" className="dui-recruit-edit-link" onClick={() => goToRecruitStep(3)}>Change model, permissions, or abilities</button>
                         </section>
@@ -2151,7 +2229,7 @@ export function RecruitAgentModal({ isOpen, onClose }: { isOpen: boolean; onClos
                   {createdAgent ? <button type="button" className="dui-recruit-primary" onClick={requestClose}>Done<CheckIcon aria-hidden="true" /></button> : <>
                     <button type="button" className="dui-recruit-secondary" onClick={currentStep === 1 ? requestClose : goToPreviousRecruitStep} disabled={submitting || autoForging}>{currentStep === 1 ? 'Save and close' : 'Back'}</button>
                     {/* Distinct buttons prevent a Continue click from becoming a form submission. */}
-                    {currentStep === 4 ? <button key="recruit" type="submit" className="dui-recruit-primary" disabled={!canSubmit}>{submitting ? 'Recruiting…' : 'Recruit agent'}<RecruitIcon type="rocket" /></button> : <button key="continue" type="button" className="dui-recruit-primary" disabled={submitting || autoForging || templateApplying} onClick={goToNextRecruitStep}>{currentStep === 1 ? 'Personalize agent' : currentStep === 2 ? 'Choose tools' : 'Review agent'}<ArrowRightIcon aria-hidden="true" /></button>}
+                    {currentStep === 4 ? <button key="recruit" type="submit" className="dui-recruit-primary" disabled={!canSubmit}>{submitting ? 'Recruiting…' : storeSkills ? 'Install agent' : 'Recruit agent'}<RecruitIcon type="rocket" /></button> : <button key="continue" type="button" className="dui-recruit-primary" disabled={submitting || autoForging || templateApplying} onClick={goToNextRecruitStep}>{currentStep === 1 ? 'Personalize agent' : currentStep === 2 ? 'Choose tools' : 'Review agent'}<ArrowRightIcon aria-hidden="true" /></button>}
                   </>}
                 </div>
               </div>

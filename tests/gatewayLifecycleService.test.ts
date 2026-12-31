@@ -1727,3 +1727,23 @@ test('stopping during provider preparation cancels the pending gateway spawn', a
   assert.equal(await pending, false)
   assert.equal(harness.spawnCalls, 0)
 })
+
+test('a listener announced during a negative readiness probe skips the next poll delay', async t => {
+  let probes = 0
+  let sleeps = 0
+  const harness = createHarness({
+    startupOutput: false, startupMaintenanceMode: 'off', healthSequence: [false, false, true],
+    startupHealthConfirmTimeoutMs: 10_000,
+    delayMs: async () => { if (probes === 1) sleeps++ },
+    readinessProbe: async () => {
+      const ready = ++probes > 1
+      if (!ready) harness.spawnedChildren[0].stdout!.emit('data', Buffer.from('HTTP server listening\n'))
+      return { reachable: true, ready, coreReady: ready, degraded: false, checkedAt: new Date().toISOString(),
+        failing: [], uptimeMs: 1000, eventLoop: null }
+    },
+  })
+  t.after(() => harness.service.stopGatewayHealthMonitor())
+  assert.equal(await harness.service.ensureGatewayReady(), true)
+  assert.equal(probes, 2)
+  assert.equal(sleeps, 0)
+})

@@ -40,17 +40,29 @@ export async function recoverPage(current, state) {
   }
 }
 
+// Runs in the page. Bind the visible action to its meaning, not just its DOM node.
+// A single-page app can reuse a button or reorder choices without navigating.
+function describeControls(nodes) {
+  return nodes.map(el => {
+    if (!el.isConnected || !el.getClientRects().length) return null
+    const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.title || el.name || ''
+    return {
+      tag: el.localName, label: label.replace(/\s+/g, ' '), href: el.href,
+      type: el.type, name: el.name, disabled: el.disabled,
+      choices: el.localName === 'select' ? Array.from(el.options, o => [o.label, o.value, o.disabled]) : undefined,
+    }
+  })
+}
+
 export async function observePage(target, screenshot) {
   const { page } = target
   await Promise.all(target.handles.map(handle => handle.dispose().catch(() => {})))
   const url = page.url()
   const handles = await page.$$('a[href],button,input,select,textarea,[role="button"],[role="link"],[contenteditable="true"],[role="combobox"]')
   target.handles = handles
-  const labels = await page.evaluate(nodes => nodes.map((el, i) => {
-    if (!el.getClientRects().length) return ''
-    const label = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.innerText || el.title || el.name || ''
-    return '[' + i + ']<' + el.localName + '> ' + label.replace(/\s+/g, ' ').slice(0, 180)
-  }).filter(Boolean).join('\n'), handles)
+  target.controls = await page.evaluate(describeControls, handles)
+  const labels = target.controls.map((control, i) => control
+    ? '[' + i + ']<' + control.tag + '> ' + control.label.slice(0, 180) : '').filter(Boolean).join('\n')
   const title = await page.title()
   const image = screenshot ? await page.screenshot({ type: 'jpeg', timeout: 5000 }) : null
   if (url !== page.url()) throw new Error('Page changed. Get state again.')
@@ -63,10 +75,18 @@ export async function observePage(target, screenshot) {
   return { result: { url, title, interactive_elements: labels, tabs }, screenshot: image?.toString('base64') }
 }
 
-export async function pageAction(target, action, body) {
+export async function pageAction(target, action, body, beforeInput) {
   const { page, handles, url } = target
   if (page.url() !== url) throw new Error('Page changed. Get state again.')
   const handle = handles[body.index]
+  if (body.index !== undefined) {
+    const expected = target.controls?.[body.index]
+    const [actual] = await page.evaluate(describeControls, [handle])
+    if (!expected || page.url() !== url || JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error('Control changed. No input sent. Get state again.')
+    }
+    if (action !== 'options') await beforeInput?.()
+  }
   const options = { timeout: 5000 }
   switch (action) {
     case 'type': return handle.fill(body.text, options)

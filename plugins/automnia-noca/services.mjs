@@ -145,7 +145,10 @@ const browser = {
         await check()
       }
       const response = current.top && action !== 'downloads'
-        ? { result: await pageAction(current.top, action, body) }
+        ? { result: await pageAction(current.top, action, body, async () => {
+            await check()
+            context.assertInputCommitAllowed?.()
+          }) }
         : await call(routes[action], { ...session, ...body }, signal)
       if (response.error || response.success === false) throw new Error('Browser action failed. Check the page.')
       message = typeof response.result === 'string' ? response.result : JSON.stringify(response.result ?? response)

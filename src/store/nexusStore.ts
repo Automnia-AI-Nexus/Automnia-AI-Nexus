@@ -524,6 +524,7 @@ function selectMissionAgentsForDraft(agents: OpenClawAgent[], partyIds: string[]
 /* ------------------------------------------------------------------ */
 
 export type RecruitAgentInput = {
+  storeSkills?: import('../shared/agentPackage').AgentPackage['skills']
   agentId: string
   name: string
   workspace?: string
@@ -765,7 +766,7 @@ function makeRecruitAgentDraft(input: RecruitAgentInput): OpenClawAgent {
     scope: sandboxMode === 'off' ? 'agent' as const : input.sandbox?.scope || 'agent' as const,
     workspaceAccess: sandboxMode === 'off' ? 'rw' as const : input.sandbox?.workspaceAccess || 'rw' as const,
   }
-  const toolsPolicy = sandboxMode === 'off'
+  const toolsPolicy = sandboxMode === 'off' && !input.storeSkills
     ? { profile: 'full', allow: [], deny: [] }
     : {
       profile: input.toolsPolicy?.profile || 'full',
@@ -826,7 +827,7 @@ function makeRecruitAgentDraft(input: RecruitAgentInput): OpenClawAgent {
       runtimeEfficiency: clampPercent(Math.round(((stats.execution || 70) + (stats.speed || 70)) / 2), 78),
       errors: 0,
     },
-    unlockedSkills: recruitSkillIds(capabilities),
+    unlockedSkills: input.storeSkills?.map(skill => 'store-' + skill.id) ?? recruitSkillIds(capabilities),
   })
 }
 
@@ -2891,6 +2892,7 @@ export const useNexusStore = create<NexusState>()(
             stats: profileStats,
           }
           const recruitRequest: RecruitAgentRequest = {
+            storeSkills: input.storeSkills,
             agentId,
             name: draft.name,
             workspace: draft.workspace || undefined,

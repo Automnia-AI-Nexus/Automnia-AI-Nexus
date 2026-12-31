@@ -58,6 +58,12 @@ Keep the host awake and the local Gateway running for scheduled work. In **Monit
 
 [Scheduling guide](docs/USER_GUIDE.md#8-scheduling) · [Mission planning](docs/USER_GUIDE.md#7-missions)
 
+## Install an agent from a file
+
+Open **Recruit → Import .agent** to load a specialist with a personality, starting memory, tool guidance, and skills. Review the instructions and permissions before choosing **Install agent**. Each import gets its own workspace.
+
+[Try Robin and two briefing skills](docs/examples/briefing.agent) · [Install or publish an agent](docs/AGENT_FILES.md)
+
 ## Give each employee a working style
 
 A support writer and a reviewer can read the same ticket and have different jobs. Ask the writer to sound warm and keep replies under 80 words. Tell the reviewer to challenge every date, price, and promise against the order record.

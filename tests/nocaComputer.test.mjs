@@ -609,3 +609,21 @@ test('Swift keeps actionable field help even under the short trial tool budget',
   assert.match(desktop.options.description, /interactive_only/)
   assert.match(desktop.state_id.description, /screenshot.*snapshot/)
 })
+
+test('recovered browser rejects a reused button when its label changes', async () => {
+  const { observePage, pageAction } = await import('../plugins/automnia-noca/top-page.mjs')
+  let clicks = 0
+  const button = { localName: 'button', isConnected: true, innerText: 'Preview', getAttribute: () => '',
+    getClientRects: () => [1], click: () => { clicks++ } }
+  const page = {
+    url: () => 'https://example.org', title: () => 'Test', $$: () => [button],
+    evaluate: (fn, handles) => fn(handles),
+    context: () => ({ newCDPSession: () => ({ send: async () => ({ targetInfos: [] }), detach() {} }) }),
+  }
+  const target = { page, handles: [] }
+  await observePage(target, false)
+  await pageAction(target, 'click', { index: 0 })
+  button.innerText = 'Publish'
+  await assert.rejects(pageAction(target, 'click', { index: 0 }), /Control changed/)
+  assert.equal(clicks, 1)
+})

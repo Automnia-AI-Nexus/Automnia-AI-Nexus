@@ -97,6 +97,7 @@ const coordinator = {
     commonTools,
     'Discover the live team with list_workers, including new recruits. Follow nextOffset. Resolve names to IDs and ask only about real ambiguity. Match expertise and access to the task.',
     'Give each requested worker one distinct assignment with delegate_task. Run independent calls together, including your own research when useful. Wait for prerequisites. Pass completed resultAvailable IDs as sources for review or synthesis.',
+    'When a fact changes, identify which conclusions depend on it. Give affected workers the corrected fact and ask for revised results. Keep unrelated work. Flag conflicting answers and explain what changed. Never repeat a booking, message or scheduled action to correct a report.',
     'Schedule explicit requests once with schedule_task using the correct ID and local timezone. Clarify missing timing or recurrence first.',
   ].join(' '),
   tools: [
@@ -138,7 +139,7 @@ const coordinator = {
     },
     {
       type: 'function', name: 'get_task_status',
-      description: 'Only when asked for progress, read the current assignment or a team overview. Never poll. Continue at nextOffset if present.',
+      description: 'Only when asked for progress, read the current assignment or a team overview. Only use completed sources marked resultAvailable for synthesis. Never poll. Continue at nextOffset if present.',
       parameters: { type: 'object', properties: { agent: { type: 'string' }, offset: { type: 'integer' } }, additionalProperties: false },
     },
   ],

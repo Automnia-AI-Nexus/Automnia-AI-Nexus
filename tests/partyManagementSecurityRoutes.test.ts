@@ -765,3 +765,32 @@ test('POST /api/party/recruit preserves retirement tombstones on failed prefligh
     assert.equal(matchingEntries[0]?.name, 'Reborn Specialist')
   })
 })
+
+test('store agents install validated workspace skills and never merge into existing folders', async () => {
+  const { parseAgentFile } = await import('../src/shared/agentPackage')
+  const pkg = parseAgentFile(await fs.readFile('docs/examples/briefing.agent', 'utf8'))
+  const skill = pkg.skills[0]
+  for (const extra of [
+    { skills: [skill, skill] }, { skills: [{ ...skill, id: '../bad' }] },
+    { skills: [{ ...skill, description: 'x\n---' }] }, { commandAccess: 'full' },
+    { format: 'automnia.agent/v2' }, { memory: 'a'.repeat(260000) },
+  ]) assert.throws(() => parseAgentFile(JSON.stringify({ ...pkg, ...extra })))
+
+  await withPartySecurityServer(state => ({
+    defaultAgentWorkspace: (id: string) => path.join(state.rootDir, id),
+  }), async (baseUrl, state) => {
+    const post = (agentId: string, storeSkills: unknown) => fetch(baseUrl + '/api/party/recruit', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId, name: pkg.name, storeSkills }),
+    })
+    assert.equal((await post('bad-file', [{ ...skill, id: '../bad' }])).status, 400)
+    await fs.mkdir(path.join(state.rootDir, 'occupied'))
+    assert.equal((await post('occupied', pkg.skills)).status, 409)
+    assert.equal((await post('robin', pkg.skills)).status, 200)
+    for (const item of pkg.skills) {
+      const content = await fs.readFile(path.join(state.rootDir, 'robin', 'skills', 'store-' + item.id, 'SKILL.md'), 'utf8')
+      assert.ok(content.includes('disable-model-invocation: ' + !!item.manual))
+      assert.ok(content.includes(item.instructions))
+    }
+  })
+})
