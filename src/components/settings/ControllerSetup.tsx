@@ -3,7 +3,7 @@ import type { useControllerSetup } from './useControllerSetup'
 const work = { install: 'Downloading and verifying…', uninstall: 'Uninstalling…', test: 'Checking desktop access…' }
 
 export function ControllerSetup({ setup, manage = false }: { setup: ReturnType<typeof useControllerSetup>; manage?: boolean }) {
-  const { status, busy, error, message, run, refresh } = setup
+  const { status, busy, saving, error, message, run, refresh } = setup
   const parts = [status?.browserInstalled && 'Browser', status?.installed && 'Computer', status?.terminalInstalled && 'Terminal'].filter(Boolean)
   const complete = parts.length === 3
   return <div className="controller-setup">
@@ -17,9 +17,9 @@ export function ControllerSetup({ setup, manage = false }: { setup: ReturnType<t
       <div className="dui-settings-actions">
         {error && <button type="button" onClick={refresh}>Retry</button>}
         {status?.supported && <>
-          {!complete && <button type="button" disabled={!!busy} onClick={() => void run('install')}>{parts.length ? 'Repair installation' : 'Install NOCA'}</button>}
-          {status.installed && <button type="button" disabled={!!busy || !!status.issue} onClick={() => void run('test')}>Test desktop</button>}
-          {manage && parts.length > 0 && <button type="button" disabled={!!busy || !!status.grants} onClick={() => void run('uninstall')}>Uninstall</button>}
+          {!complete && <button type="button" disabled={!!busy || saving} onClick={() => void run('install')}>{parts.length ? 'Repair installation' : 'Install NOCA'}</button>}
+          {status.installed && <button type="button" disabled={!!busy || saving || !!status.issue} onClick={() => void run('test')}>Test desktop</button>}
+          {manage && parts.length > 0 && <button type="button" disabled={!!busy || saving || !!status.grants} onClick={() => void run('uninstall')}>Uninstall</button>}
         </>}
       </div>
     </div>

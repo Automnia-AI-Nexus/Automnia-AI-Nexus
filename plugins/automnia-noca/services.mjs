@@ -90,7 +90,7 @@ const browser = {
   },
   options: (context, mode = 'default') => ({ mode, profile: path.join(process.env.AUTOMNIA_NOCA_PROFILE_ROOT || path.join(host.installDir, '..', 'profiles'),
     createHash('sha256').update(context.agentId).digest('hex').slice(0, 32) + (mode === 'default' ? '' : '-' + mode)) }),
-  async perform({ current, params, call, check, signal, context }) {
+  async perform({ current, params, call, check, signal, context, fast = false }) {
     const { action, index, state_id, target_id } = params
     if (current.needsState && action !== 'state') throw new Error('Get state and verify the previous action before continuing.')
     if (current.chooseTab && !['state', 'switch'].includes(action)) throw new Error('Switch to the intended tab first.')
@@ -163,7 +163,7 @@ const browser = {
     if (!current.top) {
       observed = await call('/state/get_current_state', session, signal)
       // Navigation can return before the tab commits. Retry the observation only.
-      for (const ms of [300, 800, 1500]) {
+      for (const ms of fast ? [100, 300, 700, 1500] : [300, 800, 1500]) {
         if (!body.url || (observed.result?.url && observed.result.url !== 'about:blank')) break
         await delay(ms, undefined, { signal })
         await check()

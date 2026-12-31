@@ -372,10 +372,10 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
         }
         try {
           const body = JSON.parse(text) as GatewayHealthPayload
-          const healthy = body.ok === true || /^ok$/i.test(String(body.status || ''))
+          const healthy = body?.ok === true || (body?.ok === undefined && /^ok$/i.test(String(body?.status || '')))
           return { healthy, payload: body }
         } catch {
-          const healthy = /\bok\b/i.test(text)
+          const healthy = /^ok$/i.test(text.trim())
           return { healthy, payload: null }
         }
       } catch {
@@ -424,7 +424,7 @@ export function createGatewayDiagnosticsService(options: GatewayDiagnosticsServi
           ? payload.ok
           : /^(ready|ok)$/iu.test(String(status || ''))
       const ready = res.ok && bodyReady
-      const coreReady = typeof payload?.coreReady === 'boolean' ? payload.coreReady : ready
+      const coreReady = (res.ok || res.status === 503) && (typeof payload?.coreReady === 'boolean' ? payload.coreReady : ready)
       return {
         reachable: true,
         ready,

@@ -74,6 +74,11 @@ type Assignment = { turn: string; controller: AbortController; responseId?: stri
 type State = Omit<Report, 'id' | 'name'>
 type Delivery = { announce?: boolean; assignment?: Assignment; terminal?: boolean }
 
+function boundedResult(text: string) {
+  // Preserve the final verdict and output paths from long research assignments.
+  return text.length <= 8000 ? text : text.slice(0, 4995) + '\n…\n' + text.slice(-3000)
+}
+
 export class WorkerTeam {
   private view: WorkerView
   private notify: (report: Report) => void
@@ -87,7 +92,16 @@ export class WorkerTeam {
     if (!this.jobs.has(this.view.coordinator)) this.assignments.delete(this.view.coordinator)
     this.cursorTurns.add(turn)
     this.latestTurn = turn
-    this.submittedPaths = this.view.share ? paths.filter(path => !sensitive.test(path)) : []
+    this.submittedPaths = this.view.share ? paths.filter(path => !sensitive.test(path) && !unsafeText(path)) : []
+  }
+  private activityRequest?: Promise<Map<string, CardWork> | undefined>
+  private async liveActivity() {
+    if (!this.view.activity) return
+    if (this.activityRequest) return this.activityRequest
+    const request = this.view.activity().catch(() => undefined)
+    this.activityRequest = request
+    try { return await request }
+    finally { if (this.activityRequest === request) this.activityRequest = undefined }
   }
   private checking = new Map<string, symbol>()
   private pending = new Map<string, Proposal>()
@@ -234,7 +248,7 @@ export class WorkerTeam {
         this.publish(agent, { state: 'No text reply', detail: 'Check Agent Chat for files or activity' }, { terminal: true, assignment })
         continue
       }
-      const result = this.view.share && answer && !sensitive.test(answer) ? applyDiagnosticRedactions(answer, true).slice(0, 8000) : undefined
+      const result = this.view.share && answer && !sensitive.test(answer) ? boundedResult(applyDiagnosticRedactions(answer, true)) : undefined
       const assigned = agent.id === this.view.coordinator
         ? (ours || submitted) && !!this.latestTurn && r.userTurnId === this.latestTurn
         : ours
@@ -277,7 +291,7 @@ export class WorkerTeam {
   async run(name: string, json: string) {
     if (this.closed) return { state: 'Disconnected' }
     const external = name === 'workspace_status' || name === 'list_workers'
-      ? await this.view.activity?.().catch(() => undefined) : undefined
+      ? await this.liveActivity() : undefined
     if (this.closed) return { state: 'Disconnected' }
     const roster = this.roster()
     const { agents, busyAgentIds, agentResponses } = this.view.store.getState()
@@ -330,6 +344,7 @@ export class WorkerTeam {
     }
     if (name === 'open_target' && this.view.modelTools && self && this.view.openTarget) {
       let target: string
+      let submittedTurn: string | undefined
       try {
         const args = JSON.parse(json)
         if (typeof args.target !== 'string' || Object.keys(args).length !== 1) throw new Error()
@@ -341,9 +356,18 @@ export class WorkerTeam {
           if (url.username || url.password) throw new Error()
           target = url.href
         } else {
-          const ref = artifactReference(target)
+          const link = /^\[[^\]\n]*\]\((.+)\)$/u.exec(target)
+          const ref = artifactReference(link?.[1] ?? target)
           if (!ref) throw new Error()
           target = ref.path
+          if (this.view.share && !/[\\/]/.test(target)) {
+            const submitted = [...new Set(this.submittedPaths.filter(path => path.split(/[\\/]/).pop() === target))]
+            if (submitted.length > 1) return { state: 'Several submitted files have this name. Ask which exact path to open.' }
+            if (submitted.length === 1) {
+              submittedTurn = this.latestTurn
+              target = submitted[0]
+            }
+          }
           if (!/^(?:\/(?!\/)|[a-z]:[\\/])/i.test(target) || /%[a-f\d]{2}/i.test(target)) {
             const resolved = await apiRequest<{ path: string }>('/api/files/agent-artifact/resolve', {
               method: 'POST', body: { agentId: self.id, path: target }, timeoutMs: 8000,
@@ -354,7 +378,7 @@ export class WorkerTeam {
             target = resolved.data.path
           }
         }
-      } catch { return { state: 'Provide an absolute local file path or HTTP(S) URL without credentials.' } }
+      } catch { return { state: 'Provide an absolute or workspace-relative file path or HTTP(S) URL without credentials.' } }
       if (this.checking.has(self.id)) return { state: 'Another action is pending review.' }
       const check = Symbol()
       this.checking.set(self.id, check)
@@ -362,6 +386,9 @@ export class WorkerTeam {
         const automatic = await this.view.fullAccess().catch(() => false)
         if (this.closed || (!automatic && !await this.review(self, 'Open in default app?\n' + target)) || this.closed)
           return { state: 'Not approved. Do not retry.' }
+        if (submittedTurn && (!this.view.share || submittedTurn !== this.latestTurn)) {
+          return { state: 'The shared files changed. Confirm the current file before opening.' }
+        }
         const opened = await this.view.openTarget(target).catch(() => false)
         const state = opened ? 'Opened' : 'Could not open. Check the path, file type or default app.'
         this.publish(self, { state })

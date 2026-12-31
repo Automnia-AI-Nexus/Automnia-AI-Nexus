@@ -200,7 +200,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Automnia could not open Google sign-in. Start it again when you are ready.')
       }
 
-      for (let attempt = 0; attempt < GOOGLE_LOGIN_POLL_ATTEMPTS; attempt += 1) {
+      let transientFailures = 0
+      let closedAt = 0
+      const deadline = Date.now() + GOOGLE_LOGIN_POLL_ATTEMPTS * GOOGLE_LOGIN_POLL_INTERVAL_MS
+      for (let attempt = 0; attempt < GOOGLE_LOGIN_POLL_ATTEMPTS && Date.now() < deadline; attempt += 1) {
         if (loginAttempt.cancelled || loginAttempt.controller.signal.aborted || epoch !== authEpochRef.current) return
         const result = await apiRequest<{ status?: string; token?: string; account?: AccountInfo }>(`/api/auth/account/google/session/${encodeURIComponent(start.data.sessionId)}`, {
           authToken: '',
@@ -208,7 +211,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           signal: loginAttempt.controller.signal,
         })
         if (loginAttempt.cancelled) return
-        if (!result.ok) throw new Error(apiErrorMessage(result.error))
+        if (!result.ok) {
+          // Retry only the read-only poll. Never launch a second OAuth flow.
+          if ([0, 502, 503, 504].includes(result.status) && ++transientFailures <= 2) {
+            await sleep(transientFailures * GOOGLE_LOGIN_POLL_INTERVAL_MS)
+            continue
+          }
+          throw new Error(apiErrorMessage(result.error))
+        }
+        transientFailures = 0
         if (result.data.token) {
           try {
             await ensureGoogleLicenseWasImported(result.data.token)
@@ -226,6 +237,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // cannot expose that handle, so it still has the explicit Cancel
         // action in LoginModal.
         if (authWindow?.closed) {
+          // The callback can close the window before the session is committed.
+          closedAt ||= Date.now()
+          if (Date.now() - closedAt < 2000) {
+            await sleep(GOOGLE_LOGIN_POLL_INTERVAL_MS)
+            continue
+          }
           const reason = 'The Google sign-in window was closed before sign-in finished. You can retry Google or use your Automnia password.'
           cancelGoogleLoginAttempt(loginAttempt, reason)
           throw new Error(reason)

@@ -3,6 +3,7 @@ const { spawn, spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const https = require('node:https')
 const http = require('node:http')
+const net = require('node:net')
 const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { autoUpdater } = require('electron-updater')
 const { runtimeLayout, toolchainDirectories, usableRuntimeFile } = require('./runtime-layout.cjs')
@@ -1684,7 +1685,7 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
 
     for (const entry of await fs.promises.readdir(distRoot, { withFileTypes: true })) {
       const lowerName = entry.name.toLowerCase()
-      if (entry.isFile() && (lowerName.includes('telegram') || lowerName.startsWith('bot-message-'))) {
+      if (entry.isFile() && (lowerName.includes('telegram') || lowerName.startsWith('bot-message-') || lowerName.startsWith('transport-status-'))) {
         writableFiles.add(entry.name)
       }
     }
@@ -1740,20 +1741,23 @@ async function ensureWritablePackagedOpenClawRuntime(bundledRuntime) {
       const targetDirectory = path.join(targetRoot, relativeDirectory)
       await fs.promises.mkdir(targetDirectory, { recursive: true })
       const entries = await fs.promises.readdir(sourceDirectory, { withFileTypes: true })
-      // Bound outstanding copies globally by processing one directory at a
-      // time. Drain the entire batch before a retry removes its staging root.
+      // Keep eight slots busy even when one file is slow. Drain every worker
+      // before retrying or removing this staging directory.
       const files = entries.filter(entry => !entry.isDirectory())
-      for (let offset = 0; offset < files.length; offset += 8) {
-        const batch = await Promise.allSettled(files.slice(offset, offset + 8).map(async ({ name }) => {
+      let cursor = 0
+      const copyNext = async () => {
+        while (cursor < files.length) {
+          const { name } = files[cursor++]
           const targetFile = path.join(targetDirectory, name)
           await fs.promises.copyFile(path.join(sourceDirectory, name), targetFile)
           if (writableKeys.has(path.join(relativeDirectory, name).toLowerCase())) {
             await fs.promises.chmod(targetFile, 0o644).catch(() => {})
           }
-        }))
-        const failure = batch.find(result => result.status === 'rejected')
-        if (failure) throw failure.reason
+        }
       }
+      const batch = await Promise.allSettled(Array.from({ length: Math.min(files.length, 8) }, copyNext))
+      const failure = batch.find(result => result.status === 'rejected')
+      if (failure) throw failure.reason
       for (const entry of entries) {
         if (!entry.isDirectory()) continue
         const relativePath = path.join(relativeDirectory, entry.name)
@@ -2639,6 +2643,14 @@ async function cleanupAppOwnedHelpers(reason, capturedProcesses = [], signal = '
 }
 
 async function ensurePortAvailable(port, label, reason = 'port repair') {
+  // Avoid synchronous PowerShell / lsof inventory on the normal free-port path.
+  // A failed exclusive bind still requires the original ownership checks.
+  const available = await new Promise(resolve => {
+    const probe = net.createServer(socket => socket.destroy())
+    probe.once('error', () => resolve(false))
+    probe.listen({ host: '127.0.0.1', port, exclusive: true }, () => probe.close(() => resolve(true)))
+  })
+  if (available) return
   let listeners = listListeningProcesses([port]).filter((entry) => entry.pid !== process.pid)
   if (!listeners.length) return
 
@@ -2665,7 +2677,7 @@ async function prepareManagedPortsForStartup() {
       return
     } catch (err) {
       lastError = err
-      if (!/this app does not own/i.test(String(err?.message || err))) {
+      if (attempt < 3 && !/this app does not own/i.test(String(err?.message || err))) {
         await sleep(500)
         continue
       }
@@ -2775,25 +2787,34 @@ function postControlApi(pathname, timeoutMs = 5000) {
   })
 }
 
-function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
+function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS, signal) {
   const startedAt = Date.now()
   return new Promise((resolve, reject) => {
     let settled = false
     let retryTimer = null
+    let request
+    const abort = () => finish(reject, new Error('Control Center startup cancelled.'))
+    // Socket inactivity timeouts alone do not bound a partially served shell.
+    const deadline = setTimeout(() => finish(reject, new Error('Control Center startup timed out.')), timeoutMs)
     const finish = (callback, value) => {
       if (settled) return
       settled = true
+      clearTimeout(deadline)
+      signal?.removeEventListener('abort', abort)
       if (retryTimer) clearTimeout(retryTimer)
+      request?.destroy()
       callback(value)
     }
+    if (signal?.aborted) return abort()
+    signal?.addEventListener('abort', abort, { once: true })
     const retry = () => {
-      if (settled) return
+      if (settled || retryTimer) return
       retryTimer = setTimeout(check, Date.now() - startedAt < 2000 ? 60 : 250)
       retryTimer.unref?.()
     }
     const checkUiShell = () => {
       if (settled) return
-      const req = http.request({
+      const req = request = http.request({
         hostname: '127.0.0.1',
         port: APP_PORT,
         path: '/',
@@ -2801,12 +2822,13 @@ function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
         timeout: 1000,
         headers: { Accept: 'text/html' },
       }, (res) => {
+        res.once('error', retry)
         let body = ''
         res.setEncoding('utf8')
         res.on('data', (chunk) => {
           // The shell is small, but cap this defensively if a stale service
           // answers the probe with an unexpectedly large response.
-          if (body.length < 64 * 1024) body += chunk
+          if (body.length < 64 * 1024) body += chunk.slice(0, 64 * 1024 - body.length)
         })
         res.on('end', () => {
           const contentType = String(res.headers['content-type'] || '').toLowerCase()
@@ -2837,8 +2859,9 @@ function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
     }
 
     const check = () => {
+      retryTimer = null
       if (settled) return
-      const req = http.request({
+      const req = request = http.request({
         hostname: '127.0.0.1',
         port: APP_PORT,
         path: '/api/ready',
@@ -2848,6 +2871,7 @@ function waitForControlServer(timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
           Accept: 'application/json',
         },
       }, (res) => {
+        res.once('error', () => {}) // Only the API status is used.
         res.resume()
         if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
           // /api/ready can be served by an older/stale local process. Verify
@@ -3071,7 +3095,9 @@ function finishDesktopStartup() {
 function waitForSpawnedControlServer(child, timeoutMs = CONTROL_SERVER_STARTUP_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     let settled = false
+    const controller = new AbortController()
     const cleanup = () => {
+      controller.abort()
       child.off('exit', onExit)
       child.off('error', onError)
     }
@@ -3092,7 +3118,11 @@ function waitForSpawnedControlServer(child, timeoutMs = CONTROL_SERVER_STARTUP_T
 
     child.once('exit', onExit)
     child.once('error', onError)
-    waitForControlServer(timeoutMs).then(
+    if (child.exitCode != null || child.signalCode) {
+      onExit(child.exitCode, child.signalCode)
+      return
+    }
+    waitForControlServer(timeoutMs, controller.signal).then(
       () => settle(resolve),
       (error) => settle(reject, startupErrorWithServerDiagnostics(error)),
     )

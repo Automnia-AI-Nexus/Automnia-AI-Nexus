@@ -10501,8 +10501,11 @@ async function ensureOpenclawAgentRunConfigDefaults(): Promise<PreparedAgentRunC
       const ids = agentRuntimeModelIdsForConfig(config)
       const hostedOnly = effectiveHostedUsagePriority() === 'automnia_only' && licenseService.getActiveRelayCredentials()
       ensureConfiguredModelAllowlist(config, hostedOnly ? ids.filter(isAutomniaOpenClawModel) : ids)
-      await synchronizeOpenClawBillingRouteForAgentRun(config)
-      const toolchainFailure = runtimePreflightFailureMessage('toolchain', await agentToolchainChecks())
+      const [, toolchain] = await Promise.all([
+        synchronizeOpenClawBillingRouteForAgentRun(config),
+        agentToolchainChecks(),
+      ])
+      const toolchainFailure = runtimePreflightFailureMessage('toolchain', toolchain)
       if (toolchainFailure) throw new Error(toolchainFailure)
       openclawAgentRunDefaultsReady = true
     })().finally(() => {
@@ -11251,7 +11254,7 @@ const telegramRepairSignatureCache = new Map<string, string>()
 async function repairFileSignature(filePath: string) {
   const stat = await fs.stat(filePath).catch(() => null)
   return stat?.isFile()
-    ? `${filePath}:${stat.size}:${Math.round(stat.mtimeMs)}`
+    ? `${filePath}:${stat.size}:${stat.mtimeMs + ':' + stat.ctimeMs}`
     : `${filePath}:missing`
 }
 
@@ -12249,14 +12252,16 @@ async function runtimeRepairFileWritable(filePath: string) {
 async function repairTelegramAgentRoutingRuntime() {
   const candidates = await telegramBotRuntimeFileCandidates()
   const repaired: string[] = []
-  for (const entryPath of candidates) {
-    const beforeSignature = await telegramRepairSignature(entryPath)
+  // Gather metadata concurrently, then serialize edits to keep memory bounded
+  // and never leave a write running after the repair returns.
+  const signatures = await Promise.all(candidates.map(telegramRepairSignature))
+  for (const [index, entryPath] of candidates.entries()) {
+    const beforeSignature = signatures[index]
     if (telegramRepairSignatureCache.get(entryPath) === beforeSignature) continue
-    if (!await runtimeRepairFileWritable(entryPath)) {
-      telegramRepairSignatureCache.set(entryPath, beforeSignature)
-      continue
-    }
-    const source = await fs.readFile(entryPath, 'utf-8').catch(() => '')
+    if (!await runtimeRepairFileWritable(entryPath)) continue
+    const source = await fs.readFile(entryPath, 'utf-8').catch(() => undefined)
+    // Never cache a transient read failure as a successful repair.
+    if (source === undefined) continue
     if (!hasTelegramRuntimeRepairShape(source)) {
       telegramRepairSignatureCache.set(entryPath, beforeSignature)
       continue

@@ -292,6 +292,19 @@ Plugins extend what agents can do.
 | Media tools | Supported image, video, audio, or multimodal generation flows. |
 | Service plugins | Store systems, support tooling, internal APIs, publishing tools, automation CLIs. |
 
+### Opening files with Mira
+
+In Agent Chat, select a filename such as `report.html` to preview it. HTML previews block scripts and external resources. For interactive pages you trust, choose **Open on computer**. If a file is still being written, choose **Retry preview** once the agent finishes.
+
+On a live call with sharing enabled, you can ask Mira to open a submitted file by name. If two files have the same name, specify the exact path. For a teammate’s output, use the absolute path the teammate verified.
+
+### NOCA speed
+
+Go to **Settings → Agent Behavior → Computer use** or search Settings for **NOCA speed**. The setting applies to all agents on this computer from the next action.
+
+- **Standard** is the default. Use it for slow applications or remote desktops.
+- **Fast** checks sooner for window focus, matching dialogs and page loads. It keeps the same permissions and verification steps. It does not shorten model generation time.
+
 ### Telegram commands
 
 In a direct chat with your paired bot, type `/help` or `\help`. Use `/commands` to check which commands are available to your account. A backslash works for commands the bot receives as text. Telegram can filter plain messages in groups with privacy mode enabled. Use `/status@YourBot` there.
@@ -308,6 +321,8 @@ In a direct chat with your paired bot, type `/help` or `\help`. Use `/commands` 
 Use the exact ID from the roster. Command availability depends on channel settings, installed skills, and sender permissions. Adding a custom menu label alone does not implement a command. Forwarded messages and code examples are not converted into backslash commands.
 
 ### Gateway preferences
+
+In reply settings, adjust the Telegram queue delay and how many characters or milliseconds to wait when combining nearby reply blocks. In memory settings, turn on experimental session transcript search only if you want past conversations included in recall. The selected memory provider must support it.
 
 - Choose whether a model change applies to the current session, one agent or all agents. Set a separate reasoning level for delegated work on supported models.
 - Enable block delivery for compatible channels and choose whether to send at a text or message boundary.

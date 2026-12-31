@@ -63,8 +63,10 @@ export async function observePage(target, screenshot) {
   target.controls = await page.evaluate(describeControls, handles)
   const labels = target.controls.map((control, i) => control
     ? '[' + i + ']<' + control.tag + '> ' + control.label.slice(0, 180) : '').filter(Boolean).join('\n')
-  const title = await page.title()
-  const image = screenshot ? await page.screenshot({ type: 'jpeg', timeout: 5000 }) : null
+  const [title, image] = await Promise.all([
+    page.title(),
+    screenshot ? page.screenshot({ type: 'jpeg', timeout: 5000 }) : null,
+  ])
   if (url !== page.url()) throw new Error('Page changed. Get state again.')
   target.url = url
   const session = await page.context().newCDPSession(page)
@@ -90,7 +92,13 @@ export async function pageAction(target, action, body, beforeInput) {
   const options = { timeout: 5000 }
   switch (action) {
     case 'type': return handle.fill(body.text, options)
-    case 'click': return handle.click(options)
+    case 'click': {
+      // A fragment link updates history without loading another document.
+      // Limit the shortcut to same-document anchors and still observe after input.
+      const href = target.controls?.[body.index]?.href
+      const fragment = href && href.includes('#') && href.split('#')[0] === url.split('#')[0]
+      return handle.click(fragment ? { ...options, noWaitAfter: true } : options)
+    }
     case 'options': return handle.evaluate(el => Array.from(el.options, o => o.label))
     case 'select': return handle.selectOption({ index: body.option_index }, options)
     case 'scroll': return page.mouse.wheel(0, body.y)

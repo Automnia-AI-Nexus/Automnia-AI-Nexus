@@ -67,17 +67,25 @@ function LocalShell({ agentId, visible }: { agentId: string; visible: boolean })
       id = session.id
       if (disposed) { bridge.control(id, 'close'); return }
       setMessage(session.cwd)
-      for (const packet of early) receive(packet)
+      // Attach input before flushing startup output. ConPTY may request
+      // the cursor position before PowerShell prints its first prompt.
       term.onData(data => {
         if (closed) return
         for (let i = 0; i < data.length; i += 65536) bridge.control(id, 'input', data.slice(i, i + 65536))
       })
+      for (const packet of early) receive(packet)
+      early.length = 0
       term.onResize(({ cols, rows }) => bridge.control(id, 'resize', cols, rows))
       focus.current = () => { fit.fit(); term.focus() }
       if (el.clientWidth) focus.current()
     }
     void start().catch(error => {
-      if (!disposed) { setMessage(String(error)); setEnded(true) }
+      if (!disposed) {
+        dispose()
+        dispose = () => {}
+        setMessage(String(error))
+        setEnded(true)
+      }
     })
     return () => { disposed = true; focus.current = undefined; dispose() }
   }, [agentId, generation])

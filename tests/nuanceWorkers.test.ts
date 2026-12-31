@@ -1003,3 +1003,47 @@ test('Mira progress exposes reusable evidence only when sharing is enabled', asy
     }
   } finally { team.close() }
 })
+
+test('Mira resolves submitted HTML names without guessing between duplicate paths', async () => {
+  const { team, view } = fixture()
+  const opened: string[] = []
+  view.modelTools = true
+  view.openTarget = async path => { opened.push(path); return true }
+  view.fullAccess = async () => true
+  const open = (target: string) => team.run('open_target', JSON.stringify({ target }))
+  team.trackTurn('first', ['/Users/Jean/My demos/index.html'])
+  await open('index.html#overview')
+  await open('[Demo](</Users/Jean/My demos/index.html?view=one>)')
+  assert.deepEqual(opened, Array(2).fill('/Users/Jean/My demos/index.html'))
+  team.trackTurn('second', ['/a/index.html', '/b/index.html'])
+  await open('index.html')
+  await open('javascript:alert(1)')
+  assert.equal(opened.length, 2)
+  team.close()
+})
+
+test('simultaneous Mira registry queries share only the current activity lookup', async () => {
+  const { team, view } = fixture()
+  let calls = 0
+  view.activity = async () => { calls++; return new Map() }
+  await Promise.all(['workspace_status', 'list_workers'].map(name => team.run(name, '{}')))
+  assert.equal(calls, 1)
+  await team.run('workspace_status', '{}')
+  assert.equal(calls, 2)
+  team.close()
+})
+
+test('Mira cancels a pending file open if the submitted turn changes during approval', async () => {
+  const { team, view, reviews } = fixture()
+  view.modelTools = true
+  view.fullAccess = async () => false
+  view.openTarget = async () => assert.fail('stale file was opened')
+  team.trackTurn('old', ['/a/demo.html'])
+  const pending = team.run('open_target', JSON.stringify({ target: 'demo.html' }))
+  await delay(0)
+  team.trackTurn('new', ['/b/demo.html'])
+  reviews[0].resolve(true)
+  const result = await pending
+  assert.match(JSON.stringify(result), /shared files changed/)
+  team.close()
+})

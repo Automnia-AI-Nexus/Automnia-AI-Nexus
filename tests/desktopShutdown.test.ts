@@ -546,3 +546,43 @@ test('desktop throttling follows thermal and speed pressure and cleans up on win
   assert.equal(monitor.listenerCount('speed-limit-change'), 0)
   assert.equal(webContents.listenerCount('did-finish-load'), 0)
 })
+
+test('startup probes stop on child exit, an already dead child or a stalled response', async () => {
+  let requests = 0, destroyed = 0
+  const context = vm.createContext({
+    setTimeout, clearTimeout, AbortController, APP_PORT: 4567,
+    startupErrorWithServerDiagnostics: (error: Error) => error,
+    http: { request() {
+      requests++
+      return Object.assign(new EventEmitter(), { end() {}, destroy() { destroyed++ } })
+    } },
+  })
+  vm.runInContext(section(main, 'function waitForControlServer(', 'function redactServerStartupDiagnostic(') +
+    section(main, 'function waitForSpawnedControlServer(', 'function waitForProcessExit('), context)
+  const child = Object.assign(new EventEmitter(), { exitCode: 1 as number | null })
+  await assert.rejects(context.waitForSpawnedControlServer(child, 100), /exited/)
+  assert.equal(requests, 0)
+  child.exitCode = null
+  const waiting = context.waitForSpawnedControlServer(child, 100)
+  child.emit('exit', 1)
+  await assert.rejects(waiting, /exited/)
+  await assert.rejects(context.waitForSpawnedControlServer(child, 15), /timed out/)
+  assert.equal(requests, 2)
+  assert.equal(destroyed, 2)
+  assert.equal(child.listenerCount('exit'), 0)
+})
+
+test('free API ports bypass synchronous process inventory while occupied ports retain ownership checks', async () => {
+  const net = await import('node:net')
+  let scans = 0
+  const context = vm.createContext({ net, process, listListeningProcesses() { scans++; return [] } })
+  vm.runInContext(section(main, 'async function ensurePortAvailable(', 'async function prepareManagedPortsForStartup('), context)
+  const listener = net.createServer().listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  const port = (listener.address() as import('node:net').AddressInfo).port
+  try { await context.ensurePortAvailable(port, 'test') }
+  finally { listener.close() }
+  assert.equal(scans, 1)
+  await context.ensurePortAvailable(port, 'test')
+  assert.equal(scans, 1)
+})

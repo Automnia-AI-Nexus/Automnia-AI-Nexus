@@ -54,6 +54,7 @@ const preferences: Preference[] = [
   choice(replyGroup, 'messages.queue.mode', 'While the agent is busy',
     { collect: 'Combine follow-ups', followup: 'Answer in order', steer: 'Guide the current turn', interrupt: 'Stop and start a new turn' }),
   ...group(replyGroup, 'messages', [
+    ['queue.debounceMsByChannel.telegram', 'Telegram queue delay (ms)', 0, 30000],
     ['queue.cap', 'Queued messages per session', 1, 500],
     ['inbound.debounceMs', 'Combine rapid messages (ms)', 0, 30000],
     ['statusReactions.enabled', 'Show progress with reactions'],
@@ -103,6 +104,10 @@ const preferences: Preference[] = [
     { session: 'This conversation', agent: 'This agent', global: 'All agents' }),
   choice('Subagents', 'agents.defaults.subagents.thinking', 'Delegated reasoning effort',
     { off: 'Off', low: 'Low', medium: 'Medium', high: 'High' }, 'Use a level supported by the worker model.'),
+  ...group(replyGroup, 'agents.defaults.blockStreamingCoalesce', [
+    ['idleMs', 'Combine nearby reply blocks (ms)', 1, 10000],
+    ['minChars', 'Minimum combined reply length (characters)', 1, 4000],
+  ]),
   choice(replyGroup, 'agents.defaults.blockStreamingDefault', 'Deliver replies in blocks',
     { off: 'Wait for a complete reply', on: 'Send completed blocks' }, 'Channel streaming settings still apply.'),
   choice(replyGroup, 'agents.defaults.blockStreamingBreak', 'Finish a reply block at',
@@ -185,6 +190,7 @@ const preferences: Preference[] = [
   ...group('Memory search', 'memory.search', [
     ['enabled', 'Search memory'],
     ['rememberAcrossConversations', 'Remember across conversations'],
+    ['experimental.sessionMemory', 'Search session transcripts (experimental)'],
     ['query.maxResults', 'Maximum recall results', 1, 100],
     ['store.vector.enabled', 'Use a vector index'],
     ['cache.enabled', 'Cache embeddings'],

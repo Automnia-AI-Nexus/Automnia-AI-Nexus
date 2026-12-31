@@ -160,3 +160,30 @@ test('preference pages preserve drafts and expose all fields during search', asy
   fireEvent.change(view.getByRole('combobox'), { target: { value: '1' } })
   assert.equal((view.getByRole('textbox') as HTMLInputElement).value, '123')
 })
+
+test('first-run activation blocks duplicates, clears stale errors and conceals passwords during submission', async t => {
+  t.after(cleanup)
+  const { LoginModal } = await import('../src/components/auth/LoginModal')
+  const { AuthContext } = await import('../src/context/authContextValue')
+  const calls: string[][] = []
+  let finish!: () => void
+  const setupAccount = (...args: string[]) => new Promise<void>(resolve => { calls.push(args); finish = resolve })
+  const view = render(React.createElement(AuthContext.Provider, { value: { setupAccount } as never }, React.createElement(LoginModal)))
+  fireEvent.click(view.getByRole('button', { name: 'Link your Automnia purchase' }))
+  const change = (label: string, value: string) => fireEvent.change(view.getByLabelText(label), { target: { value } })
+  change('Account email', 'example@example.org')
+  change('Automnia license key', ' fixture ')
+  change('Create password', 'test password')
+  change('Confirm password', 'test mismatch')
+  const form = view.container.querySelector('form')!
+  fireEvent.submit(form)
+  assert.match(view.getByRole('alert').textContent || '', /do not match/)
+  change('Confirm password', 'test password')
+  assert.equal(view.queryByRole('alert'), null)
+  fireEvent.click(view.getByRole('button', { name: 'Show password' }))
+  fireEvent.submit(form)
+  fireEvent.submit(form)
+  assert.deepEqual(calls, [['example@example.org', 'fixture', 'test password']])
+  assert.equal(view.getByLabelText('Create password').getAttribute('type'), 'password')
+  await act(async () => finish())
+})

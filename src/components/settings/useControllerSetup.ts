@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { apiErrorMessage, apiRequest } from '../../api/client'
 
 type Action = 'install' | 'uninstall' | 'test'
+type Speed = 'standard' | 'fast'
 type Status = {
+  speed?: Speed
   supported: boolean
   builtin: boolean
   installed: boolean
@@ -21,6 +23,7 @@ type Status = {
 export function useControllerSetup(agentId?: string) {
   const url = agentId ? '/api/party/agent/' + encodeURIComponent(agentId) + '/noca' : '/api/settings/noca'
   const [status, setStatus] = useState<Status>()
+  const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<Action>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -75,5 +78,21 @@ export function useControllerSetup(agentId?: string) {
       refresh()
     }
   }
-  return { status, busy, error, message, run, refresh }
+  const changeSpeed = async (speed: Speed) => {
+    if (locked.current || busy || agentId) return
+    locked.current = true
+    setSaving(true)
+    setMessage('')
+    try {
+      const reply = await apiRequest<{ speed: Speed }>(url, { method: 'POST', body: { action: 'speed', speed } })
+      if (!reply.ok) return setMessage(apiErrorMessage(reply.error))
+      setStatus(previous => previous && { ...previous, speed: reply.data.speed })
+      setMessage('Speed saved for the next action.')
+    } finally {
+      locked.current = false
+      setSaving(false)
+      refresh()
+    }
+  }
+  return { status, busy, error, message, run, refresh, saving, changeSpeed }
 }

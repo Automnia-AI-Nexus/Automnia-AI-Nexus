@@ -4,7 +4,21 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import AdmZip from 'adm-zip'
 import { entries } from 'tar'
-import { host, type Build } from '../../../plugins/automnia-noca/platform.mjs'
+import { host, readNocaSpeed, type Build } from '../../../plugins/automnia-noca/platform.mjs'
+
+export { readNocaSpeed }
+
+export async function saveNocaSpeed(speed: 'fast' | 'standard', build = host) {
+  if (!build.supported) throw new Error('NOCA is unavailable.')
+  const dir = path.dirname(build.installDir)
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  if (!(await lstat(dir)).isDirectory()) throw new Error('Invalid NOCA directory.')
+  const temp = path.join(dir, '.speed-' + randomUUID())
+  try {
+    await writeFile(temp, speed, { flag: 'wx', mode: 0o600 })
+    await rename(temp, path.join(dir, 'speed'))
+  } finally { await rm(temp, { force: true }) }
+}
 
 export const nocaSupported = host.supported
 const notices = ['LICENSE', 'NOTICE', 'THIRD-PARTY.txt', 'THIRD_PARTY_NOTICES.md']

@@ -20,6 +20,8 @@ window.fetch = async (input, init) => {
   calls.push({ url, body })
   if (url.includes('/resolve')) return new Response(JSON.stringify({ ok: true, data: { path: `/workspace/${body.path}` } }), { status: 200, headers: { 'content-type': 'application/json' } })
   if (body.path?.endsWith('.png')) return new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'content-type': 'image/png' } })
+  if (body.path === 'report.html') return calls.filter(c => c.body.path === body.path).length === 1
+    ? new Response('', { status: 503 }) : new Response('<h1>Demo</h1>', { headers: { 'content-type': 'text/html' } })
   if (body.path === 'src/app.ts') return new Response('const answer = 42', { status: 200, headers: { 'content-type': 'text/plain' } })
   return new Response('Missing', { status: 404 })
 }
@@ -102,4 +104,24 @@ test('an expanded local image reuses its blob and a failed image recovers on age
     assert.ok(await view.findByRole('button', { name: 'Preview image Chart' }))
     assert.equal(calls.at(-1)?.body.agentId, 'next')
   } finally { cleanup() }
+})
+
+test('bare document names and HTML section links open a sandboxed preview and a desktop action', async t => {
+  t.after(cleanup)
+  opened.length = 0
+  calls.length = 0
+  const view = render(React.createElement(ResponseMarkdown, { agentId: 'mira', text: 'Created report.html and notes.pdf. [Section](report.html#results)' }))
+  assert.ok(view.getByRole('button', { name: 'notes.pdf' }))
+  assert.ok(view.getByRole('button', { name: 'report.html' }))
+  fireEvent.click(view.getByRole('button', { name: 'Section' }))
+  fireEvent.click(await view.findByRole('button', { name: 'Retry preview' }))
+  const frame = await waitFor(() => {
+    const element = document.querySelector('iframe[title="report.html"]')
+    assert.ok(element)
+    return element
+  })
+  assert.equal(frame.getAttribute('sandbox'), '')
+  assert.match(frame.getAttribute('srcdoc') || '', /default-src 'none'/)
+  fireEvent.click(view.getByRole('button', { name: 'Open on computer' }))
+  await waitFor(() => assert.equal(opened[0]?.path, '/workspace/report.html'))
 })

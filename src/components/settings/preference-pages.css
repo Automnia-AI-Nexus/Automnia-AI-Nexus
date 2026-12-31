@@ -45,6 +45,8 @@
       border: 1px solid var(--pref-line);
       border-radius: .8rem !important;
     }
+    & .pref-pages-nav[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    & .pref-pages-nav[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     & .pref-pages-nav[data-count="5"] {
       grid-template-columns: repeat(5, minmax(0, 1fr));
     }
@@ -108,6 +110,10 @@
       padding: .8rem 0 !important;
       min-height: 3.6rem !important;
     }
+    & :is(.dui-settings-field, .dui-settings-toggle) > span { min-width: 0; overflow-wrap: anywhere; }
+    & .dui-settings-actions { flex-wrap: wrap; }
+    & .dui-settings-actions button { white-space: normal !important; overflow-wrap: anywhere; max-width: 100%; }
+    & :is(select, input, textarea, button):focus-visible { outline: 2px solid var(--accent-primary) !important; outline-offset: 2px; }
     & .dui-settings-toggle { grid-template-columns: minmax(0, 1fr) auto !important; }
     & .dui-settings-toggle > i { justify-self: end !important; }
     & :is(.dui-settings-field, .dui-settings-toggle) > span strong,
@@ -127,6 +133,9 @@
       text-transform: none !important;
     }
     & .dui-settings-section :is(input:not([type=checkbox],[type=range],[type=file],[type=color]), textarea, select) {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
       font-size: var(--pref-label) !important;
       font-weight: 400 !important;
       min-height: 2.35rem !important;
@@ -300,6 +309,9 @@
       & .channel-health { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @container preferences (width < 32rem) {
+      & .pref-pages-nav[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      & .pref-pages-picker { flex-direction: column; align-items: stretch; gap: .35rem; }
+      & .pref-pages-picker select { width: 100% !important; }
       & :is(.dui-settings-account-hero, .dui-plan-catalog, .dui-settings-account-actions__grid) {
         grid-template-columns: minmax(0, 1fr) !important;
         grid-auto-rows: auto;
